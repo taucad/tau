@@ -404,7 +404,7 @@ describe('readiness renders (U2)', () => {
     vi.mocked(useRevisionStatus).mockImplementation(() =>
       useSyncExternalStore(frames.subscribe, () => frames.get() as RevisionStatusProjection | undefined),
     );
-    vi.mocked(useProject).mockReturnValue({ projectId: 'project-1' } as ReturnType<typeof useProject>);
+    vi.mocked(useProject).mockReturnValue({ routeKey: 'project-1' } as ReturnType<typeof useProject>);
     vi.mocked(useTauCloudIntent).mockReturnValue(undefined);
     const tau = { kind: 'tau', phase: 'connected' };
     frames.set({ readiness: 'treeReady', remote: tau, headRevisionId: 'revision-1' });
@@ -450,7 +450,7 @@ describe('readiness while a cold open is owed', () => {
  */
 describe('a first view in a tab that follows another tab’s open', () => {
   it('opens on its own readiness only, never on the opener’s broadcast', () => {
-    vi.mocked(useProject).mockReturnValue({ projectId: 'project-1' } as ReturnType<typeof useProject>);
+    vi.mocked(useProject).mockReturnValue({ routeKey: 'project-1' } as ReturnType<typeof useProject>);
     vi.mocked(useTauCloudIntent).mockReturnValue('open');
     vi.mocked(canOpenCloudProject).mockReturnValue(true);
     vi.mocked(followCloudOpen).mockImplementation((_projectId, listener) => {
@@ -571,7 +571,7 @@ describe('a file pane’s own landing', () => {
       readiness,
       ...(landedPaths === undefined ? {} : { landedPaths }),
     } as unknown as RevisionStatusProjection;
-    vi.mocked(useProject).mockReturnValue({ projectId: 'project-1' } as ReturnType<typeof useProject>);
+    vi.mocked(useProject).mockReturnValue({ routeKey: 'project-1' } as ReturnType<typeof useProject>);
     vi.mocked(useTauCloudIntent).mockReturnValue('open');
     vi.mocked(canOpenCloudProject).mockReturnValue(true);
     vi.mocked(useRevisionStatus).mockReturnValue(current);
@@ -751,7 +751,7 @@ describe('a model surface during a Tau Cloud open', () => {
       entryManifest: await sha256Bytes(real),
     } as unknown as RevisionStatusProjection;
     vi.mocked(useProject).mockReturnValue({
-      projectId,
+      routeKey: projectId,
       mainEntryPath: 'main.scad',
       viewRecords: new Map(),
       geometryUnits: new Map(),

@@ -40,6 +40,7 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type {
   LibraryDiscoveryEntry,
   LibraryDiscoveryResult,
@@ -109,7 +110,7 @@ export type AccessFactEvent =
 
 /** Events a `libraryAccess` actor takes. */
 export type LibraryAccessEvent =
-  | { type: 'accessAsked'; requestId: string; projectId: string }
+  | { type: 'accessAsked'; requestId: string; routeKey: WorkingCopyId }
   | { type: 'accessCancelled'; requestId: string }
   /** A query's report; matched by `requestId` and `gen` (rule 9). */
   | { type: 'queryAnswered'; requestId: string; gen: number; epoch: number; answer: AccessAnswer; cacheHits: number }
@@ -132,7 +133,7 @@ export type LibraryAccessEmitted =
   | { type: 'accessEnded'; requestId: string; gen: number; outcome: ProjectOpenOutcome; cacheHits: number };
 
 /** One open question. */
-export type AccessQuestion = Readonly<{ projectId: string; gen: number; ref: AnyActorRef }>;
+export type AccessQuestion = Readonly<{ routeKey: WorkingCopyId; gen: number; ref: AnyActorRef }>;
 
 /** State owned by one `libraryAccess` actor. */
 export type LibraryAccessContext = Readonly<{
@@ -258,7 +259,7 @@ export const accessOutcomeOf = (answer: AccessAnswer): ProjectOpenOutcome => {
 export type AccessQueryInput = Readonly<{
   requestId: string;
   gen: number;
-  projectId: string;
+  routeKey: WorkingCopyId;
   facts: AccessFacts;
   parentRef: AnyActorRef;
 }>;
@@ -267,7 +268,7 @@ export type AccessQueryInput = Readonly<{
 export type AccessQueryContext = Readonly<{
   requestId: string;
   gen: number;
-  projectId: string;
+  routeKey: WorkingCopyId;
   parentRef: AnyActorRef;
   facts: AccessFacts;
   /** The epoch the answer rests on: the one the turn's reads observed. */
@@ -307,7 +308,7 @@ const ioOf = (enq: SendTo, _children: Readonly<Record<string, AnyActorRef | unde
 
 /** The row this tab holds for the project; an active one comes first, as `AccessAnswerFenced` states. */
 const heldRow = (context: QueryContext): PendingProjectRecovery | undefined => {
-  const rows = context.facts.recoveries.filter((recovery) => recovery.projectId === context.projectId);
+  const rows = context.facts.recoveries.filter((recovery) => recovery.projectId === context.routeKey);
   return rows.find((recovery) => recovery.status === 'recovering') ?? rows[0];
 };
 
@@ -365,7 +366,7 @@ const fencedAnswer = (context: QueryContext, io: QueryIo, result: AccessAnswer):
   fenced(context) ? answer(context, io, result) : top(context, io);
 
 /** The route's project, named by the route's key: the working copy the question is about. */
-const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>, routeKey: string): Project => ({
+const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>, routeKey: WorkingCopyId): Project => ({
   ...entry.manifest,
   id: routeKey,
 });
@@ -374,28 +375,32 @@ const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>, r
 const mayStart = (facts: AccessFacts): boolean =>
   facts.journal.status === 'ready' && (facts.journal.pending === 0 || facts.discoveryReady);
 
+/** What a query invokes a port keyed by its route with. */
+type RouteInput = Readonly<{ routeKey: WorkingCopyId }>;
+/** What a query invokes its discovery pass with. */
+type RoutePassInput = Readonly<{ requestId: string; gen: number; routeKey: WorkingCopyId }>;
+/** What a query invokes its route-config classification with. */
+type RouteConfigInput = Readonly<{ routeKey: WorkingCopyId; discovery: LibraryDiscoveryResult }>;
+
 /** Ports of a query. */
-const verifyProjectRoute = createAsyncLogic<RouteVerification, Readonly<{ projectId: string }>>({
+const verifyProjectRoute = createAsyncLogic<RouteVerification, RouteInput>({
   run: async () => {
     throw new Error('libraryAccess: the verifyProjectRoute port was not provided; createLibraryAccess provides it.');
   },
 });
-const ensureProjectLibraryState = createAsyncLogic<Readonly<{ deletedAt?: number }>, Readonly<{ projectId: string }>>({
+const ensureProjectLibraryState = createAsyncLogic<Readonly<{ deletedAt?: number }>, RouteInput>({
   run: async () => {
     throw new Error(
       'libraryAccess: the ensureProjectLibraryState port was not provided; createLibraryAccess provides it.',
     );
   },
 });
-const discoveryPass = createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number; projectId: string }>>({
+const discoveryPass = createAsyncLogic<AccessPass, RoutePassInput>({
   run: async () => {
     throw new Error('libraryAccess: the discoveryPass port was not provided; createLibraryAccess provides it.');
   },
 });
-const getProjectFileSystemConfig = createAsyncLogic<
-  'unavailable' | 'conflict' | 'missing',
-  Readonly<{ projectId: string; discovery: LibraryDiscoveryResult }>
->({
+const getProjectFileSystemConfig = createAsyncLogic<'unavailable' | 'conflict' | 'missing', RouteConfigInput>({
   run: async () => {
     throw new Error(
       'libraryAccess: the getProjectFileSystemConfig port was not provided; createLibraryAccess provides it.',
@@ -489,7 +494,7 @@ export const libraryAccessQueryMachine = setup({
   context: ({ input }) => ({
     requestId: input.requestId,
     gen: input.gen,
-    projectId: input.projectId,
+    routeKey: input.routeKey,
     parentRef: input.parentRef,
     facts: input.facts,
     readEpoch: input.facts.epoch,
@@ -522,7 +527,7 @@ export const libraryAccessQueryMachine = setup({
       context: { facts: withFact(context.facts, event) },
     })),
     recoveryStarted: refines('Unmodelled', ({ context, event }) =>
-      event.projectId === context.projectId ? { context: { started: true } } : {},
+      event.projectId === context.routeKey ? { context: { started: true } } : {},
     ),
   },
   initial: 'waiting',
@@ -558,7 +563,7 @@ export const libraryAccessQueryMachine = setup({
     verifying: {
       invoke: {
         src: 'verifyProjectRoute',
-        input: ({ context }) => ({ projectId: context.projectId }),
+        input: ({ context }) => ({ routeKey: context.routeKey }),
         onDone: settles('AccessReadDone', ({ context, event, children }: Done<RouteVerification>, enq) => {
           const io = ioOf(enq, children);
           const verification = event.output;
@@ -613,7 +618,7 @@ export const libraryAccessQueryMachine = setup({
         passing: {
           invoke: {
             src: 'discoveryPass',
-            input: ({ context }) => ({ requestId: context.requestId, gen: context.gen, projectId: context.projectId }),
+            input: ({ context }) => ({ requestId: context.requestId, gen: context.gen, routeKey: context.routeKey }),
             onDone: settles('AccessReadDone', ({ context, event, children }: Done<AccessPass>, enq) => {
               const io = ioOf(enq, children);
               const pass = event.output;
@@ -629,7 +634,7 @@ export const libraryAccessQueryMachine = setup({
               }
               /* The route's own directory, marked by its key: another copy of its project never answers for it. */
               const ofProject = pass.result.entries.filter(
-                (entry: RouteDiscoveryEntry) => entry.routeKey === context.projectId,
+                (entry: RouteDiscoveryEntry) => entry.routeKey === context.routeKey,
               );
               const valid = ofProject.find(
                 (entry): entry is Extract<RouteDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
@@ -638,7 +643,7 @@ export const libraryAccessQueryMachine = setup({
               if (valid !== undefined) {
                 return {
                   target: '#library-access-query.ensuring',
-                  context: { ...patch, project: projectOf(valid, context.projectId) },
+                  context: { ...patch, project: projectOf(valid, context.routeKey) },
                 };
               }
               if (ofProject.some((entry) => entry.status === 'route-blocked')) {
@@ -656,7 +661,7 @@ export const libraryAccessQueryMachine = setup({
     ensuring: {
       invoke: {
         src: 'ensureProjectLibraryState',
-        input: ({ context }) => ({ projectId: context.projectId }),
+        input: ({ context }) => ({ routeKey: context.routeKey }),
         onDone: settles(
           'AccessReadDone',
           ({ context, event, children }: Done<Readonly<{ deletedAt?: number }>>, enq) => {
@@ -680,7 +685,7 @@ export const libraryAccessQueryMachine = setup({
       invoke: {
         src: 'getProjectFileSystemConfig',
         input: ({ context }) => ({
-          projectId: context.projectId,
+          routeKey: context.routeKey,
           discovery: context.discovery ?? { entries: [], roots: [] },
         }),
         onDone: settles(
@@ -776,13 +781,13 @@ export const libraryAccessMachine = setup({
       const gen = seen === undefined ? 0 : seen + 1;
       const ref = enq.spawn(actors.query, {
         id: `query:${event.requestId}:${String(gen)}`,
-        input: { requestId: event.requestId, gen, projectId: event.projectId, facts, parentRef: self },
+        input: { requestId: event.requestId, gen, routeKey: event.routeKey, facts, parentRef: self },
       });
       enq.emit({ type: 'accessBegan', requestId: event.requestId, gen });
       return {
         context: {
           facts,
-          questions: { ...context.questions, [event.requestId]: { projectId: event.projectId, gen, ref } },
+          questions: { ...context.questions, [event.requestId]: { routeKey: event.routeKey, gen, ref } },
           generations: { ...context.generations, [event.requestId]: gen },
         },
       };
@@ -864,24 +869,24 @@ export type AccessSpan = Readonly<{
 
 /** The storage reads route access makes, the discovery pass, and the optional access span. */
 export type LibraryAccessPorts = Readonly<{
-  verifyProjectRoute: (input: Readonly<{ projectId: string; signal: AbortSignal }>) => Promise<RouteVerification>;
+  verifyProjectRoute: (input: Readonly<{ routeKey: WorkingCopyId; signal: AbortSignal }>) => Promise<RouteVerification>;
   /** Today's `ensureProjectLibraryState`: the project's library row, created from disk when absent. */
   ensureProjectLibraryState: (
-    input: Readonly<{ projectId: string; signal: AbortSignal }>,
+    input: Readonly<{ routeKey: WorkingCopyId; signal: AbortSignal }>,
   ) => Promise<Readonly<{ deletedAt?: number }>>;
   /**
    * Ask discovery for a pass (`passRequested` with reuse) and answer with its settled listing and epoch, as the route
-   * `projectId` (its key) sees it: the entry for the directory its row names carries the route's key as `routeKey`.
+   * `routeKey` sees it: the entry for the directory its row names carries the route's key as `routeKey`.
    */
   discoveryPass: (
-    input: Readonly<{ requestId: string; gen: number; projectId: string; signal: AbortSignal }>,
+    input: Readonly<{ requestId: string; gen: number; routeKey: WorkingCopyId; signal: AbortSignal }>,
   ) => Promise<AccessPass>;
   /**
    * Read the project's route config and classify it against the pass that did not find the project: `unavailable`
    * when its root was inaccessible or its identity could not be read, `conflict` for a foreign identity, else `missing`.
    */
   getProjectFileSystemConfig: (
-    input: Readonly<{ projectId: string; discovery: LibraryDiscoveryResult; signal: AbortSignal }>,
+    input: Readonly<{ routeKey: WorkingCopyId; discovery: LibraryDiscoveryResult; signal: AbortSignal }>,
   ) => Promise<'unavailable' | 'conflict' | 'missing'>;
   /** Begin one question's `access.check` span (`readLocalProjectOpenPerformance()?.begin('access.check')`). */
   beginAccessSpan?: () => AccessSpan | undefined;
@@ -900,22 +905,19 @@ export const createLibraryAccess = (
   const { ports, clock, inspect, onRejectedEvent } = input;
   const query = libraryAccessQueryMachine.provide({
     actors: {
-      verifyProjectRoute: createAsyncLogic<RouteVerification, Readonly<{ projectId: string }>>({
-        run: async ({ input: { projectId }, signal }) => ports.verifyProjectRoute({ projectId, signal }),
+      verifyProjectRoute: createAsyncLogic<RouteVerification, RouteInput>({
+        run: async ({ input: { routeKey }, signal }) => ports.verifyProjectRoute({ routeKey, signal }),
       }),
-      ensureProjectLibraryState: createAsyncLogic<Readonly<{ deletedAt?: number }>, Readonly<{ projectId: string }>>({
-        run: async ({ input: { projectId }, signal }) => ports.ensureProjectLibraryState({ projectId, signal }),
+      ensureProjectLibraryState: createAsyncLogic<Readonly<{ deletedAt?: number }>, RouteInput>({
+        run: async ({ input: { routeKey }, signal }) => ports.ensureProjectLibraryState({ routeKey, signal }),
       }),
-      discoveryPass: createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number; projectId: string }>>({
-        run: async ({ input: { requestId, gen, projectId }, signal }) =>
-          ports.discoveryPass({ requestId, gen, projectId, signal }),
+      discoveryPass: createAsyncLogic<AccessPass, RoutePassInput>({
+        run: async ({ input: { requestId, gen, routeKey }, signal }) =>
+          ports.discoveryPass({ requestId, gen, routeKey, signal }),
       }),
-      getProjectFileSystemConfig: createAsyncLogic<
-        'unavailable' | 'conflict' | 'missing',
-        Readonly<{ projectId: string; discovery: LibraryDiscoveryResult }>
-      >({
-        run: async ({ input: { projectId, discovery }, signal }) =>
-          ports.getProjectFileSystemConfig({ projectId, discovery, signal }),
+      getProjectFileSystemConfig: createAsyncLogic<'unavailable' | 'conflict' | 'missing', RouteConfigInput>({
+        run: async ({ input: { routeKey, discovery }, signal }) =>
+          ports.getProjectFileSystemConfig({ routeKey, discovery, signal }),
       }),
     },
   });

@@ -43,7 +43,7 @@ const revisionRoot = vi.hoisted(() => ({
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: hookState.projectId }),
+  useProject: () => ({ routeKey: hookState.projectId }),
 }));
 vi.mock('#hooks/use-project-manager.js', () => ({
   useProjectManager: () => ({

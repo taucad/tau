@@ -61,7 +61,7 @@ const PartThumbnailContext = createContext<PartThumbnailRegistry | undefined>(un
 /** One project-scoped preview scheduler shared by Model and viewer menus. */
 export function PartThumbnailProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const project = useProject({ enableNoContext: true });
-  const projectId = project?.projectId;
+  const projectId = project?.routeKey;
   const imageService = useOptionalHeadlessImageService();
   const [registryRecord, setRegistryRecord] = useState<{ projectId: string; registry: PartThumbnailRegistry }>();
   useEffect(() => {

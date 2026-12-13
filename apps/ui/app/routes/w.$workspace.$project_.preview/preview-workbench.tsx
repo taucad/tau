@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { Heading } from '@taucad/ui/components/heading';
 import { PreviewParameterScope } from '#routes/w.$workspace.$project_.preview/preview-parameter-scope.js';
 import { useCallback } from 'react';
@@ -29,23 +30,23 @@ import { toast } from '@taucad/ui/components/sonner';
 
 /** Owned previews retain their rooted files and native-kernel selection, with a transient workbench arrangement. */
 export function OwnedPreviewProviders({
-  projectId,
+  routeKey,
   mainFile,
   children,
 }: {
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly mainFile: string;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const requirement = nativeKernelRequirementForEntryPath(mainFile);
-  const selection = useProjectKernelOptions({ projectId, nativeKernelId: requirement?.runtimeKernelId });
+  const selection = useProjectKernelOptions({ projectId: routeKey, nativeKernelId: requirement?.runtimeKernelId });
   return (
     <WebglContextTrackerProvider>
       <PreviewParameterScope>
         {(previewParameterService) => (
           <ProjectProvider
-            key={`${projectId}:${selection.key}`}
-            projectId={projectId}
+            key={`${routeKey}:${selection.key}`}
+            routeKey={routeKey}
             profile='shared'
             isStandalone
             previewParameterService={previewParameterService}

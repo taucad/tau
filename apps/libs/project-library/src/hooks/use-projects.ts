@@ -5,6 +5,7 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import type { Project } from '@taucad/types';
@@ -41,9 +42,9 @@ export type ProjectsInputs = Readonly<{
     | 'closeProjectSession'
   >;
   /** The chat session store: a permanently deleted project's live composer records stop before its directory goes. */
-  chatSessions: Readonly<{ removeProject: (projectId: string) => Promise<void> }>;
+  chatSessions: Readonly<{ removeProject: (routeKey: WorkingCopyId) => Promise<void> }>;
   /** This device's view exceptions: a permanently deleted project's go with it. */
-  viewExceptions: Readonly<{ dropProject: (projectId: string) => void }>;
+  viewExceptions: Readonly<{ dropProject: (routeKey: WorkingCopyId) => void }>;
 }>;
 
 /* The listing before the first answer: one value, so a reader of it does not re-render for a new empty one (U2). */
@@ -94,50 +95,50 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
 
   /* Row L7: the quiescence check and the session close are library commands that ask the registry. */
   const handleDeleteProject = useCallback(
-    async (projectId: string): Promise<boolean> => {
-      await requireQuiescentProject(projectId);
-      await closeProjectSession(projectId);
+    async (routeKey: WorkingCopyId): Promise<boolean> => {
+      await requireQuiescentProject(routeKey);
+      await closeProjectSession(routeKey);
       /* The library refetches the listing and the project's own queries (D9). */
-      return deleteProject(projectId);
+      return deleteProject(routeKey);
     },
     [closeProjectSession, deleteProject, requireQuiescentProject],
   );
 
   const handleRestoreProject = useCallback(
-    async (projectId: string) => {
-      const project = await getProject(projectId);
+    async (routeKey: WorkingCopyId) => {
+      const project = await getProject(routeKey);
 
       if (!project) {
         throw new Error('Project not found');
       }
 
-      await restoreProject(projectId);
+      await restoreProject(routeKey);
     },
     [getProject, restoreProject],
   );
 
   const handlePermanentlyDeleteProject = useCallback(
-    async (projectId: string): Promise<PermanentDeleteOutcome> => {
+    async (routeKey: WorkingCopyId): Promise<PermanentDeleteOutcome> => {
       /* A session this tab holds is verified through it before it closes; the closed project is then held quiescent
        * by its chat-log lease until its bytes are gone (W30), so no tab can start a run in between. */
-      await requireQuiescentProject(projectId);
-      await closeProjectSession(projectId);
-      const lease = await leaseQuiescentProject(projectId);
+      await requireQuiescentProject(routeKey);
+      await closeProjectSession(routeKey);
+      const lease = await leaseQuiescentProject(routeKey);
       let outcome: PermanentDeleteOutcome;
       try {
         // Live composer records must stop before their directory is removed, or they write it back (D11).
-        await chatSessions.removeProject(projectId);
+        await chatSessions.removeProject(routeKey);
         if (lease.lost()) {
           throw new Error("Another tab opened one of this project's chats. Close it there before deleting.");
         }
-        outcome = await permanentlyDeleteProject(projectId);
+        outcome = await permanentlyDeleteProject(routeKey);
       } finally {
         lease.release();
       }
       /* This device's view exceptions for the project go with it; a trashed project keeps them for its restore, and so
        * does one whose delete was cancelled (FW3): nothing was removed. */
       if (outcome.status === 'deleted') {
-        viewExceptions.dropProject(projectId);
+        viewExceptions.dropProject(routeKey);
       }
       return outcome;
     },
@@ -156,7 +157,7 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
    * here. An open session reads the folder its route named, which may be this copy by now, so it closes first, as
    * choosing a folder does. */
   const handleDuplicateProject = useCallback(
-    async (projectId: string): Promise<CreatedProject> => duplicateProject(projectId),
+    async (routeKey: WorkingCopyId): Promise<CreatedProject> => duplicateProject(routeKey),
     [duplicateProject],
   );
 
@@ -166,16 +167,16 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
   );
 
   const handleRepairProject = useCallback(
-    async (projectId: string): Promise<void> => {
-      await repairProject(projectId);
+    async (routeKey: WorkingCopyId): Promise<void> => {
+      await repairProject(routeKey);
     },
     [repairProject],
   );
 
   const handleUpdateName = useCallback(
-    async (projectId: string, name: string) => {
+    async (routeKey: WorkingCopyId, name: string) => {
       /* A written rename refetches the listing and the project's queries in the library (D9). */
-      await updateProject(projectId, { name });
+      await updateProject(routeKey, { name });
     },
     [updateProject],
   );

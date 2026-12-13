@@ -11,6 +11,8 @@
  * - A pending open the registry drops as stale is re-sent from a fresh answer.
  * - A chat the route switches to while the open is out reaches the session once it is live.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { InspectionEvent } from 'xstate';
@@ -23,6 +25,9 @@ import { createSessionsRegistryLogic } from '#services/sessions-store.js';
 import type { SessionRuntimeOpener } from '#services/sessions-store.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
 import { sessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
+
+const keyP1 = routeKeyFixture('p1');
+const keyP2 = routeKeyFixture('p2');
 
 vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
@@ -48,7 +53,7 @@ type Composition = Readonly<{
   registryEvents: Array<Readonly<{ type: string } & Record<string, unknown>>>;
   /** Move the library to its next epoch, as `ProjectLibrary`'s change does. */
   bumpEpoch: () => void;
-  route: (projectId: string, chatId?: string) => void;
+  route: (projectId: WorkingCopyId, chatId?: string) => void;
 }>;
 
 /* A session runtime that is never built: with no file manager its `project` child waits, so the runtime region stays
@@ -149,7 +154,7 @@ const compose = ({
         type: 'routeRequested',
         requestId: `route:${String(serial)}`,
         slugs: { workspaceSlug: 'ws', projectSlug: projectId },
-        projectId,
+        routeKey: projectId,
         ...(chatId === undefined ? {} : { chatId }),
       });
     },
@@ -165,7 +170,7 @@ const flushTasks = async (): Promise<void> => {
 describe('focus and the registry, wired (A5b)', () => {
   it('should answer every open after the facts it produced, and report facts after every live answer', async () => {
     const { focusEvents, route } = compose();
-    route('p1');
+    route(keyP1);
     await vi.waitFor(() => {
       expect(focusEvents.some((event) => event.type === 'openSettled')).toBe(true);
     });
@@ -174,7 +179,7 @@ describe('focus and the registry, wired (A5b)', () => {
     expect(focusEvents[answerAt]).toMatchObject({ result: 'live' });
     /* The session the live answer reached is described after it, never only before it. */
     expect(
-      focusEvents.slice(answerAt + 1).some((event) => event.type === 'sessionFacts' && event['projectId'] === 'p1'),
+      focusEvents.slice(answerAt + 1).some((event) => event.type === 'sessionFacts' && event['routeKey'] === keyP1),
     ).toBe(true);
   });
 
@@ -182,16 +187,16 @@ describe('focus and the registry, wired (A5b)', () => {
     /* Budget 1 and a memory release (the registry's own close) in flight: focus hears the left session go absent
      * while the registry is still notifying, and sends its next open from inside that notification. */
     const { registry, focusEvents, route } = compose({ budget: 1 });
-    route('p1');
+    route(keyP1);
     await vi.waitFor(() => {
-      expect(Object.keys(registry.getSnapshot().context.refs)).toEqual(['p1']);
+      expect(Object.keys(registry.getSnapshot().context.refs)).toEqual([keyP1]);
     });
     await flushTasks();
 
-    route('p2');
-    registry.send({ type: 'releaseMemory', keepProjectId: 'p2' });
+    route(keyP2);
+    registry.send({ type: 'releaseMemory', keepRouteKey: keyP2 });
     await vi.waitFor(() => {
-      expect(Object.keys(registry.getSnapshot().context.refs)).toEqual(['p2']);
+      expect(Object.keys(registry.getSnapshot().context.refs)).toEqual([keyP2]);
     });
 
     const results = focusEvents.filter((event) => event.type === 'openSettled').map((event) => event['result']);
@@ -201,53 +206,55 @@ describe('focus and the registry, wired (A5b)', () => {
 
   it('should tell the registry each library epoch before any open that names it', async () => {
     const { registryEvents, bumpEpoch, route, registry } = compose();
-    route('p1');
+    route(keyP1);
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs['p1']).toBeDefined();
+      expect(registry.getSnapshot().context.refs[keyP1]).toBeDefined();
     });
     bumpEpoch();
-    route('p2');
+    route(keyP2);
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs['p2']).toBeDefined();
+      expect(registry.getSnapshot().context.refs[keyP2]).toBeDefined();
     });
 
     const told = (epoch: number): number =>
       registryEvents.findIndex((event) => event.type === 'libraryEpochChanged' && event['epoch'] === epoch);
     const opened = (projectId: string): number =>
-      registryEvents.findIndex((event) => event.type === 'open' && event['projectId'] === projectId);
+      registryEvents.findIndex((event) => event.type === 'open' && event['routeKey'] === projectId);
     expect(told(0)).toBeGreaterThan(-1);
-    expect(told(0)).toBeLessThan(opened('p1'));
+    expect(told(0)).toBeLessThan(opened(keyP1));
     expect(told(1)).toBeGreaterThan(-1);
-    expect(told(1)).toBeLessThan(opened('p2'));
-    expect(registryEvents[opened('p2')]).toMatchObject({ request: { epoch: 1 } });
+    expect(told(1)).toBeLessThan(opened(keyP2));
+    expect(registryEvents[opened(keyP2)]).toMatchObject({ request: { epoch: 1 } });
   });
 
   it('should re-send an open the registry dropped as stale', async () => {
     const { registry, registryEvents, focusEvents, host, route, bumpEpoch } = compose({ budget: 1 });
-    route('p1');
+    route(keyP1);
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs['p1']).toBeDefined();
+      expect(registry.getSnapshot().context.refs[keyP1]).toBeDefined();
     });
     /* Project p1 is running, so the budget cannot close it: p2 waits in the pending slot. */
-    registry.getSnapshot().context.refs['p1']?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+    registry
+      .getSnapshot()
+      .context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
     await flushTasks();
-    route('p2');
+    route(keyP2);
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.pendingOpen?.projectId).toBe('p2');
+      expect(registry.getSnapshot().context.pendingOpen?.routeKey).toBe(keyP2);
     });
 
     /* The window `target-resume-window` names: the registry hears a library change before focus does, and the slot
      * frees inside it, so the registry drops the resume as stale (A5c) and tells focus. */
     const dropped: string[] = [];
-    registry.on('pendingOpenDropped', (event) => dropped.push(event.projectId));
+    registry.on('pendingOpenDropped', (event) => dropped.push(event.routeKey));
     registry.send({ type: 'libraryEpochChanged', epoch: 1 });
-    registry.getSnapshot().context.refs['p1']?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
-    registry.send({ type: 'close', projectId: 'p1', reason: 'user' });
-    registry.getSnapshot().context.refs['p1']?.send({ type: 'confirmClose' });
+    registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
+    registry.send({ type: 'close', routeKey: keyP1, reason: 'user' });
+    registry.getSnapshot().context.refs[keyP1]?.send({ type: 'confirmClose' });
     await vi.waitFor(() => {
-      expect(dropped).toEqual(['p2']);
+      expect(dropped).toEqual([keyP2]);
     });
-    expect(registry.getSnapshot().context.refs['p2']).toBeUndefined();
+    expect(registry.getSnapshot().context.refs[keyP2]).toBeUndefined();
     /* A drop is not a failed start: focus holds no notice for it and waits for the epoch to ask again. */
     expect(focusEvents.findLast((event) => event.type === 'openSettled')).toMatchObject({ result: 'dropped' });
     expect(host.focus.getSnapshot().hasTag('held')).toBe(false);
@@ -255,30 +262,30 @@ describe('focus and the registry, wired (A5b)', () => {
     /* The library's change reaches focus: it asks again at the new epoch and sends the open the drop cost it. */
     bumpEpoch();
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs['p2']).toBeDefined();
+      expect(registry.getSnapshot().context.refs[keyP2]).toBeDefined();
     });
-    const opens = registryEvents.filter((event) => event.type === 'open' && event['projectId'] === 'p2');
+    const opens = registryEvents.filter((event) => event.type === 'open' && event['routeKey'] === keyP2);
     expect(opens).toHaveLength(2);
     expect(opens.at(-1)).toMatchObject({ request: { epoch: 1 } });
   });
 
   it('should hand the session a chat the route switched to while the open was out, once the session is live', async () => {
     const { registry, route } = compose({ holdRuntime: true });
-    route('p1', 'chat-1');
+    route(keyP1, 'chat-1');
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs['p1']).toBeDefined();
+      expect(registry.getSnapshot().context.refs[keyP1]).toBeDefined();
     });
     /* Still opening: the runtime region has not reported. */
-    expect(registry.getSnapshot().context.status['p1']?.state).toBe('opening');
-    route('p1', 'chat-2');
+    expect(registry.getSnapshot().context.status[keyP1]?.state).toBe('opening');
+    route(keyP1, 'chat-2');
     await flushTasks();
-    registry.getSnapshot().context.refs['p1']?.send({ type: 'childReady', region: 'runtime' });
+    registry.getSnapshot().context.refs[keyP1]?.send({ type: 'childReady', region: 'runtime' });
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.status['p1']?.state).toBe('live');
+      expect(registry.getSnapshot().context.status[keyP1]?.state).toBe('live');
     });
 
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs['p1']?.getSnapshot().context.request).toMatchObject({
+      expect(registry.getSnapshot().context.refs[keyP1]?.getSnapshot().context.request).toMatchObject({
         chatId: 'chat-2',
       });
     });
@@ -291,15 +298,15 @@ describe("focus and the session's runtime (A6d)", () => {
     const { registry, host, route } = compose({ runtime: opener });
     const commands: FocusRouteCommand[] = [];
     cleanups.push(host.bindings.bindRoute((command) => commands.push(command)));
-    route('p1', 'chat-1');
+    route(keyP1, 'chat-1');
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.status['p1']?.state).toBe('live');
+      expect(registry.getSnapshot().context.status[keyP1]?.state).toBe('live');
     });
 
     opener.built[0]?.set({ focusedChat: { requestedChatId: 'chat-1', chatId: 'chat-1' } });
 
     await vi.waitFor(() => {
-      expect(commands).toContainEqual({ type: 'chatShown', projectId: 'p1', chatId: 'chat-1' });
+      expect(commands).toContainEqual({ type: 'chatShown', routeKey: keyP1, chatId: 'chat-1' });
     });
   });
 
@@ -307,9 +314,9 @@ describe("focus and the session's runtime (A6d)", () => {
   it("should settle on the project once its session is live, without waiting for the session's chat", async () => {
     const opener = sessionRuntimeOpenerStandIn();
     const { registry, host, route } = compose({ runtime: opener });
-    route('p1');
+    route(keyP1);
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.status['p1']?.state).toBe('live');
+      expect(registry.getSnapshot().context.status[keyP1]?.state).toBe('live');
     });
     await flushTasks();
 

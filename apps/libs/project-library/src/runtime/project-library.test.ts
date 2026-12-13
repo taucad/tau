@@ -29,6 +29,7 @@ import type { TestRootFiles } from '#runtime/project-library.fixture.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { generatePrefixedId, idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 
 const worker = vi.hoisted(() => ({
   getEditorState: vi.fn(async (workingCopyId: string) => ({ workingCopyId, openFiles: [] })),
@@ -382,9 +383,10 @@ describe('ProjectLibrary', () => {
     const library = createLibrary(queryClient);
 
     await library.invalidateProjectListing();
-    await library.invalidateChatListing('p1');
+    const chatCopy = workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, 'p1'));
+    await library.invalidateChatListing(chatCopy);
 
-    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([['projects'], ['chats', 'p1']]);
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([['projects'], ['chats', chatCopy]]);
   });
 
   describe('listing', () => {

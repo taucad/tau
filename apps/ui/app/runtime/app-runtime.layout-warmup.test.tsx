@@ -4,6 +4,7 @@
  * loaded, before the session is live and focus settles on it, so the layout's chunk graph no longer starts loading only
  * once the route shows the editor.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEnvironmentHost } from '#runtime/environment.fixture.js';
 import type * as AppRuntimeModule from '#runtime/app-runtime.js';
@@ -58,7 +59,7 @@ const openProject = (slug: string) => {
     type: 'routeRequested',
     requestId: `route:${slug}`,
     slugs: { workspaceSlug: 'w', projectSlug: slug },
-    projectId: `proj_${slug}`,
+    routeKey: routeKeyFixture(`proj_${slug}`),
   });
   return { runtime, focus };
 };

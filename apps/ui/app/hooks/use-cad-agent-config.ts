@@ -179,20 +179,20 @@ export const resetBrowserAgentHostAvailability = (): void => {
  * hands to every dispatch.
  */
 export const useBrowserAgentHostProjectAvailability = (providerKind: string): BrowserAgentHostProjectAvailability => {
-  const { projectId } = useProject({ enableNoContext: true }) ?? {};
+  const { routeKey } = useProject({ enableNoContext: true }) ?? {};
   // Optional: chat surfaces outside a project route render without a
   // FileManagerProvider; there is no filesystem to probe there yet.
   const fileManager = useOptionalFileManager();
   const fileManagerRef = fileManager?.fileManagerRef;
   const syncProjectRoots = fileManager?.workspace.syncProjectRoots;
-  const key = availabilityKey(projectId);
+  const key = availabilityKey(routeKey);
   const [resolved, setResolved] = useState<{
     readonly key: string;
     readonly availability: BrowserAgentHostProjectAvailability;
   }>();
 
   useEffect(() => {
-    if (projectId === undefined || fileManagerRef === undefined || syncProjectRoots === undefined) {
+    if (routeKey === undefined || fileManagerRef === undefined || syncProjectRoots === undefined) {
       // Prerequisites are still mounting — genuinely pending, never a refusal.
       return;
     }
@@ -206,7 +206,7 @@ export const useBrowserAgentHostProjectAvailability = (providerKind: string): Br
     };
     const resolve = async (): Promise<void> => {
       try {
-        const storage = await getProjectFileSystemConfig(projectId);
+        const storage = await getProjectFileSystemConfig(routeKey);
         await syncProjectRoots();
         const { openFileSystemBridge, rootDirectory } = await waitForRootedBridgeOpener(fileManagerRef);
         if (!storage) {
@@ -243,7 +243,7 @@ export const useBrowserAgentHostProjectAvailability = (providerKind: string): Br
     return () => {
       active = false;
     };
-  }, [fileManagerRef, key, projectId, syncProjectRoots]);
+  }, [fileManagerRef, key, routeKey, syncProjectRoots]);
 
   const project = resolved?.key === key ? resolved.availability : pendingAvailability;
   // A model whose catalog row has not loaded yet reads as an unknown provider.
@@ -286,7 +286,7 @@ export const useAgentHostPlacements = (): {
   /** List again if the current listing is incomplete or holds a refused agent; otherwise nothing. */
   readonly refresh: () => void;
 } => {
-  const { projectId } = useProject({ enableNoContext: true }) ?? {};
+  const { routeKey } = useProject({ enableNoContext: true }) ?? {};
   const [state, setState] = useState<{
     readonly targets: readonly AgentHostPlacementTarget[];
     readonly loading: boolean;
@@ -301,7 +301,7 @@ export const useAgentHostPlacements = (): {
       listed = targets;
       for (const target of targets) {
         publishAvailability(
-          availabilityKey(projectId, target.hostId),
+          availabilityKey(routeKey, target.hostId),
           target.online
             ? { status: 'available', durability: 'exclusive-append' }
             : { status: 'unavailable', reason: `${target.label} is offline.` },
@@ -347,7 +347,7 @@ export const useAgentHostPlacements = (): {
       globalThis.removeEventListener('focus', rediscoverIfStale);
       stopListening();
     };
-  }, [projectId]);
+  }, [routeKey]);
 
   const refresh = useCallback(() => {
     rediscoverIfStaleRef.current();

@@ -263,7 +263,12 @@ export type CreateProjectOptions = CreateProjectFromKernel | CreateProjectFromDa
  * A created project: its manifest, `id` its working copy's key (the key its route names, W7), `projectId` the project
  * id its directory carries, and its slugs.
  */
-export type CreatedProject = Project & { readonly slugs: ProjectSlugs; readonly projectId: ProjectId };
+export type CreatedProject = Omit<Project, 'id'> & {
+  /** The new copy's route key: its row's working-copy key. */
+  readonly id: WorkingCopyId;
+  readonly slugs: ProjectSlugs;
+  readonly projectId: ProjectId;
+};
 
 /** A routed project's manifest: strict, or degraded with the issue that write-protects it (blueprint R3/R4). */
 type ManifestRead = Extract<ProjectManifestReadResult, { success: true }>;
@@ -290,7 +295,7 @@ export type ProjectLibrarySessions = Readonly<{
   ) => {
     unsubscribe: () => void;
   };
-  send: (event: Readonly<{ type: 'close'; projectId: string; reason: 'user' }>) => void;
+  send: (event: Readonly<{ type: 'close'; routeKey: WorkingCopyId; reason: 'user' }>) => void;
 }>;
 
 /**
@@ -302,9 +307,9 @@ export type ProjectLibrarySessions = Readonly<{
  */
 export type ProjectLibraryChatSessions<Projection = unknown> = Readonly<{
   noteCreatedEmpty: (routeKey: string, chatId: string) => void;
-  observedChatIdsOf: (projectId: string) => readonly string[];
+  observedChatIdsOf: (routeKey: WorkingCopyId) => readonly string[];
   getProjection: (chatId: string) => Projection | undefined;
-  getProjectClosePlan: (projectId: string) => Promise<Readonly<{ liveChatIds: readonly string[] }>>;
+  getProjectClosePlan: (routeKey: WorkingCopyId) => Promise<Readonly<{ liveChatIds: readonly string[] }>>;
 }>;
 
 /**
@@ -350,7 +355,7 @@ export type ProjectCommandsServices<Projection = unknown> = Readonly<{
    * cloud deletion: a project born with no remote backs up by default (D19).
    */
   cloudIntent: Readonly<{
-    set: (workingCopyId: WorkingCopyId, intent: 'default' | 'open', projectId: string) => void;
+    set: (workingCopyId: WorkingCopyId, intent: 'default' | 'open', projectId: ProjectId) => void;
     /** Forget a working copy's intent once the copy is gone: a minted key is never reused (W7). */
     clear: (workingCopyId: WorkingCopyId) => void;
   }>;
@@ -376,7 +381,7 @@ export type ProjectCommandsHost<
   /** A pass's listing; `reuse` accepts the current pass's when its epoch is still current. */
   discover: (options?: Readonly<{ reuse?: boolean }>) => Promise<LibraryDiscoveryResult>;
   beginMutation: (
-    projectId: string,
+    projectId: ProjectId,
     options: Readonly<{ gated: boolean }>,
   ) => Promise<
     Readonly<{
@@ -394,9 +399,9 @@ export type ProjectCommandsHost<
   sessions: () => ProjectLibrarySessions | undefined;
   chatSessions: () => ProjectLibraryChatSessions<Projection> | undefined;
   /** One project's own queries changed (D9: the library writes the cache, A4b). */
-  invalidateProject: (projectId: string) => void;
+  invalidateProject: (routeKey: WorkingCopyId) => void;
   /** A project is gone for good: its own queries are dropped. */
-  forgetProject: (projectId: string) => void;
+  forgetProject: (routeKey: WorkingCopyId) => void;
   /** The journal rows this tab saw fail, which a delete does not leave out of its proof (review N2). */
   failedDeletes: () => ReadonlySet<string>;
   /**
@@ -590,16 +595,16 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * The routed project's manifest: strict, or degraded with the issue that write-protects it (blueprint R3/R4).
    * Identity comes from the established route binding.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    * @returns The read, or `undefined` when there is no readable manifest.
    */
-  public readonly readProjectManifest = async (projectId: string): Promise<ManifestRead | undefined> => {
+  public readonly readProjectManifest = async (routeKey: WorkingCopyId): Promise<ManifestRead | undefined> => {
     await this.#host.whenDiscoveryReady();
     const fileManager = await this.#host.facade();
     const read = async (): Promise<ManifestRead | undefined> => {
       try {
         const result = readProjectManifestBytes(
-          await fileManager.recordFiles.readFile(`/projects/${projectId}/tau.json`),
+          await fileManager.recordFiles.readFile(`/projects/${routeKey}/tau.json`),
         );
         return result.success ? result : undefined;
       } catch {
@@ -614,8 +619,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     /* The route's read failed. Its known locations are read under the project's locks (`locationsOf` and the route's
      * directory, fast-path FW3): what they hold now is evidence for the index, so the pass below re-reads only them and
      * rebinds the route to a copy that holds the id. */
-    const configured = await getProjectFileSystemConfig(projectId);
-    const keys = await resolveRouteKeys(projectId);
+    const configured = await getProjectFileSystemConfig(routeKey);
+    const keys = await resolveRouteKeys(routeKey);
     /* An authority from before FW3 does not serve the probe; its pass reads storage as before (review m3, N3). */
     try {
       await fileManager.client.probeProjectDirectories({
@@ -635,26 +640,26 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   /**
    * The project's manifest with its id.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    * @returns The project, or `undefined`.
    */
-  public readonly getProject = async (projectId: string): Promise<Project | undefined> => {
-    const read = await this.readProjectManifest(projectId);
-    return read === undefined ? undefined : { ...read.data, id: projectId };
+  public readonly getProject = async (routeKey: WorkingCopyId): Promise<Project | undefined> => {
+    const read = await this.readProjectManifest(routeKey);
+    return read === undefined ? undefined : { ...read.data, id: routeKey };
   };
 
   /**
    * Merge an update into `tau.json`. Rejects while it is degraded: the normalized view is lossy (blueprint R4).
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    * @param update - The fields to merge.
    * @returns The updated project, or `undefined` when there is no manifest.
    */
   public readonly updateProject = async (
-    projectId: string,
+    routeKey: WorkingCopyId,
     update: PartialDeep<ProjectManifest>,
   ): Promise<Project | undefined> => {
-    const project = await this.readProjectManifest(projectId);
+    const project = await this.readProjectManifest(routeKey);
     if (!project) {
       return undefined;
     }
@@ -666,51 +671,51 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const updated = deepmerge(project.data, update) as ProjectManifest;
     const fileManager = await this.#host.facade();
     await fileManager.recordFiles.writeFile(
-      `/projects/${projectId}/tau.json`,
+      `/projects/${routeKey}/tau.json`,
       serializeProjectManifest(projectToManifest(updated)),
     );
-    this.#projectChanged(projectId);
-    return { ...updated, id: projectId };
+    this.#projectChanged(routeKey);
+    return { ...updated, id: routeKey };
   };
 
   /**
    * Rewrite a degraded `tau.json` as its normalized strict manifest; refuses a JSON syntax error.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    * @returns The project, or `undefined` when there is no manifest.
    */
-  public readonly repairProject = async (projectId: string): Promise<Project | undefined> => {
-    const project = await this.readProjectManifest(projectId);
+  public readonly repairProject = async (routeKey: WorkingCopyId): Promise<Project | undefined> => {
+    const project = await this.readProjectManifest(routeKey);
     if (!project?.issue) {
-      return project === undefined ? undefined : { ...project.data, id: projectId };
+      return project === undefined ? undefined : { ...project.data, id: routeKey };
     }
     // Defaults would erase text a person can still fix by hand.
     if (project.issue.code === 'manifest-invalid-json') {
       throw new Error('tau.json is not valid JSON. Fix it in the editor; Repair would discard its text.');
     }
     const fileManager = await this.#host.facade();
-    await fileManager.recordFiles.writeFile(`/projects/${projectId}/tau.json`, serializeProjectManifest(project.data));
+    await fileManager.recordFiles.writeFile(`/projects/${routeKey}/tau.json`, serializeProjectManifest(project.data));
     this.#host.invalidateListing();
-    this.#host.invalidateProject(projectId);
-    return { ...project.data, id: projectId };
+    this.#host.invalidateProject(routeKey);
+    return { ...project.data, id: routeKey };
   };
 
   /**
    * Copy a project under a fresh id, beside its source.
    *
-   * @param projectId - The source project.
+   * @param routeKey - The source project.
    * @returns The copy and its slugs.
    */
-  public readonly duplicateProject = async (projectId: string): Promise<CreatedProject> => {
+  public readonly duplicateProject = async (routeKey: WorkingCopyId): Promise<CreatedProject> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    const sourceProject = await this.getProject(projectId);
+    const sourceProject = await this.getProject(routeKey);
     if (!sourceProject) {
-      throw new Error(`Project not found: ${projectId}`);
+      throw new Error(`Project not found: ${routeKey}`);
     }
-    const sourceConfig = await getProjectFileSystemConfig(projectId);
+    const sourceConfig = await getProjectFileSystemConfig(routeKey);
     if (!sourceConfig) {
-      throw new Error(`Project locator not found: ${projectId}`);
+      throw new Error(`Project locator not found: ${routeKey}`);
     }
     if (sourceConfig.backend === 'memory') {
       throw new WorkspaceDirectoryRequiredError('unsupported');
@@ -722,7 +727,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     /* A copy is a new project (fresh id) in a new working copy (minted key, OQ3). */
     const targetId = generateProjectId();
     const targetWorkingCopyId = generateWorkingCopyId();
-    const sourceKeys = await resolveRouteKeys(projectId);
+    const sourceKeys = await resolveRouteKeys(routeKey);
     const targetManifest = projectToManifest({
       ...sourceProject,
       /* A name near the manifest's limit would pass it with the suffix, failing the copy's commit. */
@@ -746,7 +751,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
        registry-selected writable records. The fresh manifest is written by
        the commit, so the source's own `tau.json` is dropped. */
     const sourceFiles = Object.fromEntries(
-      Object.entries(await fileManager.readDuplicateProjectFiles(`/projects/${projectId}`))
+      Object.entries(await fileManager.readDuplicateProjectFiles(`/projects/${routeKey}`))
         .filter(([path]) => path !== 'tau.json')
         .map(([path, content]) => [path, { content }]),
     );
@@ -803,7 +808,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * @returns The copy's keys afterwards.
    */
   public readonly makeSeparateProject = async (
-    routeKey: string,
+    routeKey: WorkingCopyId,
     holdRevisions: (proposed: ProjectId) => Promise<ProjectId | void>,
   ): Promise<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>> => {
     const held = await this.#heldCopyCommands();
@@ -855,7 +860,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * @param routeKey - The copy's route key.
    * @param releaseHold - The revisions half (`RevisionClient.keepInSync`).
    */
-  public readonly keepInSync = async (routeKey: string, releaseHold: () => Promise<void>): Promise<void> => {
+  public readonly keepInSync = async (routeKey: WorkingCopyId, releaseHold: () => Promise<void>): Promise<void> => {
     const held = await this.#heldCopyCommands();
     await held.keepInSync(this.#heldCopyContext(), routeKey, releaseHold);
   };
@@ -863,46 +868,46 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   /**
    * Move a project to the Trash.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    * @returns Whether a library row was actually trashed — a vanished row is not a success (DF3).
    */
-  public readonly trashProject = async (projectId: string): Promise<boolean> => {
+  public readonly trashProject = async (routeKey: WorkingCopyId): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
     /* The route's own library row (audit row 14), by the route row's key. */
-    const { routeId } = await resolveRouteKeys(projectId);
+    const { routeId } = await resolveRouteKeys(routeKey);
     const trashed = await worker.trashProject(routeId);
     if (trashed?.deletedAt === undefined) {
-      this.#rowChanged(projectId);
+      this.#rowChanged(routeKey);
       return false;
     }
     const fileManager = await this.#host.facade();
-    await writeProjectLibraryFile(fileManager.recordFiles, projectId, { deletedAt: trashed.deletedAt });
+    await writeProjectLibraryFile(fileManager.recordFiles, routeKey, { deletedAt: trashed.deletedAt });
     this.#host.noteLibraryChanged();
-    this.#rowChanged(projectId);
+    this.#rowChanged(routeKey);
     return true;
   };
 
   /**
    * Bring a project back from the Trash.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    * @returns Whether a library row was restored.
    */
-  public readonly restoreProject = async (projectId: string): Promise<boolean> => {
+  public readonly restoreProject = async (routeKey: WorkingCopyId): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
     /* The route's own library row (audit row 14), by the route row's key. */
-    const { routeId } = await resolveRouteKeys(projectId);
+    const { routeId } = await resolveRouteKeys(routeKey);
     const restored = await worker.restoreProject(routeId);
     if (!restored) {
-      this.#rowChanged(projectId);
+      this.#rowChanged(routeKey);
       return false;
     }
     const fileManager = await this.#host.facade();
-    await writeProjectLibraryFile(fileManager.recordFiles, projectId, {});
+    await writeProjectLibraryFile(fileManager.recordFiles, routeKey, {});
     this.#host.noteLibraryChanged();
-    this.#rowChanged(projectId);
+    this.#rowChanged(routeKey);
     return true;
   };
 
@@ -911,24 +916,24 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * locator, or else the one the project's route binds. Every other directory that carries the id is untouched, and
    * while one does, so is the device state keyed by the id; the last copy's delete removes that state too.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    * @param locator - The copy to delete. While another directory carries the id, the project need not be in the Trash.
    * @returns `deleted`, or `cancelled` when the authority found no other copy holding the id once the journal had waived
    *   the Trash for one (FW3, the operator's "cancel and say so"): nothing was removed and the project stays as it was.
    */
   public readonly permanentlyDeleteProject = async (
-    projectId: string,
+    routeKey: WorkingCopyId,
     locator?: ProjectLocator,
   ): Promise<PermanentDeleteOutcome> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    const keys = await resolveRouteKeys(projectId);
+    const keys = await resolveRouteKeys(routeKey);
     /* Rule 4: a row this tab replays for the project settles first, so the locator is read after it. */
     const mutation = await this.#host.beginMutation(keys.projectId, { gated: true });
     let operation: PendingProjectOperation | undefined;
     let survives = false;
     try {
-      const target = await this.#discoverPermanentDeleteStorage(projectId, locator);
+      const target = await this.#discoverPermanentDeleteStorage(routeKey, locator);
       survives = target.survives;
       /* The journal names the route beside the project (project identity W2): a cancelled delete finds its row by it. */
       const { routeId } = keys;
@@ -948,16 +953,16 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const committed = await mutation.apply(operation, worker);
     if (committed.status === 'cancelled') {
       /* Nothing was removed: the project, its state and its route stay, and its queries are read again. */
-      this.#host.invalidateProject(projectId);
+      this.#host.invalidateProject(routeKey);
       return committed;
     }
     this.#host.noteLibraryChanged();
     /* The settled row moved the epoch and owes the pass that drops the card (fast-path blueprint FW1). */
     if (survives) {
       // Another copy keeps the project: its queries are read again, from the copy the route binds now.
-      this.#host.invalidateProject(projectId);
+      this.#host.invalidateProject(routeKey);
     } else {
-      this.#host.forgetProject(projectId);
+      this.#host.forgetProject(routeKey);
     }
     return { status: 'deleted' };
   };
@@ -1000,14 +1005,14 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * a close would cut. Any other project, a trashed one included, is verified headlessly from its durable chat logs under
    * a lease (W30), so it need not be restored or opened.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    */
-  public readonly verifyProjectQuiescent = async (projectId: string): Promise<void> => {
-    if (selectProjectLive(this.#sessions().getSnapshot(), projectId)) {
-      await this.#verifyLiveProjectQuiescent(projectId);
+  public readonly verifyProjectQuiescent = async (routeKey: WorkingCopyId): Promise<void> => {
+    if (selectProjectLive(this.#sessions().getSnapshot(), routeKey)) {
+      await this.#verifyLiveProjectQuiescent(routeKey);
       return;
     }
-    const lease = await this.leaseQuiescentProject(projectId);
+    const lease = await this.leaseQuiescentProject(routeKey);
     lease.release();
   };
 
@@ -1016,16 +1021,16 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * open a chat writer, and read each log headlessly while it is held. A run that has not ended refuses, with its
    * reason; so does a chat another tab still leads. The caller releases the lease once its irreversible step is done.
    *
-   * @param projectId - The project, closed in this tab.
+   * @param routeKey - The project, closed in this tab.
    * @returns The held lease: `lost` once a peer stole a chat's lock, `release` to end it.
    */
   public readonly leaseQuiescentProject = async (
-    projectId: string,
+    routeKey: WorkingCopyId,
   ): Promise<Readonly<{ lost: () => boolean; release: () => void }>> => {
-    if (selectProjectLive(this.#sessions().getSnapshot(), projectId)) {
+    if (selectProjectLive(this.#sessions().getSnapshot(), routeKey)) {
       throw new Error('Close this project before deleting it.');
     }
-    const { routeId } = await resolveRouteKeys(projectId);
+    const { routeId } = await resolveRouteKeys(routeKey);
     const chats = await this.#storedChatsOf(routeId);
     if (chats.length === 0) {
       return { lost: () => false, release: () => undefined };
@@ -1035,7 +1040,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       return { leaseSettledChatLogs };
     });
     return leaseSettledChatLogs({
-      projectId,
+      projectId: routeKey,
       chats,
       readLog: async (chatId) =>
         this.#host.readChats(async (source) => source.readChatLog(routeId, chatId), routeId, { retry: false }),
@@ -1046,21 +1051,21 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * Close the project's live session, for a person's delete or directory change: resolves once the registry has
    * dropped it, at once when it holds none.
    *
-   * @param projectId - The project.
+   * @param routeKey - The project.
    */
-  public readonly closeProjectSession = async (projectId: string): Promise<void> => {
+  public readonly closeProjectSession = async (routeKey: WorkingCopyId): Promise<void> => {
     const sessions = this.#sessions();
-    if (!selectProjectLive(sessions.getSnapshot(), projectId)) {
+    if (!selectProjectLive(sessions.getSnapshot(), routeKey)) {
       return;
     }
     await new Promise<void>((resolve) => {
       const subscription = sessions.subscribe((snapshot) => {
-        if (!selectProjectLive(snapshot, projectId)) {
+        if (!selectProjectLive(snapshot, routeKey)) {
           subscription.unsubscribe();
           resolve();
         }
       });
-      sessions.send({ type: 'close', projectId, reason: 'user' });
+      sessions.send({ type: 'close', routeKey, reason: 'user' });
     });
   };
 
@@ -1074,11 +1079,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     );
   }
 
-  async #verifyLiveProjectQuiescent(projectId: string): Promise<void> {
+  async #verifyLiveProjectQuiescent(routeKey: WorkingCopyId): Promise<void> {
     const chatSessions = this.#chatSessions();
-    const { routeId } = await resolveRouteKeys(projectId);
+    const { routeId } = await resolveRouteKeys(routeKey);
     const chats = await this.#storedChatsOf(routeId);
-    const observed = new Set(chatSessions.observedChatIdsOf(projectId));
+    const observed = new Set(chatSessions.observedChatIdsOf(routeKey));
     if (
       chats.some((chat: Chat) => {
         const projection = chatSessions.getProjection(chat.id);
@@ -1087,7 +1092,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     ) {
       throw new Error('Wait for every chat history to load before deleting this project.');
     }
-    const plan = await chatSessions.getProjectClosePlan(projectId);
+    const plan = await chatSessions.getProjectClosePlan(routeKey);
     if (plan.liveChatIds.length > 0) {
       throw new Error('This project has running work. Stop it and wait for the chat log to settle before deleting.');
     }
@@ -1110,18 +1115,18 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   }
 
   /** The listing and the project's own queries are read again (D9: only the library writes them). */
-  #projectChanged(projectId: string): void {
+  #projectChanged(routeKey: WorkingCopyId): void {
     void this.#host.invalidateProjectListing();
-    this.#host.invalidateProject(projectId);
+    this.#host.invalidateProject(routeKey);
   }
 
   /**
    * Only the project's library row moved (the Trash): the listing is enriched again from the current pass, with no
    * scan, and the project's own queries are read again (fast-path blueprint FW1).
    */
-  #rowChanged(projectId: string): void {
+  #rowChanged(routeKey: WorkingCopyId): void {
     void this.#host.refreshListingRows();
-    this.#host.invalidateProject(projectId);
+    this.#host.invalidateProject(routeKey);
   }
 
   /** The held-copy commands (W9), read when one runs, so they are not in the interactive tier of Home. */
@@ -1133,8 +1138,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   #heldCopyContext(): HeldCopyContext {
     return {
       host: this.#host,
-      rowChanged: (projectId) => {
-        this.#rowChanged(projectId);
+      rowChanged: (routeKey) => {
+        this.#rowChanged(routeKey);
       },
     };
   }
@@ -1234,7 +1239,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       locator,
       configured,
     }: Readonly<{
-      projectId: string;
+      projectId: ProjectId;
       locator: ProjectLocator | undefined;
       configured: Awaited<ReturnType<typeof getProjectFileSystemConfig>>;
     }>,

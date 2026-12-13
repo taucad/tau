@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -13,6 +14,8 @@ import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
 import { ChatAttachmentDirectoriesContext } from '#components/chat/attachment-preview.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+
+const keyP1 = routeKeyFixture('p1');
 
 type SendFilesInvocation = ToolInvocation<typeof toolName.sendFiles>;
 type Sent = Extract<SendFilesInvocation, { state: 'output-available' }>;
@@ -90,7 +93,7 @@ const fileManager: FileManagerContextValue = {
 };
 
 const projectContext: ProjectContextValue = {
-  projectId: 'p1',
+  routeKey: keyP1,
   cloudProjectId: undefined,
   projectRef: {
     send(event) {

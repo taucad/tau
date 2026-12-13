@@ -400,9 +400,9 @@ function ModelWorkbenchPanel(): React.JSX.Element {
 }
 
 function RevisionsWorkbenchPanel({ api }: IDockviewPanelProps): React.JSX.Element {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   /* The toolbar chip reads as pressed while History is on screen (C2). */
-  useReportHistoryPaneShown(projectId, useWorkbenchPanelShown(api));
+  useReportHistoryPaneShown(routeKey, useWorkbenchPanelShown(api));
   return (
     <PaneBody shape='list' label='History'>
       <RevisionsPanelBody />
@@ -2287,7 +2287,7 @@ export const WorkbenchDockview = memo(function ({
   /** Reports the Dockview once ready, and `undefined` on unmount, for the workspace's Workbench toggle. */
   readonly onApiChange?: (api: DockviewApi | undefined) => void;
 } = {}): React.JSX.Element {
-  const { editorRef, projectId } = useProject();
+  const { editorRef, routeKey } = useProject();
   const workspace = useProjectWorkspace();
   const { connectWorkbench, setWorkbenchOpen, layoutController } = workspace;
   /* The adapter's host: the project's layout, or on a page without one (share and preview) the editor (A8c). */
@@ -2319,7 +2319,7 @@ export const WorkbenchDockview = memo(function ({
       (node === false || node === undefined ? node : arrangement.report(node)) as Node;
     return {
       editor: editorRef,
-      projectId,
+      projectId: routeKey,
       profile,
       isMobile,
       controller: {
@@ -2345,7 +2345,7 @@ export const WorkbenchDockview = memo(function ({
       connectBrowser: profile === 'shared' ? undefined : connectWorkbenchBrowser,
       connectAgentSignIns: profile === 'shared' ? undefined : connectWorkbenchAgentSignIns,
     };
-  }, [connectWorkbench, editorRef, isMobile, layoutController, profile, projectId, setWorkbenchOpen]);
+  }, [connectWorkbench, editorRef, isMobile, layoutController, profile, routeKey, setWorkbenchOpen]);
 
   /* The Dockview reaches its adapter through this ref callback (I1, react-policy 5.5): once Dockview is ready the
    * adapter holds its `DockviewApi` until the ref's cleanup, and owns every listener on it and on the editor. */

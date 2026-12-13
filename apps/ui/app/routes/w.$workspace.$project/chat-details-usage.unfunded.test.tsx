@@ -8,7 +8,7 @@ const { useChatRecords, useProjectChatUsage } = vi.hoisted(() => ({
 }));
 vi.mock('#hooks/use-chats.js', () => ({ useProjectChatUsage }));
 vi.mock('#hooks/use-chat-records.js', () => ({ useChatRecords }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project_one' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project_one' }) }));
 
 const { ChatDetailsUsage } = await import('#routes/w.$workspace.$project/chat-details-usage.unfunded.js');
 

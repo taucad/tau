@@ -634,9 +634,9 @@ export class ProjectLibrary<
     this.access = createLibraryAccess({
       ...options,
       ports: {
-        verifyProjectRoute: async ({ projectId }) => {
+        verifyProjectRoute: async ({ routeKey }) => {
           const fileManager = await this.#facade();
-          const keys = await resolveRouteKeysOrUnknown(projectId);
+          const keys = await resolveRouteKeysOrUnknown(routeKey);
           /* A key no row holds here is a copy missing on this device: the pass that follows classifies it. */
           if (keys === undefined) {
             return { status: 'discovery-required' };
@@ -647,15 +647,15 @@ export class ProjectLibrary<
             ? { status: 'verified', project: { ...verification.project.manifest, id: keys.routeId } }
             : { status: verification.status };
         },
-        ensureProjectLibraryState: async ({ projectId }) => {
+        ensureProjectLibraryState: async ({ routeKey }) => {
           const [fileManager, worker] = await Promise.all([this.#facade(), this.getReadiedWorker()]);
-          return ensureProjectLibraryState(fileManager.recordFiles, worker, projectId);
+          return ensureProjectLibraryState(fileManager.recordFiles, worker, routeKey);
         },
-        discoveryPass: async ({ projectId, signal }) => {
+        discoveryPass: async ({ routeKey, signal }) => {
           const pass = await this.#requestPass({ reuse: true, signal });
-          return { ...pass, result: await routeDiscoveryView(pass.result, projectId) };
+          return { ...pass, result: await routeDiscoveryView(pass.result, routeKey) };
         },
-        getProjectFileSystemConfig: async ({ projectId, discovery }) => classifyMissingProject(projectId, discovery),
+        getProjectFileSystemConfig: async ({ routeKey, discovery }) => classifyMissingProject(routeKey, discovery),
         beginAccessSpan: () => readLocalProjectOpenPerformance()?.begin('access.check'),
       },
     });
@@ -1012,13 +1012,13 @@ export class ProjectLibrary<
   };
 
   /** One project's own queries changed: its row is read again where it is shown. */
-  public readonly invalidateProject = (projectId: string): void => {
-    void this.queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+  public readonly invalidateProject = (routeKey: WorkingCopyId): void => {
+    void this.queryClient.invalidateQueries({ queryKey: ['project', routeKey] });
   };
 
   /** A project is gone for good: its own queries are dropped. */
-  public readonly forgetProject = (projectId: string): void => {
-    this.queryClient.removeQueries({ queryKey: ['project', projectId] });
+  public readonly forgetProject = (routeKey: WorkingCopyId): void => {
+    this.queryClient.removeQueries({ queryKey: ['project', routeKey] });
   };
 
   /**
@@ -1026,10 +1026,12 @@ export class ProjectLibrary<
    * root file facade.
    */
   public readonly rememberChatPlacement = async (
-    placement: Readonly<{ projectId: string; chatId: string; execution?: CadAgentExecution }>,
+    placement: Readonly<{ routeKey: WorkingCopyId; chatId: string; execution?: CadAgentExecution }>,
   ): Promise<void> => {
     const fileManager = await this.#facade();
-    await rememberChatPlacement(fileManager.recordFiles, placement);
+    /* The placements record is filed under the copy's route key (its storage still names it `projectId`). */
+    const { routeKey, ...rest } = placement;
+    await rememberChatPlacement(fileManager.recordFiles, { ...rest, projectId: routeKey });
   };
 
   /** The project listing changed. */
@@ -1037,8 +1039,8 @@ export class ProjectLibrary<
     this.queryClient.invalidateQueries({ queryKey: ['projects'] });
 
   /** A project's chat listing changed. */
-  public readonly invalidateChatListing = async (projectId: string): Promise<unknown> =>
-    this.queryClient.invalidateQueries({ queryKey: ['chats', projectId] });
+  public readonly invalidateChatListing = async (routeKey: WorkingCopyId): Promise<unknown> =>
+    this.queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
 
   /**
    * A library row moved and nothing on disk did (a project went in or out of the Trash, its activity moved): the
@@ -1182,18 +1184,18 @@ export class ProjectLibrary<
    * Route access (row L8): asks `libraryAccess` with `accessAsked` and settles with its `accessAnswered`. Until A5b the
    * route awaits it through `getProjectRouteAccess`, which keeps its promise signature over that pair.
    *
-   * @param projectId - The project the route opens.
+   * @param routeKey - The project the route opens.
    * @returns The answer; a port that rejected rejects with its message.
    */
-  public readonly routeAccess = async (projectId: string): Promise<ProjectRouteAccess> => {
+  public readonly routeAccess = async (routeKey: WorkingCopyId): Promise<ProjectRouteAccess> => {
     try {
-      return await this.#libraryRouteAccess(projectId);
+      return await this.#libraryRouteAccess(routeKey);
     } catch (error) {
       /* R7, B5: with the library's database unopenable, a project the file service verifies still opens. */
       if (!this.#isLibraryUnavailable()) {
         throw error;
       }
-      return this.#routeAccessWithoutLibrary(projectId);
+      return this.#routeAccessWithoutLibrary(routeKey);
     }
   };
 
@@ -1206,7 +1208,7 @@ export class ProjectLibrary<
    * @returns The mutation, once admitted.
    */
   public readonly beginMutation = async (
-    projectId: string,
+    projectId: ProjectId,
     { gated }: Readonly<{ gated: boolean }>,
   ): Promise<LibraryMutation<ObjectStore>> => {
     this.#startRecovery();
@@ -1719,7 +1721,7 @@ export class ProjectLibrary<
   }
 
   /** Route access through the library's machines (row L8). */
-  async #libraryRouteAccess(projectId: string): Promise<ProjectRouteAccess> {
+  async #libraryRouteAccess(routeKey: WorkingCopyId): Promise<ProjectRouteAccess> {
     this.#startRecovery();
     const requestId = this.#nextRequestId('access');
     return new Promise<ProjectRouteAccess>((resolve, reject) => {
@@ -1734,7 +1736,7 @@ export class ProjectLibrary<
           resolve(event.answer);
         }
       });
-      this.access.send({ type: 'accessAsked', requestId, projectId });
+      this.access.send({ type: 'accessAsked', requestId, routeKey });
     });
   }
 

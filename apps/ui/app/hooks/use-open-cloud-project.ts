@@ -293,13 +293,13 @@ export const cloudProjectStub = (entry: CloudProject): CreateProjectOptions => (
 const navigateWithOpenAhead = async (
   input: Readonly<{
     runtime: AppRuntime | undefined;
-    projectId: string;
+    routeKey: WorkingCopyId;
     slugs: Readonly<{ workspaceSlug: string; projectSlug: string }>;
     asserted: boolean;
     navigate: () => Promise<void>;
   }>,
 ): Promise<void> => {
-  const { runtime, projectId, slugs, asserted, navigate } = input;
+  const { runtime, routeKey, slugs, asserted, navigate } = input;
   /* Best effort: whatever the early open does, the click navigates, and the session opens the project itself. */
   let release: (() => void) | undefined;
   try {
@@ -307,7 +307,7 @@ const navigateWithOpenAhead = async (
       runtime === undefined
         ? undefined
         : selectRuntimeOpenAhead(runtime)({
-            projectId,
+            routeKey,
             slugs,
             ...(asserted ? { asserted: true } : {}),
           });
@@ -357,11 +357,11 @@ export const useOpenCloudProject = (
       const account = getRevisionSessionUser()?.id;
       /* A choice made on the notice answers the prompt the notice already was. */
       const ask: AskAwayCopy = choice === undefined ? askAwayCopy : async () => choice.chosen;
-      const openListed = async (copy: Readonly<{ id: string; slugs: ProjectSlugs }>): Promise<void> => {
+      const openListed = async (copy: Readonly<{ id: WorkingCopyId; slugs: ProjectSlugs }>): Promise<void> => {
         const { slugs } = copy;
         await navigateWithOpenAhead({
           runtime,
-          projectId: copy.id,
+          routeKey: copy.id,
           slugs,
           asserted: false,
           navigate: async () => navigate(projectUrl(slugs)),
@@ -600,7 +600,7 @@ export const useOpenCloudProject = (
       /* Open ahead by the row's key, as the held path does with `held.id`. */
       await navigateWithOpenAhead({
         runtime,
-        projectId: created.id,
+        routeKey: created.id,
         slugs: created.slugs,
         asserted: created.asserted,
         navigate: async () => navigate(projectUrl(created.slugs)),

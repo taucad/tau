@@ -90,7 +90,7 @@ vi.mock('#hooks/use-revision-status.js', () => ({
 
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'p',
+    routeKey: 'p',
     editorRef: { send: mockEditorRefSend },
   }),
 }));

@@ -1,3 +1,5 @@
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
@@ -183,14 +185,14 @@ vi.mock('@taucad/ui/components/alert-dialog', () => ({
 const mockRow = vi.fn();
 const mockCloseProject = vi.fn();
 const mockGetProjectClosePlan = vi.fn();
-let liveProjectIds: readonly string[] = [];
+let liveRouteKeys: readonly string[] = [];
 /** Why a project's session closed, by project: the registry's `closed` entries. */
 let closedReasons: Readonly<Record<string, string>> = {};
 vi.mock('#hooks/use-sessions.js', () => ({
-  useLiveProjectIds: () => liveProjectIds,
+  useLiveRouteKeys: () => liveRouteKeys,
   useProjectLiveness: (projectId: string) => ({
     projectId,
-    live: liveProjectIds.includes(projectId),
+    live: liveRouteKeys.includes(projectId),
     status: undefined,
     closedReason: closedReasons[projectId],
     policyRefusal: undefined,
@@ -209,8 +211,8 @@ vi.mock('#hooks/use-sidebar-status.js', async (importOriginal) => {
 const chatSessionStore = { getProjectClosePlan: mockGetProjectClosePlan, noteCreatedEmpty: mockNoteCreatedEmpty };
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: () => chatSessionStore }));
 
-const closedRow = (projectId: string): SidebarStatusModule.ProjectSidebarRow => ({
-  projectId,
+const closedRow = (routeKey: string): SidebarStatusModule.ProjectSidebarRow => ({
+  routeKey: routeIdOf(routeKey),
   glyph: 'none',
   closing: false,
   attention: 0,
@@ -224,10 +226,13 @@ const closedRow = (projectId: string): SidebarStatusModule.ProjectSidebarRow => 
   runs: 0,
 });
 
+const keyProjOne = routeKeyFixture('proj_one');
+const keyProjTwo = routeKeyFixture('proj_two');
+
 const firstProject = {
   locator: { backend: 'node', path: '/picked', relativeDirectory: 'one' },
-  id: 'proj_one',
-  projectId: 'proj_one',
+  id: keyProjOne,
+  projectId: 'proj_one_project',
   name: 'One',
   description: 'First',
   lastActivityAt: 10,
@@ -236,7 +241,7 @@ const firstProject = {
 };
 const secondProject = {
   ...firstProject,
-  id: 'proj_two',
+  id: keyProjTwo,
   /* The row's key is its working copy's; its project is what the new chat's record names. */
   projectId: 'proj_two_project',
   name: 'Two',
@@ -273,7 +278,7 @@ describe('ProjectNavigation', () => {
     mockIsProjectExpanded.mockImplementation((_projectId: string, active: boolean) => active);
     mockSetProjectDisclosure.mockResolvedValue(undefined);
     mockNavigate.mockResolvedValue(undefined);
-    liveProjectIds = [];
+    liveRouteKeys = [];
     closedReasons = {};
     mockRow.mockImplementation((projectId: string) => closedRow(projectId));
     mockGetProjectClosePlan.mockResolvedValue({
@@ -356,7 +361,7 @@ describe('ProjectNavigation', () => {
       ...projectsResult,
       projects: Array.from({ length: 12 }, (_, index) => ({
         ...firstProject,
-        id: `proj_${index + 1}`,
+        id: routeKeyFixture(`proj_${index + 1}`),
         name: `Project ${index + 1}`,
         lastActivityAt: index + 1,
         slugs: { workspaceSlug: 'home', projectSlug: `project-${index + 1}` },
@@ -382,7 +387,7 @@ describe('ProjectNavigation', () => {
       ...projectsResult,
       projects: Array.from({ length: 8 }, (_, index) => ({
         ...firstProject,
-        id: `proj_${index + 1}`,
+        id: routeKeyFixture(`proj_${index + 1}`),
         name: `Project ${index + 1}`,
         lastActivityAt: index + 1,
         slugs: { workspaceSlug: 'home', projectSlug: `project-${index + 1}` },
@@ -405,7 +410,7 @@ describe('ProjectNavigation', () => {
 
   /* Q11: running projects are not moved up. */
   it('orders by last activity only, whatever is running', () => {
-    liveProjectIds = ['proj_one'];
+    liveRouteKeys = [keyProjOne];
     render(<ProjectNavigation />);
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Two', 'One']);
     expect(screen.queryByText('Earlier')).not.toBeInTheDocument();
@@ -419,9 +424,9 @@ describe('ProjectNavigation', () => {
     expect(screen.getByTestId('chats-One')).toBeInTheDocument();
     expect(screen.queryByTestId('chats-Two')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Expand Two' }));
-    expect(mockSetProjectDisclosure).toHaveBeenCalledWith('proj_two', true);
+    expect(mockSetProjectDisclosure).toHaveBeenCalledWith(keyProjTwo, true);
     fireEvent.click(screen.getByRole('link', { name: /Two/u }));
-    expect(mockSetProjectDisclosure).toHaveBeenCalledWith('proj_two', true);
+    expect(mockSetProjectDisclosure).toHaveBeenCalledWith(keyProjTwo, true);
   });
 
   /* The spinner takes the row's status column, so a loading route never moves the
@@ -456,9 +461,9 @@ describe('ProjectNavigation', () => {
     expect(newChatButton.querySelector('svg')).toHaveClass('lucide-plus');
     fireEvent.click(newChatButton);
     await vi.waitFor(() => {
-      expect(mockCreateChat).toHaveBeenCalledWith('proj_two', 'proj_two_project', { name: 'New chat', messages: [] });
+      expect(mockCreateChat).toHaveBeenCalledWith(keyProjTwo, 'proj_two_project', { name: 'New chat', messages: [] });
       // Created empty, so the chat store shows it empty at once (A12, I21).
-      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('proj_two', 'chat/two');
+      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith(keyProjTwo, 'chat/two');
       expect(mockNavigate).toHaveBeenCalledWith('/w/home/Two%20space?chat=chat%2Ftwo', {
         state: { focusChatComposer: true },
       });
@@ -488,7 +493,7 @@ describe('ProjectNavigation', () => {
       await waitFor(() => {
         expect(mockOpenDirectory).toHaveBeenCalledWith('/picked/Two space');
       });
-      expect(mockWorkspaceRoot).toHaveBeenCalledWith('proj_two');
+      expect(mockWorkspaceRoot).toHaveBeenCalledWith(keyProjTwo);
       expect(mockNavigate).not.toHaveBeenCalled();
     },
   );
@@ -538,7 +543,7 @@ describe('ProjectNavigation', () => {
 
   /* The list never says there are no projects while a project is running, whatever the listing says (P67). */
   it('never says there are no projects while one is running', () => {
-    liveProjectIds = ['proj_live'];
+    liveRouteKeys = ['proj_live'];
     mockUseProjects.mockReturnValue({ ...projectsResult, projects: [] });
 
     render(<ProjectNavigation />);
@@ -599,7 +604,7 @@ describe('ProjectNavigation', () => {
    * description says no running state. */
   it('draws no status on a project row, collapsed or expanded, and says the rollup only to assistive tech', () => {
     pathname = '/w/home/one';
-    liveProjectIds = ['proj_one', 'proj_two'];
+    liveRouteKeys = [keyProjOne, keyProjTwo];
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
       glyph: 'busy',
@@ -639,7 +644,7 @@ describe('ProjectNavigation', () => {
     const toggle = screen.getByRole('button', { name: /^(Expand|Collapse) Two$/u });
     expect(row?.firstElementChild).toBe(toggle);
     expect(toggle).not.toHaveClass('z-1');
-    expect(toggle).toHaveAttribute('aria-controls', 'project-chats-proj_two');
+    expect(toggle).toHaveAttribute('aria-controls', `project-chats-${keyProjTwo}`);
     const more = screen.getByRole('button', { name: 'More actions for Two' });
     const newChat = screen.getByRole('button', { name: 'New chat in Two' });
     expect(toggle.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -703,30 +708,30 @@ describe('ProjectNavigation', () => {
   /* Pin (f): the dialog is the question, and it is asked only when there is
    * something to interrupt (I24). */
   it('closes an idle project outright and asks before closing one with running work', async () => {
-    liveProjectIds = ['proj_one', 'proj_two'];
+    liveRouteKeys = [keyProjOne, keyProjTwo];
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
-      glyph: projectId === 'proj_one' ? 'idle' : 'busy',
-      runs: projectId === 'proj_one' ? 0 : 2,
+      glyph: projectId === keyProjOne ? 'idle' : 'busy',
+      runs: projectId === keyProjOne ? 0 : 2,
     }));
     render(<ProjectNavigation />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Close One' }));
-    expect(mockCloseProject).toHaveBeenCalledExactlyOnceWith('proj_one');
+    expect(mockCloseProject).toHaveBeenCalledExactlyOnceWith(keyProjOne);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close Two' }));
     expect(await screen.findByRole('heading', { name: 'Close Two?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(mockCloseProject).toHaveBeenLastCalledWith('proj_two');
+    expect(mockCloseProject).toHaveBeenLastCalledWith(keyProjTwo);
   });
 
   it('asks with the projected unseen-chat close plan before promising any stop', async () => {
-    liveProjectIds = ['proj_two'];
+    liveRouteKeys = [keyProjTwo];
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
-      glyph: projectId === 'proj_two' ? 'busy' : 'none',
-      runs: projectId === 'proj_two' ? 3 : 0,
+      glyph: projectId === keyProjTwo ? 'busy' : 'none',
+      runs: projectId === keyProjTwo ? 3 : 0,
     }));
     mockGetProjectClosePlan.mockResolvedValue({
       stoppableRunCount: 1,
@@ -742,16 +747,16 @@ describe('ProjectNavigation', () => {
     expect(await screen.findByRole('heading', { name: 'Stop 1 run and close Two?' })).toBeInTheDocument();
     expect(screen.getByText(/Foreign chat.*another version of Tau/)).toBeInTheDocument();
     expect(screen.getByText(/Background chat.*background/)).toBeInTheDocument();
-    expect(mockGetProjectClosePlan).toHaveBeenCalledWith('proj_two');
+    expect(mockGetProjectClosePlan).toHaveBeenCalledWith(keyProjTwo);
     fireEvent.click(screen.getByRole('button', { name: 'Stop and close' }));
-    expect(mockCloseProject).toHaveBeenCalledWith('proj_two');
+    expect(mockCloseProject).toHaveBeenCalledWith(keyProjTwo);
   });
 
   it('closes running work before a separate Delete gesture, without trashing it yet', async () => {
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
-      glyph: projectId === 'proj_two' ? 'busy' : 'none',
-      runs: projectId === 'proj_two' ? 2 : 0,
+      glyph: projectId === keyProjTwo ? 'busy' : 'none',
+      runs: projectId === keyProjTwo ? 2 : 0,
     }));
     mockGetProjectClosePlan.mockResolvedValue({
       stoppableRunCount: 1,
@@ -770,7 +775,7 @@ describe('ProjectNavigation', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop and close' }));
     await waitFor(() => {
-      expect(mockCloseProject).toHaveBeenLastCalledWith('proj_two');
+      expect(mockCloseProject).toHaveBeenLastCalledWith(keyProjTwo);
       expect(projectsResult.deleteProject).not.toHaveBeenCalled();
     });
   });
@@ -785,7 +790,7 @@ describe('ProjectNavigation', () => {
     render(<ProjectNavigation />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Move to Trash' })[0]!);
     await waitFor(() => {
-      expect(mockGetProjectClosePlan).toHaveBeenCalledWith('proj_two');
+      expect(mockGetProjectClosePlan).toHaveBeenCalledWith(keyProjTwo);
     });
     expect(screen.queryByRole('heading', { name: /close Two before deleting/u })).not.toBeInTheDocument();
     expect(projectsResult.deleteProject).not.toHaveBeenCalled();
@@ -801,7 +806,7 @@ describe('ProjectNavigation', () => {
   it('describes neither a closed project nor a policy close', () => {
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
-      detail: projectId === 'proj_one' ? 'Closed to save memory · 30 min idle' : undefined,
+      detail: projectId === keyProjOne ? 'Closed to save memory · 30 min idle' : undefined,
     }));
     render(<ProjectNavigation />);
     expect(screen.getByRole('link', { name: 'One' })).not.toHaveAttribute('aria-describedby');

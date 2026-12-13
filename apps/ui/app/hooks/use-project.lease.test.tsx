@@ -6,6 +6,7 @@
  * releases it after the lease grace on the runtime's clock instead of stopping it at once (B3), and the producer set a
  * flush walks is the runtime's, which a runtime child registers in without a mount (S40).
  */
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { StrictMode, act } from 'react';
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
@@ -99,7 +100,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
     const view = render(
       tree(
         runtime,
-        <ProjectProvider isStandalone projectId={projectId} profile='shared'>
+        <ProjectProvider isStandalone routeKey={routeIdOf(projectId)} profile='shared'>
           <span />
         </ProjectProvider>,
       ),
@@ -121,7 +122,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
     render(
       tree(
         runtime,
-        <ProjectProvider projectId={projectId} profile='shared'>
+        <ProjectProvider routeKey={routeIdOf(projectId)} profile='shared'>
           <span />
         </ProjectProvider>,
       ),
@@ -139,7 +140,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
     const view = render(
       tree(
         runtime,
-        <ProjectProvider projectId={projectId} profile='shared'>
+        <ProjectProvider routeKey={routeIdOf(projectId)} profile='shared'>
           <Probe seen={seen} />
         </ProjectProvider>,
       ),
@@ -171,7 +172,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
       tree(
         runtime,
         <StrictMode>
-          <ProjectProvider projectId={projectId} profile='shared'>
+          <ProjectProvider routeKey={routeIdOf(projectId)} profile='shared'>
             <Probe seen={seen} />
           </ProjectProvider>
         </StrictMode>,
@@ -195,7 +196,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
     const page = (selection: string): React.JSX.Element =>
       tree(
         runtime,
-        <ProjectProvider key={selection} projectId={projectId} profile='shared'>
+        <ProjectProvider key={selection} routeKey={routeIdOf(projectId)} profile='shared'>
           <Probe seen={seen} />
         </ProjectProvider>,
       );
@@ -218,7 +219,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
     render(
       tree(
         runtime,
-        <ProjectProvider projectId={projectId} profile='shared'>
+        <ProjectProvider routeKey={routeIdOf(projectId)} profile='shared'>
           <Probe seen={seen} />
         </ProjectProvider>,
       ),
@@ -249,7 +250,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
     const page = (): React.JSX.Element =>
       tree(
         runtime,
-        <ProjectProvider projectId={projectId} profile='shared'>
+        <ProjectProvider routeKey={routeIdOf(projectId)} profile='shared'>
           <Probe seen={seen} />
         </ProjectProvider>,
       );
@@ -282,7 +283,7 @@ describe('ProjectProvider over a leased project runtime (A6b)', () => {
     const page = (service: ParameterSetService): React.JSX.Element =>
       tree(
         runtime,
-        <ProjectProvider projectId={projectId} profile='shared' previewParameterService={service}>
+        <ProjectProvider routeKey={routeIdOf(projectId)} profile='shared' previewParameterService={service}>
           <Probe seen={seen} />
         </ProjectProvider>,
       );

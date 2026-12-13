@@ -6,7 +6,7 @@
  */
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useCanonicalProjectUrlCorrection, useProjectIdBySlugs } from '#hooks/use-project-slug-route.js';
+import { useCanonicalProjectUrlCorrection, useRouteKeyBySlugs } from '#hooks/use-project-slug-route.js';
 
 const projectId = 'proj_twinshaft000000000000';
 const firstKey = 'wc_firstcopy000000000000';
@@ -49,7 +49,7 @@ const renderRoute = () => {
   const from = `/w/home/${projectId}`;
   showPath(from);
   return renderHook(() => {
-    const resolution = useProjectIdBySlugs('home', projectId);
+    const resolution = useRouteKeyBySlugs('home', projectId);
     const opened = resolution.status === 'resolved' ? resolution.value : undefined;
     useCanonicalProjectUrlCorrection(opened, '', from);
     return opened;

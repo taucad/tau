@@ -58,7 +58,7 @@ vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     getMainFilename: async () => 'main.scad',
     editorRef,
-    projectId: 'project_test',
+    routeKey: 'project_test',
     projectRef: mockProjectRef,
     setFocusedChatId: mockSetFocusedChatId,
   }),

@@ -11,6 +11,8 @@ import type {
   RouteDiscoveryResult,
 } from '#types/library-discovery.types.js';
 import { describe, expect, it } from 'vitest';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
@@ -37,6 +39,11 @@ import type {
   RouteVerification,
 } from '#machines/library-access.machine.js';
 import type { PendingProjectRecovery } from '#types/pending-project-operation.types.js';
+import { routeIdOf } from '#types/project-library.types.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+
+/* The rows here are migrated: each copy's key is its project id's (OQ3), so a recovery's project id names its row. */
+const key = (seed: string): WorkingCopyId => routeIdOf(examplePrefixedId(idPrefix.project, seed));
 
 type Held<I, O> = Readonly<{ input: I; resolve: (output: O) => void; reject: (error: unknown) => void }>;
 
@@ -98,11 +105,11 @@ const start = () => {
     clock: new StepClock(),
     inspect: guard.inspect,
     ports: {
-      verifyProjectRoute: async ({ projectId }) => verify.port({ projectId }),
-      ensureProjectLibraryState: async ({ projectId }) => ensure.port({ projectId }),
+      verifyProjectRoute: async ({ routeKey }) => verify.port({ projectId: routeKey }),
+      ensureProjectLibraryState: async ({ routeKey }) => ensure.port({ projectId: routeKey }),
       discoveryPass: async ({ requestId, gen }) => discovery.port({ requestId, gen }),
-      getProjectFileSystemConfig: async ({ projectId, discovery: result }) =>
-        config.port({ projectId, discovery: result }),
+      getProjectFileSystemConfig: async ({ routeKey, discovery: result }) =>
+        config.port({ projectId: routeKey, discovery: result }),
       beginAccessSpan: () => ({
         finish: (outcome, fields) => {
           spans.push({ outcome, cacheHits: fields.cacheHits });
@@ -135,8 +142,8 @@ const settledLibrary = (harness: Harness, epoch = 1) => {
   harness.send({ type: 'epochMoved', epoch, current: false });
 };
 
-const ask = (harness: Harness, requestId = 'q1', projectId = 'p1') => {
-  harness.send({ type: 'accessAsked', requestId, projectId });
+const ask = (harness: Harness, requestId = 'q1', routeKey = key('p1')) => {
+  harness.send({ type: 'accessAsked', requestId, routeKey });
 };
 
 const resolve = async <I, O>(port: Readonly<{ calls: Array<Held<I, O>> }>, output: O) => {
@@ -155,9 +162,9 @@ describe('libraryAccess', () => {
         const harness = start();
         settledLibrary(harness);
         ask(harness);
-        await resolve(harness.verify, { status: 'verified', project: project('p1') });
+        await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
         await resolve(harness.ensure, library);
-        expect(harness.answers('q1')).toEqual([{ status, project: project('p1') }]);
+        expect(harness.answers('q1')).toEqual([{ status, project: project(key('p1')) }]);
         expect(harness.discovery.calls).toHaveLength(0);
         expect(harness.spans).toEqual([{ outcome: 'ok', cacheHits: 0 }]);
       },
@@ -179,9 +186,9 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      await resolve(harness.discovery, pass(1, [valid('p1')], true));
+      await resolve(harness.discovery, pass(1, [valid(key('p1'))], true));
       await resolve(harness.ensure, {});
-      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: { name: 'p1', id: 'p1' } }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: { name: key('p1'), id: key('p1') } }]);
       expect(harness.spans).toEqual([{ outcome: 'ok', cacheHits: 1 }]);
     });
 
@@ -191,7 +198,7 @@ describe('libraryAccess', () => {
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
       /* The directory holds the route's project id, but the route's view did not mark it: it is another copy. */
-      await resolve(harness.discovery, pass(1, [valid('p1', false)]));
+      await resolve(harness.discovery, pass(1, [valid(key('p1'), false)]));
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.ensure.calls).toHaveLength(0);
       expect(harness.config.calls).toHaveLength(1);
@@ -205,7 +212,7 @@ describe('libraryAccess', () => {
         settledLibrary(harness);
         ask(harness);
         await resolve(harness.verify, { status: 'discovery-required' });
-        await resolve(harness.discovery, pass(1, [entry(status, 'p1')]));
+        await resolve(harness.discovery, pass(1, [entry(status, key('p1'))]));
         expect(harness.answers('q1')).toEqual([{ status: answer }]);
         expect(harness.config.calls).toHaveLength(0);
       },
@@ -218,8 +225,8 @@ describe('libraryAccess', () => {
         settledLibrary(harness);
         ask(harness);
         await resolve(harness.verify, { status: 'discovery-required' });
-        await resolve(harness.discovery, pass(1, [valid('p2')]));
-        expect(harness.config.calls[0]?.input.discovery.entries).toEqual([valid('p2')]);
+        await resolve(harness.discovery, pass(1, [valid(key('p2'))]));
+        expect(harness.config.calls[0]?.input.discovery.entries).toEqual([valid(key('p2'))]);
         await resolve(harness.config, status);
         expect(harness.answers('q1')).toEqual([{ status }]);
         expect(harness.spans).toEqual([{ outcome: status === 'missing' ? 'missing' : 'unavailable', cacheHits: 0 }]);
@@ -231,19 +238,21 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       harness.send({
         type: 'recoveriesChanged',
-        recoveries: [recovery('p1', 'failed', 'o1'), recovery('p1', 'recovering', 'o2')],
+        recoveries: [recovery(key('p1'), 'failed', 'o1'), recovery(key('p1'), 'recovering', 'o2')],
       });
       ask(harness);
-      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery('p1', 'recovering', 'o2') }]);
+      expect(harness.answers('q1')).toEqual([
+        { status: 'recovering', recovery: recovery(key('p1'), 'recovering', 'o2') },
+      ]);
       expect(harness.verify.calls).toHaveLength(0);
     });
 
     it('should answer recovery-failed for a failed row', () => {
       const harness = start();
       settledLibrary(harness);
-      harness.send({ type: 'recoveriesChanged', recoveries: [recovery('p1', 'failed')] });
+      harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'failed')] });
       ask(harness);
-      expect(harness.answers('q1')).toEqual([{ status: 'recovery-failed', recovery: recovery('p1', 'failed') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'recovery-failed', recovery: recovery(key('p1'), 'failed') }]);
       expect(harness.spans).toEqual([{ outcome: 'unavailable', cacheHits: 0 }]);
     });
 
@@ -337,7 +346,7 @@ describe('libraryAccess', () => {
       const harness = start();
       harness.send({ type: 'journalFailed', message: 'idb closed' });
       ask(harness, 'q1');
-      ask(harness, 'q2', 'p2');
+      ask(harness, 'q2', key('p2'));
       expect(harness.emitted.filter((event) => event.type === 'journalWanted')).toHaveLength(1);
       expect(harness.answered()).toEqual([]);
       harness.send({ type: 'journalReady', pending: 0 });
@@ -373,7 +382,7 @@ describe('libraryAccess', () => {
       expect(harness.emitted.filter((event) => event.type === 'discoveryWanted')).toHaveLength(1);
       harness.send({ type: 'discoveryReady' });
       expect(harness.discovery.calls).toHaveLength(1);
-      await resolve(harness.discovery, pass(1, [entry('route-blocked', 'p1')]));
+      await resolve(harness.discovery, pass(1, [entry('route-blocked', key('p1'))]));
       expect(harness.answers('q1')).toEqual([{ status: 'unavailable' }]);
     });
 
@@ -394,10 +403,10 @@ describe('libraryAccess', () => {
       harness.send({ type: 'epochMoved', epoch: 1, current: false });
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      harness.send({ type: 'recoveryStarted', projectId: 'p1' });
-      harness.send({ type: 'recoveriesChanged', recoveries: [recovery('p1', 'recovering')] });
+      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] });
       harness.send({ type: 'discoveryFailed', message: 'boot failed' });
-      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery('p1', 'recovering') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery(key('p1'), 'recovering') }]);
     });
 
     it('should ask for the bootstrap pass again when it fails after a recovery started and settled', async () => {
@@ -406,7 +415,7 @@ describe('libraryAccess', () => {
       harness.send({ type: 'epochMoved', epoch: 1, current: false });
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      harness.send({ type: 'recoveryStarted', projectId: 'p1' });
+      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
       harness.send({ type: 'discoveryFailed', message: 'boot failed' });
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.verify.calls).toHaveLength(2);
@@ -432,7 +441,7 @@ describe('libraryAccess', () => {
       ['a current listing from a pass the bootstrap did not run', { type: 'epochMoved', epoch: 1, current: true }],
       [
         'a row this tab holds for another project',
-        { type: 'recoveriesChanged', recoveries: [recovery('p2', 'recovering')] },
+        { type: 'recoveriesChanged', recoveries: [recovery(key('p2'), 'recovering')] },
       ],
     ] as const)(
       'should ask for the bootstrap pass when %s skips the verification before it has run, and wait for it',
@@ -451,12 +460,12 @@ describe('libraryAccess', () => {
 
     it('should wait for the bootstrap pass when rows were pending, even with a row held, and answer the row if it fails', () => {
       const harness = start();
-      harness.send({ type: 'recoveriesChanged', recoveries: [recovery('p1', 'recovering')] });
+      harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] });
       harness.send({ type: 'journalReady', pending: 1 });
       ask(harness);
       expect(harness.answered()).toEqual([]);
       harness.send({ type: 'discoveryFailed', message: 'scan failed' });
-      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery('p1', 'recovering') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery(key('p1'), 'recovering') }]);
     });
 
     it('should ask for a bootstrap pass that failed before the journal was read, and wait for it', () => {
@@ -482,8 +491,8 @@ describe('libraryAccess', () => {
     it('should read again when the bootstrap pass fails after a recovery started while it waited', () => {
       const harness = start();
       harness.send({ type: 'journalReady', pending: 1 });
-      ask(harness, 'q1', 'p2');
-      harness.send({ type: 'recoveryStarted', projectId: 'p2' });
+      ask(harness, 'q1', key('p2'));
+      harness.send({ type: 'recoveryStarted', projectId: key('p2') });
       harness.send({ type: 'discoveryFailed', message: 'boot failed' });
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.emitted.filter((event) => event.type === 'discoveryWanted')).toHaveLength(1);
@@ -554,7 +563,7 @@ describe('libraryAccess', () => {
       harness.send({ type: 'discoveryFailed', message: 'boot failed' });
       ask(harness, 'q1');
       expect(harness.emitted.filter((event) => event.type === 'discoveryWanted')).toHaveLength(1);
-      ask(harness, 'q2', 'p2');
+      ask(harness, 'q2', key('p2'));
       expect(harness.emitted.filter((event) => event.type === 'discoveryWanted')).toHaveLength(1);
     });
 
@@ -587,7 +596,7 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       ask(harness);
       harness.send({ type: 'epochMoved', epoch: 2, current: false });
-      await resolve(harness.verify, { status: 'verified', project: project('p1') });
+      await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
       expect(harness.ensure.calls).toHaveLength(0);
       expect(harness.verify.calls).toHaveLength(2);
     });
@@ -596,7 +605,7 @@ describe('libraryAccess', () => {
       const harness = start();
       settledLibrary(harness);
       ask(harness);
-      harness.send({ type: 'recoveryStarted', projectId: 'p1' });
+      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
       await resolve(harness.verify, { status: 'unavailable' });
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.verify.calls).toHaveLength(2);
@@ -609,8 +618,8 @@ describe('libraryAccess', () => {
         settledLibrary(harness);
         ask(harness);
         await resolve(harness.verify, { status: 'discovery-required' });
-        harness.send({ type: 'recoveryStarted', projectId: 'p1' });
-        await resolve(harness.discovery, pass(1, [entry(status, 'p1')]));
+        harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+        await resolve(harness.discovery, pass(1, [entry(status, key('p1'))]));
         expect(harness.answers('q1')).toEqual([]);
         expect(harness.verify.calls).toHaveLength(2);
       },
@@ -646,7 +655,7 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      harness.send({ type: 'recoveryStarted', projectId: 'p1' });
+      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
       harness.discovery.calls[0]?.reject(new Error('scan failed'));
       await flush();
       expect(harness.answers('q1')).toEqual([]);
@@ -658,10 +667,10 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      harness.send({ type: 'recoveriesChanged', recoveries: [recovery('p1', 'failed')] });
+      harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'failed')] });
       harness.discovery.calls[0]?.reject(new Error('scan failed'));
       await flush();
-      expect(harness.answers('q1')).toEqual([{ status: 'recovery-failed', recovery: recovery('p1', 'failed') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'recovery-failed', recovery: recovery(key('p1'), 'failed') }]);
     });
 
     it('should read again on superseded', async () => {
@@ -673,8 +682,8 @@ describe('libraryAccess', () => {
     });
 
     it.each([
-      ['a route-blocked entry', [entry('route-blocked', 'p1')]],
-      ['the project', [valid('p1')]],
+      ['a route-blocked entry', [entry('route-blocked', key('p1'))]],
+      ['the project', [valid(key('p1'))]],
       ['no entry', []],
     ] as const)(
       'should read again when the pass that finds %s answers from an epoch that has since moved',
@@ -699,7 +708,7 @@ describe('libraryAccess', () => {
       await resolve(harness.verify, { status: 'discovery-required' });
       // The pass the query waits for started after the top of the loop, at epoch 2, and nothing moved since.
       harness.send({ type: 'epochMoved', epoch: 2, current: false });
-      await resolve(harness.discovery, pass(2, [entry('route-blocked', 'p1')]));
+      await resolve(harness.discovery, pass(2, [entry('route-blocked', key('p1'))]));
       expect(harness.answers('q1')).toEqual([{ status: 'unavailable' }]);
       expect(harness.verify.calls).toHaveLength(1);
     });
@@ -710,9 +719,9 @@ describe('libraryAccess', () => {
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
       harness.send({ type: 'epochMoved', epoch: 2, current: false });
-      await resolve(harness.discovery, pass(2, [valid('p1')]));
+      await resolve(harness.discovery, pass(2, [valid(key('p1'))]));
       await resolve(harness.ensure, {});
-      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: { name: 'p1', id: 'p1' } }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: { name: key('p1'), id: key('p1') } }]);
       expect(harness.verify.calls).toHaveLength(1);
     });
 
@@ -720,10 +729,10 @@ describe('libraryAccess', () => {
       const harness = start();
       settledLibrary(harness);
       ask(harness);
-      await resolve(harness.verify, { status: 'verified', project: project('p1') });
-      harness.send({ type: 'recoveryStarted', projectId: 'p9' });
+      await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
+      harness.send({ type: 'recoveryStarted', projectId: key('p9') });
       await resolve(harness.ensure, {});
-      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: project('p1') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: project(key('p1')) }]);
       expect(harness.verify.calls).toHaveLength(1);
     });
 
@@ -734,10 +743,10 @@ describe('libraryAccess', () => {
         settledLibrary(harness);
         ask(harness);
         if (path === 'verified') {
-          await resolve(harness.verify, { status: 'verified', project: project('p1') });
+          await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
         } else {
           await resolve(harness.verify, { status: 'discovery-required' });
-          await resolve(harness.discovery, pass(1, [valid('p1')]));
+          await resolve(harness.discovery, pass(1, [valid(key('p1'))]));
         }
         harness.send({ type: 'epochMoved', epoch: 2, current: false });
         await resolve(harness.ensure, {});
@@ -762,27 +771,27 @@ describe('libraryAccess', () => {
       const harness = start();
       settledLibrary(harness);
       ask(harness);
-      await resolve(harness.verify, { status: 'verified', project: project('p1') });
-      harness.send({ type: 'recoveryStarted', projectId: 'p1' });
-      harness.send({ type: 'recoveriesChanged', recoveries: [recovery('p1', 'recovering')] });
+      await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
+      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] });
       await resolve(harness.ensure, {});
-      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery('p1', 'recovering') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery(key('p1'), 'recovering') }]);
     });
 
     it('should read again for a recovery that started and settled during a read', async () => {
       const harness = start();
       settledLibrary(harness);
       ask(harness);
-      await resolve(harness.verify, { status: 'verified', project: project('p1') });
+      await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
       // Started and settled before the read returned: the set is empty again, but the start is remembered.
-      harness.send({ type: 'recoveryStarted', projectId: 'p1' });
-      harness.send({ type: 'recoveryStarted', projectId: 'p9' });
+      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveryStarted', projectId: key('p9') });
       await resolve(harness.ensure, {});
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.verify.calls).toHaveLength(2);
-      await resolve(harness.verify, { status: 'verified', project: project('p1') });
+      await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
       await resolve(harness.ensure, { deletedAt: 1 });
-      expect(harness.answers('q1')).toEqual([{ status: 'trashed', project: project('p1') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'trashed', project: project(key('p1')) }]);
     });
 
     it('today-access-loop: should not answer missing when a recovery starts during the route-config read', async () => {
@@ -791,10 +800,10 @@ describe('libraryAccess', () => {
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
       await resolve(harness.discovery, pass(1));
-      harness.send({ type: 'recoveryStarted', projectId: 'p1' });
-      harness.send({ type: 'recoveriesChanged', recoveries: [recovery('p1', 'recovering')] });
+      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] });
       await resolve(harness.config, 'missing');
-      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery('p1', 'recovering') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery(key('p1'), 'recovering') }]);
     });
   });
 
@@ -802,39 +811,39 @@ describe('libraryAccess', () => {
     it('should answer two questions in flight to their own ids', async () => {
       const harness = start();
       settledLibrary(harness);
-      ask(harness, 'q1', 'p1');
-      ask(harness, 'q2', 'p2');
-      expect(harness.verify.calls.map((call) => call.input.projectId)).toEqual(['p1', 'p2']);
+      ask(harness, 'q1', key('p1'));
+      ask(harness, 'q2', key('p2'));
+      expect(harness.verify.calls.map((call) => call.input.projectId)).toEqual([key('p1'), key('p2')]);
       harness.verify.calls[1]?.resolve({ status: 'unavailable' });
       await flush();
-      harness.verify.calls[0]?.resolve({ status: 'verified', project: project('p1') });
+      harness.verify.calls[0]?.resolve({ status: 'verified', project: project(key('p1')) });
       await flush();
       await resolve(harness.ensure, {});
       expect(harness.answers('q2')).toEqual([{ status: 'unavailable' }]);
-      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: project('p1') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: project(key('p1')) }]);
       expect(selectOpenQuestions(harness.actor.getSnapshot())).toEqual([]);
     });
 
     it('should drop the first query when the id is asked again, and answer only the second', async () => {
       const harness = start();
       settledLibrary(harness);
-      ask(harness, 'q1', 'p1');
-      ask(harness, 'q1', 'p2');
+      ask(harness, 'q1', key('p1'));
+      ask(harness, 'q1', key('p2'));
       expect(harness.spans).toEqual([{ outcome: 'error', cacheHits: 0 }]);
       harness.verify.calls[0]?.resolve({ status: 'unavailable' });
       await flush();
       expect(harness.answers('q1')).toEqual([]);
-      await resolve(harness.verify, { status: 'verified', project: project('p2') });
+      await resolve(harness.verify, { status: 'verified', project: project(key('p2')) });
       await resolve(harness.ensure, {});
-      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: project('p2') }]);
+      expect(harness.answers('q1')).toEqual([{ status: 'ready', project: project(key('p2')) }]);
       expect(harness.discovery.calls).toHaveLength(0);
     });
 
     it('should stop the query it replaces or cancels', () => {
       const harness = start();
       settledLibrary(harness);
-      ask(harness, 'q1', 'p1');
-      ask(harness, 'q1', 'p2');
+      ask(harness, 'q1', key('p1'));
+      ask(harness, 'q1', key('p2'));
       expect(Object.keys(harness.actor.getSnapshot().children)).toEqual(['query:q1:1']);
       harness.send({ type: 'accessCancelled', requestId: 'q1' });
       expect(Object.keys(harness.actor.getSnapshot().children)).toEqual([]);
@@ -843,8 +852,8 @@ describe('libraryAccess', () => {
     it('should end the span of every open question when the machine stops', () => {
       const harness = start();
       settledLibrary(harness);
-      ask(harness, 'q1', 'p1');
-      ask(harness, 'q2', 'p2');
+      ask(harness, 'q1', key('p1'));
+      ask(harness, 'q2', key('p2'));
       harness.actor.stop();
       expect(harness.spans).toEqual([
         { outcome: 'error', cacheHits: 0 },
@@ -921,15 +930,15 @@ const facts: Record<AccessFactEvent['type'], readonly AccessFactEvent[]> = {
   ],
   journalFailed: [{ type: 'journalFailed', message: 'x' }],
   recoveriesChanged: [
-    { type: 'recoveriesChanged', recoveries: [recovery('p1', 'recovering')] },
-    { type: 'recoveriesChanged', recoveries: [recovery('p2', 'recovering')] },
+    { type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] },
+    { type: 'recoveriesChanged', recoveries: [recovery(key('p2'), 'recovering')] },
   ],
-  recoveryStarted: [{ type: 'recoveryStarted', projectId: 'p1' }],
+  recoveryStarted: [{ type: 'recoveryStarted', projectId: key('p1') }],
 };
 
 const samples: Record<LibraryAccessEvent['type'], readonly LibraryAccessEvent[]> = {
   ...facts,
-  accessAsked: [{ type: 'accessAsked', requestId: 'q', projectId: 'p1' }],
+  accessAsked: [{ type: 'accessAsked', requestId: 'q', routeKey: key('p1') }],
   accessCancelled: [{ type: 'accessCancelled', requestId: 'q' }],
   queryAnswered: [
     { type: 'queryAnswered', requestId: 'q', gen: 0, epoch: 0, answer: { status: 'missing' }, cacheHits: 0 },
@@ -942,7 +951,7 @@ const parentRef = { id: 'parent', send: () => undefined } as unknown as AnyActor
 const queryInput = {
   requestId: 'q',
   gen: 0,
-  projectId: 'p1',
+  projectId: key('p1'),
   parentRef,
   facts: {
     epoch: 0,

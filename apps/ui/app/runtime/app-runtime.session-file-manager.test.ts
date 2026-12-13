@@ -5,6 +5,7 @@
  * with nothing for its provider to render. These rows compose the real runtime and read the session's file manager,
  * so dropping the opener or the shared-worker port from the runtime's registry fails them.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { flush, StepClock } from '@taucad/xstate-testing/clock';
 import { Topic } from '@taucad/events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -73,7 +74,7 @@ vi.mock('#runtime/project-runtime.session.js', async () => {
   return { openSessionProjectRuntime: openSessionRuntimeStandIn, sessionProjectRuntimeOf: () => undefined };
 });
 
-const projectId = 'proj_a6c_runtime';
+const projectId = routeKeyFixture('proj_a6c_runtime');
 const inertWorker = (name: string) => ({ name, postMessage: () => undefined }) as unknown as Worker;
 
 afterEach(() => {
@@ -90,7 +91,7 @@ describe("the app runtime's sessions build their file managers through its host 
     const registry = selectRuntimeSessions(runtime);
     const fileManagerOf = () => registry.getSnapshot().context.refs[projectId]?.getSnapshot().context.fileManagerRef;
 
-    registry.send({ type: 'open', projectId, request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
     await flush();
 
     expect(world.opened).toHaveLength(1);
@@ -107,7 +108,7 @@ describe("the app runtime's sessions build their file managers through its host 
     expect(sessionFileManagerOf(world.opened[0]!.fileManagerRef)).toBeUndefined();
     expect(fileManagerOf()).toBe(world.opened[1]?.fileManagerRef);
 
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey: projectId, reason: 'user' });
     await flush();
     expect(world.opened[1]?.isClosed()).toBe(true);
     runtime.stop();
@@ -118,7 +119,7 @@ describe("the app runtime's sessions build their file managers through its host 
     const runtime = createAppRuntime({ clock, idleFileManagers: true }).start();
     world.setWorker(inertWorker('a'));
     const registry = selectRuntimeSessions(runtime);
-    registry.send({ type: 'open', projectId, request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
     const ports = world.ports[0]!;
 
     const built = ports.build(sessionFileManagerSpec(projectId));

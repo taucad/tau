@@ -62,7 +62,7 @@ vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     geometryUnits: new Map([['src/main.ts', { getSnapshot, on, subscribe }]]),
     mainEntryPath: 'src/main.ts',
-    projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+    routeKey: 'proj_aaaaaaaaaaaaaaaaaaaaa',
   }),
 }));
 

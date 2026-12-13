@@ -23,7 +23,7 @@ vi.mock('@xstate/react', () => ({
 }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'proj_one',
+    routeKey: 'proj_one',
     editorRef: { getSnapshot: () => ({ context: { focusedChatId: 'chat_active' } }) },
   }),
 }));

@@ -11,6 +11,7 @@
  * It is a module-level helper (MC-R20, MC-R25): React reads it through `useSyncExternalStore` over focus and the
  * registry once A5b wires it.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import type { FocusMachine, FocusSlugs } from '#machines/focus.machine.js';
 import type { SessionsMachineContext } from '#machines/sessions.machine.js';
@@ -20,7 +21,7 @@ import type { ProjectRouteState } from '#types/project-route-state.types.js';
 export type CommittedProjectRoute = Readonly<{
   slugs: FocusSlugs;
   /** Undefined while the slugs name no project (yet). */
-  projectId: string | undefined;
+  routeKey: WorkingCopyId | undefined;
   chatId: string | undefined;
 }>;
 
@@ -50,8 +51,8 @@ const matches = (focus: FocusSnapshot, committed: CommittedProjectRoute): boolea
   if (request === undefined || request.home) {
     return false;
   }
-  if (committed.projectId !== undefined) {
-    return committed.projectId === request.projectId;
+  if (committed.routeKey !== undefined) {
+    return committed.routeKey === request.routeKey;
   }
   return (
     request.slugs?.workspaceSlug === committed.slugs.workspaceSlug &&
@@ -85,60 +86,60 @@ export const selectProjectRouteState = (
   if (focus.hasTag('flush-failed')) {
     return { kind: 'flush-error', error: new Error(leaveFlushErrorMessage) };
   }
-  const projectId = answer?.projectId;
+  const routeKey = answer?.routeKey;
   if (focus.hasTag('held') && answer !== undefined) {
     const held = answer.answer;
     if (held.status === 'missing') {
       return { kind: 'missing', slugs: committed.slugs };
     }
-    if (projectId === undefined) {
+    if (routeKey === undefined) {
       return resolving;
     }
     switch (held.status) {
       case 'trashed': {
-        return { kind: 'trashed', projectId, project: held.project };
+        return { kind: 'trashed', routeKey, project: held.project };
       }
       case 'conflict':
       case 'unavailable':
       case 'recovering': {
-        return { kind: held.status, projectId };
+        return { kind: held.status, routeKey };
       }
       case 'recovery-failed': {
-        return { kind: 'recovery-failed', projectId, reason: held.recovery.reason };
+        return { kind: 'recovery-failed', routeKey, reason: held.recovery.reason };
       }
       case 'error': {
-        return { kind: 'access-error', projectId, error: new Error(accessErrorMessage) };
+        return { kind: 'access-error', routeKey, error: new Error(accessErrorMessage) };
       }
       case 'start-failed': {
-        return { kind: 'access-error', projectId, error: new Error(startErrorMessage) };
+        return { kind: 'access-error', routeKey, error: new Error(startErrorMessage) };
       }
       case 'ready': {
         return resolving;
       }
     }
   }
-  if (answer?.answer.status !== 'ready' || projectId === undefined) {
+  if (answer?.answer.status !== 'ready' || routeKey === undefined) {
     return resolving;
   }
   const { project } = answer.answer;
   const focused = focus.hasTag('focused');
   // The project's entry needs a kernel this host does not have: the notice shows over the opening session (A0.2).
   if (focus.hasTag('on-project') && answer.kernel !== undefined && !answer.kernel.available) {
-    return { kind: 'native-kernel', projectId, project, kernelName: answer.kernel.kernelName };
+    return { kind: 'native-kernel', routeKey, project, kernelName: answer.kernel.kernelName };
   }
   if (!focused) {
     return resolving;
   }
   // `editor` only for a session that is live; a session gone or closing shows the reopen offer.
-  const sessionState = registry.status[projectId]?.state;
+  const sessionState = registry.status[routeKey]?.state;
   if (sessionState === 'live') {
-    return { kind: 'editor', projectId, project };
+    return { kind: 'editor', routeKey, project };
   }
   // A session that failed was not closed by anyone (its open failed offline, say, when its code did not arrive), so the
   // notice can say why rather than "closed".
   return sessionState === 'failed'
-    ? { kind: 'session-failed', projectId, project }
-    : { kind: 'closed', projectId, project, reason: registry.closed[projectId]?.reason };
+    ? { kind: 'session-failed', routeKey, project }
+    : { kind: 'closed', routeKey, project, reason: registry.closed[routeKey]?.reason };
 };
 
 /**
@@ -209,12 +210,12 @@ export const sameFocusTarget = (left: FocusTarget, right: FocusTarget): boolean 
  */
 export const selectFocusTarget = (
   focus: FocusSnapshot,
-): Readonly<{ target: string | undefined; retained: boolean; moving: boolean }> => {
+): Readonly<{ target: WorkingCopyId | undefined; retained: boolean; moving: boolean }> => {
   const { answer, on, request } = focus.context;
   if (focus.hasTag('on-project')) {
-    return { target: answer?.projectId, retained: false, moving: false };
+    return { target: answer?.routeKey, retained: false, moving: false };
   }
-  const away = on !== undefined && (request?.home === true || request?.projectId !== on);
+  const away = on !== undefined && (request?.home === true || request?.routeKey !== on);
   if (focus.matches('resolving') || focus.matches('leaving') || focus.matches('flushFailed')) {
     return { target: away ? on : undefined, retained: away, moving: away };
   }

@@ -24,6 +24,7 @@ import type {
 import type { ProjectLibraryRootFacade, ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
+import { routeIdOf } from '#types/project-library.types.js';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
@@ -329,7 +330,7 @@ const registryOf = (
     send(event) {
       sent.push(event);
       liveSessions = Object.fromEntries(
-        Object.entries(liveSessions).filter(([projectId]) => projectId !== event.projectId),
+        Object.entries(liveSessions).filter(([projectId]) => projectId !== event.routeKey),
       );
       for (const listener of listeners) {
         listener({ context: { refs: liveSessions } });
@@ -384,7 +385,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
   it('should verify a project with no live session headlessly, from its chat logs under a lease', async () => {
     logs.set('c1', logWithRun(true));
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    await expect(library.commands.verifyProjectQuiescent(p1)).resolves.toBeUndefined();
+    await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).resolves.toBeUndefined();
     expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
     expect(leases.released).toBe(1);
   });
@@ -392,7 +393,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
   it('should refuse a project with no live session whose chat log holds a run that has not ended', async () => {
     logs.set('c1', logWithRun(false));
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    await expect(library.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
+    await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'The chat "c1" has a run that has not ended (running).',
     );
     /* A refusal holds nothing. */
@@ -402,7 +403,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
   it('should refuse a project with no live session while another tab leads one of its chats', async () => {
     leases.ledElsewhere = 'c1';
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    await expect(library.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
+    await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'The chat "c1" is open in another tab or window.',
     );
   });
@@ -410,23 +411,25 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
   it('should hold a closed project quiescent until the caller releases it, and refuse to lease a live one', async () => {
     logs.set('c1', logWithRun(true));
     const closed = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    const lease = await closed.commands.leaseQuiescentProject(p1);
+    const lease = await closed.commands.leaseQuiescentProject(routeIdOf(p1));
     expect(leases.released).toBe(0);
     lease.release();
     expect(leases.released).toBe(1);
     const live = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'] }), [chatOf('c1')]);
-    await expect(live.commands.leaseQuiescentProject(p1)).rejects.toThrow('Close this project before deleting it.');
+    await expect(live.commands.leaseQuiescentProject(routeIdOf(p1))).rejects.toThrow(
+      'Close this project before deleting it.',
+    );
   });
 
   it('should refuse a live project while a stored chat is unobserved or its projection has not caught up', async () => {
     const unobserved = createLibrary(registryOf([p1]), chatSessionsOf({ observed: [] }), [chatOf('c1')]);
-    await expect(unobserved.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
+    await expect(unobserved.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'Wait for every chat history to load before deleting this project.',
     );
     const behind = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'], caughtUp: false }), [
       chatOf('c1'),
     ]);
-    await expect(behind.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
+    await expect(behind.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'Wait for every chat history to load before deleting this project.',
     );
   });
@@ -435,25 +438,25 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     const running = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'], liveChatIds: ['c1'] }), [
       chatOf('c1'),
     ]);
-    await expect(running.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
+    await expect(running.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'This project has running work. Stop it and wait for the chat log to settle before deleting.',
     );
     const settled = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'] }), [chatOf('c1')]);
-    await expect(settled.commands.verifyProjectQuiescent(p1)).resolves.toBeUndefined();
+    await expect(settled.commands.verifyProjectQuiescent(routeIdOf(p1))).resolves.toBeUndefined();
   });
 
   it('should close a live project through the registry and resolve once the registry drops it', async () => {
     const registry = registryOf([p1, p2]);
     const library = createLibrary(registry, chatSessionsOf({}), []);
-    await library.commands.closeProjectSession(p1);
-    expect(registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+    await library.commands.closeProjectSession(routeIdOf(p1));
+    expect(registry.sent).toEqual([{ type: 'close', routeKey: p1, reason: 'user' }]);
     expect(Object.keys(registry.getSnapshot().context.refs)).toEqual([p2]);
   });
 
   it('should send nothing to close a project with no live session', async () => {
     const registry = registryOf([p2]);
     const library = createLibrary(registry, chatSessionsOf({}), []);
-    await library.commands.closeProjectSession(p1);
+    await library.commands.closeProjectSession(routeIdOf(p1));
     expect(registry.sent).toEqual([]);
   });
 
@@ -462,8 +465,10 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     const root = testRootFiles(facadeWith([]));
     const unwired = new ProjectLibrary({ services, queryClient: new QueryClient(), rootFiles: () => root });
     libraries.push(unwired);
-    await expect(unwired.commands.closeProjectSession(p1)).rejects.toThrow('built without the sessions registry');
-    await expect(bare.commands.closeProjectSession(p1)).resolves.toBeUndefined();
+    await expect(unwired.commands.closeProjectSession(routeIdOf(p1))).rejects.toThrow(
+      'built without the sessions registry',
+    );
+    await expect(bare.commands.closeProjectSession(routeIdOf(p1))).resolves.toBeUndefined();
   });
 });
 
@@ -790,14 +795,14 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should hold the copy, then mark its row, write its identity, chats and row, and close its session', async () => {
     const copy = separateWith(minted);
 
-    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+    const keys = await copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions);
 
     expect(keys).toEqual({ workingCopyId: minted, projectId: copy.hold.separated });
     expect(keys.projectId.startsWith(`${idPrefix.project}_`)).toBe(true);
     expectConverged(copy, minted, minted);
     /* The key did not move: its device state stays where it is. */
     expect(copy.worker.updateEditorState).not.toHaveBeenCalled();
-    expect(copy.registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+    expect(copy.registry.sent).toEqual([{ type: 'close', routeKey: p1, reason: 'user' }]);
   });
 
   /* W9 review: another tab chose Keep in sync after the identity was written and before the row's write; the mark is
@@ -814,7 +819,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
         separation.rows.set(routeId, kept as ModelRow);
       });
 
-      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+      await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+        'kept in sync',
+      );
 
       expect([...separation.rows.values()]).toEqual([
         expect.objectContaining({ workingCopyId: routeId, projectId: p1 }),
@@ -852,7 +859,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       });
     });
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow('kept in sync');
 
     const becomes = copy.hold.separated!;
     expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(becomes));
@@ -877,7 +884,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow('kept in sync');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
     expect(copy.chats.get('c2')?.resourceId).toBe(copy.hold.separated);
@@ -912,7 +919,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
         separation.crashAt = 'row answered';
       });
 
-      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(
+      await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
         'crashed at row answered',
       );
       const becomes = copy.hold.separated!;
@@ -940,7 +947,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       separation.rows.set(minted, { ...separation.rows.get(minted)!, separating: { projectId: p2 } });
     });
 
-    await copy.commands.keepInSync(p1, copy.releaseHold);
+    await copy.commands.keepInSync(routeIdOf(p1), copy.releaseHold);
     expect(separation.rows.get(minted)?.['rollingBack']).toEqual({ projectId: p2 });
     await copy.commands.resumeSeparations();
 
@@ -963,7 +970,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     }
     separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
 
-    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+    const keys = await copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions);
 
     expect(keys.projectId).not.toBe(p2);
     expect(separation.rows.get(minted)?.['rollingBack']).toBeUndefined();
@@ -976,7 +983,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
     });
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('still being undone');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'still being undone',
+    );
 
     expect(separation.rows.get(minted)?.separating).toBeUndefined();
     expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
@@ -1034,7 +1043,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       separation.rows.set(minted, kept as ModelRow);
     });
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
       'no longer being separated',
     );
 
@@ -1047,7 +1056,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should move a migrated copy to a minted key with its library state and layout, and release the old key (I15)', async () => {
     const copy = separateWith(migrated);
 
-    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+    const keys = await copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions);
 
     expect(keys.workingCopyId).toBe(fresh);
     expectConverged(copy, fresh, migrated);
@@ -1076,13 +1085,15 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       if (step === 'release') {
         /* The row moved before the old key's release: the handoff completes, and the record waits for the start. */
         vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
-        await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+        await copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions);
       } else {
-        await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(`crashed at ${step}`);
+        await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+          `crashed at ${step}`,
+        );
       }
       /* Before the mark, the copy is still held and its choice offered again: the retry proposes a new id. */
       await (finish === 'retry'
-        ? copy.commands.makeSeparateProject(p1, copy.holdRevisions)
+        ? copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)
         : copy.commands.resumeSeparations());
 
       expectConverged(copy, key, routeId);
@@ -1092,12 +1103,14 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should propose the marked project when the person chooses again after a crash past the mark', async () => {
     const copy = separateWith(migrated);
     separation.crashAt = 'identity';
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'crashed at identity',
+    );
     const marked = separation.rows.get(migrated)!.separating!.projectId;
     /* The revision client lost its record (another client deleted it): the row's mark still names the project. */
     copy.hold.separated = undefined;
 
-    await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+    await copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions);
 
     expect(copy.holdRevisions).toHaveBeenLastCalledWith(marked);
     expectConverged(copy, fresh, migrated);
@@ -1107,7 +1120,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     const copy = separateWith(minted);
     separation.rows.clear();
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
       `Project locator not found: ${p1}`,
     );
     expect(copy.holdRevisions).not.toHaveBeenCalled();
@@ -1122,7 +1135,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     copy.files.set(identityPath, identityOf(p2));
     copy.disk.identityFailure = Object.assign(new Error('I/O error'), { code: 'EIO' });
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('I/O error');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow('I/O error');
 
     expect(copy.files.get(identityPath)).toBe(identityOf(p2));
     expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
@@ -1134,7 +1147,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     copy.disk.syncFailure = new Error('Workspace root synchronization provider changed');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const keys = await copy.commands.makeSeparateProject(migrated, copy.holdRevisions);
+    const keys = await copy.commands.makeSeparateProject(routeIdOf(migrated), copy.holdRevisions);
 
     expect(keys).toEqual({ workingCopyId: fresh, projectId: copy.hold.separated });
     expectConverged(copy, fresh, migrated);
@@ -1148,10 +1161,10 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     separation.crashAt = 'release';
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+    const keys = await copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions);
 
     expect(keys.workingCopyId).toBe(fresh);
-    expect(copy.registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+    expect(copy.registry.sent).toEqual([{ type: 'close', routeKey: p1, reason: 'user' }]);
     expect(separation.dropped).toEqual([expect.objectContaining({ workingCopyId: migrated, reason: 'separated' })]);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
@@ -1164,12 +1177,14 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should keep the separation mark on Keep in sync once the directory names the new project', async () => {
     const copy = separateWith(minted);
     separation.crashAt = 'chat c2';
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at chat c2');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'crashed at chat c2',
+    );
     separation.crashAt = undefined;
     /* The revision client refuses a Keep in sync over a directory that names another project now. */
     copy.releaseHold.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'PROJECT_CHANGED' }));
 
-    await expect(copy.commands.keepInSync(p1, copy.releaseHold)).rejects.toThrow('changed');
+    await expect(copy.commands.keepInSync(routeIdOf(p1), copy.releaseHold)).rejects.toThrow('changed');
 
     expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
     await copy.commands.resumeSeparations();
@@ -1184,9 +1199,11 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     ])('should never name the new project in %s, keeping its key, project and state', async (_name, routeId) => {
       const copy = separateWith(routeId);
       separation.crashAt = 'identity';
-      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+        'crashed at identity',
+      );
 
-      await copy.commands.keepInSync(p1, copy.releaseHold);
+      await copy.commands.keepInSync(routeIdOf(p1), copy.releaseHold);
       await copy.commands.resumeSeparations();
 
       expect(copy.releaseHold).toHaveBeenCalledOnce();
@@ -1204,7 +1221,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     it('should give the separation up at the next start when the hold was released without clearing the mark', async () => {
       const copy = separateWith(migrated);
       separation.crashAt = 'identity';
-      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+        'crashed at identity',
+      );
       /* Another client (or a crash between the two halves) released the hold; the row still carries its mark. */
       await copy.releaseHold();
 
@@ -1222,12 +1241,16 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     it('should refuse to finish a separation the person kept in sync meanwhile, when asked to separate again', async () => {
       const copy = separateWith(minted);
       separation.crashAt = 'identity';
-      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+        'crashed at identity',
+      );
       await copy.releaseHold();
       /* A revisions half that answers without writing a record (another client kept the copy in sync between). */
       const answered = vi.fn(async (proposed: string) => projectIdSchema.parse(proposed));
 
-      await expect(copy.commands.makeSeparateProject(p1, answered)).rejects.toThrow('no longer being separated');
+      await expect(copy.commands.makeSeparateProject(routeIdOf(p1), answered)).rejects.toThrow(
+        'no longer being separated',
+      );
       expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
       expect(separation.rows.get(minted)?.separating).toBeUndefined();
     });
@@ -1237,12 +1260,14 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should drop the separation mark before releasing the hold, so a release cut short finishes no separation', async () => {
     const copy = separateWith(migrated);
     separation.crashAt = 'identity';
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'crashed at identity',
+    );
     const releaseCutShort = vi.fn(async () => {
       throw new Error('crashed at release');
     });
 
-    await expect(copy.commands.keepInSync(p1, releaseCutShort)).rejects.toThrow('crashed at release');
+    await expect(copy.commands.keepInSync(routeIdOf(p1), releaseCutShort)).rejects.toThrow('crashed at release');
     expect(separation.rows.get(migrated)?.separating).toBeUndefined();
     /* The hold record still names the separation; the library's next start finishes nothing. */
     await copy.commands.resumeSeparations();
@@ -1259,7 +1284,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     separation.crashAt = 'settle';
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    await expect(copy.commands.keepInSync(p1, copy.releaseHold)).resolves.toBeUndefined();
+    await expect(copy.commands.keepInSync(routeIdOf(p1), copy.releaseHold)).resolves.toBeUndefined();
 
     expect(copy.releaseHold).toHaveBeenCalledOnce();
     expect(warned).toHaveBeenCalledWith(expect.stringContaining('kept in sync'), expect.any(Error));
@@ -1270,7 +1295,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should give up a separation whose workspace no longer exists, as one whose directory is gone', async () => {
     const copy = separateWith(minted);
     separation.crashAt = 'identity';
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'crashed at identity',
+    );
     const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
     separation.rows.set(minted, { ...rest, backend: 'webaccess', workspaceId: 'removed', providerBasePath: 'copy' });
 
@@ -1284,7 +1311,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should leave a separation whose folder is not connected yet for the next start', async () => {
     const copy = separateWith(minted);
     separation.crashAt = 'identity';
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'crashed at identity',
+    );
     const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
     separation.rows.set(minted, { ...rest, backend: 'webaccess', workspaceId: 'picked', providerBasePath: 'copy' });
     separation.workspaces = [{ workspaceId: 'picked', name: 'Picked' }];
@@ -1305,7 +1334,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     async (_name, record) => {
       const copy = separateWith(minted);
       separation.crashAt = 'identity';
-      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+        'crashed at identity',
+      );
       separation.crashAt = undefined;
       copy.files.set(holdPath, record(copy.hold.separated!));
 
@@ -1328,7 +1359,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       providerBasePath: 'copy',
     });
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow();
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow();
     expect(copy.holdRevisions).not.toHaveBeenCalled();
 
     /* A mark on one, however it came (an older build), with a record naming the separation. */
@@ -1343,7 +1374,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should write nothing into a directory that is gone, and clear the mark so the planned drop applies', async () => {
     const copy = separateWith(minted);
     separation.crashAt = 'identity';
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'crashed at identity',
+    );
     copy.disk.gone = true;
     copy.files.delete(`/projects/${minted}/.tau/project.json`);
 
@@ -1361,7 +1394,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should finish every other separation and release when one row fails, then report the failure', async () => {
     const copy = separateWith(minted);
     separation.crashAt = 'identity';
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    await expect(copy.commands.makeSeparateProject(routeIdOf(p1), copy.holdRevisions)).rejects.toThrow(
+      'crashed at identity',
+    );
     const failure = Object.assign(new Error('the folder could not be read'), {
       code: 'EIO',
     });
@@ -1573,7 +1608,7 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
 /* W7 review (data loss): with no locator the delete targets the copy the route binds, never another copy in its place. */
 describe('ProjectCommands.permanentlyDeleteProject, by its route', () => {
   type Host = ProjectCommandsHost<ProjectLibraryWorker, Projection>;
-  const routed = examplePrefixedId(idPrefix.workingCopy, 'routed');
+  const routed = workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, 'routed'));
 
   afterEach(() => {
     separation.rows = new Map();

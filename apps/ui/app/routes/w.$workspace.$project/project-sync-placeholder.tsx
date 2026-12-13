@@ -51,9 +51,9 @@ export const isModelFilesWait = (state: ModelAvailability): state is ModelFilesW
  * @returns `true` while the open is owed.
  */
 export function useIsOpenBoundWait(): boolean {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   return useSelector(useSessions(), (state) => {
-    const availability = state.context.status[projectId]?.availability;
+    const availability = state.context.status[routeKey]?.availability;
     return availability === 'pending' || availability === 'slow';
   });
 }

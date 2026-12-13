@@ -46,6 +46,7 @@
  * `OpenJoined` in the macrostep of the event that enables them; the conformance test applies those steps to the
  * model's state before it compares.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { z } from 'zod';
 import { createActor, matchesState, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, StateValue } from 'xstate';
@@ -121,18 +122,18 @@ export type FocusOpenResult = 'live' | 'waiting' | 'start-failed' | 'on-failed' 
 
 /** Commands focus sends the library's route access (A3a's access machine). @public */
 export type FocusLibraryCommand =
-  | Readonly<{ type: 'accessAsked'; requestId: string; projectId: string }>
+  | Readonly<{ type: 'accessAsked'; requestId: string; routeKey: WorkingCopyId }>
   | Readonly<{ type: 'accessCancelled'; requestId: string }>;
 
 /** Commands focus sends the registry (`sessions.machine`; the request arrives with A5c). @public */
 export type FocusRegistryCommand =
-  | Readonly<{ type: 'open'; projectId: string; request: FocusOpenRequest; requestId: string }>
-  | Readonly<{ type: 'touch'; projectId: string }>
+  | Readonly<{ type: 'open'; routeKey: WorkingCopyId; request: FocusOpenRequest; requestId: string }>
+  | Readonly<{ type: 'touch'; routeKey: WorkingCopyId }>
   | Readonly<{ type: 'cancelPendingOpen' }>
-  | Readonly<{ type: 'chatRequested'; projectId: string; chatId?: string; createdChatId?: string }>;
+  | Readonly<{ type: 'chatRequested'; routeKey: WorkingCopyId; chatId?: string; createdChatId?: string }>;
 
 /** The command focus sends the leave-flush port: flush the producers of the session being left. @public */
-export type FocusFlushCommand = Readonly<{ type: 'leaveFlushAsked'; requestId: string; projectId: string }>;
+export type FocusFlushCommand = Readonly<{ type: 'leaveFlushAsked'; requestId: string; routeKey: WorkingCopyId }>;
 
 /** The command focus sends the session module port: start the import. @public */
 export type FocusModuleCommand = Readonly<{ type: 'moduleLoadAsked' }>;
@@ -140,9 +141,9 @@ export type FocusModuleCommand = Readonly<{ type: 'moduleLoadAsked' }>;
 /** Commands focus sends the route boundary. @public */
 export type FocusRouteCommand =
   /** Show the chat the session focused, by replacing the URL (today `handleFocusedChatResolved`). */
-  | Readonly<{ type: 'chatShown'; projectId: string; chatId: string }>
+  | Readonly<{ type: 'chatShown'; routeKey: WorkingCopyId; chatId: string }>
   /** The URL's `cloudOpen` marker was taken for this project: latch the intent and clear the marker. */
-  | Readonly<{ type: 'cloudOpenTaken'; projectId: string }>;
+  | Readonly<{ type: 'cloudOpenTaken'; routeKey: WorkingCopyId }>;
 
 /** The ports focus sends its commands to (MC-R11: real actor refs). @public */
 export type FocusPorts = Readonly<{
@@ -165,7 +166,7 @@ export type FocusEvent =
       requestId: string;
       slugs: FocusSlugs;
       /** Undefined while the slugs name no project yet. */
-      projectId?: string;
+      routeKey?: WorkingCopyId;
       chatId?: string;
       createdChatId?: string;
       /** The slugs resolved and name no project. */
@@ -179,10 +180,10 @@ export type FocusEvent =
   | Readonly<{ type: 'leaveFlushSettled'; requestId: string; ok: boolean }>
   | Readonly<{ type: 'moduleLoaded' }>
   | Readonly<{ type: 'openSettled'; requestId: string; result: FocusOpenResult }>
-  | Readonly<{ type: 'sessionFacts'; projectId: string; status: FocusSessionStatus }>
+  | Readonly<{ type: 'sessionFacts'; routeKey: WorkingCopyId; status: FocusSessionStatus }>
   /** The editor resolved its focused chat for `requestedChatId`, the route's chat it was asked for (none when none). */
-  | Readonly<{ type: 'focusedChatResolved'; projectId: string; requestedChatId?: string; chatId: string }>
-  | Readonly<{ type: 'openRequested'; projectId: string }>
+  | Readonly<{ type: 'focusedChatResolved'; routeKey: WorkingCopyId; requestedChatId?: string; chatId: string }>
+  | Readonly<{ type: 'openRequested'; routeKey: WorkingCopyId }>
   | Readonly<{ type: 'retry' }>
   | Readonly<{ type: 'windowFocused' }>;
 
@@ -205,7 +206,7 @@ export const focusEventTypes = [
 /** What focus tells the app. @public */
 export type FocusEmitted = Readonly<{
   type: 'openRefused';
-  projectId: string;
+  routeKey: WorkingCopyId;
   /** The library's answer; `ready` when focus has no slugs to address the project by. */
   answer: FocusAccessAnswer;
 }>;
@@ -228,7 +229,7 @@ export type FocusRequest = Readonly<{
   /** The route outside any project. */
   home: boolean;
   slugs?: FocusSlugs;
-  projectId?: string;
+  routeKey?: WorkingCopyId;
   chatId?: string;
   createdChatId?: string;
   slugsMissing: boolean;
@@ -237,7 +238,7 @@ export type FocusRequest = Readonly<{
 /** The answer focus holds for its request. @public */
 export type FocusHeldAnswer = Readonly<{
   /** Undefined only for slugs that name no project. */
-  projectId: string | undefined;
+  routeKey: WorkingCopyId | undefined;
   /** The library epoch the answer was given at. */
   epoch: number;
   answer: FocusAnswer;
@@ -246,7 +247,7 @@ export type FocusHeldAnswer = Readonly<{
 
 /** The session focus is moving from, and its leave flush. @public */
 export type FocusLeave = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   flush: 'none' | 'running' | 'ok' | 'failed';
   flushId?: string;
 }>;
@@ -275,7 +276,7 @@ export type FocusOpen = Readonly<{
 }>;
 
 /** The open focus knows waits in the registry's single `pendingOpen` slot. @public */
-export type FocusPending = Readonly<{ openId: string; projectId: string; epoch: number; person: boolean }>;
+export type FocusPending = Readonly<{ openId: string; routeKey: WorkingCopyId; epoch: number; person: boolean }>;
 
 /** A session's facts, as the registry reports them. @public */
 export type FocusSessionFacts = Readonly<{ status: FocusSessionStatus }>;
@@ -290,7 +291,7 @@ export type FocusContext = Readonly<{
   question: Readonly<{ requestId: string; epoch: number }> | undefined;
   answer: FocusHeldAnswer | undefined;
   /** The project focus last settled on (the model's `f.on`). */
-  on: string | undefined;
+  on: WorkingCopyId | undefined;
   leave: FocusLeave | undefined;
   /** Every leave flush still running, by project: one per session (README, "one leave flush in flight"). */
   flights: Readonly<Record<string, string>>;
@@ -305,7 +306,7 @@ export type FocusContext = Readonly<{
    * The last open focus sent, focus's or a person's. Any open displaces the registry's single slot, so a `waiting`
    * reply for an earlier one names an open the slot no longer holds.
    */
-  lastSent: Readonly<{ openId: string; projectId: string; epoch: number }> | undefined;
+  lastSent: Readonly<{ openId: string; routeKey: WorkingCopyId; epoch: number }> | undefined;
   /**
    * The epoch of an open the registry dropped as stale (A5c): focus has not heard the library change yet, and opens
    * again only from an answer at a later epoch.
@@ -322,8 +323,8 @@ export type FocusContext = Readonly<{
   /** The slugs each project was last addressed by. */
   slugsOf: Readonly<Record<string, FocusSlugs>>;
   /** Person opens out, by open id, and access questions a person's open asked, by request id. */
-  personOpens: Readonly<Record<string, string>>;
-  personAsks: Readonly<Record<string, string>>;
+  personOpens: Readonly<Record<string, WorkingCopyId>>;
+  personAsks: Readonly<Record<string, WorkingCopyId>>;
   /** The request whose `cloudOpen` marker focus has taken. */
   cloudOpenTaken: string | undefined;
   /** The counter every id focus mints is taken from. */
@@ -372,7 +373,7 @@ const focusEventSchemas = {
   routeRequested: z.object({
     requestId: z.string(),
     slugs: slugsSchema,
-    projectId: z.string().optional(),
+    routeKey: z.string().optional(),
     chatId: z.string().optional(),
     createdChatId: z.string().optional(),
     slugsMissing: z.boolean().optional(),
@@ -388,11 +389,11 @@ const focusEventSchemas = {
     result: z.enum(['live', 'waiting', 'start-failed', 'on-failed', 'dropped', 'refused', 'declined']),
   }),
   sessionFacts: z.object({
-    projectId: z.string(),
+    routeKey: z.string(),
     status: z.enum(['absent', 'starting', 'live', 'closing', 'failed']),
   }),
-  focusedChatResolved: z.object({ projectId: z.string(), requestedChatId: z.string().optional(), chatId: z.string() }),
-  openRequested: z.object({ projectId: z.string() }),
+  focusedChatResolved: z.object({ routeKey: z.string(), requestedChatId: z.string().optional(), chatId: z.string() }),
+  openRequested: z.object({ routeKey: z.string() }),
   retry: z.object({}),
   windowFocused: z.object({}),
 } satisfies Record<FocusEvent['type'], z.ZodType>;
@@ -406,7 +407,7 @@ const focusEventSchemas = {
 const focusEvents = focusEventSchemas as unknown as EventSchemaMap<FocusEvent>;
 
 const focusEmittedSchemas = {
-  openRefused: z.object({ projectId: z.string(), answer: accessAnswerSchema }),
+  openRefused: z.object({ routeKey: z.string(), answer: accessAnswerSchema }),
 } satisfies Record<FocusEmitted['type'], z.ZodType>;
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- as `focusEvents`.
@@ -453,8 +454,8 @@ const sameProject = (left: FocusRequest, right: FocusRequest): boolean => {
   if (left.home || right.home) {
     return left.home && right.home;
   }
-  if (left.projectId !== undefined || right.projectId !== undefined) {
-    return left.projectId === right.projectId;
+  if (left.routeKey !== undefined || right.routeKey !== undefined) {
+    return left.routeKey === right.routeKey;
   }
   return (
     left.slugs?.workspaceSlug === right.slugs?.workspaceSlug && left.slugs?.projectSlug === right.slugs?.projectSlug
@@ -491,11 +492,11 @@ const unanswered = (context: Context, state: State): boolean =>
 const leaveDone = (context: Context): boolean =>
   context.leave === undefined ||
   context.leave.flush === 'ok' ||
-  context.facts[context.leave.projectId]?.status === 'absent';
+  context.facts[context.leave.routeKey]?.status === 'absent';
 
 /** A session the leave flush can run on: live or failed (the model's `Closeable`); unreported counts as live. */
-const closeable = (context: Context, projectId: string): boolean => {
-  const status = context.facts[projectId]?.status;
+const closeable = (context: Context, routeKey: WorkingCopyId): boolean => {
+  const status = context.facts[routeKey]?.status;
   return status === undefined || status === 'live' || status === 'failed' || status === 'starting';
 };
 
@@ -526,11 +527,11 @@ const withdraw = (context: Patch, effects: Effects): void => {
   }
 };
 
-/** The open request for `projectId` from the ready answer focus holds and its route request. */
-const buildRequest = (context: Context, projectId: string, workspace: string): FocusOpenRequest => {
+/** The open request for `routeKey` from the ready answer focus holds and its route request. */
+const buildRequest = (context: Context, routeKey: WorkingCopyId, workspace: string): FocusOpenRequest => {
   const { answer, request } = context;
   const nativeKernelId = answer?.kernel?.runtimeKernelId;
-  const onRequest = request?.projectId === projectId;
+  const onRequest = request?.routeKey === routeKey;
   return {
     workspace,
     ...(nativeKernelId === undefined ? {} : { nativeKernelId }),
@@ -547,7 +548,11 @@ const withoutKey = <T>(record: Readonly<Record<string, T>>, key: string): Record
 const sendOpen = (
   context: Patch,
   effects: Effects,
-  { projectId, request, prefix }: Readonly<{ projectId: string; request: FocusOpenRequest; prefix: 'open' | 'person' }>,
+  {
+    routeKey,
+    request,
+    prefix,
+  }: Readonly<{ routeKey: WorkingCopyId; request: FocusOpenRequest; prefix: 'open' | 'person' }>,
 ): string => {
   const openId = nextId(context, prefix);
   /* Any open displaces the single slot: a wait keeps only the latest destination, and a spawn or a touch clears it
@@ -562,12 +567,12 @@ const sendOpen = (
   if (context.open.openId !== undefined && !context.open.live) {
     context.open = { ...context.open, displaced: true };
   }
-  sendRegistry(effects, context, { type: 'open', projectId, request, requestId: openId });
-  context.lastSent = { openId, projectId, epoch: request.epoch };
-  context.kept = { ...context.kept, [projectId]: request };
+  sendRegistry(effects, context, { type: 'open', routeKey, request, requestId: openId });
+  context.lastSent = { openId, routeKey, epoch: request.epoch };
+  context.kept = { ...context.kept, [routeKey]: request };
   context.forwarded = {
     ...context.forwarded,
-    [projectId]: {
+    [routeKey]: {
       ...(request.chatId === undefined ? {} : { chatId: request.chatId }),
       ...(request.createdChatId === undefined ? {} : { createdChatId: request.createdChatId }),
     },
@@ -576,24 +581,24 @@ const sendOpen = (
 };
 
 /** Forward the request's chat to a live session when it differs from what the session was last given (rule 2). */
-const forwardChat = (context: Patch, effects: Effects, projectId: string): void => {
+const forwardChat = (context: Patch, effects: Effects, routeKey: WorkingCopyId): void => {
   const { request } = context;
-  if (request?.projectId !== projectId) {
+  if (request?.routeKey !== routeKey) {
     return;
   }
-  const given = context.forwarded[projectId];
+  const given = context.forwarded[routeKey];
   if (given?.chatId === request.chatId && given?.createdChatId === request.createdChatId) {
     return;
   }
   sendRegistry(effects, context, {
     type: 'chatRequested',
-    projectId,
+    routeKey,
     ...(request.chatId === undefined ? {} : { chatId: request.chatId }),
     ...(request.createdChatId === undefined ? {} : { createdChatId: request.createdChatId }),
   });
   context.forwarded = {
     ...context.forwarded,
-    [projectId]: {
+    [routeKey]: {
       ...(request.chatId === undefined ? {} : { chatId: request.chatId }),
       ...(request.createdChatId === undefined ? {} : { createdChatId: request.createdChatId }),
     },
@@ -601,12 +606,12 @@ const forwardChat = (context: Patch, effects: Effects, projectId: string): void 
 };
 
 /** Settle `opening` on the project: the model's `OpenJoined`, `OpenLost` and `OpenOnFailed` end the move here. */
-const settleOn = (context: Patch, projectId: string): State => {
-  context.on = projectId;
+const settleOn = (context: Patch, routeKey: WorkingCopyId): State => {
+  context.on = routeKey;
   context.leave = undefined;
-  const running = context.flights[projectId];
+  const running = context.flights[routeKey];
   if (running !== undefined) {
-    context.renew = { ...context.renew, [projectId]: running };
+    context.renew = { ...context.renew, [routeKey]: running };
   }
   return 'focused';
 };
@@ -621,12 +626,12 @@ const advance = (context: Patch, start: State, effects: Effects): State => {
   for (let step = 0; step < 8; step += 1) {
     const before = state;
     const { request } = context;
-    const projectId = request?.projectId;
+    const routeKey = request?.routeKey;
     // TAccessAsked: once per request id, and again once the epoch moved since the question or the answer.
     if (
       waitingStates.has(state) &&
       request !== undefined &&
-      projectId !== undefined &&
+      routeKey !== undefined &&
       !isFresh(context) &&
       !(context.question?.requestId === request.requestId && context.question.epoch === context.epoch)
     ) {
@@ -647,14 +652,14 @@ const advance = (context: Patch, start: State, effects: Effects): State => {
       effects.sendTo(context.ports.library, {
         type: 'accessAsked',
         requestId: request.requestId,
-        projectId,
+        routeKey,
       } satisfies FocusLibraryCommand);
       context.question = { requestId: request.requestId, epoch: context.epoch };
       warm(context, effects);
     }
     // TLeaveFlushStarted: the destination is ready and the session being left still owes its flush.
-    if (state === 'leaving' && context.leave?.flush === 'none' && closeable(context, context.leave.projectId)) {
-      const from = context.leave.projectId;
+    if (state === 'leaving' && context.leave?.flush === 'none' && closeable(context, context.leave.routeKey)) {
+      const from = context.leave.routeKey;
       /* One flush per session in flight: a flush still running for this session, started before a return to it, is
        * the one focus waits for (README, "one leave flush in flight across a return"). */
       const running = context.flights[from];
@@ -666,11 +671,11 @@ const advance = (context: Patch, start: State, effects: Effects): State => {
           effects.sendTo(context.ports.flush, {
             type: 'leaveFlushAsked',
             requestId: flushId,
-            projectId: from,
+            routeKey: from,
           } satisfies FocusFlushCommand);
           context.flights = { ...context.flights, [from]: flushId };
         }
-        context.leave = { projectId: from, flush: 'running', flushId };
+        context.leave = { routeKey: from, flush: 'running', flushId };
       }
     }
     // TLeft: the session being left closed while focus waited; its close flush ran in place of the leave flush.
@@ -685,11 +690,11 @@ const advance = (context: Patch, start: State, effects: Effects): State => {
       isFresh(context) &&
       (context.droppedAt === undefined || (context.answer?.epoch ?? 0) > context.droppedAt)
     ) {
-      const target = context.answer?.projectId;
+      const target = context.answer?.routeKey;
       if (target !== undefined) {
         const workspace = context.slugsOf[target]?.workspaceSlug ?? '';
         const openId = sendOpen(context, effects, {
-          projectId: target,
+          routeKey: target,
           request: buildRequest(context, target, workspace),
           prefix: 'open',
         });
@@ -705,7 +710,7 @@ const advance = (context: Patch, start: State, effects: Effects): State => {
     }
     // The join (I20), or the session focus opened went away or failed before it.
     if (state === 'opening' && context.open.live && isReady(context)) {
-      const target = context.answer?.projectId;
+      const target = context.answer?.routeKey;
       const facts = target === undefined ? undefined : context.facts[target];
       if (target !== undefined && facts !== undefined) {
         if ((facts.status === 'absent' || facts.status === 'failed') && context.open.seenLive) {
@@ -733,7 +738,7 @@ const valueOf = (context: Context, state: State): string => {
   if (state !== 'opening') {
     return state;
   }
-  const target = context.answer?.projectId;
+  const target = context.answer?.routeKey;
   return context.open.live && target !== undefined && context.facts[target]?.status === 'live'
     ? 'opening.live'
     : 'opening.pending';
@@ -774,17 +779,17 @@ export const createFocusMachine = (policy: FocusPolicy) => {
     /* The retained route: a renamed directory's slugs stop resolving for a moment, and the path the route still shows
      * keeps the project it named (today's `retainedRoute`, S30). */
     const retained =
-      !next.home && next.projectId === undefined && sameSlugs(context.request?.slugs, next.slugs)
-        ? context.request?.projectId
+      !next.home && next.routeKey === undefined && sameSlugs(context.request?.slugs, next.slugs)
+        ? context.request?.routeKey
         : undefined;
-    const request: FocusRequest = retained === undefined ? next : { ...next, projectId: retained, slugsMissing: false };
-    const { projectId } = request;
-    if (projectId !== undefined && request.slugs !== undefined) {
-      patch.slugsOf = { ...context.slugsOf, [projectId]: request.slugs };
+    const request: FocusRequest = retained === undefined ? next : { ...next, routeKey: retained, slugsMissing: false };
+    const { routeKey } = request;
+    if (routeKey !== undefined && request.slugs !== undefined) {
+      patch.slugsOf = { ...context.slugsOf, [routeKey]: request.slugs };
     }
-    if (cloudOpen && projectId !== undefined && context.cloudOpenTaken !== request.requestId) {
+    if (cloudOpen && routeKey !== undefined && context.cloudOpenTaken !== request.requestId) {
       patch.cloudOpenTaken = request.requestId;
-      effects.sendTo(context.ports.route, { type: 'cloudOpenTaken', projectId } satisfies FocusRouteCommand);
+      effects.sendTo(context.ports.route, { type: 'cloudOpenTaken', routeKey } satisfies FocusRouteCommand);
     }
     if (!request.home) {
       warm(patch, effects);
@@ -801,13 +806,13 @@ export const createFocusMachine = (policy: FocusPolicy) => {
         } satisfies FocusLibraryCommand);
         patch.question = undefined;
       }
-      if (projectId !== undefined) {
-        const kept = context.kept[projectId];
+      if (routeKey !== undefined) {
+        const kept = context.kept[routeKey];
         if (kept !== undefined) {
           const { chatId: _chat, createdChatId: _created, ...rest } = kept;
           patch.kept = {
             ...context.kept,
-            [projectId]: {
+            [routeKey]: {
               ...rest,
               // The workspace comes from the project's own slugs, which a same-project request may have moved.
               workspace: request.slugs?.workspaceSlug ?? rest.workspace,
@@ -816,24 +821,24 @@ export const createFocusMachine = (policy: FocusPolicy) => {
             },
           };
         }
-        const live = context.facts[projectId]?.status === 'live';
+        const live = context.facts[routeKey]?.status === 'live';
         if (live && (state === 'focused' || (state === 'opening' && context.open.live))) {
-          forwardChat(patch, effects, projectId);
+          forwardChat(patch, effects, routeKey);
         }
       } else if (request.slugsMissing && state === 'resolving') {
-        patch.answer = { projectId: undefined, epoch: context.epoch, answer: { status: 'missing' } };
+        patch.answer = { routeKey: undefined, epoch: context.epoch, answer: { status: 'missing' } };
         return { patch, state: 'held' };
       }
       return { patch, state };
     }
     // Rule 3: another project starts a move from the session focus was on.
-    const from = context.on !== undefined && context.on !== projectId ? context.on : undefined;
+    const from = context.on !== undefined && context.on !== routeKey ? context.on : undefined;
     const leave: FocusLeave | undefined =
       from === undefined
         ? undefined
-        : context.leave?.projectId === from && context.leave.flush !== 'failed'
+        : context.leave?.routeKey === from && context.leave.flush !== 'failed'
           ? context.leave
-          : { projectId: from, flush: 'none' };
+          : { routeKey: from, flush: 'none' };
     if (focusPending(context, state)) {
       withdraw(patch, effects);
     } else if (unanswered(context, state)) {
@@ -855,8 +860,8 @@ export const createFocusMachine = (policy: FocusPolicy) => {
     if (request.home) {
       return { patch, state: from === undefined ? 'idle' : 'leaving' };
     }
-    if (projectId === undefined && request.slugsMissing) {
-      patch.answer = { projectId: undefined, epoch: context.epoch, answer: { status: 'missing' } };
+    if (routeKey === undefined && request.slugsMissing) {
+      patch.answer = { routeKey: undefined, epoch: context.epoch, answer: { status: 'missing' } };
       return { patch, state: 'held' };
     }
     return { patch, state: 'resolving' };
@@ -870,13 +875,13 @@ export const createFocusMachine = (policy: FocusPolicy) => {
     epoch: number,
   ): { patch: Patch; state: State } => {
     const patch: Patch = { ...context, epoch: Math.max(context.epoch, epoch), question: undefined };
-    const projectId = context.request?.projectId;
-    if (projectId === undefined) {
+    const routeKey = context.request?.routeKey;
+    if (routeKey === undefined) {
       return { patch, state };
     }
     const ready = answer.status === 'ready';
     const kernel = answer.status === 'ready' ? policy.nativeKernelOf(answer.project) : undefined;
-    patch.answer = { projectId, epoch, answer, ...(kernel === undefined ? {} : { kernel }) };
+    patch.answer = { routeKey, epoch, answer, ...(kernel === undefined ? {} : { kernel }) };
     let next: State = state;
     if (!ready) {
       next = 'held';
@@ -887,10 +892,10 @@ export const createFocusMachine = (policy: FocusPolicy) => {
       patch.open = noOpen;
     }
     if (ready) {
-      const workspace = context.slugsOf[projectId]?.workspaceSlug ?? '';
-      patch.kept = { ...patch.kept, [projectId]: buildRequest(patch, projectId, workspace) };
+      const workspace = context.slugsOf[routeKey]?.workspaceSlug ?? '';
+      patch.kept = { ...patch.kept, [routeKey]: buildRequest(patch, routeKey, workspace) };
     } else {
-      patch.kept = withoutKey(patch.kept, projectId);
+      patch.kept = withoutKey(patch.kept, routeKey);
     }
     /* Withdraw a waiting open that no longer stands: focus's own once it stops opening from this answer
      * (`PendingAfter`), and any other once the request kept for its project is no longer at its epoch
@@ -899,8 +904,8 @@ export const createFocusMachine = (policy: FocusPolicy) => {
     if (pending !== undefined) {
       const own = !pending.person && context.open.openId === pending.openId;
       const stillOpening = next === 'opening' || next === 'leaving' || next === 'focused';
-      const opensIt = next === 'opening' && patch.open.openId !== undefined && pending.projectId === projectId;
-      const standing = opensIt || patch.kept[pending.projectId]?.epoch === pending.epoch;
+      const opensIt = next === 'opening' && patch.open.openId !== undefined && pending.routeKey === routeKey;
+      const standing = opensIt || patch.kept[pending.routeKey]?.epoch === pending.epoch;
       if ((own && !stillOpening) || (!own && !standing)) {
         withdraw(patch, effects);
       }
@@ -915,16 +920,16 @@ export const createFocusMachine = (policy: FocusPolicy) => {
    */
   const personOpen = (
     { context, state, effects }: Readonly<{ context: Patch; state: State; effects: Effects }>,
-    projectId: string,
+    routeKey: WorkingCopyId,
     request: FocusOpenRequest,
   ): State => {
-    const status = context.facts[projectId]?.status;
+    const status = context.facts[routeKey]?.status;
     // A session in the live set: the open is a touch, and focus does not move (rule 13, `PersonOpenAsked`).
     const inLiveSet = status === 'live' || status === 'starting';
     const opening = state === 'opening' && context.open.openId !== undefined;
-    const openId = sendOpen(context, effects, { projectId, request, prefix: 'person' });
-    context.personOpens = { ...context.personOpens, [openId]: projectId };
-    if (context.answer?.projectId !== projectId || inLiveSet) {
+    const openId = sendOpen(context, effects, { routeKey, request, prefix: 'person' });
+    context.personOpens = { ...context.personOpens, [openId]: routeKey };
+    if (context.answer?.routeKey !== routeKey || inLiveSet) {
       return state;
     }
     if (state === 'focused') {
@@ -941,7 +946,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
         epoch: request.epoch,
         displaced: false,
       };
-      if (context.pending?.projectId === projectId) {
+      if (context.pending?.routeKey === routeKey) {
         context.pending = undefined;
       }
     }
@@ -951,32 +956,32 @@ export const createFocusMachine = (policy: FocusPolicy) => {
   /** A person's open asked the library first: open on `ready`, otherwise report the refusal. */
   const personAnswered = (
     { context, value, effects }: Readonly<{ context: Context; value: StateValue; effects: Effects }>,
-    projectId: string,
+    routeKey: WorkingCopyId,
     event: Extract<FocusEvent, { type: 'accessAnswered' }>,
   ): { target?: string; context: Context } => {
     const patch: Patch = { ...context, personAsks: withoutKey(context.personAsks, event.requestId) };
-    const slugs = context.slugsOf[projectId];
+    const slugs = context.slugsOf[routeKey];
     if (event.epoch < context.epoch) {
       // MC-R18: an answer from before a library change says nothing now. Ask again at the current epoch.
       const requestId = nextId(patch, 'person');
-      patch.personAsks = { ...patch.personAsks, [requestId]: projectId };
+      patch.personAsks = { ...patch.personAsks, [requestId]: routeKey };
       effects.sendTo(context.ports.library, {
         type: 'accessAsked',
         requestId,
-        projectId,
+        routeKey,
       } satisfies FocusLibraryCommand);
       return { context: patch };
     }
     // An answer at a later epoch is where focus hears the library moved (as in `TAnswered`).
     patch.epoch = event.epoch;
     if (event.answer.status !== 'ready' || slugs === undefined) {
-      effects.emit({ type: 'openRefused', projectId, answer: event.answer });
+      effects.emit({ type: 'openRefused', routeKey, answer: event.answer });
       return result(value, patch, advance(patch, stateOf(value), effects));
     }
     const kernel = policy.nativeKernelOf(event.answer.project);
     /* The chat comes from the route's request for the project focus is on, otherwise from the request focus last
      * kept for it (plan § 4 A5a; rule 13). */
-    const chat = context.request?.projectId === projectId ? context.request : context.kept[projectId];
+    const chat = context.request?.routeKey === routeKey ? context.request : context.kept[routeKey];
     const request: FocusOpenRequest = {
       workspace: slugs.workspaceSlug,
       ...(kernel === undefined ? {} : { nativeKernelId: kernel.runtimeKernelId }),
@@ -984,7 +989,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
       ...(chat?.createdChatId === undefined ? {} : { createdChatId: chat.createdChatId }),
       epoch: event.epoch,
     };
-    const next = personOpen({ context: patch, state: stateOf(value), effects }, projectId, request);
+    const next = personOpen({ context: patch, state: stateOf(value), effects }, routeKey, request);
     return result(value, patch, advance(patch, next, effects));
   };
 
@@ -1048,7 +1053,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
             requestId: event.requestId,
             home: false,
             slugs: event.slugs,
-            ...(event.projectId === undefined ? {} : { projectId: event.projectId }),
+            ...(event.routeKey === undefined ? {} : { routeKey: event.routeKey }),
             ...(event.chatId === undefined ? {} : { chatId: event.chatId }),
             ...(event.createdChatId === undefined ? {} : { createdChatId: event.createdChatId }),
             slugsMissing: event.slugsMissing === true,
@@ -1224,7 +1229,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
               patch.personOpens = withoutKey(context.personOpens, event.requestId);
               patch.pending = undefined;
             } else if (event.result === 'waiting' && personProject !== undefined) {
-              patch.pending = { openId: event.requestId, projectId: personProject, epoch, person: true };
+              patch.pending = { openId: event.requestId, routeKey: personProject, epoch, person: true };
             } else if (
               (event.result === 'live' || event.result === 'on-failed') &&
               personProject !== undefined &&
@@ -1264,7 +1269,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
               } else if (sent !== undefined) {
                 patch.pending = {
                   openId: event.requestId,
-                  projectId: sent.projectId,
+                  routeKey: sent.routeKey,
                   epoch: sent.epoch,
                   person: false,
                 };
@@ -1285,7 +1290,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
               break;
             }
             case 'on-failed': {
-              const target = context.answer?.projectId;
+              const target = context.answer?.routeKey;
               patch.open = { ...context.open, live: true };
               if (state === 'opening' && target !== undefined) {
                 next = settleOn(patch, target);
@@ -1300,7 +1305,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
                 next = 'focused';
                 break;
               }
-              const target = context.answer?.projectId;
+              const target = context.answer?.routeKey;
               patch.open = { ...context.open, live: true };
               if (state === 'opening' && target !== undefined) {
                 next = settleOn(patch, target);
@@ -1335,15 +1340,15 @@ export const createFocusMachine = (policy: FocusPolicy) => {
             ...context,
             facts: {
               ...context.facts,
-              [event.projectId]: { status: event.status },
+              [event.routeKey]: { status: event.status },
             },
           };
           const state = stateOf(value);
           if (
             state === 'focused' &&
             event.status === 'starting' &&
-            context.on === event.projectId &&
-            context.request?.projectId === event.projectId
+            context.on === event.routeKey &&
+            context.request?.routeKey === event.routeKey
           ) {
             /* A new session of the project focus is on: an open focus judged a touch from facts the ordered channel had
              * not yet brought up to date started it. Focus opens it as it would a person's reopen (`PersonOpenAsked`),
@@ -1351,12 +1356,12 @@ export const createFocusMachine = (policy: FocusPolicy) => {
             patch.open = noOpen;
             return result(value, patch, advance(patch, 'opening', effects));
           }
-          if (context.open.openId !== undefined && context.open.live && context.answer?.projectId === event.projectId) {
+          if (context.open.openId !== undefined && context.open.live && context.answer?.routeKey === event.routeKey) {
             /* Facts after the open's live answer: the session it reached (the model's `live`). */
             patch.open = { ...context.open, seenLive: true };
             if (event.status === 'live') {
               // A chat the route switched to while the open was out reaches the session now it is live (rule 2).
-              forwardChat(patch, effects, event.projectId);
+              forwardChat(patch, effects, event.routeKey);
             }
           }
           return result(value, patch, advance(patch, state, effects));
@@ -1369,12 +1374,12 @@ export const createFocusMachine = (policy: FocusPolicy) => {
           enq: Enq,
         ) => {
           const state = stateOf(value);
-          if (context.request?.projectId !== event.projectId || (state !== 'focused' && state !== 'opening')) {
+          if (context.request?.routeKey !== event.routeKey || (state !== 'focused' && state !== 'opening')) {
             // MC-R18: the session focus is no longer on, or not yet on.
             return {};
           }
-          const kept = context.kept[event.projectId];
-          const given = context.forwarded[event.projectId];
+          const kept = context.kept[event.routeKey];
+          const given = context.forwarded[event.routeKey];
           if (event.requestedChatId !== context.request.chatId) {
             /* I18: a resolution of a chat the route has switched away from, whether or not the session has been
              * given the new chat yet (as `use-project.tsx` guards it today). */
@@ -1382,7 +1387,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
           }
           enq.sendTo(context.ports.route, {
             type: 'chatShown',
-            projectId: event.projectId,
+            routeKey: event.routeKey,
             chatId: event.chatId,
           } satisfies FocusRouteCommand);
           return {
@@ -1390,8 +1395,8 @@ export const createFocusMachine = (policy: FocusPolicy) => {
               kept:
                 kept === undefined
                   ? context.kept
-                  : { ...context.kept, [event.projectId]: { ...kept, chatId: event.chatId } },
-              forwarded: { ...context.forwarded, [event.projectId]: { ...given, chatId: event.chatId } },
+                  : { ...context.kept, [event.routeKey]: { ...kept, chatId: event.chatId } },
+              forwarded: { ...context.forwarded, [event.routeKey]: { ...given, chatId: event.chatId } },
             },
           };
         },
@@ -1405,21 +1410,21 @@ export const createFocusMachine = (policy: FocusPolicy) => {
           const effects = effectsOf(enq);
           const state = stateOf(value);
           const patch: Patch = { ...context };
-          const kept = context.kept[event.projectId];
+          const kept = context.kept[event.routeKey];
           // A kept request at or below an epoch the registry dropped as stale is not usable either.
           const dropped = context.droppedAt !== undefined && kept !== undefined && kept.epoch <= context.droppedAt;
           if (kept === undefined || kept.epoch !== context.epoch || dropped) {
             // Rule 13: a kept request is usable only at its epoch. Ask the library first; open only on `ready`.
             const requestId = nextId(patch, 'person');
-            patch.personAsks = { ...context.personAsks, [requestId]: event.projectId };
+            patch.personAsks = { ...context.personAsks, [requestId]: event.routeKey };
             effects.sendTo(context.ports.library, {
               type: 'accessAsked',
               requestId,
-              projectId: event.projectId,
+              routeKey: event.routeKey,
             } satisfies FocusLibraryCommand);
             return { context: patch };
           }
-          const next = personOpen({ context: patch, state, effects }, event.projectId, kept);
+          const next = personOpen({ context: patch, state, effects }, event.routeKey, kept);
           return result(value, patch, advance(patch, next, effects));
         },
       ),
@@ -1432,11 +1437,11 @@ export const createFocusMachine = (policy: FocusPolicy) => {
         const patch: Patch = { ...context };
         let next: State;
         if (state === 'flushFailed') {
-          patch.leave = context.leave === undefined ? undefined : { projectId: context.leave.projectId, flush: 'none' };
+          patch.leave = context.leave === undefined ? undefined : { routeKey: context.leave.routeKey, flush: 'none' };
           // An answer that landed while the move was blocked was dropped: ask again once the epoch says so.
           patch.question = undefined;
           next = 'leaving';
-        } else if (context.request?.projectId === undefined) {
+        } else if (context.request?.routeKey === undefined) {
           // A URL whose slugs name no project: nothing to ask again until the route changes.
           return { context };
         } else {
@@ -1449,12 +1454,12 @@ export const createFocusMachine = (policy: FocusPolicy) => {
       }),
       windowFocused: refines('Unmodelled', ({ context, value }: TransitionArgs, enq: Enq) => {
         const state = stateOf(value);
-        const projectId = context.answer?.projectId;
-        if ((state !== 'opening' && state !== 'focused') || projectId === undefined || !isReady(context)) {
+        const routeKey = context.answer?.routeKey;
+        if ((state !== 'opening' && state !== 'focused') || routeKey === undefined || !isReady(context)) {
           return undefined;
         }
         // Coming back to the window is attention: the idle window measures time since the person was here (R16).
-        enq.sendTo(context.ports.registry, { type: 'touch', projectId } satisfies FocusRegistryCommand);
+        enq.sendTo(context.ports.registry, { type: 'touch', routeKey } satisfies FocusRegistryCommand);
         return {};
       }),
     },

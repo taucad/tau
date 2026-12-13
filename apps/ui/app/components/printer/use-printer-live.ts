@@ -191,13 +191,13 @@ export const useProviderManifests = (
  * @returns The followed machine's live facts.
  */
 export const usePrinterLive = (digest: string | undefined): PrinterLiveState | undefined => {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const machines = useMachinesFacet();
   const client = machines.available ? machines : undefined;
   const directory = useMachineDirectory(client);
   const entries = directory.snapshot?.entries;
   const manifests = useProviderManifests(client);
-  const { selected } = useMachinesSelection(projectId, entries ?? [], directory.snapshot?.cursor.hostId);
+  const { selected } = useMachinesSelection(routeKey, entries ?? [], directory.snapshot?.cursor.hostId);
   const machineId = selected?.machineId;
   const followed = useMemo(() => selectPrinterLive(entries, manifests, { machineId }), [entries, manifests, machineId]);
   const { jobs } = useMachinesJobs(

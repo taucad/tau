@@ -24,6 +24,7 @@
  * The ports take the registry and a late reader of focus as input (`FocusPortInput`). Host objects
  * (the library, the module import, React's callbacks) live in the ports' closures, never in a machine's context (D4).
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createCallbackLogic } from 'xstate';
 import type { ActorRefFrom, AnyActorRef, CallbackActorLogic, EventObject } from 'xstate';
 import type { Project } from '@taucad/types';
@@ -41,6 +42,7 @@ import type {
   FocusRouteCommand,
   FocusSessionStatus,
 } from '#machines/focus.machine.js';
+import { routeKeysIn } from '#machines/sessions.machine.js';
 import type { sessionsMachine, SessionsMachineContext } from '#machines/sessions.machine.js';
 import { isKernelAvailable, nativeKernelRequirementForEntryPath } from '#constants/available-kernel-configurations.js';
 import { recordMemoryBreadcrumb } from '#lib/memory-kill-signal.js';
@@ -59,7 +61,7 @@ export type FocusPortInput = Readonly<{ sessions: SessionsRef; focus: () => AnyA
 /** What the library port reads of the project library. @public */
 export type FocusLibrarySource = Readonly<{
   /** The library's route access for one project; rejects when its port fails. */
-  routeAccess: (projectId: string) => Promise<FocusAccessAnswer>;
+  routeAccess: (routeKey: WorkingCopyId) => Promise<FocusAccessAnswer>;
   /** The library's current epoch (`ProjectLibrary`'s revision). */
   epoch: () => number;
   /** Follow each epoch change. @returns The unsubscribe. */
@@ -132,10 +134,10 @@ const tell = (input: FocusPortInput, event: FocusEvent): void => {
 type Facts = Readonly<{ status: FocusSessionStatus }>;
 
 /** A project's session facts as the registry's snapshot shows them. */
-const factsOf = (context: SessionsMachineContext, projectId: string): Facts => {
-  const status = context.status[projectId];
+const factsOf = (context: SessionsMachineContext, routeKey: WorkingCopyId): Facts => {
+  const status = context.status[routeKey];
   if (status === undefined) {
-    return { status: context.refs[projectId] === undefined ? 'absent' : 'starting' };
+    return { status: context.refs[routeKey] === undefined ? 'absent' : 'starting' };
   }
   const byState: Record<typeof status.state, FocusSessionStatus> = {
     opening: 'starting',
@@ -153,17 +155,17 @@ const sameFacts = (left: Facts | undefined, right: Facts): boolean => left?.stat
  * How the registry answered an open, read off its snapshot right after the send.
  *
  * @param context - The registry's context after the open.
- * @param projectId - The project the open named.
+ * @param routeKey - The project the open named.
  * @returns The answer.
  */
-const answerOf = (context: SessionsMachineContext, projectId: string): FocusOpenResult => {
-  if (context.pendingOpen?.projectId === projectId) {
+const answerOf = (context: SessionsMachineContext, routeKey: WorkingCopyId): FocusOpenResult => {
+  if (context.pendingOpen?.routeKey === routeKey) {
     return 'waiting';
   }
-  if (context.refs[projectId] === undefined) {
+  if (context.refs[routeKey] === undefined) {
     return 'start-failed';
   }
-  return context.status[projectId]?.state === 'failed' ? 'on-failed' : 'live';
+  return context.status[routeKey]?.state === 'failed' ? 'on-failed' : 'live';
 };
 
 /**
@@ -208,7 +210,7 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
         cancelled.add(command.requestId);
         return;
       }
-      const { requestId, projectId } = command;
+      const { requestId, routeKey } = command;
       /* The answer is given at the epoch the question was asked at: a read an epoch change overtook is stale, and
        * focus asks again on the change (I7, `AccessAnswerFenced`). */
       const askedAt = epoch;
@@ -220,7 +222,7 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
       };
       const ask = async (): Promise<void> => {
         try {
-          answer(await library.routeAccess(projectId));
+          answer(await library.routeAccess(routeKey));
         } catch (error) {
           answer({ status: 'error', message: error instanceof Error ? error.message : 'route access failed' });
         }
@@ -234,9 +236,9 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
   // oxlint-disable-next-line max-lines-per-function -- The registry's one forwarder: answers and facts share its order.
   const registryLogic = createCallbackLogic<EventObject, FocusPortInput>(({ input, receive }) => {
     const { sessions } = input;
-    const reported = new Map<string, Facts>();
+    const reported = new Map<WorkingCopyId, Facts>();
     /** Focus's open waiting in the registry's single `pendingOpen` slot. */
-    let waiting: Readonly<{ requestId: string; projectId: string }> | undefined;
+    let waiting: Readonly<{ requestId: string; routeKey: WorkingCopyId }> | undefined;
     /** Set while the port itself sends to the registry, whose snapshot it then reads in order. */
     let sending = false;
     /**
@@ -244,48 +246,48 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
      * of an earlier event (focus answers facts in the same call stack), so the snapshot after the send predates it.
      * It is answered from the first snapshot that shows it, after that snapshot's facts.
      */
-    let queued: Readonly<{ requestId: string; projectId: string }> | undefined;
+    let queued: Readonly<{ requestId: string; routeKey: WorkingCopyId }> | undefined;
 
-    const reportFacts = (context: SessionsMachineContext, projectId: string, always: boolean): void => {
-      const facts = factsOf(context, projectId);
-      if (!always && sameFacts(reported.get(projectId), facts)) {
+    const reportFacts = (context: SessionsMachineContext, routeKey: WorkingCopyId, always: boolean): void => {
+      const facts = factsOf(context, routeKey);
+      if (!always && sameFacts(reported.get(routeKey), facts)) {
         return;
       }
       if (facts.status === 'absent') {
-        reported.delete(projectId);
+        reported.delete(routeKey);
       } else {
-        reported.set(projectId, facts);
+        reported.set(routeKey, facts);
       }
-      tell(input, { type: 'sessionFacts', projectId, ...facts });
+      tell(input, { type: 'sessionFacts', routeKey, ...facts });
     };
     const reportChanges = (context: SessionsMachineContext): void => {
-      const projectIds = new Set([...reported.keys(), ...Object.keys(context.refs), ...Object.keys(context.status)]);
-      for (const projectId of projectIds) {
-        reportFacts(context, projectId, false);
+      const routeKeys = new Set([...reported.keys(), ...routeKeysIn(context.refs), ...routeKeysIn(context.status)]);
+      for (const routeKey of routeKeys) {
+        reportFacts(context, routeKey, false);
       }
     };
     /* An answer, and after a live one the facts of the session it reached (rule 11: only facts after the answer
      * describe that session). */
-    const answer = (requestId: string, projectId: string, result: FocusOpenResult): void => {
+    const answer = (requestId: string, routeKey: WorkingCopyId, result: FocusOpenResult): void => {
       tell(input, { type: 'openSettled', requestId, result });
       if (result === 'live' || result === 'on-failed') {
-        reportFacts(sessions.getSnapshot().context, projectId, true);
+        reportFacts(sessions.getSnapshot().context, routeKey, true);
       }
     };
     /* The registry moved focus's waiting open: resumed into a session, or its slot emptied by someone else. */
     const settleWaiting = (context: SessionsMachineContext): void => {
-      if (waiting === undefined || context.pendingOpen?.projectId === waiting.projectId) {
+      if (waiting === undefined || context.pendingOpen?.routeKey === waiting.routeKey) {
         return;
       }
-      const { requestId, projectId } = waiting;
+      const { requestId, routeKey } = waiting;
       waiting = undefined;
-      const state = context.status[projectId]?.state;
-      if (context.refs[projectId] !== undefined && state !== 'closing' && state !== 'closed') {
-        answer(requestId, projectId, state === 'failed' ? 'on-failed' : 'live');
+      const state = context.status[routeKey]?.state;
+      if (context.refs[routeKey] !== undefined && state !== 'closing' && state !== 'closed') {
+        answer(requestId, routeKey, state === 'failed' ? 'on-failed' : 'live');
         return;
       }
       /* The person declined the budget's choice (`cancelPendingOpen` from its dialog): nothing will open it. */
-      answer(requestId, projectId, 'declined');
+      answer(requestId, routeKey, 'declined');
     };
 
     /* The queued open, once a snapshot shows it: waiting in the slot, or a session (new, touched or failed). */
@@ -293,14 +295,14 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
       if (queued === undefined) {
         return;
       }
-      const result = answerOf(context, queued.projectId);
+      const result = answerOf(context, queued.routeKey);
       if (result === 'start-failed') {
         return;
       }
-      const { requestId, projectId } = queued;
+      const { requestId, routeKey } = queued;
       queued = undefined;
-      waiting = result === 'waiting' ? { requestId, projectId } : undefined;
-      answer(requestId, projectId, result);
+      waiting = result === 'waiting' ? { requestId, routeKey } : undefined;
+      answer(requestId, routeKey, result);
     };
 
     const snapshots = sessions.subscribe((snapshot) => {
@@ -312,17 +314,17 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
       settleWaiting(snapshot.context);
     });
     const dropped = sessions.on('pendingOpenDropped', (event) => {
-      if (waiting?.projectId === event.projectId) {
-        const { requestId, projectId } = waiting;
+      if (waiting?.routeKey === event.routeKey) {
+        const { requestId, routeKey } = waiting;
         waiting = undefined;
-        answer(requestId, projectId, 'dropped');
+        answer(requestId, routeKey, 'dropped');
       }
     });
     /* A6d: the session reports the chat its editor focused; focus shows it if it is still the route's (I18). */
     const chatFocused = sessions.on('chatFocused', (event) => {
       tell(input, {
         type: 'focusedChatResolved',
-        projectId: event.projectId,
+        routeKey: event.routeKey,
         chatId: event.chatId,
         ...(event.requestedChatId === undefined ? {} : { requestedChatId: event.requestedChatId }),
       });
@@ -330,12 +332,12 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
     const refused = sessions.on('budgetRefused', (event) => {
       if (
         !sending &&
-        waiting?.projectId === event.projectId &&
-        sessions.getSnapshot().context.refs[event.projectId] !== undefined
+        waiting?.routeKey === event.routeKey &&
+        sessions.getSnapshot().context.refs[event.routeKey] !== undefined
       ) {
-        const { requestId, projectId } = waiting;
+        const { requestId, routeKey } = waiting;
         waiting = undefined;
-        answer(requestId, projectId, 'refused');
+        answer(requestId, routeKey, 'refused');
       }
     });
 
@@ -352,30 +354,30 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
       const command = event as FocusRegistryCommand;
       switch (command.type) {
         case 'open': {
-          const { projectId, request, requestId } = command;
+          const { routeKey, request, requestId } = command;
           recordMemoryBreadcrumb('open');
           if (queued !== undefined) {
             /* This open displaces the queued one's wait in the single slot before either is processed. */
-            answer(queued.requestId, queued.projectId, 'waiting');
+            answer(queued.requestId, queued.routeKey, 'waiting');
             queued = undefined;
           }
           const before = sessions.getSnapshot();
-          forward({ type: 'open', projectId, request });
+          forward({ type: 'open', routeKey, request });
           const after = sessions.getSnapshot();
           if (after === before) {
             /* The registry queued it behind the event it is still processing: answer it when it lands. */
             waiting = undefined;
-            queued = { requestId, projectId };
+            queued = { requestId, routeKey };
             return;
           }
           const { context } = after;
           /* Facts the open itself produced come first, then the answer and the facts after it: the order the
            * registry produced them in. */
           reportChanges(context);
-          const result = answerOf(context, projectId);
+          const result = answerOf(context, routeKey);
           /* One slot: any open displaces the wait before it, which focus derives from the replies' order. */
-          waiting = result === 'waiting' ? { requestId, projectId } : undefined;
-          answer(requestId, projectId, result);
+          waiting = result === 'waiting' ? { requestId, routeKey } : undefined;
+          answer(requestId, routeKey, result);
           return;
         }
         case 'cancelPendingOpen': {
@@ -407,7 +409,7 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
     const waiting = new Map<string, () => void>();
     let stopped = false;
     receive((event) => {
-      const { requestId, projectId } = event as FocusFlushCommand;
+      const { requestId, routeKey } = event as FocusFlushCommand;
       const answer = Promise.withResolvers<boolean>();
       /* Focus hears the answer once the session's own step is over: the answer is heard inside the session's emit, and
        * the open focus sends on it must reach the registry after the step, so the facts the open produces come before
@@ -422,7 +424,7 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
       };
       // async-iife: bootstrap -- `receive` is synchronous; focus waits for `leaveFlushSettled`.
       void deliver();
-      const session = input.sessions.getSnapshot().context.refs[projectId];
+      const session = input.sessions.getSnapshot().context.refs[routeKey];
       if (session === undefined) {
         answer.resolve(true);
         return;
@@ -435,7 +437,7 @@ export const createFocusComposition = ({ library, loadModule }: FocusComposition
       });
       /* A session that leaves the live set before it answers ran its own close flush, which covers the leave. */
       const left = input.sessions.subscribe((snapshot) => {
-        if (snapshot.context.refs[projectId] !== session) {
+        if (snapshot.context.refs[routeKey] !== session) {
           answer.resolve(true);
         }
       });

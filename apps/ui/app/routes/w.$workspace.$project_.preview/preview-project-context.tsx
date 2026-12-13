@@ -1,8 +1,10 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createContext, useContext } from 'react';
 
 /** Project metadata loaded from the owned project authority. */
 export type PreviewProjectMetadata = {
-  readonly id: string;
+  /** The previewed copy's route key. */
+  readonly id: WorkingCopyId;
   readonly name: string;
   readonly description: string;
   readonly tags: readonly string[];

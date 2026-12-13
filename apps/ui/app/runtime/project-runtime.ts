@@ -117,8 +117,8 @@ export type ProjectRuntimeLibrary = Readonly<
     updateEditorState: (editorState: EditorStateInput) => Promise<unknown>;
     /** The project listing changed: today `invalidateQueries({ queryKey: ['projects'] })`. */
     invalidateProjectListing: () => Promise<unknown>;
-    /** A project's chat listing changed: today `invalidateQueries({ queryKey: ['chats', projectId] })`. */
-    invalidateChatListing: (projectId: string) => Promise<unknown>;
+    /** A project's chat listing changed: today `invalidateQueries({ queryKey: ['chats', routeKey] })`. */
+    invalidateChatListing: (routeKey: WorkingCopyId) => Promise<unknown>;
   }
 >;
 
@@ -1179,7 +1179,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
             ),
           onCreatedChat: (chatId) => {
             chatSessions?.noteCreatedEmpty(input.projectId, chatId);
-            void library.invalidateChatListing(input.projectId);
+            void library.invalidateChatListing(routeIdOf(input.projectId));
           },
         });
       }),

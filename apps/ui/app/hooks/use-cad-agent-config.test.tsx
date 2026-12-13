@@ -65,7 +65,7 @@ vi.mock('#flags/use-feature.js', () => ({
 vi.mock('#preferences/use-person-record.js', () => ({
   usePersonRecord: () => ({ profile: personHarness.profile }),
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project-test' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project-test' }) }));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({
     fileManagerRef: bridgeHarness.fileManagerRef,

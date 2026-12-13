@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -11,6 +12,8 @@ import { useChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { useFocusedChatReadState } from '#hooks/use-focused-chat-read-state.js';
 import { useComposerRecordToasts } from '@taucad/chat-ui/hooks/use-composer-record-toasts';
+
+const keyProject1 = routeKeyFixture('project-1');
 
 vi.mock('@xstate/react', () => ({
   useSelector: <Snapshot, Selection>(
@@ -83,7 +86,7 @@ describe('useFocusedChatReadState', () => {
     vi.mocked(useChatSidebarStatus).mockImplementation((_projectId, chatId) => status(unreadChats.has(chatId)));
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibilityState);
-    vi.mocked(useProject).mockReturnValue(mock<ProjectContext>({ projectId: 'project-1', editorRef }));
+    vi.mocked(useProject).mockReturnValue(mock<ProjectContext>({ routeKey: keyProject1, editorRef }));
   });
 
   afterEach(() => {
@@ -98,7 +101,7 @@ describe('useFocusedChatReadState', () => {
     });
 
     expect(markViewed).toHaveBeenCalledExactlyOnceWith('chat-focused');
-    expect(vi.mocked(useChatSidebarStatus)).toHaveBeenCalledWith('project-1', 'chat-focused');
+    expect(vi.mocked(useChatSidebarStatus)).toHaveBeenCalledWith(keyProject1, 'chat-focused');
   });
 
   it('waits for focus before clearing unread state', async () => {
@@ -192,7 +195,7 @@ describe('useFocusedChatReadState', () => {
       useFocusedChatReadState();
     });
 
-    expect(unreadRecordRef).toHaveBeenCalledWith('project-1');
+    expect(unreadRecordRef).toHaveBeenCalledWith(keyProject1);
     expect(useComposerRecordToasts).toHaveBeenLastCalledWith(unreadRecord);
   });
 
@@ -200,12 +203,12 @@ describe('useFocusedChatReadState', () => {
     const view = renderHook(() => {
       useFocusedChatReadState();
     });
-    expect(focusChat).toHaveBeenCalledExactlyOnceWith('project-1', 'chat-focused');
+    expect(focusChat).toHaveBeenCalledExactlyOnceWith(keyProject1, 'chat-focused');
     expect(blurChat).not.toHaveBeenCalled();
 
     view.unmount();
 
-    expect(blurChat).toHaveBeenCalledExactlyOnceWith('project-1', 'chat-focused');
+    expect(blurChat).toHaveBeenCalledExactlyOnceWith(keyProject1, 'chat-focused');
   });
 
   /* W20 pin (b): the sidebar's `unread` is the chat machine's `read` region and

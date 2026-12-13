@@ -6,6 +6,7 @@
  * .start())` in `SessionsProvider`) and was rebuilt with every live session dropped. The runtime now sits in a
  * module holder above the fence, so across that remount the registry and a live session are the same instances.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, useEffect } from 'react';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -21,6 +22,8 @@ import { AppRuntimeProvider } from '#runtime/app-runtime-provider.js';
 import { createAppRuntime } from '#runtime/app-runtime.js';
 import { createFakeEnvironmentHost } from '#runtime/environment.fixture.js';
 import type * as FileManagerHostModule from '#runtime/file-manager-host.js';
+
+const keyP1 = routeKeyFixture('p1');
 
 /* A6d: the session's runtime is a stand-in; these rows read the session's other regions. */
 vi.mock('#runtime/project-runtime.session.js', async () => {
@@ -58,7 +61,7 @@ type Seen = { registry: unknown; session: unknown; mounts: number };
 function Probe({ seen }: { readonly seen: Seen }): undefined {
   const registry = useSessions();
   seen.registry = registry;
-  seen.session = useProjectSession('p1');
+  seen.session = useProjectSession(keyP1);
   useEffect(() => {
     seen.mounts += 1;
   }, [seen]);
@@ -95,7 +98,7 @@ describe('B9: the runtime survives an owner change below the billing fence', () 
     const view = render(at('owner-a'));
     const registryA = seen.registry as ReturnType<typeof useSessions>;
     await act(async () => {
-      registryA.send({ type: 'open', projectId: 'p1', request: { workspace: '' } });
+      registryA.send({ type: 'open', routeKey: keyP1, request: { workspace: '' } });
       await Promise.resolve();
     });
     /* The agent-host double settles after a microtask, and the session's runtime loads by dynamic import (A6d). */
@@ -103,7 +106,7 @@ describe('B9: the runtime survives an owner change below the billing fence', () 
       await flush();
     });
     await vi.waitFor(() => {
-      expect(registryA.getSnapshot().context.status['p1']?.state).toBe('live');
+      expect(registryA.getSnapshot().context.status[keyP1]?.state).toBe('live');
     });
     const sessionA = seen.session;
     expect(sessionA).toBeDefined();
@@ -118,7 +121,7 @@ describe('B9: the runtime survives an owner change below the billing fence', () 
     expect(seen.mounts).toBe(2);
     expect(seen.registry).toBe(registryA);
     expect(seen.session).toBe(sessionA);
-    expect(registryA.getSnapshot().context.status['p1']?.state).toBe('live');
+    expect(registryA.getSnapshot().context.status[keyP1]?.state).toBe('live');
     view.unmount();
     runtime.stop();
   });

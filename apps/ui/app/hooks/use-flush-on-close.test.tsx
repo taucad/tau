@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -401,7 +402,7 @@ describe('UnloadProvider — the unload order over the S26 registrations (A0.2 i
 });
 
 describe('the quit guard — producers before the session close (A0.2 item 9, D26, A7c)', () => {
-  const projectId = 'proj_quit_aaaaaaaaaaaaaaa';
+  const projectId = routeKeyFixture('proj_quit_aaaaaaaaaaaaaaa');
   /* A7c: the registry's sessions build their runtime on a stand-in, whose close flush and runtime close the row hears
    * in order with the producers. Without wiring the sync step has no client to quiesce and passes through. */
   const startQuitEnvironment = (sequence: string[]) => {
@@ -442,7 +443,7 @@ describe('the quit guard — producers before the session close (A0.2 item 9, D2
     if (started === undefined) {
       throw new Error('the environment host spawns a registry');
     }
-    started.send({ type: 'open', projectId, request: { workspace: '' } });
+    started.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
     render(
       <UnloadProvider sequencer={environment.sequencer}>
         {registrations.map(({ site, stage, callback }) => (
@@ -490,7 +491,7 @@ describe('the quit guard — producers before the session close (A0.2 item 9, D2
     }
     const actor = actorProducer(sequence);
     const unregister = environment.sequencer.register('producer', actor.callback);
-    started.send({ type: 'open', projectId, request: { workspace: '' } });
+    started.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
     render(
       <UnloadProvider sequencer={environment.sequencer}>
         {registrations.map(({ site, stage, callback }) => (

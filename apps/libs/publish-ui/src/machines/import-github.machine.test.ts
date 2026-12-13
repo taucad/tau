@@ -1,8 +1,11 @@
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createActor, waitFor, createCallbackLogic } from 'xstate';
 import { importGitHubMachine } from '#machines/import-github.machine.js';
 import type { ImportGitHubClient } from '#machines/import-github.machine.js';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
+
+const createdRouteKey = workingCopyIdSchema.parse('wc_created00000000000000');
 
 /* The client the route hands in; each test provides the actors that would call it. */
 const githubClient: ImportGitHubClient = {
@@ -115,7 +118,7 @@ function createTestActor(options?: {
       }),
       createProjectActor: fromSafeAsync(async ({ input }: { input: { path: string; mainFile: string } }) => {
         options?.onCreateInput?.(input);
-        return { type: 'projectCreated', projectId: 'proj_123' };
+        return { type: 'projectCreated', routeKey: createdRouteKey };
       }),
     },
     delays: {
@@ -158,7 +161,7 @@ describe('importGitHubMachine', () => {
       expect(context.repoMetadata).toBeUndefined();
       expect(context.branches).toEqual([]);
       expect(context.files.size).toBe(0);
-      expect(context.projectId).toBeUndefined();
+      expect(context.routeKey).toBeUndefined();
       expect(context.error).toBeUndefined();
       actor.stop();
     });

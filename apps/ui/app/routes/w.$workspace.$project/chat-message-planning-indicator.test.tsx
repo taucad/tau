@@ -21,7 +21,7 @@ vi.mock('#hooks/use-chat.js', () => ({
     return selector(mockSelectorState);
   },
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project-1' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project-1' }) }));
 vi.mock('#hooks/use-sidebar-status.js', () => ({ useChatSidebarStatus: vi.fn() }));
 /* The row warms and lazily loads the liquid-metal spinner, whose renderer imports the graphics backend. Left
  * real, that dynamic import can still be resolving when the environment tears down; this suite pins whether

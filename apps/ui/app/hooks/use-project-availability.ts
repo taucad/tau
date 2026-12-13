@@ -148,12 +148,12 @@ export function chatsOpen(
  * @returns What the pane shows.
  */
 export function useProjectAvailability(surface?: ReadinessSurface): ProjectAvailability {
-  const { projectId } = useProject();
-  const intent = useTauCloudIntent(projectId);
+  const { routeKey } = useProject();
+  const intent = useTauCloudIntent(routeKey);
   /* A facet (U2): the reader re-renders when the availability changes, not on every frame. */
   return useRevisionStatusFacet((status) =>
     projectAvailability(intent === 'open', status, {
-      canOpen: canOpenCloudProject(projectId),
+      canOpen: canOpenCloudProject(routeKey),
       /* This tab's own reading only: a followed one speaks for the opener's tree write, which this tab's listing does
          not know, so its arriving rows would be missing here (I7). */
       firstView: surface === undefined ? undefined : { surface, readiness: ownOpenReadiness(status) },
@@ -221,8 +221,8 @@ export function useFilePaneAvailability(path: string, inClosure: boolean): FileP
  * @returns `true` while the open is owed.
  */
 export function useCloudOpenPending(): boolean {
-  const { projectId } = useProject();
-  return useTauCloudIntent(projectId) === 'open';
+  const { routeKey } = useProject();
+  return useTauCloudIntent(routeKey) === 'open';
 }
 
 /* One watcher id per pane, unique in this tab whatever React root it renders in. */
@@ -401,8 +401,8 @@ export function isFileCheckSettled(status: RevisionStatusProjection | undefined,
  * "Preparing model" view then offers "Try again".
  */
 export function useFileCheckSlow(): boolean {
-  const { projectId } = useProject();
-  return useSelector(useSessions(), (state) => state.context.status[projectId]?.availability === 'slow');
+  const { routeKey } = useProject();
+  return useSelector(useSessions(), (state) => state.context.status[routeKey]?.availability === 'slow');
 }
 
 /**
@@ -445,10 +445,10 @@ export function modelFirstViewOpens(
  * @returns What the model surface shows.
  */
 export function useModelAvailability(surface: ModelSurface = 'viewer'): ModelAvailability {
-  const { projectId, mainEntryPath, viewRecords, geometryUnits } = useProject();
+  const { routeKey, mainEntryPath, viewRecords, geometryUnits } = useProject();
   const project = useProjectAvailability();
   const firstView = useProjectAvailability('viewer');
-  const reconciled = useReconciledManifest(projectId);
+  const reconciled = useReconciledManifest(routeKey);
   const viewEntryPaths = [
     ...[...viewRecords.values()].map(({ entryPath }) => entryPath),
     ...geometryUnits.keys(),
@@ -602,19 +602,19 @@ export function ownOpenReadiness(
 
 /** The selected checkout's readiness, as its host settled it; `undefined` until published. */
 export function useProjectReadiness(): ProjectReadiness | undefined {
-  const { projectId } = useProject();
-  const pending = useTauCloudIntent(projectId) === 'open';
+  const { routeKey } = useProject();
+  const pending = useTauCloudIntent(routeKey) === 'open';
   const [followed, setFollowed] = useState<Readonly<{ projectId: string; readiness: ProjectReadiness }>>();
   useEffect(
     () =>
       pending
-        ? followCloudOpen(projectId, (readiness) => {
-            setFollowed({ projectId, readiness });
+        ? followCloudOpen(routeKey, (readiness) => {
+            setFollowed({ projectId: routeKey, readiness });
           })
         : undefined,
-    [pending, projectId],
+    [pending, routeKey],
   );
-  const followedReadiness = followed?.projectId === projectId ? followed.readiness : undefined;
+  const followedReadiness = followed?.projectId === routeKey ? followed.readiness : undefined;
   /* A facet (U2): the reader re-renders when the readiness changes, not on every frame. */
   return useRevisionStatusFacet((status) =>
     pending ? pendingOpenReadiness(status, followedReadiness) : status?.readiness,

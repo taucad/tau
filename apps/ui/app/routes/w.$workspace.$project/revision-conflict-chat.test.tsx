@@ -17,7 +17,7 @@ const createChat = vi.hoisted(() => vi.fn(async (chat: Record<string, unknown>) 
 const setFocusedChatId = vi.hoisted(() => vi.fn());
 const bindConflict = vi.hoisted(() => vi.fn());
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', setFocusedChatId }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', setFocusedChatId }) }));
 vi.mock('#hooks/use-chats.js', () => ({ useChats: () => ({ createChat }) }));
 vi.mock('#providers/chat-workspace-authority-provider.js', () => ({
   useChatWorkspaceAuthority: () => ({ bindConflict }),

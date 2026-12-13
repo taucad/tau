@@ -24,27 +24,30 @@ import { matchesState } from 'xstate';
 import type { AnyMachineSnapshot } from 'xstate';
 import { sessionsEventTypes, sessionsIgnoredEvents, sessionsMachine } from '#machines/sessions.machine.js';
 import type { SessionsMachineEvent } from '#machines/sessions.machine.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyA = routeKeyFixture('a');
 
 /** One or more samples of every event type; the mapped type fails to compile when the union gains a type. */
 type Samples = { [T in SessionsMachineEvent['type']]: ReadonlyArray<Extract<SessionsMachineEvent, { type: T }>> };
 
 const samples: Samples = {
   open: [
-    { type: 'open', projectId: 'a', request: { workspace: '' } },
-    { type: 'open', projectId: 'a', request: { workspace: 'w', chatId: 'chat-1', epoch: 0 } },
+    { type: 'open', routeKey: keyA, request: { workspace: '' } },
+    { type: 'open', routeKey: keyA, request: { workspace: 'w', chatId: 'chat-1', epoch: 0 } },
   ],
-  close: [{ type: 'close', projectId: 'a', reason: 'user' }],
-  touch: [{ type: 'touch', projectId: 'a' }],
-  chatRequested: [{ type: 'chatRequested', projectId: 'a', chatId: 'chat-1' }],
+  close: [{ type: 'close', routeKey: keyA, reason: 'user' }],
+  touch: [{ type: 'touch', routeKey: keyA }],
+  chatRequested: [{ type: 'chatRequested', routeKey: keyA, chatId: 'chat-1' }],
   libraryEpochChanged: [{ type: 'libraryEpochChanged', epoch: 1 }],
-  idleExpired: [{ type: 'idleExpired', projectId: 'a' }],
-  releaseMemory: [{ type: 'releaseMemory', keepProjectId: 'a' }],
+  idleExpired: [{ type: 'idleExpired', routeKey: keyA }],
+  releaseMemory: [{ type: 'releaseMemory', keepRouteKey: keyA }],
   sessionState: [
-    { type: 'sessionState', projectId: 'a', state: 'live', runs: 0, dirty: false, pushed: true },
-    { type: 'sessionState', projectId: 'a', state: 'closing', runs: 0, dirty: false, pushed: true, pending: 1 },
+    { type: 'sessionState', routeKey: keyA, state: 'live', runs: 0, dirty: false, pushed: true },
+    { type: 'sessionState', routeKey: keyA, state: 'closing', runs: 0, dirty: false, pushed: true, pending: 1 },
   ],
-  sessionClosed: [{ type: 'sessionClosed', projectId: 'a', reason: 'user' }],
-  sessionChatFocused: [{ type: 'sessionChatFocused', projectId: 'a', requestedChatId: 'chat-1', chatId: 'chat-1' }],
+  sessionClosed: [{ type: 'sessionClosed', routeKey: keyA, reason: 'user' }],
+  sessionChatFocused: [{ type: 'sessionChatFocused', routeKey: keyA, requestedChatId: 'chat-1', chatId: 'chat-1' }],
   cancelPendingOpen: [{ type: 'cancelPendingOpen' }],
   quit: [{ type: 'quit' }],
   quitAnyway: [{ type: 'quitAnyway' }],

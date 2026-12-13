@@ -150,7 +150,7 @@ vi.mock('#hooks/use-models.js', () => ({
   }),
 }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'proj_test', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
+  useProject: () => ({ routeKey: 'proj_test', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
 }));
 /* R9's turn-start pre-flight. The real hook reads the balance and the estimates
  * through React Query; this suite drives its *decision* instead, so the client's

@@ -17,17 +17,17 @@ import { isDocumentActive } from '#services/chat-session-store.js';
  * project's record is toasted here, once per project route.
  */
 export function useFocusedChatReadState(): void {
-  const { projectId, editorRef } = useProject();
+  const { routeKey, editorRef } = useProject();
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
   const chatSessions = useChatSessionStore();
-  const unread = useChatSidebarStatus(projectId, focusedChatId ?? '')?.unread === true;
+  const unread = useChatSidebarStatus(routeKey, focusedChatId ?? '')?.unread === true;
   const subscribeUnread = useCallback((listener: () => void) => chatSessions.subscribeUnread(listener), [chatSessions]);
   const marked = useSyncExternalStore(
     subscribeUnread,
     () => focusedChatId !== undefined && chatSessions.hasUnreadMark(focusedChatId),
     () => false,
   );
-  const unreadRecord = useMemo(() => chatSessions.unreadRecordRef(projectId), [chatSessions, projectId]);
+  const unreadRecord = useMemo(() => chatSessions.unreadRecordRef(routeKey), [chatSessions, routeKey]);
   useComposerRecordToasts(unreadRecord);
 
   const clearUnread = useCallback(() => {
@@ -44,11 +44,11 @@ export function useFocusedChatReadState(): void {
     if (focusedChatId === undefined) {
       return undefined;
     }
-    chatSessions.focusChat(projectId, focusedChatId);
+    chatSessions.focusChat(routeKey, focusedChatId);
     return () => {
-      chatSessions.blurChat(projectId, focusedChatId);
+      chatSessions.blurChat(routeKey, focusedChatId);
     };
-  }, [chatSessions, focusedChatId, projectId]);
+  }, [chatSessions, focusedChatId, routeKey]);
 
   useEffect(clearUnread, [clearUnread]);
 

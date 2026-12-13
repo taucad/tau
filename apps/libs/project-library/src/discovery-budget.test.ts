@@ -319,15 +319,19 @@ const chatCopy = migratedWorkingCopyId(homeId(13));
 const mutations: Readonly<Record<string, (harness: Harness) => Promise<unknown>>> = {
   /* W0's Delete this copy: the folder copy of a project whose route binds its Home copy. */
   'delete-copy': async ({ library, profile }) =>
-    library.commands.permanentlyDeleteProject(homeId(0), profile.locatorOf('workspace', 'copy-000')),
+    library.commands.permanentlyDeleteProject(
+      migratedWorkingCopyId(homeId(0)),
+      profile.locatorOf('workspace', 'copy-000'),
+    ),
   /* A trashed project's only directory. */
-  'permanent-delete': async ({ library }) => library.commands.permanentlyDeleteProject(homeId(3)),
+  'permanent-delete': async ({ library }) =>
+    library.commands.permanentlyDeleteProject(migratedWorkingCopyId(homeId(3))),
   create: async ({ library }) =>
     library.commands.createProject({ kernel: 'auto', projectName: 'Budget', location: { kind: 'home' }, chat: false }),
-  duplicate: async ({ library }) => library.commands.duplicateProject(homeId(10)),
-  rename: async ({ library }) => library.commands.updateProject(homeId(11), { name: 'Renamed' }),
-  trash: async ({ library }) => library.commands.trashProject(homeId(12)),
-  restore: async ({ library }) => library.commands.restoreProject(homeId(3)),
+  duplicate: async ({ library }) => library.commands.duplicateProject(migratedWorkingCopyId(homeId(10))),
+  rename: async ({ library }) => library.commands.updateProject(migratedWorkingCopyId(homeId(11)), { name: 'Renamed' }),
+  trash: async ({ library }) => library.commands.trashProject(migratedWorkingCopyId(homeId(12))),
+  restore: async ({ library }) => library.commands.restoreProject(migratedWorkingCopyId(homeId(3))),
   'chat-create': async ({ manager }) => manager().createChat(chatCopy, homeId(13), { name: 'Chat', messages: [] }),
   'chat-soft-delete': async ({ manager }) => manager().softDeleteChat(chatCopy, chatId),
   'chat-delete': async ({ manager }) => manager().deleteChat(chatCopy, chatId),
@@ -464,7 +468,7 @@ describe('mutations that change no disk fact', () => {
     harness.profile.reset();
 
     await act(async () => {
-      await harness.library.commands.trashProject(homeId(12));
+      await harness.library.commands.trashProject(migratedWorkingCopyId(homeId(12)));
       await settle(harness);
     });
 
@@ -516,7 +520,7 @@ describe('a copy delete proves the other copy from disk', () => {
 
     await act(async () => {
       await harness.library.commands.permanentlyDeleteProject(
-        homeId(0),
+        migratedWorkingCopyId(homeId(0)),
         harness.profile.locatorOf('workspace', 'copy-000'),
       );
       await settle(harness);
@@ -534,7 +538,7 @@ describe('a copy delete proves the other copy from disk', () => {
     harness.profile.reset();
 
     await act(async () => {
-      await expect(harness.library.commands.permanentlyDeleteProject(homeId(0))).rejects.toThrow(
+      await expect(harness.library.commands.permanentlyDeleteProject(migratedWorkingCopyId(homeId(0)))).rejects.toThrow(
         'Permanent delete is available only for trashed projects',
       );
       await settle(harness);
@@ -554,7 +558,7 @@ describe('a copy delete proves the other copy from disk', () => {
     await act(async () => {
       await expect(
         harness.library.commands.permanentlyDeleteProject(
-          homeId(0),
+          migratedWorkingCopyId(homeId(0)),
           harness.profile.locatorOf('workspace', 'copy-000'),
         ),
       ).rejects.toThrow('Permanent delete is available only for trashed projects');
@@ -586,7 +590,7 @@ describe('a copy delete proves the other copy from disk', () => {
     await act(async () => {
       await expect(
         harness.library.commands.permanentlyDeleteProject(
-          homeId(0),
+          migratedWorkingCopyId(homeId(0)),
           harness.profile.locatorOf('workspace', 'copy-000'),
         ),
       ).rejects.toThrow('Permanent delete is available only for trashed projects');
@@ -618,7 +622,7 @@ describe('a copy delete proves the other copy from disk', () => {
     let routeAfter: unknown;
     await act(async () => {
       outcome = await harness.library.commands.permanentlyDeleteProject(
-        projectId,
+        migratedWorkingCopyId(projectId),
         harness.profile.locatorOf('workspace', 'copy-000'),
       );
       /* Read before the pass the settled row owes: that pass rebinds the route away from the copy the other tab
@@ -658,7 +662,7 @@ describe('a copy delete proves the other copy from disk', () => {
     let outcome: unknown;
     await act(async () => {
       outcome = await harness.library.commands.permanentlyDeleteProject(
-        projectId,
+        migratedWorkingCopyId(projectId),
         harness.profile.locatorOf('workspace', 'copy-000'),
       );
       await settle(harness);
@@ -686,7 +690,7 @@ describe('a copy delete proves the other copy from disk', () => {
     let outcome: unknown;
     await act(async () => {
       outcome = await harness.library.commands.permanentlyDeleteProject(
-        projectId,
+        migratedWorkingCopyId(projectId),
         harness.profile.locatorOf('workspace', 'copy-000'),
       );
       await settle(harness);
@@ -707,14 +711,20 @@ describe('a copy delete proves the other copy from disk', () => {
     vi.spyOn(client, 'permanentlyDeleteProjectDirectory').mockResolvedValueOnce({ status: 'unidentifiable' });
     await act(async () => {
       await expect(
-        harness.library.commands.permanentlyDeleteProject(homeId(1), profile.locatorOf('workspace', 'copy-001')),
+        harness.library.commands.permanentlyDeleteProject(
+          migratedWorkingCopyId(homeId(1)),
+          profile.locatorOf('workspace', 'copy-001'),
+        ),
       ).rejects.toMatchObject({ reason: 'identity-conflict' });
       await settle(harness);
     });
     const probe = vi.spyOn(client, 'probeProjectDirectories');
 
     await act(async () => {
-      await harness.library.commands.permanentlyDeleteProject(homeId(0), profile.locatorOf('workspace', 'copy-000'));
+      await harness.library.commands.permanentlyDeleteProject(
+        migratedWorkingCopyId(homeId(0)),
+        profile.locatorOf('workspace', 'copy-000'),
+      );
       await settle(harness);
     });
 
@@ -733,7 +743,10 @@ describe('a copy delete proves the other copy from disk', () => {
 
     await act(async () => {
       await expect(
-        library.commands.permanentlyDeleteProject(homeId(0), profile.locatorOf('workspace', 'copy-000')),
+        library.commands.permanentlyDeleteProject(
+          migratedWorkingCopyId(homeId(0)),
+          profile.locatorOf('workspace', 'copy-000'),
+        ),
       ).rejects.toThrow('The folder is busy.');
       await expect(
         library.commands.createProject({
@@ -762,7 +775,7 @@ describe('a copy delete proves the other copy from disk', () => {
     vi.spyOn(profile.worker, 'beginPermanentDeleteProject').mockImplementationOnce(async (...args) => {
       /* Tab 2 has proven tab 1's copy; tab 1's delete of it runs to the end before tab 2's row is written. */
       firstOutcome = await first.library.commands.permanentlyDeleteProject(
-        projectId,
+        migratedWorkingCopyId(projectId),
         profile.locatorOf('home', 'home-000'),
       );
       return journal(...args);
@@ -771,7 +784,7 @@ describe('a copy delete proves the other copy from disk', () => {
     let secondOutcome: unknown;
     await act(async () => {
       secondOutcome = await second.library.commands.permanentlyDeleteProject(
-        projectId,
+        migratedWorkingCopyId(projectId),
         profile.locatorOf('workspace', 'copy-000'),
       );
       await settle(first);
@@ -813,7 +826,7 @@ describe('a copy delete proves the other copy from disk', () => {
       return remove(input);
     });
     const firstDelete = first.library.commands.permanentlyDeleteProject(
-      projectId,
+      migratedWorkingCopyId(projectId),
       profile.locatorOf('workspace', 'copy-000'),
     );
     await reached.promise;
@@ -821,7 +834,10 @@ describe('a copy delete proves the other copy from disk', () => {
 
     await act(async () => {
       await expect(
-        second.library.commands.permanentlyDeleteProject(projectId, profile.locatorOf('home', 'home-000')),
+        second.library.commands.permanentlyDeleteProject(
+          migratedWorkingCopyId(projectId),
+          profile.locatorOf('home', 'home-000'),
+        ),
       ).rejects.toThrow('Permanent delete is available only for trashed projects');
     });
     resume.resolve();
@@ -856,7 +872,10 @@ describe('a copy delete proves the other copy from disk', () => {
       });
       /* No proof of the other copy: the delete asks for the Trash. */
       await expect(
-        library.commands.permanentlyDeleteProject(homeId(0), profile.locatorOf('workspace', 'copy-000')),
+        library.commands.permanentlyDeleteProject(
+          migratedWorkingCopyId(homeId(0)),
+          profile.locatorOf('workspace', 'copy-000'),
+        ),
       ).rejects.toThrow('Permanent delete is available only for trashed projects');
       await settle(harness);
     });
@@ -879,7 +898,7 @@ describe('a copy delete proves the other copy from disk', () => {
     });
 
     await act(async () => {
-      await harness.library.commands.permanentlyDeleteProject(projectId);
+      await harness.library.commands.permanentlyDeleteProject(migratedWorkingCopyId(projectId));
       await settle(harness);
     });
 
@@ -900,7 +919,10 @@ describe('a copy delete proves the other copy from disk', () => {
 
     await act(async () => {
       await expect(
-        harness.library.commands.permanentlyDeleteProject(projectId, profile.locatorOf('workspace', 'copy-000')),
+        harness.library.commands.permanentlyDeleteProject(
+          migratedWorkingCopyId(projectId),
+          profile.locatorOf('workspace', 'copy-000'),
+        ),
       ).rejects.toMatchObject({ reason: 'identity-conflict' });
       await settle(harness);
     });
@@ -926,7 +948,7 @@ describe('a copy delete proves the other copy from disk', () => {
     await act(async () => {
       await expect(
         harness.library.commands.permanentlyDeleteProject(
-          projectId,
+          migratedWorkingCopyId(projectId),
           harness.profile.locatorOf('workspace', 'copy-000'),
         ),
       ).resolves.toEqual({ status: 'deleted' });
@@ -961,7 +983,7 @@ describe('a copy delete while every discovery pass is held (FW3)', () => {
 
     const started = performance.now();
     await harness.library.commands.permanentlyDeleteProject(
-      projectId,
+      migratedWorkingCopyId(projectId),
       harness.profile.locatorOf('workspace', 'copy-000'),
     );
     const elapsed = performance.now() - started;
@@ -1084,7 +1106,10 @@ describe('a permanent delete across a reload after each row of the crash table (
     const { profile } = first;
     const projectId = homeId(0);
     const crashed = hangAfter(clientOf(profile), 'permanentlyDeleteProjectDirectory', async () => undefined);
-    void first.library.commands.permanentlyDeleteProject(projectId, profile.locatorOf('workspace', 'copy-000'));
+    void first.library.commands.permanentlyDeleteProject(
+      migratedWorkingCopyId(projectId),
+      profile.locatorOf('workspace', 'copy-000'),
+    );
     await crashed;
     first.stop();
     vi.restoreAllMocks();
@@ -1113,7 +1138,7 @@ describe('a permanent delete across a reload after each row of the crash table (
     const { profile } = first;
     const crashed = crashAt(profile);
     void first.library.commands.permanentlyDeleteProject(
-      projectId,
+      migratedWorkingCopyId(projectId),
       locator === undefined ? undefined : profile.locatorOf(locator.root, locator.relativeDirectory),
     );
     await crashed;

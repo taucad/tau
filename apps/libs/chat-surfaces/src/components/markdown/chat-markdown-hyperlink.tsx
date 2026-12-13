@@ -76,7 +76,7 @@ export function ChatMarkdownHyperlink({ href, className, children, ...rest }: Co
       }
       const bridge = desktopBridge();
       const isAbsolutePath = absolutePath.test(path);
-      const projectPath = isAbsolutePath && bridge ? await projectPathForHostFile(path, project.projectId) : undefined;
+      const projectPath = isAbsolutePath && bridge ? await projectPathForHostFile(path, project.routeKey) : undefined;
       const candidate =
         projectPath ??
         (path.startsWith('/')

@@ -9,6 +9,8 @@
  * focused chat is retried once the chats arrive: all with nothing mounted (I5). On `main` the binding's effects did
  * each of these from the mounted project route, so a registry alone did none of them and every row below fails there.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Topic } from '@taucad/events';
 import { flush, StepClock } from '@taucad/xstate-testing/clock';
@@ -43,7 +45,7 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
 }));
 
-const projectId = 'proj_a7b_wiring';
+const routeKey = routeKeyFixture('proj_a7b_wiring');
 
 /** A value a row moves; its listeners hear each set, as `environment` reports each visibility change. */
 const observable = <T>(initial: T): SessionsObservable<T> & Readonly<{ set: (next: T) => void }> => {
@@ -221,10 +223,10 @@ const settleSteps = async (): Promise<void> => {
   await flush();
 };
 
-const sessionOf = (registry: Harness['registry']) => registry.getSnapshot().context.refs[projectId];
+const sessionOf = (registry: Harness['registry']) => registry.getSnapshot().context.refs[routeKey];
 
-const open = async (registry: Harness['registry'], id = projectId): Promise<void> => {
-  registry.send({ type: 'open', projectId: id, request: { workspace: 'ws' } });
+const open = async (registry: Harness['registry'], id: WorkingCopyId = routeKey): Promise<void> => {
+  registry.send({ type: 'open', routeKey: id, request: { workspace: 'ws' } });
   await flush();
   await flush();
 };
@@ -263,7 +265,7 @@ describe('the session starts its revision client and read connector (A7b)', () =
     expect(revisions).toHaveLength(1);
     expect(connectors).toHaveLength(1);
     const expected = {
-      projectId,
+      routeKey,
       fileManagerRef: files[0]?.fileManagerRef,
       syncProjectRoots: rootSyncs[0]?.syncProjectRoots,
     };
@@ -275,7 +277,7 @@ describe('the session starts its revision client and read connector (A7b)', () =
     const { registry, loads, revisions } = harness();
 
     await open(registry);
-    await open(registry, 'proj_a7b_other');
+    await open(registry, routeKeyFixture('proj_a7b_other'));
 
     expect(revisions).toHaveLength(2);
     expect(loads).toEqual({ revisions: 1, hostConnector: 1 });
@@ -285,7 +287,7 @@ describe('the session starts its revision client and read connector (A7b)', () =
     const { registry, revisions, connectors, rootSyncs } = harness();
     await open(registry);
 
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     await flush();
 
@@ -303,7 +305,7 @@ describe('the session holds its revision facts with nothing mounted (A7b)', () =
     revisions[0]?.sendBack({ type: 'revisionState', dirty: true, pushed: false, recording: false, pendingCount: 2 });
     await flush();
 
-    expect(registry.getSnapshot().context.status[projectId]).toMatchObject({ dirty: true, pushed: false });
+    expect(registry.getSnapshot().context.status[routeKey]).toMatchObject({ dirty: true, pushed: false });
   });
 
   it('S1: should retry the deferred focused chat once the chats have arrived', async () => {
@@ -345,7 +347,7 @@ describe('the session keeps its children apart from a module that fails (A7b, D2
     const { registry, revisions, connectors } = harness({ revisionsArrival });
     await open(registry);
 
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     arrive?.();
     await flush();
@@ -365,7 +367,7 @@ describe('the session keeps its children apart from a module that fails (A7b, D2
     });
     await open(registry);
 
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     await flush();
 
@@ -401,7 +403,7 @@ describe('the session rebuilds what it owns on a new file manager (A7b review)',
     const { registry, revisions } = harness({ worker: worker.port, holdQuiesce: true });
     await open(registry);
     const session = sessionOf(registry);
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await settleSteps();
     expect(session?.getSnapshot().matches({ closing: 'flushing' })).toBe(true);
     expect(revisions[0]?.received).toEqual(['quiesce']);
@@ -429,7 +431,7 @@ describe('the session rebuilds what it owns on a new file manager (A7b review)',
     await flush();
 
     expect(opener.built[1]?.signals).toEqual(['parkRuntime']);
-    focusedProject.set(projectId);
+    focusedProject.set(routeKey);
     await flush();
     expect(opener.built[1]?.signals).toEqual(['parkRuntime', 'resumeRuntime']);
   });
@@ -437,7 +439,7 @@ describe('the session rebuilds what it owns on a new file manager (A7b review)',
 
 describe('the session takes its presence from environment and focus (A7b)', () => {
   it('S4, I5: should report itself visible while focused and on screen, with nothing mounted', async () => {
-    const { registry, focusedProject, documentVisible } = harness({ focused: projectId, visible: true });
+    const { registry, focusedProject, documentVisible } = harness({ focused: routeKey, visible: true });
     await open(registry);
 
     expect(sessionOf(registry)?.getSnapshot().context).toMatchObject({ visible: true, focused: true });
@@ -453,7 +455,7 @@ describe('the session takes its presence from environment and focus (A7b)', () =
   });
 
   it('S5: should park its own runtime once nobody is on it, and resume it when focus returns', async () => {
-    const { registry, clock, focusedProject, opener } = harness({ focused: projectId, visible: true });
+    const { registry, clock, focusedProject, opener } = harness({ focused: routeKey, visible: true });
     await open(registry);
 
     clock.advance(projectSessionParkWindowMilliseconds);
@@ -466,7 +468,7 @@ describe('the session takes its presence from environment and focus (A7b)', () =
     await flush();
     expect(opener.built[0]?.signals).toEqual(['parkRuntime']);
 
-    focusedProject.set(projectId);
+    focusedProject.set(routeKey);
     await flush();
     expect(opener.built[0]?.signals).toEqual(['parkRuntime', 'resumeRuntime']);
   });

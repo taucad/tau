@@ -35,7 +35,7 @@ import {
 } from '#components/nav/sidebar-row.js';
 import type { SidebarRowMenuItems } from '#components/nav/sidebar-row.js';
 import { CloseProjectDialog } from '#components/nav/project-close-dialogs.js';
-import { useLiveProjectIds } from '#hooks/use-sessions.js';
+import { useLiveRouteKeys } from '#hooks/use-sessions.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import type { ProjectClosePlan } from '#services/chat-session-store.js';
 import { selectProjectFacts, useProjectSidebarRow, useSidebarCommands } from '#hooks/use-sidebar-status.js';
@@ -68,7 +68,7 @@ export function ProjectNavigation({ className }: { readonly className?: string }
   const location = useLocation();
   const [editingProjectId, setEditingProjectId] = useState<string | undefined>();
   const [visibleCount, setVisibleCount] = useState(projectsPerPage);
-  const liveProjectIds = useLiveProjectIds();
+  const liveRouteKeys = useLiveRouteKeys();
   /* Until the first listing answers, the list draws one page of skeleton rows. */
   const isAwaitingListing = isLoading && projects.length === 0;
   /* One flat list by last activity only (sidebar hierarchy blueprint Q11, amending sidebar v2 EQ2): what is running is not moved up,
@@ -204,7 +204,7 @@ export function ProjectNavigation({ className }: { readonly className?: string }
                 </SidebarMenuItem>
               ))
             : null}
-          {isKnownEmpty && liveProjectIds.length === 0 ? (
+          {isKnownEmpty && liveRouteKeys.length === 0 ? (
             <SidebarMenuItem>
               <div className={cn('flex h-7 items-center pr-2 text-xs text-muted-foreground', sidebarNameInsetClass)}>
                 No projects yet

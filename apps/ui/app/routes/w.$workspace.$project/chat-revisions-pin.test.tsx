@@ -14,7 +14,7 @@ import type { RevisionStatusProjection } from '@taucad/revisions';
 import { WorkbenchCheckoutRoot } from '#routes/w.$workspace.$project/workbench-checkout-root.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 
-const project = { projectId: 'p' };
+const project = { routeKey: 'p' };
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => project }));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({ fileManagerRef: { send: vi.fn() }, workspace: { syncProjectRoots: vi.fn() } }),
@@ -61,7 +61,7 @@ const pinned = (projectId: string): RevisionStatusProjection => ({
 
 beforeEach(() => {
   revisionStatusHarness.reset();
-  project.projectId = 'p';
+  project.routeKey = 'p';
   globalThis.localStorage.clear();
 });
 
@@ -96,7 +96,7 @@ describe('the Switch pin across a reload (R22)', () => {
     const { unmount } = render(<WorkbenchCheckoutRoot />);
     unmount();
 
-    project.projectId = 'q';
+    project.routeKey = 'q';
     revisionStatusHarness.status = reloaded('q');
     render(<WorkbenchCheckoutRoot />);
 

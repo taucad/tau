@@ -20,6 +20,7 @@
  * visibility from `environment` and focus.
  */
 
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
 import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, EventObject } from 'xstate';
@@ -36,10 +37,13 @@ import type {
 import { projectSessionMachine } from '#machines/project-session.machine.js';
 import type {
   ProjectSessionActorRef,
+  ProjectSessionChildInput,
   ProjectSessionFileManagerInput,
   ProjectSessionFlushKind,
   ProjectSessionMachineEvent,
   ProjectSessionOpenRequest,
+  ProjectSessionProjectInput,
+  ProjectSessionRunsInput,
 } from '#machines/project-session.machine.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import { reportAppRuntimeFault } from '#runtime/app-runtime-faults.js';
@@ -147,7 +151,7 @@ export type SessionRuntimeOpener = Readonly<{
   /** Load the runtime module and build and start the project's runtime. Rejects when it cannot be built. */
   open: (
     input: Readonly<{
-      projectId: string;
+      routeKey: WorkingCopyId;
       fileManagerRef: FileManagerRef;
       request: ProjectSessionOpenRequest | undefined;
     }>,
@@ -189,293 +193,291 @@ const failureMessage = (failure: unknown): string =>
  * editor is asked to ensure it again, each time either changes, as the binding's effect re-ran on both (row S1).
  */
 const runtimeRegionOn = (opener: SessionRuntimeOpener) =>
-  createCallbackLogic<EventObject, { projectId: string; request?: ProjectSessionOpenRequest }>(
-    ({ input, sendBack, receive }) => {
-      const { projectId } = input;
-      let fileManagerRef: FileManagerRef | undefined;
-      let chat: SessionRuntimeChat = { chatId: input.request?.chatId, createdChatId: input.request?.createdChatId };
-      let current: Readonly<{ runtime: SessionRuntime; unsubscribe: () => void }> | undefined;
-      let reported: RegionReport = { loaded: false, kernelRefusal: undefined };
-      let focused: SessionRuntimeFacts['focusedChat'];
-      /* S1: the chats have arrived, and the last pair the retry was decided on. */
-      let chatsReady = false;
-      let retryDecidedOn: Readonly<{ deferred: boolean; chatsReady: boolean }> | undefined;
-      /* S5: the session's last parking, which a runtime built while it holds comes up under. */
-      let parked = false;
-      const retryDeferredChat = (runtime: SessionRuntime): void => {
-        const { chatDeferred } = runtime.facts();
-        if (retryDecidedOn?.deferred === chatDeferred && retryDecidedOn.chatsReady === chatsReady) {
-          return;
+  createCallbackLogic<EventObject, ProjectSessionProjectInput>(({ input, sendBack, receive }) => {
+    const { routeKey } = input;
+    let fileManagerRef: FileManagerRef | undefined;
+    let chat: SessionRuntimeChat = { chatId: input.request?.chatId, createdChatId: input.request?.createdChatId };
+    let current: Readonly<{ runtime: SessionRuntime; unsubscribe: () => void }> | undefined;
+    let reported: RegionReport = { loaded: false, kernelRefusal: undefined };
+    let focused: SessionRuntimeFacts['focusedChat'];
+    /* S1: the chats have arrived, and the last pair the retry was decided on. */
+    let chatsReady = false;
+    let retryDecidedOn: Readonly<{ deferred: boolean; chatsReady: boolean }> | undefined;
+    /* S5: the session's last parking, which a runtime built while it holds comes up under. */
+    let parked = false;
+    const retryDeferredChat = (runtime: SessionRuntime): void => {
+      const { chatDeferred } = runtime.facts();
+      if (retryDecidedOn?.deferred === chatDeferred && retryDecidedOn.chatsReady === chatsReady) {
+        return;
+      }
+      retryDecidedOn = { deferred: chatDeferred, chatsReady };
+      if (chatDeferred && chatsReady) {
+        runtime.retryFocusedChat();
+      }
+    };
+    /* Each build's identity: a build a newer one or the stop overtook closes what it made. */
+    let generation = 0;
+    let stopped = false;
+    /* A replacement's flush is under way (A6e): another report waits for it, and the build after it reads the choices. */
+    let replacing = false;
+    /* The session's close is under way (A6e): a flush that settles now builds nothing, and the close stops the child.
+     * A close step that fails hands `replaceRuntime` back, which lifts the hold. */
+    let held = false;
+    /* Aborted when the child stops, so a flush (a replacement's, or the session's, A7c) stops waiting on a runtime the
+     * child no longer owns. */
+    const gone = new AbortController();
+    /* A7c: answer the session, unless the child stopped meanwhile (a stopped child tells nothing more). */
+    const answer = async (
+      type: 'runtimeFlushSettled' | 'parametersClosed' | 'runtimeClosed',
+      requestId: string,
+      work: (() => Promise<void>) | undefined,
+    ): Promise<void> => {
+      let refusal: string | undefined;
+      try {
+        await work?.();
+      } catch (error) {
+        refusal = failureMessage(error);
+      }
+      if (!stopped) {
+        sendBack({ type, requestId, ...(refusal === undefined ? {} : { error: refusal }) });
+      }
+    };
+
+    const observe = (runtime: SessionRuntime): void => {
+      const facts = runtime.facts();
+      if (facts.kernelRefusal !== reported.kernelRefusal || facts.loaded !== reported.loaded) {
+        reported = { loaded: facts.loaded, kernelRefusal: facts.kernelRefusal };
+        if (facts.kernelRefusal !== undefined) {
+          sendBack({ type: 'childFailed', region: 'runtime', reason: facts.kernelRefusal });
+        } else if (facts.loaded) {
+          sendBack({ type: 'childReady', region: 'runtime' });
         }
-        retryDecidedOn = { deferred: chatDeferred, chatsReady };
-        if (chatDeferred && chatsReady) {
-          runtime.retryFocusedChat();
+      }
+      retryDeferredChat(runtime);
+      const next = facts.focusedChat;
+      if (next?.chatId !== focused?.chatId || next?.requestedChatId !== focused?.requestedChatId) {
+        focused = next;
+        /* Only a resolution of the chat this session was asked for, as the provider guarded it before A6d. */
+        if (next !== undefined && next.requestedChatId === chat.chatId) {
+          sendBack({
+            type: 'chatFocused',
+            chatId: next.chatId,
+            ...(next.requestedChatId === undefined ? {} : { requestedChatId: next.requestedChatId }),
+          });
+          /* Focus now holds this chat as the one the session was given, and the route names it: the editor is asked
+           * for it too, as the provider's effect asked it for the route's chat before A6d, so its next focus change
+           * is a resolution of the chat the session was given. It already shows it, so nothing is ensured. */
+          chat = { ...chat, chatId: next.chatId };
+          if (next.requestedChatId !== next.chatId) {
+            focused = { requestedChatId: next.chatId, chatId: next.chatId };
+            runtime.requestChat(chat);
+          }
         }
-      };
-      /* Each build's identity: a build a newer one or the stop overtook closes what it made. */
-      let generation = 0;
-      let stopped = false;
-      /* A replacement's flush is under way (A6e): another report waits for it, and the build after it reads the choices. */
-      let replacing = false;
-      /* The session's close is under way (A6e): a flush that settles now builds nothing, and the close stops the child.
-       * A close step that fails hands `replaceRuntime` back, which lifts the hold. */
-      let held = false;
-      /* Aborted when the child stops, so a flush (a replacement's, or the session's, A7c) stops waiting on a runtime the
-       * child no longer owns. */
-      const gone = new AbortController();
-      /* A7c: answer the session, unless the child stopped meanwhile (a stopped child tells nothing more). */
-      const answer = async (
-        type: 'runtimeFlushSettled' | 'parametersClosed' | 'runtimeClosed',
-        requestId: string,
-        work: (() => Promise<void>) | undefined,
-      ): Promise<void> => {
-        let refusal: string | undefined;
+      }
+    };
+
+    const closeCurrent = (): void => {
+      if (current === undefined) {
+        return;
+      }
+      const { runtime, unsubscribe } = current;
+      current = undefined;
+      unsubscribe();
+      runtime.close();
+    };
+
+    const build = (): void => {
+      generation += 1;
+      const attempt = generation;
+      const builtOn = fileManagerRef;
+      if (builtOn === undefined) {
+        return;
+      }
+      const settle = async (): Promise<void> => {
+        let runtime: SessionRuntime;
         try {
-          await work?.();
+          runtime = await opener.open({
+            routeKey,
+            fileManagerRef: builtOn,
+            request: input.request === undefined ? undefined : { ...input.request, ...chat },
+          });
         } catch (error) {
-          refusal = failureMessage(error);
-        }
-        if (!stopped) {
-          sendBack({ type, requestId, ...(refusal === undefined ? {} : { error: refusal }) });
-        }
-      };
-
-      const observe = (runtime: SessionRuntime): void => {
-        const facts = runtime.facts();
-        if (facts.kernelRefusal !== reported.kernelRefusal || facts.loaded !== reported.loaded) {
-          reported = { loaded: facts.loaded, kernelRefusal: facts.kernelRefusal };
-          if (facts.kernelRefusal !== undefined) {
-            sendBack({ type: 'childFailed', region: 'runtime', reason: facts.kernelRefusal });
-          } else if (facts.loaded) {
-            sendBack({ type: 'childReady', region: 'runtime' });
-          }
-        }
-        retryDeferredChat(runtime);
-        const next = facts.focusedChat;
-        if (next?.chatId !== focused?.chatId || next?.requestedChatId !== focused?.requestedChatId) {
-          focused = next;
-          /* Only a resolution of the chat this session was asked for, as the provider guarded it before A6d. */
-          if (next !== undefined && next.requestedChatId === chat.chatId) {
+          if (!stopped && attempt === generation) {
             sendBack({
-              type: 'chatFocused',
-              chatId: next.chatId,
-              ...(next.requestedChatId === undefined ? {} : { requestedChatId: next.requestedChatId }),
+              type: 'childFailed',
+              region: 'runtime',
+              reason: error instanceof Error ? error.message : String(error),
             });
-            /* Focus now holds this chat as the one the session was given, and the route names it: the editor is asked
-             * for it too, as the provider's effect asked it for the route's chat before A6d, so its next focus change
-             * is a resolution of the chat the session was given. It already shows it, so nothing is ensured. */
-            chat = { ...chat, chatId: next.chatId };
-            if (next.requestedChatId !== next.chatId) {
-              focused = { requestedChatId: next.chatId, chatId: next.chatId };
-              runtime.requestChat(chat);
-            }
           }
-        }
-      };
-
-      const closeCurrent = (): void => {
-        if (current === undefined) {
           return;
         }
-        const { runtime, unsubscribe } = current;
-        current = undefined;
-        unsubscribe();
-        runtime.close();
-      };
-
-      const build = (): void => {
-        generation += 1;
-        const attempt = generation;
-        const builtOn = fileManagerRef;
-        if (builtOn === undefined) {
+        if (stopped || attempt !== generation) {
+          runtime.close();
           return;
         }
-        const settle = async (): Promise<void> => {
-          let runtime: SessionRuntime;
-          try {
-            runtime = await opener.open({
-              projectId,
-              fileManagerRef: builtOn,
-              request: input.request === undefined ? undefined : { ...input.request, ...chat },
-            });
-          } catch (error) {
-            if (!stopped && attempt === generation) {
-              sendBack({
-                type: 'childFailed',
-                region: 'runtime',
-                reason: error instanceof Error ? error.message : String(error),
-              });
-            }
-            return;
+        /* The next runtime is up before the one it replaces stops (I13); the session's readers move to it at once. */
+        const previous = current;
+        current = {
+          runtime,
+          unsubscribe: runtime.subscribe(() => {
+            observe(runtime);
+          }),
+        };
+        reported = { loaded: false, kernelRefusal: undefined };
+        focused = undefined;
+        retryDecidedOn = undefined;
+        sendBack({ type: 'runtimeChanged', runtimeRef: runtime.runtimeRef });
+        if (parked) {
+          runtime.park(true);
+        }
+        runtime.requestChat(chat);
+        if (previous !== undefined) {
+          previous.unsubscribe();
+          previous.runtime.close();
+        }
+        observe(runtime);
+        /* The choices may have moved on again while this one was built. */
+        if (!runtime.kernelIsCurrent()) {
+          build();
+        }
+      };
+      // async-iife: bootstrap -- `createCallbackLogic` is synchronous; the build settles through `sendBack`.
+      void settle();
+    };
+
+    /* A6e: the change is the session's event; the session hands it back while it opens, is live or asks to close. */
+    const unsubscribeChoices = opener.onChoicesChanged(() => {
+      if (current !== undefined && !replacing && !current.runtime.kernelIsCurrent()) {
+        sendBack({ type: 'replaceRuntime' });
+      }
+    });
+
+    /* Flush what the superseded runtime owes, then build the next and stop it (B4). A refusal is reported and the
+     * replacement goes on: the kernel the runtime was built with is no longer selected, and before A6e nothing was
+     * flushed at all. The flush closes nothing, so a runtime the choices came back to stays usable. */
+    const replace = (): void => {
+      const superseded = current;
+      if (superseded === undefined || replacing || superseded.runtime.kernelIsCurrent()) {
+        return;
+      }
+      replacing = true;
+      const settle = async (): Promise<void> => {
+        const overtaken = (): boolean => stopped || held || current !== superseded;
+        try {
+          await superseded.runtime.flush('replace', gone.signal);
+        } catch (error) {
+          /* A flush cut short by a stop, a close or a newer runtime is a cancellation, not a fault (D23). */
+          if (!overtaken()) {
+            reportAppRuntimeFault(error);
           }
-          if (stopped || attempt !== generation) {
-            runtime.close();
-            return;
+        } finally {
+          replacing = false;
+        }
+        /* A stop, the close or a new file manager overtook the flush, or the choices came back to this kernel. */
+        if (overtaken() || superseded.runtime.kernelIsCurrent()) {
+          /* A runtime a new file manager built meanwhile may have had its kernel change while this flush made the
+           * child ignore it: report that change now, so the session decides on it as on any other. */
+          if (
+            !stopped &&
+            !held &&
+            current !== undefined &&
+            current !== superseded &&
+            !current.runtime.kernelIsCurrent()
+          ) {
+            sendBack({ type: 'replaceRuntime' });
           }
-          /* The next runtime is up before the one it replaces stops (I13); the session's readers move to it at once. */
-          const previous = current;
-          current = {
-            runtime,
-            unsubscribe: runtime.subscribe(() => {
-              observe(runtime);
-            }),
-          };
-          reported = { loaded: false, kernelRefusal: undefined };
+          return;
+        }
+        build();
+      };
+      // async-iife: bootstrap -- `receive` is synchronous; the replacement settles through `build`.
+      void settle();
+    };
+
+    receive((event) => {
+      /* A7c (row S6): the session's close steps, its leave flush and the unload's producer stage, over this runtime. A
+       * child with no runtime yet owes nothing; the session bounds each wait on its clock. */
+      if (event.type === 'flushRuntime') {
+        const { requestId, kind } = event as Extract<SessionRuntimeCommand, { type: 'flushRuntime' }>;
+        const runtime = current?.runtime;
+        // async-iife: bootstrap -- `receive` is synchronous; the flush answers through `sendBack`.
+        void answer('runtimeFlushSettled', requestId, runtime && (async () => runtime.flush(kind, gone.signal)));
+        return;
+      }
+      if (event.type === 'closeParameters') {
+        const { requestId } = event as Extract<SessionRuntimeCommand, { type: 'closeParameters' }>;
+        const runtime = current?.runtime;
+        // async-iife: bootstrap -- `receive` is synchronous; the close answers through `sendBack`.
+        void answer('parametersClosed', requestId, runtime && (async () => runtime.closeParameters()));
+        return;
+      }
+      if (event.type === 'closeRuntime') {
+        const { requestId } = event as Extract<SessionRuntimeCommand, { type: 'closeRuntime' }>;
+        const runtime = current?.runtime;
+        // async-iife: bootstrap -- `receive` is synchronous; the close answers through `sendBack`.
+        void answer('runtimeClosed', requestId, runtime && (async () => runtime.closeRuntime()));
+        return;
+      }
+      if (event.type === 'replaceRuntime') {
+        held = false;
+        replace();
+        return;
+      }
+      if (event.type === 'holdReplacement') {
+        held = true;
+        return;
+      }
+      if (event.type === 'fileManagerChanged') {
+        const next = (event as Extract<ProjectSessionMachineEvent, { type: 'fileManagerChanged' }>).fileManagerRef;
+        if (next === fileManagerRef) {
+          return;
+        }
+        fileManagerRef = next;
+        /* S1: the chats were the old revision client's; the one started on the new file manager reports its own. */
+        chatsReady = false;
+        /* The runtime reads the file manager it was built on, which its child has closed. */
+        if (current !== undefined) {
+          closeCurrent();
+          sendBack({ type: 'runtimeChanged', runtimeRef: undefined });
+        }
+        build();
+        return;
+      }
+      if (event.type === 'runtimeParking') {
+        ({ parked } = event as Readonly<{ type: 'runtimeParking'; parked: boolean }>);
+        current?.runtime.park(parked);
+        return;
+      }
+      if (event.type === 'revisionChatsChanged') {
+        chatsReady = (event as Extract<ProjectSessionMachineEvent, { type: 'revisionChatsChanged' }>).ready;
+        if (current !== undefined) {
+          retryDeferredChat(current.runtime);
+        }
+        return;
+      }
+      if (event.type === 'chatRequested') {
+        const requested = event as Extract<ProjectSessionMachineEvent, { type: 'chatRequested' }>;
+        if (requested.chatId === chat.chatId && requested.createdChatId === chat.createdChatId) {
+          return;
+        }
+        chat = { chatId: requested.chatId, createdChatId: requested.createdChatId };
+        if (current !== undefined) {
+          current.runtime.requestChat(chat);
+          /* Each new request is answered with the chat the editor then shows, even one it already showed, as the
+           * provider's effect re-ran on its request before A6d: a route that names no chat gets one back (I2). */
           focused = undefined;
-          retryDecidedOn = undefined;
-          sendBack({ type: 'runtimeChanged', runtimeRef: runtime.runtimeRef });
-          if (parked) {
-            runtime.park(true);
-          }
-          runtime.requestChat(chat);
-          if (previous !== undefined) {
-            previous.unsubscribe();
-            previous.runtime.close();
-          }
-          observe(runtime);
-          /* The choices may have moved on again while this one was built. */
-          if (!runtime.kernelIsCurrent()) {
-            build();
-          }
-        };
-        // async-iife: bootstrap -- `createCallbackLogic` is synchronous; the build settles through `sendBack`.
-        void settle();
-      };
+          observe(current.runtime);
+        }
+      }
+    });
 
-      /* A6e: the change is the session's event; the session hands it back while it opens, is live or asks to close. */
-      const unsubscribeChoices = opener.onChoicesChanged(() => {
-        if (current !== undefined && !replacing && !current.runtime.kernelIsCurrent()) {
-          sendBack({ type: 'replaceRuntime' });
-        }
-      });
-
-      /* Flush what the superseded runtime owes, then build the next and stop it (B4). A refusal is reported and the
-       * replacement goes on: the kernel the runtime was built with is no longer selected, and before A6e nothing was
-       * flushed at all. The flush closes nothing, so a runtime the choices came back to stays usable. */
-      const replace = (): void => {
-        const superseded = current;
-        if (superseded === undefined || replacing || superseded.runtime.kernelIsCurrent()) {
-          return;
-        }
-        replacing = true;
-        const settle = async (): Promise<void> => {
-          const overtaken = (): boolean => stopped || held || current !== superseded;
-          try {
-            await superseded.runtime.flush('replace', gone.signal);
-          } catch (error) {
-            /* A flush cut short by a stop, a close or a newer runtime is a cancellation, not a fault (D23). */
-            if (!overtaken()) {
-              reportAppRuntimeFault(error);
-            }
-          } finally {
-            replacing = false;
-          }
-          /* A stop, the close or a new file manager overtook the flush, or the choices came back to this kernel. */
-          if (overtaken() || superseded.runtime.kernelIsCurrent()) {
-            /* A runtime a new file manager built meanwhile may have had its kernel change while this flush made the
-             * child ignore it: report that change now, so the session decides on it as on any other. */
-            if (
-              !stopped &&
-              !held &&
-              current !== undefined &&
-              current !== superseded &&
-              !current.runtime.kernelIsCurrent()
-            ) {
-              sendBack({ type: 'replaceRuntime' });
-            }
-            return;
-          }
-          build();
-        };
-        // async-iife: bootstrap -- `receive` is synchronous; the replacement settles through `build`.
-        void settle();
-      };
-
-      receive((event) => {
-        /* A7c (row S6): the session's close steps, its leave flush and the unload's producer stage, over this runtime. A
-         * child with no runtime yet owes nothing; the session bounds each wait on its clock. */
-        if (event.type === 'flushRuntime') {
-          const { requestId, kind } = event as Extract<SessionRuntimeCommand, { type: 'flushRuntime' }>;
-          const runtime = current?.runtime;
-          // async-iife: bootstrap -- `receive` is synchronous; the flush answers through `sendBack`.
-          void answer('runtimeFlushSettled', requestId, runtime && (async () => runtime.flush(kind, gone.signal)));
-          return;
-        }
-        if (event.type === 'closeParameters') {
-          const { requestId } = event as Extract<SessionRuntimeCommand, { type: 'closeParameters' }>;
-          const runtime = current?.runtime;
-          // async-iife: bootstrap -- `receive` is synchronous; the close answers through `sendBack`.
-          void answer('parametersClosed', requestId, runtime && (async () => runtime.closeParameters()));
-          return;
-        }
-        if (event.type === 'closeRuntime') {
-          const { requestId } = event as Extract<SessionRuntimeCommand, { type: 'closeRuntime' }>;
-          const runtime = current?.runtime;
-          // async-iife: bootstrap -- `receive` is synchronous; the close answers through `sendBack`.
-          void answer('runtimeClosed', requestId, runtime && (async () => runtime.closeRuntime()));
-          return;
-        }
-        if (event.type === 'replaceRuntime') {
-          held = false;
-          replace();
-          return;
-        }
-        if (event.type === 'holdReplacement') {
-          held = true;
-          return;
-        }
-        if (event.type === 'fileManagerChanged') {
-          const next = (event as Extract<ProjectSessionMachineEvent, { type: 'fileManagerChanged' }>).fileManagerRef;
-          if (next === fileManagerRef) {
-            return;
-          }
-          fileManagerRef = next;
-          /* S1: the chats were the old revision client's; the one started on the new file manager reports its own. */
-          chatsReady = false;
-          /* The runtime reads the file manager it was built on, which its child has closed. */
-          if (current !== undefined) {
-            closeCurrent();
-            sendBack({ type: 'runtimeChanged', runtimeRef: undefined });
-          }
-          build();
-          return;
-        }
-        if (event.type === 'runtimeParking') {
-          ({ parked } = event as Readonly<{ type: 'runtimeParking'; parked: boolean }>);
-          current?.runtime.park(parked);
-          return;
-        }
-        if (event.type === 'revisionChatsChanged') {
-          chatsReady = (event as Extract<ProjectSessionMachineEvent, { type: 'revisionChatsChanged' }>).ready;
-          if (current !== undefined) {
-            retryDeferredChat(current.runtime);
-          }
-          return;
-        }
-        if (event.type === 'chatRequested') {
-          const requested = event as Extract<ProjectSessionMachineEvent, { type: 'chatRequested' }>;
-          if (requested.chatId === chat.chatId && requested.createdChatId === chat.createdChatId) {
-            return;
-          }
-          chat = { chatId: requested.chatId, createdChatId: requested.createdChatId };
-          if (current !== undefined) {
-            current.runtime.requestChat(chat);
-            /* Each new request is answered with the chat the editor then shows, even one it already showed, as the
-             * provider's effect re-ran on its request before A6d: a route that names no chat gets one back (I2). */
-            focused = undefined;
-            observe(current.runtime);
-          }
-        }
-      });
-
-      return () => {
-        stopped = true;
-        gone.abort();
-        unsubscribeChoices();
-        closeCurrent();
-      };
-    },
-  );
+    return () => {
+      stopped = true;
+      gone.abort();
+      unsubscribeChoices();
+      closeCurrent();
+    };
+  });
 
 /**
  * The runtime region of a registry composed with no runtime opener (rows that run the registry alone): no runtime is
@@ -488,7 +490,7 @@ const runtimeCommandAnswers: ReadonlyMap<string, string> = new Map<SessionRuntim
   ['closeRuntime', 'runtimeClosed'],
 ]);
 
-const withoutRuntime = createCallbackLogic<EventObject, { projectId: string }>(({ sendBack, receive }) => {
+const withoutRuntime = createCallbackLogic<EventObject, ProjectSessionChildInput>(({ sendBack, receive }) => {
   sendBack({ type: 'childReady', region: 'runtime' });
   /* A7c: no runtime owes anything, so every flush and close is answered at once. */
   receive((event) => {
@@ -510,7 +512,7 @@ const withoutRuntime = createCallbackLogic<EventObject, { projectId: string }>((
  *
  * @public
  */
-export type SessionFileManagerOpener = (projectId: string) => SessionFileManager;
+export type SessionFileManagerOpener = (routeKey: WorkingCopyId) => SessionFileManager;
 
 /**
  * The file-manager host's shared worker, which a session's file manager is built on (A6c): the worker `rootFiles` holds
@@ -538,7 +540,7 @@ const fileManagerRegionOn = (
   worker: SessionFileManagerWorker | undefined,
   rootSync: SessionWiring['rootSync'] | undefined,
 ) =>
-  createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack }) => {
+  createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack }) => {
     let current: Readonly<{ opened: SessionFileManager; release: () => void }> | undefined;
 
     const closeCurrent = (): void => {
@@ -554,7 +556,7 @@ const fileManagerRegionOn = (
     const openCurrent = (): void => {
       let opened: SessionFileManager;
       try {
-        opened = open(input.projectId);
+        opened = open(input.routeKey);
       } catch (error) {
         sendBack({
           type: 'childFailed',
@@ -625,7 +627,7 @@ const fileManagerRegionOn = (
  * The views region of a registry composed with no file-manager host (rows that run the registry alone): no file
  * manager is built, and the region is up at once, as the subtree's report made it up before A6c.
  */
-const withoutFileManager = createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
+const withoutFileManager = createCallbackLogic<EventObject, ProjectSessionChildInput>(({ sendBack }) => {
   sendBack({ type: 'childReady', region: 'views' });
   return undefined;
 });
@@ -841,15 +843,15 @@ const hostConnectorOn = (wiring: SessionWiring) =>
  * so does each change of whether this is the focused project.
  */
 const presenceOn = (wiring: SessionWiring) =>
-  createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack }) => {
-    let focused = wiring.focusedProject.get() === input.projectId;
+  createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack }) => {
+    let focused = wiring.focusedProject.get() === input.routeKey;
     const report = (): void => {
       /* R3/V1-7: the two facts differ while the window is minimised; only a project nobody is on parks. */
       sendBack({ type: 'visibilityChanged', visible: focused && wiring.documentVisible.get(), focused });
     };
     report();
     const unsubscribeFocus = wiring.focusedProject.subscribe(() => {
-      const next = wiring.focusedProject.get() === input.projectId;
+      const next = wiring.focusedProject.get() === input.routeKey;
       if (next !== focused) {
         focused = next;
         report();
@@ -870,7 +872,7 @@ const presenceOn = (wiring: SessionWiring) =>
  * `pagehide` can only offer what `hidden` prepared, so it asks nothing.
  */
 const unloadOn = (wiring: SessionWiring) =>
-  createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack, receive }) => {
+  createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack, receive }) => {
     const waiting = new Map<string, PromiseWithResolvers<void>>();
     let asked = 0;
     receive((event) => {
@@ -892,7 +894,7 @@ const unloadOn = (wiring: SessionWiring) =>
         return;
       }
       asked += 1;
-      const requestId = `unload:${input.projectId}:${String(asked)}`;
+      const requestId = `unload:${input.routeKey}:${String(asked)}`;
       const settled = Promise.withResolvers<void>();
       waiting.set(requestId, settled);
       sendBack({ type: 'flushAsked', requestId, kind: 'unload' });
@@ -912,7 +914,7 @@ const unloadOn = (wiring: SessionWiring) =>
 export type SessionsAheadRouteRequest = Readonly<{
   requestId: string;
   home: boolean;
-  projectId?: string;
+  routeKey?: WorkingCopyId;
   slugs?: Readonly<{ workspaceSlug: string; projectSlug: string }>;
 }>;
 
@@ -934,7 +936,7 @@ export type SessionsAheadRegistryView = Pick<SessionsMachineContext, 'refs' | 's
 
 /** What an *Open* gesture asks of the registry's composition: start its project's open now (STO-25 SP6). @public */
 export type SessionsOpenAheadGesture = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   /** The project's route slugs: its workspace is the one the session opens it in (B7). */
   slugs: Readonly<{ workspaceSlug: string; projectSlug: string }>;
   /** The gesture asserted the project active on Tau Cloud just before. */
@@ -982,24 +984,24 @@ export const createSessionsOpenAhead = (
     if ((input.hostServesRevisions ?? (isDesktopTarget || isServedPage())) || worker === undefined) {
       return () => undefined;
     }
-    if (current?.projectId === gesture.projectId) {
+    if (current?.projectId === gesture.routeKey) {
       return current.release;
     }
     current?.release();
-    const { projectId, slugs } = gesture;
+    const { routeKey, slugs } = gesture;
     const ended = new AbortController();
     let releaseOpen: (() => void) | undefined;
     const startedAt = input.focus.get().request?.requestId;
     /* Whether the registry has had a session for the project since the gesture: one that goes ended without it. */
-    let hadSession = input.registry.get().refs[projectId] !== undefined;
+    let hadSession = input.registry.get().refs[routeKey] !== undefined;
     let stopFollowing: () => void = () => undefined;
     const names = (request: SessionsAheadRouteRequest): boolean =>
       !request.home &&
-      (request.projectId === undefined
+      (request.routeKey === undefined
         ? request.slugs?.workspaceSlug === slugs.workspaceSlug && request.slugs.projectSlug === slugs.projectSlug
-        : request.projectId === projectId);
+        : request.routeKey === routeKey);
     const slot = {
-      projectId,
+      projectId: routeKey,
       release: (): void => {
         if (ended.signal.aborted) {
           return;
@@ -1024,12 +1026,12 @@ export const createSessionsOpenAhead = (
         return true;
       }
       const { refs, status } = input.registry.get();
-      const hasSession = refs[projectId] !== undefined;
-      const state = status[projectId]?.state;
+      const hasSession = refs[routeKey] !== undefined;
+      const state = status[routeKey]?.state;
       const sessionEnded =
         (hadSession && !hasSession) || state === 'failed' || state === 'closing' || state === 'closed';
       hadSession ||= hasSession;
-      return sessionEnded || heldOn === projectId || (focusedOn === projectId && !hasSession);
+      return sessionEnded || heldOn === routeKey || (focusedOn === routeKey && !hasSession);
     };
     const follow = (): void => {
       if (isOver()) {
@@ -1057,7 +1059,7 @@ export const createSessionsOpenAhead = (
         releaseOpen = module.openRevisionsAheadOfSession(
           module.createSessionRevisionsAheadPorts(reportAppRuntimeFault),
         )({
-          projectId,
+          projectId: routeKey,
           workspace: slugs.workspaceSlug,
           worker,
           ...(gesture.asserted === true ? { asserted: true } : {}),
@@ -1082,7 +1084,7 @@ const unwiredRevisions = createCallbackLogic<EventObject, ProjectSessionFileMana
   });
   return undefined;
 });
-const unwiredPresence = createCallbackLogic<EventObject, { projectId: string }>(() => undefined);
+const unwiredPresence = createCallbackLogic<EventObject, ProjectSessionChildInput>(() => undefined);
 
 /**
  * Open one session file manager's root synchronisation, as the provider's scope opens its own (`ownWorkspace`): one
@@ -1147,17 +1149,17 @@ export const sessionEpoch: string = randomUuid();
  * "this project is live", so it is what admits and releases.
  */
 const computeRegionOn = (sharedWorker: () => Worker | undefined) =>
-  createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack }) => {
+  createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack }) => {
     /* Read when the region starts and when it ends: the file-manager host's worker, once `rootFiles` has one (S28). */
     sharedWorker()?.postMessage({
       type: 'computeStoreAdmission',
-      projectId: input.projectId,
+      projectId: input.routeKey,
     });
     sendBack({ type: 'childReady', region: 'compute' });
     return () => {
       sharedWorker()?.postMessage({
         type: 'computeStoreRelease',
-        projectId: input.projectId,
+        projectId: input.routeKey,
       });
     };
   });
@@ -1166,9 +1168,9 @@ const computeRegionOn = (sharedWorker: () => Worker | undefined) =>
 const agentHostRegistrations = new Map<string, Promise<ProjectAgentHostRegistration>>();
 
 /** The real browser probe or desktop launcher attachment owned by one session. */
-const agentHostRegion = createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack }) => {
-  const registration = registerProjectAgentHost(input.projectId, `${sessionEpoch}:${input.projectId}`);
-  agentHostRegistrations.set(input.projectId, registration);
+const agentHostRegion = createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack }) => {
+  const registration = registerProjectAgentHost(input.routeKey, `${sessionEpoch}:${input.routeKey}`);
+  agentHostRegistrations.set(input.routeKey, registration);
   // async-iife: bootstrap -- `createCallbackLogic` is synchronous; the registration settles through `sendBack`.
   void (async () => {
     try {
@@ -1183,10 +1185,10 @@ const agentHostRegion = createCallbackLogic<EventObject, { projectId: string }>(
     }
   })();
   return () => {
-    if (agentHostRegistrations.get(input.projectId) !== registration) {
+    if (agentHostRegistrations.get(input.routeKey) !== registration) {
       return;
     }
-    agentHostRegistrations.delete(input.projectId);
+    agentHostRegistrations.delete(input.routeKey);
     // async-iife: bootstrap -- teardown is synchronous and a failed release has nobody to report to.
     void (async () => {
       try {
@@ -1213,7 +1215,7 @@ const projectSessionOn = ({
   projectSessionMachine.provide({
     actors: {
       /* A7c (row S6): the chat store stops the runs this window can stop, with nothing mounted. */
-      cancelRuns: createAsyncLogic<void, { projectId: string; runs: readonly string[] }>({
+      cancelRuns: createAsyncLogic<void, ProjectSessionRunsInput>({
         run: async ({ input }) => {
           const chatSessions = wiring?.chatSessions;
           if (chatSessions === undefined) {
@@ -1221,20 +1223,20 @@ const projectSessionOn = ({
           }
           /* The runs of this session's copy (audit row 22): another copy of the project may hold the same chat ids. */
           const outcomes = await Promise.all(
-            input.runs.map(async (chatId) => chatSessions.cancelProjectedRun({ routeKey: input.projectId, chatId })),
+            input.runs.map(async (chatId) => chatSessions.cancelProjectedRun({ routeKey: input.routeKey, chatId })),
           );
           if (outcomes.includes('continuing')) {
             throw new Error('A run changed holder and could not be stopped. Review the current Close plan.');
           }
         },
       }),
-      releaseAgentHost: createAsyncLogic<void, { projectId: string }>({
+      releaseAgentHost: createAsyncLogic<void, ProjectSessionChildInput>({
         run: async ({ input }) => {
-          const registration = agentHostRegistrations.get(input.projectId);
+          const registration = agentHostRegistrations.get(input.routeKey);
           if (registration !== undefined) {
             const registered = await registration;
             await registered.release();
-            agentHostRegistrations.delete(input.projectId);
+            agentHostRegistrations.delete(input.routeKey);
           }
         },
       }),
@@ -1372,8 +1374,8 @@ export const selectProjectSessionRuntime = (
 /** One project's session actor, or `undefined` when it is closed. @public */
 export const selectProjectSession = (
   context: SessionsMachineContext,
-  projectId: string,
-): ProjectSessionActorRef | undefined => context.refs[projectId];
+  routeKey: WorkingCopyId,
+): ProjectSessionActorRef | undefined => context.refs[routeKey];
 
 /**
  * The coalesced per-project status object W20's `use-sidebar-status.ts` reads.
@@ -1386,7 +1388,7 @@ export const selectProjectSession = (
  * @public
  */
 export type ProjectLivenessStatus = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   live: boolean;
   status: SessionsProjectStatus | undefined;
   /** Why it closed, when it is closed: `Closed to save memory`, and so on. */
@@ -1399,14 +1401,17 @@ export type ProjectLivenessStatus = Readonly<{
  * The registry's half of one project's sidebar row.
  *
  * @param context - The registry snapshot's context.
- * @param projectId - The project the row is about.
+ * @param routeKey - The project the row is about.
  * @returns The coalesced liveness facts for that project.
  * @public
  */
-export const selectProjectLiveness = (context: SessionsMachineContext, projectId: string): ProjectLivenessStatus => ({
-  projectId,
-  live: context.refs[projectId] !== undefined,
-  status: context.status[projectId],
-  closedReason: context.closed[projectId]?.reason,
-  policyRefusal: context.refusals[projectId],
+export const selectProjectLiveness = (
+  context: SessionsMachineContext,
+  routeKey: WorkingCopyId,
+): ProjectLivenessStatus => ({
+  routeKey,
+  live: context.refs[routeKey] !== undefined,
+  status: context.status[routeKey],
+  closedReason: context.closed[routeKey]?.reason,
+  policyRefusal: context.refusals[routeKey],
 });

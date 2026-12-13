@@ -11,6 +11,7 @@
  * in `project-command-items.test.tsx`, where their own mocks already live.
  */
 
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
@@ -58,7 +59,7 @@ const editorRef = {
   getSnapshot: () => ({ context: { focusedChatId: undefined } }),
   subscribe: () => ({ unsubscribe: () => undefined }),
 };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', projectRef, editorRef }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', projectRef, editorRef }) }));
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   useProjectWorkspace: () => ({ openPanel: vi.fn() }),
 }));
@@ -403,7 +404,7 @@ describe('History copy (C8, M11)', () => {
 
   it('the sidebar status says no save number and no “revision”', () => {
     const rest: ProjectSidebarRow = {
-      projectId: 'p',
+      routeKey: routeKeyFixture('p'),
       glyph: 'idle',
       closing: false,
       attention: 1,

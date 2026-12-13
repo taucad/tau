@@ -68,7 +68,7 @@ vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ treeServ
 vi.mock('#hooks/use-chat-records.js', () => ({ useChatRecords: () => ({ chats: [] }) }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'project_contain',
+    routeKey: 'project_contain',
     geometryUnits: new Map(),
     appliedWorkbenchRevisions: new Map(),
     appliedEntryRevisions: new Map(),

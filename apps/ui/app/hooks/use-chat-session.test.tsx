@@ -54,7 +54,7 @@ const gate = vi.hoisted(() => {
   };
 });
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'proj_a', editorRef: gate.editorRef }),
+  useProject: () => ({ routeKey: 'proj_a', editorRef: gate.editorRef }),
 }));
 vi.mock('#chat-clients/chat-turn-host.js', () => ({ ChatTurnHost: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-sign-in-return.js', () => ({ ChatSignInReturn: () => null }));

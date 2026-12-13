@@ -38,7 +38,7 @@ vi.mock('@taucad/editor-ui/lib/editor-document-session', async (importOriginal) 
     },
   };
 });
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', editorRef }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', editorRef }) }));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({ ...fileManager, contentService: contentService.current, treeService }),
 }));

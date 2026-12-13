@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createAsyncLogic, createCallbackLogic, setup, types } from 'xstate';
 import type { ActorRefFrom, AnyActorRef, EnqueueObject, EventObject, SystemRegistry } from 'xstate';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
@@ -114,7 +115,7 @@ export type ProjectSessionAvailability = 'pending' | 'slow' | 'settled';
 
 /** Input accepted when creating a projectSessionMachine actor. @public */
 export type ProjectSessionMachineInput = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   /**
    * What this session was opened with. The registry always passes the open's request, which is required since A10;
    * only a session a test creates directly may have none.
@@ -136,7 +137,7 @@ export type ProjectSessionMachineInput = Readonly<{
 
 /** State owned by projectSessionMachine, plus its child refs. @public */
 export type ProjectSessionMachineContext = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   /** The request this session was opened with; `chatRequested` moves its chat fields. */
   request: ProjectSessionOpenRequest | undefined;
   /** The file check, for the viewer stage's wait and the "Preparing model" view's "Try again" (A14). */
@@ -335,15 +336,15 @@ export const projectSessionEventTypes = [
 
 /** What a session tells its watchers. @public */
 export type ProjectSessionMachineEmitted =
-  | { readonly type: 'sessionState'; readonly projectId: string; readonly state: ProjectSessionState }
-  | { readonly type: 'attention'; readonly projectId: string; readonly count: number }
+  | { readonly type: 'sessionState'; readonly routeKey: WorkingCopyId; readonly state: ProjectSessionState }
+  | { readonly type: 'attention'; readonly routeKey: WorkingCopyId; readonly count: number }
   /* R3: whether this project's runtime should hold its kernel processes. The session owns the fact (hidden and idle)
    * and sends it to its own `project` child, which reaches the cad units (A7b); the emit stays for watchers. */
-  | { readonly type: 'runtimeParking'; readonly projectId: string; readonly parked: boolean }
+  | { readonly type: 'runtimeParking'; readonly routeKey: WorkingCopyId; readonly parked: boolean }
   /** A flush asked with `flushAsked` settled, or ran past its bound (A7c). */
   | {
       readonly type: 'flushSettled';
-      readonly projectId: string;
+      readonly routeKey: WorkingCopyId;
       readonly requestId: string;
       readonly ok: boolean;
       readonly error?: string;
@@ -389,18 +390,27 @@ const producerFlushExpired = 'Project changes are not confirmed saved.';
  * live — so `opening` goes straight to `starting`.
  */
 
+/** What the session invokes a child keyed by its working copy with: the route key it is open under. @public */
+export type ProjectSessionChildInput = Readonly<{ routeKey: WorkingCopyId }>;
+
+/** What the session invokes its `project` child with: the route key and the open request it was opened for. @public */
+export type ProjectSessionProjectInput = Readonly<{ routeKey: WorkingCopyId; request?: ProjectSessionOpenRequest }>;
+
+/** What the session invokes `cancelRuns` with: the route key and the runs it holds. @public */
+export type ProjectSessionRunsInput = Readonly<{ routeKey: WorkingCopyId; runs: readonly string[] }>;
+
 /* An unprovided close effect fails the close rather than pretending it ran (MC-R8, PV-S5). */
 const unprovided = (name: string) => async (): Promise<never> => {
   throw new Error(`projectSessionMachine: the ${name} effect was not provided.`);
 };
 
 /** Cancel every run this session holds, so `closing` flushes what they wrote. */
-const cancelRuns = createAsyncLogic<void, { projectId: string; runs: readonly string[] }>({
+const cancelRuns = createAsyncLogic<void, ProjectSessionRunsInput>({
   run: unprovided('cancelRuns'),
 });
 
 /** Release the project-scoped agent-host registration after its work drains, once the runtime is closed. */
-const releaseAgentHost = createAsyncLogic<void, { projectId: string }>({ run: unprovided('releaseAgentHost') });
+const releaseAgentHost = createAsyncLogic<void, ProjectSessionChildInput>({ run: unprovided('releaseAgentHost') });
 
 /**
  * The project's children, replaceable per host (I27, A37).
@@ -412,20 +422,18 @@ const releaseAgentHost = createAsyncLogic<void, { projectId: string }>({ run: un
  * also `fileManagerChanged`; the defaults here do neither, so an unprovided child
  * fails its region at the start bound rather than pretending to be up.
  */
-const fileManager = createCallbackLogic<EventObject, { projectId: string }>(() => undefined);
+const fileManager = createCallbackLogic<EventObject, ProjectSessionChildInput>(() => undefined);
 /* R14: no separate `editor` child. The editor actor lives inside the project
  * runtime and comes up with it; a second child relaying the same
  * region key made one report mark two children ready and told nobody anything.
  * Add it back when the editor can fail on its own. */
-const project = createCallbackLogic<EventObject, { projectId: string; request?: ProjectSessionOpenRequest }>(
-  () => undefined,
-);
-const agentHost = createCallbackLogic<EventObject, { projectId: string }>(() => undefined);
-const compute = createCallbackLogic<EventObject, { projectId: string }>(() => undefined);
+const project = createCallbackLogic<EventObject, ProjectSessionProjectInput>(() => undefined);
+const agentHost = createCallbackLogic<EventObject, ProjectSessionChildInput>(() => undefined);
+const compute = createCallbackLogic<EventObject, ProjectSessionChildInput>(() => undefined);
 
 /** What the session invokes each file manager's `revisions` and `hostConnector` children with (A7b). @public */
 export type ProjectSessionFileManagerInput = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   /** The slug of the session's own open request (B7). */
   workspace: string;
   fileManagerRef: FileManagerRef;
@@ -435,9 +443,9 @@ export type ProjectSessionFileManagerInput = Readonly<{
 /* A7b: the defaults do nothing; the store module provides the lazy logic. */
 const revisions = createCallbackLogic<EventObject, ProjectSessionFileManagerInput>(() => undefined);
 const hostConnector = createCallbackLogic<EventObject, ProjectSessionFileManagerInput>(() => undefined);
-const presence = createCallbackLogic<EventObject, { projectId: string }>(() => undefined);
+const presence = createCallbackLogic<EventObject, ProjectSessionChildInput>(() => undefined);
 /* A7c: the default registers nothing; the store module registers it at the producer stage of `environment`. */
-const unload = createCallbackLogic<EventObject, { projectId: string }>(() => undefined);
+const unload = createCallbackLogic<EventObject, ProjectSessionChildInput>(() => undefined);
 
 const projectSessionActors = {
   cancelRuns,
@@ -468,7 +476,7 @@ const reportState = (
   enq: ProjectSessionEnqueue,
   state: ProjectSessionState,
 ): ProjectSessionPatch => {
-  const frame = { type: 'sessionState', projectId: context.projectId, state } as const;
+  const frame = { type: 'sessionState', routeKey: context.routeKey, state } as const;
   enq.emit(frame);
   if (context.parentRef !== undefined) {
     enq.sendTo(context.parentRef, {
@@ -491,7 +499,7 @@ const reportFacts = (context: ProjectSessionMachineContext, enq: ProjectSessionE
   }
   enq.sendTo(context.parentRef, {
     type: 'sessionState',
-    projectId: context.projectId,
+    routeKey: context.routeKey,
     state: context.reportedState,
     runs: context.runs.length,
     dirty: context.dirty,
@@ -504,7 +512,7 @@ const reportFacts = (context: ProjectSessionMachineContext, enq: ProjectSessionE
 /* R3. Resuming a runtime that never parked is a no-op at the cad machine, so
  * the reverse side never has to know whether the grace elapsed. */
 const signalRuntime = (context: ProjectSessionMachineContext, enq: ProjectSessionEnqueue, parked: boolean): void => {
-  enq.emit({ type: 'runtimeParking', projectId: context.projectId, parked });
+  enq.emit({ type: 'runtimeParking', routeKey: context.routeKey, parked });
   /* S5: the session's own `project` child holds the runtime whose cad units park (A7b). */
   if (context.projectRef !== undefined) {
     enq.sendTo(context.projectRef, { type: 'runtimeParking', parked });
@@ -545,7 +553,7 @@ const settleAskedFlush = (
   }
   enq.cancel(flushTimerId(requestId));
   const answer = { requestId, ok: error === undefined, ...(error === undefined ? {} : { error }) };
-  enq.emit({ type: 'flushSettled', projectId: context.projectId, ...answer });
+  enq.emit({ type: 'flushSettled', routeKey: context.routeKey, ...answer });
   if (kind === 'unload' && context.unloadRef !== undefined) {
     enq.sendTo(context.unloadRef, { type: 'flushSettled', ...answer });
   }
@@ -678,7 +686,7 @@ const followFileManager = (
     return { context: { fileManagerRef: undefined, revisionsRef: undefined, hostConnectorRef: undefined } };
   }
   const input: ProjectSessionFileManagerInput = {
-    projectId: context.projectId,
+    routeKey: context.routeKey,
     workspace: context.request?.workspace ?? '',
     fileManagerRef: event.fileManagerRef,
     syncProjectRoots: event.syncProjectRoots ?? (async () => undefined),
@@ -814,7 +822,7 @@ export const projectSessionMachine = setup({
     return { context: { fault: faultMessage(event.error, 'project-session fault') } };
   },
   context: ({ input }) => ({
-    projectId: input.projectId,
+    routeKey: input.routeKey,
     request: input.request,
     /* No `revisions` child yet, so no check runs; the first one makes it `pending`. */
     availability: 'settled',
@@ -944,7 +952,7 @@ export const projectSessionMachine = setup({
       if (context.parentRef !== undefined) {
         enq.sendTo(context.parentRef, {
           type: 'sessionChatFocused',
-          projectId: context.projectId,
+          routeKey: context.routeKey,
           chatId: event.chatId,
           ...(event.requestedChatId === undefined ? {} : { requestedChatId: event.requestedChatId }),
         });
@@ -962,7 +970,7 @@ export const projectSessionMachine = setup({
         : { context: { request: { ...context.request, chatId: event.chatId, createdChatId: event.createdChatId } } };
     },
     attention: ({ context, event }, enq) => {
-      enq.emit({ type: 'attention', projectId: context.projectId, count: event.count });
+      enq.emit({ type: 'attention', routeKey: context.routeKey, count: event.count });
       return { context: { attention: event.count } };
     },
     close: { target: '.closing', context: ({ event }) => ({ closeReason: event.reason }) },
@@ -1017,21 +1025,21 @@ export const projectSessionMachine = setup({
               fileCheckRef: enq.spawn(actors.fileCheck, { id: 'fileCheck', input: { parentRef: self } }),
               fileManagerChildRef: enq.spawn(actors.fileManager, {
                 id: 'fileManager',
-                input: { projectId: context.projectId },
+                input: { routeKey: context.routeKey },
               }),
               projectRef: enq.spawn(actors.project, {
                 id: 'project',
                 input: {
-                  projectId: context.projectId,
+                  routeKey: context.routeKey,
                   ...(context.request === undefined ? {} : { request: context.request }),
                 },
               }),
-              agentHostRef: enq.spawn(actors.agentHost, { id: 'agentHost', input: { projectId: context.projectId } }),
-              computeRef: enq.spawn(actors.compute, { id: 'compute', input: { projectId: context.projectId } }),
+              agentHostRef: enq.spawn(actors.agentHost, { id: 'agentHost', input: { routeKey: context.routeKey } }),
+              computeRef: enq.spawn(actors.compute, { id: 'compute', input: { routeKey: context.routeKey } }),
               /* S4: visibility from `environment` and focus, with nothing mounted (A7b). */
-              presenceRef: enq.spawn(actors.presence, { id: 'presence', input: { projectId: context.projectId } }),
+              presenceRef: enq.spawn(actors.presence, { id: 'presence', input: { routeKey: context.routeKey } }),
               /* A7c: registered once at the producer stage of `environment`'s sequencer (D26), with nothing mounted. */
-              unloadRef: enq.spawn(actors.unload, { id: 'unload', input: { projectId: context.projectId } }),
+              unloadRef: enq.spawn(actors.unload, { id: 'unload', input: { routeKey: context.routeKey } }),
             },
           }),
           type: 'parallel',
@@ -1096,7 +1104,7 @@ export const projectSessionMachine = setup({
                 return {};
               }
               if (context.parentRef !== undefined) {
-                enq.sendTo(context.parentRef, { type: 'idleExpired', projectId: context.projectId });
+                enq.sendTo(context.parentRef, { type: 'idleExpired', routeKey: context.routeKey });
               }
               return { target: 'idle', reenter: true };
             },
@@ -1161,7 +1169,7 @@ export const projectSessionMachine = setup({
           },
           invoke: {
             src: 'cancelRuns',
-            input: ({ context }) => ({ projectId: context.projectId, runs: context.stoppableRuns }),
+            input: ({ context }) => ({ routeKey: context.routeKey, runs: context.stoppableRuns }),
             onDone: { target: 'flushingProducers' },
             onError: closeFailed,
           },
@@ -1318,7 +1326,7 @@ export const projectSessionMachine = setup({
           on: { close: ignoreCommittedClose },
           invoke: {
             src: 'releaseAgentHost',
-            input: ({ context }) => ({ projectId: context.projectId }),
+            input: ({ context }) => ({ routeKey: context.routeKey }),
             onDone: { target: 'stopping' },
             onError: closeFailed,
           },
@@ -1340,7 +1348,7 @@ export const projectSessionMachine = setup({
         if (context.parentRef !== undefined) {
           enq.sendTo(context.parentRef, {
             type: 'sessionClosed',
-            projectId: context.projectId,
+            routeKey: context.routeKey,
             reason: context.closeReason ?? 'user',
           });
         }

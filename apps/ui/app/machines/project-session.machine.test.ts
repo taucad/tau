@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { AnyActorRef, AnyEventObject, EventObject } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,11 @@ import type {
   ProjectSessionOpenRequest,
   ProjectSessionRegion,
 } from './project-session.machine.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyProjA = routeKeyFixture('proj_a');
+
+const keyP = routeKeyFixture('p');
 
 /** A command the session sends its `project` and `revisions` children, as they read it. */
 type Command = EventObject & Readonly<{ requestId: string; kind?: string }>;
@@ -85,7 +91,7 @@ const harness = (options?: {
       receive: (listener: (event: EventObject) => void) => void,
     ) => void,
   ) =>
-    createCallbackLogic<EventObject, { projectId: string }>(({ sendBack, receive }) => {
+    createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack, receive }) => {
       receive((event) => {
         /* A6e's rows read the replacement traffic only. */
         if (event.type === 'replaceRuntime' || event.type === 'holdReplacement') {
@@ -107,13 +113,13 @@ const harness = (options?: {
   const actor = createActor(
     projectSessionMachine.provide({
       actors: {
-        cancelRuns: fromSafeAsync<void, { projectId: string; runs: readonly string[] }>(async ({ input }) => {
+        cancelRuns: fromSafeAsync<void, { routeKey: WorkingCopyId; runs: readonly string[] }>(async ({ input }) => {
           order.push(`cancelRuns:${input.runs.join(',')}`);
           if (options?.failCloseStep === 'cancelRuns') {
             throw new Error('cancelRuns failed');
           }
         }),
-        releaseAgentHost: fromSafeAsync<void, { projectId: string }>(async () => {
+        releaseAgentHost: fromSafeAsync<void, { routeKey: WorkingCopyId }>(async () => {
           order.push('releaseAgentHost');
           if (options?.failCloseStep === 'releaseAgentHost') {
             throw new Error('releaseAgentHost failed');
@@ -172,7 +178,7 @@ const harness = (options?: {
     }),
     {
       input: {
-        projectId: 'proj_a',
+        routeKey: keyProjA,
         idleWindowMilliseconds: 1000,
         parkWindowMilliseconds: 200,
         startBoundMilliseconds: 500,
@@ -474,7 +480,7 @@ describe('projectSessionMachine', () => {
     expect(parent.received.filter((event) => event.type === 'idleExpired')).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(200);
-    expect(parent.received).toContainEqual({ type: 'idleExpired', projectId: 'proj_a' });
+    expect(parent.received).toContainEqual({ type: 'idleExpired', routeKey: keyProjA });
     actor.stop();
   });
 
@@ -491,7 +497,7 @@ describe('projectSessionMachine', () => {
     await vi.advanceTimersByTimeAsync(999);
     expect(parent.received.some((event) => event.type === 'idleExpired')).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    expect(parent.received).toContainEqual({ type: 'idleExpired', projectId: 'proj_a' });
+    expect(parent.received).toContainEqual({ type: 'idleExpired', routeKey: keyProjA });
     actor.stop();
   });
 
@@ -659,7 +665,7 @@ describe('projectSessionMachine', () => {
     expect(live.size).toBe(0);
     expect(Object.keys(actor.getSnapshot().children)).toEqual([]);
     expect(actor.getSnapshot().matches('closed')).toBe(true);
-    expect(parent.received).toContainEqual({ type: 'sessionClosed', projectId: 'proj_a', reason: 'user' });
+    expect(parent.received).toContainEqual({ type: 'sessionClosed', routeKey: keyProjA, reason: 'user' });
     actor.stop();
   });
 
@@ -691,7 +697,7 @@ describe('projectSessionMachine', () => {
 
   it('fails the close when a close effect was never provided (PV-S5, MC-R8)', async () => {
     const child = (region: ProjectSessionRegion) =>
-      createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
+      createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack }) => {
         sendBack({ type: 'childReady', region });
       });
     const actor = createActor(
@@ -703,7 +709,7 @@ describe('projectSessionMachine', () => {
           compute: child('compute'),
         },
       }),
-      { input: { projectId: 'proj_a' } },
+      { input: { routeKey: keyProjA } },
     );
     actor.start();
     await settle();
@@ -939,7 +945,7 @@ describe('projectSessionMachine — the machine contract (PV-S5, MC-R17)', () =>
     ] satisfies ProjectSessionMachineEvent[];
     expect(
       unansweredEvents(projectSessionMachine, {
-        input: { projectId: 'p' },
+        input: { routeKey: keyP },
         events,
         limit: 100_000,
         ignore: projectSessionIgnoredEvents,

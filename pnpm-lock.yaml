@@ -3595,6 +3595,9 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2

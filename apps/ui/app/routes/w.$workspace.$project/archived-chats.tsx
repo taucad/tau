@@ -13,9 +13,9 @@ const queryCodec = stringParameter();
 
 /** The project archive's metadata and query-state boundary; no transcript subscriptions. */
 export function ArchivedChats(): React.JSX.Element {
-  const { projectId } = useProject();
-  const { chats, isLoading, error, retry } = useChatRecords(projectId, { includeDeleted: true });
-  const { restoreChat, purgeChat } = useChats(projectId, { enabled: false });
+  const { routeKey } = useProject();
+  const { chats, isLoading, error, retry } = useChatRecords(routeKey, { includeDeleted: true });
+  const { restoreChat, purgeChat } = useChats(routeKey, { enabled: false });
   const [query, setQuery] = useSearchParameter(searchParameterName.query, queryCodec);
   const [, setSearchParameters] = useSearchParams();
   const searchSetter = useRef(setSearchParameters);

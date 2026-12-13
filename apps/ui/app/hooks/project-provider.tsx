@@ -5,6 +5,7 @@
  * editor or the viewer (progressive loading PL1).
  */
 /* oxlint-disable typescript/no-restricted-types -- Workbench record entry paths are nullable by schema. */
+import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import type { ReactNode } from 'react';
 import { useMemo, useCallback, useEffect, useLayoutEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { useSelector } from '@xstate/react';
@@ -42,7 +43,6 @@ import { standaloneProjectPortOf } from '#runtime/standalone-project-port.js';
 
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import type { ProjectContextType } from '#hooks/use-project.js';
-import type { ProjectId } from '@taucad/project-core/project-id';
 import { cloudProjectOf, subscribeWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 
@@ -116,7 +116,7 @@ const createFedPort = <T,>(initial: T): ObservablePort<T> & Readonly<{ set: (nex
 
 type ProjectProviderProps = {
   readonly children: ReactNode;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   /* Replaces this provider's actors wholesale: a project that is not on disk loads from its own source. */
   readonly provide?: { readonly actors: Pick<MachineActors<typeof projectMachine>, 'loadProjectActor'> };
   readonly input?: Omit<
@@ -206,7 +206,7 @@ const leasedRuntimeOf = (actor: ProjectRuntimeActor): LeasedProjectRuntime => {
  */
 export function ProjectProvider({
   children,
-  projectId,
+  routeKey,
   provide,
   input,
   kernelOptionsFactory,
@@ -221,17 +221,17 @@ export function ProjectProvider({
     [fileManager.parameterFiles, fileManager.watchRecordFile],
   );
 
-  const lease = useLeasedProjectRuntime(projectId, profile, () => {
+  const lease = useLeasedProjectRuntime(routeKey, profile, () => {
     const parameterFiles = createFedPort(files.parameterFiles);
     const viewRecordHost = (current: ProjectProviderFiles) => ({
       files: current.parameterFiles,
       watch: current.watchRecordFile,
     });
-    const viewRecords = createProjectViewRecords({ projectId, host: viewRecordHost(files) });
+    const viewRecords = createProjectViewRecords({ projectId: routeKey, host: viewRecordHost(files) });
     /* Only the editor loading from disk writes view and entries records (G6b, A9); the options' type says so. */
     const entriesRecord =
       provide === undefined && profile === 'editor'
-        ? createEntriesRecordSession({ projectId, host: viewRecordHost(files), clock: appRuntime.clock })
+        ? createEntriesRecordSession({ projectId: routeKey, host: viewRecordHost(files), clock: appRuntime.clock })
         : undefined;
     const profileOptions: ProjectRuntimeProfileOptions =
       provide === undefined
@@ -242,7 +242,7 @@ export function ProjectProvider({
           ? { profile, provide }
           : { profile, provide };
     const runtime = createProjectRuntime({
-      projectId,
+      projectId: routeKey,
       fileManager: { fileManagerRef: fileManager.fileManagerRef, parameterFiles },
       library: selectRuntimeProjectLibrary(appRuntime),
       // A12 (I21): the repair chat it creates empty shows empty at once.
@@ -284,13 +284,13 @@ export function ProjectProvider({
   useLayoutEffect(
     () =>
       isStandalone
-        ? standaloneProjectPortOf(appRuntime).publish({ projectId, fileManagerRef, runtime: leased })
+        ? standaloneProjectPortOf(appRuntime).publish({ projectId: routeKey, fileManagerRef, runtime: leased })
         : undefined,
-    [isStandalone, appRuntime, projectId, fileManagerRef, leased],
+    [isStandalone, appRuntime, routeKey, fileManagerRef, leased],
   );
 
   return (
-    <ProjectRuntimeView projectId={projectId} profile={profile} source={leased}>
+    <ProjectRuntimeView routeKey={routeKey} profile={profile} source={leased}>
       {children}
     </ProjectRuntimeView>
   );
@@ -309,11 +309,11 @@ export function ProjectProvider({
  */
 export function SessionProjectProvider({
   children,
-  projectId,
+  routeKey,
   runtimeRef,
 }: {
   readonly children: ReactNode;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   /** The session's runtime (`selectProjectSessionRuntime`). */
   readonly runtimeRef: AnyActorRef | undefined;
 }): React.ReactNode {
@@ -322,7 +322,7 @@ export function SessionProjectProvider({
     return null;
   }
   return (
-    <ProjectRuntimeView key={source.key} projectId={projectId} profile='editor' source={source}>
+    <ProjectRuntimeView key={source.key} routeKey={routeKey} profile='editor' source={source}>
       {children}
     </ProjectRuntimeView>
   );
@@ -334,12 +334,12 @@ export function SessionProjectProvider({
  */
 function ProjectRuntimeView({
   children,
-  projectId,
+  routeKey,
   profile,
   source,
 }: {
   readonly children: ReactNode;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly profile: 'editor' | 'shared';
   readonly source: ProjectRuntimeViewSource;
 }): React.JSX.Element {
@@ -523,11 +523,11 @@ function ProjectRuntimeView({
     return snapshot.context.project.assets.main.entryPath;
   }, [actorRef]);
 
-  const cloudProjectId = useCloudProjectOf(projectId);
+  const cloudProjectId = useCloudProjectOf(routeKey);
 
   const value = useMemo<ProjectContextType>(() => {
     return {
-      projectId,
+      routeKey,
       cloudProjectId,
       profile,
       manifestObservationError,
@@ -565,7 +565,7 @@ function ProjectRuntimeView({
       getMainFilename,
     };
   }, [
-    projectId,
+    routeKey,
     cloudProjectId,
     profile,
     manifestObservationError,

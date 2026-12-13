@@ -8,6 +8,8 @@
  * session machine is the real one with the store's own admission; nothing is injected into it. A row that states a
  * difference from the build fails on `main`; a row that states the build passes on both.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, cleanup, render, waitFor, within } from '@testing-library/react';
 import type { Context } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -39,6 +41,9 @@ import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { selectVisibleChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { refusalOfGesture } from '#utils/run-auto-resume-plan.js';
 
+const keyWcA = routeKeyFixture('wc_a');
+const keyWcB = routeKeyFixture('wc_b');
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
 vi.mock('#machines/inspector.js', () => ({ inspect: undefined }));
@@ -53,7 +58,7 @@ vi.mock('#hooks/chat-session-store-provider.js', async () => {
   return { useChatSessionStore: useStore, useOptionalChatSessionStore: useStore };
 });
 
-const projectId = 'project_turn_reduction';
+const projectId = routeKeyFixture('project_turn_reduction');
 
 /* The registry, with the project live: the sidebar reads its open chats' sessions (PV-S5). */
 const registry = vi.hoisted(() => ({ actor: undefined as unknown as SessionsActorRef }));
@@ -66,7 +71,7 @@ registry.actor = {
     context: {
       /* The project, and two working copies of one project (project identity W8), each live. */
       refs: Object.fromEntries(
-        [projectId, 'wc_a', 'wc_b'].map((id) => [
+        [projectId, keyWcA, keyWcB].map((id) => [
           id,
           {
             getSnapshot: () => ({ context: { failures: {} } }),
@@ -2439,17 +2444,17 @@ describe('review round 2: two working copies hold one chat id', () => {
   it('each copy’s row reads its own copy’s chat, not the copy opened last', async () => {
     const chatId = 'chat_two_copies';
     const store = createStore(createDevice());
-    const first = store.acquire(chatId, 'wc_a');
-    const second = store.acquire(chatId, 'wc_b');
+    const first = store.acquire(chatId, keyWcA);
+    const second = store.acquire(chatId, keyWcB);
     await vi.waitFor(() => {
       expect(first.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       expect(second.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
     act(() => {
-      publishLogRows(store, { routeKey: 'wc_a', chatId }, [admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a')]);
-      publishLogRows(store, { routeKey: 'wc_b', chatId }, []);
+      publishLogRows(store, { routeKey: keyWcA, chatId }, [admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a')]);
+      publishLogRows(store, { routeKey: keyWcB, chatId }, []);
     });
-    const read = (copy: string): string => {
+    const read = (copy: WorkingCopyId): string => {
       let status: ChatSidebarStatus | undefined;
       function Probe(): undefined {
         status = useChatSidebarStatus(copy, chatId);
@@ -2465,26 +2470,26 @@ describe('review round 2: two working copies hold one chat id', () => {
     };
     try {
       await waitFor(() => {
-        expect(read('wc_a')).toBe('Working… [running]');
+        expect(read(keyWcA)).toBe('Working… [running]');
       }, bound);
-      expect(read('wc_b')).toBe('plain [none]');
+      expect(read(keyWcB)).toBe('plain [none]');
     } finally {
-      store.release({ routeKey: 'wc_a', chatId });
-      store.release({ routeKey: 'wc_b', chatId });
+      store.release({ routeKey: keyWcA, chatId });
+      store.release({ routeKey: keyWcB, chatId });
     }
   });
 
   it('the sidebar Stop on one copy’s row withdraws that copy’s edit parked in admission, not the copy opened last', async () => {
     const chatId = 'chat_two_copies_stop';
     const store = createStore(createDevice());
-    const first = store.acquire(chatId, 'wc_a');
-    const second = store.acquire(chatId, 'wc_b');
+    const first = store.acquire(chatId, keyWcA);
+    const second = store.acquire(chatId, keyWcB);
     await vi.waitFor(() => {
       expect(first.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       expect(second.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
     const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => applied(command));
-    const copies = ['wc_a', 'wc_b'].map((copy) => [
+    const copies = [keyWcA, keyWcB].map((copy) => [
       connectHost(store, copy, hostCommand),
       publishChatTurnAdmission({ routeKey: copy, chatId }, async () => ({
         runId: `req_edit_${copy}`,
@@ -2494,8 +2499,8 @@ describe('review round 2: two working copies hold one chat id', () => {
       })),
     ]);
     act(() => {
-      publishLogRows(store, { routeKey: 'wc_a', chatId }, []);
-      publishLogRows(store, { routeKey: 'wc_b', chatId }, []);
+      publishLogRows(store, { routeKey: keyWcA, chatId }, []);
+      publishLogRows(store, { routeKey: keyWcB, chatId }, []);
     });
     let commands: ReturnType<typeof useSidebarCommands> | undefined;
     function Commands(): undefined {
@@ -2509,15 +2514,15 @@ describe('review round 2: two working copies hold one chat id', () => {
     );
     armChatTurnHold('admission');
     try {
-      void store.requestTurn({ routeKey: 'wc_a', chatId }, edit);
+      void store.requestTurn({ routeKey: keyWcA, chatId }, edit);
       await vi.waitFor(() => {
         expect(first.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
       });
       act(() => {
-        commands!.closeChat('wc_a', chatId);
+        commands!.closeChat(keyWcA, chatId);
       });
       /* The Stop itself went to the row's copy too: the copy opened last has none. */
-      expect(store.isStopping({ routeKey: 'wc_b', chatId })).toBe(false);
+      expect(store.isStopping({ routeKey: keyWcB, chatId })).toBe(false);
       releaseChatTurnHold('admission');
       await settle();
       await settle();
@@ -2529,8 +2534,8 @@ describe('review round 2: two working copies hold one chat id', () => {
       for (const unpublish of copies.flat()) {
         unpublish();
       }
-      store.release({ routeKey: 'wc_a', chatId });
-      store.release({ routeKey: 'wc_b', chatId });
+      store.release({ routeKey: keyWcA, chatId });
+      store.release({ routeKey: keyWcB, chatId });
     }
   });
 });

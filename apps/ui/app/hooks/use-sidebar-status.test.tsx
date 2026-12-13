@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { projectIdSchema } from '@taucad/types';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -38,6 +40,13 @@ import type { ChatSidebarStatus, ProjectSidebarRow } from '#hooks/use-sidebar-st
 import { publishRecordIssue } from '#workbench-records/record-issues.js';
 import { toSnapshotCallback } from '@taucad/ui-core/lib/xstate-test.utils';
 import type { SnapshotListener } from '@taucad/ui-core/lib/xstate-test.utils';
+
+const keyGearbox = routeKeyFixture('gearbox');
+const keyQuadcopter = routeKeyFixture('quadcopter');
+const keyDesk = routeKeyFixture('desk');
+
+const keyBracket = routeKeyFixture('bracket');
+const keyEnclosure = routeKeyFixture('enclosure');
 
 /* The registry and the revision clients are the hooks' two inputs. A chat with a session reads its log (TD4): each
  * chat's run, calls in flight and open approvals are set on a stand-in log below, through the projection's own
@@ -95,7 +104,7 @@ const focusSend = vi.hoisted(() => vi.fn());
 vi.mock('#hooks/use-sessions.js', () => ({
   useSessions: vi.fn(),
   useFocus: () => ({ focus: { send: focusSend }, bindings: {} }),
-  useLiveProjectIds: () => Object.keys(fakeRegistry.refs),
+  useLiveRouteKeys: () => Object.keys(fakeRegistry.refs),
   useProjectLiveness: (projectId: string) => ({
     projectId,
     live: fakeRegistry.refs[projectId] !== undefined,
@@ -196,7 +205,7 @@ const sidebarProject: ProjectListItem = createProjectListItemFixture({
   name: 'Enclosure',
   description: 'Enclosure',
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/enclosure' },
-  slugs: { workspaceSlug: 'home', projectSlug: 'enclosure' },
+  slugs: { workspaceSlug: 'home', projectSlug: keyEnclosure },
 });
 const sidebarChat: Chat = {
   id: 'sweep',
@@ -823,18 +832,18 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from the
     // @ts-expect-error -- PV-A7: "Finishing…" cannot be represented.
     const finishing: ChatSidebarState = 'finishing';
     expect(finishing).toBe('finishing');
-    driveChat('bracket', 'arm', [
+    driveChat(keyBracket, 'arm', [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'runLifecycle', phase: 'completed' },
     ]);
-    const status = selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'arm' })!;
+    const status = selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: 'arm' })!;
     expect(status.state).toBe('done');
     expect(chatStatusLabel(status)).toBe('Done');
   });
 
   it('carries a failed run its reason', () => {
-    driveChat('bracket', 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' }]);
-    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'arm' })!)).toBe(
+    driveChat(keyBracket, 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' }]);
+    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: 'arm' })!)).toBe(
       'Failed · kernel crashed while meshing',
     );
   });
@@ -871,25 +880,25 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from the
 });
 
 describe('use-sidebar-status — pin (d): the project row rolls up its chats (A36, v2 D3, D11)', () => {
-  const rowOf = (projectId: string): ProjectSidebarRow =>
+  const rowOf = (projectId: WorkingCopyId): ProjectSidebarRow =>
     selectProjectRow(readProjectStatus(fakeRegistry.actor, fakeChats, projectId), idleWindowMilliseconds);
-  const collapsed = (projectId: string) => selectProjectFacts(rowOf(projectId), false);
-  const expanded = (projectId: string) => selectProjectFacts(rowOf(projectId), true);
+  const collapsed = (projectId: WorkingCopyId) => selectProjectFacts(rowOf(projectId), false);
+  const expanded = (projectId: WorkingCopyId) => selectProjectFacts(rowOf(projectId), true);
 
   it('rolls up a running chat while collapsed, and hands it to the chat once expanded', () => {
-    liveProject('bracket');
-    driveChat('bracket', 'idle-chat', []);
-    driveChat('bracket', 'busy-chat', [{ type: 'runLifecycle', phase: 'running' }]);
-    expect(rowOf('bracket').glyph).toBe('busy');
-    expect(collapsed('bracket')).toEqual({ mark: 'running', sentence: '1 agent working' });
-    expect(expanded('bracket')).toEqual({ mark: 'none', sentence: undefined });
+    liveProject(keyBracket);
+    driveChat(keyBracket, 'idle-chat', []);
+    driveChat(keyBracket, 'busy-chat', [{ type: 'runLifecycle', phase: 'running' }]);
+    expect(rowOf(keyBracket).glyph).toBe('busy');
+    expect(collapsed(keyBracket)).toEqual({ mark: 'running', sentence: '1 agent working' });
+    expect(expanded(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
   });
 
   /* A background project's settings record needs a person: its row says so,
    * because the focused project's header shows only its own records. */
   it('counts settings records in attention and names the most urgent in the sentence', () => {
-    liveProject('bracket');
-    driveChat('bracket', 'idle-chat', []);
+    liveProject(keyBracket);
+    driveChat(keyBracket, 'idle-chat', []);
     const settings = {
       kind: 'entries',
       path: '.tau/workbench/entries.json',
@@ -900,60 +909,60 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
       retrySave: async () => true,
     } as const;
     try {
-      expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
-      publishRecordIssue('bracket', 'entries', { ...settings, state: 'invalid' });
-      publishRecordIssue('bracket', 'layout', {
+      expect(collapsed(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
+      publishRecordIssue(keyBracket, 'entries', { ...settings, state: 'invalid' });
+      publishRecordIssue(keyBracket, 'layout', {
         ...settings,
         kind: 'layout',
         path: '.tau/workbench/layout.json',
         state: 'unconfirmed',
       });
-      expect(rowOf('bracket').attention).toBe(2);
-      expect(collapsed('bracket')).toEqual({
+      expect(rowOf(keyBracket).attention).toBe(2);
+      expect(collapsed(keyBracket)).toEqual({
         mark: 'attention',
         count: 2,
         sentence: '2 need you · Couldn’t confirm the save',
       });
-      expect(expanded('bracket')).toEqual({
+      expect(expanded(keyBracket)).toEqual({
         mark: 'attention',
         count: 2,
         sentence: 'Couldn’t confirm the save',
       });
     } finally {
-      publishRecordIssue('bracket', 'entries', undefined);
-      publishRecordIssue('bracket', 'layout', undefined);
+      publishRecordIssue(keyBracket, 'entries', undefined);
+      publishRecordIssue(keyBracket, 'layout', undefined);
     }
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
+    expect(collapsed(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
   });
 
   /* R4: a live project whose kernel was refused says so on the row, with the
    * reason the refusal carried — the sentence is the only channel a screen
    * reader has, because every mark glyph is `aria-hidden`. */
   it('marks a live project failed when its runtime was refused, naming the reason', () => {
-    liveProject('bracket');
-    fakeRegistry.failures['bracket'] = {
+    liveProject(keyBracket);
+    fakeRegistry.failures[keyBracket] = {
       runtime:
         'Electron main refused the tau:runtime:port request: registerElectronRuntimeMain: refusing to exceed 64 utility processes',
     };
 
-    expect(rowOf('bracket').runtimeFailure).toContain('refusing to exceed 64 utility processes');
-    expect(collapsed('bracket')).toEqual({
+    expect(rowOf(keyBracket).runtimeFailure).toContain('refusing to exceed 64 utility processes');
+    expect(collapsed(keyBracket)).toEqual({
       mark: 'failed',
       sentence: 'Kernel refused · refusing to exceed 64 utility processes',
     });
-    expect(expanded('bracket').mark).toBe('failed');
+    expect(expanded(keyBracket).mark).toBe('failed');
   });
 
   /* V2-4: a turn in flight keeps its spinner — it is still doing something,
    * kernel or no kernel — and the row says both things. */
   it('leaves a running chat its mark and still names the refusal', () => {
-    liveProject('bracket');
-    driveChat('bracket', 'busy-chat', [{ type: 'runLifecycle', phase: 'running' }]);
-    fakeRegistry.failures['bracket'] = {
+    liveProject(keyBracket);
+    driveChat(keyBracket, 'busy-chat', [{ type: 'runLifecycle', phase: 'running' }]);
+    fakeRegistry.failures[keyBracket] = {
       runtime: 'Electron main refused the tau:runtime:port request: refusing to exceed 64 utility processes',
     };
 
-    expect(collapsed('bracket')).toEqual({
+    expect(collapsed(keyBracket)).toEqual({
       mark: 'running',
       sentence: '1 agent working · Kernel refused · refusing to exceed 64 utility processes',
     });
@@ -963,104 +972,104 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
    * stops a kernel is unavailable, and its message is said whole, because
    * nothing here knows which of its clauses is the subject. */
   it('calls a kernel that failed for any other reason unavailable, message intact', () => {
-    liveProject('bracket');
-    fakeRegistry.failures['bracket'] = { runtime: 'Kernel boot failed: ENOENT: no such file or directory, open /x' };
+    liveProject(keyBracket);
+    fakeRegistry.failures[keyBracket] = { runtime: 'Kernel boot failed: ENOENT: no such file or directory, open /x' };
 
-    expect(collapsed('bracket')).toEqual({
+    expect(collapsed(keyBracket)).toEqual({
       mark: 'failed',
       sentence: 'Kernel unavailable · Kernel boot failed: ENOENT: no such file or directory, open /x',
     });
   });
 
   it('names the same reason when the refusal beat the session to `live`', () => {
-    liveProject('bracket', { state: 'failed' });
-    fakeRegistry.failures['bracket'] = {
+    liveProject(keyBracket, { state: 'failed' });
+    fakeRegistry.failures[keyBracket] = {
       runtime: 'Electron main refused the tau:runtime:port request: refusing to exceed 64 utility processes',
     };
 
-    expect(collapsed('bracket')).toEqual({
+    expect(collapsed(keyBracket)).toEqual({
       mark: 'failed',
       sentence: 'Kernel refused · refusing to exceed 64 utility processes',
     });
   });
 
   it('lifts the amber count from the chats that need a person', () => {
-    liveProject('bracket');
-    driveChat('bracket', 'one', [
+    liveProject(keyBracket);
+    driveChat(keyBracket, 'one', [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'interruptRecorded', state: 'requested', count: 1 },
     ]);
-    driveChat('bracket', 'two', [{ type: 'runLifecycle', phase: 'paused' }]);
-    expect(rowOf('bracket').attention).toBe(2);
-    expect(collapsed('bracket')).toEqual({ mark: 'attention', count: 2, sentence: '2 need you' });
+    driveChat(keyBracket, 'two', [{ type: 'runLifecycle', phase: 'paused' }]);
+    expect(rowOf(keyBracket).attention).toBe(2);
+    expect(collapsed(keyBracket)).toEqual({ mark: 'attention', count: 2, sentence: '2 need you' });
   });
 
   it('ranks needs-you over failed over running over finished', () => {
-    liveProject('bracket');
-    driveChat('bracket', 'done', [{ type: 'runLifecycle', phase: 'completed' }]);
+    liveProject(keyBracket);
+    driveChat(keyBracket, 'done', [{ type: 'runLifecycle', phase: 'completed' }]);
     fakeRegistry.unread.add('done');
-    expect(collapsed('bracket').mark).toBe('unread');
-    driveChat('bracket', 'running', [{ type: 'runLifecycle', phase: 'running' }]);
-    expect(collapsed('bracket').mark).toBe('running');
-    driveChat('bracket', 'failed', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
+    expect(collapsed(keyBracket).mark).toBe('unread');
+    driveChat(keyBracket, 'running', [{ type: 'runLifecycle', phase: 'running' }]);
+    expect(collapsed(keyBracket).mark).toBe('running');
+    driveChat(keyBracket, 'failed', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
     fakeRegistry.unread.add('failed');
-    expect(collapsed('bracket').mark).toBe('failed');
-    driveChat('bracket', 'asking', [{ type: 'runLifecycle', phase: 'paused' }]);
-    expect(collapsed('bracket').mark).toBe('attention');
+    expect(collapsed(keyBracket).mark).toBe('failed');
+    driveChat(keyBracket, 'asking', [{ type: 'runLifecycle', phase: 'paused' }]);
+    expect(collapsed(keyBracket).mark).toBe('attention');
   });
 
   /* D11: a failed chat is the chat's mark; the project fails only when its
    * session does, and that shows whether or not it is expanded. */
   it('never turns a failed chat into a failed session', () => {
-    liveProject('bracket');
-    driveChat('bracket', 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
+    liveProject(keyBracket);
+    driveChat(keyBracket, 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
     fakeRegistry.unread.add('arm');
-    expect(rowOf('bracket').glyph).toBe('idle');
-    expect(collapsed('bracket')).toEqual({ mark: 'failed', sentence: '1 chat failed' });
-    expect(expanded('bracket')).toEqual({ mark: 'none', sentence: undefined });
+    expect(rowOf(keyBracket).glyph).toBe('idle');
+    expect(collapsed(keyBracket)).toEqual({ mark: 'failed', sentence: '1 chat failed' });
+    expect(expanded(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
     /* P57: looking at the chat quiets the rollup. */
     fakeRegistry.unread.delete('arm');
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
+    expect(collapsed(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
 
-    liveProject('gearbox', { state: 'failed' });
-    expect(rowOf('gearbox').glyph).toBe('failed');
-    expect(expanded('gearbox')).toEqual({ mark: 'failed', sentence: 'Couldn’t open' });
+    liveProject(keyGearbox, { state: 'failed' });
+    expect(rowOf(keyGearbox).glyph).toBe('failed');
+    expect(expanded(keyGearbox)).toEqual({ mark: 'failed', sentence: 'Couldn’t open' });
   });
 
   /* Sidebar hierarchy blueprint Q14, amending D12: no row says whether its project is running or closed. */
   it('says nothing about whether a project is running or closed', () => {
-    liveProject('bracket', { state: 'opening' });
-    expect(collapsed('bracket')).toEqual({ mark: 'running', sentence: 'Opening…' });
-    liveProject('bracket');
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
-    closeProject('bracket', 'user');
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
+    liveProject(keyBracket, { state: 'opening' });
+    expect(collapsed(keyBracket)).toEqual({ mark: 'running', sentence: 'Opening…' });
+    liveProject(keyBracket);
+    expect(collapsed(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
+    closeProject(keyBracket, 'user');
+    expect(collapsed(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
   });
 
   it('keeps a policy close on the row model but does not speak it', () => {
-    closeProject('enclosure', 'idle');
-    expect(rowOf('enclosure').detail).toBe('Closed to save memory · 30 min idle');
-    expect(collapsed('enclosure').sentence).toBeUndefined();
-    closeProject('gearbox', 'budget');
-    expect(rowOf('gearbox').detail).toBe('Closed · memory budget · reopen any time');
-    closeProject('quadcopter', 'user');
-    expect(rowOf('quadcopter').detail).toBeUndefined();
-    closeProject('bracket', 'memory');
-    expect(rowOf('bracket').detail).toBe('Closed to save memory · reopen any time');
+    closeProject(keyEnclosure, 'idle');
+    expect(rowOf(keyEnclosure).detail).toBe('Closed to save memory · 30 min idle');
+    expect(collapsed(keyEnclosure).sentence).toBeUndefined();
+    closeProject(keyGearbox, 'budget');
+    expect(rowOf(keyGearbox).detail).toBe('Closed · memory budget · reopen any time');
+    closeProject(keyQuadcopter, 'user');
+    expect(rowOf(keyQuadcopter).detail).toBeUndefined();
+    closeProject(keyBracket, 'memory');
+    expect(rowOf(keyBracket).detail).toBe('Closed to save memory · reopen any time');
   });
 
   it('keeps backup state out of the sidebar (D4)', () => {
-    liveProject('enclosure');
-    revisions('enclosure', { branch: 'lid', dirty: true, sync: { state: 'failed', pendingCount: 2, error: 'quota' } });
-    expect(rowOf('enclosure').detail).toBeUndefined();
-    expect(collapsed('enclosure')).toEqual({ mark: 'none', sentence: undefined });
+    liveProject(keyEnclosure);
+    revisions(keyEnclosure, { branch: 'lid', dirty: true, sync: { state: 'failed', pendingCount: 2, error: 'quota' } });
+    expect(rowOf(keyEnclosure).detail).toBeUndefined();
+    expect(collapsed(keyEnclosure)).toEqual({ mark: 'none', sentence: undefined });
   });
 
   it('names the chat facts the row draws', () => {
     const facts = (events: readonly TableEvent[]) => {
       logs.facts.delete('probe');
-      driveChat('bracket', 'probe', events);
-      return selectChatFacts(selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'probe' })!);
+      driveChat(keyBracket, 'probe', events);
+      return selectChatFacts(selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: 'probe' })!);
     };
     expect(facts([{ type: 'runLifecycle', phase: 'paused' }])).toEqual({
       mark: 'attention',
@@ -1070,44 +1079,44 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
   });
 
   it('counts a chat whose agent is asking in the project row, as it counts an approval (WB-08, I5)', () => {
-    liveProject('desk');
-    const asking = driveChat('desk', 'asking', [
+    liveProject(keyDesk);
+    const asking = driveChat(keyDesk, 'asking', [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'toolParts', inFlight: 1, approvals: 0, toolName: 'ask_questions' },
     ]);
-    driveChat('desk', 'approving', [
+    driveChat(keyDesk, 'approving', [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'interruptRecorded', state: 'requested', count: 1 },
     ]);
-    driveChat('desk', 'meshing', [
+    driveChat(keyDesk, 'meshing', [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'toolParts', inFlight: 1, approvals: 0, toolName: 'geospec_check' },
     ]);
-    const row = rowOf('desk');
+    const row = rowOf(keyDesk);
     expect(row.attention).toBe(2);
     expect(row.running).toBe(1);
     // The ask ends: the run works on, and the chat no longer needs the person.
     drive(asking, { type: 'toolParts', inFlight: 0, approvals: 0 });
-    expect(rowOf('desk').attention).toBe(1);
+    expect(rowOf(keyDesk).attention).toBe(1);
   });
 });
 
 describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', () => {
   it('repaints one row per changed chat, not the whole sidebar', () => {
-    liveProject('bracket');
+    liveProject(keyBracket);
     const chatIds = ['one', 'two', 'three', 'four'];
-    const actors = chatIds.map((chatId) => driveChat('bracket', chatId, [{ type: 'runLifecycle', phase: 'running' }]));
+    const actors = chatIds.map((chatId) => driveChat(keyBracket, chatId, [{ type: 'runLifecycle', phase: 'running' }]));
     const renders: string[] = [];
 
     function ChatRow({ chatId }: { readonly chatId: string }): React.JSX.Element {
       renders.push(`chat:${chatId}`);
-      const status = useChatSidebarStatus('bracket', chatId);
+      const status = useChatSidebarStatus(keyBracket, chatId);
       return <li>{status === undefined ? '' : (chatStatusLabel(status) ?? '')}</li>;
     }
 
     function ProjectRow(): React.JSX.Element {
       renders.push('project');
-      const row = useProjectSidebarRow('bracket');
+      const row = useProjectSidebarRow(keyBracket);
       return <span>{row.glyph}</span>;
     }
 
@@ -1132,14 +1141,14 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
   });
 
   it('wakes a chat row when its own log moves and leaves its siblings alone', () => {
-    liveProject('bracket');
-    const moved = driveChat('bracket', 'one', []);
-    driveChat('bracket', 'two', []);
+    liveProject(keyBracket);
+    const moved = driveChat(keyBracket, 'one', []);
+    driveChat(keyBracket, 'two', []);
     const renders: string[] = [];
 
     function ChatRow({ chatId }: { readonly chatId: string }): React.JSX.Element {
       renders.push(chatId);
-      const status = useChatSidebarStatus('bracket', chatId);
+      const status = useChatSidebarStatus(keyBracket, chatId);
       return <li>{status === undefined ? 'none' : status.state}</li>;
     }
 
@@ -1160,16 +1169,16 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
   });
 
   it('wakes every row when the registry opens or closes a project', () => {
-    closeProject('bracket', 'budget');
+    closeProject(keyBracket, 'budget');
     function ProjectRow(): React.JSX.Element {
-      const row = useProjectSidebarRow('bracket');
+      const row = useProjectSidebarRow(keyBracket);
       return <span>{row.detail ?? 'none'}</span>;
     }
     render(<ProjectRow />);
     expect(screen.getByText('Closed · memory budget · reopen any time')).toBeTruthy();
 
     act(() => {
-      liveProject('bracket');
+      liveProject(keyBracket);
       notifyRegistry();
     });
     expect(screen.getByText('none')).toBeTruthy();
@@ -1178,17 +1187,17 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
 
 describe('use-sidebar-status — pin (R1/P63): *Close* on a chat stops the run and keeps the row', () => {
   it('stops the run exactly once, leaves the chat machine alive, and the row reads Stopped', () => {
-    liveProject('bracket');
-    const actor = driveChat('bracket', 'sweep', [{ type: 'runLifecycle', phase: 'running' }]);
+    liveProject(keyBracket);
+    const actor = driveChat(keyBracket, 'sweep', [{ type: 'runLifecycle', phase: 'running' }]);
 
     function Row(): React.JSX.Element {
-      const status = useChatSidebarStatus('bracket', 'sweep');
+      const status = useChatSidebarStatus(keyBracket, 'sweep');
       const { closeChat } = useSidebarCommands();
       return (
         <button
           type='button'
           onClick={() => {
-            closeChat('bracket', 'sweep');
+            closeChat(keyBracket, 'sweep');
           }}
         >
           {status === undefined ? 'gone' : (chatStatusLabel(status) ?? 'plain')}
@@ -1204,8 +1213,8 @@ describe('use-sidebar-status — pin (R1/P63): *Close* on a chat stops the run a
 
     /* The run's owner is asked once — the store's `stopRequest`, the same verb
      * the composer's *Stop* sends — and nothing stopped the chat's machine. */
-    expect(stopRun).toHaveBeenCalledExactlyOnceWith({ routeKey: 'bracket', chatId: 'sweep' }, 'close-chat');
-    expect(fakeRegistry.chatReferences['bracket']?.['sweep']).toBe(actor);
+    expect(stopRun).toHaveBeenCalledExactlyOnceWith({ routeKey: keyBracket, chatId: 'sweep' }, 'close-chat');
+    expect(fakeRegistry.chatReferences[keyBracket]?.['sweep']).toBe(actor);
     expect(actor.getSnapshot().status).toBe('active');
     expect(screen.getByRole('button').textContent).toBe('Stopped');
   });
@@ -1213,7 +1222,7 @@ describe('use-sidebar-status — pin (R1/P63): *Close* on a chat stops the run a
 
 describe('use-sidebar-status — pin (P68): confirmed project closes finish through the registry', () => {
   it('sends the user close to the registry and confirms the captured live session', () => {
-    liveProject('bracket', { runs: 2 });
+    liveProject(keyBracket, { runs: 2 });
 
     function Close(): React.JSX.Element {
       const { closeProject } = useSidebarCommands();
@@ -1221,7 +1230,7 @@ describe('use-sidebar-status — pin (P68): confirmed project closes finish thro
         <button
           type='button'
           onClick={() => {
-            closeProject('bracket');
+            closeProject(keyBracket);
           }}
         >
           Stop and close
@@ -1233,19 +1242,19 @@ describe('use-sidebar-status — pin (P68): confirmed project closes finish thro
       screen.getByRole('button').click();
     });
 
-    expect(registrySend).toHaveBeenCalledExactlyOnceWith({ type: 'close', projectId: 'bracket', reason: 'user' });
+    expect(registrySend).toHaveBeenCalledExactlyOnceWith({ type: 'close', routeKey: keyBracket, reason: 'user' });
     expect(sessionSend).toHaveBeenCalledExactlyOnceWith({ type: 'confirmClose' });
   });
 });
 
 describe('use-sidebar-status — pin (P64): sync remains a project fact', () => {
   it('leaves the chat rows of a conflicted project saying what they are doing', () => {
-    liveProject('enclosure');
-    driveChat('enclosure', 'one', [
+    liveProject(keyEnclosure);
+    driveChat(keyEnclosure, 'one', [
       { type: 'syncState', state: 'conflicted' },
       { type: 'runLifecycle', phase: 'running' },
     ]);
-    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: 'enclosure', chatId: 'one' })!)).toBe(
+    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: keyEnclosure, chatId: 'one' })!)).toBe(
       'Working…',
     );
   });
@@ -1253,8 +1262,8 @@ describe('use-sidebar-status — pin (P64): sync remains a project fact', () => 
 
 describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row is bound to', () => {
   it('binds each live project session once and releases the replaced actor', () => {
-    const first = createActor(projectSessionMachine, { input: { projectId: 'enclosure' } });
-    const replacement = createActor(projectSessionMachine, { input: { projectId: 'enclosure' } });
+    const first = createActor(projectSessionMachine, { input: { routeKey: keyEnclosure } });
+    const replacement = createActor(projectSessionMachine, { input: { routeKey: keyEnclosure } });
     first.start();
     replacement.start();
     for (const actor of [first, replacement]) {
@@ -1262,12 +1271,12 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
         actor.send({ type: 'childReady', region });
       }
     }
-    liveProject('enclosure');
-    fakeRegistry.refs['enclosure'] = first;
+    liveProject(keyEnclosure);
+    fakeRegistry.refs[keyEnclosure] = first;
     const firstSubscribe = vi.spyOn(first, 'subscribe');
     const replacementSubscribe = vi.spyOn(replacement, 'subscribe');
     function Row(): React.JSX.Element {
-      const row = useProjectSidebarRow('enclosure');
+      const row = useProjectSidebarRow(keyEnclosure);
       return <span>{row.runtimeFailure ?? 'healthy'}</span>;
     }
     const view = render(<Row />);
@@ -1282,7 +1291,7 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
       });
       expect(screen.getByText('first runtime failed')).toBeTruthy();
       act(() => {
-        fakeRegistry.refs['enclosure'] = replacement;
+        fakeRegistry.refs[keyEnclosure] = replacement;
         notifyRegistry();
       });
       expect(replacementSubscribe).toHaveBeenCalledOnce();
@@ -1308,26 +1317,26 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
   });
 
   it('repaints when only the inbound sync phase changes', () => {
-    liveProject('enclosure');
-    revisions('enclosure', { sync: { state: 'backedUp', pullPhase: 'fetching' } });
+    liveProject(keyEnclosure);
+    revisions(keyEnclosure, { sync: { state: 'backedUp', pullPhase: 'fetching' } });
     function SyncRow(): React.JSX.Element {
-      const row = useProjectSidebarRow('enclosure');
+      const row = useProjectSidebarRow(keyEnclosure);
       return <span>{row.sync?.pullPhase}</span>;
     }
     render(<SyncRow />);
     expect(screen.getByText('fetching')).toBeInTheDocument();
     act(() => {
-      revisions('enclosure', { sync: { state: 'backedUp', pullPhase: 'applying' } });
+      revisions(keyEnclosure, { sync: { state: 'backedUp', pullPhase: 'applying' } });
       notifyRegistry();
     });
     expect(screen.getByText('applying')).toBeInTheDocument();
   });
 
   it('rebinds a replaced revision client while its project session stays live', () => {
-    liveProject('enclosure');
+    liveProject(keyEnclosure);
     const client = () => {
-      revisions('enclosure');
-      const initial = fakeRegistry.revisionClients.get('enclosure')?.status();
+      revisions(keyEnclosure);
+      const initial = fakeRegistry.revisionClients.get(keyEnclosure)?.status();
       if (!initial) {
         throw new Error('Expected the revision fixture projection.');
       }
@@ -1352,9 +1361,9 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
     };
     const first = client();
     const replacement = client();
-    fakeRegistry.revisionClients.set('enclosure', first);
+    fakeRegistry.revisionClients.set(keyEnclosure, first);
     function Row(): React.JSX.Element {
-      const row = useProjectSidebarRow('enclosure');
+      const row = useProjectSidebarRow(keyEnclosure);
       return <span>{row.conflicted ? 'conflicted' : 'healthy'}</span>;
     }
     const view = render(<Row />);
@@ -1362,7 +1371,7 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
       expect(first.listeners.size).toBe(1);
       expect(screen.getByText('healthy')).toBeTruthy();
       act(() => {
-        fakeRegistry.revisionClients.set('enclosure', replacement);
+        fakeRegistry.revisionClients.set(keyEnclosure, replacement);
         notifyRegistry();
       });
       expect(first.listeners.size).toBe(0);
@@ -1385,9 +1394,9 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
   });
 
   it('subscribes to a revision client that appears after the first bind', () => {
-    liveProject('enclosure');
+    liveProject(keyEnclosure);
     function Row(): React.JSX.Element {
-      const row = useProjectSidebarRow('enclosure');
+      const row = useProjectSidebarRow(keyEnclosure);
       return <span>{selectProjectFacts(row, false).sentence ?? 'quiet'}</span>;
     }
     render(<Row />);
@@ -1396,16 +1405,16 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
     act(() => {
       /* The client is created by the project's route subtree, after the
        * sidebar bound this row. A conflict is the one sync fact it keeps. */
-      revisions('enclosure', { sync: { state: 'conflicted', pendingCount: 0 } });
+      revisions(keyEnclosure, { sync: { state: 'conflicted', pendingCount: 0 } });
       notifyRegistry();
     });
     expect(screen.getByText('1 needs you · Needs your decision')).toBeTruthy();
   });
 
   it('leaves `opening` when the registry says the project is live, with no chat spawned (W19-b)', () => {
-    liveProject('enclosure', { state: 'opening' });
+    liveProject(keyEnclosure, { state: 'opening' });
     function Row(): React.JSX.Element {
-      const row = useProjectSidebarRow('enclosure');
+      const row = useProjectSidebarRow(keyEnclosure);
       return <span>{selectProjectFacts(row, false).sentence ?? 'quiet'}</span>;
     }
     render(<Row />);
@@ -1416,17 +1425,17 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
        * thing that moved — no chat was spawned and no revision client appeared,
        * which is exactly the fresh project the principal watched sit at
        * `opening` for 25 minutes. */
-      liveProject('enclosure');
+      liveProject(keyEnclosure);
       notifyRegistry();
     });
     expect(screen.getByText('quiet')).toBeTruthy();
   });
 
   it('re-subscribes when a chat id is bound to a freshly created root', () => {
-    liveProject('bracket');
-    driveChat('bracket', 'sweep', []);
+    liveProject(keyBracket);
+    driveChat(keyBracket, 'sweep', []);
     function Row(): React.JSX.Element {
-      const status = useChatSidebarStatus('bracket', 'sweep');
+      const status = useChatSidebarStatus(keyBracket, 'sweep');
       return <span>{status === undefined ? 'gone' : (status.branch ?? status.state)}</span>;
     }
     render(<Row />);
@@ -1435,7 +1444,7 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
     /* A chat released and acquired again gets a fresh root under the same id;
      * the ids are identical across the swap, so only actor identity can catch it. The root's own region that the row
      * still reads is its `revision` region (the branch chip). */
-    const replacement = driveChat('bracket', 'sweep', []);
+    const replacement = driveChat(keyBracket, 'sweep', []);
     act(() => {
       notifyRegistry();
     });
@@ -1448,15 +1457,15 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
 
 describe('use-sidebar-status — pin (R13): closing is visible, never silent', () => {
   it('says what it is waiting for while a project closes', () => {
-    liveProject('bracket', { state: 'closing', pending: 1 });
-    revisions('bracket', { sync: { state: 'pending', pendingCount: 1 } });
+    liveProject(keyBracket, { state: 'closing', pending: 1 });
+    revisions(keyBracket, { sync: { state: 'pending', pendingCount: 1 } });
     expect(
-      selectProjectRow(readProjectStatus(fakeRegistry.actor, fakeChats, 'bracket'), idleWindowMilliseconds).detail,
+      selectProjectRow(readProjectStatus(fakeRegistry.actor, fakeChats, keyBracket), idleWindowMilliseconds).detail,
     ).toBe('Backing up 1 change, then closing…');
 
-    revisions('bracket');
+    revisions(keyBracket);
     expect(
-      selectProjectRow(readProjectStatus(fakeRegistry.actor, fakeChats, 'bracket'), idleWindowMilliseconds).detail,
+      selectProjectRow(readProjectStatus(fakeRegistry.actor, fakeChats, keyBracket), idleWindowMilliseconds).detail,
     ).toBe('Closing…');
   });
 });
@@ -1522,15 +1531,15 @@ const compiledHooks = await (async () => {
 
 describe('use-sidebar-status — pin (P66): every row reads its value from the store, compiled (DEF-9)', () => {
   it('repaints the compiled project row and chat row when their own actors move', () => {
-    liveProject('bracket', { state: 'opening' });
-    const chat = driveChat('bracket', 'sweep', []);
+    liveProject(keyBracket, { state: 'opening' });
+    const chat = driveChat(keyBracket, 'sweep', []);
 
     function ProjectRow(): React.JSX.Element {
-      const row = compiledHooks.useProjectSidebarRow('bracket');
+      const row = compiledHooks.useProjectSidebarRow(keyBracket);
       return <span data-testid='project'>{row.glyph}</span>;
     }
     function ChatRow(): React.JSX.Element {
-      const status = compiledHooks.useChatSidebarStatus('bracket', 'sweep');
+      const status = compiledHooks.useChatSidebarStatus(keyBracket, 'sweep');
       return <span data-testid='chat'>{status?.state ?? 'none'}</span>;
     }
 
@@ -1544,8 +1553,8 @@ describe('use-sidebar-status — pin (P66): every row reads its value from the s
     expect(screen.getByTestId('chat').textContent).toBe('idle');
 
     act(() => {
-      liveProject('bracket', { runs: 1 });
-      liveProject('gearbox');
+      liveProject(keyBracket, { runs: 1 });
+      liveProject(keyGearbox);
       notifyRegistry();
       drive(chat, { type: 'runLifecycle', phase: 'admitted' });
     });
@@ -1561,7 +1570,7 @@ describe('use-sidebar-status — pin (P66): every row reads its value from the s
  * pinned over the route gate harness in `project-route.test.tsx`.
  */
 describe('use-sidebar-status — pin (A0.2 S39): the sidebar open', () => {
-  const reopened = 'proj_sidebar_open_aaaaaaa';
+  const reopened = routeKeyFixture('proj_sidebar_open_aaaaaaa');
 
   afterEach(() => {
     focusSend.mockReset();
@@ -1589,7 +1598,7 @@ describe('use-sidebar-status — pin (A0.2 S39): the sidebar open', () => {
       screen.getByRole('button', { name: 'Open' }).click();
     });
 
-    expect(focusSend.mock.calls).toEqual([[{ type: 'openRequested', projectId: reopened }]]);
+    expect(focusSend.mock.calls).toEqual([[{ type: 'openRequested', routeKey: reopened }]]);
     expect(registrySend).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { assertEvent, setup, types } from 'xstate';
 import type { AnyActorRef, EnqueueObject } from 'xstate';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -35,7 +36,8 @@ export type ImportDiskContext = {
   selectedMainFile: string | undefined;
   error: Error | undefined;
   progress: { processed: number; total: number };
-  projectId: string | undefined;
+  /** The created copy's route key. */
+  routeKey: WorkingCopyId | undefined;
   /** What the planned source was, for the project's Start version (A6): "imported from a zip" or "a folder". */
   origin: ImportOrigin;
 };
@@ -79,7 +81,7 @@ type ImportDiskEmitted =
 
 // Actor output types
 type FilesReadResult = { type: 'filesRead'; listing: ImportListing; importName: string; origin: ImportOrigin };
-type ProjectCreatedResult = { type: 'projectCreated'; projectId: string };
+type ProjectCreatedResult = { type: 'projectCreated'; routeKey: WorkingCopyId };
 
 const planned = async (
   plan: ImportPlanner,
@@ -154,7 +156,7 @@ const reset = {
   selectedMainFile: undefined,
   error: undefined,
   progress: { processed: 0, total: 0 },
-  projectId: undefined,
+  routeKey: undefined,
   origin: 'folder',
 } satisfies Partial<ImportDiskContext>;
 
@@ -242,7 +244,7 @@ export const importDiskMachine = setup({
     selectedMainFile: undefined,
     error: undefined,
     progress: { processed: 0, total: 0 },
-    projectId: undefined,
+    routeKey: undefined,
     origin: 'folder',
   }),
   initial: 'idle',
@@ -383,7 +385,7 @@ export const importDiskMachine = setup({
       },
       on: {
         projectCreated: {
-          context: ({ event }) => ({ projectId: event.projectId }),
+          context: ({ event }) => ({ routeKey: event.routeKey }),
         },
         updateProgress: readingHandlers.updateProgress,
       },

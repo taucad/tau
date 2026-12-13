@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, render, screen } from '@testing-library/react';
 import { createActor } from 'xstate';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -10,6 +11,8 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+
+const keyProject = routeKeyFixture('project');
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -106,9 +109,9 @@ it('should deliver a reply through the retained active session without a sidebar
   );
   const current = store!;
   const session = current.get('mounted')!;
-  const owner = createActor(projectSessionMachine, { input: { projectId: 'project' } });
+  const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
-  liveSessions.set('project', owner);
+  liveSessions.set(keyProject, owner);
   let rows: unknown[] = [];
   let deliver: (() => void) | undefined;
   const detach = vi.fn();
@@ -235,9 +238,9 @@ it('should publish the first held live reasoning chunk through the actual SDK be
   );
   const current = store!;
   const session = current.get('mounted')!;
-  const owner = createActor(projectSessionMachine, { input: { projectId: 'project' } });
+  const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
-  liveSessions.set('project', owner);
+  liveSessions.set(keyProject, owner);
   let rows: unknown[] = [];
   let deliver: (() => void) | undefined;
   const detach = vi.fn();

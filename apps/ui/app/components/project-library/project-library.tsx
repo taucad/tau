@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { z } from 'zod';
 import type { ReactNode } from 'react';
@@ -99,7 +100,7 @@ export type ProjectActions = {
   handleDelete: (project: ProjectListItem, options?: { announce?: boolean }) => Promise<boolean>;
   handlePermanentlyDelete: (project: ProjectListItem) => void;
   handleDuplicate: (project: ProjectListItem) => Promise<void>;
-  handleRename: (projectId: string, newName: string) => Promise<void>;
+  handleRename: (routeKey: WorkingCopyId, newName: string) => Promise<void>;
   handleRestore: (project: ProjectListItem) => void;
 };
 
@@ -682,9 +683,9 @@ export function ProjectLibrary({
   );
 
   const handleRename = useCallback(
-    async (projectId: string, newName: string) => {
+    async (routeKey: WorkingCopyId, newName: string) => {
       try {
-        await updateName(projectId, newName);
+        await updateName(routeKey, newName);
         toast.success(`Renamed to ${newName}`);
       } catch (error) {
         toast.error('Failed to rename project', {

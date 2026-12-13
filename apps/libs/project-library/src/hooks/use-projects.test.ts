@@ -13,6 +13,7 @@ import type {
 } from '#runtime/project-library-commands.js';
 import type { ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import type { ProjectsInputs } from '#hooks/use-projects.js';
+import { routeIdOf } from '#types/project-library.types.js';
 
 /* Discovery yields well-formed project ids, and the listing parses them (W1). */
 const oneId = examplePrefixedId(idPrefix.project, 'one');
@@ -41,12 +42,12 @@ const { projectManager, query, registry, useQuery, worker, chats } = vi.hoisted(
       listeners.add(listener);
       return { unsubscribe: () => listeners.delete(listener) };
     },
-    send: (event: { readonly type: string; readonly projectId?: string }) => {
-      if (event.type !== 'close' || event.projectId === undefined) {
+    send: (event: { readonly type: string; readonly routeKey?: string }) => {
+      if (event.type !== 'close' || event.routeKey === undefined) {
         return;
       }
-      operations.push(`close:${event.projectId}`);
-      references = Object.fromEntries(Object.entries(references).filter(([id]) => id !== event.projectId));
+      operations.push(`close:${event.routeKey}`);
+      references = Object.fromEntries(Object.entries(references).filter(([id]) => id !== event.routeKey));
       for (const listener of listeners) {
         listener(actor.getSnapshot());
       }
@@ -320,7 +321,7 @@ describe('useProjects deletion', () => {
     projectManager.permanentlyDeleteProject.mockResolvedValueOnce(cancelled);
     const { result } = renderHook(() => useProjects());
 
-    const outcome = await act(async () => result.current.permanentlyDeleteProject(closedId));
+    const outcome = await act(async () => result.current.permanentlyDeleteProject(routeIdOf(closedId)));
 
     expect(outcome).toEqual(cancelled);
     expect(drop).not.toHaveBeenCalled();
@@ -330,7 +331,7 @@ describe('useProjects deletion', () => {
   it('permanently deletes a closed project whose chat logs hold no unended run, under their lease', async () => {
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'settled-chat' }]);
     const { result } = renderHook(() => useProjects());
-    await act(async () => result.current.permanentlyDeleteProject(closedId));
+    await act(async () => result.current.permanentlyDeleteProject(routeIdOf(closedId)));
     /* Verified once, then held through the delete. */
     expect(leases.taken).toEqual([
       { projectId: closedId, chatIds: ['settled-chat'] },
@@ -345,7 +346,7 @@ describe('useProjects deletion', () => {
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'running-chat' }]);
     chats.logs.set('running-chat', 'running');
     const { result } = renderHook(() => useProjects());
-    await expect(result.current.permanentlyDeleteProject(closedId)).rejects.toThrow(
+    await expect(result.current.permanentlyDeleteProject(routeIdOf(closedId))).rejects.toThrow(
       /running-chat" has a run that has not ended/u,
     );
     expect(projectManager.permanentlyDeleteProject).not.toHaveBeenCalled();
@@ -358,7 +359,7 @@ describe('useProjects deletion', () => {
     chats.projection = { ledger: { position: { cursor: 1 } }, endCursor: 1 };
     chats.plan = { liveChatIds: ['unseen-chat'] };
     const { result } = renderHook(() => useProjects());
-    await expect(result.current.deleteProject(liveId)).rejects.toThrow(/running/u);
+    await expect(result.current.deleteProject(routeIdOf(liveId))).rejects.toThrow(/running/u);
     expect(registry.operations).toEqual([]);
     expect(projectManager.deleteProject).not.toHaveBeenCalled();
   });
@@ -378,7 +379,7 @@ describe('useProjects deletion', () => {
     });
     expect(result.current.header).toBe('Live now · 1 project');
 
-    await act(async () => result.current.deleteProject(liveId));
+    await act(async () => result.current.deleteProject(routeIdOf(liveId)));
 
     expect(result.current.header).toBe('Live now · 0 project');
     expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty(liveId);
@@ -390,7 +391,7 @@ describe('useProjects deletion', () => {
     registry.live(liveId);
     const { result } = renderHook(() => useProjects());
 
-    await act(async () => result.current.permanentlyDeleteProject(liveId));
+    await act(async () => result.current.permanentlyDeleteProject(routeIdOf(liveId)));
 
     expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty(liveId);
     // Live composer records stop before their directory goes, so none is written back (D11).

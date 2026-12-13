@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createContext, Suspense, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import type { Handle } from '#types/matches.types.js';
@@ -15,7 +16,7 @@ import {
   useRouterRouteSink,
 } from '#routes/w.$workspace.$project/project-route-intent.js';
 import type { ProjectRouteIntentRoute } from '#routes/w.$workspace.$project/project-route-intent.js';
-import { useFocus, useLiveProjectIds, useSessions } from '#hooks/use-sessions.js';
+import { useFocus, useLiveRouteKeys, useSessions } from '#hooks/use-sessions.js';
 import {
   sameFocusTarget,
   sameProjectRouteState,
@@ -77,7 +78,7 @@ export function ProjectRouteGate({
   const { focus } = useFocus();
   const sessions = useSessions();
   const registry = useSelector(sessions, (snapshot) => selectFocusRegistryView(snapshot.context), sameRegistryView);
-  const liveProjectIds = useLiveProjectIds();
+  const liveRouteKeys = useLiveRouteKeys();
 
   /*
    * W1/W2: one derived state, published once. The shell renders for every state; the route component below the
@@ -100,7 +101,7 @@ export function ProjectRouteGate({
    * workspace's Suspense boundary and the keyed list of live projects. The focused project's providers are re-homed
    * inside its outlet (`FocusedProjectView`), keyed by project, so the project being left supplies nothing to the next.
    */
-  const focused = target === undefined ? undefined : { projectId: target };
+  const focused = target === undefined ? undefined : { routeKey: target };
 
   return (
     <ProjectRouteStateContext.Provider value={state}>
@@ -113,10 +114,10 @@ export function ProjectRouteGate({
           <SharedWorkerGate shouldReportFailure={false}>
             {/* P72: this keyed resource list stays at one React tree position for every route. It is absent only
                 while no project is live at all, where it would render nothing anyway (W21). */}
-            {liveProjectIds.length > 0 ? (
+            {liveRouteKeys.length > 0 ? (
               <div className='contents' inert={retained || undefined}>
                 <Suspense fallback={null}>
-                  <LiveProjectSessions focused={focused} liveProjectIds={liveProjectIds} />
+                  <LiveProjectSessions focused={focused} liveRouteKeys={liveRouteKeys} />
                 </Suspense>
               </div>
             ) : null}
@@ -162,13 +163,13 @@ export function ProjectSessionsHost({ children }: { readonly children: React.Rea
 export function ProjectRouteProviders({
   children,
   onFocusedChatResolved,
-  projectId,
+  routeKey,
   requestedChatId,
   createdChatId,
 }: {
   readonly children?: React.ReactNode;
   readonly onFocusedChatResolved?: (chatId: string) => void;
-  readonly projectId?: string;
+  readonly routeKey?: WorkingCopyId;
   readonly requestedChatId?: string;
   readonly createdChatId?: string;
 }): React.ReactNode {
@@ -179,7 +180,7 @@ export function ProjectRouteProviders({
   }
   return (
     <DetachedProjectRoute
-      projectId={projectId}
+      routeKey={routeKey}
       requestedChatId={requestedChatId}
       createdChatId={createdChatId}
       onFocusedChatResolved={onFocusedChatResolved}
@@ -193,21 +194,21 @@ export function ProjectRouteProviders({
 function DetachedProjectRoute({
   children,
   onFocusedChatResolved,
-  projectId,
+  routeKey,
   requestedChatId,
   createdChatId,
 }: {
   readonly children?: React.ReactNode;
   readonly onFocusedChatResolved?: (chatId: string) => void;
-  readonly projectId?: string;
+  readonly routeKey?: WorkingCopyId;
   readonly requestedChatId?: string;
   readonly createdChatId?: string;
 }): React.ReactNode {
   const route: ProjectRouteIntentRoute = {
     committed:
-      projectId === undefined
+      routeKey === undefined
         ? undefined
-        : { slugs: { workspaceSlug: '', projectSlug: projectId }, projectId, chatId: requestedChatId },
+        : { slugs: { workspaceSlug: '', projectSlug: routeKey }, routeKey, chatId: requestedChatId },
     createdChatId,
     slugsMissing: false,
     cloudOpen: false,

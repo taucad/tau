@@ -1,6 +1,7 @@
 /**
  * Shared internals of the owned-project preview route.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { Project } from '@taucad/types';
@@ -22,31 +23,34 @@ const reportDetailsError = (error: unknown): void => {
   });
 };
 
+/** The project a preview read by its route key, named by that key. */
+type LoadedPreview = Readonly<{
+  routeKey: WorkingCopyId;
+  project: (Omit<Project, 'id'> & { readonly id: WorkingCopyId }) | undefined;
+}>;
+
 /**
  * Provider for dynamic projects (from storage). Loads project metadata and defers rendering
  * until the main file is known.
  */
 export function DynamicPreviewProvider({
   children,
-  projectId,
+  routeKey,
 }: {
   readonly children?: React.ReactNode;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
 }): React.JSX.Element {
   const projectManager = useProjectManager();
-  const [loadedProject, setLoadedProject] = useState<{
-    readonly projectId: string;
-    readonly project: Project | undefined;
-  }>();
+  const [loadedProject, setLoadedProject] = useState<LoadedPreview>();
 
   useEffect(() => {
     let cancelled = false;
     async function loadProjectMetadata(): Promise<void> {
-      const loaded = await projectManager.getProject(projectId);
+      const loaded = await projectManager.getProject(routeKey);
       if (cancelled) {
         return;
       }
-      setLoadedProject({ projectId, project: loaded });
+      setLoadedProject({ routeKey, project: loaded === undefined ? undefined : { ...loaded, id: routeKey } });
     }
 
     void loadProjectMetadata();
@@ -54,9 +58,9 @@ export function DynamicPreviewProvider({
     return (): void => {
       cancelled = true;
     };
-  }, [projectId, projectManager]);
+  }, [routeKey, projectManager]);
 
-  const isLoaded = loadedProject?.projectId === projectId;
+  const isLoaded = loadedProject?.routeKey === routeKey;
   const project = isLoaded ? loadedProject.project : undefined;
 
   const updateName = useCallback(
@@ -66,8 +70,8 @@ export function DynamicPreviewProvider({
       }
 
       setLoadedProject((previous) =>
-        previous?.projectId === projectId && previous.project
-          ? { projectId, project: { ...previous.project, name } }
+        previous?.routeKey === routeKey && previous.project
+          ? { routeKey, project: { ...previous.project, name } }
           : previous,
       );
       // oxlint-disable-next-line promise/prefer-await-to-then, tau-lint/no-async-iife -- a refused manifest write is named, not left loose
@@ -83,8 +87,8 @@ export function DynamicPreviewProvider({
       }
 
       setLoadedProject((previous) =>
-        previous?.projectId === projectId && previous.project
-          ? { projectId, project: { ...previous.project, description } }
+        previous?.routeKey === routeKey && previous.project
+          ? { routeKey, project: { ...previous.project, description } }
           : previous,
       );
       // oxlint-disable-next-line promise/prefer-await-to-then, tau-lint/no-async-iife -- a refused manifest write is named, not left loose
@@ -111,7 +115,7 @@ export function DynamicPreviewProvider({
           <div className='flex flex-col items-center gap-3 text-feature'>
             <AlertTriangle className='size-10 opacity-60' strokeWidth={1.5} />
             <span className='max-w-sm text-center text-sm'>
-              Project <span className='font-mono'>{projectId}</span> was not found.
+              Project <span className='font-mono'>{routeKey}</span> was not found.
             </span>
           </div>
         </div>
@@ -122,7 +126,7 @@ export function DynamicPreviewProvider({
   return (
     <PreviewProjectContext.Provider value={metadataValue}>
       {mainFile ? (
-        <OwnedPreviewProviders projectId={projectId} mainFile={mainFile}>
+        <OwnedPreviewProviders routeKey={routeKey} mainFile={mainFile}>
           {children}
         </OwnedPreviewProviders>
       ) : (
@@ -140,19 +144,19 @@ export function DynamicPreviewProvider({
 }
 
 /**
- * The preview shell. `projectId` is the owned-project identity every preview pane is keyed by.
+ * The preview shell. `routeKey` is the owned-project identity every preview pane is keyed by.
  */
 export function PreviewSession({
   children,
-  projectId,
+  routeKey,
 }: {
   readonly children?: React.ReactNode;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
 }): React.JSX.Element {
   return (
     <SharedWorkerGate>
-      <HomeFileManagerProvider key={projectId} projectId={projectId} rootDirectory={`/projects/${projectId}`}>
-        <DynamicPreviewProvider projectId={projectId}>{children}</DynamicPreviewProvider>
+      <HomeFileManagerProvider key={routeKey} projectId={routeKey} rootDirectory={`/projects/${routeKey}`}>
+        <DynamicPreviewProvider routeKey={routeKey}>{children}</DynamicPreviewProvider>
       </HomeFileManagerProvider>
     </SharedWorkerGate>
   );

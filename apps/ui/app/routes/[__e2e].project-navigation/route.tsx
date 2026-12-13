@@ -124,7 +124,7 @@ const ProjectNavigationDebugRoute = (): React.JSX.Element => {
           const listing = await getProjectListing({ includeDeleted: true });
           if (
             listing.projects.length !== options.totalProjects ||
-            !listing.projects.some((project) => project.projectId === target.id) ||
+            !listing.projects.some((project) => project.projectId === target.projectId) ||
             listing.conflicts.length > 0
           ) {
             throw new Error('Project-open fixture did not publish the requested valid catalog.');

@@ -1,3 +1,5 @@
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -43,7 +45,7 @@ const runtimeOpener: SessionRuntimeOpener = {
       /* A7c: the session's flushes and close run the real work over the rows' project and editor stand-ins, as the
        * route's binding ran them over `useProject` before the session's `project` child took them. */
       ...sessionRuntimeWork({
-        projectId: input.projectId,
+        projectId: input.routeKey,
         producers: { flushAll: async () => flushWorkbenchRecords() },
         parameterService: () => parameterService,
         projectRef: projectRef as unknown as AnyActorRef,
@@ -51,13 +53,13 @@ const runtimeOpener: SessionRuntimeOpener = {
       }),
     };
     const { requestChat } = standIn;
-    kernelOptionInputs.push({ projectId: input.projectId, nativeKernelId: input.request?.nativeKernelId });
+    kernelOptionInputs.push({ projectId: input.routeKey, nativeKernelId: input.request?.nativeKernelId });
     runtimes.push({
       ...standIn,
       requestChat: (chat) => {
         projectProviderChatInputs.push({ requestedChatId: chat.chatId, createdChatId: chat.createdChatId });
         projectProviderRequests.push({
-          projectId: input.projectId,
+          projectId: input.routeKey,
           requestedChatId: chat.chatId,
           createdChatId: chat.createdChatId,
         });
@@ -70,16 +72,16 @@ const runtimeOpener: SessionRuntimeOpener = {
 };
 
 /** The editor of a project's live runtime focused `chatId`, for the chat it was last asked for. */
-const resolveFocusedChat = (projectId: string, chatId: string): void => {
-  const runtime = runtimes.findLast((candidate) => candidate.input.projectId === projectId && !candidate.isClosed());
+const resolveFocusedChat = (projectId: WorkingCopyId, chatId: string): void => {
+  const runtime = runtimes.findLast((candidate) => candidate.input.routeKey === projectId && !candidate.isClosed());
   runtime?.set({ focusedChat: { requestedChatId: runtime.chats.at(-1)?.chatId, chatId } });
 };
 
-const projectA = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-const projectB = 'proj_bbbbbbbbbbbbbbbbbbbbb';
-const projectC = 'proj_ccccccccccccccccccccc';
+const projectA = routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa');
+const projectB = routeIdOf('proj_bbbbbbbbbbbbbbbbbbbbb');
+const projectC = routeIdOf('proj_ccccccccccccccccccccc');
 
-let currentProjectId = projectA;
+let currentProjectId: WorkingCopyId = projectA;
 const getProjectRouteAccess = vi.fn<(projectId: string) => Promise<ProjectRouteAccess>>();
 const restoreProject = vi.fn<(projectId: string) => Promise<void>>();
 /* W2: a trash or restore publishes a new manager value carrying the next
@@ -423,7 +425,7 @@ vi.mock('#hooks/use-file-manager.js', () => ({
 }));
 
 vi.mock('#hooks/project-provider.js', () => ({
-  SessionProjectProvider: ({ children, projectId }: React.PropsWithChildren<{ projectId: string }>) => {
+  SessionProjectProvider: ({ children, routeKey: projectId }: React.PropsWithChildren<{ routeKey: string }>) => {
     projectProviderInputs.push(projectId);
     return (
       <projectIdContext.Provider value={projectId}>
@@ -434,7 +436,7 @@ vi.mock('#hooks/project-provider.js', () => ({
 }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: useContext(projectIdContext),
+    routeKey: useContext(projectIdContext),
     projectRef,
     editorRef,
     parameterService,
@@ -630,13 +632,13 @@ function CommittedRoute({
   slugs,
 }: {
   readonly children?: React.ReactNode;
-  readonly projectId?: string;
+  readonly projectId?: WorkingCopyId;
   readonly slugs?: { workspaceSlug: string; projectSlug: string };
 }): React.JSX.Element {
   const committed =
     slugs === undefined && projectId === undefined
       ? undefined
-      : { slugs: slugs ?? { workspaceSlug: '', projectSlug: projectId ?? '' }, projectId, chatId: undefined };
+      : { slugs: slugs ?? { workspaceSlug: '', projectSlug: projectId ?? '' }, routeKey: projectId, chatId: undefined };
   const route = { committed, createdChatId: undefined, slugsMissing: false, cloudOpen: false };
   const [sink] = useState(() => (): void => undefined);
   return (
@@ -702,7 +704,7 @@ const renderRouteProvider = ({
   const Provider = ({ children }: React.PropsWithChildren): React.JSX.Element => (
     <SessionsProvider actor={sessionsActor} focus={focusHost}>
       <routeModule.ProjectRouteProviders
-        projectId={currentProjectId}
+        routeKey={currentProjectId}
         requestedChatId={requestedChatId}
         createdChatId={createdChatId}
       >
@@ -797,7 +799,7 @@ afterEach(async () => {
   await act(async () => {
     const live = Object.keys(sessionsActor.getSnapshot().context.refs);
     for (const projectId of live) {
-      sessionsActor.send({ type: 'close', projectId, reason: 'user' });
+      sessionsActor.send({ type: 'close', routeKey: routeIdOf(projectId), reason: 'user' });
     }
     await new Promise<void>((resolve) => {
       globalThis.setTimeout(resolve, 0);
@@ -835,9 +837,9 @@ describe('project route session identity', () => {
 
   it('should retain the live project and await pending writes across a non-project visit', async () => {
     getProjectRouteAccess.mockImplementation(async (id) => ready(id));
-    const Shell = ({ projectId }: { readonly projectId?: string }): React.JSX.Element => (
+    const Shell = ({ projectId }: { readonly projectId?: WorkingCopyId }): React.JSX.Element => (
       <SessionsProvider actor={sessionsActor} focus={focusHost}>
-        <routeModule.ProjectRouteProviders projectId={projectId}>
+        <routeModule.ProjectRouteProviders routeKey={projectId}>
           <input aria-label='Page input' />
         </routeModule.ProjectRouteProviders>
       </SessionsProvider>
@@ -998,7 +1000,7 @@ describe('project route session identity', () => {
     view.unmount();
     expect(connectorReleases[0]).not.toHaveBeenCalled();
     expect(browserHostLeaseReleases[0]).not.toHaveBeenCalled();
-    sessionsActor.send({ type: 'close', projectId: projectA, reason: 'user' });
+    sessionsActor.send({ type: 'close', routeKey: projectA, reason: 'user' });
     await waitFor(() => {
       expect(connectorReleases[0]).toHaveBeenCalledOnce();
     });
@@ -1456,7 +1458,7 @@ describe('project route session identity', () => {
     await screen.findAllByTestId('project-session');
 
     await act(async () => {
-      sessionsActor.send({ type: 'close', projectId: projectA, reason: 'user' });
+      sessionsActor.send({ type: 'close', routeKey: projectA, reason: 'user' });
       sessionsActor.getSnapshot().context.refs[projectA]?.send({ type: 'confirmClose' });
       await new Promise<void>((resolve) => {
         globalThis.setTimeout(resolve, 0);
@@ -1624,7 +1626,7 @@ describe('A0.2 route gate rows', () => {
         getProjectRouteAccess.mockResolvedValue(ready(projectA));
         await renderAndSettle();
         await act(async () => {
-          sessionsActor.send({ type: 'close', projectId: projectA, reason: 'user' });
+          sessionsActor.send({ type: 'close', routeKey: projectA, reason: 'user' });
           await Promise.resolve();
         });
       },
@@ -2003,7 +2005,7 @@ describe('A0.2 the same project keeps its editor (I20, D7)', () => {
     renderHost('/w/ws/alpha?chat=chat-1');
     await flushTasks();
     const editor = publishedStates.at(-1);
-    expect(editor).toMatchObject({ kind: 'editor', projectId: projectA });
+    expect(editor).toMatchObject({ kind: 'editor', routeKey: projectA });
     publishedStates.length = 0;
 
     await navigateTo('/w/ws/alpha?chat=chat-2');
@@ -2254,7 +2256,7 @@ describe('A0.2 ProjectSessionsHost (S29, S34)', () => {
     expect(focusedSessionId()).toBe(projectB);
     /* A6d: the session built A's runtime once, with its open request's kernel, and leaving it rebuilds nothing. */
     expect(kernelIdsOf(projectA)).toEqual(['build123d']);
-    expect(runtimes.filter((runtime) => runtime.input.projectId === projectA && !runtime.isClosed())).toHaveLength(1);
+    expect(runtimes.filter((runtime) => runtime.input.routeKey === projectA && !runtime.isClosed())).toHaveLength(1);
     expect(kernelIdsOf(projectB)).toEqual([undefined]);
   });
 });
@@ -2309,7 +2311,7 @@ describe('A0.2 the other senders of open keep what the gate kept (S39)', () => {
       expect(focusedSessionId()).toBe(projectA);
 
       await act(async () => {
-        sessionsActor.send({ type: 'close', projectId: projectA, reason: 'user' });
+        sessionsActor.send({ type: 'close', routeKey: projectA, reason: 'user' });
         await Promise.resolve();
       });
       await flushTasks();
@@ -2339,7 +2341,7 @@ describe('A0.2 the other senders of open keep what the gate kept (S39)', () => {
       renderHost('/w/ws/alpha?chat=chat-1', <ReopenControls />);
       await flushTasks();
       await act(async () => {
-        sessionsActor.send({ type: 'close', projectId: projectA, reason: 'user' });
+        sessionsActor.send({ type: 'close', routeKey: projectA, reason: 'user' });
         await Promise.resolve();
       });
       await flushTasks();
@@ -2404,7 +2406,7 @@ describe('project route shell identity (A0.7)', () => {
     projectId,
     isProjectUrl = projectId !== undefined,
   }: {
-    readonly projectId?: string;
+    readonly projectId?: WorkingCopyId;
     readonly isProjectUrl?: boolean;
   }): React.JSX.Element {
     return (
@@ -2546,7 +2548,7 @@ describe('project route shell identity (A0.7)', () => {
  * into the registry above the shell.
  */
 describe('the palette reads the focused project (A11)', () => {
-  function PaletteRoute({ projectId }: { readonly projectId?: string }): React.JSX.Element {
+  function PaletteRoute({ projectId }: { readonly projectId?: WorkingCopyId }): React.JSX.Element {
     return (
       <SessionsProvider actor={sessionsActor} focus={focusHost}>
         <CommittedRoute projectId={projectId}>
@@ -2678,9 +2680,9 @@ describe('round 12: a held answer on the project focus is on', () => {
 describe('round 13: a project left for a non-project route', () => {
   it('should stop focusing the project once its leave flush settles and focus is idle', async () => {
     getProjectRouteAccess.mockImplementation(async (id) => ready(id));
-    const Shell = ({ projectId }: { readonly projectId?: string }): React.JSX.Element => (
+    const Shell = ({ projectId }: { readonly projectId?: WorkingCopyId }): React.JSX.Element => (
       <SessionsProvider actor={sessionsActor} focus={focusHost}>
-        <routeModule.ProjectRouteProviders projectId={projectId}>
+        <routeModule.ProjectRouteProviders routeKey={projectId}>
           <input aria-label='Page input' />
         </routeModule.ProjectRouteProviders>
       </SessionsProvider>

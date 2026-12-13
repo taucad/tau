@@ -16,6 +16,7 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { waitFor } from 'xstate';
 import type { ActorOptions, AnyActorLogic, AnyActorRef } from 'xstate';
 import type { QueryClient } from '@tanstack/react-query';
@@ -118,7 +119,7 @@ export type SessionProjectRuntimePorts = Readonly<{
 
 /** What one session's runtime is built for. @public */
 export type SessionProjectRuntimeInput = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   /** The session's file manager, which its `fileManager` child opened. */
   fileManagerRef: FileManagerRef;
   /** What the session was opened with: the native kernel id and the chat. */
@@ -309,10 +310,10 @@ export function openSessionProjectRuntime(
   input: SessionProjectRuntimeInput,
   ports: SessionProjectRuntimePorts,
 ): SessionRuntime {
-  const { projectId, fileManagerRef, request } = input;
+  const { routeKey, fileManagerRef, request } = input;
   const opened = sessionFileManagerOf(fileManagerRef);
   if (opened === undefined) {
-    throw new Error(`Project ${projectId}'s runtime was asked for on a file manager its session did not open`);
+    throw new Error(`Project ${routeKey}'s runtime was asked for on a file manager its session did not open`);
   }
   const parameterFiles = opened.owner.workingCopyFiles;
 
@@ -336,20 +337,20 @@ export function openSessionProjectRuntime(
     watch: createRecordWatch(openBridge, whenServicesReady),
   });
 
-  const viewRecords = createProjectViewRecords({ projectId, host: hostNow() });
+  const viewRecords = createProjectViewRecords({ projectId: routeKey, host: hostNow() });
   const entriesRecord = createEntriesRecordSession({
-    projectId,
+    projectId: routeKey,
     host: hostNow(),
     ...(ports.clock === undefined ? {} : { clock: ports.clock }),
   });
   const selectionFor = (): ReturnType<typeof selectProjectKernelSelection> =>
     selectProjectKernelSelection(ports.choices(), {
-      projectId,
+      projectId: routeKey,
       ...(request?.nativeKernelId === undefined ? {} : { nativeKernelId: request.nativeKernelId }),
     });
   const selection = selectionFor();
   const runtime = createProjectRuntime({
-    projectId,
+    projectId: routeKey,
     fileManager: { fileManagerRef, parameterFiles },
     library: ports.library,
     chatSessions: ports.chatSessions,
@@ -360,7 +361,7 @@ export function openSessionProjectRuntime(
             loadViewerChunk,
             chats: ports.chatSessions,
             ...(ports.outbox === undefined ? {} : { outbox: ports.outbox }),
-            revisionClient: () => peekRevisionClient(projectId),
+            revisionClient: () => peekRevisionClient(routeKey),
             subscribeRevisionClients,
           },
         }
@@ -385,7 +386,7 @@ export function openSessionProjectRuntime(
     runtime,
     viewRecords,
     entriesRecord,
-    key: `${projectId}:${String(builds.count)}`,
+    key: `${routeKey}:${String(builds.count)}`,
   });
 
   /* The root spawned both with itself and never replaces them. */
@@ -422,7 +423,8 @@ export function openSessionProjectRuntime(
     /* A chat the client already holds is focused at once; `setRequestedChatId` re-enters the ensure for any other. */
     requestChat: ({ chatId, createdChatId }: SessionRuntimeChat) => {
       editorRef.send(
-        chatId !== undefined && isKnownChatId({ chatId, createdChatId, projectId, queryClient: ports.queryClient })
+        chatId !== undefined &&
+          isKnownChatId({ chatId, createdChatId, projectId: routeKey, queryClient: ports.queryClient })
           ? { type: 'focusKnownChat', chatId }
           : { type: 'setRequestedChatId', chatId },
       );
@@ -436,7 +438,7 @@ export function openSessionProjectRuntime(
       editorRef.send({ type: 'retryEnsureFocusedChat' });
     },
     ...sessionRuntimeWork({
-      projectId,
+      projectId: routeKey,
       producers: runtime.producers,
       parameterService: () => runtime.parameterService.get(),
       projectRef: selectProjectRef(runtime.actor.getSnapshot()),

@@ -7,10 +7,10 @@ import { formatNumberAbbreviation } from '@taucad/ui-core/utils/number.utils';
 export function ChatDetailsUsage({ enabled = true }: { readonly enabled?: boolean } = {}):
   | React.JSX.Element
   | undefined {
-  const { projectId } = useProject();
-  const { chats } = useChatRecords(projectId, { enabled });
+  const { routeKey } = useProject();
+  const { chats } = useChatRecords(routeKey, { enabled });
   const chatIds = useMemo(() => chats.map((chat) => chat.id), [chats]);
-  const history = useProjectChatUsage(projectId, chatIds, enabled);
+  const history = useProjectChatUsage(routeKey, chatIds, enabled);
   const tokens = useMemo(() => {
     let total = 0;
     for (const chat of chats) {

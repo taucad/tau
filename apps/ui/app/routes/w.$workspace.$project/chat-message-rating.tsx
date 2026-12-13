@@ -31,7 +31,7 @@ const choices = [
  */
 export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>): React.JSX.Element | undefined {
   /* The device's rating record is keyed by the route; the consent question names the cloud project the copy holds. */
-  const { projectId, cloudProjectId } = useProject();
+  const { routeKey, cloudProjectId } = useProject();
   const { activeChatId } = useChatContext();
   const store = useChatSessionStore();
   const { isAllowed, stateOf, canDecide, decide, isDeciding } = useTelemetryPurposes({
@@ -55,8 +55,8 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
   );
   /* The device's record, by subscription: written ratings show from it, across a reload (D10, D11). */
   const { ratings } = store;
-  const subscribe = useCallback((listener: () => void) => ratings.subscribe(projectId, listener), [ratings, projectId]);
-  const snapshot = useCallback(() => ratings.snapshot(projectId), [ratings, projectId]);
+  const subscribe = useCallback((listener: () => void) => ratings.subscribe(routeKey, listener), [ratings, routeKey]);
+  const snapshot = useCallback(() => ratings.snapshot(routeKey), [ratings, routeKey]);
   const record = useSyncExternalStore(subscribe, snapshot, snapshot);
   /* Only the choice being written, or the one that could not be: never a rating the record does not hold. */
   const [writing, setWriting] = useState<Readonly<{ value: RunRating['value']; failed: boolean }> | undefined>(
@@ -82,7 +82,7 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
     }
     setWriting({ value, failed: false });
     try {
-      await ratings.rateRun(projectId, { chatId: activeChatId, runId }, value);
+      await ratings.rateRun(routeKey, { chatId: activeChatId, runId }, value);
       setWriting(undefined);
     } catch {
       setWriting({ value, failed: true });

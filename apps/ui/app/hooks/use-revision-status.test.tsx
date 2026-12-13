@@ -9,6 +9,7 @@
  * actor, not the client's own bookkeeping.
  */
 
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { createActor, setup, types } from 'xstate';
@@ -64,7 +65,7 @@ const revisionChannel = (
   ...fields,
 });
 
-const projectId = 'alpha';
+const projectId = routeKeyFixture('alpha');
 
 /** The file-manager's own context, as far as this hook reads it. */
 const fileManagerMachine = setup({
@@ -81,7 +82,7 @@ const fileManagerMachine = setup({
 
 const fileManagerRef = createActor(fileManagerMachine).start();
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: projectId }) }));
 /* What the page stores on a copy's row from its status (OQ5, OQ7). */
 const factsStored = vi.hoisted(() => vi.fn(async (_facts: unknown) => undefined));
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({

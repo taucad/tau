@@ -130,8 +130,8 @@ export function RecordIssuesAction({
   readonly variant?: 'trigger' | 'inline';
   readonly onBeforeOpenFile?: () => void;
 }): React.JSX.Element {
-  const { projectId, projectRef, editorRef } = useProject();
-  const issues = useRecordIssues(projectId);
+  const { routeKey, projectRef, editorRef } = useProject();
+  const issues = useRecordIssues(routeKey);
   const summary = summarizeRecordIssues(issues);
   const debug = useFeature('tauDebug');
   const trigger = useRef<HTMLButtonElement>(null);

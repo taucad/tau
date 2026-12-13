@@ -1,6 +1,6 @@
+import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import { createContext } from 'react';
 import type { AnyActorRef } from 'xstate';
-import type { ProjectId } from '@taucad/project-core/project-id';
 import type { FileOpenSource } from '#types/editor.types.js';
 
 /** The editor events a library component sends to open or reveal a project file. */
@@ -40,7 +40,7 @@ export type ProjectContextValue = Readonly<{
    * migrated copy's own project id. It keys this device's stores, channels and routes. It is not the Tau Cloud project:
    * a cloud call names {@link ProjectContextValue.cloudProjectId}.
    */
-  projectId: string;
+  routeKey: WorkingCopyId;
   /**
    * The Tau Cloud project the open copy holds (route-key cloud identity D3), resolved once by the project provider from
    * the copy's row. `undefined` while the row is not read: a cloud query is then disabled and sends nothing.

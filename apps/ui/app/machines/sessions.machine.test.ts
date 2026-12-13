@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop -- settling is sequential by nature: each
    microtask turn has to land before the next one starts. */
 
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
@@ -20,6 +21,26 @@ import {
 import type { SessionsMachineEmitted, SessionsMachineEvent } from './sessions.machine.js';
 import type { ProjectSessionOpenRequest, ProjectSessionRegion } from './project-session.machine.js';
 import { projectSessionIgnoredEvents, projectSessionMachine } from './project-session.machine.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyProj0 = routeKeyFixture('proj0');
+const keyProj1 = routeKeyFixture('proj1');
+const keyProjA = routeKeyFixture('projA');
+const keyProjB = routeKeyFixture('projB');
+const keyProjC = routeKeyFixture('projC');
+const keyProjClean = routeKeyFixture('projClean');
+const keyProjDirty = routeKeyFixture('projDirty');
+const keyProjFirst = routeKeyFixture('projFirst');
+const keyProjGone = routeKeyFixture('projGone');
+const keyProjMissing = routeKeyFixture('projMissing');
+const keyProjNinth = routeKeyFixture('projNinth');
+const keyProjRun = routeKeyFixture('projRun');
+const keyProjRunning = routeKeyFixture('projRunning');
+const keyProjSecond = routeKeyFixture('projSecond');
+const keyProjTenth = routeKeyFixture('projTenth');
+const keyProjUnpushed = routeKeyFixture('projUnpushed');
+const keyProjGuard = routeKeyFixture('proj_guard');
+const keyA = routeKeyFixture('a');
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
@@ -46,33 +67,33 @@ const harness = (options?: {
   const stopped: string[] = [];
   const closeSteps: string[] = [];
   const readyChild = (region: ProjectSessionRegion) =>
-    createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
+    createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack }) => {
       sendBack({ type: 'childReady', region });
       return () => undefined;
     });
   /* The compute child is this session's liveness probe: its cleanup runs when
    * — and only when — the session stops its children. */
-  const computeChild = createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack }) => {
-    started.push(input.projectId);
+  const computeChild = createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ input, sendBack }) => {
+    started.push(input.routeKey);
     sendBack({ type: 'childReady', region: 'compute' });
-    return () => stopped.push(input.projectId);
+    return () => stopped.push(input.routeKey);
   });
 
   /* The file manager stand-in hands the session a file manager, so the real `revisions` child slot is filled and
    * the close's sync step runs through it. */
-  const fileManagerChild = createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
+  const fileManagerChild = createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack }) => {
     sendBack({ type: 'childReady', region: 'views' });
     sendBack({ type: 'fileManagerChanged', fileManagerRef: createActor(createCallbackLogic(() => undefined)) });
     return () => undefined;
   });
   type Command = EventObject & Readonly<{ requestId: string; kind?: string }>;
   /* The runtime stand-in answers the session's flush and close commands, as `runtimeRegionOn` does. */
-  const projectChild = createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack, receive }) => {
+  const projectChild = createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ input, sendBack, receive }) => {
     sendBack({ type: 'childReady', region: 'runtime' });
     receive((received) => {
       const event = received as Command;
       if (event.type === 'flushRuntime' && event.kind === 'close') {
-        closeSteps.push(`producers:${input.projectId}`);
+        closeSteps.push(`producers:${input.routeKey}`);
         // async-iife: bootstrap -- `receive` is synchronous; the child answers through `sendBack`.
         void (async () => {
           try {
@@ -113,42 +134,44 @@ const harness = (options?: {
   });
   /* The revisions stand-in reports its first file check settled (A14), and answers `quiesce` once the test's sync
    * flush settles. */
-  const revisionsChild = createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack, receive }) => {
-    sendBack({ type: 'fileCheckChanged', settled: true, judged: true });
-    receive((received) => {
-      const event = received as Command;
-      if (event.type !== 'quiesce') {
-        return;
-      }
-      closeSteps.push(`flush:${input.projectId}`);
-      // async-iife: bootstrap -- `receive` is synchronous; the child answers through `sendBack`.
-      void (async () => {
-        try {
-          await (typeof options?.closeFlush === 'function' ? options.closeFlush() : options?.closeFlush);
-          if (options?.closeNever === true) {
-            await new Promise<void>(() => {
-              /* Never settles: the session that cannot finish closing. */
+  const revisionsChild = createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(
+    ({ input, sendBack, receive }) => {
+      sendBack({ type: 'fileCheckChanged', settled: true, judged: true });
+      receive((received) => {
+        const event = received as Command;
+        if (event.type !== 'quiesce') {
+          return;
+        }
+        closeSteps.push(`flush:${input.routeKey}`);
+        // async-iife: bootstrap -- `receive` is synchronous; the child answers through `sendBack`.
+        void (async () => {
+          try {
+            await (typeof options?.closeFlush === 'function' ? options.closeFlush() : options?.closeFlush);
+            if (options?.closeNever === true) {
+              await new Promise<void>(() => {
+                /* Never settles: the session that cannot finish closing. */
+              });
+            }
+            sendBack({ type: 'syncQuiesced', requestId: event.requestId });
+          } catch (error) {
+            sendBack({
+              type: 'syncQuiesced',
+              requestId: event.requestId,
+              error: error instanceof Error ? error.message : String(error),
             });
           }
-          sendBack({ type: 'syncQuiesced', requestId: event.requestId });
-        } catch (error) {
-          sendBack({
-            type: 'syncQuiesced',
-            requestId: event.requestId,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      })();
-    });
-    return () => undefined;
-  });
+        })();
+      });
+      return () => undefined;
+    },
+  );
 
   const projectSession = projectSessionMachine.provide({
     actors: {
-      cancelRuns: fromSafeAsync<void, { projectId: string; runs: readonly string[] }>(async ({ input }) => {
-        closeSteps.push(`cancel:${input.projectId}`);
+      cancelRuns: fromSafeAsync<void, { routeKey: WorkingCopyId; runs: readonly string[] }>(async ({ input }) => {
+        closeSteps.push(`cancel:${input.routeKey}`);
       }),
-      releaseAgentHost: fromSafeAsync<void, { projectId: string }>(async () => undefined),
+      releaseAgentHost: fromSafeAsync<void, { routeKey: WorkingCopyId }>(async () => undefined),
       fileManager: fileManagerChild,
       project: projectChild,
       agentHost: readyChild('agentHost'),
@@ -180,12 +203,12 @@ const settle = async (): Promise<void> => {
 /** Say what a session's facts are, the way the real child reports them. */
 const report = (
   actor: ReturnType<typeof harness>['actor'],
-  projectId: string,
+  routeKey: WorkingCopyId,
   facts?: { runs?: number; dirty?: boolean; pushed?: boolean },
 ): void => {
   actor.send({
     type: 'sessionState',
-    projectId,
+    routeKey,
     state: 'live',
     runs: facts?.runs ?? 0,
     dirty: facts?.dirty ?? false,
@@ -193,10 +216,10 @@ const report = (
   });
 };
 
-const openIdle = async (actor: ReturnType<typeof harness>['actor'], projectId: string): Promise<void> => {
-  actor.send({ type: 'open', projectId, request: { workspace: '' } });
+const openIdle = async (actor: ReturnType<typeof harness>['actor'], routeKey: WorkingCopyId): Promise<void> => {
+  actor.send({ type: 'open', routeKey, request: { workspace: '' } });
   await settle();
-  report(actor, projectId);
+  report(actor, routeKey);
 };
 
 describe('sessionsMachine', async () => {
@@ -219,12 +242,12 @@ describe('sessionsMachine', async () => {
   it('opens a project once and treats a second open as a touch (I22)', async () => {
     const { actor, started } = harness();
 
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     await settle();
 
-    expect(started).toEqual(['projA']);
-    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projA']);
+    expect(started).toEqual([keyProjA]);
+    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjA]);
     actor.stop();
   });
 
@@ -238,28 +261,28 @@ describe('sessionsMachine', async () => {
       closeFlush: closeFlush.promise,
       inspect: guard.inspect,
     });
-    await openIdle(actor, 'projA');
-    await openIdle(actor, 'projB');
-    actor.send({ type: 'releaseMemory', keepProjectId: 'projB' });
+    await openIdle(actor, keyProjA);
+    await openIdle(actor, keyProjB);
+    actor.send({ type: 'releaseMemory', keepRouteKey: keyProjB });
     await settle();
-    expect(closeSteps).toEqual(['cancel:projA', 'producers:projA', 'flush:projA']);
+    expect(closeSteps).toEqual([`cancel:${keyProjA}`, `producers:${keyProjA}`, `flush:${keyProjA}`]);
 
-    actor.send({ type: 'open', projectId: 'projC', request: { workspace: '' } });
-    actor.send({ type: 'releaseMemory', keepProjectId: 'projB' });
-    actor.send({ type: 'idleExpired', projectId: 'projA' });
+    actor.send({ type: 'open', routeKey: keyProjC, request: { workspace: '' } });
+    actor.send({ type: 'releaseMemory', keepRouteKey: keyProjB });
+    actor.send({ type: 'idleExpired', routeKey: keyProjA });
     await settle();
-    expect(closeSteps).toEqual(['cancel:projA', 'producers:projA', 'flush:projA']);
-    expect(started).toEqual(['projA', 'projB']);
+    expect(closeSteps).toEqual([`cancel:${keyProjA}`, `producers:${keyProjA}`, `flush:${keyProjA}`]);
+    expect(started).toEqual([keyProjA, keyProjB]);
     expect(stopped).toEqual([]);
-    expect(actor.getSnapshot().context.pendingOpen?.projectId).toBe('projC');
-    expect(sessionsCloseSuggestions(actor.getSnapshot().context)).toEqual(['projB']);
+    expect(actor.getSnapshot().context.pendingOpen?.routeKey).toBe(keyProjC);
+    expect(sessionsCloseSuggestions(actor.getSnapshot().context)).toEqual([keyProjB]);
 
     closeFlush.resolve();
     await settle();
-    expect(stopped).toEqual(['projA']);
-    expect(started).toEqual(['projA', 'projB', 'projC']);
-    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projB', 'projC']);
-    expect(actor.getSnapshot().context.status['projC']?.state).toBe('live');
+    expect(stopped).toEqual([keyProjA]);
+    expect(started).toEqual([keyProjA, keyProjB, keyProjC]);
+    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjB, keyProjC]);
+    expect(actor.getSnapshot().context.status[keyProjC]?.state).toBe('live');
     expect(actor.getSnapshot().context.pendingOpen).toBeUndefined();
     actor.stop();
   });
@@ -274,27 +297,27 @@ describe('sessionsMachine', async () => {
       closeFlush: closeFlush.promise,
       inspect: guard.inspect,
     });
-    await openIdle(actor, 'projA');
-    const firstRef = actor.getSnapshot().context.refs['projA'];
+    await openIdle(actor, keyProjA);
+    const firstRef = actor.getSnapshot().context.refs[keyProjA];
     actor.send({ type: 'releaseMemory' });
     await settle();
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('closing');
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
 
-    actor.send({ type: 'open', projectId: 'projB', request: { workspace: '' } });
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
-    expect(started).toEqual(['projA']);
+    actor.send({ type: 'open', routeKey: keyProjB, request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
+    expect(started).toEqual([keyProjA]);
     expect(stopped).toEqual([]);
-    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projA']);
+    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjA]);
 
     closeFlush.resolve();
     await settle();
 
-    expect(stopped).toEqual(['projA']);
-    expect(started).toEqual(['projA', 'projA']);
-    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projA']);
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('live');
-    expect(actor.getSnapshot().context.refs['projA']).not.toBe(firstRef);
+    expect(stopped).toEqual([keyProjA]);
+    expect(started).toEqual([keyProjA, keyProjA]);
+    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjA]);
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('live');
+    expect(actor.getSnapshot().context.refs[keyProjA]).not.toBe(firstRef);
     actor.stop();
   });
 
@@ -310,20 +333,20 @@ describe('sessionsMachine', async () => {
         closeFlush: closeFlush.promise,
         inspect: guard.inspect,
       });
-      await openIdle(actor, 'projA');
+      await openIdle(actor, keyProjA);
       if (destination === 'existing') {
-        await openIdle(actor, 'projB');
+        await openIdle(actor, keyProjB);
       }
-      actor.send({ type: 'releaseMemory', keepProjectId: 'projB' });
+      actor.send({ type: 'releaseMemory', keepRouteKey: keyProjB });
       await settle();
-      actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
-      actor.send({ type: 'open', projectId: 'projB', request: { workspace: '' } });
+      actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
+      actor.send({ type: 'open', routeKey: keyProjB, request: { workspace: '' } });
       closeFlush.resolve();
       await settle();
 
-      expect(started).toEqual(['projA', 'projB']);
-      expect(stopped).toEqual(['projA']);
-      expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projB']);
+      expect(started).toEqual([keyProjA, keyProjB]);
+      expect(stopped).toEqual([keyProjA]);
+      expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjB]);
       expect(actor.getSnapshot().context.pendingOpen).toBeUndefined();
       actor.stop();
     },
@@ -339,16 +362,16 @@ describe('sessionsMachine', async () => {
       producerFlush: producerFlush.promise,
       inspect: guard.inspect,
     });
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
     actor.send({ type: 'releaseMemory' });
     await settle();
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     producerFlush.reject(new Error('Editor save refused'));
     await settle();
 
-    expect(started).toEqual(['projA']);
+    expect(started).toEqual([keyProjA]);
     expect(stopped).toEqual([]);
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('live');
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('live');
     expect(actor.getSnapshot().context.pendingOpen).toBeUndefined();
     expect(emitted.filter((event) => event.type === 'budgetRefused')).toEqual([]);
     actor.stop();
@@ -369,33 +392,33 @@ describe('sessionsMachine', async () => {
       inspect: guard.inspect,
     });
     try {
-      await openIdle(actor, 'projA');
-      const firstRef = actor.getSnapshot().context.refs['projA'];
+      await openIdle(actor, keyProjA);
+      const firstRef = actor.getSnapshot().context.refs[keyProjA];
       actor.send({ type: 'releaseMemory' });
       await settle();
-      expect(actor.getSnapshot().context.status['projA']?.state).toBe('closing');
-      actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+      expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
+      actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
       closeFlush.reject(new Error('Sync flush failed'));
       await settle();
 
-      expect(actor.getSnapshot().context.status['projA']?.state).toBe('failed');
-      expect(actor.getSnapshot().context.refs['projA']).toBe(firstRef);
-      expect(started).toEqual(['projA']);
+      expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('failed');
+      expect(actor.getSnapshot().context.refs[keyProjA]).toBe(firstRef);
+      expect(started).toEqual([keyProjA]);
       expect(stopped).toEqual([]);
       expect(flush).toHaveBeenCalledTimes(1);
-      expect(actor.getSnapshot().context.pendingOpen?.projectId).toBe('projA');
+      expect(actor.getSnapshot().context.pendingOpen?.routeKey).toBe(keyProjA);
       expect(emitted.filter((event) => event.type === 'budgetRefused')).toEqual([
-        { type: 'budgetRefused', projectId: 'projA', suggestions: ['projA'] },
+        { type: 'budgetRefused', routeKey: keyProjA, suggestions: [keyProjA] },
       ]);
 
-      actor.send({ type: 'close', projectId: 'projA', reason: 'user' });
+      actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
       await settle();
       expect(flush).toHaveBeenCalledTimes(2);
-      expect(stopped).toEqual(['projA']);
-      expect(started).toEqual(['projA', 'projA']);
-      expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projA']);
-      expect(actor.getSnapshot().context.refs['projA']).not.toBe(firstRef);
-      expect(actor.getSnapshot().context.status['projA']?.state).toBe('live');
+      expect(stopped).toEqual([keyProjA]);
+      expect(started).toEqual([keyProjA, keyProjA]);
+      expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjA]);
+      expect(actor.getSnapshot().context.refs[keyProjA]).not.toBe(firstRef);
+      expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('live');
       expect(actor.getSnapshot().context.pendingOpen).toBeUndefined();
     } finally {
       actor.stop();
@@ -408,16 +431,16 @@ describe('sessionsMachine', async () => {
       ignore: { sessions: sessionsIgnoredEvents, 'project-session': projectSessionIgnoredEvents },
     });
     const { actor, started, stopped } = harness({ budget: 1, closeFlush: closeFlush.promise, inspect: guard.inspect });
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
     actor.send({ type: 'releaseMemory' });
     await settle();
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     actor.send({ type: 'quit' });
     closeFlush.resolve();
     await settle();
 
-    expect(started).toEqual(['projA']);
-    expect(stopped).toEqual(['projA']);
+    expect(started).toEqual([keyProjA]);
+    expect(stopped).toEqual([keyProjA]);
     expect(actor.getSnapshot().matches('quiesced')).toBe(true);
     actor.stop();
   });
@@ -425,37 +448,37 @@ describe('sessionsMachine', async () => {
   it('keeps both projects live across navigation between them (pin a)', async () => {
     const { actor, started, stopped } = harness();
 
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
-    const firstRef = actor.getSnapshot().context.refs['projA'];
-    actor.send({ type: 'open', projectId: 'projB', request: { workspace: '' } });
-    actor.send({ type: 'touch', projectId: 'projA' });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
+    const firstRef = actor.getSnapshot().context.refs[keyProjA];
+    actor.send({ type: 'open', routeKey: keyProjB, request: { workspace: '' } });
+    actor.send({ type: 'touch', routeKey: keyProjA });
     await settle();
 
-    expect(started).toEqual(['projA', 'projB']);
+    expect(started).toEqual([keyProjA, keyProjB]);
     expect(stopped).toEqual([]);
-    expect(actor.getSnapshot().context.refs['projA']).toBe(firstRef);
+    expect(actor.getSnapshot().context.refs[keyProjA]).toBe(firstRef);
     actor.stop();
   });
 
   it('closes the least recently touched idle project for a ninth open (pin b, P47)', async () => {
     const { actor, emitted, started, stopped } = harness();
     for (let index = 0; index < browserLiveProjectBudget; index += 1) {
-      await openIdle(actor, `proj${index}`);
+      await openIdle(actor, routeKeyFixture(`proj${index}`));
     }
     /* Everything but `proj0` has been looked at since it was opened. */
     for (let index = 1; index < browserLiveProjectBudget; index += 1) {
-      actor.send({ type: 'touch', projectId: `proj${index}` });
+      actor.send({ type: 'touch', routeKey: routeKeyFixture(`proj${index}`) });
     }
 
-    actor.send({ type: 'open', projectId: 'projNinth', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjNinth, request: { workspace: '' } });
     await settle();
 
     /* Room is made, not refused: the ninth opens and the row it replaced says
      * why (`Closed · memory budget · reopen any time`). */
     expect(emitted.find((event) => event.type === 'budgetRefused')).toBeUndefined();
-    expect(stopped).toEqual(['proj0']);
-    expect(started).toContain('projNinth');
-    expect(actor.getSnapshot().context.closed['proj0']?.reason).toBe('budget');
+    expect(stopped).toEqual([keyProj0]);
+    expect(started).toContain(keyProjNinth);
+    expect(actor.getSnapshot().context.closed[keyProj0]?.reason).toBe('budget');
     expect(Object.keys(actor.getSnapshot().context.refs)).toHaveLength(browserLiveProjectBudget);
     actor.stop();
   });
@@ -463,10 +486,10 @@ describe('sessionsMachine', async () => {
   it('never evicts a project whose editor conflict is being recorded, and refuses when every one is (RV-W5b2 R2-1)', async () => {
     const { actor, emitted, stopped } = harness();
     for (let index = 0; index < browserLiveProjectBudget; index += 1) {
-      await openIdle(actor, `proj${index}`);
+      await openIdle(actor, routeKeyFixture(`proj${index}`));
     }
     for (let index = 1; index < browserLiveProjectBudget; index += 1) {
-      actor.send({ type: 'touch', projectId: `proj${index}` });
+      actor.send({ type: 'touch', routeKey: routeKeyFixture(`proj${index}`) });
     }
     const recording = (projectId: string): void => {
       actor.getSnapshot().context.refs[projectId]?.send({
@@ -477,40 +500,40 @@ describe('sessionsMachine', async () => {
       });
     };
     /* The least recently touched project is the one recording. */
-    recording('proj0');
+    recording(keyProj0);
 
-    actor.send({ type: 'open', projectId: 'projNinth', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjNinth, request: { workspace: '' } });
     await settle();
 
-    expect(stopped).toEqual(['proj1']);
-    expect(actor.getSnapshot().context.refs['proj0']).toBeDefined();
+    expect(stopped).toEqual([keyProj1]);
+    expect(actor.getSnapshot().context.refs[keyProj0]).toBeDefined();
 
     for (const projectId of Object.keys(actor.getSnapshot().context.refs)) {
       recording(projectId);
     }
-    actor.send({ type: 'open', projectId: 'projTenth', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjTenth, request: { workspace: '' } });
     await settle();
 
-    expect(emitted.find((event) => event.type === 'budgetRefused')?.projectId).toBe('projTenth');
-    expect(stopped).toEqual(['proj1']);
+    expect(emitted.find((event) => event.type === 'budgetRefused')?.routeKey).toBe(keyProjTenth);
+    expect(stopped).toEqual([keyProj1]);
     actor.stop();
   });
 
   it('refuses a ninth open when nothing is idle, naming the candidates (pin b2, I28)', async () => {
     const { actor, emitted, started } = harness();
     for (let index = 0; index < browserLiveProjectBudget; index += 1) {
-      const projectId = `proj${index}`;
-      actor.send({ type: 'open', projectId, request: { workspace: '' } });
+      const projectId = routeKeyFixture(`proj${index}`);
+      actor.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
       await settle();
       report(actor, projectId, { runs: 1 });
     }
 
-    actor.send({ type: 'open', projectId: 'projNinth', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjNinth, request: { workspace: '' } });
 
     const refusal = emitted.find((event) => event.type === 'budgetRefused');
-    expect(refusal?.projectId).toBe('projNinth');
+    expect(refusal?.routeKey).toBe(keyProjNinth);
     expect(refusal?.suggestions).toHaveLength(browserLiveProjectBudget);
-    expect(started).not.toContain('projNinth');
+    expect(started).not.toContain(keyProjNinth);
     actor.stop();
   });
 
@@ -521,189 +544,189 @@ describe('sessionsMachine', async () => {
     'closes the $label project without asking when another opens on a one-project device (B-08)',
     async ({ facts }) => {
       const { actor, emitted, started, stopped } = harness({ budget: constrainedLiveProjectBudget });
-      actor.send({ type: 'open', projectId: 'projFirst', request: { workspace: '' } });
+      actor.send({ type: 'open', routeKey: keyProjFirst, request: { workspace: '' } });
       await settle();
-      report(actor, 'projFirst', facts);
+      report(actor, keyProjFirst, facts);
 
-      actor.send({ type: 'open', projectId: 'projSecond', request: { workspace: '' } });
+      actor.send({ type: 'open', routeKey: keyProjSecond, request: { workspace: '' } });
       await settle();
 
       /* Opening the second project is the only way forward from the first, so it
        * takes the dialog's one answer: the person's own close, flush included (I25). */
       expect(emitted.find((event) => event.type === 'budgetRefused')).toBeUndefined();
-      expect(stopped).toEqual(['projFirst']);
-      expect(started).toEqual(['projFirst', 'projSecond']);
-      expect(actor.getSnapshot().context.closed['projFirst']?.reason).toBe('user');
-      expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projSecond']);
+      expect(stopped).toEqual([keyProjFirst]);
+      expect(started).toEqual([keyProjFirst, keyProjSecond]);
+      expect(actor.getSnapshot().context.closed[keyProjFirst]?.reason).toBe('user');
+      expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjSecond]);
       actor.stop();
     },
   );
 
   it('still asks before stopping a running project on a one-project device (I24)', async () => {
     const { actor, emitted, started, stopped } = harness({ budget: constrainedLiveProjectBudget });
-    actor.send({ type: 'open', projectId: 'projFirst', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjFirst, request: { workspace: '' } });
     await settle();
-    report(actor, 'projFirst', { runs: 1 });
+    report(actor, keyProjFirst, { runs: 1 });
 
-    actor.send({ type: 'open', projectId: 'projSecond', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjSecond, request: { workspace: '' } });
     await settle();
 
     expect(emitted.find((event) => event.type === 'budgetRefused')).toMatchObject({
-      projectId: 'projSecond',
-      suggestions: ['projFirst'],
+      routeKey: keyProjSecond,
+      suggestions: [keyProjFirst],
     });
     expect(stopped).toEqual([]);
-    expect(started).toEqual(['projFirst']);
+    expect(started).toEqual([keyProjFirst]);
     actor.stop();
   });
 
   it('keeps refusing a ninth open in the browser when every project is dirty (desktop budget unchanged)', async () => {
     const { actor, emitted, started } = harness();
     for (let index = 0; index < browserLiveProjectBudget; index += 1) {
-      const projectId = `proj${index}`;
-      actor.send({ type: 'open', projectId, request: { workspace: '' } });
+      const projectId = routeKeyFixture(`proj${index}`);
+      actor.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
       await settle();
       report(actor, projectId, { dirty: true });
     }
 
-    actor.send({ type: 'open', projectId: 'projNinth', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjNinth, request: { workspace: '' } });
     await settle();
 
-    expect(emitted.find((event) => event.type === 'budgetRefused')?.projectId).toBe('projNinth');
-    expect(started).not.toContain('projNinth');
+    expect(emitted.find((event) => event.type === 'budgetRefused')?.routeKey).toBe(keyProjNinth);
+    expect(started).not.toContain(keyProjNinth);
     actor.stop();
   });
 
   it('asks the person when the project closed to make room refuses to close (R4)', async () => {
     const { actor, emitted, started, stopped } = harness({ budget: constrainedLiveProjectBudget, flushRefuses: true });
-    await openIdle(actor, 'projFirst');
+    await openIdle(actor, keyProjFirst);
 
-    actor.send({ type: 'open', projectId: 'projSecond', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjSecond, request: { workspace: '' } });
     await settle();
 
     /* The close came back live with its reason recorded; the open is not left
      * waiting on a slot that will never free. */
     expect(stopped).toEqual([]);
-    expect(started).toEqual(['projFirst']);
+    expect(started).toEqual([keyProjFirst]);
     expect(emitted.find((event) => event.type === 'budgetRefused')).toMatchObject({
-      projectId: 'projSecond',
-      suggestions: ['projFirst'],
+      routeKey: keyProjSecond,
+      suggestions: [keyProjFirst],
     });
-    expect(actor.getSnapshot().context.pendingOpen?.projectId).toBe('projSecond');
+    expect(actor.getSnapshot().context.pendingOpen?.routeKey).toBe(keyProjSecond);
     actor.stop();
   });
 
   it('offers the idle window again once the refusal is gone (R6)', async () => {
     const { actor, stopped } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     await settle();
-    report(actor, 'projA', { runs: 1 });
+    report(actor, keyProjA, { runs: 1 });
 
-    actor.send({ type: 'idleExpired', projectId: 'projA' });
-    expect(actor.getSnapshot().context.refusals['projA']).toBe('running');
+    actor.send({ type: 'idleExpired', routeKey: keyProjA });
+    expect(actor.getSnapshot().context.refusals[keyProjA]).toBe('running');
     expect(stopped).toEqual([]);
 
     /* The run settled: the reason is gone and the row stops saying it. */
-    report(actor, 'projA');
-    expect(actor.getSnapshot().context.refusals['projA']).toBeUndefined();
+    report(actor, keyProjA);
+    expect(actor.getSnapshot().context.refusals[keyProjA]).toBeUndefined();
 
-    actor.send({ type: 'idleExpired', projectId: 'projA' });
+    actor.send({ type: 'idleExpired', routeKey: keyProjA });
     await settle();
-    expect(stopped).toEqual(['projA']);
-    expect(actor.getSnapshot().context.closed['projA']?.reason).toBe('idle');
+    expect(stopped).toEqual([keyProjA]);
+    expect(actor.getSnapshot().context.closed[keyProjA]?.reason).toBe('idle');
     actor.stop();
   });
 
   it('suggests only projects a policy could close', async () => {
     const { actor } = harness({ budget: 3 });
-    await openIdle(actor, 'projClean');
-    actor.send({ type: 'open', projectId: 'projRunning', request: { workspace: '' } });
-    report(actor, 'projRunning', { runs: 1 });
-    actor.send({ type: 'open', projectId: 'projDirty', request: { workspace: '' } });
-    report(actor, 'projDirty', { dirty: true });
+    await openIdle(actor, keyProjClean);
+    actor.send({ type: 'open', routeKey: keyProjRunning, request: { workspace: '' } });
+    report(actor, keyProjRunning, { runs: 1 });
+    actor.send({ type: 'open', routeKey: keyProjDirty, request: { workspace: '' } });
+    report(actor, keyProjDirty, { dirty: true });
 
-    expect(sessionsCloseSuggestions(actor.getSnapshot().context)).toEqual(['projClean']);
+    expect(sessionsCloseSuggestions(actor.getSnapshot().context)).toEqual([keyProjClean]);
     actor.stop();
   });
 
   it('never closes a running, dirty or unpushed project on the idle window (pin c)', async () => {
     const { actor, stopped } = harness();
-    actor.send({ type: 'open', projectId: 'projRunning', request: { workspace: '' } });
-    report(actor, 'projRunning', { runs: 1 });
-    actor.send({ type: 'open', projectId: 'projDirty', request: { workspace: '' } });
-    report(actor, 'projDirty', { dirty: true });
-    actor.send({ type: 'open', projectId: 'projUnpushed', request: { workspace: '' } });
-    report(actor, 'projUnpushed', { pushed: false });
+    actor.send({ type: 'open', routeKey: keyProjRunning, request: { workspace: '' } });
+    report(actor, keyProjRunning, { runs: 1 });
+    actor.send({ type: 'open', routeKey: keyProjDirty, request: { workspace: '' } });
+    report(actor, keyProjDirty, { dirty: true });
+    actor.send({ type: 'open', routeKey: keyProjUnpushed, request: { workspace: '' } });
+    report(actor, keyProjUnpushed, { pushed: false });
 
-    for (const projectId of ['projRunning', 'projDirty', 'projUnpushed']) {
-      actor.send({ type: 'idleExpired', projectId });
+    for (const projectId of [keyProjRunning, keyProjDirty, keyProjUnpushed]) {
+      actor.send({ type: 'idleExpired', routeKey: projectId });
     }
 
     expect(stopped).toEqual([]);
     expect(actor.getSnapshot().context.refusals).toEqual({
-      projRunning: 'running',
-      projDirty: 'dirty',
-      projUnpushed: 'unpushed',
+      [keyProjRunning]: 'running',
+      [keyProjDirty]: 'dirty',
+      [keyProjUnpushed]: 'unpushed',
     });
     actor.stop();
   });
 
   it('closes an idle project on the idle window and records the reason', async () => {
     const { actor, stopped } = harness();
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
 
-    actor.send({ type: 'idleExpired', projectId: 'projA' });
+    actor.send({ type: 'idleExpired', routeKey: keyProjA });
     await settle();
 
-    expect(stopped).toEqual(['projA']);
+    expect(stopped).toEqual([keyProjA]);
     expect(actor.getSnapshot().context.refs).toEqual({});
-    expect(actor.getSnapshot().context.closed['projA']?.reason).toBe('idle');
+    expect(actor.getSnapshot().context.closed[keyProjA]?.reason).toBe('idle');
     actor.stop();
   });
 
   it('clears the closed record and the refusal when the project is opened again', async () => {
     const { actor } = harness();
-    await openIdle(actor, 'projA');
-    actor.send({ type: 'idleExpired', projectId: 'projA' });
+    await openIdle(actor, keyProjA);
+    actor.send({ type: 'idleExpired', routeKey: keyProjA });
     await settle();
-    expect(actor.getSnapshot().context.closed['projA']).toBeDefined();
+    expect(actor.getSnapshot().context.closed[keyProjA]).toBeDefined();
 
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
 
-    expect(actor.getSnapshot().context.closed['projA']).toBeUndefined();
+    expect(actor.getSnapshot().context.closed[keyProjA]).toBeUndefined();
     actor.stop();
   });
 
   it('announces the live set on every open and close', async () => {
     const { actor, emitted } = harness();
-    await openIdle(actor, 'projA');
-    await openIdle(actor, 'projB');
-    actor.send({ type: 'close', projectId: 'projA', reason: 'user' });
+    await openIdle(actor, keyProjA);
+    await openIdle(actor, keyProjB);
+    actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
 
     expect(emitted.filter((event) => event.type === 'liveSetChanged')).toEqual([
-      { type: 'liveSetChanged', projectIds: ['projA'] },
-      { type: 'liveSetChanged', projectIds: ['projA', 'projB'] },
-      { type: 'liveSetChanged', projectIds: ['projB'] },
+      { type: 'liveSetChanged', routeKeys: [keyProjA] },
+      { type: 'liveSetChanged', routeKeys: [keyProjA, keyProjB] },
+      { type: 'liveSetChanged', routeKeys: [keyProjB] },
     ]);
     actor.stop();
   });
 
   it('runs every session closing before it is quiesced, and quitAnyway short-circuits (pin e)', async () => {
     const closed = harness();
-    await openIdle(closed.actor, 'projA');
-    await openIdle(closed.actor, 'projB');
+    await openIdle(closed.actor, keyProjA);
+    await openIdle(closed.actor, keyProjB);
 
     closed.actor.send({ type: 'quit' });
     await settle();
 
-    expect(closed.stopped).toEqual(['projA', 'projB']);
+    expect(closed.stopped).toEqual([keyProjA, keyProjB]);
     expect(closed.actor.getSnapshot().matches('quiesced')).toBe(true);
     expect(closed.emitted).toContainEqual({ type: 'quiesced', forced: false });
     closed.actor.stop();
 
     const stuck = harness({ closeNever: true });
-    await openIdle(stuck.actor, 'projA');
+    await openIdle(stuck.actor, keyProjA);
     stuck.actor.send({ type: 'quit' });
     await settle();
     expect(stuck.actor.getSnapshot().matches('quitting')).toBe(true);
@@ -716,7 +739,7 @@ describe('sessionsMachine', async () => {
 
   it('does not claim quiescence when a session never finishes closing', async () => {
     const { actor, emitted } = harness({ closeNever: true });
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
     actor.send({ type: 'quit' });
 
     await vi.advanceTimersByTimeAsync(1100);
@@ -738,8 +761,8 @@ describe('sessionsMachine', async () => {
   it('ignores a touch or close for a project that is not live', async () => {
     const { actor, stopped } = harness();
 
-    actor.send({ type: 'touch', projectId: 'projMissing' });
-    actor.send({ type: 'close', projectId: 'projMissing', reason: 'user' });
+    actor.send({ type: 'touch', routeKey: keyProjMissing });
+    actor.send({ type: 'close', routeKey: keyProjMissing, reason: 'user' });
     await settle();
 
     expect(stopped).toEqual([]);
@@ -749,33 +772,33 @@ describe('sessionsMachine', async () => {
 
   it('closes every idle project but the focused one when memory must be freed, and says why (B-08, D-UI-01)', async () => {
     const { actor, stopped } = harness();
-    await openIdle(actor, 'projA');
-    await openIdle(actor, 'projB');
-    await openIdle(actor, 'projC');
-    actor.send({ type: 'open', projectId: 'projRunning', request: { workspace: '' } });
+    await openIdle(actor, keyProjA);
+    await openIdle(actor, keyProjB);
+    await openIdle(actor, keyProjC);
+    actor.send({ type: 'open', routeKey: keyProjRunning, request: { workspace: '' } });
     await settle();
-    report(actor, 'projRunning', { runs: 1 });
+    report(actor, keyProjRunning, { runs: 1 });
 
-    actor.send({ type: 'releaseMemory', keepProjectId: 'projB' });
+    actor.send({ type: 'releaseMemory', keepRouteKey: keyProjB });
     await settle();
 
-    expect(stopped.sort()).toEqual(['projA', 'projC']);
-    expect(Object.keys(actor.getSnapshot().context.refs).sort()).toEqual(['projB', 'projRunning']);
-    expect(actor.getSnapshot().context.closed['projA']?.reason).toBe('memory');
-    expect(actor.getSnapshot().context.closed['projC']?.reason).toBe('memory');
+    expect(stopped.sort()).toEqual([keyProjA, keyProjC]);
+    expect(Object.keys(actor.getSnapshot().context.refs).sort()).toEqual([keyProjB, keyProjRunning]);
+    expect(actor.getSnapshot().context.closed[keyProjA]?.reason).toBe('memory');
+    expect(actor.getSnapshot().context.closed[keyProjC]?.reason).toBe('memory');
     /* A running project is never a policy's to close (I24); its row says why. */
-    expect(actor.getSnapshot().context.refusals['projRunning']).toBe('running');
+    expect(actor.getSnapshot().context.refusals[keyProjRunning]).toBe('running');
     actor.stop();
   });
 
   it('releases every idle project when no project is focused (D-MEAS-05)', async () => {
     const { actor, stopped } = harness();
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
 
     actor.send({ type: 'releaseMemory' });
     await settle();
 
-    expect(stopped).toEqual(['projA']);
+    expect(stopped).toEqual([keyProjA]);
     expect(actor.getSnapshot().context.refs).toEqual({});
     actor.stop();
   });
@@ -789,7 +812,7 @@ describe('sessionsMachine', async () => {
 
   it('holds no function in context', async () => {
     const { actor } = harness();
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
 
     for (const [key, value] of Object.entries(actor.getSnapshot().context)) {
       expect(typeof value, key).not.toBe('function');
@@ -821,12 +844,12 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
   it('should give the request of an open to the session it spawns', async () => {
     const { actor } = harness();
-    const request = requestFor('projA', { createdChatId: 'chat-new', epoch: 3 });
+    const request = requestFor(keyProjA, { createdChatId: 'chat-new', epoch: 3 });
 
-    actor.send({ type: 'open', projectId: 'projA', request });
+    actor.send({ type: 'open', routeKey: keyProjA, request });
     await settle();
 
-    expect(sessionRequest(actor, 'projA')).toEqual(request);
+    expect(sessionRequest(actor, keyProjA)).toEqual(request);
     actor.stop();
   });
 
@@ -835,9 +858,9 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
   it('should spawn every open with the request it carries, since no open is bare', async () => {
     const { actor } = harness();
 
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
 
-    expect(sessionRequest(actor, 'projA')).toEqual({ workspace: '' });
+    expect(sessionRequest(actor, keyProjA)).toEqual({ workspace: '' });
     expectTypeOf<
       Extract<SessionsMachineEvent, { type: 'open' }>['request']
     >().toEqualTypeOf<ProjectSessionOpenRequest>();
@@ -847,19 +870,19 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
   it('should resume a pending open with the request it came with', async () => {
     const closeFlush = Promise.withResolvers<void>();
     const { actor, started } = harness({ budget: 2, closeFlush: closeFlush.promise });
-    await openIdle(actor, 'projA');
-    await openIdle(actor, 'projB');
-    const request = requestFor('projC');
+    await openIdle(actor, keyProjA);
+    await openIdle(actor, keyProjB);
+    const request = requestFor(keyProjC);
 
-    actor.send({ type: 'open', projectId: 'projC', request });
+    actor.send({ type: 'open', routeKey: keyProjC, request });
     await settle();
-    expect(actor.getSnapshot().context.pendingOpen).toEqual({ projectId: 'projC', request });
-    expect(started).toEqual(['projA', 'projB']);
+    expect(actor.getSnapshot().context.pendingOpen).toEqual({ routeKey: keyProjC, request });
+    expect(started).toEqual([keyProjA, keyProjB]);
 
     closeFlush.resolve();
     await settle();
-    expect(started).toEqual(['projA', 'projB', 'projC']);
-    expect(sessionRequest(actor, 'projC')).toEqual(request);
+    expect(started).toEqual([keyProjA, keyProjB, keyProjC]);
+    expect(sessionRequest(actor, keyProjC)).toEqual(request);
     expect(actor.getSnapshot().context.pendingOpen).toBeUndefined();
     actor.stop();
   });
@@ -870,122 +893,122 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
       budget: constrainedLiveProjectBudget,
       closeFlush: closeFlush.promise,
     });
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
 
-    actor.send({ type: 'open', projectId: 'projB', request: requestFor('projB') });
+    actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB) });
     await settle();
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('closing');
-    expect(actor.getSnapshot().context.pendingOpen).toEqual({ projectId: 'projB', request: requestFor('projB') });
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
+    expect(actor.getSnapshot().context.pendingOpen).toEqual({ routeKey: keyProjB, request: requestFor(keyProjB) });
 
-    actor.send({ type: 'open', projectId: 'projC', request: requestFor('projC') });
+    actor.send({ type: 'open', routeKey: keyProjC, request: requestFor(keyProjC) });
     await settle();
-    expect(actor.getSnapshot().context.pendingOpen).toEqual({ projectId: 'projC', request: requestFor('projC') });
+    expect(actor.getSnapshot().context.pendingOpen).toEqual({ routeKey: keyProjC, request: requestFor(keyProjC) });
 
     closeFlush.resolve();
     await settle();
-    expect(stopped).toEqual(['projA']);
-    expect(started).toEqual(['projA', 'projC']);
-    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual(['projC']);
-    expect(sessionRequest(actor, 'projC')).toEqual(requestFor('projC'));
+    expect(stopped).toEqual([keyProjA]);
+    expect(started).toEqual([keyProjA, keyProjC]);
+    expect(Object.keys(actor.getSnapshot().context.refs)).toEqual([keyProjC]);
+    expect(sessionRequest(actor, keyProjC)).toEqual(requestFor(keyProjC));
     actor.stop();
   });
 
   it('should keep the request of an open that switch-closes an unpushed project on a one-project device (B-08)', async () => {
     const closeFlush = Promise.withResolvers<void>();
     const { actor, started } = harness({ budget: constrainedLiveProjectBudget, closeFlush: closeFlush.promise });
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     await settle();
-    report(actor, 'projA', { pushed: false });
-    const request = requestFor('projB');
+    report(actor, keyProjA, { pushed: false });
+    const request = requestFor(keyProjB);
 
-    actor.send({ type: 'open', projectId: 'projB', request });
+    actor.send({ type: 'open', routeKey: keyProjB, request });
     await settle();
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('closing');
-    expect(actor.getSnapshot().context.pendingOpen).toEqual({ projectId: 'projB', request });
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
+    expect(actor.getSnapshot().context.pendingOpen).toEqual({ routeKey: keyProjB, request });
 
     closeFlush.resolve();
     await settle();
-    expect(started).toEqual(['projA', 'projB']);
-    expect(sessionRequest(actor, 'projB')).toEqual(request);
+    expect(started).toEqual([keyProjA, keyProjB]);
+    expect(sessionRequest(actor, keyProjB)).toEqual(request);
     actor.stop();
   });
 
   it('should replace a pending request with a newer open of the same project', async () => {
     const closeFlush = Promise.withResolvers<void>();
     const { actor } = harness({ budget: constrainedLiveProjectBudget, closeFlush: closeFlush.promise });
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
 
-    actor.send({ type: 'open', projectId: 'projB', request: requestFor('projB') });
-    actor.send({ type: 'open', projectId: 'projB', request: requestFor('projB', { chatId: 'chat-2' }) });
+    actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB) });
+    actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB, { chatId: 'chat-2' }) });
     await settle();
     closeFlush.resolve();
     await settle();
 
-    expect(sessionRequest(actor, 'projB')).toEqual(requestFor('projB', { chatId: 'chat-2' }));
+    expect(sessionRequest(actor, keyProjB)).toEqual(requestFor(keyProjB, { chatId: 'chat-2' }));
     actor.stop();
   });
 
   it('should resume a budget-refused open with its request once the person closes a project (R8)', async () => {
     const { actor, started, emitted } = harness({ budget: 2 });
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     await settle();
-    report(actor, 'projA', { runs: 1 });
-    actor.send({ type: 'open', projectId: 'projRun', request: { workspace: '' } });
+    report(actor, keyProjA, { runs: 1 });
+    actor.send({ type: 'open', routeKey: keyProjRun, request: { workspace: '' } });
     await settle();
-    report(actor, 'projRun', { runs: 1 });
-    const request = requestFor('projB');
+    report(actor, keyProjRun, { runs: 1 });
+    const request = requestFor(keyProjB);
 
-    actor.send({ type: 'open', projectId: 'projB', request });
+    actor.send({ type: 'open', routeKey: keyProjB, request });
     await settle();
-    expect(emitted.find((event) => event.type === 'budgetRefused')?.projectId).toBe('projB');
-    expect(actor.getSnapshot().context.pendingOpen).toEqual({ projectId: 'projB', request });
+    expect(emitted.find((event) => event.type === 'budgetRefused')?.routeKey).toBe(keyProjB);
+    expect(actor.getSnapshot().context.pendingOpen).toEqual({ routeKey: keyProjB, request });
 
-    report(actor, 'projA');
-    actor.send({ type: 'close', projectId: 'projA', reason: 'user' });
+    report(actor, keyProjA);
+    actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
 
-    expect(started).toEqual(['projA', 'projRun', 'projB']);
-    expect(sessionRequest(actor, 'projB')).toEqual(request);
+    expect(started).toEqual([keyProjA, keyProjRun, keyProjB]);
+    expect(sessionRequest(actor, keyProjB)).toEqual(request);
     actor.stop();
   });
 
   it('should keep a return to a closing project with its request and resume it once the close lands', async () => {
     const closeFlush = Promise.withResolvers<void>();
     const { actor, started } = harness({ budget: 2, closeFlush: closeFlush.promise });
-    await openIdle(actor, 'projA');
-    actor.send({ type: 'close', projectId: 'projA', reason: 'user' });
+    await openIdle(actor, keyProjA);
+    actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
-    const request = requestFor('projA', { chatId: 'chat-back' });
+    const request = requestFor(keyProjA, { chatId: 'chat-back' });
 
-    actor.send({ type: 'open', projectId: 'projA', request });
+    actor.send({ type: 'open', routeKey: keyProjA, request });
     await settle();
-    expect(actor.getSnapshot().context.pendingOpen).toEqual({ projectId: 'projA', request });
+    expect(actor.getSnapshot().context.pendingOpen).toEqual({ routeKey: keyProjA, request });
 
     closeFlush.resolve();
     await settle();
-    expect(started).toEqual(['projA', 'projA']);
-    expect(sessionRequest(actor, 'projA')).toEqual(request);
+    expect(started).toEqual([keyProjA, keyProjA]);
+    expect(sessionRequest(actor, keyProjA)).toEqual(request);
     actor.stop();
   });
 
   it('should touch a live project on an open and forward the chat of its request to its session', async () => {
     const { actor, started } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
     await settle();
-    const before = actor.getSnapshot().context.touchOrder['projA'] ?? 0;
+    const before = actor.getSnapshot().context.touchOrder[keyProjA] ?? 0;
 
     actor.send({
       type: 'open',
-      projectId: 'projA',
-      request: requestFor('projA', { chatId: 'chat-2', createdChatId: 'chat-2', nativeKernelId: 'replicad' }),
+      routeKey: keyProjA,
+      request: requestFor(keyProjA, { chatId: 'chat-2', createdChatId: 'chat-2', nativeKernelId: 'replicad' }),
     });
     await settle();
 
-    expect(started).toEqual(['projA']);
-    expect(actor.getSnapshot().context.touchOrder['projA']).toBeGreaterThan(before);
+    expect(started).toEqual([keyProjA]);
+    expect(actor.getSnapshot().context.touchOrder[keyProjA]).toBeGreaterThan(before);
     /* Only the chat fields move: the session keeps the kernel and workspace it opened with. */
-    expect(sessionRequest(actor, 'projA')).toEqual(
-      requestFor('projA', { chatId: 'chat-2', createdChatId: 'chat-2', nativeKernelId: 'build123d' }),
+    expect(sessionRequest(actor, keyProjA)).toEqual(
+      requestFor(keyProjA, { chatId: 'chat-2', createdChatId: 'chat-2', nativeKernelId: 'build123d' }),
     );
     actor.stop();
   });
@@ -995,66 +1018,66 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     ['a created chat id alone', { createdChatId: 'chat-new' }, { chatId: undefined, createdChatId: 'chat-new' }],
   ])('should forward the chat of a live open whose request carries %s', async (_name, chat, expected) => {
     const { actor } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
     await settle();
 
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: 'ws-projA', ...chat } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: `ws-${keyProjA}`, ...chat } });
     await settle();
 
-    expect(sessionRequest(actor, 'projA')).toEqual({ ...requestFor('projA'), ...expected });
+    expect(sessionRequest(actor, keyProjA)).toEqual({ ...requestFor(keyProjA), ...expected });
     actor.stop();
   });
 
   it('should forward the chat to a closing session, so a return its refused close keeps live holds the new chat', async () => {
     const producerFlush = Promise.withResolvers<void>();
     const { actor } = harness({ producerFlush: producerFlush.promise, flushRefuses: true });
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
     await settle();
-    actor.send({ type: 'close', projectId: 'projA', reason: 'user' });
+    actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('closing');
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
 
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { chatId: 'chat-2' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-2' }) });
     producerFlush.resolve();
     await settle();
 
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('live');
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('live');
     expect(actor.getSnapshot().context.pendingOpen).toBeUndefined();
-    expect(sessionRequest(actor, 'projA')?.chatId).toBe('chat-2');
+    expect(sessionRequest(actor, keyProjA)?.chatId).toBe('chat-2');
 
-    actor.send({ type: 'close', projectId: 'projA', reason: 'user' });
+    actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
-    actor.send({ type: 'chatRequested', projectId: 'projA', chatId: 'chat-3' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-3' });
     await settle();
-    expect(sessionRequest(actor, 'projA')?.chatId).toBe('chat-3');
+    expect(sessionRequest(actor, keyProjA)?.chatId).toBe('chat-3');
     actor.stop();
   });
 
   it('should forward chatRequested from the registry to a session that is closing', async () => {
     const closeFlush = Promise.withResolvers<void>();
     const { actor } = harness({ closeFlush: closeFlush.promise });
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
     await settle();
-    actor.send({ type: 'close', projectId: 'projA', reason: 'user' });
+    actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
-    expect(actor.getSnapshot().context.status['projA']?.state).toBe('closing');
+    expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
 
-    actor.send({ type: 'chatRequested', projectId: 'projA', chatId: 'chat-3' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-3' });
 
-    expect(sessionRequest(actor, 'projA')?.chatId).toBe('chat-3');
+    expect(sessionRequest(actor, keyProjA)?.chatId).toBe('chat-3');
     closeFlush.resolve();
     actor.stop();
   });
 
   it('should forward a chatRequested that names no chat, clearing both fields', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { createdChatId: 'chat-new' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { createdChatId: 'chat-new' }) });
     await settle();
 
-    actor.send({ type: 'chatRequested', projectId: 'projA' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA });
 
-    expect(sessionRequest(actor, 'projA')).toEqual({
-      workspace: 'ws-projA',
+    expect(sessionRequest(actor, keyProjA)).toEqual({
+      workspace: `ws-${keyProjA}`,
       nativeKernelId: 'build123d',
       chatId: undefined,
       createdChatId: undefined,
@@ -1066,14 +1089,14 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
    * always hears the open's chat; the next row holds a request that names none. Only the chat fields move. */
   it('should forward the chat of every open to a live project, keeping its workspace and kernel', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
     await settle();
 
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     await settle();
 
-    expect(sessionRequest(actor, 'projA')).toEqual({
-      ...requestFor('projA'),
+    expect(sessionRequest(actor, keyProjA)).toEqual({
+      ...requestFor(keyProjA),
       chatId: undefined,
       createdChatId: undefined,
     });
@@ -1084,26 +1107,26 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
    * editor shows; before A6d the provider's prop carried that to the editor. */
   it('should hand a live project the chat of an open whose request carries none, clearing its chat', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
     await settle();
 
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: 'ws-projA' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: `ws-${keyProjA}` } });
     await settle();
 
-    expect(sessionRequest(actor, 'projA')).toMatchObject({ chatId: undefined, createdChatId: undefined });
+    expect(sessionRequest(actor, keyProjA)).toMatchObject({ chatId: undefined, createdChatId: undefined });
     actor.stop();
   });
 
   it('should forward chatRequested to a live session, an undefined chat clearing its field', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA', { createdChatId: 'chat-new' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { createdChatId: 'chat-new' }) });
     await settle();
 
-    actor.send({ type: 'chatRequested', projectId: 'projA', chatId: 'chat-2' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-2' });
     await settle();
 
-    expect(sessionRequest(actor, 'projA')).toEqual({
-      workspace: 'ws-projA',
+    expect(sessionRequest(actor, keyProjA)).toEqual({
+      workspace: `ws-${keyProjA}`,
       nativeKernelId: 'build123d',
       chatId: 'chat-2',
       createdChatId: undefined,
@@ -1113,23 +1136,25 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
   it('should forward both chat fields of chatRequested to a live session', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', projectId: 'projA', request: requestFor('projA') });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA) });
     await settle();
 
-    actor.send({ type: 'chatRequested', projectId: 'projA', chatId: 'chat-2', createdChatId: 'chat-3' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-2', createdChatId: 'chat-3' });
     await settle();
 
-    expect(sessionRequest(actor, 'projA')).toEqual(requestFor('projA', { chatId: 'chat-2', createdChatId: 'chat-3' }));
+    expect(sessionRequest(actor, keyProjA)).toEqual(
+      requestFor(keyProjA, { chatId: 'chat-2', createdChatId: 'chat-3' }),
+    );
     actor.stop();
   });
 
   it('should keep the open facts a session reports on its status', async () => {
     const { actor } = harness();
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
 
     actor.send({
       type: 'sessionState',
-      projectId: 'projA',
+      routeKey: keyProjA,
       state: 'live',
       runs: 0,
       dirty: false,
@@ -1137,16 +1162,16 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
       availability: 'pending',
     });
 
-    expect(actor.getSnapshot().context.status['projA']).toMatchObject({ availability: 'pending' });
+    expect(actor.getSnapshot().context.status[keyProjA]).toMatchObject({ availability: 'pending' });
     actor.stop();
   });
 
   it('should keep the status entry and map when a session reports the facts it already has (U2)', async () => {
     const { actor } = harness();
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
     const report = {
       type: 'sessionState',
-      projectId: 'projA',
+      routeKey: keyProjA,
       state: 'live',
       runs: 0,
       dirty: false,
@@ -1161,20 +1186,20 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
     expect(actor.getSnapshot().context.status).toBe(before);
     actor.send({ ...report, dirty: true });
-    expect(actor.getSnapshot().context.status['projA']).toMatchObject({ dirty: true });
+    expect(actor.getSnapshot().context.status[keyProjA]).toMatchObject({ dirty: true });
     actor.stop();
   });
 
   it('should change nothing on chatRequested for a project that is not live (MC-R18)', async () => {
     const { actor, started, emitted } = harness();
-    await openIdle(actor, 'projA');
+    await openIdle(actor, keyProjA);
     const before = actor.getSnapshot().context;
 
-    actor.send({ type: 'chatRequested', projectId: 'projGone', chatId: 'chat-1' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjGone, chatId: 'chat-1' });
     await settle();
 
     expect(actor.getSnapshot().context).toBe(before);
-    expect(started).toEqual(['projA']);
+    expect(started).toEqual([keyProjA]);
     expect(emitted.filter((event) => event.type !== 'liveSetChanged')).toEqual([]);
     actor.stop();
   });
@@ -1182,10 +1207,10 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
   it("should report the first file check settled on a session's status", async () => {
     const { actor } = harness();
 
-    actor.send({ type: 'open', projectId: 'projA', request: { workspace: '' } });
+    actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
     await settle();
 
-    expect(actor.getSnapshot().context.status['projA']).toMatchObject({
+    expect(actor.getSnapshot().context.status[keyProjA]).toMatchObject({
       state: 'live',
       availability: 'settled',
     });
@@ -1206,14 +1231,14 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
     const closeFlush = Promise.withResolvers<void>();
     const registry = harness({ budget: constrainedLiveProjectBudget, closeFlush: closeFlush.promise });
     registry.actor.send({ type: 'libraryEpochChanged', epoch: 1 });
-    await openIdle(registry.actor, 'projA');
+    await openIdle(registry.actor, keyProjA);
     registry.actor.send({
       type: 'open',
-      projectId: 'projB',
-      request: epoch === undefined ? { workspace: 'ws-projB' } : requestFor('projB', { epoch }),
+      routeKey: keyProjB,
+      request: epoch === undefined ? { workspace: 'ws-projB' } : requestFor(keyProjB, { epoch }),
     });
     await settle();
-    expect(registry.actor.getSnapshot().context.pendingOpen?.projectId).toBe('projB');
+    expect(registry.actor.getSnapshot().context.pendingOpen?.routeKey).toBe(keyProjB);
     return { ...registry, release: closeFlush.resolve };
   };
 
@@ -1224,14 +1249,14 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
     release();
     await settle();
 
-    expect(stopped).toEqual(['projA']);
-    expect(started).toEqual(['projA']);
+    expect(stopped).toEqual([keyProjA]);
+    expect(started).toEqual([keyProjA]);
     expect(actor.getSnapshot().context.refs).toEqual({});
     expect(actor.getSnapshot().context.pendingOpen).toBeUndefined();
     expect(emitted.filter((event) => event.type === 'pendingOpenDropped')).toEqual([
-      { type: 'pendingOpenDropped', projectId: 'projB', epoch: 1 },
+      { type: 'pendingOpenDropped', routeKey: keyProjB, epoch: 1 },
     ]);
-    expect(emitted).toContainEqual({ type: 'liveSetChanged', projectIds: [] });
+    expect(emitted).toContainEqual({ type: 'liveSetChanged', routeKeys: [] });
     actor.stop();
   });
 
@@ -1241,8 +1266,8 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
     release();
     await settle();
 
-    expect(started).toEqual(['projA', 'projB']);
-    expect(sessionRequest(actor, 'projB')).toEqual(requestFor('projB', { epoch: 1 }));
+    expect(started).toEqual([keyProjA, keyProjB]);
+    expect(sessionRequest(actor, keyProjB)).toEqual(requestFor(keyProjB, { epoch: 1 }));
     expect(emitted.filter((event) => event.type === 'pendingOpenDropped')).toEqual([]);
     actor.stop();
   });
@@ -1254,7 +1279,7 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
     release();
     await settle();
 
-    expect(started).toEqual(['projA', 'projB']);
+    expect(started).toEqual([keyProjA, keyProjB]);
     expect(emitted.filter((event) => event.type === 'pendingOpenDropped')).toEqual([]);
     actor.stop();
   });
@@ -1265,9 +1290,9 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
     release();
     await settle();
 
-    expect(started).toEqual(['projA']);
+    expect(started).toEqual([keyProjA]);
     expect(emitted.filter((event) => event.type === 'pendingOpenDropped')).toEqual([
-      { type: 'pendingOpenDropped', projectId: 'projB', epoch: 5 },
+      { type: 'pendingOpenDropped', routeKey: keyProjB, epoch: 5 },
     ]);
     actor.stop();
   });
@@ -1278,16 +1303,16 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
       budget: constrainedLiveProjectBudget,
       closeFlush: closeFlush.promise,
     });
-    await openIdle(actor, 'projA');
-    actor.send({ type: 'open', projectId: 'projB', request: requestFor('projB', { epoch: 0 }) });
+    await openIdle(actor, keyProjA);
+    actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB, { epoch: 0 }) });
     await settle();
 
     closeFlush.resolve();
     await settle();
 
-    expect(started).toEqual(['projA']);
+    expect(started).toEqual([keyProjA]);
     expect(emitted.filter((event) => event.type === 'pendingOpenDropped')).toEqual([
-      { type: 'pendingOpenDropped', projectId: 'projB', epoch: 0 },
+      { type: 'pendingOpenDropped', routeKey: keyProjB, epoch: 0 },
     ]);
     actor.stop();
   });
@@ -1308,11 +1333,11 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
     release();
     await settle();
 
-    actor.send({ type: 'open', projectId: 'projB', request: requestFor('projB', { epoch: 2 }) });
+    actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB, { epoch: 2 }) });
     await settle();
 
-    expect(started).toEqual(['projA', 'projB']);
-    expect(sessionRequest(actor, 'projB')).toEqual(requestFor('projB', { epoch: 2 }));
+    expect(started).toEqual([keyProjA, keyProjB]);
+    expect(sessionRequest(actor, keyProjB)).toEqual(requestFor(keyProjB, { epoch: 2 }));
     actor.stop();
   });
 });
@@ -1328,15 +1353,15 @@ describe('sessionsMachine — the machine contract (PV-S5, MC-R17)', () => {
 
   it('answers every sampled event, or declares it ignored, in every reachable state', () => {
     const events = [
-      { type: 'open', projectId: 'a', request: { workspace: '' } },
-      { type: 'touch', projectId: 'a' },
-      { type: 'close', projectId: 'a', reason: 'user' },
-      { type: 'idleExpired', projectId: 'a' },
+      { type: 'open', routeKey: keyA, request: { workspace: '' } },
+      { type: 'touch', routeKey: keyA },
+      { type: 'close', routeKey: keyA, reason: 'user' },
+      { type: 'idleExpired', routeKey: keyA },
       { type: 'quit' },
       { type: 'quitAnyway' },
       { type: 'cancelPendingOpen' },
-      { type: 'releaseMemory', keepProjectId: 'a' },
-      { type: 'chatRequested', projectId: 'a', chatId: 'chat-1' },
+      { type: 'releaseMemory', keepRouteKey: keyA },
+      { type: 'chatRequested', routeKey: keyA, chatId: 'chat-1' },
       { type: 'libraryEpochChanged', epoch: 1 },
     ] satisfies SessionsMachineEvent[];
     expect(
@@ -1356,10 +1381,10 @@ describe('sessionsMachine — the machine contract (PV-S5, MC-R17)', () => {
       ignore: { sessions: sessionsIgnoredEvents, 'project-session': projectSessionIgnoredEvents },
     });
     const { actor } = harness({ inspect: guard.inspect });
-    await openIdle(actor, 'proj_guard');
-    actor.send({ type: 'close', projectId: 'proj_guard', reason: 'user' });
+    await openIdle(actor, keyProjGuard);
+    actor.send({ type: 'close', routeKey: keyProjGuard, reason: 'user' });
     await settle();
-    expect(actor.getSnapshot().context.refs['proj_guard']).toBeUndefined();
+    expect(actor.getSnapshot().context.refs[keyProjGuard]).toBeUndefined();
     actor.stop();
   });
 });

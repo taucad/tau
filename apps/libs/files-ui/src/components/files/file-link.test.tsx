@@ -6,12 +6,13 @@ import userEvent from '@testing-library/user-event';
 import type { FileProvenance } from '@taucad/types';
 import type { ReactNode } from 'react';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
 import { FileLink } from '#components/files/file-link.js';
 
 const editorSend = vi.fn();
 const project: ProjectContextValue = {
-  projectId: 'project-1',
+  routeKey: workingCopyIdSchema.parse('wc_project10000000000000'),
   cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: editorSend },

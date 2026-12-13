@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createCallbackLogic, setup, types } from 'xstate';
 import type { AnyActorRef, EnqueueObject, SystemRegistry } from 'xstate';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -75,7 +76,8 @@ export type ImportGitHubContext = {
   files: Map<string, { filename: string; size: number }>;
   /** File paths the worker planned, in its order. */
   importedFilePaths: string[];
-  projectId: string | undefined;
+  /** The created copy's route key. */
+  routeKey: WorkingCopyId | undefined;
   error: Error | undefined;
   fetchErrors: {
     metadata: Error | undefined;
@@ -355,7 +357,7 @@ const getFilesActor = fromSafeAsync<
   };
 });
 
-type ProjectCreatedResult = { type: 'projectCreated'; projectId: string };
+type ProjectCreatedResult = { type: 'projectCreated'; routeKey: WorkingCopyId };
 
 const createProjectActor = fromSafeAsync<
   ProjectCreatedResult,
@@ -664,7 +666,7 @@ export const importGitHubMachine = setup({
     extractProgress: { processed: 0, total: 0 },
     files: new Map(),
     importedFilePaths: [],
-    projectId: undefined,
+    routeKey: undefined,
     error: undefined,
     fetchErrors: noFetchErrors,
     // If we have owner and repo from input, this is from URL navigation
@@ -983,7 +985,7 @@ export const importGitHubMachine = setup({
             extractProgress: { processed: 0, total: 0 },
             files: new Map(),
             importedFilePaths: [],
-            projectId: undefined,
+            routeKey: undefined,
             error: undefined,
             fetchErrors: noFetchErrors,
             urlFromNavigation: false,
@@ -1006,7 +1008,7 @@ export const importGitHubMachine = setup({
         onError: ({ event }) => ({ target: 'error', context: { error: errorOr(event.error, 'Unknown error') } }),
       },
       on: {
-        projectCreated: { context: ({ event }) => ({ projectId: event.projectId }) },
+        projectCreated: { context: ({ event }) => ({ routeKey: event.routeKey }) },
       },
     },
     success: {

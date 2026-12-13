@@ -794,11 +794,11 @@ export function RevisionRow({
   isLast = false,
   mergedBranch,
 }: RevisionRowProps): React.JSX.Element {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   /* On History's lanes the graph draws the marker and the line in the gutter this row leaves (D2). */
   const isOnLanes = useContext(HistoryLanesContext);
   const role = useProjectRole();
-  const isRevealed = useRevisionReveal(projectId) === revision.revisionId;
+  const isRevealed = useRevisionReveal(routeKey) === revision.revisionId;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const hintId = useId();
   const [isComparing, setIsComparing] = useState(false);
@@ -808,8 +808,8 @@ export function RevisionRow({
     }
     buttonRef.current?.scrollIntoView({ block: 'nearest' });
     buttonRef.current?.focus({ preventScroll: true });
-    consumeRevisionReveal(projectId, revision.revisionId);
-  }, [isRevealed, projectId, revision.revisionId]);
+    consumeRevisionReveal(routeKey, revision.revisionId);
+  }, [isRevealed, routeKey, revision.revisionId]);
 
   const { start } = revision;
   /* M11: an entry has no number; a version shows its `V3` in the column where other rows show their time (A6, B6). */

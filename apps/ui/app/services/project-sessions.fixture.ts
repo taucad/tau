@@ -2,6 +2,7 @@
  * The live project sessions, as the app runtime hands the sessions registry's live set to the chat store (A7c), for
  * rows that compose the store without the app runtime: a record a row moves, whose listeners hear each move.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { Topic } from '@taucad/events';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
 
@@ -10,7 +11,7 @@ export type ProjectSessionsStandIn = Readonly<{
   get: () => LiveProjectSessions;
   subscribe: (listener: () => void) => () => void;
   /** Make a project's session live, or take it out of the live set with `undefined`; every listener hears it. */
-  set: (projectId: string, ref: LiveProjectSessions[string] | undefined) => void;
+  set: (routeKey: WorkingCopyId, ref: LiveProjectSessions[string] | undefined) => void;
 }>;
 
 /**

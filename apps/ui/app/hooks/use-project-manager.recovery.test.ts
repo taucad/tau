@@ -10,6 +10,7 @@
  * continuation through the fake clock, which fires nothing: none of these
  * paths owns a timer.
  */
+import { routeIdOf, routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
@@ -43,7 +44,6 @@ import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
-import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
@@ -583,7 +583,7 @@ describe('useProjectManager recovery (I8)', () => {
       expect(result.current.recoveries).toEqual([expect.objectContaining(failedRecovery('workspace-unavailable'))]);
       expect(mockCompletePending).not.toHaveBeenCalled();
       expect(journal).toEqual([pendingWorkspaceCreate]);
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'recovery-failed',
         recovery: { operationId, reason: 'workspace-unavailable' },
       });
@@ -600,7 +600,7 @@ describe('useProjectManager recovery (I8)', () => {
       // The first attempt could not reach the folder: the row fails with workspace-unavailable and stays journaled.
       expect(mockCommitPendingProjectDirectory).not.toHaveBeenCalled();
       expect(result.current.recoveries).toEqual([expect.objectContaining(failedRecovery('workspace-unavailable'))]);
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'recovery-failed',
         recovery: { operationId, reason: 'workspace-unavailable' },
       });
@@ -624,7 +624,7 @@ describe('useProjectManager recovery (I8)', () => {
       expect(mockCompletePending).toHaveBeenCalledExactlyOnceWith(operationId);
       expect(journal).toEqual([]);
       expect(result.current.recoveries).toEqual([]);
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'ready',
         project: { id: fakeProject.id },
       });
@@ -642,7 +642,7 @@ describe('useProjectManager recovery (I8)', () => {
       expect(result.current.recoveries).toEqual([expect.objectContaining(failedRecovery('workspace-unavailable'))]);
       expect(journal).toEqual([pendingWorkspaceCreate]);
       expect(mockCompletePending).not.toHaveBeenCalled();
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'recovery-failed',
         recovery: { operationId, reason: 'workspace-unavailable' },
       });
@@ -707,7 +707,9 @@ describe('useProjectManager recovery (I8)', () => {
       await act(async () => {
         await expect(result.current.getProjectListing()).resolves.toMatchObject({ recoveries: [] });
       });
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'missing' });
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+        status: 'missing',
+      });
 
       /* A reload forgets this tab's attempts, so a row still in the journal would be replayed from scratch.
        * The discarded row is not. */
@@ -801,7 +803,7 @@ describe('useProjectManager recovery (I8)', () => {
         ]);
 
         // Its outcome is not this row's question: only when it journals is.
-        const deletion = Promise.allSettled([result.current.permanentlyDeleteProject(fakeProject.id)]);
+        const deletion = Promise.allSettled([result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id))]);
         await settle();
 
         expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
@@ -857,7 +859,7 @@ describe('useProjectManager recovery (I8)', () => {
       await settle();
 
       const first = [
-        outcomeOf(result.current.getProjectRouteAccess(fakeProject.id)),
+        outcomeOf(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))),
         outcomeOf(result.current.getProjectListing()),
         outcomeOf(
           result.current.createProject({
@@ -868,7 +870,7 @@ describe('useProjectManager recovery (I8)', () => {
             location: { kind: 'home' },
           }),
         ),
-        outcomeOf(result.current.permanentlyDeleteProject(fakeProject.id)),
+        outcomeOf(result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id))),
       ];
       await settle();
       // Route access answers the row it holds (A3a); every other caller learns the pass failed.
@@ -880,7 +882,7 @@ describe('useProjectManager recovery (I8)', () => {
       ]);
 
       const second = [
-        outcomeOf(result.current.getProjectRouteAccess(fakeProject.id)),
+        outcomeOf(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))),
         outcomeOf(result.current.getProjectListing()),
       ];
       await settle();
@@ -896,7 +898,9 @@ describe('useProjectManager recovery (I8)', () => {
       });
       expect(listing?.projects.map(({ projectId }) => projectId)).toEqual([fakeProject.id]);
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+          status: 'ready',
+        });
       });
       expect(mockCompletePending).toHaveBeenCalledWith(operationId);
     });

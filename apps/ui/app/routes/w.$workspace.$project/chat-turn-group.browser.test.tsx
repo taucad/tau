@@ -67,7 +67,7 @@ vi.mock('#chat-clients/use-cad-chat-client.js', () => ({
 vi.mock('#hooks/use-skills-catalog.js', () => ({ useSkillsCatalog: () => [] }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'project-turns',
+    routeKey: 'project-turns',
     appliedWorkbenchRevisions: new Map(),
     appliedEntryRevisions: new Map(),
     viewRecords: new Map(),

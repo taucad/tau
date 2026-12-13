@@ -94,7 +94,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const [navigationIntent] = useState(() => parseProjectShareNavigationIntent(location.search));
-  const { parameterService, projectId, cloudProjectId, projectRef, entriesRecord } = useProject();
+  const { parameterService, routeKey, cloudProjectId, projectRef, entriesRecord } = useProject();
   const { recordFiles: fileClient } = useFileManager();
   const project = useSelector(projectRef, (state) => state.context.project);
 
@@ -146,7 +146,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
           throw new Error('The main runtime could not be connected.');
         }
         const readmePath = await fileClient
-          .readdir(`/projects/${projectId}`)
+          .readdir(`/projects/${routeKey}`)
           .then((paths) => paths.find((path) => path.toLocaleLowerCase('en-US') === 'readme.md'))
           .catch(() => undefined);
         signal?.throwIfAborted();
@@ -199,7 +199,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
         projectRef.send({ type: 'releaseGeometryUnit', claimId });
       }
     },
-    [entriesRecord, fileClient, parameterService, project, projectId, projectRef],
+    [entriesRecord, fileClient, parameterService, project, routeKey, projectRef],
   );
 
   const entryPath = project?.assets.main?.entryPath ?? '';
@@ -207,8 +207,8 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
   /* C4: Collaborators lives in Share, as the last section of the pane's one scroll area, under every method. */
   return (
     <ProjectSharePanel
-      key={projectId}
-      routeKey={projectId}
+      key={routeKey}
+      routeKey={routeKey}
       projectName={project?.name ?? 'Untitled'}
       projectDescription={project?.description ?? ''}
       entryPath={entryPath}

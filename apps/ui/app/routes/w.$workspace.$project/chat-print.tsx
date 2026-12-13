@@ -125,13 +125,13 @@ function ConnectedPrintPanel({
   readonly bridge: MachineApprovalBridge;
   readonly isShown: boolean;
 }): React.JSX.Element {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const directory = useMachineDirectory(client);
   const entries = useMemo(
     () => directory.snapshot?.entries.toSorted((a, b) => a.name.localeCompare(b.name)) ?? [],
     [directory.snapshot],
   );
-  const stored = useMachinesSelection(projectId, entries, directory.snapshot?.cursor.hostId);
+  const stored = useMachinesSelection(routeKey, entries, directory.snapshot?.cursor.hostId);
   const [, setSearchParams] = useSearchParams();
   const [linkedMachine, setLinkedMachine] = useSearchParameter(searchParameterName.machine, machineParameter);
   const [linkedHost] = useSearchParameter(searchParameterName.machineHost, machineParameter);
@@ -193,7 +193,7 @@ function ConnectedPrintPanel({
     >
       {selected ? (
         <ProjectMachinePanel
-          key={`${projectId}:${directory.snapshot?.cursor.hostId}:${selected.machineId}`}
+          key={`${routeKey}:${directory.snapshot?.cursor.hostId}:${selected.machineId}`}
           client={client}
           bridge={bridge}
           isShown={isShown}

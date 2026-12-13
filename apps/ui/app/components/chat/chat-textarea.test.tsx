@@ -114,7 +114,7 @@ vi.mock('@taucad/chat-ui/components/chat-context-insertion', () => ({
 }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'project',
+    routeKey: 'project',
     mainEntryPath: 'main.ts',
     geometryUnits: mocks.geometryUnits,
     viewGraphics: new Map([['view', mocks.graphicsRef]]),

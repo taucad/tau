@@ -6,7 +6,7 @@
  * @module
  */
 
-import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
@@ -168,7 +168,7 @@ export const renderGeometry = (glb?: Uint8Array<ArrayBuffer>): void => {
 };
 
 type ProjectSeam = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   cloudProjectId: ProjectId | undefined;
   geometryUnits: Map<string, typeof cadActor>;
   viewRecords: ReadonlyMap<string, { entryPath: string }>;
@@ -216,7 +216,7 @@ const projectRef = {
 /** What the pane reads from `useProject`. */
 export const projectMock = {
   useProject: (): ProjectSeam => ({
-    projectId: routeKey,
+    routeKey,
     cloudProjectId: projectId,
     geometryUnits,
     viewRecords: new Map(Object.entries(viewSettings)),

@@ -8,6 +8,7 @@
  * (B9).
  */
 
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createContext, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useSelector } from '@xstate/react';
@@ -16,7 +17,7 @@ import type { sessionsMachine } from '#machines/sessions.machine.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { Button } from '@taucad/ui/components/button';
 import { OverlayPortal } from '@taucad/ui/components/overlay-root';
-import { sessionsPendingRevisions } from '#machines/sessions.machine.js';
+import { routeKeysIn, sessionsPendingRevisions } from '#machines/sessions.machine.js';
 import { selectProjectLiveness, selectProjectSession } from '#services/sessions-store.js';
 import { selectQuitHold, selectRuntimeFocus, selectRuntimeSessions } from '#runtime/app-runtime.js';
 import type { AppRuntime } from '#runtime/app-runtime.js';
@@ -167,21 +168,21 @@ export function useSessions(): SessionsActor {
 }
 
 /** Which projects are live, in open order — the retained set the app host renders. @public */
-export function useLiveProjectIds(): readonly string[] {
+export function useLiveRouteKeys(): readonly WorkingCopyId[] {
   const references = useSelector(useSessions(), (state) => state.context.refs);
-  return useMemo(() => Object.keys(references), [references]);
+  return useMemo(() => routeKeysIn(references), [references]);
 }
 
 /** One project's session actor, while it is live. @public */
-export function useProjectSession(projectId: string): ProjectSessionActorRef | undefined {
-  return useSelector(useSessions(), (state) => selectProjectSession(state.context, projectId));
+export function useProjectSession(routeKey: WorkingCopyId): ProjectSessionActorRef | undefined {
+  return useSelector(useSessions(), (state) => selectProjectSession(state.context, routeKey));
 }
 
 /** The registry's half of one project's row, for the sidebar W20 builds. @public */
-export function useProjectLiveness(projectId: string): ProjectLivenessStatus {
+export function useProjectLiveness(routeKey: WorkingCopyId): ProjectLivenessStatus {
   return useSelector(
     useSessions(),
-    (state) => selectProjectLiveness(state.context, projectId),
+    (state) => selectProjectLiveness(state.context, routeKey),
     (left, right) =>
       left.live === right.live &&
       left.status === right.status &&

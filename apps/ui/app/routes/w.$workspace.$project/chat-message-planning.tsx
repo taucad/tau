@@ -25,9 +25,9 @@ export type ChatActivity = Readonly<{
  * @returns The cue, or `undefined` once the turn has settled, and when the request was sent.
  */
 export function useChatActivity(): ChatActivity {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const { activeChatId } = useChatContext();
-  const run = useChatSidebarStatus(projectId, activeChatId);
+  const run = useChatSidebarStatus(routeKey, activeChatId);
   const chatStatus = useChatSelector((state) => state.status);
   const trailing = useChatSelector((state) => state.messages.at(-1));
   const request = useChatSelector((state) => state.messages.findLast((message) => message.role === messageRole.user));

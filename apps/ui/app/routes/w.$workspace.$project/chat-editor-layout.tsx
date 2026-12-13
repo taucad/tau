@@ -147,7 +147,7 @@ function EditorFileHeader({
     hasOtherFiles: boolean;
   }>): React.JSX.Element {
   const filePath = panelFilePath(panel);
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const findRequest = useRef<Parameters<typeof openEditorFind>[0]>(undefined);
   const alternateView = useFilePaneAlternateView(panel.id);
   const actions = useFileTabActions({ api: panel.api, containerApi, filePath, revealTarget: 'files-pane' });
@@ -173,7 +173,7 @@ function EditorFileHeader({
       menu={
         <>
           <FindInFileItem
-            projectId={projectId}
+            projectId={routeKey}
             panel={panel}
             onFind={(target) => {
               findRequest.current = target;

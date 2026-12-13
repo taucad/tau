@@ -24,7 +24,7 @@ const projectRef = {
   subscribe: () => ({ unsubscribe: () => undefined }),
   getSnapshot: () => projectSnapshot,
 };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', projectRef }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', projectRef }) }));
 /* Tau's debug setting, off unless a row turns it on (B5). */
 const flags = vi.hoisted(() => ({ tauDebug: false }));
 vi.mock('#flags/use-feature.js', async (importOriginal) => {

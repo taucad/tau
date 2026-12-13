@@ -75,7 +75,7 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
   const { execution } = composer.execution;
   const isEligible =
     desktopPermissions() !== undefined && execution.kind === 'tau' && agentPlacementOf(execution) === 'desktop';
-  const projectId = isEligible ? project?.projectId : undefined;
+  const projectId = isEligible ? project?.routeKey : undefined;
   const chatId = isEligible ? composer.session?.activeChatId : undefined;
   const { mode, setMode } = useChatPermissionMode(projectId, chatId);
   /* The chat whose Bypass confirmation is open: the dialog shows only while that chat is still the composer's. */

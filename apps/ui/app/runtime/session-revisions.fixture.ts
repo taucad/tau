@@ -3,6 +3,7 @@
  * client from the page side without composing a session (A7b): `useRevisionClientLifecycle` did this from a mount
  * before the session owned it.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorRefFrom } from 'xstate';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { UnloadSequencer } from '#runtime/environment.js';
@@ -24,7 +25,7 @@ export function startSessionRevisionsStandIn({
   focused = false,
   syncProjectRoots = async () => undefined,
 }: Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   workspace?: string;
   fileManagerRef: ActorRefFrom<typeof fileManagerMachine>;
   sequencer?: UnloadSequencer;
@@ -42,7 +43,7 @@ export function startSessionRevisionsStandIn({
     }),
   );
   return callback({
-    input: { projectId, workspace, fileManagerRef, syncProjectRoots },
+    input: { routeKey: projectId, workspace, fileManagerRef, syncProjectRoots },
     sendBack: () => undefined,
     receive: () => undefined,
   });

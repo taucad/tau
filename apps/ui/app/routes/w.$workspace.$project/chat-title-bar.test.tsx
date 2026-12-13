@@ -16,7 +16,7 @@ const naming = vi.hoisted(() => ({ isGenerating: false }));
 let keybindingHandler: (() => Promise<void>) | undefined;
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ editorRef, projectRef, projectId: 'proj_one' }),
+  useProject: () => ({ editorRef, projectRef, routeKey: 'proj_one' }),
 }));
 vi.mock('#hooks/use-chats.js', () => ({
   useChats: () => ({

@@ -17,11 +17,11 @@ export function useOpenNewChat(): {
   readonly openNewChat: (options?: { readonly activeExecution?: Chat['activeExecution'] }) => Promise<void>;
   readonly isReady: boolean;
 } {
-  const { projectId } = useProject();
-  const { createChat } = useChats(projectId, { enabled: false });
+  const { routeKey } = useProject();
+  const { createChat } = useChats(routeKey, { enabled: false });
   const navigate = useNavigate();
   const chatSessions = useChatSessionStore();
-  const slugs = useProjectSlugs(projectId);
+  const slugs = useProjectSlugs(routeKey);
 
   const openNewChat = useCallback(
     async (options?: { readonly activeExecution?: Chat['activeExecution'] }): Promise<void> => {
@@ -34,10 +34,10 @@ export function useOpenNewChat(): {
         ...(options?.activeExecution === undefined ? {} : { activeExecution: options.activeExecution }),
       });
       // Created empty here, so the lane shows its empty state at once rather than waiting for the log (I21).
-      chatSessions.noteCreatedEmpty(projectId, chat.id);
+      chatSessions.noteCreatedEmpty(routeKey, chat.id);
       await navigate(projectChatUrl(slugs.value, chat.id), { state: { focusChatComposer: true } });
     },
-    [chatSessions, createChat, navigate, projectId, slugs],
+    [chatSessions, createChat, navigate, routeKey, slugs],
   );
 
   return { openNewChat, isReady: slugs.status === 'resolved' };

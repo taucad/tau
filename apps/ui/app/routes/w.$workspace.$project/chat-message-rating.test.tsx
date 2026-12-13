@@ -88,7 +88,7 @@ vi.mock('#hooks/use-privacy-preferences.js', () => ({
 }));
 const ratedProject = projectIdSchema.parse('proj_RatedRatedRatedRated0');
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'project-1', cloudProjectId: ratedProject }),
+  useProject: () => ({ routeKey: 'project-1', cloudProjectId: ratedProject }),
 }));
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: () => store }));
 const purposesAsked = vi.fn();

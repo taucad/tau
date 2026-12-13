@@ -1,3 +1,4 @@
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import '#styles/global.css';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { MemoryRouter } from 'react-router';
@@ -23,6 +24,8 @@ import {
   probeChatRowRhythm,
   stackBlocks,
 } from '#routes/w.$workspace.$project/chat-row-rhythm.probe.js';
+
+const keyProjectFeed = routeKeyFixture('project-feed');
 
 /**
  * Review screenshots of the activity feed (chat activity feed blueprint): every line state the transcript draws, with
@@ -108,7 +111,7 @@ const workbench = vi.hoisted(() => ({
 const kernels = vi.hoisted(() => ({ units: new Map<string, unknown>() }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'project-feed',
+    routeKey: 'project-feed',
     appliedWorkbenchRevisions: new Map(),
     appliedEntryRevisions: new Map(),
     viewRecords: workbench.views,
@@ -350,7 +353,7 @@ const projectFiles: FileManagerContextValue = {
   },
 };
 const projectContext: ProjectContextValue = {
-  projectId: 'project-feed',
+  routeKey: keyProjectFeed,
   cloudProjectId: undefined,
   projectRef: {
     send(event) {

@@ -10,6 +10,7 @@
  * continuation through the fake clock, which fires nothing: none of these
  * paths owns a timer.
  */
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
@@ -507,7 +508,7 @@ describe('useProjectManager discovery (I7, I9)', () => {
 
       // Route access reads the current pass's snapshot, never the superseded one.
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
           status: 'ready',
         });
       });
@@ -659,7 +660,7 @@ describe('useProjectManager discovery (I7, I9)', () => {
       const { result } = createHarness();
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
           status: 'ready',
           project: { id: fakeProject.id },
         });
@@ -670,7 +671,9 @@ describe('useProjectManager discovery (I7, I9)', () => {
       const { queryClient } = createHarness();
 
       await act(async () => {
-        const mutation = libraryFor(queryClient).beginMutation('proj_bbbbbbbbbbbbbbbbbbbbb', { gated: false });
+        const mutation = libraryFor(queryClient).beginMutation(projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'), {
+          gated: false,
+        });
         await expect(mutation).rejects.toThrow(/local database is unavailable/iu);
         await expect(mutation).rejects.toHaveProperty('name', 'LocalDatabaseUnavailableError');
       });
@@ -830,7 +833,9 @@ describe('useProjectManager discovery (I7, I9)', () => {
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([projectConfig]);
       const { result } = createHarness();
       await act(async () => result.current.getProjectListing());
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+        status: 'ready',
+      });
       expect(mockVerifyProjectRoute).not.toHaveBeenCalled();
 
       act(() => {
@@ -839,7 +844,9 @@ describe('useProjectManager discovery (I7, I9)', () => {
       await settle();
       mockVerifyProjectRoute.mockResolvedValue({ status: 'unavailable' });
 
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+        status: 'unavailable',
+      });
       expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
         routeId: fakeProjectId,
         projectId: fakeProjectId,

@@ -23,9 +23,9 @@ const none = '—';
 export function ChatOptionsMeta(): React.JSX.Element {
   const [showCredits] = useCookie(cookieName.chatModelCost, true);
   const { resolveModel } = useModels();
-  const { editorRef, projectId } = useProject();
+  const { editorRef, routeKey } = useProject();
   const activeChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
-  const { chats } = useChatRecords(projectId);
+  const { chats } = useChatRecords(routeKey);
   const activeChat = useMemo(() => chats.find((chat) => chat.id === activeChatId), [chats, activeChatId]);
   const recencyAt = activeChat ? getChatRecencyAt(activeChat) : undefined;
 

@@ -782,6 +782,6 @@ export function ProjectTerminalPane({
 }: {
   readonly profile?: 'editor' | 'shared';
 }): React.JSX.Element {
-  const { projectId } = useProject();
-  return <TerminalPane availability={useTerminalAvailability(projectId, profile)} />;
+  const { routeKey } = useProject();
+  return <TerminalPane availability={useTerminalAvailability(routeKey, profile)} />;
 }

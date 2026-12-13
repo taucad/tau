@@ -5,6 +5,7 @@
  * (workspace-project-policy rule 6). Adding a state is a member here, a case in the selector, and a row in
  * `project-route-notices.tsx`.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Project } from '@taucad/types';
 import type { PendingProjectRecoveryReason } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectSessionCloseReason } from '#machines/project-session.machine.js';
@@ -22,21 +23,21 @@ export type ProjectRouteSlugs = Readonly<{
  */
 export type ProjectRouteState =
   | Readonly<{ kind: 'resolving' }>
-  | Readonly<{ kind: 'editor'; projectId: string; project: Project }>
+  | Readonly<{ kind: 'editor'; routeKey: WorkingCopyId; project: Project }>
   | Readonly<{
       kind: 'closed';
-      projectId: string;
+      routeKey: WorkingCopyId;
       project: Project;
       reason: ProjectSessionCloseReason | undefined;
     }>
   /** The project's session failed (its open, offline or without its code, or a close step): nobody closed it. */
-  | Readonly<{ kind: 'session-failed'; projectId: string; project: Project }>
-  | Readonly<{ kind: 'trashed'; projectId: string; project: Project }>
+  | Readonly<{ kind: 'session-failed'; routeKey: WorkingCopyId; project: Project }>
+  | Readonly<{ kind: 'trashed'; routeKey: WorkingCopyId; project: Project }>
   | Readonly<{ kind: 'missing'; slugs: ProjectRouteSlugs | undefined }>
-  | Readonly<{ kind: 'conflict'; projectId: string }>
-  | Readonly<{ kind: 'unavailable'; projectId: string }>
-  | Readonly<{ kind: 'recovering'; projectId: string }>
-  | Readonly<{ kind: 'recovery-failed'; projectId: string; reason: PendingProjectRecoveryReason }>
-  | Readonly<{ kind: 'native-kernel'; projectId: string; project: Project; kernelName: string }>
-  | Readonly<{ kind: 'access-error'; projectId: string; error: Error }>
+  | Readonly<{ kind: 'conflict'; routeKey: WorkingCopyId }>
+  | Readonly<{ kind: 'unavailable'; routeKey: WorkingCopyId }>
+  | Readonly<{ kind: 'recovering'; routeKey: WorkingCopyId }>
+  | Readonly<{ kind: 'recovery-failed'; routeKey: WorkingCopyId; reason: PendingProjectRecoveryReason }>
+  | Readonly<{ kind: 'native-kernel'; routeKey: WorkingCopyId; project: Project; kernelName: string }>
+  | Readonly<{ kind: 'access-error'; routeKey: WorkingCopyId; error: Error }>
   | Readonly<{ kind: 'flush-error'; error: Error }>;

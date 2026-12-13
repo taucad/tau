@@ -19,7 +19,7 @@ const path = '/projects/p/.tau/workbench/views/v-abcd1234.json';
 let fileManager: unknown;
 let projectProfile: 'editor' | 'shared' = 'editor';
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => fileManager }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', profile: projectProfile }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', profile: projectProfile }) }));
 vi.mock('@xstate/react', () => ({
   useSelector: (actor: { getSnapshot: () => unknown }, select: (snapshot: unknown) => unknown) =>
     select(actor.getSnapshot()),

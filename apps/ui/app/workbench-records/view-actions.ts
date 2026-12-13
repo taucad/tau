@@ -124,8 +124,8 @@ export function useWorkbenchViewCommands(): Readonly<{
   remove: (viewId: string) => Promise<boolean>;
 }> {
   const { parameterFiles, workbenchFiles } = useFileManager();
-  const { projectId, profile } = useProject();
-  const root = `/projects/${projectId}`;
+  const { routeKey, profile } = useProject();
+  const root = `/projects/${routeKey}`;
   const files = useMemo(() => ({ ...parameterFiles, ...workbenchFiles }), [parameterFiles, workbenchFiles]);
   const onError = (error: unknown): void => {
     toast.error(error instanceof Error ? error.message : 'Workbench view could not be saved.');
@@ -137,8 +137,8 @@ export function useWorkbenchViewCommands(): Readonly<{
   );
   const remove = useCallback(
     async (viewId: string) =>
-      profile === 'shared' ? false : deleteViewFile({ root, viewId, files, onError, projectId }),
-    [files, projectId, root, profile],
+      profile === 'shared' ? false : deleteViewFile({ root, viewId, files, onError, projectId: routeKey }),
+    [files, routeKey, root, profile],
   );
   return useMemo(() => ({ edit, remove }), [edit, remove]);
 }

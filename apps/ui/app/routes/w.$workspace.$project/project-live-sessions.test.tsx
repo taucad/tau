@@ -12,6 +12,8 @@
  * does in development.
  */
 
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { StrictMode, createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 import { act, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -32,7 +34,7 @@ import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set
 import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
 import type { sessionsMachine } from '#machines/sessions.machine.js';
 import { projectSessionParkWindowMilliseconds } from '#machines/project-session.machine.js';
-import { SessionsProvider, useLiveProjectIds } from '#hooks/use-sessions.js';
+import { SessionsProvider, useLiveRouteKeys } from '#hooks/use-sessions.js';
 import { UnloadProvider, useFlushOnClose } from '#hooks/use-flush-on-close.js';
 import { createSessionsActor, selectProjectSessionRuntime } from '#services/sessions-store.js';
 import type { SessionRuntimeOpener, SessionsObservable, SessionWiring } from '#services/sessions-store.js';
@@ -445,7 +447,7 @@ vi.mock('#hooks/use-project.js', async (importOriginal) => {
     ...actual,
     useProject: () => {
       const value = actual.useProject();
-      return { ...value, retryManifestObservation: retrySpyOf(value.projectId) };
+      return { ...value, retryManifestObservation: retrySpyOf(value.routeKey) };
     },
   };
 });
@@ -476,7 +478,7 @@ vi.mock('#hooks/use-revision-status.js', async () => {
       revisionClients.set(projectId, { client: client as never, worker });
       return client;
     },
-    useRevisionClient: () => revisionClientOf(useProject().projectId),
+    useRevisionClient: () => revisionClientOf(useProject().routeKey),
     useRevisionClientStatus: (client: FixtureRevisionClient | undefined) =>
       useSyncExternalStore(
         (listener) => client?.subscribe(listener) ?? (() => undefined),
@@ -608,8 +610,8 @@ const hostConnectorModule = await import('#runtime/host-connector.js');
 // Harness
 // ===========================================================================
 
-const projectA = 'proj_live_aaaaaaaaaaaaaaa';
-const projectB = 'proj_live_bbbbbbbbbbbbbbb';
+const projectA = routeKeyFixture('proj_live_aaaaaaaaaaaaaaa');
+const projectB = routeKeyFixture('proj_live_bbbbbbbbbbbbbbb');
 
 let visibility: DocumentVisibilityState = 'visible';
 let clock: StepClock;
@@ -642,14 +644,14 @@ let queryClient: QueryClient;
 /* The app runtime `ProjectProvider` leases its project runtime from; the rows' query client is its own (A6b). */
 let appRuntime: ReturnType<typeof createAppRuntime>;
 
-type Focus = Readonly<{ projectId: string }> | undefined;
+type Focus = Readonly<{ routeKey: WorkingCopyId }> | undefined;
 
 function Sessions({ focus }: { readonly focus: Focus }): React.JSX.Element {
-  const liveProjectIds = useLiveProjectIds();
+  const liveRouteKeys = useLiveRouteKeys();
   return (
     <LiveProjectSessions
-      focused={focus === undefined ? undefined : { projectId: focus.projectId }}
-      liveProjectIds={liveProjectIds}
+      focused={focus === undefined ? undefined : { routeKey: focus.routeKey }}
+      liveRouteKeys={liveRouteKeys}
     />
   );
 }
@@ -710,8 +712,8 @@ const sessionWiring = (): SessionWiring => ({
  * route's focus moves with it, as the focus child moves it in the app.
  */
 const tree = (focus: Focus, mounted = true, sessionProbe = false): React.JSX.Element => {
-  if (focusedProject.get() !== focus?.projectId) {
-    focusedProject.set(focus?.projectId);
+  if (focusedProject.get() !== focus?.routeKey) {
+    focusedProject.set(focus?.routeKey);
   }
   return (
     <StrictMode>
@@ -738,10 +740,10 @@ const flushTasks = async (): Promise<void> => {
 const sessionOf = (projectId: string) => registry.getSnapshot().context.refs[projectId];
 
 /** The legitimate way a subtree goes: the registry closes the project, so it leaves the live set. */
-const closeThroughRegistry = async (projectIds: readonly string[]): Promise<void> => {
+const closeThroughRegistry = async (projectIds: readonly WorkingCopyId[]): Promise<void> => {
   await act(async () => {
     for (const projectId of projectIds) {
-      registry.send({ type: 'close', projectId, reason: 'user' });
+      registry.send({ type: 'close', routeKey: projectId, reason: 'user' });
     }
     await Promise.resolve();
   });
@@ -753,15 +755,15 @@ const closeThroughRegistry = async (projectIds: readonly string[]): Promise<void
 
 /** Open projects through the registry, render the subtrees and let every region report. */
 const openAndRender = async (
-  projectIds: readonly string[],
+  projectIds: readonly WorkingCopyId[],
   focus: Focus,
   chat?: Readonly<{ chatId?: string; createdChatId?: string }>,
 ): Promise<ReturnType<typeof render>> => {
   for (const projectId of projectIds) {
     registry.send({
       type: 'open',
-      projectId,
-      request: chat === undefined || projectId !== focus?.projectId ? { workspace: '' } : { workspace: 'ws', ...chat },
+      routeKey: projectId,
+      request: chat === undefined || projectId !== focus?.routeKey ? { workspace: '' } : { workspace: 'ws', ...chat },
     });
   }
   const view = render(tree(focus));
@@ -843,13 +845,13 @@ afterEach(() => {
 
 describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   it('should bring the session live once the views and runtime regions report ready (S7)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
 
     expect(sessionOf(projectA)?.getSnapshot().matches('live')).toBe(true);
   });
 
   it("should render the session subtree over the file manager its session's child opened (A6c)", async () => {
-    await openAndRender([projectA, projectB], { projectId: projectA });
+    await openAndRender([projectA, projectB], { routeKey: projectA });
 
     const fileManagerOf = (projectId: string) => sessionOf(projectId)?.getSnapshot().context.fileManagerRef;
     expect(fileManagerOf(projectA)).toBeDefined();
@@ -859,7 +861,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should record a kernel refusal on the session and clear it when the kernel is back (S7)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
 
     act(() => {
       actorFor(`project:${projectA}`).set({ context: { kernelRefusal: { reason: 'Kernel budget reached' } } });
@@ -875,7 +877,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should retry the deferred focused chat once the revision client reports chats ready (S1)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     act(() => {
       actorFor(`editor:${projectA}`).set({ states: [storingIdle, focusedChatDeferred] });
     });
@@ -891,7 +893,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should read the file manager for the bridge and both ports when a chat connects, not when it publishes (S2)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     const published = vi.mocked(chatSessions.publishProjectHostConnector).mock.calls.at(-1);
     expect(published?.[0]).toBe(projectA);
     const fileManager = fileManagerOf(projectA).fileManagerRef;
@@ -926,7 +928,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should hand the next connect the choices the person changed after the connector was published (S7)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     const connect = vi.mocked(chatSessions.publishProjectHostConnector).mock.calls.at(-1)?.[1];
     await act(async () => {
       await connect?.('chat-1');
@@ -955,7 +957,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should retain the browser agent host once for the project and release it once when the registry closes it (S7)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     const connect = vi.mocked(chatSessions.publishProjectHostConnector).mock.calls.at(-1)?.[1];
     await act(async () => {
       await connect?.('chat-1');
@@ -969,7 +971,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it("should stop the project's runtime when the registry closes it (S7, A6d)", async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     const runtimeRef = selectProjectSessionRuntime(sessionOf(projectA)!.getSnapshot());
     expect(runtimeRef === undefined ? undefined : sessionProjectRuntimeOf(runtimeRef)).toBeDefined();
 
@@ -979,7 +981,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should relay the revision facts to the session and to the chat store (S3)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
 
     act(() => {
       revisionClientOf(projectA).setStatus({
@@ -999,7 +1001,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should relay visibility and focus to the session, and the window hiding (S4)', async () => {
-    const view = await openAndRender([projectA, projectB], { projectId: projectA });
+    const view = await openAndRender([projectA, projectB], { routeKey: projectA });
     expect(sessionOf(projectA)?.getSnapshot().context).toMatchObject({ visible: true, focused: true });
     expect(sessionOf(projectB)?.getSnapshot().context).toMatchObject({ visible: false, focused: false });
 
@@ -1007,14 +1009,14 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
     expect(sessionOf(projectA)?.getSnapshot().context).toMatchObject({ visible: false, focused: true });
 
     visibility = 'visible';
-    view.rerender(tree({ projectId: projectB }));
+    view.rerender(tree({ routeKey: projectB }));
     await flushTasks();
     expect(sessionOf(projectA)?.getSnapshot().context).toMatchObject({ visible: false, focused: false });
     expect(sessionOf(projectB)?.getSnapshot().context).toMatchObject({ visible: true, focused: true });
   });
 
   it('should park the runtime of a hidden project nobody is on, and resume it when focus returns (S5)', async () => {
-    const view = await openAndRender([projectA, projectB], { projectId: projectA });
+    const view = await openAndRender([projectA, projectB], { routeKey: projectA });
     expect(sentOf(`project:${projectB}`)).not.toContain('parkRuntime');
 
     await act(async () => {
@@ -1023,13 +1025,13 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
     expect(sentOf(`project:${projectB}`)).toContain('parkRuntime');
     expect(sentOf(`project:${projectA}`)).not.toContain('parkRuntime');
 
-    view.rerender(tree({ projectId: projectB }));
+    view.rerender(tree({ routeKey: projectB }));
     await flushTasks();
     expect(sentOf(`project:${projectB}`).at(-1)).toBe('resumeRuntime');
   });
 
   it("should flush the focused project's producers and editor when its session is asked for the leave flush (S6, A7c)", async () => {
-    await openAndRender([projectA, projectB], { projectId: projectA });
+    await openAndRender([projectA, projectB], { routeKey: projectA });
     const session = sessionOf(projectA)!;
     const settled: unknown[] = [];
     session.on('flushSettled', (event) => settled.push(event));
@@ -1041,18 +1043,18 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
     await flushTasks();
 
     expect(fixtures.order).toEqual([`producer:${projectA}`, `editor:${projectA}:flushNow`]);
-    expect(settled).toEqual([{ type: 'flushSettled', projectId: projectA, requestId: 'leave:1', ok: true }]);
+    expect(settled).toEqual([{ type: 'flushSettled', routeKey: projectA, requestId: 'leave:1', ok: true }]);
   });
 
   it("should close through the session's children in order: cancel, producers, stores, quiesce, runtime (S7, A7c)", async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     act(() => {
       sessionOf(projectA)?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: ['chat-1'] });
     });
     fixtures.order.length = 0;
 
     await act(async () => {
-      registry.send({ type: 'close', projectId: projectA, reason: 'user' });
+      registry.send({ type: 'close', routeKey: projectA, reason: 'user' });
       await Promise.resolve();
     });
     await flushTasks();
@@ -1072,11 +1074,11 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
    * `app-runtime.wiring.test.tsx` ("should bind each live project's session to the chat store ..."). */
 
   it('should hold the revision long poll for the focused project only (S7)', async () => {
-    const view = await openAndRender([projectA, projectB], { projectId: projectA });
+    const view = await openAndRender([projectA, projectB], { routeKey: projectA });
     expect(revisionClientOf(projectA).focus).toHaveBeenLastCalledWith(true);
     expect(revisionClientOf(projectB).focus).toHaveBeenLastCalledWith(false);
 
-    view.rerender(tree({ projectId: projectB }));
+    view.rerender(tree({ routeKey: projectB }));
     await flushTasks();
 
     expect(revisionClientOf(projectA).focus).toHaveBeenLastCalledWith(false);
@@ -1084,7 +1086,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should publish one host connector per live project and withdraw it when the registry closes the project (S7)', async () => {
-    await openAndRender([projectA, projectB], { projectId: projectA });
+    await openAndRender([projectA, projectB], { routeKey: projectA });
     const publishedFor = new Set(vi.mocked(chatSessions.publishProjectHostConnector).mock.calls.map(([id]) => id));
     expect(publishedFor).toEqual(new Set([projectA, projectB]));
     const withdrawnBefore = unpublishConnector.mock.calls.length;
@@ -1095,7 +1097,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should refresh a foreign chat log written for an observed chat, and ignore one it does not observe (S7)', async () => {
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     const channel = fileManagerOf(projectA).workerChangeChannel;
 
     act(() => {
@@ -1109,7 +1111,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
 
   it('should retry the manifest observation once a cloud open has applied its remote (S7)', async () => {
     tauCloudIntent.set(projectA, 'open');
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     expect(retrySpyOf(projectA)).not.toHaveBeenCalled();
 
     act(() => {
@@ -1123,7 +1125,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   /* STO-25: the model renders from the first view once the manifest is read again after the closure landed it. */
   it('should retry the manifest observation once a cloud open’s write names the tau.json it landed', async () => {
     tauCloudIntent.set(projectA, 'open');
-    await openAndRender([projectA], { projectId: projectA });
+    await openAndRender([projectA], { routeKey: projectA });
     expect(retrySpyOf(projectA)).not.toHaveBeenCalled();
 
     act(() => {
@@ -1135,13 +1137,13 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   });
 
   it('should open one revision client per live project from its session, and cut the close through it (S27, A7b)', async () => {
-    await openAndRender([projectA, projectB], { projectId: projectA });
+    await openAndRender([projectA, projectB], { routeKey: projectA });
     /* The session's `revisions` child opens it, not an effect: StrictMode's remount no longer reopens it. */
     expect(revisionClientOf(projectA).open).toHaveBeenCalledOnce();
     expect(revisionClientOf(projectB).open).toHaveBeenCalledOnce();
 
     await act(async () => {
-      registry.send({ type: 'close', projectId: projectB, reason: 'user' });
+      registry.send({ type: 'close', routeKey: projectB, reason: 'user' });
       await Promise.resolve();
     });
     await flushTasks();
@@ -1159,10 +1161,10 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
 
 describe('a live session whose binding is not mounted (A0.2 item 7, I5)', () => {
   it('should keep the session live when its binding unmounts', async () => {
-    const view = await openAndRender([projectA], { projectId: projectA });
+    const view = await openAndRender([projectA], { routeKey: projectA });
     const session = sessionOf(projectA);
 
-    view.rerender(tree({ projectId: projectA }, false));
+    view.rerender(tree({ routeKey: projectA }, false));
     await flushTasks();
 
     expect(sessionOf(projectA)).toBe(session);
@@ -1170,8 +1172,8 @@ describe('a live session whose binding is not mounted (A0.2 item 7, I5)', () => 
   });
 
   it('I5: should still hear that the window hid after its binding unmounted', async () => {
-    const view = await openAndRender([projectA], { projectId: projectA });
-    view.rerender(tree({ projectId: projectA }, false));
+    const view = await openAndRender([projectA], { routeKey: projectA });
+    view.rerender(tree({ routeKey: projectA }, false));
     await flushTasks();
 
     await hide();
@@ -1180,10 +1182,10 @@ describe('a live session whose binding is not mounted (A0.2 item 7, I5)', () => 
   });
 
   it('I5: should keep the host connector of a live session published after its binding unmounted', async () => {
-    const view = await openAndRender([projectA], { projectId: projectA });
+    const view = await openAndRender([projectA], { routeKey: projectA });
     const withdrawnBefore = unpublishConnector.mock.calls.length;
 
-    view.rerender(tree({ projectId: projectA }, false));
+    view.rerender(tree({ routeKey: projectA }, false));
     await flushTasks();
 
     expect(sessionOf(projectA)?.getSnapshot().matches('live')).toBe(true);
@@ -1192,10 +1194,10 @@ describe('a live session whose binding is not mounted (A0.2 item 7, I5)', () => 
 
   /* A6d: the runtime region is the session's own child, so it no longer depends on the binding being mounted. */
   it("I5: should keep a live session's runtime after its binding unmounted", async () => {
-    const view = await openAndRender([projectA], { projectId: projectA });
+    const view = await openAndRender([projectA], { routeKey: projectA });
     const runtimeRef = selectProjectSessionRuntime(sessionOf(projectA)!.getSnapshot());
 
-    view.rerender(tree({ projectId: projectA }, false));
+    view.rerender(tree({ routeKey: projectA }, false));
     await flushTasks();
 
     expect(sessionOf(projectA)?.getSnapshot().matches('live')).toBe(true);
@@ -1209,12 +1211,12 @@ describe('a live session whose binding is not mounted (A0.2 item 7, I5)', () => 
 
   /* A0.2 carried this row to A7a; A7b made it pass: the session's `revisions` child owns the client (row S27). */
   it('I5: should keep the revision client of a live session open after its binding unmounted', async () => {
-    const view = await openAndRender([projectA], { projectId: projectA });
+    const view = await openAndRender([projectA], { routeKey: projectA });
     const client = revisionClientOf(projectA);
     expect(client.open.mock.calls.length).toBeGreaterThan(client.close.mock.calls.length);
     const closesBefore = client.close.mock.calls.length;
 
-    view.rerender(tree({ projectId: projectA }, false));
+    view.rerender(tree({ routeKey: projectA }, false));
     await flushTasks();
 
     expect(sessionOf(projectA)?.getSnapshot().matches('live')).toBe(true);
@@ -1223,13 +1225,13 @@ describe('a live session whose binding is not mounted (A0.2 item 7, I5)', () => 
 
   /* A0.2 carried this row red; A7c makes it pass: the session's close steps run over its own children (row S6). */
   it('I5, I6: should still flush its producers and take its close cut when it closes without a binding', async () => {
-    const view = await openAndRender([projectA], { projectId: projectA });
-    view.rerender(tree({ projectId: projectA }, false));
+    const view = await openAndRender([projectA], { routeKey: projectA });
+    view.rerender(tree({ routeKey: projectA }, false));
     await flushTasks();
     fixtures.order.length = 0;
 
     await act(async () => {
-      registry.send({ type: 'close', projectId: projectA, reason: 'user' });
+      registry.send({ type: 'close', routeKey: projectA, reason: 'user' });
       await Promise.resolve();
     });
     await flushTasks();
@@ -1262,7 +1264,7 @@ describe('cancelRuns on close (A0.2 item 8, D18)', () => {
       return chatId === 'chat-still' ? 'absent' : 'stopped';
     });
     try {
-      await openAndRender([projectA], { projectId: projectA });
+      await openAndRender([projectA], { routeKey: projectA });
       act(() => {
         sessionOf(projectA)?.send({
           type: 'projectedRunsChanged',
@@ -1278,7 +1280,7 @@ describe('cancelRuns on close (A0.2 item 8, D18)', () => {
       });
 
       await act(async () => {
-        registry.send({ type: 'close', projectId: projectA, reason: 'user' });
+        registry.send({ type: 'close', routeKey: projectA, reason: 'user' });
         sessionOf(projectA)?.send({ type: 'confirmClose' });
         await Promise.resolve();
       });
@@ -1307,11 +1309,11 @@ describe('cancelRuns on close (A0.2 item 8, D18)', () => {
 
 describe("the chat request after open reaches the project's editor (A0.2 item 3, S12)", () => {
   /* A6d: focus's `chatRequested` reaches the session, whose `project` child asks the editor; no prop carries it. */
-  const requestChat = async (projectId: string, chatId?: string, createdChatId?: string): Promise<void> => {
+  const requestChat = async (routeKey: WorkingCopyId, chatId?: string, createdChatId?: string): Promise<void> => {
     act(() => {
       registry.send({
         type: 'chatRequested',
-        projectId,
+        routeKey,
         ...(chatId === undefined ? {} : { chatId }),
         ...(createdChatId === undefined ? {} : { createdChatId }),
       });
@@ -1320,7 +1322,7 @@ describe("the chat request after open reaches the project's editor (A0.2 item 3,
   };
 
   it('should send an unknown chat as setRequestedChatId and a created chat as focusKnownChat', async () => {
-    await openAndRender([projectA], { projectId: projectA }, { chatId: 'chat-1' });
+    await openAndRender([projectA], { routeKey: projectA }, { chatId: 'chat-1' });
     const editor = actorFor(`editor:${projectA}`);
     const send = vi.spyOn(editor, 'send');
 
@@ -1335,7 +1337,7 @@ describe("the chat request after open reaches the project's editor (A0.2 item 3,
 
   it('should send a listed chat as focusKnownChat', async () => {
     queryClient.setQueryData(['chats', projectA, { includeDeleted: false }], [{ id: 'chat-listed' }]);
-    await openAndRender([projectA], { projectId: projectA }, { chatId: 'chat-1' });
+    await openAndRender([projectA], { routeKey: projectA }, { chatId: 'chat-1' });
     const send = vi.spyOn(actorFor(`editor:${projectA}`), 'send');
 
     await requestChat(projectA, 'chat-listed');
@@ -1344,12 +1346,12 @@ describe("the chat request after open reaches the project's editor (A0.2 item 3,
   });
 
   it('should keep the request while the project is retained (D14), and send the chat it regains focus with', async () => {
-    const view = await openAndRender([projectA, projectB], { projectId: projectA }, { chatId: 'chat-1' });
+    const view = await openAndRender([projectA, projectB], { routeKey: projectA }, { chatId: 'chat-1' });
     const send = vi.spyOn(actorFor(`editor:${projectA}`), 'send');
 
-    view.rerender(tree({ projectId: projectB }));
+    view.rerender(tree({ routeKey: projectB }));
     await flushTasks();
-    view.rerender(tree({ projectId: projectA }));
+    view.rerender(tree({ routeKey: projectA }));
     await requestChat(projectA, 'chat-2');
 
     expect(send.mock.calls.map(([event]) => event)).toEqual([{ type: 'setRequestedChatId', chatId: 'chat-2' }]);
@@ -1364,7 +1366,7 @@ describe("each session's unload flush walks the project's producer set (A0.2 ite
   });
 
   it('should flush a producer of a live project nobody is on when the page hides', async () => {
-    await openAndRender([projectA, projectB], { projectId: projectA });
+    await openAndRender([projectA, projectB], { routeKey: projectA });
     fixtures.order.length = 0;
 
     await hide();
@@ -1385,7 +1387,7 @@ describe("each session's unload flush walks the project's producer set (A0.2 ite
     const second = Promise.withResolvers<void>();
     fixtures.chatProducers.set(projectB, async () => first.promise);
     fixtures.chatProducers.set(`${projectB}:second`, async () => second.promise);
-    await openAndRender([projectA, projectB], { projectId: projectA });
+    await openAndRender([projectA, projectB], { routeKey: projectA });
     fixtures.order.length = 0;
 
     await hide();
@@ -1406,8 +1408,8 @@ describe("each session's unload flush walks the project's producer set (A0.2 ite
   });
 
   it("should hold the session stage on hide until the session's editor flush reaches storing idle (item 9)", async () => {
-    registry.send({ type: 'open', projectId: projectA, request: { workspace: '' } });
-    render(tree({ projectId: projectA }, true, true));
+    registry.send({ type: 'open', routeKey: projectA, request: { workspace: '' } });
+    render(tree({ routeKey: projectA }, true, true));
     await flushTasks();
     const editor = actorFor(`editor:${projectA}`);
     act(() => {

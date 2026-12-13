@@ -35,7 +35,7 @@ import {
  * @returns The who line, or nothing when the row shows none (Q2).
  */
 function ActorName({ revisionId, who, source }: RevisionWhoEntry): React.JSX.Element | undefined {
-  const context = useRevisionWhoContext(useProject({ enableNoContext: true })?.projectId);
+  const context = useRevisionWhoContext(useProject({ enableNoContext: true })?.routeKey);
   const { line, isAgent } = revisionWho({ revisionId, who, source }, context);
   return line === '' ? undefined : (
     <span data-slot='entry-who' className='inline-flex shrink-0 items-center gap-1'>

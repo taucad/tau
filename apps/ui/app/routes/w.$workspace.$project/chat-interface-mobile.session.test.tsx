@@ -61,7 +61,7 @@ vi.mock('#routes/w.$workspace.$project/use-chat-interface-state.js', () => ({
 }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => true }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'project-1', viewRecords: new Map(), editorRef: harness.editorRef }),
+  useProject: () => ({ routeKey: 'project-1', viewRecords: new Map(), editorRef: harness.editorRef }),
 }));
 vi.mock('#hooks/use-sidebar-status.js', () => ({
   useProjectSidebarRow: () => ({ attention: 0, conflicted: false, settings: 0, failed: 0 }),

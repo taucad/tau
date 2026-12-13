@@ -106,7 +106,7 @@ export function ChatInterfaceSessionGate({
 }): React.JSX.Element {
   'use no memo';
 
-  const { editorRef, projectId } = useProject();
+  const { editorRef, routeKey } = useProject();
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
   const [lastValidChatId, setLastValidChatId] = useState<string | undefined>(focusedChatId);
 
@@ -128,7 +128,7 @@ export function ChatInterfaceSessionGate({
       {outboxRef === undefined ? null : <span hidden ref={outboxRef} />}
       <ActiveChatProvider
         chatId={effectiveChatId}
-        projectId={projectId}
+        projectId={routeKey}
         sessionHosts={sessionHosts}
         placeholder={effectiveChatId === undefined && !isReady ? fallback : undefined}
       >

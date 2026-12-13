@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { WorkspaceConnections } from '#components/filesystem/workspace-connections.js';
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import type { MetaFunction } from 'react-router';
@@ -90,10 +91,10 @@ function makeBackendKey(backend: FileSystemBackend, workspaceId?: string): strin
 }
 
 function ProjectLink({
-  projectId,
+  routeKey,
   projectName,
 }: {
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly projectName: string;
 }): React.JSX.Element {
   return (
@@ -106,7 +107,7 @@ function ProjectLink({
       <ExternalLink
         withArrow
         isArrowOnHoverOnly
-        href={useProjectUrl(projectId)}
+        href={useProjectUrl(routeKey)}
         tone='muted'
         className='text-xs max-md:hidden'
         arrowSize='xs'
@@ -256,7 +257,7 @@ function FolderLabel({
   return (
     <span className='inline-flex items-center gap-2'>
       <span>{name}</span>
-      {project ? <ProjectLink projectId={project.id} projectName={project.name} /> : undefined}
+      {project ? <ProjectLink routeKey={project.id} projectName={project.name} /> : undefined}
     </span>
   );
 }

@@ -120,7 +120,7 @@ export const { revisionClientTestApi } = revisionClients;
  * @public
  */
 export const useProjectRole = (): ProjectAccessRole | undefined => {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   /* N3: only a Tau remote has a cloud project that can hold a role, so a
      GitHub-backed or unconnected project never makes the listing request.
      `connected`, because `kind` is assigned the moment *Connect* is pressed and
@@ -128,7 +128,7 @@ export const useProjectRole = (): ProjectAccessRole | undefined => {
   const isTauConnected = useRevisionStatusFacet(
     (status) => status?.remote.kind === 'tau' && status.remote.phase === 'connected',
   );
-  return useProjectAccessRole(projectId, isTauConnected);
+  return useProjectAccessRole(routeKey, isTauConnected);
 };
 
 /**
@@ -138,12 +138,12 @@ export const useProjectRole = (): ProjectAccessRole | undefined => {
  * @public
  */
 export const useRevisionClient = (): RevisionClient | undefined => {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const { fileManagerRef } = useFileManager();
   const worker = useSelector(fileManagerRef, (state) => state.context.worker);
   return useMemo(
-    () => (worker === undefined ? undefined : getRevisionClient({ projectId, worker })),
-    [projectId, worker],
+    () => (worker === undefined ? undefined : getRevisionClient({ projectId: routeKey, worker })),
+    [routeKey, worker],
   );
 };
 
@@ -184,6 +184,6 @@ export const useRevisionStatusFacet = <Facet>(select: (status: RevisionStatusPro
  */
 export const useRevisionCommands = (): RevisionCommands => {
   const client = useRevisionClient();
-  const { projectId } = useProject();
-  return useMemo(() => revisionClients.revisionCommands(client, projectId), [client, projectId]);
+  const { routeKey } = useProject();
+  return useMemo(() => revisionClients.revisionCommands(client, routeKey), [client, routeKey]);
 };

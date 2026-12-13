@@ -27,6 +27,9 @@ import { PausedModelGate } from '@taucad/publish-ui/components/share/paused-mode
 import { onViewerEvent } from '@taucad/viewer/lib/renderer-telemetry';
 import { kernelConfigurations } from '@taucad/types/constants';
 import { parseShareSlug } from '@taucad/share/locator';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { isUnknownWorkingCopy, routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 type SharedProjectFiles = Record<string, { content: Uint8Array<ArrayBuffer> }>;
 
@@ -293,6 +296,23 @@ const SharedProjectLayout = ({
   );
 };
 
+/**
+ * The route key of a shared copy, read from its publication's project id.
+ *
+ * @param projectId - The publication manifest's project id.
+ * @returns That id as a route key, or a fresh key when it is not a project id.
+ */
+const sharedRouteKeyOf = (projectId: string): WorkingCopyId => {
+  try {
+    return routeIdOf(projectId);
+  } catch (error) {
+    if (isUnknownWorkingCopy(error)) {
+      return generateWorkingCopyId();
+    }
+    throw error;
+  }
+};
+
 export const SharedProjectWorkbench = ({
   shouldTrackView = false,
   projectId,
@@ -319,6 +339,9 @@ export const SharedProjectWorkbench = ({
   const previewInstance = `shared-${instanceId}`;
   const rootDirectory = `/previews/${previewInstance}`;
   const storageRootKey = `memory:preview:${previewInstance}`;
+  /* The shared copy has no library row: its route is keyed by the publication's project id, as a migrated row is. A
+   * manifest whose id is not a project id gets a key of its own for this view. */
+  const routeKey = useMemo(() => sharedRouteKeyOf(projectId), [projectId]);
   const files = useMemo(
     () =>
       new Map(Object.entries(hydratedFiles).map(([path, file]) => [path, { filename: path, content: file.content }])),
@@ -398,7 +421,7 @@ export const SharedProjectWorkbench = ({
       <SharedProjectHydrator files={hydratedFiles} rootDirectory={rootDirectory} storageRootKey={storageRootKey}>
         <WebglContextTrackerProvider>
           <ProjectProvider
-            projectId={projectId}
+            routeKey={routeKey}
             profile='shared'
             kernelOptionsFactory={ephemeralKernelOptions}
             input={projectInput}

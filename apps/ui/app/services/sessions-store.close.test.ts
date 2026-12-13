@@ -10,6 +10,7 @@
  * producer stage over `environment`'s sequencer (D26: each session registers once there); focus's leave flush (I3)
  * through the session; and the connector's release on the close and on an eviction.
  */
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -191,15 +192,15 @@ const runtimeWork = (sessionModule as unknown as Readonly<{ sessionRuntimeWork?:
 
 /** The opener the app composes, over a real runtime per session: the session drives its park, flushes and close. */
 const openerOn = (clock: StepClock): SessionRuntimeOpener => ({
-  open: async ({ projectId }) => {
-    const opened = buildRuntime(projectId, clock);
-    built.set(projectId, opened);
+  open: async ({ routeKey }) => {
+    const opened = buildRuntime(routeKey, clock);
+    built.set(routeKey, opened);
     const { runtime } = opened;
     runtime.actor.start();
     const projectRef = selectProjectRef(runtime.actor.getSnapshot());
     const editorRef = selectEditorRef(runtime.actor.getSnapshot());
     const work = runtimeWork?.({
-      projectId,
+      projectId: routeKey,
       producers: runtime.producers,
       parameterService: () => runtime.parameterService.get(),
       projectRef,
@@ -246,7 +247,7 @@ const openerOn = (clock: StepClock): SessionRuntimeOpener => ({
             },
           }),
       close: () => {
-        log.push(`stop:${projectId}`);
+        log.push(`stop:${routeKey}`);
         runtime.actor.stop();
       },
     };
@@ -285,9 +286,9 @@ const wiringOn = (sequencer: ReturnType<typeof createUnloadSequencer>) =>
     loadHostConnector: async () => ({
       hostConnectorCallback:
         () =>
-        ({ input }: Readonly<{ input: Readonly<{ projectId: string }> }>) =>
+        ({ input }: Readonly<{ input: Readonly<{ routeKey: string }> }>) =>
         () => {
-          log.push(`connector:release:${input.projectId}`);
+          log.push(`connector:release:${input.routeKey}`);
         },
     }),
     registerCloseCut: (cut: (phase: 'hidden' | 'pagehide') => Promise<void>) => sequencer.register('session', cut),
@@ -330,7 +331,7 @@ const openLive = async () => {
   });
   registry.start();
   roots.push(registry);
-  registry.send({ type: 'open', projectId: project.id, request: { workspace: '' } });
+  registry.send({ type: 'open', routeKey: routeIdOf(project.id), request: { workspace: '' } });
   await settle();
   const session = registry.getSnapshot().context.refs[project.id];
   expect(session?.getSnapshot().matches('live')).toBe(true);
@@ -367,7 +368,7 @@ describe('a session over a real runtime, nothing mounted (A7c, S6, I5, I6)', () 
 
     editWithNothingMounted(opened);
     log.length = 0;
-    registry.send({ type: 'close', projectId: project.id, reason: 'user' });
+    registry.send({ type: 'close', routeKey: routeIdOf(project.id), reason: 'user' });
     await settle(40);
 
     expect(registry.getSnapshot().context.refs[project.id]).toBeUndefined();
@@ -427,7 +428,7 @@ describe('a session over a real runtime, nothing mounted (A7c, S6, I5, I6)', () 
     roots.push(port);
     log.length = 0;
 
-    port.send({ type: 'leaveFlushAsked', requestId: 'flush:1', projectId: project.id } as AnyEventObject);
+    port.send({ type: 'leaveFlushAsked', requestId: 'flush:1', routeKey: routeIdOf(project.id) } as AnyEventObject);
     await settle();
 
     expect(log).toContain(`write:layout:${project.id}`);
@@ -436,7 +437,7 @@ describe('a session over a real runtime, nothing mounted (A7c, S6, I5, I6)', () 
 
   it('should release the connector when the session closes and when the budget evicts it', async () => {
     const { registry } = await openLive();
-    registry.send({ type: 'close', projectId: project.id, reason: 'user' });
+    registry.send({ type: 'close', routeKey: routeIdOf(project.id), reason: 'user' });
     await settle(40);
     expect(log).toContain(`connector:release:${project.id}`);
     expect(log.indexOf(`connector:release:${project.id}`)).toBeGreaterThan(log.indexOf('closeRuntime'));
@@ -455,9 +456,9 @@ describe('a session over a real runtime, nothing mounted (A7c, S6, I5, I6)', () 
       { clock, input: { budget: 1 } },
     ).start();
     roots.push(evicting);
-    evicting.send({ type: 'open', projectId: project.id, request: { workspace: '' } });
+    evicting.send({ type: 'open', routeKey: routeIdOf(project.id), request: { workspace: '' } });
     await settle();
-    evicting.send({ type: 'open', projectId: projectB, request: { workspace: '' } });
+    evicting.send({ type: 'open', routeKey: routeIdOf(projectB), request: { workspace: '' } });
     await settle(40);
     expect(evicting.getSnapshot().context.refs[project.id]).toBeUndefined();
     expect(log).toContain(`connector:release:${project.id}`);

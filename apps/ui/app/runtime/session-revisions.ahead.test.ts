@@ -13,6 +13,7 @@
  *
  * No row keeps time: liveness is the registry's, never a timer's.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ActorRefFrom } from 'xstate';
 import type { RevisionStatusProjection } from '@taucad/revisions';
@@ -31,7 +32,7 @@ import type {
   SessionRevisionsPorts,
 } from '#runtime/session-revisions.js';
 
-const projectId = 'prj_ahead00000000000000000';
+const projectId = routeKeyFixture('ahead');
 const workspace = 'acme';
 const worker = { name: 'shared-worker' } as unknown as Worker;
 const ada: RevisionSessionUser = { id: 'usr_ada', name: 'Ada' };
@@ -162,7 +163,7 @@ const startSessionChild = (ports: SessionRevisionsAheadPorts, treeService?: unkn
     editorText: { setScope: () => undefined, owing: () => false, subscribe: () => () => undefined },
   };
   return sessionRevisionsCallback(sessionPorts)({
-    input: { projectId, workspace, fileManagerRef, syncProjectRoots: async () => undefined },
+    input: { routeKey: projectId, workspace, fileManagerRef, syncProjectRoots: async () => undefined },
     sendBack: () => undefined,
     receive: () => undefined,
   });
@@ -600,7 +601,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
 
       revisionClientTestApi.reset();
       const second = createClient(log);
-      const other = 'prj_ahead00000000000000001';
+      const other = routeKeyFixture('ahead-other');
       revisionClientTestApi.adopt(other, worker, second.client);
       const releaseOther = openRevisionsAheadOfSession(store.ports)({ projectId: other, workspace, worker });
       second.answerUser();

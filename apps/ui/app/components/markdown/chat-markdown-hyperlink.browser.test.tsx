@@ -1,3 +1,4 @@
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,8 @@ import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-conte
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
 import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-manager-context';
 import { MarkdownViewerChat } from '@taucad/chat-surfaces/components/markdown/markdown-viewer-chat';
+
+const keyProject1 = routeKeyFixture('project-1');
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
@@ -23,7 +26,7 @@ vi.mock('@taucad/ui/components/sonner', () => ({ toast: { error: mocks.error } }
 vi.mock('#hooks/use-theme.js', () => ({ useTheme: () => ({ isHighContrast: false }) }));
 
 const project: ProjectContextValue = {
-  projectId: 'project-1',
+  routeKey: keyProject1,
   cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: mocks.send },

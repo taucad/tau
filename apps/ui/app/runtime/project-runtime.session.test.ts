@@ -24,7 +24,9 @@ import { owedRecordWrites } from '#workbench-records/owed-writes.js';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({ isBrowser: true }));
 
-const projectId = 'proj_a6eflush0000000000000';
+const projectId = projectIdSchema.parse('proj_a6eflush0000000000000');
+/* Until W7 hands the runtime its row's key, the route's key is its project id's migrated key (OQ3). */
+const routeKey = migratedWorkingCopyId(projectId);
 
 /** A promise that never settles. */
 const pending = async <T>(): Promise<T> =>
@@ -35,7 +37,7 @@ const pending = async <T>(): Promise<T> =>
 let opened: Array<{ files: SessionFileManagerStandIn; untrack: () => void; runtime: SessionRuntime }> = [];
 
 const build = (configure?: (library: ReturnType<typeof mock<ProjectRuntimeLibrary>>) => void): SessionRuntime => {
-  const files = openSessionFileManagerStandIn(projectId);
+  const files = openSessionFileManagerStandIn(routeKey);
   const untrack = trackSessionFileManager(files);
   const library = mock<ProjectRuntimeLibrary>();
   /* The project never loads in these rows: its store is not `ready`, so it owes nothing. */
@@ -60,7 +62,7 @@ const build = (configure?: (library: ReturnType<typeof mock<ProjectRuntimeLibrar
     awaitServices: async () => pending(),
   };
   const runtime = openSessionProjectRuntime(
-    { projectId, fileManagerRef: files.fileManagerRef, request: { workspace: 'ws' } },
+    { routeKey, fileManagerRef: files.fileManagerRef, request: { workspace: 'ws' } },
     ports,
   );
   opened.push({ files, untrack, runtime });
@@ -186,9 +188,7 @@ describe("a session runtime's replacement flush (A6e)", () => {
 
     await runtime.flush('replace', new AbortController().signal);
 
-    /* Until W7 hands the runtime its row's key, the route's key is its project id's migrated key (OQ3). */
-    const copy = migratedWorkingCopyId(projectIdSchema.parse(projectId));
-    expect(keys).toEqual([copy, copy]);
+    expect(keys).toEqual([routeKey, routeKey]);
   });
 
   it('should owe the page a write while the editor store waits to write, and nothing once it lands (A7c)', async () => {

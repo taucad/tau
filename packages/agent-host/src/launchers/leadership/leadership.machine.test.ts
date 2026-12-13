@@ -44,6 +44,7 @@ import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadRequest } from '#wire/frames.schema.js';
 import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
+import { commandIdSchema } from '#wire/ids.js';
 
 const chatId = 'chat-1';
 const input: LeadershipInput = {
@@ -242,6 +243,50 @@ describe('leadership (M2)', () => {
         },
       },
     ]);
+  });
+
+  /* I32: another build's command with a return address is that build's, even when it carries no key this build reads. */
+  it("should refuse another build's command with no key with LEADER_VERSION_MISMATCH, not as unreadable", () => {
+    const leader = harness();
+    leader.lead(2);
+    for (const [corr, commandId] of [
+      ['c1', undefined],
+      ['c2', ''],
+    ] as const) {
+      const message = parseLeadershipFrame(
+        {
+          wire: agentWireVersion,
+          build: 'build-0',
+          kind: 'cmd',
+          chatId,
+          sender: 'tab-old',
+          epoch: 2,
+          body: { corr, ...(commandId === undefined ? {} : { commandId }), type: 'cancel', payload: {} },
+        },
+        input,
+      );
+      expect(message).toEqual({ kind: 'cmd', sender: 'tab-old', epoch: 2, corr, foreign: true });
+      leader.frame(message!);
+      expect(leader.of('runLocal')).toEqual([]);
+      const [sent] = leader.take('broadcast');
+      expect(sent).toEqual({
+        kind: 'ans',
+        epoch: 2,
+        body: {
+          to: 'tab-old',
+          corr,
+          answer: expect.objectContaining({
+            status: 'refused',
+            effect: 'not-applied',
+            code: 'LEADER_VERSION_MISMATCH',
+          }) as unknown,
+        },
+      });
+      /* A fresh key of this build's kind, which every build reads as a command id. */
+      expect(
+        commandIdSchema.safeParse((sent!.body as { answer: { commandId: unknown } }).answer.commandId).success,
+      ).toBe(true);
+    }
   });
 
   /* RH-A10 (EQ4): the lock is held from the grant until M1 is quiescent and nothing is in flight here. */

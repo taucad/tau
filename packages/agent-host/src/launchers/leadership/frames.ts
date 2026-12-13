@@ -62,9 +62,9 @@ export type LeadershipMessage =
    * Another build's command (I32): read only for its return address and its key as that build wrote it, which may be
    * an id this build no longer reads (a `req_` key from before run and command ids had their own kinds). It is
    * refused `LEADER_VERSION_MISMATCH`, never run, so the sending tab holds the send rather than giving it up. `key` is
-   * that command's `commandId`, unparsed.
+   * that command's `commandId`, unparsed, and absent when it sent none: the refusal then goes by its `corr` alone.
    */
-  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; key: string; foreign: true }>
+  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; key?: string; foreign: true }>
   | Readonly<{ kind: 'ans'; sender: string; epoch: number; to: string; corr: string; answer: CommandAnswer }>
   | Readonly<{ kind: 'es'; sender: string; epoch: number; corr: string; request: ReadRequest; foreign: boolean }>
   | Readonly<{ kind: 'en'; sender: string; epoch: number; to: string; corr: string; answer: ReadAnswer }>
@@ -119,8 +119,9 @@ export const parseLeadershipFrame = (
         const loose = z
           .looseObject({ corr: corr.optional(), commandId: z.string().optional() })
           .safeParse(envelope.body).data;
-        if (foreign && loose?.corr !== undefined && loose.commandId !== undefined && loose.commandId !== '') {
-          return { kind: 'cmd', sender, epoch, corr: loose.corr, key: loose.commandId, foreign };
+        if (foreign && loose?.corr !== undefined) {
+          const key = loose.commandId === undefined || loose.commandId === '' ? {} : { key: loose.commandId };
+          return { kind: 'cmd', sender, epoch, corr: loose.corr, ...key, foreign };
         }
         return {
           kind: 'unreadable',

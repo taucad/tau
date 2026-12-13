@@ -517,8 +517,11 @@ const serveFrame = (
   if (message.kind === 'cmd') {
     if (message.foreign) {
       reply(message.sender, message.corr, {
-        /* Echoed as the other build sent it, so that build reads its own key back (I32). */
-        commandId: message.key,
+        /*
+         * Echoed as the other build sent it, so that build reads its own key back (I32). A command that sent no key is
+         * answered under a fresh one, as an unreadable command is: the sender correlates the answer by `corr`.
+         */
+        commandId: message.key ?? generateCommandId(),
         generation: context.epoch,
         status: 'refused',
         effect: 'not-applied',

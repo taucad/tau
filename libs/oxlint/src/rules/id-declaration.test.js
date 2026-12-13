@@ -16,6 +16,14 @@ const other = 'packages/runtime/src/client/runtime-client.ts';
 const test = 'packages/runtime/src/client/runtime-client.test.ts';
 const helper = 'libs/ids/src/id-schema.ts';
 
+/*
+ * Known gaps, deferred from the ID1 review (branded-ids blueprint, follow-ups):
+ * - m2: a cast to a local type alias that holds a kind (`type P = ProjectId; raw as P`) is not seen.
+ * - m3: only the direct generic forge (`<T>(x): T => x as T`) is refused; one through a helper, an overload or a
+ *   wider parameter type is not.
+ * - N7: a 40-hex git object id format has no helper format yet; it lands with ID3.
+ */
+
 describe('id-declaration', () => {
   it('allows id kinds to be declared only through the @taucad/ids helper', () => {
     ruleTester.run('id-declaration', idDeclarationRule, {
@@ -511,6 +519,11 @@ describe('id-declaration', () => {
           code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(opaqueIdFormat({ noun: 'p', maxLength: 9 }).meta({ title: 'Project' }));",
           filename: owner,
           name: 'a format with metadata',
+        },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; const format = prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }).describe('The project.'); export const projectIdSchema: IdSchema<ProjectId> = idSchema(format);",
+          filename: owner,
+          name: 'N2 a const holding a described format',
         },
       ],
       invalid: [

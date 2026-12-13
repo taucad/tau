@@ -213,10 +213,12 @@ const disabledRules =
   /tau-lint\/(?:branded-id-field|branded-id-signature|id-declaration|project-id-signature|project-id-parse-owner)\b/u;
 /**
  * A disable directive: a line or block comment that opens with `oxlint-disable` or `eslint-disable` (oxlint honours
- * both), with what follows it on the line. The comment must start the line or follow whitespace, so a directive
- * quoted in prose or written inside a string is not one.
+ * both), with what follows it on the line. The comment may follow code with no space (`foo();// eslint-disable-line`)
+ * or open a JSX expression container (`{/*`), but not a word, quote, backtick or backslash, so a directive quoted in
+ * prose or written inside a string is not one.
  */
-const disableComment = /(?<=^|\s)(?:\/\/|\/\*)\s*(?:es|ox)lint-disable(?:-next-line|-line)?(?=\s|\*\/|$)([^\n]*)/gmu;
+const disableComment =
+  /(?<![\w'"`\\])(?:\/\/|\/\*)\s*(?:es|ox)lint-disable(?:-next-line|-line)?(?=\s|\*\/|$)([^\n]*)/gmu;
 /** The projects whose bare disables count: the ones the ratchet lints. */
 const lintedRoots = /^(?:apps|libs|packages)\//u;
 
@@ -274,15 +276,19 @@ const countDisables = (): Record<string, number> => {
 };
 
 describe('branded-id disables inventory', () => {
-  it('should count both spellings oxlint honours, in line and block comments', () => {
+  it('should count both spellings oxlint honours, in line, block and JSX comments, after code with no space', () => {
     const text = [
       '// oxlint-disable-next-line tau-lint/id-declaration -- reason',
       '// eslint-disable-next-line tau-lint/branded-id-field',
       'const a = 1; // eslint-disable-line tau-lint/branded-id-signature',
       '/* eslint-disable tau-lint/project-id-signature */',
       '/* oxlint-disable tau-lint/project-id-parse-owner, no-console */',
+      '{/* eslint-disable-next-line tau-lint/branded-id-field */}',
+      '  {/* oxlint-disable-next-line tau-lint/id-declaration -- reason */}',
+      'foo();// eslint-disable-line tau-lint/branded-id-signature',
+      'x;/* eslint-disable tau-lint/project-id-signature */',
     ].join('\n');
-    expect(disablesIn('packages/a/src/a.ts', text)).toBe(5);
+    expect(disablesIn('packages/a/src/a.ts', text)).toBe(9);
   });
 
   it('should count a bare disable that names no rule in apps, libs and packages', () => {

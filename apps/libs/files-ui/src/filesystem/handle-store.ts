@@ -79,6 +79,7 @@ import { parseProjectCreationLocation } from '#utils/project-creation-location.u
 import {
   copiedFolderKey,
   forgetWorkingCopies,
+  nextHoldsEnded,
   rememberWorkingCopies,
   workingCopyLocatorKey,
   workingCopyRowFields,
@@ -2283,6 +2284,7 @@ const copyFactNames: ReadonlySet<string> = new Set([
   'cloudRemote',
   'unsyncedAtClose',
   'heldChoice',
+  'holdsEnded',
 ]);
 
 /**
@@ -2943,6 +2945,8 @@ export async function recordWorkingCopyOpened(
     const next = {
       ...kept,
       ...(opened.held === false || heldChoice === undefined ? {} : { heldChoice }),
+      /* An open that found the copy not held ended any hold a folder's choice was offered for (W9 review). */
+      ...(opened.held === false ? { holdsEnded: nextHoldsEnded(stored as Record<string, unknown>) } : {}),
       recordDevices: { current: [...opened.recordDevices.current], retired: [...opened.recordDevices.retired] },
     };
     store.put(next);

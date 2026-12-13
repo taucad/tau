@@ -88,6 +88,24 @@ export type WorkingCopyRow = ProjectFileSystemConfig & {
   readonly separating?: SeparatingTo;
   /** The person's choice for this held copy, made once for its folder and applied at its next open (W9). */
   readonly heldChoice?: HeldChoice;
+  /**
+   * How many holds on this copy ended here (**Keep in sync**, a separation, an open that found it not held): the token
+   * a folder's choice is offered with and checked against when recorded, so a choice made for a hold that ended since
+   * is never recorded for a later one (W9 review). Absent is none.
+   */
+  readonly holdsEnded?: number;
+};
+
+/**
+ * A row's hold token after one more of its holds ended (see {@link WorkingCopyRow.holdsEnded}).
+ *
+ * @param stored - The stored row.
+ * @returns The token to store.
+ * @public
+ */
+export const nextHoldsEnded = (stored: Readonly<Record<string, unknown>>): number => {
+  const { holdsEnded } = stored;
+  return (typeof holdsEnded === 'number' && Number.isSafeInteger(holdsEnded) && holdsEnded > 0 ? holdsEnded : 0) + 1;
 };
 
 /**
@@ -215,7 +233,7 @@ export const workingCopyRowFields = (
   const recordDevices = ownRecordDevicesOf(value['recordDevices']);
   const cloudHeld = cloudHeldOf(value['cloudHeld']);
   const separating = separatingOf(value['separating']);
-  const { heldChoice } = value;
+  const { heldChoice, holdsEnded } = value;
   return {
     workingCopyId: keys.workingCopyId,
     projectId: keys.projectId,
@@ -226,6 +244,7 @@ export const workingCopyRowFields = (
     ...(cloudHeld === undefined ? {} : { cloudHeld }),
     ...(separating === undefined ? {} : { separating }),
     ...(heldChoice === 'keep' || heldChoice === 'separate' ? { heldChoice } : {}),
+    ...(typeof holdsEnded === 'number' && Number.isSafeInteger(holdsEnded) && holdsEnded > 0 ? { holdsEnded } : {}),
   };
 };
 

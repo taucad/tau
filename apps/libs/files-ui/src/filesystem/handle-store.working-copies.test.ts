@@ -849,6 +849,27 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(stored.every((value) => (value as { identityHead?: unknown }).identityHead === 'h1')).toBe(true);
     });
 
+    /* W9 review: a choice offered while a copy was held is never recorded on it once that hold ended. */
+    it('should skip a copy whose hold ended after the choice was offered, by Keep in sync or an open not held', async () => {
+      const { store, a, b, c } = await threeHeld();
+      const tokens = async (): Promise<Record<string, number>> => {
+        const rows = await store.getAllProjectFileSystemConfigs();
+        return Object.fromEntries(rows.map((row) => [row.workingCopyId, row.holdsEnded ?? 0]));
+      };
+      const observed = await tokens();
+      /* Copy b's Keep in sync and copy c's open that found it not held both finish before the person records the choice. */
+      await store.keepWorkingCopyInSync(b);
+      await store.recordWorkingCopyOpened(c, { recordDevices: opened, held: false });
+
+      await expect(store.recordHeldChoices([a, b, c], 'separate', observed)).resolves.toEqual([a]);
+
+      expect(await choiceOf(store, a)).toBe('separate');
+      expect(await choiceOf(store, b)).toBeUndefined();
+      expect(await choiceOf(store, c)).toBeUndefined();
+      /* Offered again with the tokens as they are now, each is recorded. */
+      await expect(store.recordHeldChoices([a, b, c], 'keep', await tokens())).resolves.toEqual([a, b, c]);
+    });
+
     it('should skip a key with no row and a row a separation is under way on', async () => {
       const { store, a, b } = await threeHeld();
       await store.markWorkingCopySeparating(b, projectC);

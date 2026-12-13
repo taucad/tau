@@ -441,10 +441,14 @@ export const heldCopyChoice = async (context: HeldCopyContext, routeKey: string)
     own.backend === 'webaccess' ? candidate.workspaceId === own.workspaceId : candidate.path === path,
   );
   const name = workspace?.name ?? path?.split(/[/\\]/u).at(-1);
-  const projects = new Set(rows.filter((row) => copies.includes(row.workingCopyId)).map((row) => row.projectId)).size;
+  const offered = rows.filter((row) => copies.includes(row.workingCopyId));
+  const projects = new Set(offered.map((row) => row.projectId)).size;
+  /* Read with the rows, before the hold evidence: a hold that ends after its evidence was read moves its token, and
+   * the choice is then not recorded on it (W9 review). */
+  const observed = Object.fromEntries(offered.map((row) => [row.workingCopyId, row.holdsEnded ?? 0]));
   return {
     ...choice,
-    folder: { name: name ?? 'this folder', copies, projects },
+    folder: { name: name ?? 'this folder', copies, projects, observed },
   };
 };
 
@@ -493,9 +497,11 @@ export const keepInSync = async (
  *
  * @param copies - The held copies' keys, as `heldCopyChoice` answered them.
  * @param choice - **Keep in sync** or **Make a separate project**.
+ * @param observed - The copies' hold tokens as offered; a copy whose hold ended since is skipped.
  * @returns The keys it was recorded on.
  */
 export const recordHeldChoice = async (
   copies: readonly WorkingCopyId[],
   choice: HeldChoice,
-): Promise<WorkingCopyId[]> => recordHeldChoices(copies, choice);
+  observed?: Readonly<Record<string, number>>,
+): Promise<WorkingCopyId[]> => recordHeldChoices(copies, choice, observed);

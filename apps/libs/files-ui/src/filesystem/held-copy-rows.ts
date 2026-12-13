@@ -18,7 +18,12 @@ import {
   withProjectRootConfigurationMutation,
   workingCopiesStoreName,
 } from '#filesystem/handle-store.js';
-import { copiedFolderKey, forgetWorkingCopies, rememberWorkingCopies } from '#filesystem/working-copy-row.js';
+import {
+  copiedFolderKey,
+  forgetWorkingCopies,
+  nextHoldsEnded,
+  rememberWorkingCopies,
+} from '#filesystem/working-copy-row.js';
 import type { HeldChoice, SeparatingTo, WorkingCopyRow } from '#filesystem/working-copy-row.js';
 
 /**
@@ -117,6 +122,7 @@ export async function separateWorkingCopy(
         ...kept,
         projectId: separating.projectId,
         cloudRemote: false,
+        holdsEnded: nextHoldsEnded(stored as Record<string, unknown>),
         ...(successor === undefined ? {} : { workingCopyId: successor, origin: 'discovered' }),
       };
       if (successor !== undefined) {
@@ -152,16 +158,19 @@ export async function separateWorkingCopy(
  * with no row, a row a separation is already under way on, or a row no longer in the folder of the first copy (the
  * open copy the line offered the choice on, W9 review) is skipped. Each copy applies the choice at its next
  * open, only while it is held (`keepWorkingCopyInSync` or the separation clears it then; `recordWorkingCopyOpened`
- * clears it on a copy found not held).
+ * clears it on a copy found not held). With the hold tokens the copies were offered with, a row whose hold ended since
+ * (its `holdsEnded` moved on) is skipped too, so a choice made for that hold never applies to a later one (W9 review).
  *
  * @param workingCopyIds - The held copies' keys.
  * @param choice - **Keep in sync** or **Make a separate project**.
+ * @param observed - Each copy's `holdsEnded` when it was offered (absent is none); omitted, no token is compared.
  * @returns The keys the choice was recorded on.
  * @public
  */
 export async function recordHeldChoices(
   workingCopyIds: readonly WorkingCopyId[],
   choice: HeldChoice,
+  observed?: Readonly<Record<string, number>>,
 ): Promise<WorkingCopyId[]> {
   if (workingCopyIds.length === 0) {
     return [];
@@ -180,7 +189,12 @@ export async function recordHeldChoices(
       if (index === 0 && row !== undefined) {
         folder = copiedFolderKey(row);
       }
-      if (row === undefined || row.separating !== undefined || copiedFolderKey(row) !== folder) {
+      if (
+        row === undefined ||
+        row.separating !== undefined ||
+        copiedFolderKey(row) !== folder ||
+        (observed !== undefined && (row.holdsEnded ?? 0) !== (observed[workingCopyId] ?? 0))
+      ) {
         continue;
       }
       const next = {
@@ -230,19 +244,18 @@ const rewriteWorkingCopyRow = async (
  * **Keep in sync** was applied to a held copy (W9): the row drops any separation mark and any recorded choice. The
  * copy is its original's again, so a separation a crash cut short must never be finished on it (the library's next
  * start would otherwise name a new project in a directory whose cloud remote is the original's), and no recorded
- * choice may apply to it later.
+ * choice may apply to it later. Its hold token moves on (`holdsEnded`), so a folder's choice offered while it was held
+ * is not recorded on it after (W9 review).
  *
  * @param workingCopyId - The copy's key.
- * @returns The row as stored, or `undefined` when no row has the key or nothing changed.
+ * @returns The row as stored, or `undefined` when no row has the key.
  * @public
  */
 export async function keepWorkingCopyInSync(workingCopyId: WorkingCopyId): Promise<WorkingCopyRow | undefined> {
-  return rewriteWorkingCopyRow(workingCopyId, (stored, row) => {
-    if (row.separating === undefined && row.heldChoice === undefined) {
-      return undefined;
-    }
+  /* Always written: the hold ended, so a folder's choice offered for it is never recorded after (W9 review). */
+  return rewriteWorkingCopyRow(workingCopyId, (stored) => {
     const { separating: _mark, heldChoice: _choice, ...kept } = stored;
-    return kept;
+    return { ...kept, holdsEnded: nextHoldsEnded(stored) };
   });
 }
 

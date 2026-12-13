@@ -417,6 +417,11 @@ export type HeldCopyChoice = Readonly<{
     name: string;
     copies: readonly WorkingCopyId[];
     projects: number;
+    /**
+     * Each copy's hold token (`holdsEnded`, absent as 0) as offered: recording the choice skips a copy whose hold ended
+     * since, so the choice never applies to a later hold (W9 review).
+     */
+    observed: Readonly<Record<string, number>>;
   }>;
 }>;
 
@@ -829,14 +834,17 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    *
    * @param copies - The held copies' keys, as `heldCopyChoice` answered them.
    * @param choice - **Keep in sync** or **Make a separate project**.
+   * @param observed - The copies' hold tokens, as `heldCopyChoice` answered them: a copy whose hold ended since is
+   *   skipped.
    * @returns The keys it was recorded on.
    */
   public readonly recordHeldChoice = async (
     copies: readonly WorkingCopyId[],
     choice: HeldChoice,
+    observed?: Readonly<Record<string, number>>,
   ): Promise<WorkingCopyId[]> => {
     const held = await this.#heldCopyCommands();
-    return held.recordHeldChoice(copies, choice);
+    return held.recordHeldChoice(copies, choice, observed);
   };
 
   /**

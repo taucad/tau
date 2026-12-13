@@ -126,10 +126,13 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
 }));
 /* The held copy's row writes (W9), over the same model rows. */
 vi.mock('@taucad/files-ui/filesystem/held-copy-rows', () => ({
-  recordHeldChoices: async (keys: readonly string[], choice: string) => {
+  recordHeldChoices: async (keys: readonly string[], choice: string, observed?: Readonly<Record<string, number>>) => {
     separation.crash('choice');
     const recorded = keys.filter(
-      (key) => separation.rows.get(key)?.separating === undefined && separation.rows.has(key),
+      (key) =>
+        separation.rows.get(key)?.separating === undefined &&
+        separation.rows.has(key) &&
+        (observed === undefined || (separation.rows.get(key)?.['holdsEnded'] ?? 0) === (observed[key] ?? 0)),
     );
     for (const key of recorded) {
       separation.rows.set(key, {
@@ -1245,9 +1248,11 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
 
     const offered = await commands.heldCopyChoice(a);
     expect(offered).toEqual({
-      folder: { name: 'Projects (copy)', copies: [a, b, c], projects: 3 },
+      folder: { name: 'Projects (copy)', copies: [a, b, c], projects: 3, observed: { [a]: 0, [b]: 0, [c]: 0 } },
     });
-    await expect(commands.recordHeldChoice(offered.folder!.copies, 'separate')).resolves.toEqual([a, b, c]);
+    await expect(
+      commands.recordHeldChoice(offered.folder!.copies, 'separate', offered.folder!.observed),
+    ).resolves.toEqual([a, b, c]);
 
     for (const key of [a, b, c]) {
       expect(separation.rows.get(key)?.['heldChoice']).toBe('separate');
@@ -1258,6 +1263,21 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
     await expect(commands.heldCopyChoice(a)).resolves.toMatchObject({
       choice: 'separate',
     });
+  });
+
+  /* W9 review: b's Keep in sync finished after the offer was read; the choice made for its hold is not recorded on it. */
+  it('should not record the folder choice on a copy whose hold ended after it was offered', async () => {
+    const commands = copiedFolder();
+    separation.rows.set(b, { ...separation.rows.get(b)!, holdsEnded: 1 });
+    const offered = await commands.heldCopyChoice(a);
+    expect(offered.folder?.observed).toEqual({ [a]: 0, [b]: 1, [c]: 0 });
+    separation.rows.set(b, { ...separation.rows.get(b)!, holdsEnded: 2 });
+
+    await expect(
+      commands.recordHeldChoice(offered.folder!.copies, 'separate', offered.folder!.observed),
+    ).resolves.toEqual([a, c]);
+
+    expect(separation.rows.get(b)?.['heldChoice']).toBeUndefined();
   });
 
   it('should offer no folder choice for a copy that is the only held copy of its folder', async () => {

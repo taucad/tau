@@ -44,6 +44,7 @@ import { generateWorkingCopyId, migratedWorkingCopyId } from '@taucad/project-co
 import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
 
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
@@ -68,7 +69,7 @@ const validProjectDiscovery: ProjectDiscoveryResult = {
 };
 const emptyDiscovery: ProjectDiscoveryResult = { roots: completeRoots, entries: [] };
 const manifestBytes = serializeProjectManifest(projectToManifest(fakeProject));
-const operationId = 'req_aaaaaaaaaaaaaaaaaaaaa';
+const operationId = testOperationId('create');
 /** A creation a reload interrupted: this tab replays it from the journal. */
 const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   operationId,
@@ -751,7 +752,7 @@ describe('useProjectManager recovery (I8)', () => {
   describe('a delete row whose keys do not parse', () => {
     /* Journaled before project ids were prefixed: its id is neither a project id nor a route key. */
     const legacyDelete: Extract<PendingProjectOperation, { kind: 'permanent-delete' }> = {
-      operationId: 'req_ccccccccccccccccccccc',
+      operationId: testOperationId('legacydelete'),
       kind: 'permanent-delete',
       projectId: 'legacy-id',
       storage: { backend: 'opfs', providerBasePath: 'legacy-project' },

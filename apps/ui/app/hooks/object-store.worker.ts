@@ -12,7 +12,9 @@ import type {
   ProjectLibraryLocatorUpdate,
 } from '@taucad/project-library/types/project-library.types';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { generateOperationId } from '@taucad/project-library/types/pending-project-operation.types';
 import type {
+  OperationId,
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
   PendingProjectOperation,
@@ -154,7 +156,7 @@ const objectStoreWorker = {
             updatedAt: timestamp,
             recencyAt: timestamp,
           };
-    const operationId = generatePrefixedId(idPrefix.request);
+    const operationId = generateOperationId();
     const operation: PendingCreateProjectOperation = {
       operationId,
       kind: 'create',
@@ -238,7 +240,7 @@ const objectStoreWorker = {
           updatedAt: timestamp,
         }
       : undefined;
-    const operationId = generatePrefixedId(idPrefix.request);
+    const operationId = generateOperationId();
     const operation: PendingDuplicateProjectOperation = {
       operationId,
       kind: 'duplicate',
@@ -305,8 +307,8 @@ const objectStoreWorker = {
     projectId: string,
     storageConfig: PendingProjectStorage,
     options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
-  ): Promise<string> {
-    const operationId = generatePrefixedId(idPrefix.request);
+  ): Promise<OperationId> {
+    const operationId = generateOperationId();
     await storage.beginPermanentDeleteProject({
       operationId,
       kind: 'permanent-delete',

@@ -191,20 +191,34 @@ const gitPointerLimit = 4096;
 /**
  * The directory whose `config` holds a repository's remotes. A `.git` directory is its own. A `.git` pointer file (a
  * linked worktree, `gitdir: <path>`) names its private git directory, whose `commondir` names the shared one that holds
- * the main repository's config, as git reads them (W9). A pointer that cannot be read leaves the `.git` path, whose
- * config then reads as absent.
+ * the main repository's config, as git reads them (W9). A pointer that is not a `gitdir:` line, or a `commondir` that is
+ * not there, falls back to the `.git` path or the private directory. A pointer or `commondir` that is there but cannot
+ * be read (permissions, I/O, oversized, a symbolic link or not a regular file) fails: a config read from the wrong
+ * directory would read as no remote, and a new id would be written over the project the shared config names (W9
+ * review).
  *
  * @param root - The canonical project directory.
  * @returns The git directory whose `config` names the remotes.
  */
 const sharedGitDirectory = async (root: string): Promise<string> => {
   const dotGit = join(root, '.git');
-  const entry = await lstat(dotGit).catch(() => undefined);
+  const entry = await lstat(dotGit).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined;
+    }
+    throw error;
+  });
   if (entry?.isFile() !== true) {
     return dotGit;
   }
+  /* Only a file that is not there (or a path through a file) reads as absent; every other failure is thrown. */
   const textOf = async (path: string): Promise<string | undefined> => {
-    const bytes = await readBounded(path, gitPointerLimit).catch(() => undefined);
+    const bytes = await readBounded(path, gitPointerLimit).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+        return undefined;
+      }
+      throw error;
+    });
     return bytes === undefined ? undefined : new TextDecoder().decode(bytes).trim();
   };
   const gitdir = /^gitdir:\s*(.+)$/u.exec((await textOf(dotGit)) ?? '')?.[1];

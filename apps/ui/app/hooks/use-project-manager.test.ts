@@ -5743,8 +5743,13 @@ describe('useProjectManager.createProject', () => {
     });
   });
 
-  /* W7 review: a sole copy's directory already gone, and the authority could not tell whether the id is anywhere else. */
-  it('retains local state and the journal when an absent result cannot prove the id gone', async () => {
+  /* W7 review: a sole copy's directory already gone, and the authority could not tell whether the id is anywhere else
+   * (on the web, a folder whose permission is back at its prompt), or answers no absence at all (before FW3): the
+   * workspace is not available yet, which a later attempt retries, never a terminal conflict. */
+  it.each([
+    ['cannot prove the id gone', { absence: 'unknown' }],
+    ['answers no absence', {}],
+  ] as const)('retains local state and the journal for a retry when an absent result %s', async (_name, absence) => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: fakeProjectId,
       backend: 'opfs',
@@ -5754,7 +5759,7 @@ describe('useProjectManager.createProject', () => {
     mockPermanentlyDeleteProjectDirectory.mockResolvedValueOnce({
       status: 'absent',
       remaining: [],
-      absence: 'unknown',
+      ...absence,
     });
     mockGetPendingProjectOperations
       .mockResolvedValueOnce([])
@@ -5763,7 +5768,7 @@ describe('useProjectManager.createProject', () => {
       .mockResolvedValueOnce([pendingPermanentDelete]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow('identity-conflict');
+    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow('workspace-unavailable');
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockCompletePending).not.toHaveBeenCalled();

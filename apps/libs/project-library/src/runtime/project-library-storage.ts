@@ -606,10 +606,13 @@ const namesDeleted = (locator: DirectoryKey, deleted: DirectoryKey): boolean =>
 /**
  * Check a permanent delete's outcome against what the authority found still holding the id (fast-path FW3): the id back
  * at the deleted place, in any spelling, is a conflict, and so is a sole copy's delete that found its directory already
- * gone unless the authority proved the id absent everywhere (`absence: 'absent'`): the id found elsewhere, or a read
- * that could not tell (`unknown`, W7 review), may be the project moved, whose row a pass re-points, and the delete must
- * not finish over it. No proof that the id is absent is asked for:
- * device state belongs to the copy now (W7), so a delete drops its own row's state and no other (fast-path W7 slot).
+ * gone while the id was found elsewhere: that may be the project moved, whose row a pass re-points, and the delete must
+ * not finish over it. A sole copy's gone directory finishes only on the authority's proof that the id is absent
+ * everywhere (`absence: 'absent'`); a read that could not tell (`unknown`: on the web, a folder whose permission is back
+ * at its prompt after a restart) or an authority that answers no `absence` (before FW3) is a workspace not available
+ * yet, which a later attempt retries, never a terminal conflict (W7 review). Apart from that no proof that the id is
+ * absent is asked for: device state belongs to the copy now (W7), so a delete drops its own row's state and no other
+ * (fast-path W7 slot).
  */
 const checkDeleteOutcome = (
   operation: Extract<PendingProjectOperation, { kind: 'permanent-delete' }>,
@@ -622,11 +625,12 @@ const checkDeleteOutcome = (
   const { storage } = operation;
   const deleted = { storageRootKey: persistentStorageRootKey(storage), relativeDirectory: storage.providerBasePath };
   const remaining = result.remaining ?? [];
-  if (
-    remaining.some((locator) => namesDeleted(locator, deleted)) ||
-    (result.status === 'absent' && operation.copy !== true && result.absence !== 'absent')
-  ) {
+  const soleCopyGone = result.status === 'absent' && operation.copy !== true;
+  if (remaining.some((locator) => namesDeleted(locator, deleted)) || (soleCopyGone && remaining.length > 0)) {
     throw new PendingProjectRecoveryError('identity-conflict');
+  }
+  if (soleCopyGone && result.absence !== 'absent') {
+    throw new PendingProjectRecoveryError('workspace-unavailable');
   }
 };
 

@@ -1041,6 +1041,62 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(await choiceOf(store, key)).toBeUndefined();
     });
 
+    /* W9 review: the line read the folder's copies; one moved to another folder before the person chose. */
+    it('should record a folder choice only on copies still in the open copy’s folder', async () => {
+      const store = await loadStore();
+      const inFolder = (
+        projectId: string,
+        providerBasePath: string,
+      ): Parameters<Store['registerWorkingCopies']>[0][number] => ({
+        location: { projectId, backend: 'webaccess', workspaceId: 'w-copy', providerBasePath },
+        origin: 'discovered',
+        cloudHeld: { devices: ['d0'] },
+      });
+      const rows = await register(store, [inFolder(projectA, 'pa'), inFolder(projectB, 'pb')]);
+      const [a, b] = rows.map((row) => row!.workingCopyId);
+      const offered = await store.getProjectFileSystemConfig(b!);
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...offered!, backend: 'webaccess', workspaceId: 'w-other', providerBasePath: 'pb' }],
+        deletes: [],
+      });
+
+      await expect(store.recordHeldChoices([a!, b!], 'separate')).resolves.toEqual([a]);
+
+      expect(await choiceOf(store, b!)).toBeUndefined();
+    });
+
+    /* W9 review: two tabs capture one rename; one applies it and separates the copy, the other applies it late. */
+    it('should keep a separated row as stored when a repoint read before the separation lands', async () => {
+      const store = await loadStore();
+      const [copy] = await register(store, [{ location: home(projectA, 'copy'), origin: 'discovered' }]);
+      const key = copy!.workingCopyId;
+      const captured = await store.getProjectFileSystemConfig(key);
+      await store.markWorkingCopySeparating(key, projectC);
+      const separating = await store.getProjectFileSystemConfig(key);
+      await store.separateWorkingCopy(key, separating!.separating!);
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...captured!, providerBasePath: 'copy-renamed' }],
+        deletes: [],
+      });
+
+      expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
+        workingCopyId: key,
+        projectId: projectC,
+        providerBasePath: 'copy',
+      });
+      /* A rename of the row as it is now still applies. */
+      const now = await store.getProjectFileSystemConfig(key);
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...now!, providerBasePath: 'copy-renamed' }],
+        deletes: [],
+      });
+      expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
+        projectId: projectC,
+        providerBasePath: 'copy-renamed',
+      });
+    });
+
     it('should keep a choice as stored when a pass moves the row', async () => {
       const { store, a } = await threeHeld();
       const before = await store.getProjectFileSystemConfig(a);

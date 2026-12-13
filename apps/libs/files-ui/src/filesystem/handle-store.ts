@@ -2289,8 +2289,9 @@ const copyFactNames: ReadonlySet<string> = new Set([
  * The value a write of `row` stores over `stored`, the value its key holds now, read in the write's own transaction. A
  * write of a row the store holds for the same project moves it: its directory is the write's, and everything else is
  * the stored row's as it is now, so a hold another tab added since the writer read the row stays, a hold an open
- * cleared is not restored, and a field this build does not know is kept (FW7 review R1). Any other write is stored
- * as given.
+ * cleared is not restored, and a field this build does not know is kept (FW7 review R1). A write for a key whose row
+ * holds another project now is stale (it was read before **Make a separate project** moved the row, W9 review): the
+ * stored row stays as it is. Any other write is stored as given.
  *
  * @param stored - The value under the row's key, read in the writing transaction.
  * @param row - The row to write.
@@ -2299,8 +2300,11 @@ const copyFactNames: ReadonlySet<string> = new Set([
 const movedRow = (stored: unknown, row: WorkingCopyRow): Record<string, unknown> => {
   const next: Record<string, unknown> = storedRow(row);
   const before = readWorkingCopyRow(stored);
-  if (before?.projectId !== row.projectId) {
+  if (before === undefined) {
     return next;
+  }
+  if (before.projectId !== row.projectId) {
+    return stored as Record<string, unknown>;
   }
   /* A choice was made for the copy's folder: a row re-pointed into another folder leaves it behind (W9). */
   const leftFolder = copiedFolderKey(before) !== copiedFolderKey(row);

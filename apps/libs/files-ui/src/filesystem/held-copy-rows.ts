@@ -18,7 +18,7 @@ import {
   withProjectRootConfigurationMutation,
   workingCopiesStoreName,
 } from '#filesystem/handle-store.js';
-import { forgetWorkingCopies, rememberWorkingCopies } from '#filesystem/working-copy-row.js';
+import { copiedFolderKey, forgetWorkingCopies, rememberWorkingCopies } from '#filesystem/working-copy-row.js';
 import type { HeldChoice, SeparatingTo, WorkingCopyRow } from '#filesystem/working-copy-row.js';
 
 /**
@@ -149,7 +149,8 @@ export async function separateWorkingCopy(
 /**
  * Record the person's choice for held copies, once for a whole copied folder (project identity W9, OQ1 option B): every
  * row in one transaction, each stored value spread so a field this build does not know stays (FW7 review R1). A key
- * with no row, or a row a separation is already under way on, is skipped. Each copy applies the choice at its next
+ * with no row, a row a separation is already under way on, or a row no longer in the folder of the first copy (the
+ * open copy the line offered the choice on, W9 review) is skipped. Each copy applies the choice at its next
  * open, only while it is held (`keepWorkingCopyInSync` or the separation clears it then; `recordWorkingCopyOpened`
  * clears it on a copy found not held).
  *
@@ -170,11 +171,16 @@ export async function recordHeldChoices(
     const done = waitForTransaction(tx);
     const store = tx.objectStore(workingCopiesStoreName);
     const rows: WorkingCopyRow[] = [];
-    for (const workingCopyId of new Set(workingCopyIds)) {
+    /* The folder the line offered the choice for: the open copy's, read in this transaction. */
+    let folder: string | undefined;
+    for (const [index, workingCopyId] of [...new Set(workingCopyIds)].entries()) {
       // oxlint-disable-next-line no-await-in-loop -- one transaction: each row is read before it is rewritten.
       const stored: unknown = await readRequest(store.get(workingCopyId));
       const row = readWorkingCopyRow(stored);
-      if (row === undefined || row.separating !== undefined) {
+      if (index === 0 && row !== undefined) {
+        folder = copiedFolderKey(row);
+      }
+      if (row === undefined || row.separating !== undefined || copiedFolderKey(row) !== folder) {
         continue;
       }
       const next = {

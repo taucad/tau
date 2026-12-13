@@ -862,8 +862,18 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     readonly projectId: string;
     readonly ownerId: string;
   }): Promise<GitReceiptOutcome | undefined> {
+    /* A stored id that no longer parses (ID1 accepts no older format) is
+       skipped with a warning: thrown, the scheduler would retry it forever. */
+    const parsed = projectIdSchema.safeParse(target.projectId);
+    if (!parsed.success) {
+      this.#logger.warn(
+        { projectId: target.projectId },
+        'A stored project id does not parse; its derived state is not repaired',
+      );
+      return undefined;
+    }
     const access: GitAccess = {
-      projectId: projectIdSchema.parse(target.projectId),
+      projectId: parsed.data,
       ownerId: target.ownerId,
       role: 'owner',
       callerId: derivedStateCaller,
@@ -1330,7 +1340,17 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * the scheduler) repairs.
    */
   private async derive(receipt: StorageReceipt, manifest: Manifest): Promise<void> {
-    const access = { projectId: projectIdSchema.parse(receipt.project), ownerId: receipt.owner };
+    /* Swallowed like every failure below, before anything is touched: a stored
+       id that no longer parses (ID1 accepts no older format) derives nothing. */
+    const parsed = projectIdSchema.safeParse(receipt.project);
+    if (!parsed.success) {
+      this.#logger.warn(
+        { projectId: receipt.project },
+        'A receipt’s project id does not parse; its derived state is not rebuilt',
+      );
+      return;
+    }
+    const access = { projectId: parsed.data, ownerId: receipt.owner };
     try {
       await assertProjectActive(this.databaseService.database, access.projectId);
     } catch (error) {

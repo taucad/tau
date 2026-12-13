@@ -965,6 +965,62 @@ describe('storage receipts and the repair after a lost one (DC1)', () => {
 });
 
 /**
+ * A stored project id that no longer parses (ID1: older ids are not accepted)
+ * is refused where derived state starts, with a warning: never a 500 from the
+ * receipts endpoint and never an error the scheduler retries forever.
+ */
+describe('derived state for a stored project id that does not parse (ID1)', () => {
+  const olderProjectId = `proj_${'a'.repeat(32)}`;
+
+  it('should warn and derive nothing for a receipt whose project does not parse', async () => {
+    const opened = vi.fn();
+    const service = createService(
+      memoryStore(),
+      databaseStub(
+        { generation: 0, derivedGeneration: 0, storageBytes: 0 },
+        {
+          failTransaction: false,
+          beforeTransaction: opened,
+        },
+      ),
+    );
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const derive = (
+      service as unknown as { derive: (receipt: StorageReceiptFacts, manifest: unknown) => Promise<void> }
+    ).derive.bind(service);
+    try {
+      await expect(
+        derive({ project: olderProjectId, owner: ownerId, movedRefs: [] } as unknown as StorageReceiptFacts, {}),
+      ).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: olderProjectId }),
+        expect.stringContaining('does not parse'),
+      );
+      expect(opened).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('should warn and repair nothing when the scheduler names a project that does not parse', async () => {
+    const service = createService(
+      memoryStore(),
+      databaseStub({ generation: 0, derivedGeneration: 0, storageBytes: 0 }, { failTransaction: false }),
+    );
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      await expect(service.repairDerivedState({ projectId: olderProjectId, ownerId })).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: olderProjectId }),
+        expect.stringContaining('does not parse'),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+/**
  * A push's receipt against tau-storage's deferred compaction of it (review of
  * push latency F2, finding 3): whichever order the two receipts reach the API
  * in, and when the compaction's never arrives, the push is announced once and

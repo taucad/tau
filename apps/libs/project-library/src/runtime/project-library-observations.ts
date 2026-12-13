@@ -69,7 +69,8 @@ export type MetadataReadOwner<Source> = Readonly<{
   fail: (error: Error) => void;
   /**
    * A read of one working copy's chats waits for that copy's watch. `routeKey` is the copy's route key, never its project
-   * id: the owner keys its watches by the strings the chat queries and `/projects/<routeKey>` paths read back.
+   * id: the owner keys its watches by the strings the chat queries and `/projects/<routeKey>` paths read back. Those
+   * come back unparsed, so the owner's keys stay strings rather than `WorkingCopyId`.
    */
   read: <Value>(operation: (source: Source) => Promise<Value>, routeKey?: string) => Promise<Value>;
   /** Settles once the reads in flight (for one working copy, by its route key, or all) have. */
@@ -207,7 +208,7 @@ export type LibraryObservationHost = Readonly<{
   passSettled: () => Promise<void>;
   /**
    * One working copy's chat-metadata health, by its route key (the `/projects/<routeKey>` its watch follows); `undefined`
-   * is healthy.
+   * is healthy. The key is the watch's, read back unparsed from a query key or a path, so it stays a string.
    */
   publishMetadataHealth: (routeKey: string, error: string | undefined) => void;
   /** Every project's chat-metadata health is unknown again: the watches were rebuilt. */

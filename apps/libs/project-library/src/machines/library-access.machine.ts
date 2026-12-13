@@ -106,8 +106,11 @@ export type AccessFactEvent =
   | { type: 'journalReady'; pending: number }
   | { type: 'journalFailed'; message: string }
   | { type: 'recoveriesChanged'; recoveries: readonly PendingProjectRecovery[] }
-  /** A recovery row started for the copy on route `routeId` (the model's `rs`); a row names its copy's route. */
-  | { type: 'recoveryStarted'; routeId: WorkingCopyId };
+  /**
+   * A recovery row started for the copy on route `routeId` (the model's `rs`); a row names its copy's route, unless its
+   * keys do not parse, when it names none and holds no route back.
+   */
+  | { type: 'recoveryStarted'; routeId?: WorkingCopyId };
 
 /** Events a `libraryAccess` actor takes. */
 export type LibraryAccessEvent =

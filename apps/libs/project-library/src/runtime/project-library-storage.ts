@@ -89,7 +89,7 @@ import type {
   SoleCopyCancellation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
-import { permanentDeleteRouteKeys } from '#types/pending-project-operation.types.js';
+import { permanentDeleteRouteKeys, recoveryRouteKeys } from '#types/pending-project-operation.types.js';
 import type {
   ProjectLibraryEntry,
   ProjectLibraryState,
@@ -224,15 +224,18 @@ export const pendingOperationStorage = (operation: PendingProjectOperation): Pen
 export const recoveryRowOf = (operation: PendingProjectOperation): RecoveryRowInput => {
   const storage = pendingOperationStorage(operation);
   /* The route the row holds back: a delete's own (a row journaled before it named one is its project's migrated copy),
-   * and a create's or duplicate's the key of the library row it writes. */
-  const { routeId, projectId } =
+   * and a create's or duplicate's the key of the library row it writes. A row whose keys do not parse holds none: it
+   * lists, fails its own replay, and never takes the journal read down with it. */
+  const { routeId, projectId } = recoveryRouteKeys(
     operation.kind === 'permanent-delete'
-      ? permanentDeleteRouteKeys(operation)
-      : { routeId: operation.library.workingCopyId, projectId: operation.library.projectId };
+      ? { routeId: operation.routeId ?? operation.projectId, projectId: operation.projectId }
+      : /* Stored data: a create whose project id could not be normalized to its migrated key holds no key. */
+        { routeId: operation.library.workingCopyId, projectId: operation.library.projectId },
+  );
   return {
     operationId: operation.operationId,
-    routeId,
-    projectId,
+    ...(routeId === undefined ? {} : { routeId }),
+    ...(projectId === undefined ? {} : { projectId }),
     kind: operation.kind,
     storage,
     ...(storage.backend === 'webaccess' ? { workspaceId: storage.workspaceId } : {}),
@@ -383,8 +386,13 @@ export const allocateProjectBasePath = async (
 const pendingStorageLocatorKey = (storage: PendingProjectStorage): string =>
   locatorKey(persistentStorageRootKey(storage), storage.providerBasePath);
 
-/** Locators an unfinished operation still claims, mapped to the project it claims them for. */
-export const quarantinedLocatorsOf = (recoveries: Iterable<PendingProjectRecovery>): ReadonlyMap<string, string> =>
+/**
+ * Locators an unfinished operation still claims, mapped to the project it claims them for: none, for a row whose project
+ * id does not parse, which still claims its directory.
+ */
+export const quarantinedLocatorsOf = (
+  recoveries: Iterable<PendingProjectRecovery>,
+): ReadonlyMap<string, ProjectId | undefined> =>
   new Map([...recoveries].map((recovery) => [pendingStorageLocatorKey(recovery.storage), recovery.projectId]));
 
 export const locatorToPendingStorage = (locator: ProjectLocator): PendingProjectStorage => {
@@ -932,7 +940,7 @@ export const replayOutcomeOf = (error: unknown): ReplayOutcome => ({
 export type DiscoveryScan = Readonly<{
   result: LibraryDiscoveryResult;
   rows: readonly WorkingCopyRow[];
-  quarantinedLocators: ReadonlyMap<string, string>;
+  quarantinedLocators: ReadonlyMap<string, ProjectId | undefined>;
 }>;
 
 /**
@@ -960,12 +968,12 @@ export const scanDiscovery = async (
     quarantinedLocators.set(locator, projectId);
   }
   const entries = discovered.entries.filter((entry) => {
-    const claimedBy = quarantinedLocators.get(
-      locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory),
-    );
-    if (claimedBy === undefined) {
+    const place = locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory);
+    if (!quarantinedLocators.has(place)) {
       return true;
     }
+    /* A row whose project id does not parse claims its directory for no project: only an unidentifiable one hides. */
+    const claimedBy = quarantinedLocators.get(place);
     // A pending operation only hides its *own* project. An identifiable
     // project of a different id is live content and must stay visible (DF11).
     const manifestId = 'projectId' in entry ? entry.projectId : undefined;

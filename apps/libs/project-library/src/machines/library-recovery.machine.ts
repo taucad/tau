@@ -162,8 +162,11 @@ export type LibraryRecoveryEmitted =
    * mutations do through `ensureDiscoveryReady`.
    */
   | { type: 'discoveryWanted' }
-  /** A row for `projectId` on route `routeId` started a replay or a mutation's apply: the access fence's `rs`. */
-  | { type: 'rowStarted'; operationId: string; routeId: WorkingCopyId; projectId: ProjectId }
+  /**
+   * A row for `projectId` on route `routeId` started a replay or a mutation's apply: the access fence's `rs`. A row
+   * whose keys do not parse names neither, and fences none.
+   */
+  | { type: 'rowStarted'; operationId: string; routeId?: WorkingCopyId; projectId?: ProjectId }
   /**
    * FW3: a permanent delete was cancelled because no other copy holds the id; nothing was removed. `via` says whose
    * replay it was: a mutation's own (its caller is told) or the loop's or the person's after a reload.
@@ -175,8 +178,11 @@ export type LibraryRecoveryEmitted =
       via: 'journal' | 'mutation' | 'person';
       cancellation: SoleCopyCancellation;
     }
-  /** A row settled or was discarded: storage may have changed, so the listing owes a pass. */
-  | { type: 'rowSettled'; operationId: string; projectId: string }
+  /**
+   * A row settled or was discarded: storage may have changed, so the listing owes a pass. A row whose project id does
+   * not parse names none.
+   */
+  | { type: 'rowSettled'; operationId: string; projectId?: string }
   /** What this tab holds changed: the recovery projection the library shows and route access reads. */
   | { type: 'recoveriesChanged'; recoveries: readonly PendingProjectRecovery[] }
   | { type: 'mutationAdmitted'; requestId: string }
@@ -351,7 +357,7 @@ const settleRow = (
     enq.emit({
       type: 'rowCancelled',
       operationId: row.operationId,
-      projectId: row.projectId,
+      projectId: outcome.cancellation.projectId,
       via: row.via,
       cancellation: outcome.cancellation,
     });

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
-import { recoveryRowOf } from '#runtime/project-library-storage.js';
+import { quarantinedLocatorsOf, recoveryRowOf } from '#runtime/project-library-storage.js';
 import type { PendingProjectOperation } from '#types/pending-project-operation.types.js';
 
 const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
@@ -50,5 +50,57 @@ describe('recoveryRowOf', () => {
     expect(recoveryRowOf(remove())).toEqual(
       expect.objectContaining({ routeId: migratedWorkingCopyId(projectId), projectId }),
     );
+  });
+
+  it('should keep a delete whose project id does not parse listable, naming no project and holding no route', () => {
+    const legacy: PendingProjectOperation = {
+      operationId: 'o3',
+      kind: 'permanent-delete',
+      projectId: 'legacy-id',
+      storage: { backend: 'indexeddb', providerBasePath: '/projects/legacy' },
+    };
+
+    const row = recoveryRowOf(legacy);
+
+    expect(row).toEqual({
+      operationId: 'o3',
+      kind: 'permanent-delete',
+      storage: { backend: 'indexeddb', providerBasePath: '/projects/legacy' },
+    });
+  });
+
+  it('should hold no route for a delete whose route id is corrupt, beside its project id', () => {
+    const row = recoveryRowOf({
+      operationId: 'o4',
+      kind: 'permanent-delete',
+      projectId,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stored data: a route id the journal holds corrupt.
+      routeId: 'wc_short' as typeof minted,
+      storage: { backend: 'indexeddb', providerBasePath: '/projects/a' },
+    });
+
+    expect(row).toEqual(expect.objectContaining({ operationId: 'o4', projectId }));
+    expect(row.routeId).toBeUndefined();
+  });
+
+  it("should hold no route for a create whose project id could not be normalized to its library row's key", () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stored data: a legacy row the store left as stored.
+    const row = recoveryRowOf(create(undefined as unknown as typeof minted));
+
+    expect(row).toEqual(expect.objectContaining({ operationId: 'o1', projectId }));
+    expect(row.routeId).toBeUndefined();
+  });
+
+  it('should still claim the directory of a row that names no project', () => {
+    const legacy = recoveryRowOf({
+      operationId: 'o5',
+      kind: 'permanent-delete',
+      projectId: 'legacy-id',
+      storage: { backend: 'indexeddb', providerBasePath: '/projects/legacy' },
+    });
+
+    const claimed = quarantinedLocatorsOf([{ ...legacy, status: 'recovering' }]);
+
+    expect([...claimed]).toEqual([[expect.stringContaining('/projects/legacy'), undefined]]);
   });
 });

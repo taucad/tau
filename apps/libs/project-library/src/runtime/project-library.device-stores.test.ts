@@ -127,7 +127,10 @@ const services = (buildSkew: ProjectLibraryServices['buildSkew'] = noSkew): Proj
 });
 
 const libraries: ProjectLibrary[] = [];
-const startedLibrary = async (buildSkew?: ProjectLibraryServices['buildSkew']): Promise<ProjectLibrary> => {
+const startedLibrary = async (
+  buildSkew?: ProjectLibraryServices['buildSkew'],
+  beforeStart?: (library: ProjectLibrary) => void,
+): Promise<ProjectLibrary> => {
   const facade = {
     recordFiles: {},
     workspace: { syncProjectRoots: async () => undefined },
@@ -139,6 +142,7 @@ const startedLibrary = async (buildSkew?: ProjectLibraryServices['buildSkew']): 
     services: services(buildSkew),
   });
   libraries.push(library);
+  beforeStart?.(library);
   library.start();
   library.files.get();
   await flush();
@@ -216,5 +220,34 @@ describe('ProjectLibrary device stores (project identity W9)', () => {
     await vi.waitFor(() => {
       expect(release).toHaveBeenCalledWith(separated);
     });
+  });
+
+  /* W9 review: a library stopped while its start's separations wait for the stop's end leaves no wait behind. */
+  it('should end the wait for the build-skew stop when the library stops, resuming nothing', async () => {
+    const subscriptions = { open: 0 };
+    const library = await startedLibrary({ isSuperseded: () => true, subscribe: () => () => undefined }, (created) => {
+      const subscribe = created.discovery.subscribe.bind(created.discovery);
+      vi.spyOn(created.discovery, 'subscribe').mockImplementation(((...args: Parameters<typeof subscribe>) => {
+        const subscription = subscribe(...args);
+        subscriptions.open += 1;
+        return {
+          unsubscribe: () => {
+            subscriptions.open -= 1;
+            subscription.unsubscribe();
+          },
+        };
+      }) as typeof subscribe);
+    });
+    await library.whenDiscoveryReady();
+    await flush();
+    const resume = vi.spyOn(library.commands, 'resumeSeparations');
+
+    libraries.splice(libraries.indexOf(library), 1);
+    library.stop();
+    await flush();
+
+    expect(subscriptions.open).toBe(0);
+    expect(resume).not.toHaveBeenCalled();
+    expect(release).not.toHaveBeenCalledWith(separated);
   });
 });

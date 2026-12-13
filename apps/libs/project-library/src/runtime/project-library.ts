@@ -341,18 +341,27 @@ export const selectMetadataObservationErrors = (snapshot: ProjectLibrarySnapshot
 const until = async <Ref extends AnyActorRef>(
   actor: Ref,
   predicate: (snapshot: SnapshotFrom<Ref>) => boolean,
+  signal?: AbortSignal,
 ): Promise<SnapshotFrom<Ref>> => {
+  signal?.throwIfAborted();
   const current = actor.getSnapshot() as SnapshotFrom<Ref>;
   if (predicate(current)) {
     return current;
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    /* With a signal, its abort stops the wait: the subscription goes and the wait rejects with the signal's reason. */
+    const aborted = (): void => {
+      subscription.unsubscribe();
+      reject(asError(signal!.reason));
+    };
     const subscription = actor.subscribe((snapshot: SnapshotFrom<Ref>) => {
       if (predicate(snapshot)) {
         subscription.unsubscribe();
+        signal?.removeEventListener('abort', aborted);
         resolve(snapshot);
       }
     });
+    signal?.addEventListener('abort', aborted, { once: true });
   });
 };
 
@@ -437,6 +446,8 @@ export class ProjectLibrary<
   #fileManager: Facade | undefined;
   #unfollowRootFiles: (() => void) | undefined;
   #stopped = false;
+  /** Aborted when the library stops, ending a wait that would otherwise outlive it (W9 review). */
+  readonly #lifetime = new AbortController();
   readonly #bound = Promise.withResolvers<void>();
   /** Counts record replacements, so a read can tell the records it ran on were replaced while it ran. */
   #replacements = 0;
@@ -811,6 +822,7 @@ export class ProjectLibrary<
       unsubscribe();
     }
     this.#stopped = true;
+    this.#lifetime.abort();
     this.#unfollowRootFiles?.();
     this.#unfollowRootFiles = undefined;
     this.access.stop();
@@ -1484,13 +1496,16 @@ export class ProjectLibrary<
       const resume = async (): Promise<void> => {
         try {
           this.#syncWriteStop();
-          await until(this.discovery, (snapshot) => snapshot.matches({ stop: 'running' }));
+          /* A library stopped while it waits ends the wait: nothing is resumed in it. */
+          await until(this.discovery, (snapshot) => snapshot.matches({ stop: 'running' }), this.#lifetime.signal);
           if (this.#stopped) {
             return;
           }
           await this.commands.resumeSeparations();
         } catch (error) {
-          this.#services.reportFault(asError(error));
+          if (!this.#stopped) {
+            this.#services.reportFault(asError(error));
+          }
         }
       };
       void resume();

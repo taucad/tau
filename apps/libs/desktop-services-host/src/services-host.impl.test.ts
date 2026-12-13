@@ -28,6 +28,13 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createServicesHost, refusedRuntimePortMessage } from '#services-host.impl.js';
 import type { AgentHostConfig, ServicesHostOptions, UtilityMessage, UtilityPort } from '#services-host.impl.js';
 import { recordingTelemetryApi } from '#runtime-telemetry.fixture.js';
+import { generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+
+const cmdDirectCommandId = generateCommandId();
+const cmdRevisionCommandId = generateCommandId();
+const run1RunId = generateRunId();
+const runDirectRunId = generateRunId();
+const runRevisionRunId = generateRunId();
 
 /**
  * Every `createProjectHostActor` call the utility makes, and every project host
@@ -1231,11 +1238,11 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
   const startExternal = async (client: AgentChannelClient, agentId: string): Promise<unknown> =>
     client.execute({
       type: 'start',
-      commandId: `start-${agentId}`,
+      commandId: generateCommandId(),
       payload: {
         trigger: 'submit',
         chatId: `chat-${agentId}`,
-        runId: `run-${agentId}`,
+        runId: generateRunId(),
         message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         config: {
           agent: { kind: 'acp', id: agentId },
@@ -1247,7 +1254,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
 
   /** Attach to a chat nothing wrote: an open launcher answers at once, with nothing to take over. */
   const attachUnwritten = async (client: AgentChannelClient, chatId: string): Promise<unknown> =>
-    client.execute({ type: 'attach', commandId: `attach-${chatId}`, payload: { chatId } });
+    client.execute({ type: 'attach', commandId: generateCommandId(), payload: { chatId } });
   const unwrittenAttach = { status: 'applied', effect: 'not-applied', details: { takeover: false, endCursor: 0 } };
 
   /**
@@ -1573,7 +1580,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     );
     connect(host, workspaceRoot);
     const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
-    turnCheckouts().set('run-1', candidateCheckout(cwd));
+    turnCheckouts().set(run1RunId, candidateCheckout(cwd));
     const physical = join(
       realpathSync.native(dirname(workspaceRoot)),
       '.tau',
@@ -1602,11 +1609,11 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const registry = toolRegistryCalls.at(-1)!;
     const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
     const checkouts = turnCheckouts();
-    checkouts.set('run-1', candidateCheckout(cwd));
+    checkouts.set(run1RunId, candidateCheckout(cwd));
     checkouts.set('run-2', candidateCheckout(cwd));
     const client = await registry.runtimeClient!(cwd);
 
-    checkouts.delete('run-1');
+    checkouts.delete(run1RunId);
 
     expect(runtimeClientCalls[0]!.terminate).not.toHaveBeenCalled();
     expect(runtimeContext).not.toHaveBeenCalledWith('release', cwd, physicalRoot);
@@ -1624,11 +1631,11 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const registry = toolRegistryCalls.at(-1)!;
     const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
     const checkouts = turnCheckouts();
-    checkouts.set('run-1', candidateCheckout(cwd));
+    checkouts.set(run1RunId, candidateCheckout(cwd));
     checkouts.set('run-2', candidateCheckout(cwd));
     await registry.runtimeClient!(cwd);
 
-    checkouts.delete('run-1');
+    checkouts.delete(run1RunId);
     checkouts.delete('run-2');
 
     await vi.waitFor(() => {
@@ -1652,13 +1659,13 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const registry = toolRegistryCalls.at(-1)!;
     const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
     const checkouts = turnCheckouts();
-    checkouts.set('run-1', candidateCheckout(cwd));
+    checkouts.set(run1RunId, candidateCheckout(cwd));
     const connecting = registry.runtimeClient!(cwd);
     await vi.waitFor(() => {
       expect(requestRuntimePort).toHaveBeenCalledOnce();
     });
 
-    checkouts.delete('run-1');
+    checkouts.delete(run1RunId);
     leases[0]!.resolve({ port: fakeRuntimePort(), release: vi.fn() });
 
     await vi.waitFor(() => {
@@ -1722,7 +1729,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     await attachUnwritten(client, 'chat-1');
     const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');
     expect(observer).toBeDefined();
-    const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
+    const rating = { chatId: 'chat-1', runId: run1RunId, value: 'positive', at: 1_700_000_000_000 } as const;
 
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_other0000000000000000', ...rating }));
     host.handleMessage(
@@ -1747,7 +1754,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const client = connect(host, workspaceRoot, 'proj_rated0000000000000000');
     await attachUnwritten(client, 'chat-1');
     const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');
-    const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
+    const rating = { chatId: 'chat-1', runId: run1RunId, value: 'positive', at: 1_700_000_000_000 } as const;
 
     host.handleMessage(
       frame({ type: 'agent-host-rated', requestId: 'r-1', projectId: 'proj_rated0000000000000000', ...rating }),
@@ -1819,7 +1826,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const observer = chatObservers.findLast(({ routeKey }) => routeKey === mintedCopy);
     expect(observer).toMatchObject({ projectId: copiedProject, routeKey: mintedCopy });
 
-    const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
+    const rating = { chatId: 'chat-1', runId: run1RunId, value: 'positive', at: 1_700_000_000_000 } as const;
     /* The project id alone addresses no copy: another copy of the project may be open beside this one. */
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: copiedProject, ...rating }));
     expect(observer!.rate).not.toHaveBeenCalled();
@@ -2534,7 +2541,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     expect(endpoint.activate).toEqual(expect.any(Function));
     /* A capability, not the channel token (VI4): a distinct prefix, a distinct
      * secret, and a grant of the four CAD tools. */
-    expect(endpoint.mint({ runId: 'run-1', chatId: 'chat-1' }).token).toMatch(/^tau-mcp-host-v1\./u);
+    expect(endpoint.mint({ runId: run1RunId, chatId: 'chat-1' }).token).toMatch(/^tau-mcp-host-v1\./u);
 
     /* The listener is real and the route reaches the endpoint: an unadmitted
      * request is refused by the capability check, not by a missing route. */
@@ -2570,11 +2577,11 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
        failed turn already made are exactly what would otherwise be unrecorded. */
     await client.execute({
       type: 'start',
-      commandId: 'cmd-revision',
+      commandId: cmdRevisionCommandId,
       payload: {
         trigger: 'submit',
         chatId: 'chat-revision',
-        runId: 'run-revision',
+        runId: runRevisionRunId,
         message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         config: {
           systemPrompt: 'You are Tau.',
@@ -2753,11 +2760,11 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
 
     await client.execute({
       type: 'start',
-      commandId: 'cmd-direct',
+      commandId: cmdDirectCommandId,
       payload: {
         trigger: 'submit',
         chatId: 'chat-direct',
-        runId: 'run-direct',
+        runId: runDirectRunId,
         message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         config: {
           systemPrompt: 'You are Tau.',

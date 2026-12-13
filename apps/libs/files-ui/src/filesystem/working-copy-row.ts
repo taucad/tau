@@ -35,7 +35,14 @@ export type OwnRecordDevices = Readonly<{ current: readonly string[]; retired: r
  *
  * @public
  */
-export type CloudHeld = Readonly<{ devices: readonly string[] }>;
+export type CloudHeld = Readonly<{
+  devices: readonly string[];
+  /**
+   * The stored hold could not be read: it still holds, and its first-open step is owed whatever devices are current
+   * (W7 review), rather than read as an empty device list.
+   */
+  unreadable?: true;
+}>;
 
 /**
  * **Make a separate project** under way on a row (W9, OQ22): the project the copy becomes and, for a migrated row whose
@@ -152,15 +159,19 @@ const ownRecordDevicesOf = (value: unknown): OwnRecordDevices | undefined => {
 };
 
 /**
- * A stored hold. One this build cannot read is still a hold, with no devices: reading it as none would let the copy
- * join the cloud, which a wrong hold costs one click to undo and a wrong join cannot (OQ1).
+ * A stored hold. One this build cannot read is still a hold, marked `unreadable` with no devices: reading it as none
+ * would let the copy join the cloud, which a wrong hold costs one click to undo and a wrong join cannot (OQ1), and
+ * reading it as an empty device list would owe its step only while no device is current (W7 review).
  */
 const cloudHeldOf = (value: unknown): CloudHeld | undefined => {
   if (value === undefined) {
     return undefined;
   }
   const devices: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'devices') : undefined;
-  return { devices: isStringArray(devices) ? devices : [] };
+  const unreadable =
+    !isStringArray(devices) ||
+    (typeof value === 'object' && value !== null && Reflect.get(value, 'unreadable') === true);
+  return { devices: isStringArray(devices) ? devices : [], ...(unreadable ? { unreadable: true } : {}) };
 };
 
 /* A separation under way, read back only when both its keys read as theirs: one that does not is no separation. */

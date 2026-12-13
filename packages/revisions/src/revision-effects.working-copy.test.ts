@@ -767,6 +767,19 @@ describe('a working copy beside its project', () => {
     await expect(fresh.port.listRemotes()).resolves.toStrictEqual([]);
   });
 
+  /* W7 review: the device's record of the hold could not be read; that is no empty device list, owed only while none
+   * is current. */
+  it('should take the first-open step for a hold the device could not read, whatever devices are current', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const { port, actors } = open(copy, { cloudHeld: { devices: [], unreadable: true } });
+
+    await run(actors.remote.readRemote, { projectId });
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(true);
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+  });
+
   it('should finish a first-open step a crash cut short, in a client with no flag', async () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);

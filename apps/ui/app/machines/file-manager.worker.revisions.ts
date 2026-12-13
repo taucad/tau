@@ -148,7 +148,7 @@ const compareWaitMilliseconds = 10_000;
 const casLostMessage = 'Something else changed this project first. Try again.';
 
 /** What the device saw when it found a copy a byte copy: the record devices it shared (OQ20); W7's row field. @public */
-export type CloudHeldDetection = Readonly<{ devices: readonly string[] }>;
+export type CloudHeldDetection = Readonly<{ devices: readonly string[]; unreadable?: true }>;
 
 /**
  * The keys one working copy's revision root is opened under (project identity blueprint, W4): the device's key for the

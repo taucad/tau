@@ -380,7 +380,7 @@ export type RevisionClientCopy = Readonly<{
   /** The project the directory is a copy of: every cloud call names it (I5). */
   projectId: ProjectId;
   /** The record devices the device saw when it found the copy a byte copy, whose first-open step is owed (OQ19, OQ20). */
-  cloudHeld?: Readonly<{ devices: readonly string[] }>;
+  cloudHeld?: Readonly<{ devices: readonly string[]; unreadable?: true }>;
 }>;
 
 export type RevisionStatusServices = Readonly<{

@@ -4133,6 +4133,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       if (options.cloudHeld === undefined) {
         return false;
       }
+      /* A hold the device could not read names no devices to compare: it holds (W7 review). */
+      if (options.cloudHeld.unreadable === true) {
+        return true;
+      }
       const seen = options.cloudHeld.devices;
       const current = await log.currentDevices();
       return seen.some((device) => current.has(device)) || (seen.length === 0 && current.size === 0);

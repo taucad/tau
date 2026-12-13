@@ -521,7 +521,9 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(openedRow?.cloudHeld).toBeUndefined();
     });
 
-    it('should read a stored hold it cannot parse as a hold with no devices', async () => {
+    /* W7 review: an unreadable hold is marked so, never read as an empty device list, which owes its step only while no
+     * device is current. */
+    it('should read a stored hold it cannot parse as an unreadable hold with no devices', async () => {
       const store = await loadStore();
       await rawPut({
         ...home(projectA, 'a'),
@@ -532,7 +534,21 @@ describe('fs-handles v5: the working-copies store', () => {
       });
 
       const row = await store.getProjectFileSystemConfig(mintedKey);
-      expect(row?.cloudHeld).toEqual({ devices: [] });
+      expect(row?.cloudHeld).toEqual({ devices: [], unreadable: true });
+    });
+
+    it('should keep a hold unreadable once a write stored it so', async () => {
+      const store = await loadStore();
+      await rawPut({
+        ...home(projectA, 'a'),
+        workingCopyId: mintedKey,
+        origin: 'discovered',
+        locator: 'x',
+        cloudHeld: { devices: [], unreadable: true },
+      });
+
+      const row = await store.getProjectFileSystemConfig(mintedKey);
+      expect(row?.cloudHeld).toEqual({ devices: [], unreadable: true });
     });
   });
 

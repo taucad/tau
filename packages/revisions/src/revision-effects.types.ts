@@ -146,7 +146,11 @@ export type RevisionActorsOptions = Readonly<{
    * remote. A flag that outlived a rotation or a release elsewhere holds nothing again. While it is set and the open has
    * not concluded, nothing reaches the cloud.
    */
-  cloudHeld?: Readonly<{ devices: readonly string[] }>;
+  cloudHeld?: Readonly<{
+    devices: readonly string[];
+    /** The device's record of the hold could not be read: the step is owed whatever devices are current (W7 review). */
+    unreadable?: true;
+  }>;
   /**
    * Told once per open, after the copy's opening step: its own record devices, current and retired, and whether it is
    * held (OQ19, OQ20). The device stores both on the copy's row, so a sibling in a folder that is away can still be

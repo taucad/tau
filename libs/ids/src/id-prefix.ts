@@ -35,8 +35,8 @@ export const idPrefix = {
   /** A durable ordered event stream. */
   stream: 'str',
   /**
-   * A request id: an HTTP request the API answers, or a chat's startup request. Never a run or a command, which have
-   * their own prefixes (branded-ids blueprint R6).
+   * A request id: an HTTP request the API answers, or a chat's startup request. Never a run, a command or an operation,
+   * which have their own prefixes (branded-ids blueprint R6).
    */
   request: 'req',
   /**
@@ -46,6 +46,11 @@ export const idPrefix = {
   command: 'cmd',
   /** An agent run id: one turn's run, minted by the client that starts it and named by every command about it. */
   run: 'run',
+  /**
+   * A project library operation id: one journaled create, duplicate or permanent delete, an import's staging, or a
+   * workspace selection. Never a request, which has its own prefix (branded-ids blueprint R6).
+   */
+  operation: 'op',
   /** An account id. */
   account: 'acct',
   /** An organization id. */

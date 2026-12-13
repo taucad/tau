@@ -91,7 +91,7 @@ const command = async (
   input: { readonly type: CommandVerb; readonly payload: unknown; readonly commandId?: string },
 ): Promise<CommandAnswer> => {
   keys += 1;
-  const commandId = input.commandId ?? `req_browser-test-${String(keys)}`;
+  const commandId = input.commandId ?? testCommandId(`browser-test-${String(keys)}`);
   return sessionOf(sessionId).execute({ type: input.type, commandId, payload: input.payload } as Parameters<
     AgentChannelClient['execute']
   >[0]);
@@ -1046,7 +1046,9 @@ it('should serve two chats of one project over two connections in one worker', a
     ]);
     expect(a).toMatchObject({ status: 'applied' });
     expect(b).toMatchObject({ status: 'applied' });
-    await expect(completedBrowserSnapshot(first, 'chat-a', 'run-a')).resolves.toMatchObject({ state: 'completed' });
+    await expect(completedBrowserSnapshot(first, 'chat-a', testRunId('run-a'))).resolves.toMatchObject({
+      state: 'completed',
+    });
     await expect(completedBrowserSnapshot(second, 'chat-b', testRunId('run-b'))).resolves.toMatchObject({
       state: 'completed',
     });
@@ -1102,7 +1104,7 @@ it('should answer a follower on another checkout within one heartbeat', async ()
       workspaceId: 'another-checkout',
     });
     /* A chat is led only while it needs a writer (RH-R8): a held run keeps the leader's lock. */
-    await command(leader, { type: 'start', payload: startPayload('chat-checkouts', 'run-checkouts') });
+    await command(leader, { type: 'start', payload: startPayload('chat-checkouts', testRunId('run-checkouts')) });
     await settled(leader, 'chat-checkouts', 'running');
 
     const began = performance.now();
@@ -1172,7 +1174,7 @@ it('should construct one runtime worker across three turns on one checkout', asy
   };
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
-    for (const runId of ['run-1', 'run-2', 'run-3']) {
+    for (const runId of [testRunId('run-1'), testRunId('run-2'), testRunId('run-3')]) {
       // oxlint-disable-next-line no-await-in-loop -- turns run in order.
       await command(sessionId, { type: 'start', payload: startPayload('chat-kernel', runId) });
       // oxlint-disable-next-line no-await-in-loop -- see above.
@@ -1232,7 +1234,10 @@ it("should keep chat b streaming when chat a's actor fails", async () => {
     await expect(
       command(sessionId, { type: 'start', payload: startPayload('chat-b', testRunId('run-b')) }),
     ).resolves.toMatchObject({ status: 'applied' });
-    const faulted = await command(sessionId, { type: 'start', payload: startPayload('chat-a', 'run-a') }).then(
+    const faulted = await command(sessionId, {
+      type: 'start',
+      payload: startPayload('chat-a', testRunId('run-a')),
+    }).then(
       (answer) => answer,
       (error: unknown) => error,
     );
@@ -1274,7 +1279,7 @@ it("should skip a chat another tab leads and reconcile it when that tab's lock i
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: other });
-    await command(leader, { type: 'start', payload: startPayload('chat-skip', 'run-skip') });
+    await command(leader, { type: 'start', payload: startPayload('chat-skip', testRunId('run-skip')) });
     await settled(leader, 'chat-skip', 'running');
 
     /* RH-R1: the attach answers at once and may ask for a claim; while the leader holds the lock the claim writes
@@ -1467,7 +1472,7 @@ it('should serve a re-read after owner-fenced from the new holder', async () => 
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: reader });
     /* The leader holds the chat while its run waits on the model (RH-R8); `attach` alone leads nothing (RH-R1). */
-    await command(leader, { type: 'start', payload: startPayload(chatId, 'run-fenced') });
+    await command(leader, { type: 'start', payload: startPayload(chatId, testRunId('run-fenced')) });
     await settled(leader, chatId, 'running');
     const before = await readAll(reader, chatId);
     expect(before).not.toHaveLength(0);
@@ -1533,7 +1538,7 @@ it('should offer the history tool on the browser host', async () => {
       model: { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000 },
       runtimeConfig: { tauApiUrl: 'https://api.tau.test', tauWebSocketUrl: 'wss://api.tau.test' },
     });
-    await command(sessionId, { type: 'start', payload: startPayload('chat-revisions', 'run-revisions') });
+    await command(sessionId, { type: 'start', payload: startPayload('chat-revisions', testRunId('run-revisions')) });
     await vi.waitFor(() => {
       expect(model.bodies).toHaveLength(1);
     });
@@ -1607,7 +1612,10 @@ it("should broker the revisions port only after the project's revision client op
 
     /* The same host with no revisions port, opened in this page so its model request can be read. */
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
-    await command(sessionId, { type: 'start', payload: startPayload('chat-revisions-gate', 'run-revisions-gate') });
+    await command(sessionId, {
+      type: 'start',
+      payload: startPayload('chat-revisions-gate', testRunId('run-revisions-gate')),
+    });
     await vi.waitFor(() => {
       expect(model.bodies).toHaveLength(1);
     });

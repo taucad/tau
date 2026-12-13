@@ -553,12 +553,12 @@ it.each(['rebridge', 'isolated'] as const)(
             status: 'applied',
             details: { snapshot: { runId: testRunId('run-recovery'), state: 'completed' } },
           });
-          expect(completed).toEqual(['complete:run-recovery:1']);
+          expect(completed).toEqual([`complete:${testRunId('run-recovery')}:1`]);
         },
         { timeout: 12_000 },
       );
       await expect(client.hostCommand(command)).resolves.toMatchObject({ status: 'replayed' });
-      expect(admitted).toEqual(['admit:run-recovery:1']);
+      expect(admitted).toEqual([`admit:${testRunId('run-recovery')}:1`]);
     } finally {
       await client.close();
       await retireWorkers(worker);

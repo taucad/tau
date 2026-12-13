@@ -401,6 +401,8 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     'test:e2e:print': 'src/desktop-print-dry-run.spec.ts',
     'test:e2e:sync-refusals': 'src/sync-refusals.spec.ts',
     'test:e2e:reattach': 'src/desktop-chat-reattach.spec.ts',
+    // Two desktop clients on one shared folder (project identity W11) launch two Electron apps, which no family does.
+    'test:e2e:shared-folder': 'src/two-client-shared-folder.spec.ts',
   };
 
   it('should register the desktop rows as shadow, gating or nightly rows, the first two selected by the desktop lane', () => {
@@ -443,8 +445,12 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     for (const spec of split) {
       expect(whole, spec).toContain(spec);
     }
-    // Two-client and sync-refusals keep their own operator target, test:e2e:two-client.
-    expect(specsOf(desktop['test:e2e:two-client'])).toEqual(['src/two-client.spec.ts', 'src/sync-refusals.spec.ts']);
+    // Two-client, its shared-folder suite and sync-refusals keep their own operator target, test:e2e:two-client.
+    expect(specsOf(desktop['test:e2e:two-client'])).toEqual([
+      'src/two-client.spec.ts',
+      'src/two-client-shared-folder.spec.ts',
+      'src/sync-refusals.spec.ts',
+    ]);
     for (const [name, file] of Object.entries(ownRows)) {
       expect(specsOf(desktop[name]), name).toEqual([file]);
     }

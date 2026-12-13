@@ -556,6 +556,7 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     for (const row of [
       'desktop-e2e test:e2e:onboarding',
       'desktop-e2e test:e2e:project-quit',
+      'desktop-e2e test:e2e:shared-folder',
       'ui-e2e test:e2e:browser-host-isolated-workspace',
       'ui-e2e test:e2e:browser-agent-host-1',
       'ui-e2e test:e2e:browser-agent-host-2',

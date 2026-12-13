@@ -99,18 +99,23 @@ const recordSchema = z.strictObject({
   afterPlacement: z.string().min(1).optional(),
   rebasedPlacement: z.string().min(1).optional(),
 });
+/*
+ * The record as saved: each item is read on its own, and the items set aside before are kept as they were written.
+ * `setAside` is never part of the record the store hands out; only the file holds it.
+ */
+const savedRecordSchema = recordSchema.extend({
+  items: z.array(z.unknown()),
+  setAside: z.array(z.unknown()).optional(),
+});
 const emptyRecord: ChatMessageQueueRecord = { version: 1, items: [] };
+const unreadableFile = 'Queued messages could not be read. The saved file has been preserved.';
 
 const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<ChatMessageQueueRecord> => {
   const parsed = recordSchema.safeParse(input);
   if (!parsed.success) {
-    /* A send queued before run and command ids had their own kinds holds a request id: it is refused, not migrated. */
-    throw new Error(
-      source === 'saved'
-        ? 'Queued messages could not be read. The saved file has been preserved.'
-        : 'Queued delivery is not well formed.',
-      { cause: parsed.error },
-    );
+    throw new Error(source === 'saved' ? unreadableFile : 'Queued delivery is not well formed.', {
+      cause: parsed.error,
+    });
   }
   const record = parsed.data;
   if (record.items.length === 0) {
@@ -118,7 +123,7 @@ const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<Ch
   }
   const messages = await safeValidateUiMessages(record.items.map((item) => item.message));
   if (!messages.success) {
-    throw new Error('Queued messages could not be read. The saved file has been preserved.', { cause: messages.error });
+    throw new Error(unreadableFile, { cause: messages.error });
   }
   const ids = new Set<string>();
   const requests = new Set<string>();
@@ -130,11 +135,7 @@ const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<Ch
     ids.add(item.id);
     requests.add(item.requestId);
     if (message.parts.some((part) => part.type === 'file' && attachmentReferenceOf(part) === undefined)) {
-      throw new Error(
-        source === 'saved'
-          ? 'Queued messages could not be read. The saved file has been preserved.'
-          : 'Save attachments before queueing this message.',
-      );
+      throw new Error(source === 'saved' ? unreadableFile : 'Save attachments before queueing this message.');
     }
     if (
       item.command !== undefined &&
@@ -147,6 +148,38 @@ const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<Ch
     return { ...item, message };
   });
   return { ...record, items };
+};
+
+/** The saved file read: the record of its readable items, and the items it sets aside, as they were written. */
+type SavedQueue = Readonly<{ record: ChatMessageQueueRecord; setAside: readonly unknown[]; newlySetAside: number }>;
+
+/**
+ * Read the saved file one item at a time. An item the item schema refuses, such as a send queued before run and
+ * command ids had their own kinds (it holds a request id, refused rather than migrated, OQ-B5), is set aside: it is
+ * kept in the file's `setAside` list, never delivered, and no longer blocks the items beside it or a later send. A file
+ * that is not a queue record at all is still refused whole and preserved.
+ */
+const readSaved = async (input: unknown): Promise<SavedQueue> => {
+  const parsed = savedRecordSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(unreadableFile, { cause: parsed.error });
+  }
+  const { items: saved, setAside: earlier = [], ...rest } = parsed.data;
+  const items: Array<z.infer<typeof itemSchema>> = [];
+  const setAside: unknown[] = [...earlier];
+  for (const entry of saved) {
+    const item = itemSchema.safeParse(entry);
+    if (item.success) {
+      items.push(item.data);
+    } else {
+      setAside.push(entry);
+    }
+  }
+  return {
+    record: await validate({ ...rest, items }, 'saved'),
+    setAside,
+    newlySetAside: setAside.length - earlier.length,
+  };
 };
 
 /** One transaction always re-reads under the shared lock, so independent tabs cannot overwrite each other. */
@@ -174,27 +207,40 @@ export const createChatMessageQueueStore = (
   path: string,
   lock: QueueLock = withChatQueueLock,
 ): ChatMessageQueueStore => {
-  const read = async (): Promise<ChatMessageQueueRecord> => {
+  const readFile = async (): Promise<SavedQueue> => {
+    let bytes: Awaited<ReturnType<typeof client.readFile>>;
     try {
-      return await validate(JSON.parse(new TextDecoder().decode(await client.readFile(path))), 'saved');
+      bytes = await client.readFile(path);
     } catch (error) {
       if (isNotFound(error)) {
-        return emptyRecord;
+        return { record: emptyRecord, setAside: [], newlySetAside: 0 };
       }
       throw error;
     }
+    return readSaved(JSON.parse(new TextDecoder().decode(bytes)));
+  };
+  const read = async (): Promise<ChatMessageQueueRecord> => {
+    const { record } = await readFile();
+    return record;
   };
   const update = async (
     change: (record: ChatMessageQueueRecord) => ChatMessageQueueRecord,
   ): Promise<ChatMessageQueueRecord> =>
     lock(path, async () => {
-      const current = await read();
+      const { record: current, setAside, newlySetAside } = await readFile();
       const next = change(current);
       if (next === current) {
         return current;
       }
       const valid = await validate(next, 'updated');
-      await client.writeFile(path, new TextEncoder().encode(`${JSON.stringify(valid)}\n`));
+      /* The items set aside stay in the file, after the queue, so a person or a support export can still read them. */
+      const saved = setAside.length === 0 ? valid : { ...valid, setAside };
+      await client.writeFile(path, new TextEncoder().encode(`${JSON.stringify(saved)}\n`));
+      if (newlySetAside > 0) {
+        console.warn(
+          `Set aside ${newlySetAside} queued message(s) at ${path} that this version cannot read: they are kept in the file's setAside list and are not sent.`,
+        );
+      }
       return valid;
     });
   return {

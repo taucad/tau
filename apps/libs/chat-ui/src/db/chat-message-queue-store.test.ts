@@ -50,13 +50,15 @@ describe('durable chat message queue', () => {
     expect(f.client.writeFile).not.toHaveBeenCalled();
   });
 
-  it('should refuse a send queued under a request id, preserving the bytes, rather than migrate it (OQ-B5)', async () => {
+  it('should set aside a send queued under a request id, rather than migrate it, and still take a new send (OQ-B5)', async () => {
     const f = fixture();
-    const requestId = examplePrefixedId(idPrefix.request, 'one');
-    const queued = {
-      id: 'one',
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const requestId = examplePrefixedId(idPrefix.request, 'old');
+    const legacy = {
+      id: 'old',
       requestId,
-      message: { id: 'one', role: 'user', parts: [{ type: 'text', text: 'one' }] },
+      message: { id: 'old', role: 'user', parts: [{ type: 'text', text: 'old' }] },
+      held: true,
       command: {
         type: 'start',
         commandId: requestId,
@@ -64,19 +66,23 @@ describe('durable chat message queue', () => {
           chatId: 'chat',
           runId: requestId,
           trigger: 'submit',
-          message: { id: 'one', role: 'user', content: 'one' },
+          message: { id: 'old', role: 'user', content: 'old' },
         },
       },
     };
-    const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, items: [queued] }));
-    f.files.set(f.path, bytes);
+    f.files.set(f.path, new TextEncoder().encode(JSON.stringify({ version: 1, items: [legacy, item('one')] })));
+    const saved = () => JSON.parse(new TextDecoder().decode(f.files.get(f.path))) as unknown;
 
-    await expect(f.open().read()).rejects.toThrow(
-      'Queued messages could not be read. The saved file has been preserved.',
-    );
-    await expect(f.open().enqueue(item('two'))).rejects.toThrow('The saved file has been preserved.');
-    expect(f.files.get(f.path)).toEqual(bytes);
-    expect(f.client.writeFile).not.toHaveBeenCalled();
+    const before = await f.open().read();
+    expect(before.items).toEqual([item('one')]);
+    await expect(f.open().enqueue(item('two'))).resolves.toMatchObject({ items: [item('one'), item('two')] });
+    expect(saved()).toEqual({ version: 1, items: [item('one'), item('two')], setAside: [legacy] });
+    expect(warn).toHaveBeenCalledOnce();
+
+    await f.open().change('one', () => undefined);
+    expect(saved()).toEqual({ version: 1, items: [item('two')], setAside: [legacy] });
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   it('should persist arbitrary moves without replacing identities or concurrent submissions', async () => {

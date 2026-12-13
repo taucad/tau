@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnauthorizedException, createParamDecorator } from '@nestjs/common';
+import { Inject, Injectable, Logger, UnauthorizedException, createParamDecorator } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
@@ -29,6 +29,8 @@ type ReporterRequest = FastifyRequest & { [reporterKey]?: CloudHostReporter; use
  */
 @Injectable()
 export class CloudHostEvidenceGuard extends AuthGuard implements CanActivate {
+  readonly #logger = new Logger(CloudHostEvidenceGuard.name);
+
   public constructor(
     @Inject(Reflector) reflector: Reflector,
     @Inject(SessionResolver) sessions: SessionResolver,
@@ -46,9 +48,18 @@ export class CloudHostEvidenceGuard extends AuthGuard implements CanActivate {
     if (!device.cloudProjectId) {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
     }
+    /* The device row's binding, re-validated on read (storage policy). One in a format ID1 no longer accepts is
+       refused as a host with no cloud project, never a 500. */
+    const projectId = projectIdSchema.safeParse(device.cloudProjectId);
+    if (!projectId.success) {
+      this.#logger.warn(
+        { deviceId: device.id, projectId: device.cloudProjectId },
+        'A cloud host’s stored project id does not parse; its credential is refused',
+      );
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
+    }
     request.user = { id: device.ownerId };
-    /* The device row's binding, re-validated on read (storage policy). */
-    request[reporterKey] = { deviceId: device.id, projectId: projectIdSchema.parse(device.cloudProjectId) };
+    request[reporterKey] = { deviceId: device.id, projectId: projectId.data };
     return true;
   }
 }

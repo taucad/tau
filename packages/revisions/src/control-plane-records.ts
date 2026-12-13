@@ -74,13 +74,43 @@ const siblingsOf = async (files: ControlPlaneFiles, path: string): Promise<Sibli
 };
 
 /*
+ * Windows refuses a rename over a file another handle has open, as when a
+ * second writer is replacing the same record, or a reader holds it: a
+ * moment later the rename goes through. These codes are retried, briefly.
+ */
+const isBusy = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
+};
+
+/* Rename, retrying while the target is busy: about 1.3 s in all, backing off as graceful-fs does a win32 rename, but
+ * bounded so a real refusal still surfaces. Any other failure, or the last busy one, is thrown. */
+const renameOnceFree = async (files: ControlPlaneFiles, from: string, to: string): Promise<void> => {
+  for (let wait = 5; ; wait *= 2) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the one before it.
+      await files.rename(from, to);
+      return;
+    } catch (error) {
+      if (wait > 640 || !isBusy(error)) {
+        throw error;
+      }
+    }
+    // oxlint-disable-next-line no-await-in-loop -- the retry backs off before the next attempt.
+    await new Promise((resolve) => {
+      setTimeout(resolve, wait);
+    });
+  }
+};
+
+/*
  * Rename the sibling into place. `landed` when it is the record now;
  * `overtaken` when another hand moved it or another writer landed first —
  * either way a record stands that is this text or newer.
  */
 const landRecord = async (files: ControlPlaneFiles, writing: string, path: string): Promise<'landed' | 'overtaken'> => {
   try {
-    await files.rename(writing, path);
+    await renameOnceFree(files, writing, path);
     return 'landed';
   } catch (error) {
     if (isMissing(error)) {
@@ -92,7 +122,7 @@ const landRecord = async (files: ControlPlaneFiles, writing: string, path: strin
   }
   await files.unlink(path).catch(ignoreMissing);
   try {
-    await files.rename(writing, path);
+    await renameOnceFree(files, writing, path);
     return 'landed';
   } catch (error) {
     if (!isMissing(error) && !isExisting(error)) {

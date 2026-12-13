@@ -275,4 +275,49 @@ describe('control-plane records', () => {
     await expect(readControlRecord(files, path, reading)).resolves.toBe('two\n');
     expect(await provider.readdir('.git')).toStrictEqual(['sync-pending']);
   });
+
+  /* Windows refuses a rename over a file another writer or reader has open, for a moment (W9 review, CI on win32). */
+  it('lands a record once a busy target lets the rename through', async () => {
+    const provider = await memory();
+    const files = renamingOver(provider);
+    await writeControlRecord(files, path, 'one\n');
+    let refusals = 0;
+    const busy: ControlPlaneFiles = {
+      ...files,
+      rename: async (from, to) => {
+        if (refusals < 3) {
+          refusals += 1;
+          throw Object.assign(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}'`), {
+            code: 'EPERM',
+          });
+        }
+        return files.rename(from, to);
+      },
+    };
+
+    await writeControlRecord(busy, path, 'two\n');
+
+    expect(refusals).toBe(3);
+    await expect(readControlRecord(files, path, reading)).resolves.toBe('two\n');
+    expect(await provider.readdir('.git')).toStrictEqual(['sync-pending']);
+  });
+
+  it('gives up on a target that stays busy, and keeps the record standing', async () => {
+    const provider = await memory();
+    const files = renamingOver(provider);
+    await writeControlRecord(files, path, 'one\n');
+    let attempts = 0;
+    const refused: ControlPlaneFiles = {
+      ...files,
+      rename: async () => {
+        attempts += 1;
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      },
+    };
+
+    await expect(writeControlRecord(refused, path, 'two\n')).rejects.toMatchObject({ code: 'EACCES' });
+
+    expect(attempts).toBe(9);
+    await expect(readControlRecord(files, path, reading)).resolves.toBe('one\n');
+  });
 });

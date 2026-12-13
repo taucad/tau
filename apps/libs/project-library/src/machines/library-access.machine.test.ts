@@ -40,10 +40,15 @@ import type {
 } from '#machines/library-access.machine.js';
 import type { PendingProjectRecovery } from '#types/pending-project-operation.types.js';
 import { routeIdOf } from '#types/project-library.types.js';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 
-/* The rows here are migrated: each copy's key is its project id's (OQ3), so a recovery's project id names its row. */
+/* Most rows here are migrated: each copy's key is its project id's (OQ3). */
 const key = (seed: string): WorkingCopyId => routeIdOf(examplePrefixedId(idPrefix.project, seed));
+/* A minted copy (W7): its key is its own, never the project id it holds. */
+const mintedKey = (seed: string): WorkingCopyId =>
+  workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, seed));
+const projectOfMinted = (seed: string): ProjectId => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 type Held<I, O> = Readonly<{ input: I; resolve: (output: O) => void; reject: (error: unknown) => void }>;
 
@@ -77,19 +82,28 @@ const pass = (epoch: number, entries: readonly RouteDiscoveryEntry[] = [], cache
   cached,
 });
 
-const recovery = (
-  projectId: string,
+/* A row names its copy's route and the project the copy holds. */
+const recoveryOf = (
+  keys: Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }>,
   status: 'recovering' | 'failed',
-  operationId = `o-${projectId}`,
+  operationId = `o-${keys.routeId}`,
 ): PendingProjectRecovery => {
   const base = {
     operationId,
-    projectId,
+    ...keys,
     kind: 'create',
-    storage: { backend: 'indexeddb', providerBasePath: projectId },
+    storage: { backend: 'indexeddb', providerBasePath: keys.routeId },
   } as const;
   return status === 'failed' ? { ...base, status, reason: 'workspace-unavailable' } : { ...base, status };
 };
+
+/* A migrated copy's row: its route's key is its project id. */
+const recovery = (routeId: WorkingCopyId, status: 'recovering' | 'failed', operationId?: string) =>
+  recoveryOf({ routeId, projectId: projectIdSchema.parse(routeId) }, status, operationId);
+
+/* A minted copy's row: its key is its own, the project id it holds another. */
+const mintedRecovery = (seed: string, status: 'recovering' | 'failed', operationId?: string) =>
+  recoveryOf({ routeId: mintedKey(seed), projectId: projectOfMinted(seed) }, status, operationId);
 
 const start = () => {
   const guard = guardActors();
@@ -247,6 +261,31 @@ describe('libraryAccess', () => {
       expect(harness.verify.calls).toHaveLength(0);
     });
 
+    it('should hold a minted copy back while its project recovers, matching the row by its route', () => {
+      const harness = start();
+      settledLibrary(harness);
+      const minted = mintedRecovery('m1', 'recovering', 'o1');
+      harness.send({ type: 'recoveriesChanged', recoveries: [minted] });
+      ask(harness, 'q1', mintedKey('m1'));
+      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: minted }]);
+      expect(harness.verify.calls).toHaveLength(0);
+    });
+
+    it('should not hold a minted copy back for a row of another copy of its project', async () => {
+      const harness = start();
+      settledLibrary(harness);
+      /* The migrated copy of the same project recovers: the minted copy is a different route. */
+      harness.send({
+        type: 'recoveriesChanged',
+        recoveries: [recoveryOf({ routeId: key('m1'), projectId: projectOfMinted('m1') }, 'recovering', 'o1')],
+      });
+      ask(harness, 'q1', mintedKey('m1'));
+      await flush();
+      /* Not held: with a row in the recovery set, the question reads the pass. */
+      expect(harness.answers('q1')).toEqual([]);
+      expect(harness.discovery.calls).toHaveLength(1);
+    });
+
     it('should answer recovery-failed for a failed row', () => {
       const harness = start();
       settledLibrary(harness);
@@ -275,8 +314,8 @@ describe('libraryAccess', () => {
         [
           { status: 'ready', project: project('p') },
           { status: 'trashed', project: project('p') },
-          { status: 'recovering', recovery: recovery('p', 'recovering') },
-          { status: 'recovery-failed', recovery: recovery('p', 'failed') },
+          { status: 'recovering', recovery: recovery(key('p'), 'recovering') },
+          { status: 'recovery-failed', recovery: recovery(key('p'), 'failed') },
           { status: 'unavailable' },
           { status: 'conflict' },
           { status: 'missing' },
@@ -403,10 +442,23 @@ describe('libraryAccess', () => {
       harness.send({ type: 'epochMoved', epoch: 1, current: false });
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p1') });
       harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] });
       harness.send({ type: 'discoveryFailed', message: 'boot failed' });
       expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery(key('p1'), 'recovering') }]);
+    });
+
+    it('should answer recovering, not error, for a minted copy whose project recovers when the bootstrap pass fails', async () => {
+      const harness = start();
+      harness.send({ type: 'journalReady', pending: 0 });
+      harness.send({ type: 'epochMoved', epoch: 1, current: false });
+      ask(harness, 'q1', mintedKey('m1'));
+      await resolve(harness.verify, { status: 'discovery-required' });
+      const minted = mintedRecovery('m1', 'recovering', 'o1');
+      harness.send({ type: 'recoveryStarted', routeId: mintedKey('m1') });
+      harness.send({ type: 'recoveriesChanged', recoveries: [minted] });
+      harness.send({ type: 'discoveryFailed', message: 'boot failed' });
+      expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: minted }]);
     });
 
     it('should ask for the bootstrap pass again when it fails after a recovery started and settled', async () => {
@@ -415,7 +467,7 @@ describe('libraryAccess', () => {
       harness.send({ type: 'epochMoved', epoch: 1, current: false });
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p1') });
       harness.send({ type: 'discoveryFailed', message: 'boot failed' });
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.verify.calls).toHaveLength(2);
@@ -492,7 +544,7 @@ describe('libraryAccess', () => {
       const harness = start();
       harness.send({ type: 'journalReady', pending: 1 });
       ask(harness, 'q1', key('p2'));
-      harness.send({ type: 'recoveryStarted', projectId: key('p2') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p2') });
       harness.send({ type: 'discoveryFailed', message: 'boot failed' });
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.emitted.filter((event) => event.type === 'discoveryWanted')).toHaveLength(1);
@@ -605,7 +657,7 @@ describe('libraryAccess', () => {
       const harness = start();
       settledLibrary(harness);
       ask(harness);
-      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p1') });
       await resolve(harness.verify, { status: 'unavailable' });
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.verify.calls).toHaveLength(2);
@@ -618,7 +670,7 @@ describe('libraryAccess', () => {
         settledLibrary(harness);
         ask(harness);
         await resolve(harness.verify, { status: 'discovery-required' });
-        harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+        harness.send({ type: 'recoveryStarted', routeId: key('p1') });
         await resolve(harness.discovery, pass(1, [entry(status, key('p1'))]));
         expect(harness.answers('q1')).toEqual([]);
         expect(harness.verify.calls).toHaveLength(2);
@@ -655,7 +707,7 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p1') });
       harness.discovery.calls[0]?.reject(new Error('scan failed'));
       await flush();
       expect(harness.answers('q1')).toEqual([]);
@@ -730,7 +782,7 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       ask(harness);
       await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
-      harness.send({ type: 'recoveryStarted', projectId: key('p9') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p9') });
       await resolve(harness.ensure, {});
       expect(harness.answers('q1')).toEqual([{ status: 'ready', project: project(key('p1')) }]);
       expect(harness.verify.calls).toHaveLength(1);
@@ -772,7 +824,7 @@ describe('libraryAccess', () => {
       settledLibrary(harness);
       ask(harness);
       await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
-      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p1') });
       harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] });
       await resolve(harness.ensure, {});
       expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery(key('p1'), 'recovering') }]);
@@ -784,8 +836,8 @@ describe('libraryAccess', () => {
       ask(harness);
       await resolve(harness.verify, { status: 'verified', project: project(key('p1')) });
       // Started and settled before the read returned: the set is empty again, but the start is remembered.
-      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
-      harness.send({ type: 'recoveryStarted', projectId: key('p9') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p1') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p9') });
       await resolve(harness.ensure, {});
       expect(harness.answers('q1')).toEqual([]);
       expect(harness.verify.calls).toHaveLength(2);
@@ -800,7 +852,7 @@ describe('libraryAccess', () => {
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
       await resolve(harness.discovery, pass(1));
-      harness.send({ type: 'recoveryStarted', projectId: key('p1') });
+      harness.send({ type: 'recoveryStarted', routeId: key('p1') });
       harness.send({ type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] });
       await resolve(harness.config, 'missing');
       expect(harness.answers('q1')).toEqual([{ status: 'recovering', recovery: recovery(key('p1'), 'recovering') }]);
@@ -933,7 +985,7 @@ const facts: Record<AccessFactEvent['type'], readonly AccessFactEvent[]> = {
     { type: 'recoveriesChanged', recoveries: [recovery(key('p1'), 'recovering')] },
     { type: 'recoveriesChanged', recoveries: [recovery(key('p2'), 'recovering')] },
   ],
-  recoveryStarted: [{ type: 'recoveryStarted', projectId: key('p1') }],
+  recoveryStarted: [{ type: 'recoveryStarted', routeId: key('p1') }],
 };
 
 const samples: Record<LibraryAccessEvent['type'], readonly LibraryAccessEvent[]> = {

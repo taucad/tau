@@ -126,7 +126,14 @@ export type SoleCopyCancellation = {
 
 type PendingProjectRecoveryBase = {
   readonly operationId: string;
-  readonly projectId: string;
+  /**
+   * The route the operation's row is keyed by (project identity W7): the copy a route access is held back for while
+   * the row recovers. A migrated copy's route is its project id's key; a minted copy's (`wc_…`) is its own, never the
+   * project id it holds.
+   */
+  readonly routeId: WorkingCopyId;
+  /** The project the operation's directory holds. */
+  readonly projectId: ProjectId;
   readonly kind: PendingProjectOperation['kind'];
   readonly storage: PendingProjectStorage;
 };

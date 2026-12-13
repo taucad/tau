@@ -33,6 +33,7 @@
 import { createActor, createAsyncLogic, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, SnapshotFrom } from 'xstate';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type {
   PendingProjectRecovery,
   PendingProjectRecoveryReason,
@@ -161,8 +162,8 @@ export type LibraryRecoveryEmitted =
    * mutations do through `ensureDiscoveryReady`.
    */
   | { type: 'discoveryWanted' }
-  /** A row for `projectId` started a replay or a mutation's apply: the access fence's `rs`. */
-  | { type: 'rowStarted'; operationId: string; projectId: string }
+  /** A row for `projectId` on route `routeId` started a replay or a mutation's apply: the access fence's `rs`. */
+  | { type: 'rowStarted'; operationId: string; routeId: WorkingCopyId; projectId: ProjectId }
   /**
    * FW3: a permanent delete was cancelled because no other copy holds the id; nothing was removed. `via` says whose
    * replay it was: a mutation's own (its caller is told) or the loop's or the person's after a reload.
@@ -254,11 +255,11 @@ export const recoveriesOf = (context: Context): PendingProjectRecovery[] =>
     if (row === undefined || !isHeld(row)) {
       return [];
     }
-    const { operationId: id, projectId, kind, storage } = row;
+    const { operationId: id, routeId, projectId, kind, storage } = row;
     return [
       row.status === 'failed'
-        ? { operationId: id, projectId, kind, storage, status: 'failed', reason: row.reason }
-        : { operationId: id, projectId, kind, storage, status: 'recovering' },
+        ? { operationId: id, routeId, projectId, kind, storage, status: 'failed', reason: row.reason }
+        : { operationId: id, routeId, projectId, kind, storage, status: 'recovering' },
     ];
   });
 
@@ -679,7 +680,12 @@ export const libraryRecoveryMachine = setup({
                   attempts: row.attempts + 1,
                   via: next.requestId === undefined ? 'journal' : 'person',
                 };
-                enq.emit({ type: 'rowStarted', operationId: row.operationId, projectId: row.projectId });
+                enq.emit({
+                  type: 'rowStarted',
+                  operationId: row.operationId,
+                  routeId: row.routeId,
+                  projectId: row.projectId,
+                });
                 return {
                   target: 'replaying',
                   context: changed(
@@ -736,11 +742,12 @@ export const libraryRecoveryMachine = setup({
                     if (row === undefined || !rearmable(row)) {
                       return [];
                     }
-                    const { operationId: id, projectId, kind, storage } = row;
+                    const { operationId: id, routeId, projectId, kind, storage } = row;
                     const workspaceId = workspaceOf(row);
                     return [
                       {
                         operationId: id,
+                        routeId,
                         projectId,
                         kind,
                         storage,
@@ -869,7 +876,12 @@ function journaled(
   // A caller that journaled without waiting for its admission is no longer asking.
   const asked = context.asked.filter((ask) => ask.requestId !== event.requestId);
   const known = context.rows[event.row.operationId] !== undefined;
-  enq.emit({ type: 'rowStarted', operationId: event.row.operationId, projectId: event.row.projectId });
+  enq.emit({
+    type: 'rowStarted',
+    operationId: event.row.operationId,
+    routeId: event.row.routeId,
+    projectId: event.row.projectId,
+  });
   return {
     context: changed(
       context,

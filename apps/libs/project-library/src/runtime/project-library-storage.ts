@@ -223,9 +223,16 @@ export const pendingOperationStorage = (operation: PendingProjectOperation): Pen
 /** One journal row as the recovery machine reads it: its plain-data projection, never the operation itself. */
 export const recoveryRowOf = (operation: PendingProjectOperation): RecoveryRowInput => {
   const storage = pendingOperationStorage(operation);
+  /* The route the row holds back: a delete's own (a row journaled before it named one is its project's migrated copy),
+   * and a create's or duplicate's the key of the library row it writes. */
+  const { routeId, projectId } =
+    operation.kind === 'permanent-delete'
+      ? permanentDeleteRouteKeys(operation)
+      : { routeId: operation.library.workingCopyId, projectId: operation.library.projectId };
   return {
     operationId: operation.operationId,
-    projectId: operation.projectId,
+    routeId,
+    projectId,
     kind: operation.kind,
     storage,
     ...(storage.backend === 'webaccess' ? { workspaceId: storage.workspaceId } : {}),

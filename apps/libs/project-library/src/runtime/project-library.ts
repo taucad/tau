@@ -1402,7 +1402,7 @@ export class ProjectLibrary<
       this.#publish({ ...this.#snapshot, recoveries: event.recoveries });
     });
     recovery.on('rowStarted', (event) => {
-      access.send({ type: 'recoveryStarted', projectId: event.projectId });
+      access.send({ type: 'recoveryStarted', routeId: event.routeId });
     });
     /* FW3: a replay cancelled a delete; nobody is waiting on it, so the notice waits where recoveries surface. A
      * mutation's own cancel is told to its caller. */

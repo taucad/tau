@@ -106,7 +106,8 @@ export type AccessFactEvent =
   | { type: 'journalReady'; pending: number }
   | { type: 'journalFailed'; message: string }
   | { type: 'recoveriesChanged'; recoveries: readonly PendingProjectRecovery[] }
-  | { type: 'recoveryStarted'; projectId: string };
+  /** A recovery row started for the copy on route `routeId` (the model's `rs`); a row names its copy's route. */
+  | { type: 'recoveryStarted'; routeId: WorkingCopyId };
 
 /** Events a `libraryAccess` actor takes. */
 export type LibraryAccessEvent =
@@ -308,7 +309,8 @@ const ioOf = (enq: SendTo, _children: Readonly<Record<string, AnyActorRef | unde
 
 /** The row this tab holds for the project; an active one comes first, as `AccessAnswerFenced` states. */
 const heldRow = (context: QueryContext): PendingProjectRecovery | undefined => {
-  const rows = context.facts.recoveries.filter((recovery) => recovery.projectId === context.routeKey);
+  /* By the row's route, never its project id: a minted copy's key is not the project id it holds (W7). */
+  const rows = context.facts.recoveries.filter((recovery) => recovery.routeId === context.routeKey);
   return rows.find((recovery) => recovery.status === 'recovering') ?? rows[0];
 };
 
@@ -527,7 +529,7 @@ export const libraryAccessQueryMachine = setup({
       context: { facts: withFact(context.facts, event) },
     })),
     recoveryStarted: refines('Unmodelled', ({ context, event }) =>
-      event.projectId === context.routeKey ? { context: { started: true } } : {},
+      event.routeId === context.routeKey ? { context: { started: true } } : {},
     ),
   },
   initial: 'waiting',

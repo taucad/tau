@@ -863,7 +863,10 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     readonly ownerId: string;
   }): Promise<GitReceiptOutcome | undefined> {
     /* A stored id that no longer parses (ID1 accepts no older format) is
-       skipped with a warning: thrown, the scheduler would retry it forever. */
+       skipped with one warning rather than a ZodError and its stack. The
+       scheduler takes an undefined outcome as a failed attempt, as it would a
+       throw, so the row is still retried with backoff; `derive` skips it the
+       same way, so the receipt it applies does not fail. */
     const parsed = projectIdSchema.safeParse(target.projectId);
     if (!parsed.success) {
       this.#logger.warn(

@@ -45,6 +45,11 @@ import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { loopbackExecutor, loopbackReceiptChannel } from '@taucad/api-git-core/testing/loopback-executor';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /*
  * DA6 (north star Q16, charter D8): the per-owner in-flight cap at the API's git
@@ -56,7 +61,7 @@ import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/public
 
 const ownerId = 'user_da6';
 const otherOwnerId = 'user_da6_other';
-const projectId = 'proj_da6';
+const projectId = projectIdOf('da6');
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment names */
 const gitEnvironment = {

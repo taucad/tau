@@ -63,6 +63,12 @@ import { cn } from '@taucad/ui/utils/cn';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import {
+  projectShareAccessIdSchema,
+  projectShareIdSchema,
+  publicationIdSchema,
+} from '@taucad/project-core/publication-id';
 
 /**
  * What wraps the shared Share pane with the host it reads: the project's workbench host in the workbench, or a
@@ -189,15 +195,39 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 // oxlint-disable-next-line typescript/no-restricted-types -- the cloud link wire format uses null.
 const isNullableString = (value: unknown): value is string | null => value === null || typeof value === 'string';
 
-/** One invited person, as the link's `access.grants` lists them. */
-const isAccessGrant = (value: unknown): value is ProjectShare['access']['grants'][number] =>
-  isRecord(value) &&
-  typeof value['id'] === 'string' &&
-  typeof value['recipientEmail'] === 'string' &&
-  (value['status'] === 'active' || value['status'] === 'revoked') &&
-  typeof value['createdAt'] === 'string' &&
-  isNullableString(value['revokedAt']) &&
-  (value['notDelivered'] === undefined || typeof value['notDelivered'] === 'boolean');
+type AccessGrant = ProjectShare['access']['grants'][number];
+
+/**
+ * Reads one invited person, as the link's `access.grants` lists them; the invitation id is parsed, never assumed.
+ *
+ * @param value - One entry of the parsed list.
+ * @returns The grant, or `undefined` when the entry is not one.
+ */
+const parseAccessGrant = (value: unknown): AccessGrant | undefined => {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const id = projectShareAccessIdSchema.safeParse(value['id']);
+  const { recipientEmail, status, createdAt, revokedAt, notDelivered } = value;
+  if (
+    !id.success ||
+    typeof recipientEmail !== 'string' ||
+    (status !== 'active' && status !== 'revoked') ||
+    typeof createdAt !== 'string' ||
+    !isNullableString(revokedAt) ||
+    (notDelivered !== undefined && typeof notDelivered !== 'boolean')
+  ) {
+    return undefined;
+  }
+  return {
+    id: id.data,
+    recipientEmail,
+    status,
+    createdAt,
+    revokedAt,
+    ...(notDelivered === undefined ? {} : { notDelivered }),
+  };
+};
 
 /**
  * Reads the project's cloud link as `GET`/`PATCH /v1/projects/:id/share` answer it.
@@ -209,9 +239,10 @@ const parseProjectShare = (value: unknown): ProjectShare | undefined => {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { id, url, visibility, status, stoppedAt, publishedAt, currentVersion, access } = value;
+  const { url, visibility, status, stoppedAt, publishedAt, currentVersion, access } = value;
+  const id = projectShareIdSchema.safeParse(value['id']);
   if (
-    typeof id !== 'string' ||
+    !id.success ||
     typeof url !== 'string' ||
     (visibility !== 'private' && visibility !== 'public') ||
     (status !== 'active' && status !== 'stopped') ||
@@ -222,35 +253,32 @@ const parseProjectShare = (value: unknown): ProjectShare | undefined => {
   ) {
     return undefined;
   }
-  const grants: unknown[] = access['grants'];
-  if (!grants.every((grant) => isAccessGrant(grant))) {
+  const listed: unknown[] = access['grants'];
+  const grants = listed.map((grant) => parseAccessGrant(grant));
+  if (grants.includes(undefined)) {
     return undefined;
   }
   let version: ProjectShare['currentVersion'] = null;
   if (currentVersion !== null && currentVersion !== undefined) {
-    if (
-      !isRecord(currentVersion) ||
-      typeof currentVersion['publicationId'] !== 'string' ||
-      typeof currentVersion['tag'] !== 'string' ||
-      typeof currentVersion['revisionId'] !== 'string'
-    ) {
+    if (!isRecord(currentVersion)) {
       return undefined;
     }
-    version = {
-      publicationId: currentVersion['publicationId'],
-      tag: currentVersion['tag'],
-      revisionId: currentVersion['revisionId'],
-    };
+    const publicationId = publicationIdSchema.safeParse(currentVersion['publicationId']);
+    const { tag, revisionId } = currentVersion;
+    if (!publicationId.success || typeof tag !== 'string' || typeof revisionId !== 'string') {
+      return undefined;
+    }
+    version = { publicationId: publicationId.data, tag, revisionId };
   }
   return {
-    id,
+    id: id.data,
     url,
     visibility,
     status,
     stoppedAt,
     publishedAt,
     currentVersion: version,
-    access: { grants: grants.filter((grant) => isAccessGrant(grant)) },
+    access: { grants: grants.filter((grant) => grant !== undefined) },
   };
 };
 
@@ -265,7 +293,8 @@ const parseProjectShareEnvelope = (value: unknown): ProjectShareEnvelope | undef
     return undefined;
   }
   const { project } = value;
-  if (typeof project['id'] !== 'string') {
+  const projectId = projectIdSchema.safeParse(project['id']);
+  if (!projectId.success) {
     return undefined;
   }
   const share = value['share'] === null || value['share'] === undefined ? null : parseProjectShare(value['share']);
@@ -274,7 +303,7 @@ const parseProjectShareEnvelope = (value: unknown): ProjectShareEnvelope | undef
   }
   return {
     project: {
-      id: project['id'],
+      id: projectId.data,
       name: typeof project['name'] === 'string' ? project['name'] : null,
       description: typeof project['description'] === 'string' ? project['description'] : null,
     },

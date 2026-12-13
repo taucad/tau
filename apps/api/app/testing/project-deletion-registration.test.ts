@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { GoneException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { eq } from 'drizzle-orm';
@@ -19,6 +18,7 @@ import { readProjectDeletion } from '@taucad/api-database/project-lifecycle';
 import * as schema from '@taucad/api-database/schema';
 import { createDeletionDatabase, seedDeletionProject } from '@taucad/api-testing';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /** Real controller queries and access authority; billing/rate-limit boundaries are deterministic. */
 const createController = (database: Database) => {
@@ -125,7 +125,7 @@ describe('project deletion registration and listing on isolated PostgreSQL', () 
     await expect(controller.register(fixture.projectId, { name: 'Steal' }, fixture.strangerId)).rejects.toThrow(
       NotFoundException,
     );
-    const freshId = `copy_${randomUUID()}`;
+    const freshId = generateProjectId();
     expect(await controller.register(freshId, { name: 'Independent retained copy' }, fixture.strangerId)).toEqual({
       id: freshId,
     });
@@ -143,7 +143,7 @@ describe('project deletion registration and listing on isolated PostgreSQL', () 
         name: 'Capacity control',
       })),
     );
-    const freshId = `fresh_${randomUUID()}`;
+    const freshId = generateProjectId();
     await expect(controller.register(freshId, {}, fixture.ownerId)).rejects.toMatchObject({
       response: { code: 'PROJECT_LIMIT_REACHED' },
     });

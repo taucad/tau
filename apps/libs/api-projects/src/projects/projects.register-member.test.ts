@@ -14,6 +14,9 @@ import { ProjectAccessService } from '#collaboration/project-access.service.js';
 import type { CommercialEntitlementsService } from '#entitlements/commercial-entitlements.js';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ProjectsController } from '#projects/projects.controller.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /**
  * FX2 (E2E-F defect C) against a real PostgreSQL: *Connect Tau Cloud* always
@@ -33,8 +36,8 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('PUT /v1/projects/:id b
   const readerId = `user-fx2-reader-${suffix}`;
   const strangerId = `user-fx2-stranger-${suffix}`;
   const newcomerId = `user-fx2-newcomer-${suffix}`;
-  const projectId = `proj_fx2shared${suffix}`;
-  const newProjectId = `proj_fx2fresh0${suffix}`;
+  const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, `fxs${suffix}x`));
+  const newProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, `fxf${suffix}x`));
   /** Collaborators need no plan (D27); only the owner and the would-be owners hold one. */
   const entitled = new Set([ownerId, strangerId, newcomerId]);
   let client: ReturnType<typeof postgres>;

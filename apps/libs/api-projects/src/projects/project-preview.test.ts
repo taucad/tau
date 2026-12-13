@@ -2,7 +2,7 @@ import type { FastifyReply } from 'fastify';
 import { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { ProjectAccessService } from '#collaboration/project-access.service.js';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
@@ -12,6 +12,12 @@ import { inspectProjectPreview, ProjectPreviewService } from '#projects/project-
 import { projectPreviewSchema } from '#projects/project-preview.dto.js';
 import type { DatabaseService } from '@taucad/api-database';
 import type { OwnerLockTransaction } from '@taucad/api-database/owner-lock';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { projectIdPipe } from '#id-pipes.js';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Node Buffer fixture encodes WebP integer headers.
 const image = (width = 768, height = 576): Buffer<ArrayBuffer> => {
@@ -42,7 +48,7 @@ describe('authenticated project previews', () => {
     Object.assign(mock<DatabaseService>(), { database }),
   );
   const reply = mock<FastifyReply>();
-  const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+  const projectId = projectIdOf('aaaaaaaaaaaaaaaaaaaaa');
   beforeEach(() => {
     vi.resetAllMocks();
     transaction.execute.mockImplementation(vi.fn().mockResolvedValue([]));
@@ -103,7 +109,7 @@ describe('authenticated project previews', () => {
     await expect(controller.put(projectId, 'reader', { image: image().toString('base64') })).rejects.toBeInstanceOf(
       ForbiddenException,
     );
-    await expect(controller.put('../other', 'reader', { image: image().toString('base64') })).rejects.toThrow();
+    expect(() => projectIdPipe.transform('../other')).toThrow(BadRequestException);
     expect(storage.putBlob).not.toHaveBeenCalled();
     expect(budget.consumeDailyBudget).not.toHaveBeenCalled();
   });

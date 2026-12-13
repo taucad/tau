@@ -5,6 +5,8 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '@taucad/api-database';
 import { assertActiveProjectLocked, assertProjectActive } from '@taucad/api-database/project-lifecycle';
 import { project, projectCollaborator, projectInvitation, user } from '@taucad/api-database/schema';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** What an account may do with a project. The owner is implicit and manages the rest (D27). */
 export type ProjectRole = 'owner' | 'write' | 'read';
@@ -14,7 +16,7 @@ export type ProjectNeed = ProjectRole;
 
 /** The answer `authorize` gives, carrying the owner whose plan and storage the bytes land on. */
 export type ProjectAccess = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   readonly ownerId: string;
   readonly role: ProjectRole;
 };
@@ -101,7 +103,7 @@ export class ProjectAccessService {
    * @throws NotFoundException When the project does not exist or the caller is not a member.
    * @throws ForbiddenException When the caller is a member whose role is below `need`.
    */
-  public async authorize(projectId: string, userId: string, need: ProjectNeed): Promise<ProjectAccess> {
+  public async authorize(projectId: ProjectId, userId: string, need: ProjectNeed): Promise<ProjectAccess> {
     // A deletion intent fences every replica immediately, including positive cache hits.
     await assertProjectActive(this.databaseService.database, projectId, userId);
     const access = await this.#resolve(projectId, userId);
@@ -125,7 +127,7 @@ export class ProjectAccessService {
    *
    * @param projectId - The project whose answers are now stale.
    */
-  public invalidate(projectId: string): void {
+  public invalidate(projectId: ProjectId): void {
     for (const key of this.#cache.keys()) {
       if (key.startsWith(`${projectId}\u0000`)) {
         this.#cache.delete(key);
@@ -144,7 +146,7 @@ export class ProjectAccessService {
    * @returns The invitation, including the one-time token for its link.
    */
   public async invite(args: {
-    projectId: string;
+    projectId: ProjectId;
     ownerId: string;
     email: string;
     role: 'read' | 'write';
@@ -210,7 +212,7 @@ export class ProjectAccessService {
    * @throws NotFoundException When the token is unknown, revoked or expired.
    * @throws ForbiddenException `INVITATION_EMAIL_UNVERIFIED` when the account holds no verified address, `INVITATION_EMAIL_MISMATCH` when its verified address is not the invited one.
    */
-  public async accept(token: string, userId: string): Promise<{ projectId: string; role: 'read' | 'write' }> {
+  public async accept(token: string, userId: string): Promise<{ projectId: ProjectId; role: 'read' | 'write' }> {
     const { database } = this.databaseService;
     const tokenHash = hashToken(token);
     // Resolve only the lock key here. Invitation validity and caller identity
@@ -271,7 +273,7 @@ export class ProjectAccessService {
         .update(projectInvitation)
         .set({ acceptedAt: new Date(), acceptedBy: userId })
         .where(and(eq(projectInvitation.projectId, invitation.projectId), eq(projectInvitation.tokenHash, tokenHash)));
-      return { projectId: invitation.projectId, role } as const;
+      return { projectId: projectIdSchema.parse(invitation.projectId), role } as const;
     });
     this.invalidate(accepted.projectId);
     return accepted;
@@ -292,7 +294,7 @@ export class ProjectAccessService {
    * @throws NotFoundException When the address was never invited to this project.
    */
   public async setRole(args: {
-    projectId: string;
+    projectId: ProjectId;
     email: string;
     role: 'read' | 'write';
   }): Promise<{ email: string; role: 'read' | 'write' }> {
@@ -341,7 +343,7 @@ export class ProjectAccessService {
    * @param args - The project and the address to revoke.
    * @throws NotFoundException When the address was never invited to this project.
    */
-  public async revoke(args: { projectId: string; email: string }): Promise<void> {
+  public async revoke(args: { projectId: ProjectId; email: string }): Promise<void> {
     const email = normalizeEmail(args.email);
     const { database } = this.databaseService;
     const accountId = await this.#accountFor(email);
@@ -375,7 +377,7 @@ export class ProjectAccessService {
    * @param projectId - The project to list.
    * @returns The addresses, newest first, without their tokens.
    */
-  public async list(projectId: string): Promise<readonly ProjectCollaboratorEntry[]> {
+  public async list(projectId: ProjectId): Promise<readonly ProjectCollaboratorEntry[]> {
     const rows = await this.databaseService.database
       .select({
         email: projectInvitation.email,
@@ -408,7 +410,10 @@ export class ProjectAccessService {
    * @param alsoNamed - Further account ids to name, when they are not members.
    * @returns The owner first, then collaborators, then the further names.
    */
-  public async directory(projectId: string, alsoNamed: readonly string[] = []): Promise<readonly ProjectMemberName[]> {
+  public async directory(
+    projectId: ProjectId,
+    alsoNamed: readonly string[] = [],
+  ): Promise<readonly ProjectMemberName[]> {
     const { database } = this.databaseService;
     const [owners, collaborators] = await Promise.all([
       database
@@ -486,7 +491,7 @@ export class ProjectAccessService {
    * @param userId - The caller.
    * @returns The access, or `undefined` when the caller has no relation to it.
    */
-  async #resolve(projectId: string, userId: string): Promise<ProjectAccess | undefined> {
+  async #resolve(projectId: ProjectId, userId: string): Promise<ProjectAccess | undefined> {
     const key = `${projectId}\u0000${userId}`;
     const cached = this.#cache.get(key);
     if (cached !== undefined && Date.now() - cached.at < authorizationCacheTtl) {

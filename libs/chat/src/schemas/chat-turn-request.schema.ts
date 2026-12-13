@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { safeValidateUiMessages, uiMessagesSchema } from '#schemas/message.schema.js';
 import { agentConfigSchema } from '#schemas/agent-config.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
@@ -70,7 +71,7 @@ export const chatExecutionTargetSchema = z
 export const chatTurnRequestSchema = z
   .object({
     id: z.string(),
-    projectId: z.string().min(1),
+    projectId: projectIdSchema,
     messages: uiMessagesSchema,
     agent: agentConfigSchema,
     admission: chatRunAdmissionSchema,

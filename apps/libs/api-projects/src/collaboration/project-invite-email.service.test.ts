@@ -8,9 +8,14 @@ import type { MetricsService } from '@taucad/api-observability/metrics';
 import { ProjectInviteEmailService } from '#collaboration/project-invite-email.service.js';
 import type { ProjectInviteEmailInput } from '#collaboration/project-invite-email.service.js';
 import { createTableDatabase } from '#testing/table-database.fixture.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 const invitation: ProjectInviteEmailInput = {
-  projectId: 'proj_x',
+  projectId: projectIdOf('x'),
   ownerId: 'user_owner',
   email: 'Friend@Example.com',
   role: 'write',
@@ -32,7 +37,7 @@ function createService(
 } {
   const database = createTableDatabase([
     [schema.user, [{ id: 'user_owner', name: 'Ada' }]],
-    [schema.project, [{ id: 'proj_x', ownerId: 'user_owner', name: 'Bracket' }]],
+    [schema.project, [{ id: projectIdOf('x'), ownerId: 'user_owner', name: 'Bracket' }]],
   ]);
   const sent: EmailService['sendProjectInvite'] = async () => 'sent';
   const sendProjectInvite = vi.fn(overrides.send ?? sent);

@@ -1,6 +1,5 @@
 /* oxlint-disable new-cap, @typescript-eslint/consistent-type-imports -- NestJS decorators are factories and DI metadata needs runtime class imports */
 import {
-  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -24,13 +23,11 @@ import { ProjectAccessService } from '#collaboration/project-access.service.js';
 import type { ProjectRole } from '#collaboration/project-access.service.js';
 import type { CommercialEntitlementsService } from '#entitlements/commercial-entitlements.js';
 import { commercialEntitlementsKey } from '#entitlements/commercial-entitlements.js';
-import {
-  isProjectRepositoryId,
-  projectRegistrationsPerOwnerPerDay,
-  registeredProjectLimitPerOwner,
-} from '@taucad/api-git-core/git.constants';
+import { projectRegistrationsPerOwnerPerDay, registeredProjectLimitPerOwner } from '@taucad/api-git-core/git.constants';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { RegisterProjectDto } from '#projects/projects.dto.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdPipe } from '#id-pipes.js';
 
 /**
  * Registering a project on Tau Cloud (ruling P51, W18 DEF-1).
@@ -141,17 +138,10 @@ export class ProjectsController {
    */
   @Put(':projectId')
   public async register(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Body() body: RegisterProjectDto,
     @User('id') userId: string,
   ): Promise<{ id: string }> {
-    if (!isProjectRepositoryId(projectId)) {
-      throw new BadRequestException({
-        code: 'PROJECT_ID_INVALID',
-        message: 'Not a project id',
-      });
-    }
-
     const { database } = this.databaseService;
     /* D27: the id's existence is this route's question — it may have to create
        the row — but *whose* it is belongs to `ProjectAccessService`, the single
@@ -236,8 +226,8 @@ export class ProjectsController {
 
     /* No repository is created here any more (charter D1). A repository *is*
        its manifest, and the first manifest is written by the first push's
-       commit — so registration is the row and nothing else. `isProjectRepositoryId`
-       above still bounds the id, because that id becomes a storage key. */
+       commit — so registration is the row and nothing else. `projectIdPipe`
+       still bounds the id, because that id becomes a storage key. */
     return { id: projectId };
   }
 

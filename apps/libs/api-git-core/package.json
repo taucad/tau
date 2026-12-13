@@ -94,6 +94,7 @@
     "@taucad/api-observability": "workspace:*",
     "@taucad/api-redis": "workspace:*",
     "@taucad/billing": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "ioredis": "^5.11.1"

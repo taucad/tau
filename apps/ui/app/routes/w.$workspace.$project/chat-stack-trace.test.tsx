@@ -5,6 +5,7 @@ import type { KernelIssue } from '@taucad/runtime';
 import { chatTurnRequestSchema } from '@taucad/chat/schemas';
 import type { CadAgentConfigInput, MyUIMessage } from '@taucad/chat';
 import type { DesktopKernelPreparation, DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 const {
   mockCreateChat,
@@ -619,7 +620,7 @@ describe('ViewerIssues — in-place (shift not held) path', () => {
     };
     const wireBody = {
       id: 'chat_test',
-      projectId: 'project_test',
+      projectId: generateProjectId(),
       messages: [userMessage],
       agent: mockAgent,
       admission: { version: 1, idempotencyKey: 'request_0000000001' },

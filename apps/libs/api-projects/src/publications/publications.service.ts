@@ -17,9 +17,17 @@ import { ConfigService } from '@nestjs/config';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { PublicationOwnerSnapshot, PublicationVisibility } from '@taucad/types';
-import { idPrefix, publicationApiCode } from '@taucad/types/constants';
+import { publicationApiCode } from '@taucad/types/constants';
 import type { InviteEmailOutcome } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import {
+  generateProjectShareAccessId,
+  generateProjectShareId,
+  generatePublicationId,
+  projectShareAccessIdSchema,
+  projectShareIdSchema,
+  publicationIdSchema,
+} from '@taucad/project-core/publication-id';
 import type { Environment } from '@taucad/api-core';
 import type {
   PublicationViewResponse,
@@ -61,6 +69,8 @@ import type { StorageTier } from '@taucad/api-object-storage';
 import type { StorageNamespace } from '@taucad/api-object-storage/constants';
 import { concatUint8Arrays } from '@taucad/api-object-storage/concat-uint8-arrays';
 import { MetricsService } from '@taucad/api-observability/metrics';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
 
 /** The shared placeholder card image every publication starts with. */
 const defaultOgImageKey = 'defaults/og.png';
@@ -120,6 +130,19 @@ const splitNamespaceKey = (storedKey: string): { namespace: StorageNamespace; ke
 
 /** The hydrate-budget caller a publication viewer's derived-state repair is charged as. */
 const publicationRepairCaller = 'publication-repair';
+
+/**
+ * A stored row with its project id re-validated on read by the schema that wrote it (storage policy).
+ *
+ * @param row - A row read from the database.
+ * @returns The row, its project id as a kind.
+ */
+const storedProject = <Row extends { readonly projectId: string }>(
+  row: Row,
+): Omit<Row, 'projectId'> & { readonly projectId: ProjectId } => ({
+  ...row,
+  projectId: projectIdSchema.parse(row.projectId),
+});
 
 @Injectable()
 export class PublicationsService {
@@ -312,7 +335,8 @@ export class PublicationsService {
             .from(schema.publication)
             .where(and(eq(schema.publication.projectId, request.projectId), eq(schema.publication.tag, request.tag)))
             .limit(1);
-          const publicationId = currentRow?.id ?? generatePrefixedId(idPrefix.publication);
+          const publicationId =
+            currentRow === undefined ? generatePublicationId() : publicationIdSchema.parse(currentRow.id);
 
           const version = await materializePublication(
             this.materializer,
@@ -370,7 +394,7 @@ export class PublicationsService {
         og: this.storage.publicUrl(splitNamespaceKey(defaultOgImageKey)),
         thumbnail: this.storage.publicUrl(splitNamespaceKey(materialized.thumbnailKey)),
       },
-      share: { id: share.id, url: shareUrl, visibility: this.linkVisibility(share) },
+      share: { id: projectShareIdSchema.parse(share.id), url: shareUrl, visibility: this.linkVisibility(share) },
       version: { tag: request.tag },
     };
   }
@@ -385,7 +409,10 @@ export class PublicationsService {
    * @param args - The link id and the signed-in viewer, if any.
    * @returns The current version, its manifest and where each file is served from.
    */
-  public async getShareForViewer(args: { shareId: string; viewerUserId?: string }): Promise<PublicationViewResponse> {
+  public async getShareForViewer(args: {
+    shareId: ProjectShareId;
+    viewerUserId?: string;
+  }): Promise<PublicationViewResponse> {
     const link = await this.selectLinkOrThrow(eq(schema.projectShare.id, args.shareId));
     const { share, publication, viewerRole } = await this.repairCurrentOrThrow({
       ...link,
@@ -419,15 +446,17 @@ export class PublicationsService {
           : this.storage.publicUrl({ namespace: 'blobs', key: servedKeyOf(publication, relativePath, sha256Hex) });
     }
 
-    const ownerSnapshot = await this.resolveOwnerSnapshot(publication);
+    const ownerSnapshot = await this.resolveOwnerSnapshot(storedProject(publication));
 
+    /* A stored row's ids are re-validated on read by the schemas that wrote them (storage policy). */
     const publicationDto: PublicationWireRow = {
-      id: publication.id,
-      projectId: publication.projectId,
+      id: publicationIdSchema.parse(publication.id),
+      projectId: projectIdSchema.parse(publication.projectId),
       tag: publication.tag,
       revisionId: publication.revisionId,
       ownerId: publication.ownerId,
-      parentPublicationId: publication.parentPublicationId,
+      parentPublicationId:
+        publication.parentPublicationId === null ? null : publicationIdSchema.parse(publication.parentPublicationId),
       visibility,
       runtimePin: publication.runtimePin,
       kernels: publication.kernels,
@@ -462,7 +491,7 @@ export class PublicationsService {
    * uses for `If-None-Match` revalidation without touching storage.
    */
   public async resolvePublicationFile(args: {
-    publicationId: string;
+    publicationId: PublicationId;
     viewerUserId?: string;
     path: string;
   }): Promise<{ sha256Hex: string; etag: string; path: string; key: string }> {
@@ -536,7 +565,7 @@ export class PublicationsService {
    * @param args - The project and the signed-in owner.
    * @returns The project summary and its link.
    */
-  public async getProjectShareEnvelope(args: { projectId: string; ownerId: string }): Promise<ProjectShareEnvelope> {
+  public async getProjectShareEnvelope(args: { projectId: ProjectId; ownerId: string }): Promise<ProjectShareEnvelope> {
     const db = this.databaseService.database;
     await this.assertActiveProject(args.projectId, args.ownerId);
 
@@ -554,7 +583,7 @@ export class PublicationsService {
 
     const share = await this.selectShareOfProject(db, project.id);
     return {
-      project: { id: project.id, name: project.name, description: project.description },
+      project: { id: args.projectId, name: project.name, description: project.description },
       share: share === undefined ? null : await this.toProjectShareDto(share),
     };
   }
@@ -572,7 +601,7 @@ export class PublicationsService {
    * @returns The link as the envelope shows it.
    */
   public async updateProjectShare(args: {
-    projectId: string;
+    projectId: ProjectId;
     ownerId: string;
     visibility: PublicationVisibility;
   }): Promise<ProjectShare> {
@@ -621,7 +650,7 @@ export class PublicationsService {
    *
    * @param args - The project and the owner.
    */
-  public async stopProjectShare(args: { projectId: string; ownerId: string }): Promise<void> {
+  public async stopProjectShare(args: { projectId: ProjectId; ownerId: string }): Promise<void> {
     await this.assertProjectOwner(args);
     await this.databaseService.database.transaction(async (transaction) => {
       await assertActiveProjectLocked(transaction, args.projectId);
@@ -644,7 +673,7 @@ export class PublicationsService {
    * @returns The grant and its email outcome.
    */
   public async inviteProjectShareAccess(args: {
-    projectId: string;
+    projectId: ProjectId;
     ownerId: string;
     recipientEmail: string;
     notifyRecipient?: boolean;
@@ -678,7 +707,7 @@ export class PublicationsService {
       const [grant] = await transaction
         .insert(schema.projectShareAccess)
         .values({
-          id: generatePrefixedId(idPrefix.projectShareAccess),
+          id: generateProjectShareAccessId(),
           shareId: share.id,
           ownerId: args.ownerId,
           recipientEmail,
@@ -734,7 +763,7 @@ export class PublicationsService {
    * @returns The removed grant.
    */
   public async revokeProjectShareAccess(args: {
-    projectId: string;
+    projectId: ProjectId;
     ownerId: string;
     accessId: string;
   }): Promise<ProjectShareAccessGrant> {
@@ -770,7 +799,7 @@ export class PublicationsService {
    * either has been withdrawn, and `401`/`403` when the link is for invited people and
    * the caller is not one of them (nor its owner).
    */
-  public async recordView(args: { publicationId: string; identity: ResolvedViewerIdentity }): Promise<void> {
+  public async recordView(args: { publicationId: PublicationId; identity: ResolvedViewerIdentity }): Promise<void> {
     const { publicationId, identity } = args;
 
     const rows = await this.databaseService.database
@@ -810,7 +839,7 @@ export class PublicationsService {
     }
 
     const limit = await this.publicationRateLimiter.consumePublicationViewSlot({
-      publicationId: publication.id,
+      publicationId: publicationIdSchema.parse(publication.id),
       viewerHash: identity.viewerHash,
     });
     if (!limit.allowed) {
@@ -832,7 +861,7 @@ export class PublicationsService {
     this.metrics.publicationViewsTotal.add(1, { deduped: added === 1 ? 'unique' : 'duplicate' });
 
     if (added === 1) {
-      await this.withActivePublication(publication, async (transaction) => {
+      await this.withActivePublication(storedProject(publication), async (transaction) => {
         await transaction
           .update(schema.publication)
           .set({ viewCount: sql`${schema.publication.viewCount} + 1` })
@@ -887,7 +916,7 @@ export class PublicationsService {
 
   private cloudLinkUrl(shareId: string): string {
     const frontendUrl = this.configService.get('TAU_FRONTEND_URL', { infer: true }).replace(/\/$/u, '');
-    return buildCloudLinkUrl({ frontendURL: frontendUrl, shareId });
+    return buildCloudLinkUrl({ frontendURL: frontendUrl, shareId: projectShareIdSchema.parse(shareId) });
   }
 
   /**
@@ -908,7 +937,7 @@ export class PublicationsService {
    * @returns Whatever the body returned.
    */
   private async withLease<T>(
-    args: { readonly projectId: string; readonly ownerId: string; readonly callerId: string },
+    args: { readonly projectId: ProjectId; readonly ownerId: string; readonly callerId: string },
     body: (lease: ReadLease) => Promise<T>,
   ): Promise<T> {
     return this.repositories.withLease({ ...args, role: 'owner', remainingBytes: 0, storageLimitBytes: 0 }, body);
@@ -936,7 +965,7 @@ export class PublicationsService {
    *   repair ran, including when another request's repair moved it while this one waited for the project's lock.
    */
   private async rederivePublications(
-    publication: Readonly<{ projectId: string; ownerId: string; tag: string; revisionId: string }>,
+    publication: Readonly<{ projectId: ProjectId; ownerId: string; tag: string; revisionId: string }>,
   ): Promise<boolean> {
     /* W4a hand-off: `generation` and `derived_generation` are W3's columns on
        `project_git`, landed in lane a's 0043 migration. */
@@ -1007,7 +1036,7 @@ export class PublicationsService {
     tx: PublicationTransaction;
     ownerId: string;
     request: PublishRequest;
-    publicationId: string;
+    publicationId: PublicationId;
     visibility: PublicationVisibility;
     /* oxlint-disable-next-line typescript/no-restricted-types -- `loadOwnerSnapshot` answers `null`, as the nullable column does */
     ownerSnapshot: PublicationOwnerSnapshot | null;
@@ -1079,7 +1108,7 @@ export class PublicationsService {
     const [share] = await tx
       .insert(schema.projectShare)
       .values({
-        id: generatePrefixedId(idPrefix.projectShare),
+        id: generateProjectShareId(),
         projectId: request.projectId,
         ownerId,
         visibility,
@@ -1147,7 +1176,10 @@ export class PublicationsService {
       if (viewerUserId !== share.ownerId) {
         const viewerEmail = await this.loadViewerEmail(viewerUserId);
         const hasGrant = viewerEmail
-          ? await this.hasActiveShareAccess({ shareId: share.id, recipientEmail: viewerEmail })
+          ? await this.hasActiveShareAccess({
+              shareId: projectShareIdSchema.parse(share.id),
+              recipientEmail: viewerEmail,
+            })
           : false;
 
         if (!hasGrant) {
@@ -1294,7 +1326,7 @@ export class PublicationsService {
   private async resolveOwnerSnapshot(publication: {
     readonly id: string;
     readonly ownerId: string;
-    readonly projectId: string;
+    readonly projectId: ProjectId;
     readonly ownerSnapshot: PublicationOwnerSnapshot | null;
   }): Promise<PublicationOwnerSnapshot | null> {
     if (publication.ownerSnapshot !== null) {
@@ -1316,7 +1348,7 @@ export class PublicationsService {
 
   /** The project, refused unless it is active and the caller owns it. */
   private async assertProjectOwner(args: {
-    readonly projectId: string;
+    readonly projectId: ProjectId;
     readonly ownerId: string;
   }): Promise<typeof schema.project.$inferSelect> {
     await this.assertActiveProject(args.projectId, args.ownerId);
@@ -1436,7 +1468,7 @@ export class PublicationsService {
       throw new NotFoundException({ code: publicationApiCode.NOT_FOUND, message: 'Link not found' });
     }
 
-    const repaired = await this.rederivePublications(current);
+    const repaired = await this.rederivePublications(storedProject(current));
     // Repair can swallow a lifecycle refusal; check again before serving an earlier row.
     await this.assertActiveProject(current.projectId);
     if (!repaired) {
@@ -1464,14 +1496,16 @@ export class PublicationsService {
       .orderBy(desc(schema.projectShareAccess.createdAt));
 
     return {
-      id: share.id,
+      id: projectShareIdSchema.parse(share.id),
       url: this.cloudLinkUrl(share.id),
       visibility: this.linkVisibility(share),
       status: share.disabledAt === null ? 'active' : 'stopped',
       stoppedAt: share.disabledAt?.toISOString() ?? null,
       publishedAt: share.publishedAt?.toISOString() ?? null,
       currentVersion:
-        current === undefined ? null : { publicationId: current.id, tag: current.tag, revisionId: current.revisionId },
+        current === undefined
+          ? null
+          : { publicationId: publicationIdSchema.parse(current.id), tag: current.tag, revisionId: current.revisionId },
       access: { grants: await this.toAccessGrantDtos(grants) },
     };
   }
@@ -1484,7 +1518,7 @@ export class PublicationsService {
 
   /** Keep publication mutations and their lifecycle check in the same commit. */
   private async withActivePublication<T>(
-    publication: { readonly id: string; readonly projectId: string },
+    publication: { readonly id: string; readonly projectId: ProjectId },
     body: (transaction: PublicationTransaction, fresh: typeof schema.publication.$inferSelect) => Promise<T>,
   ): Promise<T> {
     return this.databaseService.database.transaction(async (transaction) => {
@@ -1520,7 +1554,7 @@ export class PublicationsService {
   }
 
   private async hasActiveShareAccess(args: {
-    readonly shareId: string;
+    readonly shareId: ProjectShareId;
     readonly recipientEmail: string;
   }): Promise<boolean> {
     const rows = await this.databaseService.database
@@ -1642,7 +1676,7 @@ export class PublicationsService {
 
   private toAccessGrantDto(row: ProjectShareAccessRow, undeliverable: ReadonlySet<string>): ProjectShareAccessGrant {
     return {
-      id: row.id,
+      id: projectShareAccessIdSchema.parse(row.id),
       recipientEmail: row.recipientEmail,
       status: row.status as ProjectShareAccessGrant['status'],
       createdAt: row.createdAt.toISOString(),

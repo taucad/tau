@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { and, asc, desc, eq, gt, lte, ne } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
@@ -25,6 +25,7 @@ import {
   revisionStreamId,
   revisionStreamProjectId,
 } from '#api/durable-events/durable-events.types.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const durableEventChannel = 'tau:durable-events:v1';
 /** Snapshot-complete streams retain this many replayable events after compaction. */
@@ -344,10 +345,16 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
    */
   public async waitForCallerEvents(input: WaitForCallerEventsInput): Promise<DurableStreamReadOutcome> {
     const { userId, ...read } = input;
-    const projectId = revisionStreamProjectId(read.streamId);
-    if (projectId === undefined) {
+    const streamProject = revisionStreamProjectId(read.streamId);
+    if (streamProject === undefined) {
       return this.waitForEvents({ ...read, ownerId: userId, kind: 'job' });
     }
+    /* A revision stream names its project; one that names no project id is no project the caller may read. */
+    const parsed = projectIdSchema.safeParse(streamProject);
+    if (!parsed.success) {
+      throw new NotFoundException({ code: 'PROJECT_NOT_FOUND', message: 'Project not found' });
+    }
+    const projectId = parsed.data;
     const { ownerId } = await this.projectAccess.authorize(projectId, userId, 'read');
     const outcome = await this.waitForEvents({ ...read, ownerId, kind: 'revision' });
     if (outcome.found) {

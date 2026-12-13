@@ -40,6 +40,7 @@ import {
   retireLfsObjects as streamLfsObjects,
 } from '#api/git/lfs-retirement.js';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
+import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
 
 const retireLfsObjects = async (...args: Parameters<typeof streamLfsObjects>) => {
   const batches = await Array.fromAsync(streamLfsObjects(...args));
@@ -124,7 +125,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
 
   const newProject = async (): Promise<RepositoryLocator> => {
     const ownerId = `user-w4r-${randomBytes(6).toString('hex')}`;
-    const projectId = `proj-${randomBytes(6).toString('hex')}`;
+    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'W4b', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'retirement' });
@@ -327,6 +328,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
     const repositories = new GitRepositoryService(databaseService, mock(), driver, mock(), store, mock(), mock());
     const access: GitAccess = {
       ...locator,
+      projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
       callerId: locator.ownerId,
       remainingBytes: 2048,
@@ -558,6 +560,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
     const repositories = new GitRepositoryService(databaseService, mock(), driver, mock(), store, mock(), mock());
     const access: GitAccess = {
       ...locator,
+      projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
       callerId: locator.ownerId,
       remainingBytes: 1024,
@@ -608,6 +611,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
       const repositories = new GitRepositoryService(databaseService, mock(), driver, mock(), store, mock(), mock());
       const access: GitAccess = {
         ...locator,
+        projectId: projectIdSchema.parse(locator.projectId),
         role: 'owner',
         callerId: locator.ownerId,
         remainingBytes: 1024,
@@ -709,6 +713,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
     const repositories = new GitRepositoryService(databaseService, mock(), driver, mock(), store, mock(), mock());
     const access: GitAccess = {
       ...locator,
+      projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
       callerId: locator.ownerId,
       remainingBytes: 1024,
@@ -746,6 +751,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
     const repositories = new GitRepositoryService(databaseService, mock(), driver, mock(), store, mock(), mock());
     const access: GitAccess = {
       ...locator,
+      projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
       callerId: locator.ownerId,
       remainingBytes: 1024,
@@ -881,7 +887,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
       },
     });
     const access: GitAccess = {
-      projectId: locator.projectId,
+      projectId: projectIdSchema.parse(locator.projectId),
       ownerId: locator.ownerId,
       role: 'owner',
       callerId: locator.ownerId,
@@ -985,7 +991,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
 
   it('should take back its unlocked copy when the project is deleted before the legacy delete', async () => {
     const ownerId = `user-w4l-${randomBytes(6).toString('hex')}`;
-    const projectId = `proj-${randomBytes(6).toString('hex')}`;
+    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'Relocation race', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'relocation' });
@@ -1030,7 +1036,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
 
   it('should keep the legacy key when an earlier run left a same-sized tenant copy with other bytes', async () => {
     const ownerId = `user-w4l-${randomBytes(6).toString('hex')}`;
-    const projectId = `proj-${randomBytes(6).toString('hex')}`;
+    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'W4b', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'relocation' });
@@ -1072,7 +1078,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
 
   it('should keep the legacy key when an earlier run left a wrong-sized tenant copy', async () => {
     const ownerId = `user-w4l-${randomBytes(6).toString('hex')}`;
-    const projectId = `proj-${randomBytes(6).toString('hex')}`;
+    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'W4b', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'relocation' });
@@ -1113,7 +1119,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
 
   it('should move a legacy object under the tenant prefix and stay idempotent', async () => {
     const ownerId = `user-w4l-${randomBytes(6).toString('hex')}`;
-    const projectId = `proj-${randomBytes(6).toString('hex')}`;
+    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'W4b', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'relocation' });

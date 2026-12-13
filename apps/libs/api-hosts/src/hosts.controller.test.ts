@@ -7,6 +7,11 @@ import { HostsController, pairingsPerIpPerWindow } from '#hosts.controller.js';
 import type { HostsService } from '#hosts.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { RedisService } from '@taucad/api-redis';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /** A rate limiter over an in-memory counter in place of Redis' `INCRBY` script. */
 const createRateLimiter = (): PublicationRateLimiterService => {
@@ -81,9 +86,9 @@ describe('HostsController cloud placement', () => {
     );
     const controller = new HostsController({ provisionCloudHost } as unknown as HostsService, createRateLimiter());
 
-    const response = await controller.provisionCloudHost({ projectId: 'project-a' }, 'owner-1');
+    const response = await controller.provisionCloudHost({ projectId: projectIdOf('a') }, 'owner-1');
 
-    expect(provisionCloudHost).toHaveBeenCalledWith({ userId: 'owner-1', projectId: 'project-a' });
+    expect(provisionCloudHost).toHaveBeenCalledWith({ userId: 'owner-1', projectId: projectIdOf('a') });
     expect(response).toEqual({ deviceId: 'agent_cloud', label: 'Cloud', state: 'provisioned' });
     expect(Object.keys(response)).not.toContain('credential');
   });

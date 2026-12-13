@@ -46,10 +46,10 @@ export class ChatController {
     const onAdmitted = (operationId: string): void => {
       void response.header('x-tau-operation-id', operationId);
     };
-    /* `projectId` is only `z.string().min(1)` on the wire, but the ledger admits a
-     * hint as the bounded identity class — an id with a space reached
-     * `admissionHistorySchema.parse` and threw a 500. Attribution is best effort,
-     * so a hint it refuses is dropped and the turn still runs. */
+    /* The envelope parses `projectId` as a project id; the chat id is still any
+     * string, and the ledger admits a hint only as the bounded identity class.
+     * Attribution is best effort, so a hint it refuses is dropped and the turn
+     * still runs. */
     const hints = { projectHint: readHint(body.projectId), chatHint: readHint(body.id) };
 
     switch (body.agent.profile) {

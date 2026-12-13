@@ -5,13 +5,17 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { ChatTurnRequest } from '@taucad/chat/schemas';
 import { ChatController } from '#chat.controller.js';
 import type { ChatService } from '#chat.service.js';
+import { ChatMessagesValidationPipe } from '#chat.dto.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /** Nest's own `METHOD_METADATA` key: `@nestjs/common/constants` is not an exported subpath of the installed package. */
 const methodMetadataKey = 'method';
 
+const projectId = generateProjectId();
+
 const generatorBody = (profile: 'project_name' | 'commit_name'): ChatTurnRequest => ({
   id: 'chat_1',
-  projectId: 'proj_1',
+  projectId,
   admission: { version: 1, idempotencyKey: 'request_chat_1_00000000' },
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }],
   agent: { profile },
@@ -19,7 +23,7 @@ const generatorBody = (profile: 'project_name' | 'commit_name'): ChatTurnRequest
 
 const cadBody = (): ChatTurnRequest => ({
   id: 'chat_1',
-  projectId: 'proj_1',
+  projectId,
   execution: { hostId: 'host_1', workspaceId: 'workspace_1', baseRevisionId: 'rev_1' },
   admission: { version: 1, idempotencyKey: 'request_chat_1_00000000' },
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }],
@@ -108,29 +112,20 @@ describe('ChatController after the API chat plane deletion', () => {
       expect.anything(),
       'user_1',
       'request_chat_1_00000000',
-      { projectHint: 'proj_1', chatHint: 'chat_1' },
+      { projectHint: projectId, chatHint: 'chat_1' },
       expect.anything(),
       expect.any(Function),
     );
   });
 
-  it('drops a project id the billing identity contract refuses and still runs the turn', async () => {
-    /* `projectId` is only `z.string().min(1)` on the wire; a value outside the
-     * bounded identity class used to reach `admissionHistorySchema.parse` and
-     * throw a 500 instead of generating a name. */
-    const { controller, chatService } = harness();
-    const response = reply();
-
-    await controller.createChat(
-      { ...generatorBody('project_name'), projectId: 'proj 1' },
-      'user_1',
-      fastifyRequest(),
-      response,
-    );
-
-    expect(chatService.getBuildNameGenerator).toHaveBeenCalledOnce();
-    expect(chatService.getBuildNameGenerator.mock.calls[0]![3]).toEqual({ chatHint: 'chat_1' });
-    expect(response.status).toHaveBeenCalledWith(200);
+  it('refuses a turn whose project is not a project id at the boundary, before any turn runs', async () => {
+    /* `projectId` was only `z.string().min(1)` on the wire, so `proj 1` reached the ledger; now the envelope refuses it. */
+    await expect(
+      new ChatMessagesValidationPipe().transform({ ...generatorBody('project_name'), projectId: 'proj 1' }),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'VALIDATION_ERROR', message: 'Validation failed: projectId: Invalid input.' },
+    });
   });
 
   it.each([

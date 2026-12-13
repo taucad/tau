@@ -8,6 +8,7 @@ import {
   projectPreviewMaximumBytes,
 } from '@taucad/api-git-core/project-preview-key';
 import type { PreviewWriter } from '@taucad/api-git-core/project-preview-store';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /* oxlint-disable no-bitwise -- WebP header fields are packed bit ranges. */
 /** Small, non-animated WebP; no SVG/script, full model, or unbounded decoder allocation. */
@@ -113,7 +114,7 @@ export class ProjectPreviewService {
 
   public async put(input: {
     ownerId: string;
-    projectId: string;
+    projectId: ProjectId;
     image: string;
     createOnly?: boolean;
   }): Promise<{ version: string }> {
@@ -135,7 +136,7 @@ export class ProjectPreviewService {
     return { version };
   }
 
-  public async get(input: { ownerId: string; projectId: string }): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  public async get(input: { ownerId: string; projectId: ProjectId }): Promise<Uint8Array<ArrayBuffer> | undefined> {
     const key = projectPreviewKey(input);
     const metadata = await this.storage.headBlob({ namespace: 'tenants', key, tier: 'private' });
     if (!metadata) {

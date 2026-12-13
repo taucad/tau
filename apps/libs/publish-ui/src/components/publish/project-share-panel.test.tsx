@@ -23,6 +23,11 @@ import { ProjectShareServicesProvider } from '#components/publish/project-share-
 import type { ProjectShareServices } from '#components/publish/project-share-services.js';
 import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import {
+  generateProjectShareAccessId,
+  generateProjectShareId,
+  generatePublicationId,
+} from '@taucad/project-core/publication-id';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
 const portableProviderPublish = vi.hoisted(() => vi.fn());
@@ -238,8 +243,15 @@ vi.mock('@taucad/ui/components/sonner', () => ({
   Toaster: () => null,
 }));
 
+/** The ids the cloud answers with: parsed on the panel's side, so they are real ones. */
+const friendGrantId = generateProjectShareAccessId();
+const linkId = generateProjectShareId();
+const publicationV2 = generatePublicationId();
+const publicationV3 = generatePublicationId();
+const cloudProjectId = generateProjectId();
+
 const invitedFriend = {
-  id: 'sga_1',
+  id: friendGrantId,
   recipientEmail: 'friend@example.com',
   status: 'active',
   createdAt: '2026-01-03T00:00:00.000Z',
@@ -248,23 +260,23 @@ const invitedFriend = {
 
 /** The project's one link, showing V2 (the entry `rev_v2`). */
 const sharedLink = {
-  id: 'shr_ui',
+  id: linkId,
   url: 'https://tau.example/s/tau~shr_ui',
   visibility: 'private',
   status: 'active',
   stoppedAt: null,
   publishedAt: '2026-01-02T00:00:00.000Z',
-  currentVersion: { publicationId: 'pub_ui', tag: 'v2', revisionId: 'rev_v2' },
+  currentVersion: { publicationId: publicationV2, tag: 'v2', revisionId: 'rev_v2' },
   access: { grants: [invitedFriend] },
 };
 
 const unpublishedEnvelope = {
-  project: { id: 'proj_ui', name: null, description: null },
+  project: { id: cloudProjectId, name: null, description: null },
   share: null,
 };
 
 const publishedEnvelope = {
-  project: { id: 'proj_ui', name: 'Demo', description: 'a beautiful model' },
+  project: { id: cloudProjectId, name: 'Demo', description: 'a beautiful model' },
   share: sharedLink,
 };
 
@@ -278,7 +290,7 @@ const stoppedEnvelope = {
 /** The link after Publish changes: V3, on the entry `rev_v3`. */
 const republishedEnvelope = {
   ...publishedEnvelope,
-  share: { ...sharedLink, currentVersion: { publicationId: 'pub_v3', tag: 'v3', revisionId: 'rev_v3' } },
+  share: { ...sharedLink, currentVersion: { publicationId: publicationV3, tag: 'v3', revisionId: 'rev_v3' } },
 };
 
 /**
@@ -868,6 +880,29 @@ describe('ProjectSharePanel', () => {
     );
   });
 
+  it.each([
+    ['a link id', { ...publishedEnvelope, share: { ...sharedLink, id: 'shr_ui' } }],
+    ['a project id', { ...publishedEnvelope, project: { ...publishedEnvelope.project, id: 'proj_ui' } }],
+    [
+      'a publication id',
+      {
+        ...publishedEnvelope,
+        share: { ...sharedLink, currentVersion: { ...sharedLink.currentVersion, publicationId: linkId } },
+      },
+    ],
+    [
+      'an invitation id',
+      { ...publishedEnvelope, share: { ...sharedLink, access: { grants: [{ ...invitedFriend, id: 'sga_1' }] } } },
+    ],
+  ])('reads a cloud link answer whose %s is not one as no answer', async (_kind, answer) => {
+    globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(answer));
+
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load this project's cloud link");
+    expect(screen.queryByText('friend@example.com')).not.toBeInTheDocument();
+  });
+
   it('presents offline Tau persistence without an exceptional error state', async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('offline'));
 
@@ -1010,7 +1045,7 @@ describe('ProjectSharePanel', () => {
     historyOfMain('rev_v3', 'rev_v2');
     view.rerender(panelElement('proj_ok'));
     await userEvent.click(await screen.findByRole('button', { name: 'Publish changes' }));
-    publishFacet({ phase: 'success', shareUrl: link, publicationId: 'pub_v3' });
+    publishFacet({ phase: 'success', shareUrl: link, publicationId: publicationV3 });
     view.rerender(panelElement('proj_ok'));
 
     await waitFor(() => {
@@ -1027,7 +1062,10 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValue(
         mockJsonResponse({
           ...publishedEnvelope,
-          share: { ...sharedLink, currentVersion: { publicationId: 'pub_v4', tag: 'v4', revisionId: 'rev_v4' } },
+          share: {
+            ...sharedLink,
+            currentVersion: { publicationId: generatePublicationId(), tag: 'v4', revisionId: 'rev_v4' },
+          },
         }),
       );
     headOfMainAt('rev_v3');
@@ -1035,7 +1073,7 @@ describe('ProjectSharePanel', () => {
     const view = renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Publish changes' }));
-    publishFacet({ phase: 'success', shareUrl: 'https://tau.example/s/tau~shr_ui', publicationId: 'pub_v3' });
+    publishFacet({ phase: 'success', shareUrl: 'https://tau.example/s/tau~shr_ui', publicationId: publicationV3 });
     view.rerender(panelElement('proj_ui'));
 
     await waitFor(() => {
@@ -1123,7 +1161,7 @@ describe('ProjectSharePanel', () => {
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
-        `https://api.example/v1/projects/${copy.projectId}/share/access/sga_1`,
+        `https://api.example/v1/projects/${copy.projectId}/share/access/${friendGrantId}`,
         {
           method: 'DELETE',
           credentials: 'include',
@@ -1570,7 +1608,7 @@ describe('ProjectSharePanel', () => {
     const view = renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Publish changes' }));
-    publishFacet({ phase: 'success', shareUrl: 'https://tau.example/s/tau~shr_ui', publicationId: 'pub_ui' });
+    publishFacet({ phase: 'success', shareUrl: 'https://tau.example/s/tau~shr_ui', publicationId: publicationV2 });
     view.rerender(panelElement('proj_ui'));
 
     await waitFor(() => {

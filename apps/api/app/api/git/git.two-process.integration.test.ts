@@ -43,6 +43,7 @@ import { StorageForwarder } from '@taucad/api-git-core/forwarding/storage-forwar
 import { startStorageApp } from '@taucad/api-git-core/worker/storage-app';
 import type { StorageApp } from '@taucad/api-git-core/worker/storage-app';
 import { createGitTestListener } from '#api/git/git-test-listener.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 import type { GitTestListener } from '#api/git/git-test-listener.js';
 
 /**
@@ -69,7 +70,7 @@ import type { GitTestListener } from '#api/git/git-test-listener.js';
  */
 
 const suffix = randomBytes(5).toString('hex');
-const projectId = `proj-w4x-${suffix}`;
+const projectId = generateProjectId();
 const ownerId = `user-w4x-${suffix}`;
 const token = 'two-process-token';
 

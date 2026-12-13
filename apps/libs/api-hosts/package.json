@@ -33,6 +33,7 @@
     "#*": "./src/*"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "dotenv": "catalog:",
     "reflect-metadata": "^0.2.2",
     "vitest-mock-extended": "catalog:",
@@ -48,6 +49,7 @@
     "@taucad/api-lifecycle": "workspace:*",
     "@taucad/api-observability": "workspace:*",
     "@taucad/api-redis": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "better-auth": "catalog:",
     "drizzle-orm": "^0.45.2",
     "fastify": "catalog:",

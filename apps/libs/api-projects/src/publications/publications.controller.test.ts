@@ -20,6 +20,20 @@ import { ViewerIdentityService } from '#publications/viewer-identity.service.js'
 import type { PublicationWireRow } from '#publications/publications.dto.js';
 import { PublishRequestDto } from '#publications/publications.dto.js';
 import { MetricsService } from '@taucad/api-observability/metrics';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import {
+  projectShareAccessIdSchema,
+  projectShareIdSchema,
+  publicationIdSchema,
+} from '@taucad/project-core/publication-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
+const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
+const shareAccessIdOf = (seed: string) =>
+  projectShareAccessIdSchema.parse(examplePrefixedId(idPrefix.projectShareAccess, seed));
+const shareIdOf = (seed: string) => projectShareIdSchema.parse(examplePrefixedId(idPrefix.projectShare, seed));
 
 const validationPipe = new ZodValidationPipe();
 
@@ -87,7 +101,7 @@ describe('PublicationsController', () => {
 
   it('should delegate a publish to PublicationsService as a graph pointer', async () => {
     const request = {
-      projectId: 'proj',
+      projectId: projectIdOf('p'),
       projectName: 'Demo',
       tag: 'v1',
       revisionId: 'a'.repeat(40),
@@ -96,26 +110,26 @@ describe('PublicationsController', () => {
     };
 
     vi.mocked(service.publishFromRevision).mockResolvedValue({
-      id: 'pub_test',
+      id: publicationIdOf('test'),
       urls: {
         view: 'https://example/s/tau~shr_test',
         share: 'https://example/s/tau~shr_test',
         og: 'https://cdn.example/og.png',
         thumbnail: 'https://cdn.example/thumb.webp',
       },
-      share: { id: 'shr_test', url: 'https://example/s/tau~shr_test', visibility: 'private' },
+      share: { id: shareIdOf('test'), url: 'https://example/s/tau~shr_test', visibility: 'private' },
       version: { tag: 'v1' },
     });
 
     const payload = await controller.publish('owner-1', validatePublishRequest(request));
 
     expect(service.publishFromRevision).toHaveBeenCalledWith({ ownerId: 'owner-1', request });
-    expect(payload.id).toBe('pub_test');
+    expect(payload.id).toBe(publicationIdOf('test'));
   });
 
   it('should strip the fields a publish no longer takes', () => {
     const body = validatePublishRequest({
-      projectId: 'proj',
+      projectId: projectIdOf('p'),
       projectName: 'Demo',
       tag: 'v1',
       revisionId: 'a'.repeat(40),
@@ -126,7 +140,7 @@ describe('PublicationsController', () => {
     });
 
     expect(body).toEqual({
-      projectId: 'proj',
+      projectId: projectIdOf('p'),
       projectName: 'Demo',
       tag: 'v1',
       revisionId: 'a'.repeat(40),
@@ -137,7 +151,7 @@ describe('PublicationsController', () => {
   it('should refuse a publish body that carries no named version', () => {
     expect(() =>
       validatePublishRequest({
-        projectId: 'proj',
+        projectId: projectIdOf('p'),
         projectName: 'Demo',
         entryPath: 'main.ts',
         visibility: 'public',
@@ -148,8 +162,8 @@ describe('PublicationsController', () => {
   it('should delegate cloud link viewer lookups to PublicationsService with viewer id', async () => {
     const entryPath = 'main.ts';
     const publicationWire: PublicationWireRow = {
-      id: 'pub_x',
-      projectId: 'proj',
+      id: publicationIdOf('x'),
+      projectId: projectIdOf('p'),
       tag: 'v1',
       revisionId: 'a'.repeat(40),
       ownerId: 'owner-1',
@@ -178,7 +192,7 @@ describe('PublicationsController', () => {
       },
       manifest: {
         version: 1,
-        projectId: 'proj',
+        projectId: projectIdOf('p'),
         entryPath,
         files: { [entryPath]: 'sha256:' + 'a'.repeat(64) },
         kernels: [],
@@ -189,21 +203,21 @@ describe('PublicationsController', () => {
       files: { [entryPath]: 'https://cdn.example/blobs/abc' },
     });
 
-    const response = await sharesController.getShare('shr_x', 'owner-1');
+    const response = await sharesController.getShare(shareIdOf('x'), 'owner-1');
 
     expect(service.getShareForViewer).toHaveBeenCalledWith({
-      shareId: 'shr_x',
+      shareId: shareIdOf('x'),
       viewerUserId: 'owner-1',
     });
-    expect(response.publication.id).toBe('pub_x');
+    expect(response.publication.id).toBe(publicationIdOf('x'));
   });
 
   it('should pass undefined viewerUserId when OptionalUser resolves undefined', async () => {
     const entryPath = 'main.ts';
     vi.mocked(service.getShareForViewer).mockResolvedValue({
       publication: {
-        id: 'pub_x',
-        projectId: 'proj',
+        id: publicationIdOf('x'),
+        projectId: projectIdOf('p'),
         tag: 'v1',
         revisionId: 'a'.repeat(40),
         ownerId: 'owner-1',
@@ -229,7 +243,7 @@ describe('PublicationsController', () => {
       },
       manifest: {
         version: 1,
-        projectId: 'proj',
+        projectId: projectIdOf('p'),
         entryPath,
         files: { [entryPath]: 'sha256:' + 'a'.repeat(64) },
         kernels: [],
@@ -240,10 +254,10 @@ describe('PublicationsController', () => {
       files: { [entryPath]: 'https://cdn.example/blobs/abc' },
     });
 
-    await sharesController.getShare('shr_x', undefined);
+    await sharesController.getShare(shareIdOf('x'), undefined);
 
     expect(service.getShareForViewer).toHaveBeenCalledWith({
-      shareId: 'shr_x',
+      shareId: shareIdOf('x'),
       viewerUserId: undefined,
     });
   });
@@ -251,18 +265,18 @@ describe('PublicationsController', () => {
   it('should delegate recordView to PublicationsService with viewer identity', async () => {
     vi.mocked(service.recordView).mockResolvedValue(undefined);
 
-    await controller.recordView('pub_x', { viewerHash: 'h-anon' });
+    await controller.recordView(publicationIdOf('x'), { viewerHash: 'h-anon' });
 
     expect(service.recordView).toHaveBeenCalledTimes(1);
     expect(service.recordView).toHaveBeenCalledWith({
-      publicationId: 'pub_x',
+      publicationId: publicationIdOf('x'),
       identity: { viewerHash: 'h-anon' },
     });
   });
 
   it('should delegate a link invite to PublicationsService and answer its email outcome', async () => {
     vi.mocked(service.inviteProjectShareAccess).mockResolvedValue({
-      id: 'sga_1',
+      id: shareAccessIdOf('1'),
       recipientEmail: 'friend@example.com',
       status: 'active',
       createdAt: new Date().toISOString(),
@@ -270,13 +284,13 @@ describe('PublicationsController', () => {
       email: { status: 'skipped', reason: 'daily_cap' },
     });
 
-    const response = await projectShareController.inviteAccess('proj_x', 'owner-1', {
+    const response = await projectShareController.inviteAccess(projectIdOf('x'), 'owner-1', {
       email: 'friend@example.com',
       notifyRecipient: true,
     });
 
     expect(service.inviteProjectShareAccess).toHaveBeenCalledWith({
-      projectId: 'proj_x',
+      projectId: projectIdOf('x'),
       ownerId: 'owner-1',
       recipientEmail: 'friend@example.com',
       notifyRecipient: true,
@@ -286,40 +300,42 @@ describe('PublicationsController', () => {
 
   it('should delegate removing an invited address to PublicationsService', async () => {
     vi.mocked(service.revokeProjectShareAccess).mockResolvedValue({
-      id: 'sga_1',
+      id: shareAccessIdOf('1'),
       recipientEmail: 'friend@example.com',
       status: 'revoked',
       createdAt: new Date().toISOString(),
       revokedAt: new Date().toISOString(),
     });
 
-    const response = await projectShareController.revokeAccess('proj_x', 'sga_1', 'owner-1');
+    const response = await projectShareController.revokeAccess(projectIdOf('x'), shareAccessIdOf('1'), 'owner-1');
 
     expect(service.revokeProjectShareAccess).toHaveBeenCalledWith({
-      projectId: 'proj_x',
+      projectId: projectIdOf('x'),
       ownerId: 'owner-1',
-      accessId: 'sga_1',
+      accessId: shareAccessIdOf('1'),
     });
     expect(response.status).toBe('revoked');
   });
 
   it('should delegate who can open the link to PublicationsService', async () => {
     const share: Awaited<ReturnType<PublicationsService['updateProjectShare']>> = {
-      id: 'shr_x',
+      id: shareIdOf('x'),
       url: 'https://example/s/tau~shr_x',
       visibility: 'public',
       status: 'active',
       stoppedAt: null,
       publishedAt: new Date().toISOString(),
-      currentVersion: { publicationId: 'pub_x', tag: 'v1', revisionId: 'a'.repeat(40) },
+      currentVersion: { publicationId: publicationIdOf('x'), tag: 'v1', revisionId: 'a'.repeat(40) },
       access: { grants: [] },
     };
     vi.mocked(service.updateProjectShare).mockResolvedValue(share);
 
-    const response = await projectShareController.updateProjectShare('proj_x', 'owner-1', { visibility: 'public' });
+    const response = await projectShareController.updateProjectShare(projectIdOf('x'), 'owner-1', {
+      visibility: 'public',
+    });
 
     expect(service.updateProjectShare).toHaveBeenCalledWith({
-      projectId: 'proj_x',
+      projectId: projectIdOf('x'),
       ownerId: 'owner-1',
       visibility: 'public',
     });
@@ -329,21 +345,21 @@ describe('PublicationsController', () => {
   it('should delegate stop sharing to PublicationsService', async () => {
     vi.mocked(service.stopProjectShare).mockResolvedValue(undefined);
 
-    await projectShareController.stopProjectShare('proj_x', 'owner-1');
+    await projectShareController.stopProjectShare(projectIdOf('x'), 'owner-1');
 
-    expect(service.stopProjectShare).toHaveBeenCalledWith({ projectId: 'proj_x', ownerId: 'owner-1' });
+    expect(service.stopProjectShare).toHaveBeenCalledWith({ projectId: projectIdOf('x'), ownerId: 'owner-1' });
   });
 
   it('should delegate project share envelope lookup to PublicationsService', async () => {
     vi.mocked(service.getProjectShareEnvelope).mockResolvedValue({
-      project: { id: 'proj_x', name: 'Tray', description: null },
+      project: { id: projectIdOf('x'), name: 'Tray', description: null },
       share: null,
     });
 
-    const response = await projectShareController.getProjectShare('proj_x', 'owner-1');
+    const response = await projectShareController.getProjectShare(projectIdOf('x'), 'owner-1');
 
-    expect(service.getProjectShareEnvelope).toHaveBeenCalledWith({ projectId: 'proj_x', ownerId: 'owner-1' });
-    expect(response.project.id).toBe('proj_x');
+    expect(service.getProjectShareEnvelope).toHaveBeenCalledWith({ projectId: projectIdOf('x'), ownerId: 'owner-1' });
+    expect(response.project.id).toBe(projectIdOf('x'));
   });
 
   describe('getPublicationFile (authenticated file proxy)', () => {
@@ -363,10 +379,10 @@ describe('PublicationsController', () => {
       });
       const reply = mockDeep<FastifyReply>();
 
-      const result = await controller.getPublicationFile('pub_x', 'main.ts', 'viewer-1', undefined, reply);
+      const result = await controller.getPublicationFile(publicationIdOf('x'), 'main.ts', 'viewer-1', undefined, reply);
 
       expect(service.resolvePublicationFile).toHaveBeenCalledWith({
-        publicationId: 'pub_x',
+        publicationId: publicationIdOf('x'),
         viewerUserId: 'viewer-1',
         path: 'main.ts',
       });
@@ -388,7 +404,13 @@ describe('PublicationsController', () => {
       });
       const reply = mockDeep<FastifyReply>();
 
-      const result = await controller.getPublicationFile('pub_x', 'main.ts', 'viewer-1', `"${sha}"`, reply);
+      const result = await controller.getPublicationFile(
+        publicationIdOf('x'),
+        'main.ts',
+        'viewer-1',
+        `"${sha}"`,
+        reply,
+      );
 
       expect(result).toBeUndefined();
       expect(reply.status).toHaveBeenCalledWith(304);
@@ -402,9 +424,9 @@ describe('PublicationsController', () => {
       );
       const reply = mockDeep<FastifyReply>();
 
-      await expect(controller.getPublicationFile('pub_x', 'main.ts', 'revoked-1', `"${sha}"`, reply)).rejects.toThrow(
-        'Publication is private',
-      );
+      await expect(
+        controller.getPublicationFile(publicationIdOf('x'), 'main.ts', 'revoked-1', `"${sha}"`, reply),
+      ).rejects.toThrow('Publication is private');
       expect(service.openPublicationFile).not.toHaveBeenCalled();
       expect(fileRequestMetricAdd).toHaveBeenCalledWith(1, { outcome: 'denied' });
     });
@@ -415,9 +437,9 @@ describe('PublicationsController', () => {
       );
       const reply = mockDeep<FastifyReply>();
 
-      await expect(controller.getPublicationFile('pub_x', 'nope.ts', 'viewer-1', undefined, reply)).rejects.toThrow(
-        'File not found in publication',
-      );
+      await expect(
+        controller.getPublicationFile(publicationIdOf('x'), 'nope.ts', 'viewer-1', undefined, reply),
+      ).rejects.toThrow('File not found in publication');
       expect(fileRequestMetricAdd).toHaveBeenCalledWith(1, { outcome: 'not_found' });
     });
   });
@@ -455,7 +477,7 @@ describe('fileRequestFailureOutcome', () => {
 describe('PublishRequestDto validation (ZodValidationPipe)', () => {
   const pipe = new ZodValidationPipe();
   const valid = {
-    projectId: 'proj',
+    projectId: projectIdOf('p'),
     projectName: 'Demo',
     tag: 'v1',
     revisionId: 'a'.repeat(40),

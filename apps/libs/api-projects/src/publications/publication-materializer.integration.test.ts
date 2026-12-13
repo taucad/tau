@@ -43,6 +43,14 @@ import {
 import type { MaterializerDependencies } from '#publications/publication-materializer.js';
 import type { ObjectStorageServiceContract, PutBlobResult, PutBlobStreamArgs } from '@taucad/api-object-storage';
 import { blobKeyFromSha256Hex, servedBlobKey, sha256HexFromBytes } from '@taucad/api-object-storage/sha256';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { generatePublicationId, publicationIdSchema } from '@taucad/project-core/publication-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
+const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
 
 // Real lifecycle lock interleavings live in publication-deletion.integration.test.ts.
 vi.mock('@taucad/api-database/project-lifecycle', () => ({ assertProjectActive: vi.fn() }));
@@ -488,15 +496,15 @@ describe('publication materializer against real git', () => {
           ['thumbnail.webp', thumbnail],
         ]),
       ),
-      'proj_clone',
+      projectIdOf('clone'),
     );
     const { dependencies, written } = createRecordingStorage();
 
     const materialized = await materializePublication(
       dependencies,
       {
-        publicationId: 'pub_clone',
-        projectId: 'proj_clone',
+        publicationId: publicationIdOf('clone'),
+        projectId: projectIdOf('clone'),
         ownerId: 'user_w4c',
         directory: lease.directory,
         tag: 'v1',
@@ -544,15 +552,15 @@ describe('publication materializer against real git', () => {
           ['.tau/parameters/main.ts.json', parameterBytes],
         ]),
       ),
-      'proj_parameter_bytes',
+      projectIdOf('parameterbytes'),
     );
     const { dependencies, written } = createRecordingStorage();
 
     await materializePublication(
       dependencies,
       {
-        publicationId: 'pub_parameter_bytes',
-        projectId: 'proj_parameter_bytes',
+        publicationId: publicationIdOf('parameterbytes'),
+        projectId: projectIdOf('parameterbytes'),
         ownerId: 'user_w4c',
         directory: lease.directory,
         tag: 'v1',
@@ -581,18 +589,18 @@ describe('publication materializer against real git', () => {
           ['part.step', pointer],
         ]),
       ),
-      'proj_lfs',
+      projectIdOf('lfs'),
     );
     /* Where every upload lands since D24; the resolver looks here first. */
     const { dependencies, written } = createRecordingStorage(
-      new Map([[`tenants/${tenantLfsObjectKey('user_w4c', 'proj_lfs', oid)}`, objectBytes]]),
+      new Map([[`tenants/${tenantLfsObjectKey('user_w4c', projectIdOf('lfs'), oid)}`, objectBytes]]),
     );
 
     await materializePublication(
       dependencies,
       {
-        publicationId: 'pub_lfs',
-        projectId: 'proj_lfs',
+        publicationId: publicationIdOf('lfs'),
+        projectId: projectIdOf('lfs'),
         ownerId: 'user_w4c',
         directory: lease.directory,
         tag: 'v1',
@@ -622,19 +630,19 @@ describe('publication materializer against real git', () => {
           ['part.step', pointer],
         ]),
       ),
-      'proj_lfs_legacy',
+      projectIdOf('lfslegacy'),
     );
     /* Only the pre-D24 key, which is what a project the relocation has not
        reached yet still has. */
     const { dependencies, written, copied, streamed } = createRecordingStorage(
-      new Map([[`blobs/${gitLfsObjectKey('proj_lfs_legacy', oid)}`, objectBytes]]),
+      new Map([[`blobs/${gitLfsObjectKey(projectIdOf('lfslegacy'), oid)}`, objectBytes]]),
     );
 
     await materializePublication(
       dependencies,
       {
-        publicationId: 'pub_lfs_legacy',
-        projectId: 'proj_lfs_legacy',
+        publicationId: publicationIdOf('lfslegacy'),
+        projectId: projectIdOf('lfslegacy'),
         ownerId: 'user_w4c',
         directory: lease.directory,
         tag: 'v1',
@@ -666,7 +674,7 @@ describe('publication materializer against real git', () => {
           ['part.step', pointer],
         ]),
       ),
-      'proj_missing',
+      projectIdOf('missing'),
     );
     const { dependencies } = createRecordingStorage();
 
@@ -674,7 +682,7 @@ describe('publication materializer against real git', () => {
       readPublishedTree(dependencies, {
         ownerId: 'user_w4c',
         directory: lease.directory,
-        projectId: 'proj_missing',
+        projectId: projectIdOf('missing'),
         tag: 'v1',
       }),
     ).rejects.toThrow(NotFoundException);
@@ -694,19 +702,19 @@ describe('publication materializer against real git', () => {
           ['part.step', pointer],
         ]),
       ),
-      'proj_lfs_outage',
+      projectIdOf('lfsoutage'),
     );
     /* The object is exactly where the resolver says it is; reading it is what
        fails, so telling the publisher to push again would be a lie. */
     const { dependencies } = createRecordingStorage(
-      new Map([[`tenants/${tenantLfsObjectKey('user_w4c', 'proj_lfs_outage', oid)}`, objectBytes]]),
+      new Map([[`tenants/${tenantLfsObjectKey('user_w4c', projectIdOf('lfsoutage'), oid)}`, objectBytes]]),
       { failReads: true },
     );
 
     const failure = await readPublishedTree(dependencies, {
       ownerId: 'user_w4c',
       directory: lease.directory,
-      projectId: 'proj_lfs_outage',
+      projectId: projectIdOf('lfsoutage'),
       tag: 'v1',
     }).then(
       () => undefined,
@@ -725,12 +733,12 @@ describe('publication materializer against real git', () => {
     const publish = async (
       dependencies: MaterializerDependencies,
       directory: string,
-      projectId: string,
+      projectId: ProjectId,
     ): Promise<Awaited<ReturnType<typeof materializePublication>>> =>
       materializePublication(
         dependencies,
         {
-          publicationId: `pub_${projectId}`,
+          publicationId: generatePublicationId(),
           projectId,
           ownerId: 'user_w4c',
           directory,
@@ -761,10 +769,10 @@ describe('publication materializer against real git', () => {
 
     it('should copy an LFS object into the publication store without reading its bytes', async () => {
       const objectBytes = utf8(`ISO-10303-21;\n${'C'.repeat(4096)}\nEND-ISO-10303-21;\n`);
-      const { lease, objects, key } = await lfsFixture('proj_copy', objectBytes);
+      const { lease, objects, key } = await lfsFixture(projectIdOf('copy'), objectBytes);
       const storage = createRecordingStorage(objects);
 
-      await publish(storage.dependencies, lease.directory, 'proj_copy');
+      await publish(storage.dependencies, lease.directory, projectIdOf('copy'));
 
       const blob = `blobs/${blobKeyFromSha256Hex(sha256HexFromBytes(objectBytes))}`;
       expect(storage.copied).toStrictEqual([{ from: key, to: blob }]);
@@ -775,10 +783,10 @@ describe('publication materializer against real git', () => {
 
     it('should stream an LFS object the store does not vouch for, under the oid as its checksum', async () => {
       const objectBytes = utf8(`ISO-10303-21;\n${'U'.repeat(4096)}\nEND-ISO-10303-21;\n`);
-      const { lease, objects } = await lfsFixture('proj_unverified', objectBytes);
+      const { lease, objects } = await lfsFixture(projectIdOf('unverified'), objectBytes);
       const storage = createRecordingStorage(objects, { unverified: true });
 
-      await publish(storage.dependencies, lease.directory, 'proj_unverified');
+      await publish(storage.dependencies, lease.directory, projectIdOf('unverified'));
 
       const blob = `blobs/${blobKeyFromSha256Hex(sha256HexFromBytes(objectBytes))}`;
       expect(storage.copied).toStrictEqual([]);
@@ -790,10 +798,10 @@ describe('publication materializer against real git', () => {
 
     it('should stream an LFS object when the store refuses the copy', async () => {
       const objectBytes = utf8(`ISO-10303-21;\n${'R'.repeat(4096)}\nEND-ISO-10303-21;\n`);
-      const { lease, objects } = await lfsFixture('proj_refused_copy', objectBytes);
+      const { lease, objects } = await lfsFixture(projectIdOf('refusedcopy'), objectBytes);
       const storage = createRecordingStorage(objects, { refuseCopies: true });
 
-      await publish(storage.dependencies, lease.directory, 'proj_refused_copy');
+      await publish(storage.dependencies, lease.directory, projectIdOf('refusedcopy'));
 
       const blob = `blobs/${blobKeyFromSha256Hex(sha256HexFromBytes(objectBytes))}`;
       expect(storage.streamed.map((entry) => entry.key)).toStrictEqual([blob]);
@@ -808,11 +816,11 @@ describe('publication materializer against real git', () => {
             ['huge.step', pointerTo(utf8('stand-in'), 30 * 1024 * 1024)],
           ]),
         ),
-        'proj_huge_pointer',
+        projectIdOf('hugepointer'),
       );
       const storage = createRecordingStorage();
 
-      await expect(publish(storage.dependencies, lease.directory, 'proj_huge_pointer')).rejects.toMatchObject({
+      await expect(publish(storage.dependencies, lease.directory, projectIdOf('hugepointer'))).rejects.toMatchObject({
         response: { code: 'FILE_TOO_LARGE' },
       });
       expect(storage.dependencies.storage.headBlob).not.toHaveBeenCalled();
@@ -830,12 +838,12 @@ describe('publication materializer against real git', () => {
             ['c.step', pointerTo(utf8('c'), twentyMebibytes)],
           ]),
         ),
-        'proj_total_pointers',
+        projectIdOf('totalpointers'),
       );
       const storage = createRecordingStorage();
       const resolve = vi.spyOn(storage.dependencies, 'resolveLfsObject');
 
-      await expect(publish(storage.dependencies, lease.directory, 'proj_total_pointers')).rejects.toMatchObject({
+      await expect(publish(storage.dependencies, lease.directory, projectIdOf('totalpointers'))).rejects.toMatchObject({
         response: { code: 'PAYLOAD_TOO_LARGE' },
       });
       expect(resolve).not.toHaveBeenCalled();
@@ -850,18 +858,18 @@ describe('publication materializer against real git', () => {
             ['part.step', pointerTo(objectBytes, objectBytes.byteLength + 1)],
           ]),
         ),
-        'proj_short_object',
+        projectIdOf('shortobject'),
       );
       const storage = createRecordingStorage(
         new Map([
           [
-            `tenants/${tenantLfsObjectKey('user_w4c', 'proj_short_object', sha256HexFromBytes(objectBytes))}`,
+            `tenants/${tenantLfsObjectKey('user_w4c', projectIdOf('shortobject'), sha256HexFromBytes(objectBytes))}`,
             objectBytes,
           ],
         ]),
       );
 
-      await expect(publish(storage.dependencies, lease.directory, 'proj_short_object')).rejects.toThrow(
+      await expect(publish(storage.dependencies, lease.directory, projectIdOf('shortobject'))).rejects.toThrow(
         NotFoundException,
       );
       expect(storage.copied).toStrictEqual([]);
@@ -870,21 +878,21 @@ describe('publication materializer against real git', () => {
     it('should check an LFS thumbnail by its first twelve bytes', async () => {
       const webp = new Uint8Array(4096);
       webp.set([0x52, 0x49, 0x46, 0x46, 0xf8, 0x0f, 0, 0, 0x57, 0x45, 0x42, 0x50]);
-      const { lease, objects, key } = await lfsFixture('proj_lfs_thumb', webp, 'thumbnail.webp');
+      const { lease, objects, key } = await lfsFixture(projectIdOf('lfsthumb'), webp, 'thumbnail.webp');
       const storage = createRecordingStorage(objects);
 
-      const materialized = await publish(storage.dependencies, lease.directory, 'proj_lfs_thumb');
+      const materialized = await publish(storage.dependencies, lease.directory, projectIdOf('lfsthumb'));
 
       expect(storage.dependencies.storage.getBlob).toHaveBeenCalledWith(
         expect.objectContaining({ key: key.slice('tenants/'.length), range: { start: 0, end: 11 } }),
       );
       expect(materialized.thumbnailKey).toBe(`blobs/${servedBlobKey(sha256HexFromBytes(webp), 'image/webp')}`);
 
-      const notWebp = await lfsFixture('proj_lfs_thumb_bad', utf8('x'.repeat(64)), 'thumbnail.webp');
+      const notWebp = await lfsFixture(projectIdOf('lfsthumbbad'), utf8('x'.repeat(64)), 'thumbnail.webp');
       const refusing = createRecordingStorage(notWebp.objects);
-      await expect(publish(refusing.dependencies, notWebp.lease.directory, 'proj_lfs_thumb_bad')).rejects.toMatchObject(
-        { response: { code: 'INVALID_THUMBNAIL_WEBP' } },
-      );
+      await expect(
+        publish(refusing.dependencies, notWebp.lease.directory, projectIdOf('lfsthumbbad')),
+      ).rejects.toMatchObject({ response: { code: 'INVALID_THUMBNAIL_WEBP' } });
       expect(refusing.dependencies.storage.putBlob).not.toHaveBeenCalled();
     });
 
@@ -940,11 +948,11 @@ describe('publication materializer against real git', () => {
     const batchLimit = 8 * 1024 * 1024;
 
     it('should read git blobs in bounded batches, and re-read only what it did not keep', async () => {
-      const { lease, files, counting } = await batchedFixture('proj_batches');
+      const { lease, files, counting } = await batchedFixture(projectIdOf('batches'));
       const storage = createRecordingStorage();
       const { dependencies, batches } = counting(storage.dependencies);
 
-      await publish(dependencies, lease.directory, 'proj_batches');
+      await publish(dependencies, lease.directory, projectIdOf('batches'));
 
       /* Two batches to describe 12 MiB, then one to write the two blobs past what was kept. */
       expect(batches).toHaveLength(3);
@@ -957,14 +965,14 @@ describe('publication materializer against real git', () => {
     });
 
     it('should not read git again for blobs the store already holds', async () => {
-      const { lease, files, counting } = await batchedFixture('proj_batches_held');
+      const { lease, files, counting } = await batchedFixture(projectIdOf('batchesheld'));
       const storage = createRecordingStorage();
       for (const bytes of files.values()) {
         storage.written.set(`blobs/${blobKeyFromSha256Hex(sha256HexFromBytes(bytes))}`, bytes);
       }
       const { dependencies, batches } = counting(storage.dependencies);
 
-      await publish(dependencies, lease.directory, 'proj_batches_held');
+      await publish(dependencies, lease.directory, projectIdOf('batchesheld'));
 
       expect(batches).toHaveLength(2);
       expect(storage.dependencies.storage.putBlob).toHaveBeenCalledTimes(1);
@@ -972,10 +980,10 @@ describe('publication materializer against real git', () => {
 
     it('should copy an LFS object only while it is still the object its HEAD vouched for', async () => {
       const objectBytes = utf8(`ISO-10303-21;\n${'E'.repeat(1024)}\nEND-ISO-10303-21;\n`);
-      const { lease, objects } = await lfsFixture('proj_copy_etag', objectBytes);
+      const { lease, objects } = await lfsFixture(projectIdOf('copyetag'), objectBytes);
       const storage = createRecordingStorage(objects);
 
-      await publish(storage.dependencies, lease.directory, 'proj_copy_etag');
+      await publish(storage.dependencies, lease.directory, projectIdOf('copyetag'));
 
       expect(storage.dependencies.storage.copyObject).toHaveBeenCalledWith(
         expect.objectContaining({ sourceIfMatch: 'etag' }),
@@ -984,10 +992,10 @@ describe('publication materializer against real git', () => {
 
     it('should let go of an LFS object read when its streamed put is refused', async () => {
       const objectBytes = utf8(`ISO-10303-21;\n${'D'.repeat(1024)}\nEND-ISO-10303-21;\n`);
-      const { lease, objects } = await lfsFixture('proj_destroyed_body', objectBytes);
+      const { lease, objects } = await lfsFixture(projectIdOf('destroyedbody'), objectBytes);
       const storage = createRecordingStorage(objects, { unverified: true, failWrites: true });
 
-      await expect(publish(storage.dependencies, lease.directory, 'proj_destroyed_body')).rejects.toThrow(
+      await expect(publish(storage.dependencies, lease.directory, projectIdOf('destroyedbody'))).rejects.toThrow(
         'object storage is unavailable',
       );
       expect(storage.bodies.length).toBeGreaterThan(0);
@@ -999,10 +1007,10 @@ describe('publication materializer against real git', () => {
       for (let index = 0; index < 16; index += 1) {
         files.set(`src/failing-${String(index)}.ts`, utf8(`export const failing = ${String(index)};\n`));
       }
-      const lease = await leaseFor(seed(files), 'proj_failing_lanes');
+      const lease = await leaseFor(seed(files), projectIdOf('failinglanes'));
       const storage = createRecordingStorage(new Map(), { failWrites: true });
 
-      await expect(publish(storage.dependencies, lease.directory, 'proj_failing_lanes')).rejects.toThrow(
+      await expect(publish(storage.dependencies, lease.directory, projectIdOf('failinglanes'))).rejects.toThrow(
         'object storage is unavailable',
       );
 
@@ -1016,10 +1024,10 @@ describe('publication materializer against real git', () => {
       for (let index = 0; index < 16; index += 1) {
         files.set(`src/file-${String(index)}.ts`, utf8(`export const value = ${String(index)};\n`));
       }
-      const lease = await leaseFor(seed(files), 'proj_bounded');
+      const lease = await leaseFor(seed(files), projectIdOf('bounded'));
       const storage = createRecordingStorage();
 
-      await publish(storage.dependencies, lease.directory, 'proj_bounded');
+      await publish(storage.dependencies, lease.directory, projectIdOf('bounded'));
 
       expect(storage.peakInFlight()).toBeGreaterThan(1);
       expect(storage.peakInFlight()).toBeLessThanOrEqual(4);
@@ -1028,15 +1036,15 @@ describe('publication materializer against real git', () => {
 
   /* Red pin b2. */
   it('should refuse a named version whose entry path is not in the tree', async () => {
-    const lease = await leaseFor(seed(new Map([['other.ts', utf8('// not the entry\n')]])), 'proj_entry');
+    const lease = await leaseFor(seed(new Map([['other.ts', utf8('// not the entry\n')]])), projectIdOf('entry'));
     const { dependencies } = createRecordingStorage();
 
     await expect(
       materializePublication(
         dependencies,
         {
-          publicationId: 'pub_entry',
-          projectId: 'proj_entry',
+          publicationId: publicationIdOf('entry'),
+          projectId: projectIdOf('entry'),
           ownerId: 'user_w4c',
           directory: lease.directory,
           tag: 'v1',
@@ -1057,7 +1065,7 @@ describe('publication materializer against real git', () => {
           ['thumbnail.webp', utf8('not-webp-at-all')],
         ]),
       ),
-      'proj_thumb',
+      projectIdOf('thumb'),
     );
     const { dependencies } = createRecordingStorage();
 
@@ -1065,8 +1073,8 @@ describe('publication materializer against real git', () => {
       materializePublication(
         dependencies,
         {
-          publicationId: 'pub_thumb',
-          projectId: 'proj_thumb',
+          publicationId: publicationIdOf('thumb'),
+          projectId: projectIdOf('thumb'),
           ownerId: 'user_w4c',
           directory: lease.directory,
           tag: 'v1',
@@ -1081,15 +1089,15 @@ describe('publication materializer against real git', () => {
   /* R7: a name that never reached the remote is a sentence, not git's stderr. */
   /* Review R7. */
   it('should refuse a name the remote never received with the crafted 404', async () => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// one\n')]])), 'proj_absent');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// one\n')]])), projectIdOf('absent'));
     const { dependencies } = createRecordingStorage();
 
     await expect(
       materializePublication(
         dependencies,
         {
-          publicationId: 'pub_missing',
-          projectId: 'proj_absent',
+          publicationId: publicationIdOf('missing'),
+          projectId: projectIdOf('absent'),
           ownerId: 'user_w4c',
           directory: lease.directory,
           tag: 'v9',
@@ -1110,7 +1118,7 @@ describe('publication materializer against real git', () => {
      tree that cannot fit is refused before its bytes are read into memory. */
   /* Review R5. */
   it('should refuse an oversized tree before running cat-file', async () => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// one\n')]])), 'proj_big');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// one\n')]])), projectIdOf('big'));
     const { dependencies } = createRecordingStorage();
     const commands: string[] = [];
     const oversized: MaterializerDependencies = {
@@ -1132,7 +1140,7 @@ describe('publication materializer against real git', () => {
       readPublishedTree(oversized, {
         ownerId: 'user_w4c',
         directory: lease.directory,
-        projectId: 'proj_big',
+        projectId: projectIdOf('big'),
         tag: 'v1',
       }),
     ).rejects.toMatchObject({ response: { code: 'FILE_TOO_LARGE' } });
@@ -1149,7 +1157,7 @@ describe('publication materializer against real git', () => {
           ['lib.ts', utf8('// two\n')],
         ]),
       ),
-      'proj_missing_object',
+      projectIdOf('missingobject'),
     );
     const { dependencies } = createRecordingStorage();
     const absent = '0'.repeat(40);
@@ -1170,7 +1178,7 @@ describe('publication materializer against real git', () => {
       readPublishedTree(truncating, {
         ownerId: 'user_w4c',
         directory: lease.directory,
-        projectId: 'proj_missing_object',
+        projectId: projectIdOf('missingobject'),
         tag: 'v1',
       }),
     ).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
@@ -1178,15 +1186,15 @@ describe('publication materializer against real git', () => {
 
   /* Red pin c. */
   it('should write the same blobs and the same manifest key when the revision is unchanged', async () => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), 'proj_same');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), projectIdOf('same'));
     const first = createRecordingStorage();
     const second = createRecordingStorage();
 
     const before = await materializePublication(
       first.dependencies,
       {
-        publicationId: 'pub_same',
-        projectId: 'proj_same',
+        publicationId: publicationIdOf('same'),
+        projectId: projectIdOf('same'),
         ownerId: 'user_w4c',
         directory: lease.directory,
         tag: 'v1',
@@ -1198,8 +1206,8 @@ describe('publication materializer against real git', () => {
     const after = await materializePublication(
       second.dependencies,
       {
-        publicationId: 'pub_same',
-        projectId: 'proj_same',
+        publicationId: publicationIdOf('same'),
+        projectId: projectIdOf('same'),
         ownerId: 'user_w4c',
         directory: lease.directory,
         tag: 'v1',
@@ -1222,7 +1230,7 @@ describe('publication materializer against real git', () => {
      reference afterwards could end up pointing at nothing. */
   it('should re-put a blob a collector removed while this version was taking its reference', async () => {
     const entry = utf8('// entry\n');
-    const lease = await leaseFor(seed(new Map([['main.ts', entry]])), 'proj_collector');
+    const lease = await leaseFor(seed(new Map([['main.ts', entry]])), projectIdOf('collector'));
     const { dependencies, written } = createRecordingStorage();
     const key = `blobs/${blobKeyFromSha256Hex(sha256HexFromBytes(entry))}`;
     /* The bytes are in the bucket already, at refcount 0: a superseded version
@@ -1238,8 +1246,8 @@ describe('publication materializer against real git', () => {
     const materialized = await materializePublication(
       dependencies,
       {
-        publicationId: 'pub_collector',
-        projectId: 'proj_collector',
+        publicationId: publicationIdOf('collector'),
+        projectId: projectIdOf('collector'),
         ownerId: 'user_w4c',
         directory: lease.directory,
         tag: 'v1',
@@ -1270,14 +1278,14 @@ describe('served metadata in the blob key', () => {
 
   const publishFile = async (
     storage: ReturnType<typeof createRecordingStorage>,
-    projectId: string,
+    projectId: ProjectId,
     files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
   ): Promise<Awaited<ReturnType<typeof materializePublication>>> => {
     const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')], ...files])), projectId);
     return materializePublication(
       storage.dependencies,
       {
-        publicationId: `pub_${projectId}`,
+        publicationId: generatePublicationId(),
         projectId,
         ownerId: `user_${projectId}`,
         directory: lease.directory,
@@ -1300,7 +1308,7 @@ describe('served metadata in the blob key', () => {
       // oxlint-disable-next-line no-await-in-loop -- the order is the point.
       const published = await publishFile(
         storage,
-        `proj_served_${which}`,
+        projectIdOf(`served${which}`),
         new Map([[which === 'thumbnail' ? 'thumbnail.webp' : 'art/cover.webp', bytes]]),
       );
       if (which === 'thumbnail') {
@@ -1323,10 +1331,10 @@ describe('served metadata in the blob key', () => {
       ['thumbnail.webp', bytes],
       ['art/cover.webp', bytes],
     ]);
-    await publishFile(storage, 'proj_served_first', both);
+    await publishFile(storage, projectIdOf('servedfirst'), both);
     vi.mocked(storage.dependencies.storage.putBlob).mockClear();
 
-    await publishFile(storage, 'proj_served_second', both);
+    await publishFile(storage, projectIdOf('servedsecond'), both);
 
     const keys = vi.mocked(storage.dependencies.storage.putBlob).mock.calls.map(([args]) => args.key);
     expect(keys.filter((key) => key.startsWith(blobKeyFromSha256Hex(sha256HexFromBytes(bytes))))).toStrictEqual([]);
@@ -1337,7 +1345,7 @@ describe('served metadata in the blob key', () => {
     const storage = createRecordingStorage();
     const published = await publishFile(
       storage,
-      'proj_served_both',
+      projectIdOf('servedboth'),
       new Map([
         ['thumbnail.webp', bytes],
         ['art/cover.webp', bytes],
@@ -1353,12 +1361,12 @@ describe('served metadata in the blob key', () => {
 
 describe('materializing the tags a push moved', () => {
   it('should materialize a published tag from the lease and record the revision it served', async () => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), 'proj_push');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), projectIdOf('push'));
     const { dependencies, written } = createRecordingStorage();
     const database = createPublicationDatabase([
       {
-        id: 'pub_push',
-        projectId: 'proj_push',
+        id: publicationIdOf('push'),
+        projectId: projectIdOf('push'),
         tag: 'v1',
         visibility: 'public',
         entryPath: 'main.ts',
@@ -1369,17 +1377,17 @@ describe('materializing the tags a push moved', () => {
 
     const materialized = await materializePublishedTags(
       { ...dependencies, databaseService: database.databaseService },
-      { projectId: 'proj_push', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      { projectId: projectIdOf('push'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
     );
 
     const revision = git(lease.directory, 'rev-parse', 'refs/tags/v1^{commit}').trim();
     expect(materialized).toStrictEqual([
       {
-        publicationId: 'pub_push',
+        publicationId: publicationIdOf('push'),
         tag: 'v1',
         oid: movedTag(lease)[0]?.oid,
         revisionId: revision,
-        manifestKey: `publications/pub_push/${revision}.json`,
+        manifestKey: `publications/${publicationIdOf('push')}/${revision}.json`,
       },
     ]);
     expect(written.get(`blobs/${blobKeyFromSha256Hex(sha256HexFromBytes(utf8('// entry\n')))}`)).toStrictEqual(
@@ -1391,16 +1399,16 @@ describe('materializing the tags a push moved', () => {
   /* D24: the ref-removal verb retires the publication a removed name backed,
      and a push that re-creates the name must not bring it back. */
   it('should not materialize a retired publication when its name is pushed again', async () => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), 'proj_retired');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), projectIdOf('retired'));
     const { dependencies, written } = createRecordingStorage();
     const database = createPublicationDatabase([
       {
-        id: 'pub_retired',
-        projectId: 'proj_retired',
+        id: publicationIdOf('retired'),
+        projectId: projectIdOf('retired'),
         tag: 'v1',
         visibility: 'public',
         entryPath: 'main.ts',
-        manifestKey: 'publications/pub_retired/old.json',
+        manifestKey: `publications/${publicationIdOf('retired')}/old.json`,
         revisionId: 'old',
         unpublishedAt: new Date('2026-09-25T00:00:00.000Z'),
       },
@@ -1408,7 +1416,7 @@ describe('materializing the tags a push moved', () => {
 
     const materialized = await materializePublishedTags(
       { ...dependencies, databaseService: database.databaseService },
-      { projectId: 'proj_retired', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      { projectId: projectIdOf('retired'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
     );
 
     expect(materialized).toStrictEqual([]);
@@ -1417,11 +1425,11 @@ describe('materializing the tags a push moved', () => {
   });
 
   it('should do nothing for a tag already materialized at that oid', async () => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), 'proj_noop');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), projectIdOf('noop'));
     const rows: PublicationFixture[] = [
       {
-        id: 'pub_noop',
-        projectId: 'proj_noop',
+        id: publicationIdOf('noop'),
+        projectId: projectIdOf('noop'),
         tag: 'v1',
         visibility: 'public',
         entryPath: 'main.ts',
@@ -1433,7 +1441,7 @@ describe('materializing the tags a push moved', () => {
     const firstDatabase = createPublicationDatabase(rows);
     await materializePublishedTags(
       { ...first.dependencies, databaseService: firstDatabase.databaseService },
-      { projectId: 'proj_noop', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      { projectId: projectIdOf('noop'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
     );
 
     /* The same push observed a second time — which is exactly what a
@@ -1442,7 +1450,7 @@ describe('materializing the tags a push moved', () => {
     const secondDatabase = createPublicationDatabase(rows);
     const again = await materializePublishedTags(
       { ...second.dependencies, databaseService: secondDatabase.databaseService },
-      { projectId: 'proj_noop', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      { projectId: projectIdOf('noop'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
     );
 
     expect(again).toStrictEqual([]);
@@ -1452,11 +1460,11 @@ describe('materializing the tags a push moved', () => {
   });
 
   it('should leave the row alone when storage fails, and materialize on the retry', async () => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), 'proj_retry');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), projectIdOf('retry'));
     const rows: PublicationFixture[] = [
       {
-        id: 'pub_retry',
-        projectId: 'proj_retry',
+        id: publicationIdOf('retry'),
+        projectId: projectIdOf('retry'),
         tag: 'v1',
         visibility: 'public',
         entryPath: 'main.ts',
@@ -1470,7 +1478,7 @@ describe('materializing the tags a push moved', () => {
     await expect(
       materializePublishedTags(
         { ...failing.dependencies, databaseService: failedDatabase.databaseService },
-        { projectId: 'proj_retry', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+        { projectId: projectIdOf('retry'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
       ),
     ).rejects.toThrow(AggregateError);
     expect(failedDatabase.increments).toStrictEqual([]);
@@ -1481,27 +1489,27 @@ describe('materializing the tags a push moved', () => {
     const retryDatabase = createPublicationDatabase(rows);
     const materialized = await materializePublishedTags(
       { ...working.dependencies, databaseService: retryDatabase.databaseService },
-      { projectId: 'proj_retry', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      { projectId: projectIdOf('retry'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
     );
 
     const revision = git(lease.directory, 'rev-parse', 'refs/tags/v1^{commit}').trim();
     expect(materialized.map((version) => version.revisionId)).toStrictEqual([revision]);
-    expect(rows[0]?.manifestKey).toBe(`publications/pub_retry/${revision}.json`);
+    expect(rows[0]?.manifestKey).toBe(`publications/${publicationIdOf('retry')}/${revision}.json`);
   });
 
   /* Only the version the link shows follows its tier: an earlier private
      version must not repair into public storage under a public link. */
   it.each([
-    { name: 'the version the link shows', current: 'pub_tier', expected: 'public' },
-    { name: 'an earlier version', current: 'pub_newer', expected: 'private' },
+    { name: 'the version the link shows', current: publicationIdOf('tier'), expected: 'public' },
+    { name: 'an earlier version', current: publicationIdOf('newer'), expected: 'private' },
   ])('should repair $name to the $expected tier under a public link', async ({ current, expected }) => {
-    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), 'proj_tier');
+    const lease = await leaseFor(seed(new Map([['main.ts', utf8('// entry\n')]])), projectIdOf('tier'));
     const { dependencies } = createRecordingStorage();
     const database = createPublicationDatabase(
       [
         {
-          id: 'pub_tier',
-          projectId: 'proj_tier',
+          id: publicationIdOf('tier'),
+          projectId: projectIdOf('tier'),
           tag: 'v1',
           visibility: 'private',
           entryPath: 'main.ts',
@@ -1514,7 +1522,7 @@ describe('materializing the tags a push moved', () => {
 
     await materializePublishedTags(
       { ...dependencies, databaseService: database.databaseService },
-      { projectId: 'proj_tier', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      { projectId: projectIdOf('tier'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
     );
 
     expect(database.updates.map((update) => update['visibility'])).toStrictEqual([expected]);
@@ -1531,11 +1539,11 @@ describe('materializing the tags a push moved', () => {
 
   it('should replace the version and move its reference counts when the tag moves', async () => {
     const source = seed(new Map([['main.ts', utf8('// one\n')]]));
-    const { store, lease } = await openRepository(source, 'proj_move');
+    const { store, lease } = await openRepository(source, projectIdOf('move'));
     const rows: PublicationFixture[] = [
       {
-        id: 'pub_move',
-        projectId: 'proj_move',
+        id: publicationIdOf('move'),
+        projectId: projectIdOf('move'),
         tag: 'v1',
         visibility: 'public',
         entryPath: 'main.ts',
@@ -1547,7 +1555,7 @@ describe('materializing the tags a push moved', () => {
     const firstDatabase = createPublicationDatabase(rows);
     await materializePublishedTags(
       { ...first.dependencies, databaseService: firstDatabase.databaseService },
-      { projectId: 'proj_move', ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      { projectId: projectIdOf('move'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
     );
     const firstKey = rows[0]?.manifestKey;
 
@@ -1557,7 +1565,7 @@ describe('materializing the tags a push moved', () => {
     git(source, 'add', '-A');
     git(source, 'commit', '-m', 'second');
     git(source, 'tag', '-f', '-a', 'v1', '-m', 'moved');
-    const moved = await seedLease({ store, ownerId: 'user_w4c', projectId: 'proj_move', source });
+    const moved = await seedLease({ store, ownerId: 'user_w4c', projectId: projectIdOf('move'), source });
     leases.push(moved);
 
     const second = createRecordingStorage();
@@ -1569,7 +1577,7 @@ describe('materializing the tags a push moved', () => {
     const secondDatabase = createPublicationDatabase(rows);
     const materialized = await materializePublishedTags(
       { ...second.dependencies, databaseService: secondDatabase.databaseService },
-      { projectId: 'proj_move', ownerId: 'user_w4c', directory: moved.directory, tags: movedTag(moved) },
+      { projectId: projectIdOf('move'), ownerId: 'user_w4c', directory: moved.directory, tags: movedTag(moved) },
     );
 
     expect(materialized).toHaveLength(1);

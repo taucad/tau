@@ -42,9 +42,14 @@ import { loopbackExecutor, loopbackReceiptChannel } from '@taucad/api-git-core/t
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 const ownerId = 'user_dw2';
-const projectId = 'proj_dw2';
+const projectId = projectIdOf('dw2');
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment names */
 const gitEnvironment = {

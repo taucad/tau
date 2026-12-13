@@ -5,6 +5,8 @@ import { UseAuth, User } from '@taucad/api-auth';
 import { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
 import { GitRepositoryService } from '#api/git/git.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
+import { projectIdPipe } from '@taucad/api-projects/id-pipes';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** Usage reads per caller per window (RV-W8 F8): a Sync region reads on connect and after a push. */
 export const usageReadsPerWindow = 30;
@@ -58,7 +60,7 @@ export class UsageController {
    */
   @Get(':projectId/usage')
   public async usage(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @User('id') userId: string,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StorageUsage> {

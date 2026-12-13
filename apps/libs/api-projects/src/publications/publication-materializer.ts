@@ -43,6 +43,9 @@ import type { ObjectStorageService, StorageTier } from '@taucad/api-object-stora
 import type { StorageNamespace } from '@taucad/api-object-storage/constants';
 import { servedBlobKey, sha256HexFromBytes } from '@taucad/api-object-storage/sha256';
 import type { ServedBlobContentType } from '@taucad/api-object-storage/sha256';
+import type { PublicationId } from '@taucad/project-core/publication-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
 
 /** Everything this module logs: an over-release, and nothing else. */
 const logger = new Logger('PublicationMaterializer');
@@ -144,7 +147,7 @@ export const applyBlobReferences = async (
  * structural for the same reason.
  */
 export type LfsObjectResolver = (
-  args: Readonly<{ ownerId: string; projectId: string; oid: string }>,
+  args: Readonly<{ ownerId: string; projectId: ProjectId; oid: string }>,
 ) => Promise<Readonly<{ namespace: StorageNamespace; key: string; tier: StorageTier }> | undefined>;
 
 /** Everything the materializer touches, passed rather than injected. */
@@ -159,10 +162,10 @@ export type MaterializerDependencies = Readonly<{
 
 /** One publication to materialize, and where its bytes come from. */
 export type MaterializeInput = Readonly<{
-  publicationId: string;
+  publicationId: PublicationId;
   /** Manifest whose references this row already holds under the caller's project lock. */
   heldManifestKey?: string;
-  projectId: string;
+  projectId: ProjectId;
   /** Whose storage holds this project's LFS objects (D24). */
   ownerId: string;
   /** The lease directory this version is read out of. */
@@ -466,7 +469,7 @@ const base64Sha256 = (sha256Hex: string): string => Buffer.from(sha256Hex, 'hex'
  */
 export const describePublishedTree = async (
   dependencies: MaterializerDependencies,
-  input: Readonly<{ directory: string; projectId: string; ownerId: string; tag: string }>,
+  input: Readonly<{ directory: string; projectId: ProjectId; ownerId: string; tag: string }>,
 ): Promise<PublishedTree> => {
   const entries = await listTree(dependencies.git, input.directory, input.tag).catch(() => {
     throw new NotFoundException({
@@ -606,7 +609,7 @@ const readHead = async (
  */
 export const readPublishedTree = async (
   dependencies: MaterializerDependencies,
-  input: Readonly<{ directory: string; projectId: string; ownerId: string; tag: string }>,
+  input: Readonly<{ directory: string; projectId: ProjectId; ownerId: string; tag: string }>,
 ): Promise<ReadonlyMap<string, Uint8Array<ArrayBuffer>>> => {
   const tree = await describePublishedTree(dependencies, input);
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -663,7 +666,7 @@ const lfsObjectNotUploaded = (): NotFoundException =>
  */
 const locateLfsObject = async (
   dependencies: MaterializerDependencies,
-  object: Readonly<{ projectId: string; ownerId: string; oid: string; size: number }>,
+  object: Readonly<{ projectId: ProjectId; ownerId: string; oid: string; size: number }>,
 ): Promise<Readonly<{ location: LfsLocation; verified: boolean; etag: string }>> => {
   /* Where the object actually is: the tenant key every upload now lands at
      (D24), or the pre-D24 key under `blobs/` for a project whose objects have
@@ -1077,7 +1080,7 @@ export type PushedTag = Readonly<{ ref: string; oid: string }>;
 
 /** One version this run materialized, for the caller's own record. */
 export type MaterializedVersion = Readonly<{
-  publicationId: string;
+  publicationId: PublicationId;
   /** The named version, without `refs/tags/`. */
   tag: string;
   /** The ref oid the version was materialized from. */
@@ -1148,7 +1151,7 @@ const peelToCommits = async (
  */
 export const materializePublishedTags = async (
   dependencies: MaterializerDependencies,
-  input: Readonly<{ projectId: string; ownerId: string; directory: string; tags: readonly PushedTag[] }>,
+  input: Readonly<{ projectId: ProjectId; ownerId: string; directory: string; tags: readonly PushedTag[] }>,
 ): Promise<readonly MaterializedVersion[]> => {
   const tagPrefix = 'refs/tags/';
   const oidByTag = new Map(
@@ -1236,7 +1239,7 @@ export const materializePublishedTags = async (
         const written = await materializePublication(
           dependencies,
           {
-            publicationId: row.id,
+            publicationId: publicationIdSchema.parse(row.id),
             projectId: input.projectId,
             ownerId: input.ownerId,
             directory: input.directory,
@@ -1276,7 +1279,7 @@ export const materializePublishedTags = async (
         await releaseManifestBlobs(dependencies, superseded);
       }
       materialized.push({
-        publicationId: row.id,
+        publicationId: publicationIdSchema.parse(row.id),
         tag: row.tag,
         oid,
         revisionId: result.written.revisionId,

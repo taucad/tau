@@ -1919,6 +1919,9 @@ importers:
       '@taucad/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/share':
         specifier: workspace:*
         version: link:../libs/share
@@ -1959,6 +1962,9 @@ importers:
       '@taucad/api-testing':
         specifier: workspace:*
         version: link:../libs/api-testing
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/vite':
         specifier: workspace:*
         version: link:../../libs/vite
@@ -2459,6 +2465,9 @@ importers:
       '@taucad/billing':
         specifier: workspace:*
         version: link:../billing
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../../../libs/telemetry
@@ -2697,6 +2706,9 @@ importers:
       '@taucad/api-billing':
         specifier: workspace:*
         version: link:../api-billing
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
@@ -2819,6 +2831,9 @@ importers:
       '@taucad/api-observability':
         specifier: workspace:*
         version: link:../api-observability
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1)
@@ -2835,6 +2850,9 @@ importers:
         specifier: 'catalog:'
         version: 6.32.1(@react-email/render@2.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       culori:
         specifier: 'catalog:'
         version: 4.0.2
@@ -2880,6 +2898,9 @@ importers:
       '@taucad/billing':
         specifier: workspace:*
         version: link:../billing
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions
@@ -2990,6 +3011,9 @@ importers:
       '@taucad/api-redis':
         specifier: workspace:*
         version: link:../api-redis
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       better-auth:
         specifier: 'catalog:'
         version: 1.7.7(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1))(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -3009,6 +3033,9 @@ importers:
         specifier: 'catalog:'
         version: 8.22.0
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
@@ -3310,6 +3337,9 @@ importers:
       '@taucad/billing':
         specifier: workspace:*
         version: link:../billing
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -3335,6 +3365,9 @@ importers:
       '@taucad/api-testing':
         specifier: workspace:*
         version: link:../api-testing
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
@@ -3371,6 +3404,9 @@ importers:
       '@taucad/api-observability':
         specifier: workspace:*
         version: link:../api-observability
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../../../libs/telemetry
@@ -3378,6 +3414,9 @@ importers:
         specifier: ^5.11.1
         version: 5.11.1(supports-color@11.0.0)
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
@@ -3390,6 +3429,9 @@ importers:
       '@taucad/api-database':
         specifier: workspace:*
         version: link:../api-database
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1)
@@ -3668,6 +3710,9 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
     devDependencies:
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/viewer':
         specifier: workspace:*
         version: link:../../../packages/viewer
@@ -5954,6 +5999,9 @@ importers:
       '@taucad/bundler-core':
         specifier: workspace:*
         version: link:../../packages/core/bundler
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/types':
         specifier: workspace:*
         version: link:../types

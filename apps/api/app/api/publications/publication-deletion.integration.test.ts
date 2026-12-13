@@ -28,6 +28,8 @@ import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { createScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import type { ScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import { generateProjectShareId, generatePublicationId } from '@taucad/project-core/publication-id';
 
 /** Real transactions and independent pooled connections; all data lives in a disposable database. */
 describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publication deletion lifecycle', () => {
@@ -64,8 +66,8 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
   const seed = async () => {
     const suffix = randomUUID();
     const ownerId = `owner_${suffix}`;
-    const projectId = `project_${suffix}`;
-    const publicationId = `publication_${suffix}`;
+    const projectId = generateProjectId();
+    const publicationId = generatePublicationId();
     const revisionId = 'a'.repeat(40);
     const manifestKey = `publications/${publicationId}/${revisionId}.json`;
     await database
@@ -94,7 +96,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
       throw new Error('Publication fixture failed');
     }
     /* The project's cloud link shows this version, so the viewer and the file proxy reach it. */
-    const shareId = `shr_${suffix}`;
+    const shareId = generateProjectShareId();
     await database
       .update(schema.project)
       .set({ currentPublicationId: publicationId })
@@ -321,7 +323,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
           .values({ sha256: last, sizeBytes: 1n, refcount: fault === 'insufficient count' ? 1 : 3 });
       }
       if (fault === 'wrong project') {
-        fixture.manifest.projectId = 'another-project';
+        fixture.manifest.projectId = generateProjectId();
       }
       if (fault === 'bad digest') {
         fixture.manifest.files['other.ts'] = 'invalid';

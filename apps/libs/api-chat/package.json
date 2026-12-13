@@ -51,6 +51,7 @@
   "devDependencies": {
     "@nestjs/core": "catalog:",
     "@taucad/api-billing": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "dotenv": "catalog:",
     "reflect-metadata": "^0.2.2",
     "vitest": "catalog:",

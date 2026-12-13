@@ -16,6 +16,11 @@ import { GitRepositoryService } from '#api/git/git.service.js';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { UsageController } from '#api/git/usage.controller.js';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /**
  * Charter W8 (D16–D18): the free tier backs up to a 1 GiB account allowance,
@@ -25,7 +30,7 @@ import type { PublicationRateLimiterService } from '@taucad/api-redis';
  */
 
 const gib = 1024 ** 3;
-const projectId = 'proj_w8';
+const projectId = projectIdOf('w8');
 const ownerId = 'user_owner';
 
 /**

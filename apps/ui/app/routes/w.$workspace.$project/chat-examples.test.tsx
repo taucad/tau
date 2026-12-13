@@ -5,6 +5,7 @@ import type { SuggestionGoal } from '@taucad/ui-core/lib/pick-suggestions';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { chatTurnRequestSchema } from '@taucad/chat/schemas';
 import type { CadAgentConfigInput, MyUIMessage } from '@taucad/chat';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 // Clicking a quick-start example must dispatch through the cad-chat-client
 // so the per-request `agent` payload (kernel / mode / toolChoice / testingEnabled
@@ -127,7 +128,7 @@ describe('ChatExamples — submit routes through useCadChatClient', () => {
     };
     const wireBody = {
       id: 'chat_test',
-      projectId: 'project_test',
+      projectId: generateProjectId(),
       messages: [userMessage],
       agent: cadAgent,
       admission: { version: 1, idempotencyKey: 'request_0000000001' },

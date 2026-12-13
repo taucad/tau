@@ -22,6 +22,8 @@ import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { GitRepositoryService } from '#api/git/git.service.js';
 import { buildPushPage, parsePushAfter, pushersOf, pushReadsPerWindow, visiblePushes } from '#api/git/pushes.js';
 import type { PushPage } from '#api/git/pushes.js';
+import { projectIdPipe } from '@taucad/api-projects/id-pipes';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 const pushReadWindowSeconds = 60;
 
@@ -56,7 +58,7 @@ export class GitPushesController {
   // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- NestJS parameter decorators bind independent request facets
   @Get(':projectId/git/pushes')
   public async pushes(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Query('after') afterQuery: unknown,
     @User('id') userId: string,
     @Req() request: FastifyRequest,

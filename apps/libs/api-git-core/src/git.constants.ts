@@ -1,4 +1,6 @@
 import { formatStorageLimit } from '@taucad/billing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** Inclusive project-file ceiling, shared by Git and LFS admission on every client. */
 export const projectFileLimitBytes = 100 * 1024 * 1024;
@@ -226,10 +228,13 @@ export const negotiationInputLimitBytes = quotaOverrunSlackBytes;
  */
 export const isProjectRepositoryId = (value: string): boolean => /^[A-Za-z\d][\w-]{0,63}$/u.test(value);
 
-/** `<repo>` as a client spells it, with or without the conventional suffix. */
-export const projectIdFromRepository = (repository: string): string | undefined => {
-  const projectId = repository.endsWith('.git') ? repository.slice(0, -4) : repository;
-  return isProjectRepositoryId(projectId) ? projectId : undefined;
+/**
+ * `<repo>` as a client spells it, with or without the conventional suffix: the project id it names, parsed, or
+ * `undefined` for anything that is not one.
+ */
+export const projectIdFromRepository = (repository: string): ProjectId | undefined => {
+  const parsed = projectIdSchema.safeParse(repository.endsWith('.git') ? repository.slice(0, -4) : repository);
+  return parsed.success ? parsed.data : undefined;
 };
 
 /** Responses git must never cache (`git http-backend`'s own header set). */

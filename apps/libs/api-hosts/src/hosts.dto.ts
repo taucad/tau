@@ -2,6 +2,7 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
 import { agentRunStates } from '@taucad/api-database/schema';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 export const createHostPairingSchema = z.object({
   deviceLabel: z.string().trim().min(1).max(100),
@@ -35,7 +36,7 @@ export class UpdateHostDeviceDto extends createZodDto(updateHostDeviceSchema) {}
  * project, so the same body twice is the same host twice.
  */
 export const createCloudHostSchema = z.object({
-  projectId: z.string().trim().min(1).max(128),
+  projectId: projectIdSchema,
 });
 export class CreateCloudHostDto extends createZodDto(createCloudHostSchema) {}
 
@@ -179,7 +180,7 @@ export const hostControlMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('run'),
     runId: z.string().min(1).max(128),
     chatId: z.string().min(1).max(128),
-    projectId: z.string().min(1).max(128).optional(),
+    projectId: projectIdSchema.optional(),
     state: z.enum(agentRunStates),
     updatedAt: z.iso.datetime(),
   }),

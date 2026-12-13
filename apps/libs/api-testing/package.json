@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@taucad/api-database": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "postgres": "4.1.1"
   },

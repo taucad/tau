@@ -102,7 +102,6 @@
       "branded-id-field:eventId": 1,
       "branded-id-field:id": 13,
       "branded-id-field:jobId": 2,
-      "branded-id-field:projectId": 1,
       "branded-id-field:providerId": 1,
       "branded-id-field:repositoryId": 1,
       "branded-id-field:runnerId": 1,
@@ -124,7 +123,7 @@
       "branded-id-signature:jobId": 17,
       "branded-id-signature:orchestratorRunId": 2,
       "branded-id-signature:ownerId": 37,
-      "branded-id-signature:projectId": 22,
+      "branded-id-signature:projectId": 17,
       "branded-id-signature:repositoryId": 2,
       "branded-id-signature:requestId": 4,
       "branded-id-signature:runnerId": 5,
@@ -155,7 +154,7 @@
       "branded-id-signature:projectId": 1
     },
     "apps/libs/api-agent-observability": {
-      "branded-id-field:projectId": 2,
+      "branded-id-field:projectId": 1,
       "branded-id-signature:accountId": 1,
       "branded-id-signature:erasureId": 1,
       "branded-id-signature:id": 2,
@@ -327,8 +326,7 @@
     },
     "apps/libs/api-email": {
       "branded-id-signature:id": 1,
-      "branded-id-signature:resendEmailId": 1,
-      "branded-id-signature:shareId": 1
+      "branded-id-signature:resendEmailId": 1
     },
     "apps/libs/api-git-core": {
       "branded-id-field:callerId": 1,
@@ -358,7 +356,6 @@
       "branded-id-field:connectionId": 3,
       "branded-id-field:deviceId": 3,
       "branded-id-field:id": 4,
-      "branded-id-field:projectId": 2,
       "branded-id-field:runId": 1,
       "branded-id-field:sessionId": 3,
       "branded-id-field:userId": 1,
@@ -367,7 +364,6 @@
       "branded-id-signature:deviceId": 20,
       "branded-id-signature:id": 1,
       "branded-id-signature:ownerId": 3,
-      "branded-id-signature:projectId": 4,
       "branded-id-signature:sessionId": 4,
       "branded-id-signature:userId": 15
     },
@@ -396,11 +392,8 @@
       "branded-id-signature:requestId": 1
     },
     "apps/libs/api-projects": {
-      "branded-id-field:id": 7,
+      "branded-id-field:id": 1,
       "branded-id-field:ownerId": 1,
-      "branded-id-field:parentPublicationId": 1,
-      "branded-id-field:projectId": 3,
-      "branded-id-field:publicationId": 1,
       "branded-id-field:revisionId": 3,
       "branded-id-signature:accessId": 2,
       "branded-id-signature:accountId": 1,
@@ -408,22 +401,18 @@
       "branded-id-signature:id": 4,
       "branded-id-signature:objectId": 1,
       "branded-id-signature:ownerId": 31,
-      "branded-id-signature:projectId": 44,
-      "branded-id-signature:publicationId": 7,
+      "branded-id-signature:projectId": 4,
       "branded-id-signature:revisionId": 3,
       "branded-id-signature:sessionUserId": 2,
-      "branded-id-signature:shareId": 3,
       "branded-id-signature:userId": 14,
       "branded-id-signature:viewerUserId": 5
     },
     "apps/libs/api-redis": {
-      "branded-id-signature:ownerId": 1,
-      "branded-id-signature:publicationId": 1
+      "branded-id-signature:ownerId": 1
     },
     "apps/libs/api-testing": {
       "branded-id-signature:neighborId": 1,
       "branded-id-signature:ownerId": 1,
-      "branded-id-signature:projectId": 1,
       "branded-id-signature:readerId": 1,
       "branded-id-signature:strangerId": 1,
       "branded-id-signature:writerId": 1
@@ -902,7 +891,6 @@
       "branded-id-field:parameterId": 1,
       "branded-id-field:planId": 3,
       "branded-id-field:profileId": 3,
-      "branded-id-field:projectId": 1,
       "branded-id-field:requestId": 10,
       "branded-id-field:resourceId": 1,
       "branded-id-field:revisionId": 3,
@@ -980,14 +968,11 @@
       "branded-id-signature:chatId": 4,
       "branded-id-signature:childIds": 1,
       "branded-id-signature:hostId": 1,
-      "branded-id-signature:id": 13,
+      "branded-id-signature:id": 7,
       "branded-id-signature:machineId": 1,
       "branded-id-signature:operationId": 2,
       "branded-id-signature:ownerId": 1,
       "branded-id-signature:parentId": 1,
-      "branded-id-signature:parentPublicationId": 1,
-      "branded-id-signature:projectId": 1,
-      "branded-id-signature:publicationId": 1,
       "branded-id-signature:requestId": 6,
       "branded-id-signature:requiresRuntimeKernelId": 1,
       "branded-id-signature:revisionId": 1,
@@ -1470,7 +1455,6 @@
       "id-declaration:KernelProviderId": 1,
       "id-declaration:machineTypeIdSchema": 1,
       "id-declaration:profileIdSchema": 1,
-      "id-declaration:projectIdSchema": 1,
       "id-declaration:ResolvedExportId": 1,
       "id-declaration:runtimeContentDigestSchema": 1,
       "id-declaration:TransportId": 1,

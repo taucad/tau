@@ -11,6 +11,8 @@ import {
   InviteCollaboratorDto,
   SetCollaboratorRoleDto,
 } from '#collaboration/collaboration.dto.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdPipe } from '#id-pipes.js';
 
 /** Daily invite cap per owner, matching the publication invite budget it shares a limiter with. */
 const collaboratorInvitesPerOwnerPerDay = 200;
@@ -41,7 +43,7 @@ export class CollaboratorsController {
    */
   @Get()
   public async list(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @User('id') userId: string,
   ): Promise<readonly ProjectCollaboratorEntry[]> {
     await this.access.authorize(projectId, userId, 'owner');
@@ -73,7 +75,7 @@ export class CollaboratorsController {
    */
   @Post()
   public async invite(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Body() body: InviteCollaboratorDto,
     @User('id') userId: string,
   ): Promise<{
@@ -112,7 +114,7 @@ export class CollaboratorsController {
    * be holding the link they were already sent, and a role change is no reason
    * to break it. Works whether or not the address has accepted yet.
    *
-   * @param target - The project and the invited address, both from the path.
+   * @param target - The project and the invited address, both from the path; the project id is parsed here.
    * @param body - The role it should now hold.
    * @param userId - The signed-in caller, who must own the project.
    * @returns The address and its new role.
@@ -123,8 +125,9 @@ export class CollaboratorsController {
     @Body() body: SetCollaboratorRoleDto,
     @User('id') userId: string,
   ): Promise<{ email: string; role: 'read' | 'write' }> {
-    await this.access.authorize(target.projectId, userId, 'owner');
-    return this.access.setRole({ projectId: target.projectId, email: target.email, role: body.role });
+    const projectId = projectIdPipe.transform(target.projectId);
+    await this.access.authorize(projectId, userId, 'owner');
+    return this.access.setRole({ projectId, email: target.email, role: body.role });
   }
 
   /**
@@ -139,7 +142,7 @@ export class CollaboratorsController {
    */
   @Delete(':email')
   public async revoke(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Param('email') email: string,
     @User('id') userId: string,
   ): Promise<void> {
@@ -172,7 +175,7 @@ export class InvitationsController {
   public async accept(
     @Body() body: AcceptInvitationDto,
     @User('id') userId: string,
-  ): Promise<{ projectId: string; role: 'read' | 'write' }> {
+  ): Promise<{ projectId: ProjectId; role: 'read' | 'write' }> {
     return this.access.accept(body.token, userId);
   }
 }

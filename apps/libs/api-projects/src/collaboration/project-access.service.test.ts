@@ -8,6 +8,11 @@ import type { DatabaseService } from '@taucad/api-database';
 import type { OwnerLockTransaction } from '@taucad/api-database/owner-lock';
 import { projectCollaborator, projectDeletion, projectInvitation, user } from '@taucad/api-database/schema';
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /**
  * D27: `authorize` is the single ownership authority, and a caller with no
@@ -19,7 +24,7 @@ describe('ProjectAccessService', () => {
   const ownerId = 'user_owner';
   const collaboratorId = 'user_collab';
   const strangerId = 'user_stranger';
-  const projectId = 'proj_accessfixture000';
+  const projectId = projectIdOf('accessfixture');
 
   /** The joined row `authorize` reads: the project's owner and this caller's role, if any. */
   let projectRow: { ownerId: string; role?: string } | undefined;

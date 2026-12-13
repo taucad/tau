@@ -15,6 +15,7 @@ import { DatabaseService } from '@taucad/api-database';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { GitBasicAuthMiddleware, registerGitContentTypeParsers } from '#api/git/git-transport.js';
 import { mintHostGitCredential } from '@taucad/api-hosts';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /*
  * The third credential kind end to end through the real middleware and the
@@ -25,8 +26,8 @@ import { mintHostGitCredential } from '@taucad/api-hosts';
 const ownerId = 'user-owner';
 const ownerSession = 'owner-session-token';
 const hostDeviceId = 'agent_cloud';
-const boundProject = 'proj-bound';
-const siblingProject = 'proj-sibling';
+const boundProject = generateProjectId();
+const siblingProject = generateProjectId();
 const pushCredential = mintHostGitCredential();
 
 /** The row the database answers for the presented push credential; empty once the device is revoked. */

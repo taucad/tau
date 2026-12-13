@@ -2,6 +2,7 @@ import type { Manifest } from '@taucad/api-git-core/store/manifest';
 import type { RepositoryLocator } from '@taucad/api-git-core/store/port';
 import type { ProjectRole } from '#collaboration/project-access.service.js';
 import type { GitChildRunner } from '#publications/publication-materializer.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** A read lease the publication materializer holds through tau-storage. */
 export type ReadLease = {
@@ -14,7 +15,7 @@ export type ReadLease = {
 
 /** Who a publication lease is taken for: the fields of the git service's request access that a lease reads. */
 export type RepositoryLeaseAccess = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   /** The tenant whose repository is read. */
   readonly ownerId: string;
   readonly role: ProjectRole;

@@ -21,6 +21,7 @@ import { manifestFormat } from '@taucad/api-git-core/store/manifest';
 import type { Manifest, PushRecord } from '@taucad/api-git-core/store/manifest';
 import { auditProvenance } from '#api/git/provenance-audit.js';
 import type { AuditSummaryLine, RepositoryAuditLine } from '#api/git/provenance-audit.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /**
  * WP11 end to end over a real PostgreSQL and real bare repositories (the lease is a local directory): a repository
@@ -96,7 +97,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
     storageAccountId?: string,
   ): Promise<string> => {
     const ownerId = `user-wp11-${randomBytes(6).toString('hex')}`;
-    const projectId = `proj-wp11-${randomBytes(6).toString('hex')}`;
+    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'WP11', email: `${ownerId}@tau.test` });
     if (storageAccountId !== undefined) {

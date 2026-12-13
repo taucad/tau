@@ -18,6 +18,11 @@ import type { Manifest } from '@taucad/api-git-core/store/manifest';
 import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /*
  * The catalogue (D8): sync-policy-filtered refs, a listing link per branch tip,
@@ -164,7 +169,7 @@ describe('the catalogue', () => {
 
   it('should read the sizes from one listing of packs and one of listings, keeping only the tips', async () => {
     const store = createMemoryRepositoryStore();
-    const locator = repositoryLocator({ ownerId: 'user_owner', projectId: 'proj_cat' });
+    const locator = repositoryLocator({ ownerId: 'user_owner', projectId: projectIdOf('cat') });
     const put = async (key: string, size: number): Promise<void> =>
       store.putObject(locator, key, new Uint8Array(size), { contentLength: size, sha256: '' });
     await put(indexKeyFor(packA), 11);
@@ -180,14 +185,14 @@ describe('the catalogue', () => {
 
 describe('GET /v1/projects/:projectId/git/catalogue', () => {
   const access: GitAccess = {
-    projectId: 'proj_cat',
+    projectId: projectIdOf('cat'),
     ownerId: 'user_owner',
     role: 'owner',
     callerId: 'user_owner',
     remainingBytes: 1024,
     storageLimitBytes: 1024,
   };
-  const locator = repositoryLocator({ ownerId: 'user_owner', projectId: 'proj_cat' });
+  const locator = repositoryLocator({ ownerId: 'user_owner', projectId: projectIdOf('cat') });
 
   const route = async (options: { enabled?: boolean; allowed?: boolean; account?: string } = {}) => {
     const store = createMemoryRepositoryStore();
@@ -220,19 +225,19 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
 
   it('should authorize a read and sign every link under the repository prefix in the private tier', async () => {
     const { controller, reply, request, repositories, fileLinks } = await route();
-    const catalogue = await controller.catalogue('proj_cat', undefined, 'user_owner', request, reply);
+    const catalogue = await controller.catalogue(projectIdOf('cat'), undefined, 'user_owner', request, reply);
     expect(repositories.authorize).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: 'proj_cat', mode: 'read' }),
+      expect.objectContaining({ projectId: projectIdOf('cat'), mode: 'read' }),
     );
     expect(catalogue.complete).toBe(true);
     expect(catalogue.packs[0]?.index.href).toBe(
-      `https://files.test/tenants/user_owner/repos/proj_cat/${indexKeyFor(packA)}`,
+      `https://files.test/tenants/user_owner/repos/${projectIdOf('cat')}/${indexKeyFor(packA)}`,
     );
     expect(fileLinks.sign).toHaveBeenCalledWith(
       expect.objectContaining({
         namespace: 'tenants',
         tier: 'private',
-        key: `user_owner/repos/proj_cat/${packB}`,
+        key: `user_owner/repos/${projectIdOf('cat')}/${packB}`,
         size: 8192,
       }),
     );
@@ -244,7 +249,9 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
       // oxlint-disable-next-line no-await-in-loop -- two configurations
       const { controller, reply, request } = await route(options);
       // oxlint-disable-next-line no-await-in-loop -- as above
-      await expect(controller.catalogue('proj_cat', undefined, 'user_owner', request, reply)).rejects.toMatchObject({
+      await expect(
+        controller.catalogue(projectIdOf('cat'), undefined, 'user_owner', request, reply),
+      ).rejects.toMatchObject({
         status: 404,
         response: { code: 'GIT_CATALOGUE_UNAVAILABLE' },
       });
@@ -254,11 +261,11 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
   it('should refuse an unknown family with 400 and a spent window with 429, reading nothing', async () => {
     const unknown = await route();
     await expect(
-      unknown.controller.catalogue('proj_cat', 'ops', 'user_owner', unknown.request, unknown.reply),
+      unknown.controller.catalogue(projectIdOf('cat'), 'ops', 'user_owner', unknown.request, unknown.reply),
     ).rejects.toMatchObject({ status: 400 });
     const spent = await route({ allowed: false });
     await expect(
-      spent.controller.catalogue('proj_cat', undefined, 'user_owner', spent.request, spent.reply),
+      spent.controller.catalogue(projectIdOf('cat'), undefined, 'user_owner', spent.request, spent.reply),
     ).rejects.toMatchObject({ status: 429 });
     expect(spent.reply.header).toHaveBeenCalledWith('retry-after', '9');
     expect(spent.repositories.authorize).not.toHaveBeenCalled();
@@ -267,7 +274,13 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
   it('should refuse a repeated refs parameter with 400 rather than throw on the array', async () => {
     const repeated = await route();
     await expect(
-      repeated.controller.catalogue('proj_cat', ['heads', 'tags'], 'user_owner', repeated.request, repeated.reply),
+      repeated.controller.catalogue(
+        projectIdOf('cat'),
+        ['heads', 'tags'],
+        'user_owner',
+        repeated.request,
+        repeated.reply,
+      ),
     ).rejects.toMatchObject({ status: 400, response: { code: 'GIT_CATALOGUE_REFS_UNKNOWN' } });
     expect(repeated.repositories.authorize).not.toHaveBeenCalled();
   });

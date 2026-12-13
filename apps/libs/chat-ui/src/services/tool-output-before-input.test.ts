@@ -21,6 +21,7 @@ import type { MyUIMessage } from '@taucad/chat';
 import { projectAgentHostEvent, projectAgentHostLiveEvent } from '#services/agent-host-event-projection.js';
 import type { AgentHostLiveBlocks } from '#services/agent-host-event-projection.js';
 import { reduceChunks } from '#services/ui-message-reducer.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 const todoInput = { items: [{ id: 'todo-1', content: 'Sketch the base plate', status: 'pending' }] };
 const todoOutput = { counts: { pending: 1, done: 0 } };
@@ -147,7 +148,7 @@ describe('a tool output that reaches the fold before its input', () => {
 describe('the next turn after an output that arrived before its input', () => {
   const turnRequest = (assistant: MyUIMessage) => ({
     id: 'chat-1',
-    projectId: 'project-1',
+    projectId: generateProjectId(),
     messages: [
       { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Plan the part.' }] },
       assistant,

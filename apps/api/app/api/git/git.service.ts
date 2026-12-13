@@ -73,6 +73,8 @@ import type {
 import type { PublicationRepositoryLeases, ReadLease } from '@taucad/api-projects/publications/repository-leases';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ObjectStorageService } from '@taucad/api-object-storage';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /**
  * The Tau Hosted Remote's request path in tau-api (charter D1, D3, D4; north
@@ -127,7 +129,7 @@ const digestOf = (bytes: Uint8Array<ArrayBuffer>): string => createHash('sha256'
 
 /** What `authorize` resolved for one request. */
 export type GitAccess = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   /** The tenant whose prefix, plan and bill the bytes land on — never the pusher (D27). */
   readonly ownerId: string;
   /** What the authenticated caller may do with this project. */
@@ -271,7 +273,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * @throws PayloadTooLargeException When the plan allowance is already spent.
    */
   public async authorize(args: {
-    projectId: string;
+    projectId: ProjectId;
     userId: string;
     mode: 'read' | 'write' | 'finalize';
     /** The cloud host the owner's request came through (D21), when it did. */
@@ -861,7 +863,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     readonly ownerId: string;
   }): Promise<GitReceiptOutcome | undefined> {
     const access: GitAccess = {
-      projectId: target.projectId,
+      projectId: projectIdSchema.parse(target.projectId),
       ownerId: target.ownerId,
       role: 'owner',
       callerId: derivedStateCaller,
@@ -1328,7 +1330,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * the scheduler) repairs.
    */
   private async derive(receipt: StorageReceipt, manifest: Manifest): Promise<void> {
-    const access = { projectId: receipt.project, ownerId: receipt.owner };
+    const access = { projectId: projectIdSchema.parse(receipt.project), ownerId: receipt.owner };
     try {
       await assertProjectActive(this.databaseService.database, access.projectId);
     } catch (error) {

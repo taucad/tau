@@ -4,6 +4,8 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import type { DatabaseService } from '@taucad/api-database';
 import { hostDevice } from '@taucad/api-database/schema';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /**
  * A cloud host's repository-scoped push credential (D21, I10): the third
@@ -38,7 +40,7 @@ export const mintHostGitCredential = (): string => `${hostGitCredentialPrefix}${
 export type HostGitPrincipal = {
   readonly ownerId: string;
   readonly deviceId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectId;
 };
 
 /**
@@ -70,5 +72,5 @@ export const resolveHostGitCredential = async (
   if (!row?.cloudProjectId) {
     return undefined;
   }
-  return { ownerId: row.ownerId, deviceId: row.id, projectId: row.cloudProjectId };
+  return { ownerId: row.ownerId, deviceId: row.id, projectId: projectIdSchema.parse(row.cloudProjectId) };
 };

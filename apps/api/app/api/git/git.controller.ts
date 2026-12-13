@@ -64,6 +64,7 @@ import type {
   SyncOperationDurationAttributes,
   SyncRefusalAttributes,
 } from '@taucad/api-observability/metrics';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 type SyncOperation = SyncOperationAttributes['tau.sync.operation'];
 type SyncOutcome = SyncOperationAttributes['outcome'];
@@ -735,7 +736,7 @@ export class GitController implements OnModuleInit {
     }
   }
 
-  private requireProjectId(repository: string): string {
+  private requireProjectId(repository: string): ProjectId {
     const projectId = projectIdFromRepository(repository);
     if (projectId === undefined) {
       throw new NotFoundException({

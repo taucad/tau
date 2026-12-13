@@ -4,11 +4,13 @@ import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { HostsService } from '#hosts.service.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /** A provisioned cloud host reporting for its owner on its own project (T11). */
 export type CloudHostReporter = {
   readonly deviceId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectId;
 };
 
 const reporterKey = Symbol('cloudHostReporter');
@@ -45,7 +47,8 @@ export class CloudHostEvidenceGuard extends AuthGuard implements CanActivate {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
     }
     request.user = { id: device.ownerId };
-    request[reporterKey] = { deviceId: device.id, projectId: device.cloudProjectId };
+    /* The device row's binding, re-validated on read (storage policy). */
+    request[reporterKey] = { deviceId: device.id, projectId: projectIdSchema.parse(device.cloudProjectId) };
     return true;
   }
 }

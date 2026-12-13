@@ -9,6 +9,11 @@ import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
 import { CollaboratorsController, InvitationsController } from '#collaboration/collaboration.controller.js';
 import type { ProjectInviteEmailService } from '#collaboration/project-invite-email.service.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /**
  * D27: the owner alone manages collaborators, an invitation is one row per
@@ -20,7 +25,7 @@ describe('CollaboratorsController', () => {
   const ownerId = 'user_owner';
   const strangerId = 'user_stranger';
   const inviteeId = 'user_invitee';
-  const projectId = 'proj_collabfixture000';
+  const projectId = projectIdOf('collabfixture');
 
   /** The invitation table, keyed as the schema keys it: (project, email). */
   let invitations: Array<Record<string, unknown>>;

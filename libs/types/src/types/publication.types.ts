@@ -1,3 +1,5 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
 import type { InviteEmailOutcome } from '#constants/invite-email.constants.js';
 
 /**
@@ -30,10 +32,10 @@ export type PublicationKernelId = string;
 
 /** @public */
 export type PublicationRecord = {
-  id: string;
-  projectId: string;
+  id: PublicationId;
+  projectId: ProjectId;
   ownerId: string;
-  parentPublicationId?: string;
+  parentPublicationId?: PublicationId;
   visibility: PublicationVisibility;
   manifestKey: string;
   ogImageKey?: string;
@@ -59,7 +61,7 @@ export type PublicationRecord = {
  */
 export type ProjectShareAccessGrant = {
   /** `sga_<21>`. */
-  id: string;
+  id: ProjectShareAccessId;
   recipientEmail: string;
   status: 'active' | 'revoked';
   createdAt: string;
@@ -76,7 +78,7 @@ export type ProjectShareAccessGrant = {
  */
 export type ProjectShare = {
   /** `shr_<21>`, the reference in `/s/tau~shr_…`. */
-  id: string;
+  id: ProjectShareId;
   /** The link to copy, the same across publishes. */
   url: string;
   /** Who can open the link. */
@@ -87,7 +89,7 @@ export type ProjectShare = {
   /** When the link last changed what it shows. */
   publishedAt: string | null;
   /** The version the link shows. Compare `revisionId` with the head to tell whether there are unpublished changes. */
-  currentVersion: { publicationId: string; tag: string; revisionId: string } | null;
+  currentVersion: { publicationId: PublicationId; tag: string; revisionId: string } | null;
   access: { grants: ProjectShareAccessGrant[] };
 };
 
@@ -97,7 +99,7 @@ export type ProjectShare = {
  * @public
  */
 export type ProjectShareEnvelope = {
-  project: { id: string; name: string | null; description: string | null };
+  project: { id: ProjectId; name: string | null; description: string | null };
   share: ProjectShare | null;
 };
 
@@ -107,9 +109,9 @@ export type ProjectShareEnvelope = {
  * @public
  */
 export type PublishResponseBody = {
-  id: string;
+  id: PublicationId;
   urls: { view: string; share: string; og: string; thumbnail: string };
-  share: { id: string; url: string; visibility: PublicationVisibility };
+  share: { id: ProjectShareId; url: string; visibility: PublicationVisibility };
   version: { tag: string };
 };
 

@@ -38,6 +38,7 @@
     "@taucad/api-core": "workspace:*",
     "@taucad/api-database": "workspace:*",
     "@taucad/api-observability": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "fastify": "catalog:",
     "react": "catalog:",
@@ -45,6 +46,7 @@
     "resend": "catalog:"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "culori": "catalog:",
     "dotenv": "catalog:",
     "postgres": "4.1.1",

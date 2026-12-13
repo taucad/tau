@@ -87,6 +87,11 @@ import { eq } from 'drizzle-orm';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
 import { project, projectDeletion, projectGit, user } from '@taucad/api-database/schema';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /* Every lease is still a real one; the spy is how DB1 shows an advertisement builds none. */
 vi.mock('@taucad/api-git-core/store/lease', async (importOriginal) => {
@@ -109,7 +114,7 @@ vi.mock('@taucad/api-git-core/store/lease', async (importOriginal) => {
  */
 
 const ownerId = 'user-w4a';
-const projectId = 'proj-w4a';
+const projectId = projectIdOf('w4a');
 const scratchDirectories: string[] = [];
 
 const scratch = (label: string): string => {
@@ -914,7 +919,7 @@ describe('storage receipts and the repair after a lost one (DC1)', () => {
   it('should refuse a receipt for another repository, and one signed with a key it does not hold', async () => {
     const row: GitRow = { generation: 0, derivedGeneration: 0, storageBytes: 0 };
     const service = createService(store, databaseStub(row, { failTransaction: false }));
-    expect(await service.applyReceipt(receiptFor({ project: 'proj-another' }), access)).toBe('rejected');
+    expect(await service.applyReceipt(receiptFor({ project: projectIdOf('another') }), access)).toBe('rejected');
     const forged = signReceipt(
       {
         rid: randomBytes(16).toString('hex'),
@@ -1307,7 +1312,7 @@ describe('owner in-flight cap and slow bodies (DC1)', () => {
 describe('retained packs after a compacting sweep (D18)', () => {
   it('should record the bytes of the retired packs the sweep keeps', async () => {
     const store = memoryStore();
-    const retainedProject = 'proj-w8-retained';
+    const retainedProject = projectIdOf('w8retained');
     const locator = repositoryLocator({ ownerId, projectId: retainedProject });
     const client = scratch('retained-client');
     git(client, 'init', '--quiet', '--initial-branch=main', '.');
@@ -1381,7 +1386,7 @@ describe('retained packs after a compacting sweep (D18)', () => {
  */
 describe('GitRepositoryService advertisement from the manifest (DB1)', () => {
   const store = memoryStore();
-  const advertisedProject = 'proj-db1';
+  const advertisedProject = projectIdOf('db1');
   const advertisedAccess: GitAccess = { ...access, projectId: advertisedProject };
   const locator = repositoryLocator({ ownerId, projectId: advertisedProject });
   const directories: string[] = [];
@@ -1880,7 +1885,7 @@ describe('GitRepositoryService security floor (W9)', () => {
 
       const lease = await hydrateLease({
         store: memoryStore(),
-        locator: repositoryLocator({ ownerId, projectId: 'proj-w9-chat' }),
+        locator: repositoryLocator({ ownerId, projectId: projectIdOf('w9chat') }),
         parentDirectory: scratch('chat-lease'),
       });
       leaseDirectory = lease.directory;
@@ -2106,7 +2111,7 @@ const databaseUrl = process.env.DATABASE_URL;
 
 describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is a compare-and-swap (F4)', () => {
   const casOwnerId = `user-w4a-cas-${randomBytes(5).toString('hex')}`;
-  const casProjectId = `proj-w4a-cas-${randomBytes(5).toString('hex')}`;
+  const casProjectId = generateProjectId();
   let client: ReturnType<typeof postgres>;
   let database: ReturnType<typeof drizzle<typeof schema>>;
 
@@ -2226,8 +2231,8 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is 
    */
   it('repairs an idle repository whose derived generation trails, from the scheduler alone', async () => {
     expect(deriveScanIntervalMilliseconds + deriveLagGraceSeconds * 1000).toBeLessThanOrEqual(10 * 60_000);
-    const idleProjectId = `proj-dc1-idle-${randomBytes(5).toString('hex')}`;
-    const freshProjectId = `proj-dc1-fresh-${randomBytes(5).toString('hex')}`;
+    const idleProjectId = generateProjectId();
+    const freshProjectId = generateProjectId();
     await database.insert(project).values([
       { id: idleProjectId, ownerId: casOwnerId, name: 'idle' },
       { id: freshProjectId, ownerId: casOwnerId, name: 'fresh' },
@@ -2368,7 +2373,7 @@ const recordingMetrics = (): { metrics: MetricsService; on: (name: string) => Re
  */
 describe('GitRepositoryService admission and commit telemetry (DA2)', () => {
   const store = memoryStore();
-  const telemetryProjectId = 'proj-da2';
+  const telemetryProjectId = projectIdOf('da2');
   const telemetryAccess: GitAccess = { ...access, projectId: telemetryProjectId };
   const locator = repositoryLocator({ ownerId, projectId: telemetryProjectId });
   let committedBytes = 0;
@@ -2613,7 +2618,7 @@ describe('GitRepositoryService admission and commit telemetry (DA2)', () => {
  */
 describe('GitRepositoryService admission by kind and real bytes (DA3)', () => {
   const store = memoryStore();
-  const bytesProjectId = 'proj-da3';
+  const bytesProjectId = projectIdOf('da3');
   const bytesAccess: GitAccess = { ...access, projectId: bytesProjectId };
   const locator = repositoryLocator({ ownerId, projectId: bytesProjectId });
   const mebibyte = 1024 ** 2;

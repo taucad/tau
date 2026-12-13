@@ -21,16 +21,15 @@ import type { CommandId } from '#wire/ids.js';
 export type ChatRunVerb = Exclude<CommandVerb, 'attach'>;
 
 /**
- * One command event's payload: the command's key and the verb's wire payload. An interface, so the machine's
- * declaration names it rather than spelling out every payload in every transition (xstate-policy K-17, TS7056).
+ * One command event's payload: the command's key and the verb's wire payload. Named, so the machine's written type
+ * (`ChatRunMachine`) names it rather than spelling out every payload in every transition (xstate-policy K-17, TS7056).
  *
  * @internal
  */
-// oxlint-disable-next-line typescript/consistent-type-definitions -- an interface, not a type alias: declarations reference it by name, where an alias is expanded into every transition of the machine (K-17, TS7056)
-export interface ChatRunCommandFrame<Verb extends ChatRunVerb> {
-  readonly commandId: CommandId;
-  readonly payload: z.output<(typeof commandPayloads)[Verb]>;
-}
+export type ChatRunCommandFrame<Verb extends ChatRunVerb> = Readonly<{
+  commandId: CommandId;
+  payload: z.output<(typeof commandPayloads)[Verb]>;
+}>;
 
 /**
  * M1's frame over one wire payload schema.

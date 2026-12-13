@@ -169,37 +169,27 @@ type Settle = Readonly<{ key: TurnAttemptKey; cut: boolean; answered: boolean; r
 /** A decision batch written outside a slot: a paused run's resolution or cancel. */
 type Write = Readonly<{ commandId: CommandId }>;
 
-// oxlint-disable-next-line typescript/consistent-type-definitions -- an interface, not a type alias: declarations reference it by name, where an alias is expanded into every transition of the machine (K-17, TS7056)
-interface ChatRunContext {
-  readonly chatId: string;
-  readonly leaderEpoch: string;
-  readonly placement: boolean;
-  readonly ledger: ChatLedger;
+type ChatRunContext = Readonly<{
+  chatId: string;
+  leaderEpoch: string;
+  placement: boolean;
+  ledger: ChatLedger;
   /** The chat's lease records opening left held (TS-Q5): each settles as its run's current attempt. */
-  readonly held: readonly TurnAttemptKey[];
+  held: readonly TurnAttemptKey[];
   /** Mints effect keys: `${label}:${seq}`. */
-  readonly seq: number;
+  seq: number;
   /** The key of M1's own append in flight, if any. */
-  readonly pending: string | undefined;
+  pending: string | undefined;
   /** This incarnation's opening abandoned an orphan (the attach answer's `takeover`). */
-  readonly takeover: boolean;
-  readonly cause: ChatRunCause | undefined;
+  takeover: boolean;
+  cause: ChatRunCause | undefined;
   /** Why the log could not be opened, for the commands the registry was holding. */
-  readonly failure: Readonly<{ code: string; message: string }> | undefined;
-}
+  failure: Readonly<{ code: string; message: string }> | undefined;
+}>;
 
-// oxlint-disable-next-line typescript/consistent-type-definitions -- an interface, not a type alias: declarations reference it by name, where an alias is expanded into every transition of the machine (K-17, TS7056)
-interface SlotContext extends ChatRunContext {
-  readonly slot: Slot;
-}
-// oxlint-disable-next-line typescript/consistent-type-definitions -- an interface, not a type alias: declarations reference it by name, where an alias is expanded into every transition of the machine (K-17, TS7056)
-interface SettleContext extends ChatRunContext {
-  readonly settle: Settle;
-}
-// oxlint-disable-next-line typescript/consistent-type-definitions -- an interface, not a type alias: declarations reference it by name, where an alias is expanded into every transition of the machine (K-17, TS7056)
-interface WriteContext extends ChatRunContext {
-  readonly write: Write;
-}
+type SlotContext = ChatRunContext & Readonly<{ slot: Slot }>;
+type SettleContext = ChatRunContext & Readonly<{ settle: Settle }>;
+type WriteContext = ChatRunContext & Readonly<{ write: Write }>;
 
 const withSlot = types<SlotContext>();
 const withSettle = types<SettleContext>();
@@ -2468,5 +2458,4 @@ const checkedChatRunMachine: [ParameterDrift] extends [never]
  *
  * @internal
  */
-// oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- K-17: the written type drops only the config parameter, verified above.
 export const chatRunMachine = checkedChatRunMachine as unknown as ChatRunMachine;

@@ -53,17 +53,19 @@
   --titlebar-controls-width: calc(var(--spacing) * 10) !important;
 }
 
-/* Match the sidebar's md breakpoint before useIsMobile resolves in the browser. */
-@media (width < 48rem) {
-  #application-allotment > .split-view-container > :first-child:not(:last-child, [style]) {
+/* Match the sidebar's phone breakpoint (`max-md`, Mobile UI Policy Rule 10) before useIsMobile resolves in the browser. */
+#application-allotment > .split-view-container > :first-child:not(:last-child, [style]) {
+  @variant max-md {
     display: none;
   }
+}
 
-  :root:not([data-sidebar-closed])
-    [data-slot='application-shell'][data-sidebar-open='true']
-    #application-allotment
-    > .split-view-container
-    > :last-child:not([style]) {
+:root:not([data-sidebar-closed])
+  [data-slot='application-shell'][data-sidebar-open='true']
+  #application-allotment
+  > .split-view-container
+  > :last-child:not([style]) {
+  @variant max-md {
     left: 0;
   }
 }

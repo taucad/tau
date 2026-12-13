@@ -1,14 +1,13 @@
 import { createElement, useContext, useSyncExternalStore } from 'react';
 import { responsiveSurfaceContext } from '#hooks/responsive-surface.js';
+import { phoneMediaQuery } from '#utils/phone-viewport.js';
 import type { ReactNode } from 'react';
-const mobileBreakpoint = 768;
-const mobileQuery = `(max-width: ${mobileBreakpoint - 1}px)`;
 
 const subscribe = (onChange: () => void): (() => void) => {
   if (typeof globalThis.matchMedia !== 'function') {
     return () => undefined;
   }
-  const mql = globalThis.matchMedia(mobileQuery);
+  const mql = globalThis.matchMedia(phoneMediaQuery);
   mql.addEventListener('change', onChange);
   return () => {
     mql.removeEventListener('change', onChange);
@@ -16,21 +15,19 @@ const subscribe = (onChange: () => void): (() => void) => {
 };
 
 const getSnapshot = (): boolean =>
-  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(mobileQuery).matches;
+  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(phoneMediaQuery).matches;
 
 const getServerSnapshot = (): boolean => false;
 
 /**
- * Report whether the viewport is narrower than Tau's mobile breakpoint. The
- * value is read from `matchMedia` on the first client render, so a component
- * mounted on the client never sees the desktop value first on a phone. Server
- * rendering and hydration have no viewport and report `false`; React
- * re-renders with the client value right after hydrating. A layout that must
- * not mount its desktop branch on a phone therefore renders a placeholder
- * arranged by CSS until its first client render, rather than the `false`
- * branch.
+ * Report whether the viewport is a phone (`phoneMediaQuery`, `@taucad/ui/utils/phone-viewport`): under 768 px wide with a fine pointer, or under 744
+ * px wide or 500 px tall (a phone held sideways) with a coarse one. The value is read from `matchMedia` on the first client render, so a component mounted
+ * on the client never sees the desktop value first on a phone. Server rendering and hydration have no viewport and
+ * report `false`; React re-renders with the client value right after hydrating. A layout that must not mount its
+ * desktop branch on a phone therefore renders a placeholder arranged by CSS (`max-md:` and `md:`, the same condition)
+ * until its first client render, rather than the `false` branch.
  *
- * @returns Whether the current viewport is mobile-sized.
+ * @returns Whether the current viewport is a phone.
  * @public
  *
  * @example <caption>Derive a responsive layout mode</caption>

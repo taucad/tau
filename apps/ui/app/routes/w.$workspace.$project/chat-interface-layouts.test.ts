@@ -4,6 +4,7 @@
  * desktop shell). Each layout's factory records its own import, so "requested" is what the module map saw.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 
 const requested = vi.hoisted(() => [] as string[]);
 
@@ -20,7 +21,7 @@ function stubViewport(phone: boolean | undefined): void {
     'matchMedia',
     phone === undefined
       ? undefined
-      : vi.fn((query: string) => ({ matches: phone && query === '(max-width: 767px)', media: query })),
+      : vi.fn((query: string) => ({ matches: phone && query === phoneMediaQuery, media: query })),
   );
 }
 

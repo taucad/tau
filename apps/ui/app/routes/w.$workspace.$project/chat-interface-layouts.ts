@@ -1,6 +1,7 @@
 import type * as ChatInterfaceDesktopModule from '#routes/w.$workspace.$project/chat-interface-desktop.js';
 import type * as ChatInterfaceMobileModule from '#routes/w.$workspace.$project/chat-interface-mobile.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 
 /**
  * The workspace layouts' imports, shared by the layout's `lazy` and the open's warm-up (STO-25 SP5).
@@ -60,9 +61,6 @@ export const loadChatInterfaceMobile: LayoutLoad<typeof ChatInterfaceMobileModul
   loadCode(async () => import('#routes/w.$workspace.$project/chat-interface-mobile.js')),
 );
 
-/* `useIsMobile`'s query (`@taucad/ui/hooks/use-mobile`): the layout this viewport mounts is the one warmed. */
-const phoneViewportQuery = '(max-width: 767px)';
-
 /**
  * Start the import of the layout this viewport will mount (D13: a phone never asks for the desktop shell).
  *
@@ -76,7 +74,8 @@ export const warmWorkspaceLayout = (): void => {
     if (globalThis.window === undefined || typeof globalThis.matchMedia !== 'function') {
       return;
     }
-    const phone = (globalThis.matchMedia(phoneViewportQuery) as Partial<MediaQueryList> | undefined)?.matches;
+    /* `useIsMobile`'s query: the layout this viewport mounts is the one warmed. */
+    const phone = (globalThis.matchMedia(phoneMediaQuery) as Partial<MediaQueryList> | undefined)?.matches;
     /* An answer that is not a measurement warms nothing rather than guess the desktop shell on a phone (D13). */
     if (typeof phone !== 'boolean') {
       return;

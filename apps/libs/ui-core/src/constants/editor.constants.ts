@@ -14,9 +14,9 @@ export const panelMinSizeViewer = 416;
 export const panelMinSizeWorkbench = 320;
 
 /**
- * Minimum width for the Viewer when the workspace cannot hold an auxiliary lane beside the full viewer minimum, as from
- * 768px with the sidebar open or on a landscape phone (D12). The lanes then fit the workspace instead of running past
- * the viewport's edge.
+ * Minimum width for the Viewer when the workspace cannot hold an auxiliary lane beside the full viewer minimum, as on a
+ * touch tablet from 744px or a desktop from 768px with the sidebar open (D12; a phone held sideways mounts the phone
+ * shell). The lanes then fit the workspace instead of running past the viewport's edge.
  */
 export const panelMinSizeViewerTight = 200;
 

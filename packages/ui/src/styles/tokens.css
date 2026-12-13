@@ -1,6 +1,48 @@
 /* Dependency source may still contain this legacy Tailwind token. Never emit it. */
 @source not inline('cursor-pointer');
 
+/* PHONE (Mobile UI Policy, Rules 2, 10 and 14) — the one test for "phone". A fine pointer is a phone under 768 px wide,
+   as before. A coarse pointer is a phone under 744 px wide, or under 500 px tall: a phone held sideways (844×390,
+   932×430, 667×375) is one, and a touch tablet, whose shorter side is 744 px or more (an iPad mini is 744×1133), keeps
+   the compact touch desktop in either orientation; 500 px sits between a sideways phone's 440 and a tablet's landscape
+   viewport under its browser bars. `max-md:` is a phone and `md:` is everything else; `useIsMobile()`
+   (`phoneMediaQuery` in `@taucad/ui/utils/phone-viewport`) reads the same condition, and
+   `apps/ui/app/phone-viewport.policy.node.test.ts` holds the two equal and complementary.
+
+   Both variants keep their built-in cascade slot, so the order between a phone class and a `sm:`, `dark:`,
+   `pointer-coarse:` or container class on one element is unchanged. `md` is a built-in name, and redefining it keeps
+   its place. `max-md` is not: Tailwind derives it from `--breakpoint-md`, and a new custom variant sorts after every
+   built-in one. The `--breakpoint-max-md` key below registers a `max-md` variant in the breakpoint group, at the head
+   of it (0px sorts before every breakpoint and every `min-[…]` length), and the custom variant then replaces its media
+   query in that place. `max-sm`, which follows `max-md`, moves the same way to stay after it, unchanged. The keys also
+   give `container` 0px and 1px steps, so that utility is never emitted. */
+@theme {
+  --breakpoint-max-md: 0px;
+  --breakpoint-max-sm: 1px;
+}
+
+@custom-variant max-md {
+  @media (width < 48rem) and (not (pointer: coarse)),
+    (pointer: coarse) and (width < 744px),
+    (pointer: coarse) and (height < 500px) {
+    @slot;
+  }
+}
+
+@custom-variant md {
+  @media (width >= 48rem) and (not (pointer: coarse)), (pointer: coarse) and (width >= 744px) and (height >= 500px) {
+    @slot;
+  }
+}
+
+@custom-variant max-sm {
+  @media (width < 40rem) {
+    @slot;
+  }
+}
+
+@source not inline('{!,}container{!,}');
+
 :root {
   --radius-4xl: calc(var(--radius-3xl) + 0.5rem);
   --radius-3xl: calc(var(--radius-2xl) + 0.5rem);
@@ -170,8 +212,8 @@
   --sheet-control-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
 }
 
-@media (width < 48rem) {
-  :root {
+:root {
+  @variant max-md {
     --text-row: 1.0625rem;
     --text-row--line-height: 1.5rem;
   }
@@ -655,7 +697,7 @@
     @slot;
   }
 
-  @media (width < 48rem) {
+  @variant max-md {
     &:where([data-composer-rest]:not(:focus-within):has(textarea:placeholder-shown)) {
       @slot;
     }

@@ -13,7 +13,8 @@ const ruleTester = new RuleTester({
 const source = 'packages/agent-host/src/wire/commands.schema.ts';
 
 /*
- * Known gap, deferred from the ID1 review (branded-ids blueprint, follow-ups):
+ * Known gap, deferred from the ID1 review and listed in the program handoff's F-f list (Tau Brain,
+ * `research/artifacts/project-library-fast-path/handoff/resume.md` § 3 F-f):
  * - m4: a Zod re-export that evades `zodReexport` (through an object, a function's return or a second module's
  *   re-export of a wrapper) still lets its importer write an id field as `z.string()` unseen.
  */

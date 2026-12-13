@@ -17,7 +17,8 @@ const test = 'packages/runtime/src/client/runtime-client.test.ts';
 const helper = 'libs/ids/src/id-schema.ts';
 
 /*
- * Known gaps, deferred from the ID1 review (branded-ids blueprint, follow-ups):
+ * Known gaps, deferred from the ID1 review and listed in the program handoff's F-f list (Tau Brain,
+ * `research/artifacts/project-library-fast-path/handoff/resume.md` § 3 F-f):
  * - m2: a cast to a local type alias that holds a kind (`type P = ProjectId; raw as P`) is not seen.
  * - m3: only the direct generic forge (`<T>(x): T => x as T`) is refused; one through a helper, an overload or a
  *   wider parameter type is not.

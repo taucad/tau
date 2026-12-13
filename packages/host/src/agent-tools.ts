@@ -86,6 +86,8 @@ import type { HostShell } from '@taucad/shell-service';
 
 import type { ProjectRevisions } from '#revisions.js';
 import { prepareKernelDescription, prepareKernelInputSchema, prepareKernelToolName } from '#prepare-kernel-tool.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 type ParameterActor = ActorRefFrom<typeof parameterSetMachine>;
 
@@ -736,7 +738,7 @@ export type HostToolRegistryOptions = {
    * and the job tools are not offered: a host that cannot name its project
    * never guesses one.
    */
-  readonly projectId?: string | undefined;
+  readonly projectId?: ProjectId | undefined;
   /**
    * Names the project each root holds, for a host whose calls name their own folder: `tau mcp`, where Codex names
    * the thread's folder per call and the folder the server started in may hold no project. Asked when a job tool
@@ -744,7 +746,7 @@ export type HostToolRegistryOptions = {
    * reads it from. With it `request_job` is offered whatever `workspaceRoot` holds, a root that names no project
    * refuses the job, and `projectId` is not used.
    */
-  readonly projectIdOf?: ((workspaceRoot: string) => Promise<string | undefined>) | undefined;
+  readonly projectIdOf?: ((workspaceRoot: string) => Promise<ProjectId | undefined>) | undefined;
   /**
    * The native kernel preparation this host offers as `prepare_kernel` (D7): `tau mcp` and the daemon, which prepare
    * in their own process. Omit it and the tool is not offered, and an unprepared kernel's refusal names `tau prepare`.
@@ -941,7 +943,7 @@ const withProjectRoot = (
 export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRegistry => {
   const acquisition = options.acquisition ?? hostAcquisition(process.env);
   /* Each root's registry, with the project id its print tools name. */
-  const rooted = new Map<string, Readonly<{ registry: ToolRegistry; projectId: string | undefined }>>();
+  const rooted = new Map<string, Readonly<{ registry: ToolRegistry; projectId: ProjectId | undefined }>>();
   const settingsOwners = new Map<string, MachineSettingsOwner>();
   const liveProvider =
     options.filesystem?.(options.workspaceRoot) ?? new NodeFsProvider(options.workspaceRoot, { policy: tauPathPolicy });
@@ -978,7 +980,7 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
    */
   const registryFor = (
     workspaceRoot: string,
-    projectId: string | undefined,
+    projectId: ProjectId | undefined,
   ): Readonly<{ registry: ToolRegistry; settingsOwner: MachineSettingsOwner }> => {
     /* The fence and the skill overlay are one function on every host (charter
      * D1): this provider is the checkout, and what the agent sees over it is
@@ -1255,7 +1257,7 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
    * @param projectId - The project its print tools name.
    * @returns That tree's registry.
    */
-  const rootedRegistry = (workspaceRoot: string, projectId: string | undefined): ToolRegistry => {
+  const rootedRegistry = (workspaceRoot: string, projectId: ProjectId | undefined): ToolRegistry => {
     const existing = rooted.get(workspaceRoot);
     if (existing !== undefined && existing.projectId === projectId) {
       return existing.registry;
@@ -1277,11 +1279,12 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
 
   const { projectIdOf } = options;
   /* A host whose calls name their own project lists the print tools whatever its own root holds; this registry only
-   * lists and settles answers, and the id it names is never sliced under, since every call goes to its root's own. */
+   * lists and settles answers, and the fresh id it names is never sliced under, since every call goes to its root's
+   * own. */
   const live =
     projectIdOf === undefined
       ? rootedRegistry(options.workspaceRoot, options.projectId)
-      : registryFor(options.workspaceRoot, 'proj_listed-only').registry;
+      : registryFor(options.workspaceRoot, generateProjectId()).registry;
   const { prepareKernel } = options;
   const preparable = (): readonly HostPreparableKernel[] =>
     typeof options.preparableKernels === 'function' ? options.preparableKernels() : (options.preparableKernels ?? []);

@@ -38,6 +38,7 @@ import type { SystemSkillBundle } from '@taucad/agent-tools/registry';
 import { createHostRootMutationQueues, createHostToolRegistry } from '#agent-tools.js';
 import type { HostImageClient, HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
 import { fakeDocument, fakeRuntime, webpFile } from '#agent-tools-runtime.fixture.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const roots: string[] = [];
 
@@ -141,7 +142,7 @@ const printFixture = () => {
     issues: [],
   }));
   const runtimeClient = async () => fakeRuntime({ open: vi.fn(() => fakeDocument({ export: slice })) });
-  const projectId = 'proj_000000000000000000001';
+  const projectId = projectIdSchema.parse('proj_000000000000000000001');
   const toolhead = {
     id: 'tool-0',
     label: 'Toolhead',
@@ -785,7 +786,7 @@ describe('createHostToolRegistry', () => {
     const project = await makeWorkspace();
     const unnamed = await makeWorkspace();
     const { runtimeClient, requestJob, machines } = printFixture();
-    const projectId = 'proj_000000000000000000002';
+    const projectId = projectIdSchema.parse('proj_000000000000000000002');
     const projectIdOf = vi.fn(async (root: string) => (root === project ? projectId : undefined));
     const checkouts = new Map([
       ['mcp:project', { cwd: project }],

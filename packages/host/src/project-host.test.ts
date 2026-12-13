@@ -28,6 +28,7 @@ import { createProjectHost, createProjectHostActor, openProjectHost } from '#pro
 import type { ProjectFileSystem, ProjectHost, ProjectHostOptions, ProjectHostRuntimeClient } from '#project-host.js';
 import { hostDeviceId } from '#revisions.js';
 import type { TurnCheckout } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const registrySpy = vi.spyOn(agentTools, 'createHostToolRegistry');
 
@@ -249,8 +250,8 @@ const desktopProjectHostOptions = async (
   return {
     workspaceRoot,
     via: 'desktop',
-    projectId: 'proj_test',
-    checkoutsDirectory: join(sandbox, 'home', '.tau', 'checkouts', 'proj_test'),
+    projectId: projectIdSchema.parse('proj_Test00000000000000000'),
+    checkoutsDirectory: join(sandbox, 'home', '.tau', 'checkouts', 'proj_Test00000000000000000'),
     fileSystem,
     runtimeClient: async () => unresolvedRuntime(),
     geospecRunner: async () => {

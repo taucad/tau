@@ -23,6 +23,8 @@ import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms'
 
 import { createProjectRevisions, requireRevisionToolchain } from '#revisions.js';
 import { hostRevisionActor } from '#revision-actor.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /* The same `git` + `git lfs` probe the host refuses on (OQ-B8), so a machine
  * without `git-lfs` skips these rows instead of failing them. */
@@ -51,7 +53,10 @@ describe.runIf(gitToolchainOnPath)('attribution on a clone of a Tau project', ()
     const workspaceRoot = await workspace();
     const port = createNativeGitRevisionPort({
       repositoryPath: workspaceRoot,
-      checkouts: { projectId: 'project-attribution', directory: join(workspaceRoot, '..', 'checkouts') },
+      checkouts: {
+        projectId: projectIdSchema.parse('proj_Attribution0000000000'),
+        directory: join(workspaceRoot, '..', 'checkouts'),
+      },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const receipt = await port.writeRevision({
@@ -87,7 +92,10 @@ describe.runIf(gitToolchainOnPath)('attribution on a clone of a Tau project', ()
     const workspaceRoot = await workspace();
     const port = createNativeGitRevisionPort({
       repositoryPath: workspaceRoot,
-      checkouts: { projectId: 'project-anonymous', directory: join(workspaceRoot, '..', 'checkouts') },
+      checkouts: {
+        projectId: projectIdSchema.parse('proj_Anonymous000000000000'),
+        directory: join(workspaceRoot, '..', 'checkouts'),
+      },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const receipt = await port.writeRevision({
@@ -143,7 +151,7 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
    */
   const closeCut = async (
     workspaceRoot: string,
-    projectId: string,
+    projectId: ProjectId,
     before?: (revisions: ReturnType<typeof createProjectRevisions>) => Promise<void>,
   ): Promise<string> => {
     /* The isomorphic leg on purpose: the claim is the attribution a host wires,
@@ -186,12 +194,16 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
   it('authors a close cut after `setActor` as the session, under its no-reply address', async () => {
     const workspaceRoot = await workspace();
     await configDirectory();
-    const line = await closeCut(workspaceRoot, 'project-session-actor', async (revisions) => {
-      await revisions.channel.request({
-        command: 'setActor',
-        actor: { kind: 'user', id: 'usr_lane1', name: 'Lane Person' },
-      });
-    });
+    const line = await closeCut(
+      workspaceRoot,
+      projectIdSchema.parse('proj_SessionActor000000000'),
+      async (revisions) => {
+        await revisions.channel.request({
+          command: 'setActor',
+          actor: { kind: 'user', id: 'usr_lane1', name: 'Lane Person' },
+        });
+      },
+    );
     expect(line).toBe('Lane Person|usr_lane1@users.noreply.tau.new|Tau|noreply@tau.new');
   }, 60_000);
 
@@ -201,11 +213,14 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'project-bad-actor',
+      projectId: projectIdSchema.parse('proj_BadActor0000000000000'),
       watchWorkspace: false,
       port: createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
-        checkouts: { projectId: 'project-bad-actor', root: () => new NodeFsProvider(workspaceRoot) },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_BadActor0000000000000'),
+          root: () => new NodeFsProvider(workspaceRoot),
+        },
       }),
     });
     try {
@@ -221,13 +236,17 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
   it('authors a close cut under the linked forge identity `setActor` carries beside the person', async () => {
     const workspaceRoot = await workspace();
     await configDirectory();
-    const line = await closeCut(workspaceRoot, 'project-linked-actor', async (revisions) => {
-      await revisions.channel.request({
-        command: 'setActor',
-        actor: { kind: 'user', id: 'usr_lane1', name: 'Lane Person' },
-        commitAuthor: { name: 'octo', email: '7+octo@users.noreply.github.com' },
-      });
-    });
+    const line = await closeCut(
+      workspaceRoot,
+      projectIdSchema.parse('proj_LinkedActor0000000000'),
+      async (revisions) => {
+        await revisions.channel.request({
+          command: 'setActor',
+          actor: { kind: 'user', id: 'usr_lane1', name: 'Lane Person' },
+          commitAuthor: { name: 'octo', email: '7+octo@users.noreply.github.com' },
+        });
+      },
+    );
     expect(line).toBe('octo|7+octo@users.noreply.github.com|Tau|noreply@tau.new');
     const message = execFileSync(
       'git',
@@ -244,11 +263,14 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'project-private-author',
+      projectId: projectIdSchema.parse('proj_PrivateAuthor00000000'),
       watchWorkspace: false,
       port: createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
-        checkouts: { projectId: 'project-private-author', root: () => new NodeFsProvider(workspaceRoot) },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_PrivateAuthor00000000'),
+          root: () => new NodeFsProvider(workspaceRoot),
+        },
       }),
     });
     try {
@@ -271,11 +293,14 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'project-address-actor',
+      projectId: projectIdSchema.parse('proj_AddressActor000000000'),
       watchWorkspace: false,
       port: createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
-        checkouts: { projectId: 'project-address-actor', root: () => new NodeFsProvider(workspaceRoot) },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_AddressActor000000000'),
+          root: () => new NodeFsProvider(workspaceRoot),
+        },
       }),
     });
     try {
@@ -293,7 +318,7 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
   it('authors a close cut with no session as this device’s pseudonym, kept outside the tree', async () => {
     const workspaceRoot = await workspace();
     const config = await configDirectory();
-    const line = await closeCut(workspaceRoot, 'project-pseudonym');
+    const line = await closeCut(workspaceRoot, projectIdSchema.parse('proj_Pseudonym000000000000'));
     const person = hostRevisionActor()({ runId: undefined, trigger: 'close' });
     expect(person).toMatchObject({ kind: 'user', name: 'Anonymous', anonymous: true });
     const id = person.kind === 'user' ? person.id : '';
@@ -352,7 +377,10 @@ describe.runIf(gitToolchainOnPath)('a cloud host records the owner it runs for',
     const workspaceRoot = await workspace();
     const port = createNativeGitRevisionPort({
       repositoryPath: workspaceRoot,
-      checkouts: { projectId: 'project-cloud-owner', directory: join(workspaceRoot, '..', 'checkouts') },
+      checkouts: {
+        projectId: projectIdSchema.parse('proj_CloudOwner00000000000'),
+        directory: join(workspaceRoot, '..', 'checkouts'),
+      },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const receipt = await port.writeRevision({
@@ -389,10 +417,13 @@ describe('the Node host observes its own workspace', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'project-watch',
+      projectId: projectIdSchema.parse('proj_Watch0000000000000000'),
       port: createNativeGitRevisionPort({
         repositoryPath: workspaceRoot,
-        checkouts: { projectId: 'project-watch', directory: join(workspaceRoot, '..', 'checkouts') },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_Watch0000000000000000'),
+          directory: join(workspaceRoot, '..', 'checkouts'),
+        },
       }),
     });
     /* The seam the watcher drives; asserting the call rather than the machine

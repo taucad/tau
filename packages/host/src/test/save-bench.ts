@@ -21,6 +21,7 @@ import { performance } from 'node:perf_hooks';
 import { createNativeGitRevisionPort } from '@taucad/revisions/node';
 
 import { createProjectRevisions } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const argument = (name: string, fallback: string): string => {
   const hit = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -61,10 +62,10 @@ await Promise.all(paths.map(async (path) => utimes(join(workspaceRoot, path), th
 const revisions = createProjectRevisions({
   via: 'desktop',
   workspaceRoot,
-  projectId: 'save-bench',
+  projectId: projectIdSchema.parse('proj_SaveBench000000000000'),
   port: createNativeGitRevisionPort({
     repositoryPath: workspaceRoot,
-    checkouts: { projectId: 'save-bench', directory: checkoutsDirectory },
+    checkouts: { projectId: projectIdSchema.parse('proj_SaveBench000000000000'), directory: checkoutsDirectory },
   }),
 });
 const settled = async (condition: () => boolean): Promise<void> => {

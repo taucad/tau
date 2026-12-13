@@ -20,9 +20,10 @@ import type { Remote, RevisionPort } from '@taucad/revisions';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 
 import { createProjectRevisions, openProjectRevisions } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const apiBaseUrl = 'https://api.test';
-const projectId = 'proj_AAAAAAAAAAAAAAAAAAAAA';
+const projectId = projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA');
 const github: Remote = {
   name: 'github-3',
   url: 'https://github.com/octo/design.git',

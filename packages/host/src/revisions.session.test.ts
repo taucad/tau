@@ -7,6 +7,7 @@ import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
 import { expect, it, vi } from 'vitest';
 
 import { createProjectRevisions } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 it('should pull the remote again when the page reports a session change (audit R6)', async () => {
   const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-session-'));
@@ -14,13 +15,13 @@ it('should pull the remote again when the page reports a session change (audit R
   await filesystem.writeFile('main.ts', 'first');
   const port = createIsomorphicGitRevisionPort({
     filesystem,
-    checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => filesystem },
+    checkouts: { projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'), root: () => filesystem },
   });
   const listRemoteReferences = vi.fn(async () => []);
   const revisions = createProjectRevisions({
     via: 'desktop',
     workspaceRoot,
-    projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+    projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     watchWorkspace: false,
     filesystem: () => filesystem,
     port: {

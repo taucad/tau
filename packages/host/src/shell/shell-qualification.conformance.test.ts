@@ -80,6 +80,7 @@ import {
   seeded,
   treeDigestOf,
 } from '#shell/qualification.fixture.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const enabled = process.env['TAU_SHELL_CONFORMANCE'] === '1';
 const row = process.env['TAU_SHELL_CONFORMANCE_ROW'] ?? 'unnamed';
@@ -588,7 +589,7 @@ const projectHostOver = async (
     workspaceRoot: options.workspaceRoot,
     checkoutsDirectory: options.checkoutsDirectory,
     via: 'desktop',
-    projectId: 'proj_T12CUSTODYAAAAAAAAAAA',
+    projectId: projectIdSchema.parse('proj_T12CUSTODYAAAAAAAAAAA'),
     fileSystem: authority.fileSystem,
     runtimeClient: async () => {
       throw new Error('No kernel runs in the shell qualification.');

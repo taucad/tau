@@ -36,6 +36,7 @@ import {
 } from '#revisions.js';
 import type { HostRevisionEvent, ProjectRevisions, TurnCheckout, TurnFinalizedEvent } from '#revisions.js';
 import type { RevisionOpenOutcome } from '#index.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const model = {
   id: 'fixture-model',
@@ -202,7 +203,7 @@ const harness = async (
   const revisions = createProjectRevisions({
     via: 'desktop',
     workspaceRoot,
-    projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+    projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     port,
     checkouts,
     events: (event) => {
@@ -356,7 +357,7 @@ const ports = [
       createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
         checkouts: {
-          projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+          projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
           root: () => new NodeFsProvider(workspaceRoot),
         },
       }),
@@ -369,7 +370,7 @@ const ports = [
     create: (workspaceRoot: string, checkoutsDirectory: string): RevisionPort =>
       createNativeGitRevisionPort({
         repositoryPath: workspaceRoot,
-        checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', directory: checkoutsDirectory },
+        checkouts: { projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'), directory: checkoutsDirectory },
       }),
   },
 ];
@@ -474,7 +475,7 @@ describe.runIf(gitToolchainOnPath)('a disk host that cannot record', () => {
       missing = createProjectRevisions({
         via: 'desktop',
         workspaceRoot,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         events: (event) => events.push(event),
       });
       await expect
@@ -513,7 +514,7 @@ describe.runIf(gitToolchainOnPath)('a disk host that cannot record', () => {
     const bundled = createProjectRevisions({
       via: 'desktop',
       workspaceRoot: bundledRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       gitExecutable: bundledGit,
       events: (event) => bundledEvents.push(event),
     });
@@ -776,7 +777,7 @@ for (const row of ports) {
         ]),
       );
       expect(history.status).toMatchObject({
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         line: { kind: 'branch', name: 'main' },
       });
       /* One revision by id, and how far two heads have gone apart: History's
@@ -799,7 +800,7 @@ for (const row of ports) {
         },
       });
       await expect(held.revisions.channel.request({ command: 'open' })).resolves.toMatchObject({
-        status: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA' },
+        status: { projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA') },
       });
 
       /* B7 (W8 TS-S5): the verb answers with the checkout the registry made, never on a bound. */
@@ -857,7 +858,10 @@ for (const row of ports) {
         done: false,
         value: {
           kind: 'status',
-          value: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', line: { kind: 'branch', name: 'isolated-run' } },
+          value: {
+            projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+            line: { kind: 'branch', name: 'isolated-run' },
+          },
         },
       });
       abort.abort();
@@ -1108,7 +1112,7 @@ for (const row of ports) {
         turnId: 'message-run-1',
         runId: 'run-1',
         chatId: 'chat-1',
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         checkoutId: 'live',
         branch: 'main',
         changedPaths: ['main.ts'],
@@ -1247,7 +1251,7 @@ for (const row of ports) {
           const second = createProjectRevisions({
             via: 'desktop',
             workspaceRoot,
-            projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+            projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
             port: row.create(workspaceRoot, checkoutsDirectory),
           });
           /* The second registry has read the lease: what survives its open is measured, never waited out. */
@@ -1528,7 +1532,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       const revisions = createProjectRevisions({
         via: 'desktop',
         workspaceRoot,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       });
       try {
         for (let attempt = 0; attempt < 200 && !existsSync(join(workspaceRoot, '.git')); attempt += 1) {
@@ -1556,7 +1560,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
 
       const desktopPort = createProjectRevisionPort({
         workspaceRoot,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       });
       const desktopDescriptor = await desktopPort.describe();
       expect(desktopDescriptor.engine).toBe('native-git');
@@ -1593,7 +1597,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
        * that its default resolves to native Git rather than a test-only alias. */
       const cliPort = createProjectRevisionPort({
         workspaceRoot: cliRoot,
-        projectId: 'proj_CCCCCCCCCCCCCCCCCCCCC',
+        projectId: projectIdSchema.parse('proj_CCCCCCCCCCCCCCCCCCCCC'),
       });
       await cliPort.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       const cliReceipt = await cliPort.writeRevision(revision);
@@ -1605,7 +1609,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       });
       const cli = await openProjectRevisions({
         workspaceRoot: cliRoot,
-        projectId: 'proj_CCCCCCCCCCCCCCCCCCCCC',
+        projectId: projectIdSchema.parse('proj_CCCCCCCCCCCCCCCCCCCCC'),
       });
       try {
         expect(await cli.describeEngine()).toMatchObject({
@@ -1693,7 +1697,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       const author = { name: 'Tau', email: 'noreply@tau.new' };
       const port = createProjectRevisionPort({
         workspaceRoot: first,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       });
       await port.init({ author });
       await port.setHead('main');
@@ -1740,7 +1744,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
 
       const revisions = await openProjectRevisions({
         workspaceRoot: second,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         remoteUrl: () => bare,
       });
       try {
@@ -1793,7 +1797,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
 
       const revisions = await openProjectRevisions({
         workspaceRoot: second,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         remoteUrl: () => bare,
       });
       try {
@@ -1841,7 +1845,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       const record = async (root: string, body: string, summary: string): Promise<void> => {
         const port = createProjectRevisionPort({
           workspaceRoot: root,
-          projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+          projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         });
         await port.init({ author });
         await port.setHead('main');
@@ -1866,7 +1870,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       await record(first, 'export const part = 1;\n', 'Device A');
       const offering = createProjectRevisionPort({
         workspaceRoot: first,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       });
       await offering.setRemote({ name: 'tau', url: bare });
       await offering.push({
@@ -1881,7 +1885,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
 
       const revisions = await openProjectRevisions({
         workspaceRoot: second,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         remoteUrl: () => bare,
       });
       try {
@@ -1912,12 +1916,12 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
     process.env['TAU_CONFIG_DIR'] = configDirectory;
     const revisions = await openProjectRevisions({
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     });
     try {
       const port = createProjectRevisionPort({
         workspaceRoot,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       await port.setHead('main');
@@ -1985,10 +1989,13 @@ describe('a branch refusal over the host channel', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       port: createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
-        checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => new NodeFsProvider(workspaceRoot) },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+          root: () => new NodeFsProvider(workspaceRoot),
+        },
       }),
     });
     const abort = new AbortController();
@@ -2039,10 +2046,13 @@ describe('a branch refusal over the host channel', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       port: createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
-        checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => new NodeFsProvider(workspaceRoot) },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+          root: () => new NodeFsProvider(workspaceRoot),
+        },
       }),
     });
     const abort = new AbortController();
@@ -2078,10 +2088,13 @@ describe('a pull the page asks for over the host channel', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       port: createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
-        checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => new NodeFsProvider(workspaceRoot) },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+          root: () => new NodeFsProvider(workspaceRoot),
+        },
       }),
     });
     try {
@@ -2109,10 +2122,13 @@ describe('a restore refusal over the host channel', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       port: createIsomorphicGitRevisionPort({
         filesystem: new NodeFsProvider(workspaceRoot),
-        checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => new NodeFsProvider(workspaceRoot) },
+        checkouts: {
+          projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+          root: () => new NodeFsProvider(workspaceRoot),
+        },
       }),
     });
     const abort = new AbortController();
@@ -2160,7 +2176,10 @@ describe('an editor conflict over the host channel (D14)', () => {
     roots.push(workspaceRoot);
     const port = createIsomorphicGitRevisionPort({
       filesystem: new NodeFsProvider(workspaceRoot),
-      checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => new NodeFsProvider(workspaceRoot) },
+      checkouts: {
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+        root: () => new NodeFsProvider(workspaceRoot),
+      },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const record = async (parents: readonly string[], content: string): Promise<RevisionId> => {
@@ -2186,7 +2205,7 @@ describe('an editor conflict over the host channel (D14)', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       port,
     });
     try {
@@ -2233,7 +2252,7 @@ describe.runIf(gitToolchainOnPath)('a Tau-managed remote credential over the hos
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     });
     const frame = (unavailable: string): Record<string, string> => ({
       command: 'remoteCredential',
@@ -2271,7 +2290,7 @@ describe('explicit GitHub credential custody over the host channel', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       port,
     });
     const request = {
@@ -2339,7 +2358,7 @@ describe('a version rename on a disk host', () => {
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       port,
       watchWorkspace: false,
     });

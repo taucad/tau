@@ -286,7 +286,7 @@ export type ProjectRevisionsOptions = Pick<ActorOptions<AnyActorLogic>, 'clock' 
   /** Native linked-checkout mutations under the embedding host's writer authority. */
   readonly checkoutMutation?: NativeGitCheckoutOptions['withMutationAuthority'];
   /** Established identity supplied by the host's shared project identity lifecycle. */
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   /**
    * The working copy's key a page routes this directory by (project identity blueprint): its live checkout is
    * `/projects/<workingCopyId>` and a linked one `/checkouts/<workingCopyId>/<id>` in the projection. The project id

@@ -7,6 +7,7 @@ import { project, projectDeletion, projectGit, projectGitLfsObject, user } from 
 import * as schema from '@taucad/api-database/schema';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { markOrphanedLfsObjects, orphanedLfsGraceMilliseconds } from '#api/git/lfs-orphans.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /**
  * WP12 orphan sweep (cloud backup admission, Finding 7, ruling A5): the large objects of a project whose push never
@@ -28,7 +29,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS orphan sweep', () 
 
   const newProject = async (generation: number | undefined): Promise<{ ownerId: string; projectId: string }> => {
     const ownerId = `user-wp12-${randomBytes(6).toString('hex')}`;
-    const projectId = `proj-${randomBytes(6).toString('hex')}`;
+    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'WP12', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'orphans' });

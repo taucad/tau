@@ -14,6 +14,7 @@ import { ProjectAccessService } from '@taucad/api-projects/collaboration/project
 import { DurableEventsController } from '#api/durable-events/durable-events.controller.js';
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import { revisionStreamId } from '#api/durable-events/durable-events.types.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /**
  * Charter D13 against a real PostgreSQL: a project's `revision` stream is read
@@ -35,7 +36,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
   const readerId = `user-w5-reader-${suffix}`;
   const strangerId = `user-w5-stranger-${suffix}`;
   const heirId = `user-w5-heir-${suffix}`;
-  const projectId = `proj-w5-${suffix}`;
+  const projectId = generateProjectId();
   let client: ReturnType<typeof postgres>;
   let service: DurableEventsService;
   /** The route handler, so a refusal is asserted as the status a client sees. */
@@ -168,7 +169,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
   });
 
   it('should not create a revision stream for a caller who may not read the project', async () => {
-    const otherProjectId = `proj-w5-other-${suffix}`;
+    const otherProjectId = generateProjectId();
     await drizzle(client, { schema }).insert(project).values({ id: otherProjectId, ownerId, name: 'w5 other' });
 
     await expect(read(revisionStreamId(otherProjectId), strangerId)).rejects.toMatchObject({ status: 404 });
@@ -180,7 +181,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
   });
 
   it('should hand the stream to a project’s new owner instead of failing', async () => {
-    const movedProjectId = `proj-w5-moved-${suffix}`;
+    const movedProjectId = generateProjectId();
     const database = drizzle(client, { schema });
     await database.insert(project).values({ id: movedProjectId, ownerId, name: 'w5 moved' });
     await service.appendRevision({
@@ -211,7 +212,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
   });
 
   it('should answer 404 for a revision id whose stored stream is of another kind', async () => {
-    const squattedProjectId = `proj-w5-squat-${suffix}`;
+    const squattedProjectId = generateProjectId();
     await drizzle(client, { schema }).insert(project).values({ id: squattedProjectId, ownerId, name: 'w5 squat' });
     await service.createStream({
       streamId: revisionStreamId(squattedProjectId),

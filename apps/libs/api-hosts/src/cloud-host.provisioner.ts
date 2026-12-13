@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 const run = promisify(execFile);
 
@@ -31,7 +32,7 @@ export type CloudHostSpec = {
    */
   readonly ownerName?: string | undefined;
   /** The project the entrypoint clones and the host serves. */
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   /** Relay *and* model-gateway origin — a cloud host reaches Tau at one address. */
   readonly apiUrl: string;
 };

@@ -5,6 +5,8 @@ import postgres from 'postgres';
 import type { Database } from '@taucad/api-database/owner-lock';
 import * as schema from '@taucad/api-database/schema';
 import { createScratchDatabase } from '@taucad/api-database/testing/scratch-database';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** Refuse the shared developer database even when the integration config loads it. */
 export const assertDeletionDatabase = (connection: string | undefined): string => {
@@ -41,7 +43,8 @@ export const seedDeletionProject = async (
   readerId: string;
   writerId: string;
   strangerId: string;
-  projectId: string;
+  projectId: ProjectId;
+  /** A second project row whose id extends this one's, so a prefix match would reach it. */
   neighborId: string;
 }> => {
   const suffix = randomUUID();
@@ -49,7 +52,7 @@ export const seedDeletionProject = async (
   const readerId = `reader_${suffix}`;
   const writerId = `writer_${suffix}`;
   const strangerId = `stranger_${suffix}`;
-  const projectId = `legacy_${suffix}`;
+  const projectId = generateProjectId();
   const neighborId = `${projectId}-neighbor`;
   await database.insert(schema.user).values(
     [ownerId, readerId, writerId, strangerId].map((id) => ({

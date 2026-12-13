@@ -10,6 +10,7 @@ import type {
 import { msgpackCodec } from '@taucad/rpc/codec/msgpack';
 import type { ContentDigest } from '@taucad/cache-core';
 import { assertRootedPath } from '@taucad/utils/path';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { z } from 'zod';
 
 import { machineSettingsProvenanceSchema } from '#machines/settings.js';
@@ -202,7 +203,6 @@ const bindingRemovalSchema = z.strictObject({ status: z.literal('removed'), mach
 const digestSchema = z.custom<ContentDigest>(
   (value) => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value),
 );
-const projectIdSchema = z.string().regex(/^proj_[\dA-Za-z]{21}$/u);
 const isProjectRelativePath = (value: string): boolean => {
   try {
     return value.isWellFormed() && assertRootedPath(value) === value;

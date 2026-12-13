@@ -43,6 +43,9 @@ const FORMATS = new Set(['prefixedIdFormat', 'opaqueIdFormat', 'sha256DigestForm
 const isFormatCall = (node) =>
   node?.type === 'CallExpression' && node.callee.type === 'Identifier' && FORMATS.has(node.callee.name);
 
+/** Methods that add metadata to a schema and leave its checks alone. */
+const METADATA_METHODS = new Set(['describe', 'meta']);
+
 /** A type whose name says it is an id kind: it ends in `Id` or `Ids` after a lowercase letter or digit, or in `Digest`. */
 const KIND_TYPE_NAME = /[\da-z](?:Id|Ids)$|Digest$/u;
 
@@ -228,6 +231,8 @@ export const idDeclarationRule = {
         '`.brand()` makes an id kind outside `@taucad/ids`. Declare the kind with `Id<…>` and its schema with `idSchema(…)`.',
       castToId:
         "`{{type}}` holds an id kind: a value gets it only by parsing with its schema or from its owner's mint, never by a cast.",
+      genericForge:
+        '`{{type}}` casts a parameter to a type parameter: an identity that forges any type, an id kind included. Parse the value with its schema instead.',
       guardToId:
         "A type guard that narrows to `{{type}}` makes an id kind without parsing. Use the kind's schema (`safeParse`).",
       zodKind:
@@ -337,10 +342,56 @@ export const idDeclarationRule = {
       context.report({ node, messageId: 'castToId', data: { type: sourceCode.getText(type) } });
     };
 
+    /**
+     * The type parameters of the function a cast returns from, when the cast's operand is one of that function's
+     * parameters: `<T>(value: string): T => value as T`.
+     *
+     * @param {any} node - A `TSAsExpression` or `TSTypeAssertion`.
+     * @returns {boolean}
+     */
+    const isGenericIdentityCast = (node) => {
+      const { typeAnnotation } = node;
+      if (typeAnnotation.type !== 'TSTypeReference' || typeAnnotation.typeName.type !== 'Identifier') {
+        return false;
+      }
+      let operand = node.expression;
+      while (operand.type === 'TSAsExpression' || operand.type === 'TSTypeAssertion') {
+        operand = operand.expression;
+      }
+      if (operand.type !== 'Identifier') {
+        return false;
+      }
+      let returned = node;
+      while (returned.parent?.type === 'TSAsExpression' || returned.parent?.type === 'TSTypeAssertion') {
+        returned = returned.parent;
+      }
+      const holder = returned.parent;
+      const isArrowBody = holder?.type === 'ArrowFunctionExpression' && holder.body === returned;
+      const statement = holder?.type === 'ReturnStatement' ? holder : undefined;
+      const enclosingFunction = isArrowBody ? holder : statement?.parent?.parent;
+      if (
+        enclosingFunction === undefined ||
+        !['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(enclosingFunction.type)
+      ) {
+        return false;
+      }
+      const typeParameters = (enclosingFunction.typeParameters?.params ?? []).map((/** @type {any} */ parameter) =>
+        typeof parameter.name === 'string' ? parameter.name : parameter.name?.name,
+      );
+      const parameterNames = enclosingFunction.params.map((/** @type {any} */ parameter) =>
+        parameter.type === 'AssignmentPattern' ? parameter.left.name : parameter.name,
+      );
+      return typeParameters.includes(typeAnnotation.typeName.name) && parameterNames.includes(operand.name);
+    };
+
     /** @param {any} node - A `TSAsExpression` or `TSTypeAssertion`. */
     const checkCast = (node) => {
       if (holdsKind(node.typeAnnotation)) {
         reportCast(node, node.typeAnnotation);
+        return;
+      }
+      if (isGenericIdentityCast(node)) {
+        context.report({ node, messageId: 'genericForge', data: { type: sourceCode.getText(node) } });
         return;
       }
       const { type } = node.typeAnnotation;
@@ -446,8 +497,19 @@ export const idDeclarationRule = {
      * @param {any} argument
      * @returns {boolean}
      */
-    const isFormatArgument = (argument) =>
-      isFormatCall(argument) || (argument?.type === 'Identifier' && formatConsts.has(argument.name));
+    const isFormatArgument = (argument) => {
+      let format = argument;
+      // `.describe()` and `.meta()` add metadata and keep the format's checks, so the wrapped format is still one.
+      while (
+        format?.type === 'CallExpression' &&
+        format.callee.type === 'MemberExpression' &&
+        !format.callee.computed &&
+        METADATA_METHODS.has(format.callee.property.name)
+      ) {
+        format = format.callee.object;
+      }
+      return isFormatCall(format) || (format?.type === 'Identifier' && formatConsts.has(format.name));
+    };
 
     /**
      * @param {any} node
@@ -733,9 +795,7 @@ export const idDeclarationRule = {
         }
       },
       CallExpression(/** @type {any} */ node) {
-        if (!isSource) {
-          return;
-        }
+        // `.brand()` and an unshaped `idSchema(…)` make kinds in a test as surely as in source.
         const { callee } = node;
         const isBrand =
           callee.type === 'MemberExpression' &&
@@ -751,6 +811,9 @@ export const idDeclarationRule = {
               context.report({ node, messageId: 'schemaShape' });
             }
           });
+          return;
+        }
+        if (!isSource) {
           return;
         }
         const typeArguments = node.typeArguments?.params ?? [];
@@ -811,7 +874,7 @@ export const idDeclarationRule = {
       },
       VariableDeclarator(/** @type {any} */ node) {
         recordKindSchema(node);
-        if (node.id.type === 'Identifier' && node.parent?.kind === 'const' && isFormatCall(node.init)) {
+        if (node.id.type === 'Identifier' && node.parent?.kind === 'const' && isFormatArgument(node.init)) {
           formatConsts.add(node.id.name);
         }
         if (!isSource) {

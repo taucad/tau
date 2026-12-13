@@ -4,7 +4,8 @@
  * The band is `docs/policy/npm-policy.md` § 7 "Changing a size budget": a code entry may grow by at most
  * 10 % of its base limit and 10 kB (any raise of at most 2 kB is within the band), a binary-asset entry by at most 5 %, and an entry by at most 20 % over
  * its limit at program start (`--program-base`). Reserved entries always go to the operator. Entries are
- * matched by `path`, so updating the `measured … on <date>` note in a name does not hide a raise. Limits
+ * matched by `path`, so updating the `measured … on <date>` note in a name does not hide a raise; an entry whose `path`
+ * changed is matched by its name before the note, and its raise goes to the operator. Limits
  * are parsed the way `size-limit` parses them (`bytes-iec`: `1 kB` is 1,000 bytes, `1 KiB` is 1,024).
  *
  * Usage: node scripts/src/classify-size-raises.ts [--base <ref>] [--program-base <ref>]
@@ -83,6 +84,9 @@ export const entryKey = (entry: SizeLimitEntry): string => JSON.stringify(pathsO
 export const entryKind = (entry: SizeLimitEntry): SizeRaise['kind'] =>
   pathsOf(entry).some((path) => !path.startsWith('!') && /\.(?:m|c)?js$|\.html$|\.css$/u.test(path)) ? 'code' : 'asset';
 
+/** An entry's name before its ` — measured … ` note. */
+const nameStem = (name: string): string => name.split(' — ')[0]!;
+
 const percent = (ratio: number): string => `${(ratio * 100).toFixed(1)} %`;
 
 /**
@@ -106,13 +110,22 @@ export const classifyConfig = (
   const baseEntries = byKey(base);
   const programEntries = byKey(programBase);
   const raises: SizeRaise[] = [];
+  const headKeys = new Set(head.map((entry) => entryKey(entry)));
+  // A base entry no head entry matches by path may have moved: it is matched by its name, before any note.
+  const movedEntries = new Map(
+    (base ?? []).flatMap((entry) =>
+      headKeys.has(entryKey(entry)) || entry.name === undefined ? [] : [[nameStem(entry.name), entry] as const],
+    ),
+  );
 
   for (const entry of head) {
     const key = entryKey(entry);
-    const before = baseEntries.get(key);
+    const moved = baseEntries.has(key) || entry.name === undefined ? undefined : movedEntries.get(nameStem(entry.name));
+    const before = baseEntries.get(key) ?? moved;
     if (before === undefined) {
       continue;
     }
+    const baseKey = entryKey(before);
     const from = parseLimit(before.limit);
     const to = parseLimit(entry.limit);
     if (to <= from) {
@@ -121,8 +134,11 @@ export const classifyConfig = (
     const kind = entryKind(entry);
     const growth = to - from;
     const reasons: string[] = [];
-    if (reservedEntries.some((reserved) => reserved.config === config && reserved.path === key)) {
+    if (reservedEntries.some((reserved) => reserved.config === config && [key, baseKey].includes(reserved.path))) {
       reasons.push('reserved entry');
+    }
+    if (moved !== undefined) {
+      reasons.push('path changed');
     }
     if (kind === 'code' && growth > codeRaiseFloorBytes && growth > from * codeRaiseRatio) {
       reasons.push(`+${percent(growth / from)} exceeds ${percent(codeRaiseRatio)}`);
@@ -133,7 +149,7 @@ export const classifyConfig = (
     if (kind === 'asset' && growth > from * assetRaiseRatio) {
       reasons.push(`+${percent(growth / from)} exceeds ${percent(assetRaiseRatio)} for an asset`);
     }
-    const start = programEntries.get(key);
+    const start = programEntries.get(key) ?? programEntries.get(baseKey);
     if (start !== undefined) {
       const startLimit = parseLimit(start.limit);
       const programGrowth = to - startLimit;
@@ -148,7 +164,7 @@ export const classifyConfig = (
     }
     raises.push({
       config,
-      name: (entry.name ?? key).split(' — ')[0]!,
+      name: nameStem(entry.name ?? key),
       kind,
       from,
       to,

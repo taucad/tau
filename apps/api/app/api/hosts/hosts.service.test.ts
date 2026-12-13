@@ -20,6 +20,11 @@ import type { DatabaseService } from '@taucad/api-database';
 import type { RedisService } from '@taucad/api-redis';
 import type { ConfigService } from '@nestjs/config';
 import type { Environment } from '@taucad/api-core';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 vi.mock('@taucad/api-hosts/host-frame-relay', () => ({
   relayHostFramesThroughRedis: vi.fn(async () => ({ close: vi.fn(), depart: vi.fn(async () => undefined) })),
@@ -936,10 +941,10 @@ describe('HostsService cloud provisioning', () => {
 
   it('provisions once per owner and project, and hands the credential only to the provisioner', async () => {
     const harness = cloudHarness();
-    harness.setMatch((row) => row.cloudProjectId === 'project-a' && row.revokedAt === undefined);
+    harness.setMatch((row) => row.cloudProjectId === projectIdOf('a') && row.revokedAt === undefined);
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
-    const first = await service.provisionCloudHost({ userId: 'owner-1', projectId: 'project-a' });
+    const first = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('a') });
     expect(first).toMatchObject({ label: 'Cloud', state: 'provisioned' });
     expect(first.deviceId).toMatch(/^agent_/u);
     expect(JSON.stringify(first)).not.toContain(harness.started[0]?.credential ?? 'unreachable');
@@ -949,7 +954,7 @@ describe('HostsService cloud provisioning', () => {
       ownerId: 'owner-1',
       /* Rule 15: the host records the owner, so it is told who that is (FX7 D2). */
       ownerName: 'Ada Owner',
-      projectId: 'project-a',
+      projectId: projectIdOf('a'),
       apiUrl: 'https://api.tau.test',
     });
     expect(harness.started[0]?.credential.length).toBeGreaterThanOrEqual(32);
@@ -962,7 +967,7 @@ describe('HostsService cloud provisioning', () => {
     expect(JSON.stringify(first)).not.toContain(gitCredential);
     expect(harness.devices[0]?.gitCredentialHash).toBe(hashHostGitCredential(gitCredential));
 
-    const second = await service.provisionCloudHost({ userId: 'owner-1', projectId: 'project-a' });
+    const second = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('a') });
     expect(second).toEqual({ deviceId: first.deviceId, label: 'Cloud', state: 'existing' });
     expect(harness.started).toHaveLength(1);
     expect(harness.devices).toHaveLength(1);
@@ -978,12 +983,12 @@ describe('HostsService cloud provisioning', () => {
    */
   it('refuses with a typed 503 carrying the provisioner reason, and still revokes the device it created', async () => {
     const harness = cloudHarness();
-    harness.setMatch((row) => row.cloudProjectId === 'project-b' && row.revokedAt === undefined);
+    harness.setMatch((row) => row.cloudProjectId === projectIdOf('b') && row.revokedAt === undefined);
     harness.failNextStart();
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
     const refusal = await service
-      .provisionCloudHost({ userId: 'owner-1', projectId: 'project-b' })
+      .provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('b') })
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(ServiceUnavailableException);
@@ -1003,7 +1008,7 @@ describe('HostsService cloud provisioning', () => {
    */
   it('shows the provisioner first stderr line rather than the exec command line', async () => {
     const harness = cloudHarness();
-    harness.setMatch((row) => row.cloudProjectId === 'project-c' && row.revokedAt === undefined);
+    harness.setMatch((row) => row.cloudProjectId === projectIdOf('c') && row.revokedAt === undefined);
     harness.failNextStart(
       Object.assign(new Error('Command failed: docker run --detach --name tau-host-agent_1 tau-host:latest'), {
         stderr:
@@ -1013,7 +1018,7 @@ describe('HostsService cloud provisioning', () => {
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
     const refusal = await service
-      .provisionCloudHost({ userId: 'owner-1', projectId: 'project-c' })
+      .provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('c') })
       .catch((error: unknown) => error);
 
     expect((refusal as ServiceUnavailableException).getResponse()).toEqual({
@@ -1052,7 +1057,7 @@ describe('HostsService cloud provisioning', () => {
       ownerId: 'owner-1',
       label: 'Cloud',
       credentialHash: 'hash',
-      cloudProjectId: 'project-c',
+      cloudProjectId: projectIdOf('c'),
     });
     harness.setMatch((row) => row.id === 'device-cloud');
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
@@ -1078,7 +1083,7 @@ describe('HostsService cloud provisioning', () => {
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
     const refusal = await service
-      .provisionCloudHost({ userId: 'owner-1', projectId: 'project-local-only' })
+      .provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('localonly') })
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(ConflictException);
@@ -1096,12 +1101,12 @@ describe('HostsService cloud provisioning', () => {
       label: 'Cloud',
       credentialHash: 'hash',
       gitCredentialHash: null,
-      cloudProjectId: 'project-e',
+      cloudProjectId: projectIdOf('e'),
     });
-    harness.setMatch((row) => row.cloudProjectId === 'project-e');
+    harness.setMatch((row) => row.cloudProjectId === projectIdOf('e'));
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
-    const provisioned = await service.provisionCloudHost({ userId: 'owner-1', projectId: 'project-e' });
+    const provisioned = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('e') });
 
     expect(provisioned.state).toBe('provisioned');
     expect(provisioned.deviceId).not.toBe('device-before-0045');
@@ -1126,7 +1131,7 @@ describe('HostsService cloud provisioning', () => {
       row.ownerId === 'owner-leaving' && row.cloudProjectId !== undefined;
 
     const harness = cloudHarness();
-    harness.devices.push(cloud('device-cloud', 'project-f'));
+    harness.devices.push(cloud('device-cloud', projectIdOf('f')));
     harness.setMatch(accountCloudHosts);
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
     await service.retireCloudHosts('owner-leaving');
@@ -1135,7 +1140,7 @@ describe('HostsService cloud provisioning', () => {
     service.onModuleDestroy();
 
     const stuck = cloudHarness();
-    stuck.devices.push(cloud('device-stuck', 'project-g'));
+    stuck.devices.push(cloud('device-stuck', projectIdOf('g')));
     stuck.failStop('device-stuck');
     stuck.setMatch(accountCloudHosts);
     const stuckService = new HostsService(stuck.database, stuck.redis, stuck.config, stuck.provisioner);
@@ -1147,9 +1152,9 @@ describe('HostsService cloud provisioning', () => {
 
   it('should resolve the push credential to its one project until deprovisioning revokes the device', async () => {
     const harness = cloudHarness();
-    harness.setMatch((row) => row.cloudProjectId === 'project-d' && row.revokedAt === undefined);
+    harness.setMatch((row) => row.cloudProjectId === projectIdOf('d') && row.revokedAt === undefined);
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
-    const { deviceId } = await service.provisionCloudHost({ userId: 'owner-1', projectId: 'project-d' });
+    const { deviceId } = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('d') });
     const [spec] = harness.started;
     /* The database double answers the rows this predicate names, as the real query does by hash. */
     const presenting = (credential: string): void => {
@@ -1160,7 +1165,7 @@ describe('HostsService cloud provisioning', () => {
     await expect(resolveHostGitCredential(harness.database, spec?.gitCredential ?? '')).resolves.toEqual({
       ownerId: 'owner-1',
       deviceId,
-      projectId: 'project-d',
+      projectId: projectIdOf('d'),
     });
     /* The device credential is not a push credential. */
     presenting(spec?.credential ?? 'unreachable');
@@ -1182,7 +1187,7 @@ describe('HostsService cloud provisioning', () => {
       ownerId: 'owner-1',
       label: 'Cloud',
       credentialHash: 'hash',
-      cloudProjectId: 'project-c',
+      cloudProjectId: projectIdOf('c'),
     });
     harness.setMatch((row) => row.id === 'device-cloud');
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
@@ -1204,7 +1209,7 @@ describe('HostsService cloud provisioning', () => {
       chatId: 'chat-1',
       ownerId: 'owner-1',
       /* Derived from the device's project binding: the T0 wire carries none. */
-      projectId: 'project-c',
+      projectId: projectIdOf('c'),
       placement: 'device-cloud',
       state: 'running',
     });
@@ -1484,8 +1489,8 @@ describe('hostControlMessageSchema', () => {
       updatedAt: new Date(0).toISOString(),
     };
     expect(hostControlMessageSchema.parse(run)).toMatchObject({ type: 'run', state: 'awaiting-approval' });
-    expect(hostControlMessageSchema.parse({ ...run, projectId: 'project-a' })).toMatchObject({
-      projectId: 'project-a',
+    expect(hostControlMessageSchema.parse({ ...run, projectId: projectIdOf('a') })).toMatchObject({
+      projectId: projectIdOf('a'),
     });
     expect(hostControlMessageSchema.safeParse({ ...run, state: 'planning' }).success).toBe(false);
     expect(hostControlMessageSchema.safeParse({ ...run, updatedAt: 'yesterday' }).success).toBe(false);

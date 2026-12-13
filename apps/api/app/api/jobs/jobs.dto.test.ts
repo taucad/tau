@@ -6,6 +6,7 @@ import {
   workerActionPublishSchema,
   workerActionReadSchema,
 } from '#api/jobs/jobs.dto.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 const digest = `sha256:${'0'.repeat(64)}`;
 
@@ -25,14 +26,29 @@ const definition = () => ({
 
 describe('job DTO schemas', () => {
   it('accepts one immutable, capability-routed submission', () => {
+    const projectId = generateProjectId();
     expect(
       submitJobSchema.parse({
-        projectId: 'project-1',
+        projectId,
         idempotencyKey: 'request-1',
         definitionDigest: digest,
         definition: definition(),
       }),
-    ).toMatchObject({ projectId: 'project-1', definition: { type: 'openfoam.cfd', slotCost: 4 } });
+    ).toMatchObject({ projectId, definition: { type: 'openfoam.cfd', slotCost: 4 } });
+  });
+
+  it('refuses a submission whose projectId is not a project id', () => {
+    const submission = submitJobSchema.safeParse({
+      projectId: 'project-1',
+      idempotencyKey: 'request-1',
+      definitionDigest: digest,
+      definition: definition(),
+    });
+
+    expect(submission).toMatchObject({
+      success: false,
+      error: { issues: [expect.objectContaining({ code: 'invalid_format', path: ['projectId'] })] },
+    });
   });
 
   it('rejects path escape, duplicate requirements, and non-JSON options', () => {

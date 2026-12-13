@@ -17,6 +17,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import { generatePublicationId } from '@taucad/project-core/publication-id';
 
 /**
  * One release per superseded manifest, against a real PostgreSQL (review F2,
@@ -95,8 +97,8 @@ describe.skipIf(!reachable)('publication reference counting on a real PostgreSQL
   const leases: RepositoryLease[] = [];
   const suffix = randomUUID().slice(0, 8);
   const userId = `user_fence_${suffix}`;
-  const projectId = `proj_fence_${suffix}`;
-  const publicationId = `pub_fence_${suffix}`;
+  const projectId = generateProjectId();
+  const publicationId = generatePublicationId();
 
   /** The bucket, as a map of key to bytes. */
   const bucket = new Map<string, Uint8Array<ArrayBuffer>>();

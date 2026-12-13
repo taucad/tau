@@ -14,6 +14,10 @@ import { evidenceConcurrencyPerPrincipal, EvidenceIngressService } from '#eviden
 import { openEvidence } from '#evidence-seal.js';
 import { projectRun } from '@taucad/agent-observability/projection';
 import { encodeEvidence, evidenceFixture, privateMarker } from '#testing/evidence.fixture.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
+
+/** The cloud host's own project: the one its evidence names. */
+const hostProject = generateProjectId();
 
 vi.mock(import('#evidence-admission.js'), async (original) => ({
   ...(await original()),
@@ -166,10 +170,10 @@ describe('EvidenceIngressService', () => {
 
   it.each([
     { name: 'another project', overrides: { project: 'project-b' } },
-    { name: 'another uploader', overrides: { uploader: 'device-b' } },
+    { name: 'another uploader', overrides: { project: hostProject, uploader: 'device-b' } },
   ])('refuses a cloud host reporting for $name before any database work', async ({ overrides }) => {
     const { service, purposes } = createService();
-    const host = { deviceId: 'device-a', projectId: 'project-a' };
+    const host = { deviceId: 'device-a', projectId: hostProject };
 
     const answer = await refusal(service.admit('user-a', encodeEvidence(await evidenceFixture(overrides)), host));
 
@@ -235,12 +239,12 @@ describe('EvidenceIngressService', () => {
     const { service, purposes } = createService();
 
     await expect(
-      service.admit('user-a', encodeEvidence(await evidenceFixture()), {
+      service.admit('user-a', encodeEvidence(await evidenceFixture({ project: hostProject })), {
         deviceId: 'device-a',
-        projectId: 'project-a',
+        projectId: hostProject,
       }),
     ).resolves.toEqual(receipt);
-    expect(purposes.getAdmissionAuthority).toHaveBeenCalledWith('user-a', 'project-a');
+    expect(purposes.getAdmissionAuthority).toHaveBeenCalledWith('user-a', hostProject);
   });
 
   it('refuses every admission while no payload key is configured', async () => {

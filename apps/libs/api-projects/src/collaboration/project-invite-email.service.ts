@@ -13,10 +13,11 @@ import {
 } from '@taucad/api-email';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type { CollaboratorInviteEmailDelivery } from '@taucad/types/constants';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** One invitation just written, with the raw token that exists only in this request. */
 export type ProjectInviteEmailInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   ownerId: string;
   email: string;
   role: 'read' | 'write';

@@ -12,6 +12,13 @@ const ruleTester = new RuleTester({
 
 const source = 'packages/agent-host/src/wire/commands.schema.ts';
 
+/*
+ * Known gap, deferred from the ID1 review; recorded with F-f in the program handoff (Tau Brain,
+ * `research/artifacts/project-library-fast-path/handoff/resume.md` § 3):
+ * - m4: a Zod re-export that evades `zodReexport` (through an object, a function's return or a second module's
+ *   re-export of a wrapper) still lets its importer write an id field as `z.string()` unseen.
+ */
+
 /**
  * @template {{ filename?: string }} T
  * @param {T[]} cases
@@ -100,6 +107,14 @@ describe('branded-id-field', () => {
           options: [{ snakeCase: true }],
           name: 'snake case, opted in, with a kind',
         },
+        {
+          code: 'const api = makeApi(); api.z.object({ projectId: api.z.string() });',
+          name: 'N1 a `.z` member of a value that is not a namespace import is not Zod',
+        },
+        {
+          code: "import v from './my-zod'; v.z.object({ projectId: v.z.string() });",
+          name: 'N1 a default import is not a namespace import',
+        },
       ]),
       invalid: inSource([
         // Re-review MINOR D:
@@ -112,6 +127,21 @@ describe('branded-id-field', () => {
           code: "import { z } from './my-zod'; z.object({ projectId: z.string() });",
           errors: [{ messageId: 'inlineId' }],
           name: 'D z imported from another module',
+        },
+        {
+          code: "import * as v from './my-zod'; v.z.object({ projectId: v.z.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F-f a namespace import of a local Zod wrapper',
+        },
+        {
+          code: "import { z as base } from 'zod'; export const z = base;",
+          errors: [{ messageId: 'zodReexport' }],
+          name: 'F-f a wrapper that re-exports Zod through a const',
+        },
+        {
+          code: "import * as zod from 'zod'; export { zod };",
+          errors: [{ messageId: 'zodReexport' }],
+          name: 'F-f a wrapper that re-exports an imported Zod namespace',
         },
         { code: "export * from 'zod';", errors: [{ messageId: 'zodReexport' }] },
         { code: "export { z as zz } from 'zod/v4';", errors: [{ messageId: 'zodReexport' }] },
@@ -141,6 +171,11 @@ describe('branded-id-field', () => {
           code: "import * as Z from 'zod'; Z.object({ cId: Z.string() });",
           errors: [{ messageId: 'inlineId' }],
           name: 'F4 a namespace import',
+        },
+        {
+          code: "import * as zod from 'zod'; zod.z.object({ projectId: zod.z.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: "F4 Zod's z reached through a namespace import of zod",
         },
         {
           code: "import { z, string } from 'zod'; z.object({ dId: string() });",

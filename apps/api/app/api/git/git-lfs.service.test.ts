@@ -16,9 +16,14 @@ import { fileLinkVectors } from '@taucad/file-links/vectors';
 import { FileLinksService } from '@taucad/api-object-storage/file-links';
 import type { FileLinksEnvironment } from '@taucad/api-object-storage/file-links';
 import { TAU_DEFAULT_STORAGE_ACCOUNT_ID } from '@taucad/api-object-storage';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 const access: GitAccess = {
-  projectId: 'proj_1',
+  projectId: projectIdOf('1'),
   ownerId: 'user_1',
   role: 'owner',
   callerId: 'user_1',

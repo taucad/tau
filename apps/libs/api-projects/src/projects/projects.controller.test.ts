@@ -21,6 +21,12 @@ import { registeredProjectLimitPerOwner } from '@taucad/api-git-core/git.constan
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ProjectsController } from '#projects/projects.controller.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { projectIdPipe } from '#id-pipes.js';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 type ListedRow = Pick<typeof project.$inferSelect, 'id' | 'ownerId' | 'name' | 'updatedAt'> & {
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- SQL left joins return null for an absent collaborator.
@@ -33,7 +39,7 @@ type ListedRow = Pick<typeof project.$inferSelect, 'id' | 'ownerId' | 'name' | '
 describe('ProjectsController', () => {
   const ownerId = 'user-owner';
   const strangerId = 'user-someone-else';
-  const projectId = 'proj_w18connect';
+  const projectId = projectIdOf('w18connect');
   const dialect = new PgDialect();
   let rows: Array<{ ownerId: string; role?: 'read' | 'write' }>;
   let deletion: Pick<typeof projectDeletion.$inferSelect, 'ownerId' | 'deletedAt'> | undefined;
@@ -240,9 +246,9 @@ describe('ProjectsController', () => {
   it.each(['../escape', '', 'repo/other'])(
     'should reject invalid repository id %j before any reads or writes',
     async (id) => {
-      const registration = controller.register(id, {}, ownerId);
-      await expect(registration).rejects.toBeInstanceOf(BadRequestException);
-      await expect(registration).rejects.toMatchObject({
+      const registration = async () => controller.register(projectIdPipe.transform(id), {}, ownerId);
+      await expect(registration()).rejects.toBeInstanceOf(BadRequestException);
+      await expect(registration()).rejects.toMatchObject({
         response: { code: 'PROJECT_ID_INVALID', message: 'Not a project id' },
       });
       expect(databaseService.database.select).not.toHaveBeenCalled();

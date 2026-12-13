@@ -32,6 +32,8 @@ import { decodeManifest, isTombstoned } from '@taucad/api-git-core/store/manifes
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { repositoryObjectKey } from '@taucad/api-git-core/store/repository-key';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
+import { projectIdPipe } from '@taucad/api-projects/id-pipes';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 const catalogueWindowSeconds = 60;
 
@@ -69,7 +71,7 @@ export class GitCatalogueController {
   // Signs a 900 s link for every object: never from a session snapshot.
   @AuthoritativeSession()
   public async catalogue(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Query('refs') familiesQuery: unknown,
     @User('id') userId: string,
     @Req() request: FastifyRequest,

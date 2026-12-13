@@ -73,6 +73,8 @@ import type {
 import type { PublicationRepositoryLeases, ReadLease } from '@taucad/api-projects/publications/repository-leases';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ObjectStorageService } from '@taucad/api-object-storage';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /**
  * The Tau Hosted Remote's request path in tau-api (charter D1, D3, D4; north
@@ -127,7 +129,7 @@ const digestOf = (bytes: Uint8Array<ArrayBuffer>): string => createHash('sha256'
 
 /** What `authorize` resolved for one request. */
 export type GitAccess = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   /** The tenant whose prefix, plan and bill the bytes land on — never the pusher (D27). */
   readonly ownerId: string;
   /** What the authenticated caller may do with this project. */
@@ -271,7 +273,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * @throws PayloadTooLargeException When the plan allowance is already spent.
    */
   public async authorize(args: {
-    projectId: string;
+    projectId: ProjectId;
     userId: string;
     mode: 'read' | 'write' | 'finalize';
     /** The cloud host the owner's request came through (D21), when it did. */
@@ -860,8 +862,21 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     readonly projectId: string;
     readonly ownerId: string;
   }): Promise<GitReceiptOutcome | undefined> {
+    /* A stored id that no longer parses (ID1 accepts no older format) is
+       skipped with one warning rather than a ZodError and its stack. The
+       scheduler takes an undefined outcome as a failed attempt, as it would a
+       throw, so the row is still retried with backoff; `derive` skips it the
+       same way, so the receipt it applies does not fail. */
+    const parsed = projectIdSchema.safeParse(target.projectId);
+    if (!parsed.success) {
+      this.#logger.warn(
+        { projectId: target.projectId },
+        'A stored project id does not parse; its derived state is not repaired',
+      );
+      return undefined;
+    }
     const access: GitAccess = {
-      projectId: target.projectId,
+      projectId: parsed.data,
       ownerId: target.ownerId,
       role: 'owner',
       callerId: derivedStateCaller,
@@ -1328,7 +1343,17 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * the scheduler) repairs.
    */
   private async derive(receipt: StorageReceipt, manifest: Manifest): Promise<void> {
-    const access = { projectId: receipt.project, ownerId: receipt.owner };
+    /* Swallowed like every failure below, before anything is touched: a stored
+       id that no longer parses (ID1 accepts no older format) derives nothing. */
+    const parsed = projectIdSchema.safeParse(receipt.project);
+    if (!parsed.success) {
+      this.#logger.warn(
+        { projectId: receipt.project },
+        'A receipt’s project id does not parse; its derived state is not rebuilt',
+      );
+      return;
+    }
+    const access = { projectId: parsed.data, ownerId: receipt.owner };
     try {
       await assertProjectActive(this.databaseService.database, access.projectId);
     } catch (error) {

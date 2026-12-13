@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DatabaseService } from '@taucad/api-database';
 import { project, projectCollaborator, user } from '@taucad/api-database/schema';
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 /**
  * Q2: any member reads the project's member directory — account ids, names
@@ -9,7 +14,7 @@ import { ProjectAccessService } from '#collaboration/project-access.service.js';
  * that happens to be one.
  */
 describe('ProjectAccessService.directory (Q2)', () => {
-  const projectId = 'proj_directoryfixture0';
+  const projectId = projectIdOf('directoryfixture');
 
   type Row = { accountId: string; name: string; role?: string };
 

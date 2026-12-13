@@ -25,10 +25,24 @@ import {
   storedPublicationManifestSchema,
   updateProjectShareSchema,
 } from '#publications/publications.dto.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import {
+  projectShareAccessIdSchema,
+  projectShareIdSchema,
+  publicationIdSchema,
+} from '@taucad/project-core/publication-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
+const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
+const shareAccessIdOf = (seed: string) =>
+  projectShareAccessIdSchema.parse(examplePrefixedId(idPrefix.projectShareAccess, seed));
+const shareIdOf = (seed: string) => projectShareIdSchema.parse(examplePrefixedId(idPrefix.projectShare, seed));
 
 describe('publishRequestSchema', () => {
   const valid = {
-    projectId: 'proj',
+    projectId: projectIdOf('p'),
     projectName: 'Demo',
     tag: 'v1',
     revisionId: 'a'.repeat(40),
@@ -43,6 +57,13 @@ describe('publishRequestSchema', () => {
       expect(result.data.tag).toBe('v1');
       expect(result.data.revisionId).toBe('a'.repeat(40));
     }
+  });
+
+  it.each(['proj_abc', 'legacy-repo_7', shareIdOf('1')])('refuses %j as the project id it publishes', (projectId) => {
+    expect(publishRequestSchema.safeParse({ ...valid, projectId })).toMatchObject({
+      success: false,
+      error: { issues: [expect.objectContaining({ code: 'invalid_format', path: ['projectId'] })] },
+    });
   });
 
   it.each(['Ready for print', 'v0', 'V3', 'v3.1', 'refs/tags/v3'])(
@@ -129,7 +150,7 @@ describe('updateProjectShareSchema', () => {
 
 describe('projectShareAccessInviteResponseSchema', () => {
   const grant = {
-    id: 'sga_1',
+    id: shareAccessIdOf('1'),
     recipientEmail: 'friend@example.com',
     status: 'active',
     createdAt: '2026-01-03T00:00:00.000Z',
@@ -182,8 +203,8 @@ describe('publicationOwnerSnapshotSchema', () => {
 
 describe('publicationRowSchema', () => {
   const baseRow: PublicationWireRow = {
-    id: 'pub_1',
-    projectId: 'proj',
+    id: publicationIdOf('1'),
+    projectId: projectIdOf('p'),
     tag: 'v1',
     revisionId: 'a'.repeat(40),
     ownerId: 'user_1',
@@ -201,12 +222,21 @@ describe('publicationRowSchema', () => {
     unpublishedAt: null,
   };
 
+  it('refuses a row whose ids are another kind', () => {
+    const swapped = { ...baseRow, id: shareIdOf('1'), parentPublicationId: projectIdOf('p') };
+
+    expect(publicationRowSchema.safeParse(swapped)).toMatchObject({
+      success: false,
+      error: { issues: [{ path: ['id'] }, { path: ['parentPublicationId'] }] },
+    });
+  });
+
   it('accepts nullables populated and all-null where allowed', () => {
     expect(publicationRowSchema.safeParse(baseRow).success).toBe(true);
     expect(
       publicationRowSchema.safeParse({
         ...baseRow,
-        parentPublicationId: 'parent_pub',
+        parentPublicationId: publicationIdOf('parent'),
         description: 'hello',
       }).success,
     ).toBe(true);
@@ -215,7 +245,7 @@ describe('publicationRowSchema', () => {
   it('should strip internal storage keys from the wire row (no raw-layout disclosure)', () => {
     const parsed = publicationRowSchema.safeParse({
       ...baseRow,
-      manifestKey: 'publications/pub_1/manifest.json',
+      manifestKey: `publications/${publicationIdOf('1')}/manifest.json`,
       ogImageKey: 'defaults/og.png',
       thumbnailKey: 'defaults/thumb.webp',
     });
@@ -287,15 +317,15 @@ describe('publicationUrlsSchema', () => {
 describe('publishResponseSchema', () => {
   it('round-trips and rejects unknown keys in strict mode', () => {
     const payload = {
-      id: 'pub',
+      id: publicationIdOf('1'),
       urls: {
-        view: 'https://app.example/s/tau~shr_1',
-        share: 'https://app.example/s/tau~shr_1',
+        view: `https://app.example/s/tau~${shareIdOf('1')}`,
+        share: `https://app.example/s/tau~${shareIdOf('1')}`,
         og: 'https://cdn.example/og.png',
         thumbnail: 'https://cdn.example/t.webp',
         manifest: 'https://cdn.example/m.json',
       },
-      share: { id: 'shr_1', url: 'https://app.example/s/tau~shr_1', visibility: 'private' },
+      share: { id: shareIdOf('1'), url: `https://app.example/s/tau~${shareIdOf('1')}`, visibility: 'private' },
       version: { tag: 'v1' },
       extra: 'strip',
     };
@@ -308,7 +338,7 @@ describe('publicationViewResponseSchema', () => {
   const entryRelativePath = 'main.ts';
   const manifest = storedPublicationManifestSchema.parse({
     version: 1,
-    projectId: 'proj',
+    projectId: projectIdOf('p'),
     entryPath: entryRelativePath,
     files: { [entryRelativePath]: 'sha256:' + 'a'.repeat(64) },
     kernels: [],
@@ -320,8 +350,8 @@ describe('publicationViewResponseSchema', () => {
   it('round-trips and rejects unknown keys in strict mode', () => {
     const payload = {
       publication: {
-        id: 'pub',
-        projectId: 'proj',
+        id: publicationIdOf('1'),
+        projectId: projectIdOf('p'),
         tag: 'v1',
         revisionId: 'a'.repeat(40),
         ownerId: 'u',
@@ -361,7 +391,7 @@ describe('publicationViewResponseSchema', () => {
 describe('projectShareEnvelopeSchema', () => {
   it('parses a project that has no link yet', () => {
     const result = projectShareEnvelopeSchema.safeParse({
-      project: { id: 'proj_share', name: null, description: null },
+      project: { id: projectIdOf('share'), name: null, description: null },
       share: null,
     });
 
@@ -370,19 +400,19 @@ describe('projectShareEnvelopeSchema', () => {
 
   it('parses a stopped link with its version and invited people', () => {
     const result = projectShareEnvelopeSchema.safeParse({
-      project: { id: 'proj_share', name: 'Tray', description: 'Shared source' },
+      project: { id: projectIdOf('share'), name: 'Tray', description: 'Shared source' },
       share: {
-        id: 'shr_1',
-        url: 'https://app.example/s/tau~shr_1',
+        id: shareIdOf('1'),
+        url: `https://app.example/s/tau~${shareIdOf('1')}`,
         visibility: 'private',
         status: 'stopped',
         stoppedAt: '2026-01-04T00:00:00.000Z',
         publishedAt: '2026-01-02T00:00:00.000Z',
-        currentVersion: { publicationId: 'pub_share', tag: 'v4', revisionId: 'a'.repeat(40) },
+        currentVersion: { publicationId: publicationIdOf('share'), tag: 'v4', revisionId: 'a'.repeat(40) },
         access: {
           grants: [
             {
-              id: 'sga_1',
+              id: shareAccessIdOf('1'),
               recipientEmail: 'friend@example.com',
               status: 'active',
               createdAt: '2026-01-03T00:00:00.000Z',
@@ -399,10 +429,10 @@ describe('projectShareEnvelopeSchema', () => {
 
   it('rejects an unknown link status', () => {
     const result = projectShareEnvelopeSchema.safeParse({
-      project: { id: 'proj_share', name: 'Tray', description: null },
+      project: { id: projectIdOf('share'), name: 'Tray', description: null },
       share: {
-        id: 'shr_1',
-        url: 'https://app.example/s/tau~shr_1',
+        id: shareIdOf('1'),
+        url: `https://app.example/s/tau~${shareIdOf('1')}`,
         visibility: 'private',
         status: 'paused',
         stoppedAt: null,

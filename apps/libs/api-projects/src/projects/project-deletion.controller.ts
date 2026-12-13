@@ -59,6 +59,10 @@ export class ProjectDeletionController {
     return result;
   }
 
+  /**
+   * Deliberately lenient (ID1): the repository-id check, not `projectIdPipe`, so a project stored under an older id
+   * format can still be deleted. This is the recovery path for such rows; a later sweep must not tighten it.
+   */
   private validateId(projectId: string): void {
     if (!isProjectRepositoryId(projectId)) {
       throw new BadRequestException({ code: 'PROJECT_ID_INVALID', message: 'Not a project id' });

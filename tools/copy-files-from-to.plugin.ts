@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readJsonFile } from '@nx/devkit';
 import type { CreateNodes, CreateNodesResult } from '@nx/devkit';
+import { bundledLibrariesTarget } from './bundled-libraries-target';
 
 /** One `from` → `to` copy, with `to` normalised out of its object form. */
 export type CopyFilesEntry = { readonly from: string; readonly to: string };
@@ -38,9 +39,9 @@ const createCopyTarget = (configFilePath: string): CreateNodesResult | undefined
 
   const copyAssetsDependsOn = { dependsOn: ['copy-assets', '^copy-assets'] };
   // This target replaces the tsdown plugin's `build` dependsOn, so it keeps the bundled-library builds that plugin
-  // infers (`build-libraries`, in tools/tsdown.plugin.ts; the name is repeated because Nx loads each plugin alone).
+  // infers (`tools/tsdown.plugin.ts`).
   const buildDependsOn = existsSync(join(projectRoot, 'tsdown.config.ts'))
-    ? { dependsOn: [...copyAssetsDependsOn.dependsOn, 'build-libraries'] }
+    ? { dependsOn: [...copyAssetsDependsOn.dependsOn, bundledLibrariesTarget] }
     : copyAssetsDependsOn;
 
   return {

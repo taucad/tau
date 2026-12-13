@@ -1,7 +1,12 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { inviteEmailSkipReasons } from '@taucad/types/constants';
-import { isProjectRepositoryId } from '@taucad/api-git-core/git.constants';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import {
+  projectShareAccessIdSchema,
+  projectShareIdSchema,
+  publicationIdSchema,
+} from '@taucad/project-core/publication-id';
 
 export const normalizedPublicationAccessEmailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -18,9 +23,8 @@ export const publicationVisibilitySchema = z.enum(['private', 'public']);
  */
 export const publishRequestSchema = z
   .object({
-    /* The same shape the git routes require, so a traversal id is a 400 here
-       rather than a refusal further in (review R1). */
-    projectId: z.string().refine(isProjectRepositoryId, 'projectId must be a project id'),
+    /* A project id, so a traversal id is a 400 here rather than a refusal further in (review R1). */
+    projectId: projectIdSchema,
     projectName: z.string().min(1),
     /**
      * The version's tag, without `refs/tags/`: `v<number>` (B6). The version's
@@ -47,7 +51,7 @@ export class PublishRequestDto extends createZodDto(publishRequestSchema) {}
 
 export const storedPublicationManifestSchema = z.object({
   version: z.literal(1),
-  projectId: z.string(),
+  projectId: projectIdSchema,
   entryPath: z.string(),
   files: z.record(z.string(), z.string()),
   kernels: z.array(z.string()),
@@ -68,12 +72,12 @@ export const publicationOwnerSnapshotSchema = z
 
 export const publicationRowSchema = z
   .object({
-    id: z.string(),
-    projectId: z.string(),
+    id: publicationIdSchema,
+    projectId: projectIdSchema,
     tag: z.string(),
     revisionId: z.string(),
     ownerId: z.string(),
-    parentPublicationId: z.string().nullable(),
+    parentPublicationId: publicationIdSchema.nullable(),
     visibility: publicationVisibilitySchema,
     runtimePin: z.string(),
     kernels: z.array(z.string()),
@@ -99,11 +103,11 @@ export const publicationUrlsSchema = z
 
 export const publishResponseSchema = z
   .object({
-    id: z.string(),
+    id: publicationIdSchema,
     urls: publicationUrlsSchema,
     /** The project's cloud link, which this publish now points at. */
     share: z.object({
-      id: z.string(),
+      id: projectShareIdSchema,
       url: z.url(),
       visibility: publicationVisibilitySchema,
     }),
@@ -126,7 +130,7 @@ export const projectShareAccessStatusSchema = z.enum(['active', 'revoked']);
 /** One invited address on a private cloud link. */
 export const projectShareAccessGrantSchema = z
   .object({
-    id: z.string(),
+    id: projectShareAccessIdSchema,
     recipientEmail: z.email(),
     status: projectShareAccessStatusSchema,
     createdAt: z.iso.datetime(),
@@ -168,7 +172,7 @@ export const updateProjectShareSchema = z
 /** A project's cloud link as its owner sees it. */
 export const projectShareSchema = z
   .object({
-    id: z.string(),
+    id: projectShareIdSchema,
     url: z.url(),
     visibility: publicationVisibilitySchema,
     /** `stopped` after "Stop sharing" (or project deletion); the next publish turns the same link back on. */
@@ -178,7 +182,7 @@ export const projectShareSchema = z
     /** The version the link shows; `revisionId` lets the client tell whether there are unpublished changes. */
     currentVersion: z
       .object({
-        publicationId: z.string(),
+        publicationId: publicationIdSchema,
         tag: z.string(),
         revisionId: z.string(),
       })
@@ -193,7 +197,7 @@ export const projectShareSchema = z
 export const projectShareEnvelopeSchema = z
   .object({
     project: z.object({
-      id: z.string(),
+      id: projectIdSchema,
       name: z.string().nullable(),
       description: z.string().nullable(),
     }),

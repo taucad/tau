@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { telemetryPurposes, telemetryPurposeSchema } from '@taucad/api-database/schema/telemetry-purpose.types';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /**
  * Why a purpose is not available. Every value is a refusal: the resolver has
@@ -109,7 +110,7 @@ export const updateTelemetryPurposesSchema = z
 
 /** The read query. A repeated or empty `projectId` is refused rather than passed on. */
 export const telemetryPurposesQuerySchema = z.object({
-  projectId: z.string().min(1).optional(),
+  projectId: projectIdSchema.optional(),
 });
 
 /** A decision submission. */

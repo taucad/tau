@@ -180,7 +180,7 @@ type ModelDouble = ReturnType<typeof createModel>;
  * actor through this one documented assertion rather than a cast at every call site.
  */
 const asActor = <T>(double: unknown): T =>
-  // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a read-surface double stands in for the actor
+  // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions, tau-lint/id-declaration -- a read-surface double stands in for the actor
   double as T;
 
 const createProject = (units: ReadonlyArray<readonly [string, CadDouble]>, model: ModelDouble = createModel()) =>

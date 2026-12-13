@@ -1555,7 +1555,7 @@
       // `routeKeysOf`. Wire parsers: the object-store and file-manager workers' options, a supplied create id, and the
       // agent host's project storage. Project identity W9: a row's separation mark (`working-copy-row.ts`) and the
       // project a separation's hold names, as the revision client answers it (`held-copy-commands.ts`,
-      // `use-revision-status.ts`).
+      // `use-revision-status.ts`). Branded ids ID1: the project a cloud link's answer names (`project-share-panel.tsx`).
       "files": [
         "apps/libs/files-ui/src/filesystem/handle-store.ts",
         "apps/libs/files-ui/src/filesystem/working-copy-row.ts",
@@ -1563,6 +1563,7 @@
         "apps/libs/project-library/src/runtime/project-library-commands.ts",
         "apps/libs/project-library/src/runtime/project-library-storage.ts",
         "apps/libs/project-library/src/types/project-library.types.ts",
+        "apps/libs/publish-ui/src/components/publish/project-share-panel.tsx",
         "apps/libs/revisions-ui/src/hooks/use-revision-status.ts",
         "apps/ui/app/db/indexeddb-storage.ts",
         "apps/ui/app/hooks/object-store.worker.ts",

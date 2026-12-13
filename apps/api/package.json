@@ -35,6 +35,7 @@
     "@taucad/file-links": "workspace:*",
     "@taucad/filesystem": "workspace:*",
     "@taucad/jobs": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/share": "workspace:*",
     "@taucad/telemetry": "workspace:*",
     "@taucad/types": "workspace:*",
@@ -50,6 +51,7 @@
     "@taucad/agent-host": "workspace:*",
     "@taucad/agent-tools": "workspace:*",
     "@taucad/api-testing": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/vite": "workspace:*"
   },
   "imports": {

@@ -36,10 +36,12 @@
     "@nestjs/config": "^4.0.4",
     "@taucad/api-core": "workspace:*",
     "@taucad/api-observability": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/telemetry": "workspace:*",
     "ioredis": "^5.11.1"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "dotenv": "catalog:",
     "reflect-metadata": "^0.2.2"
   }

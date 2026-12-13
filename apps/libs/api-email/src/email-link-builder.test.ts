@@ -9,6 +9,11 @@ import {
   buildProjectInvitationUrl,
   sanitizeFrontendRedirectPath,
 } from '#email-link-builder.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectShareIdSchema } from '@taucad/project-core/publication-id';
+
+const shareIdOf = (seed: string) => projectShareIdSchema.parse(examplePrefixedId(idPrefix.projectShare, seed));
 
 describe('email link builder', () => {
   it('rewrites Better Auth verification links to the frontend verification route', () => {
@@ -41,8 +46,8 @@ describe('email link builder', () => {
   });
 
   it('builds cloud links from the frontend origin', () => {
-    expect(buildCloudLinkUrl({ frontendURL: 'https://tau.new/', shareId: 'shr_123' })).toBe(
-      'https://tau.new/s/tau~shr_123',
+    expect(buildCloudLinkUrl({ frontendURL: 'https://tau.new/', shareId: shareIdOf('123') })).toBe(
+      `https://tau.new/s/tau~${shareIdOf('123')}`,
     );
   });
 
@@ -74,7 +79,7 @@ describe('email link builder', () => {
       'https://tau.new/invitations/',
       'https://tau.new/invitations/tok/extra',
       'https://tau.new/invitations/tok?redirect=x',
-      'https://tau.new/s/tau~shr_123',
+      `https://tau.new/s/tau~${shareIdOf('123')}`,
     ]) {
       expect(() => {
         check(url);
@@ -173,7 +178,7 @@ describe('email link builder', () => {
           recipientEmail: 'friend@example.com',
           ownerName: 'Ada',
           publicationTitle: 'Bracket',
-          url: 'https://tau.new/s/tau~shr_123',
+          url: `https://tau.new/s/tau~${shareIdOf('123')}`,
         },
       });
     }).not.toThrow();

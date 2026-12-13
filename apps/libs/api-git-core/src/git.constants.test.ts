@@ -26,6 +26,7 @@ import {
 } from '#git.constants.js';
 import { storageLimitBytesByTier } from '@taucad/billing';
 import * as constants from '#git.constants.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment variable names, not identifiers */
 const admittedEnvironment: Readonly<Record<string, string>> = {
@@ -691,11 +692,17 @@ describe('Tau Hosted Remote constants', () => {
   });
 
   it('reads a repository name with or without the .git suffix, and refuses a traversal', () => {
-    expect(projectIdFromRepository('proj_abc.git')).toBe('proj_abc');
-    expect(projectIdFromRepository('proj_abc')).toBe('proj_abc');
+    const projectId = generateProjectId();
+    expect(projectIdFromRepository(`${projectId}.git`)).toBe(projectId);
+    expect(projectIdFromRepository(projectId)).toBe(projectId);
     expect(projectIdFromRepository('../../etc/passwd')).toBeUndefined();
     expect(projectIdFromRepository('a/b.git')).toBeUndefined();
     expect(projectIdFromRepository('')).toBeUndefined();
+  });
+
+  it('refuses a repository name that is storage-safe but not a project id', () => {
+    expect(projectIdFromRepository('proj_abc.git')).toBeUndefined();
+    expect(projectIdFromRepository('legacy-repo_7')).toBeUndefined();
   });
 
   it('frames the service advertisement as git does', () => {

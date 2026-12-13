@@ -36,5 +36,16 @@
     "name": "cloud-path (file-only; dependencies excluded): the cloud project URL builders, which import the project id as a type only. 207 B brotli on Linux, 2026-12-10 (route-key cloud identity D1)",
     "path": "dist/cloud-path.mjs",
     "limit": "0.3 kB"
+  },
+  {
+    "name": "publication-id closure (file-only; dependencies excluded): the publication, cloud link and invitation id kinds and the bundled @taucad/ids files they load, minting included. 991 B brotli on Linux, 2026-12-13, from a clean build (ID1)",
+    "path": [
+      "dist/publication-id.mjs",
+      "dist/libs/ids/src/id-prefix.mjs",
+      "dist/libs/ids/src/id-schema.mjs",
+      "dist/libs/ids/src/id-formats.mjs",
+      "dist/libs/ids/src/id-mint.mjs"
+    ],
+    "limit": "1.1 kB"
   }
 ]

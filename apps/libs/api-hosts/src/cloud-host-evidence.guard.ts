@@ -1,14 +1,16 @@
-import { Inject, Injectable, UnauthorizedException, createParamDecorator } from '@nestjs/common';
+import { Inject, Injectable, Logger, UnauthorizedException, createParamDecorator } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { HostsService } from '#hosts.service.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /** A provisioned cloud host reporting for its owner on its own project (T11). */
 export type CloudHostReporter = {
   readonly deviceId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectId;
 };
 
 const reporterKey = Symbol('cloudHostReporter');
@@ -27,6 +29,8 @@ type ReporterRequest = FastifyRequest & { [reporterKey]?: CloudHostReporter; use
  */
 @Injectable()
 export class CloudHostEvidenceGuard extends AuthGuard implements CanActivate {
+  readonly #logger = new Logger(CloudHostEvidenceGuard.name);
+
   public constructor(
     @Inject(Reflector) reflector: Reflector,
     @Inject(SessionResolver) sessions: SessionResolver,
@@ -44,8 +48,18 @@ export class CloudHostEvidenceGuard extends AuthGuard implements CanActivate {
     if (!device.cloudProjectId) {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
     }
+    /* The device row's binding, re-validated on read (storage policy). One in a format ID1 no longer accepts is
+       refused as a host with no cloud project, never a 500. */
+    const projectId = projectIdSchema.safeParse(device.cloudProjectId);
+    if (!projectId.success) {
+      this.#logger.warn(
+        { deviceId: device.id, projectId: device.cloudProjectId },
+        'A cloud host’s stored project id does not parse; its credential is refused',
+      );
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
+    }
     request.user = { id: device.ownerId };
-    request[reporterKey] = { deviceId: device.id, projectId: device.cloudProjectId };
+    request[reporterKey] = { deviceId: device.id, projectId: projectId.data };
     return true;
   }
 }

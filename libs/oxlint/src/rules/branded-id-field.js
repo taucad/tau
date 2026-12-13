@@ -156,6 +156,21 @@ export const brandedIdFieldRule = {
       const source = node.source?.value;
       if (typeof source === 'string' && ZOD_MODULE.test(source)) {
         context.report({ node, messageId: 'zodReexport' });
+        return;
+      }
+      // A local wrapper: `export const z = base` or `export { zod }` of a namespace imported from Zod.
+      const isZodNamespace = (/** @type {any} */ value) =>
+        bindings.importsZod && value?.type === 'Identifier' && bindings.namespaces.has(value.name);
+      const declarators = node.declaration?.type === 'VariableDeclaration' ? node.declaration.declarations : [];
+      if (source !== undefined) {
+        return;
+      }
+      const viaConst = declarators.some((/** @type {any} */ declarator) => isZodNamespace(declarator.init));
+      const viaSpecifier = (node.specifiers ?? []).some((/** @type {any} */ specifier) =>
+        isZodNamespace(specifier.local),
+      );
+      if (viaConst === true || viaSpecifier === true) {
+        context.report({ node, messageId: 'zodReexport' });
       }
     };
 

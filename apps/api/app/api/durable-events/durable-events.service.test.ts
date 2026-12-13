@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { mock, mockDeep } from 'vitest-mock-extended';
 import type { Redis } from 'ioredis';
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
+import { revisionStreamId } from '#api/durable-events/durable-events.types.js';
 import type { DurableStreamReadOutcome } from '#api/durable-events/durable-events.types.js';
 import type { DatabaseService, DatabaseType } from '@taucad/api-database';
 import type { RedisService } from '@taucad/api-redis';
@@ -50,15 +51,35 @@ const createService = () => {
   const redisClient = mock<Redis>();
   const redisService = mock<RedisService>({ client: redisClient });
   const shutdown = new ShutdownService();
+  const projectAccess = mock<ProjectAccessService>();
   return {
     databaseService,
     redisClient,
     shutdown,
-    service: new DurableEventsService(databaseService, redisService, mock<ProjectAccessService>(), shutdown),
+    projectAccess,
+    service: new DurableEventsService(databaseService, redisService, projectAccess, shutdown),
   };
 };
 
 describe('DurableEventsService', () => {
+  it.each(['proj-w5-legacy', 'proj_abc', 'wc_0123456789abcdefghijk'])(
+    'answers a revision stream of %j, which names no project id, as a project not found, before any access check',
+    async (named) => {
+      const { projectAccess, service } = createService();
+
+      await expect(
+        service.waitForCallerEvents({
+          streamId: revisionStreamId(named),
+          userId: 'user-1',
+          afterSequence: 0,
+          limit: 10,
+          longPollDuration: 0,
+        }),
+      ).rejects.toMatchObject({ status: 404, response: { code: 'PROJECT_NOT_FOUND' } });
+      expect(projectAccess.authorize).not.toHaveBeenCalled();
+    },
+  );
+
   it('reads a jobs snapshot and its events from one repeatable database snapshot during a concurrent append', async () => {
     const { databaseService, service } = createService();
     let committedNextSequence = 1;

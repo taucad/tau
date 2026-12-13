@@ -14,13 +14,18 @@ import { CloudHostEvidenceGuard, HostsService } from '@taucad/api-hosts';
 import { TelemetryPurposeController } from '@taucad/api-agent-observability/telemetry-purposes/telemetry-purpose.controller';
 import type { EffectiveTelemetryPurposes } from '@taucad/api-agent-observability/telemetry-purposes/telemetry-purpose.schema';
 import { TelemetryPurposeService } from '@taucad/api-agent-observability/telemetry-purposes/telemetry-purpose.service';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 type Session = NonNullable<FakeSession>;
 type Device = NonNullable<Awaited<ReturnType<HostsService['authenticateDevice']>>>;
 
 /* A plain value: a mock proxy is not serialisable. Its shape is the service's concern. */
 const effective = { epoch: 'epoch-1', purposes: [] } as unknown as EffectiveTelemetryPurposes;
-const cloudHost = mock<Device>({ id: 'device-1', ownerId: 'owner-1', cloudProjectId: 'project-1' });
+const cloudHost = mock<Device>({ id: 'device-1', ownerId: 'owner-1', cloudProjectId: projectIdOf('one') });
 
 const apps: NestFastifyApplication[] = [];
 const createApp = async () => {
@@ -65,16 +70,16 @@ describe('TelemetryPurposeController', () => {
 
     const response = await app.inject({
       method: 'GET',
-      url: '/v1/telemetry-purposes?projectId=project-1',
+      url: `/v1/telemetry-purposes?projectId=${projectIdOf('one')}`,
       headers: asHost,
     });
 
     expect(response.statusCode).toBe(200);
-    expect(purposes.getEffectivePurposes).toHaveBeenCalledWith('owner-1', 'project-1');
+    expect(purposes.getEffectivePurposes).toHaveBeenCalledWith('owner-1', projectIdOf('one'));
   });
 
   it.each([
-    { name: 'another project', url: '/v1/telemetry-purposes?projectId=project-2' },
+    { name: 'another project', url: `/v1/telemetry-purposes?projectId=${projectIdOf('two')}` },
     { name: 'no project', url: '/v1/telemetry-purposes' },
   ])('answers a cloud host asking about $name as not found', async ({ url }) => {
     const { app, purposes } = await createApp();
@@ -104,9 +109,9 @@ describe('TelemetryPurposeController', () => {
     const { app, getSession, purposes } = await createApp();
     getSession.mockResolvedValue(mock<Session>({ user: { id: 'user-1' } }));
 
-    const response = await app.inject({ method: 'GET', url: '/v1/telemetry-purposes?projectId=project-2' });
+    const response = await app.inject({ method: 'GET', url: `/v1/telemetry-purposes?projectId=${projectIdOf('two')}` });
 
     expect(response.statusCode).toBe(200);
-    expect(purposes.getEffectivePurposes).toHaveBeenCalledWith('user-1', 'project-2');
+    expect(purposes.getEffectivePurposes).toHaveBeenCalledWith('user-1', projectIdOf('two'));
   });
 });

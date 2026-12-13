@@ -3,6 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 import { createDockerCloudHostProvisioner } from '#cloud-host.provisioner.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 describe('createDockerCloudHostProvisioner', () => {
   it('should hand the container its project and both credentials in the env file, never on argv', async () => {
@@ -22,7 +27,7 @@ describe('createDockerCloudHostProvisioner', () => {
       gitCredential: 'taugit_push-secret',
       ownerId: 'owner-1',
       ownerName: 'Ada Owner',
-      projectId: 'proj-1',
+      projectId: projectIdOf('1'),
       apiUrl: 'https://api.tau.test',
     });
 
@@ -32,7 +37,7 @@ describe('createDockerCloudHostProvisioner', () => {
         'TAU_HOST_DEVICE_ID=agent_1',
         'TAU_HOST_CREDENTIAL=device-secret',
         'TAU_HOST_GIT_CREDENTIAL=taugit_push-secret',
-        'TAU_HOST_PROJECT_ID=proj-1',
+        `TAU_HOST_PROJECT_ID=${projectIdOf('1')}`,
         'TAU_API_URL=https://api.tau.test',
         /* Rule 15: who the host's revisions are by (FX7 D2). */
         'TAU_HOST_OWNER_ID=owner-1',
@@ -59,7 +64,7 @@ describe('createDockerCloudHostProvisioner', () => {
       gitCredential: 'taugit_push-secret',
       ownerId: 'owner-1',
       ownerName: 'Ada\nTAU_API_URL=https://evil.test\r',
-      projectId: 'proj-1',
+      projectId: projectIdOf('1'),
       apiUrl: 'https://api.tau.test',
     });
 

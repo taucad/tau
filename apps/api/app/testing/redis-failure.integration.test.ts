@@ -22,6 +22,7 @@ import type { Environment } from '@taucad/api-core';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { PublicationRateLimiterService, RedisService } from '@taucad/api-redis';
 import { RedisHealthIndicator } from '#api/health/redis-health.indicator.js';
+import { generatePublicationId } from '@taucad/project-core/publication-id';
 
 /** The disposable instance is capped low enough that exhaustion is reachable in a test. */
 const containerMaxClients = 20;
@@ -260,7 +261,7 @@ describe.skipIf(!dockerAvailable)('Redis failure matrix (T4)', () => {
 
   it('should mint no credit and authorize no spend when the keyspace is evicted', async () => {
     const limiter = new PublicationRateLimiterService(service);
-    const slot = { publicationId: 't4-publication', viewerHash: 't4-viewer' };
+    const slot = { publicationId: generatePublicationId(), viewerHash: 't4-viewer' };
     const first = await limiter.consumePublicationViewSlot(slot);
     const second = await limiter.consumePublicationViewSlot(slot);
     await service.client.flushall();

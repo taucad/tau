@@ -25,6 +25,8 @@ import { PublicationsService } from '#publications/publications.service.js';
 import { ViewerIdentity } from '#publications/viewer-identity.decorator.js';
 import { ViewerIdentityInterceptor } from '#publications/viewer-identity.interceptor.js';
 import type { ResolvedViewerIdentity } from '#publications/viewer-identity.types.js';
+import type { PublicationId } from '@taucad/project-core/publication-id';
+import { publicationIdPipe } from '#id-pipes.js';
 
 /**
  * Matches an `If-None-Match` request header against a strong ETag. Handles
@@ -82,7 +84,7 @@ export class PublicationsController {
   @Get(':id/files')
   @OptionalAuth()
   public async getPublicationFile(
-    @Param('id') publicationId: string,
+    @Param('id', publicationIdPipe) publicationId: PublicationId,
     @Query('path') path: string | undefined,
     @OptionalUser('id') viewerUserId: string | undefined,
     @Headers('if-none-match') ifNoneMatch: string | undefined,
@@ -122,7 +124,7 @@ export class PublicationsController {
   @OptionalAuth()
   @UseInterceptors(ViewerIdentityInterceptor)
   public async recordView(
-    @Param('id') publicationId: string,
+    @Param('id', publicationIdPipe) publicationId: PublicationId,
     @ViewerIdentity() identity: ResolvedViewerIdentity,
   ): Promise<void> {
     await this.publicationsService.recordView({ publicationId, identity });

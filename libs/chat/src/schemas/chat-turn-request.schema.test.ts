@@ -2,10 +2,11 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { chatTurnRequestSchema, parseChatTurnRequest } from '#schemas/chat-turn-request.schema.js';
 import type { ChatTurnRequestInput } from '#schemas/chat-turn-request.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 const request = (messages: unknown[]) => ({
   id: 'chat_1',
-  projectId: 'project_1',
+  projectId: generateProjectId(),
   execution: { hostId: 'host_1', workspaceId: 'workspace_1', baseRevisionId: 'revision_1' },
   admission: { version: 1, idempotencyKey: 'request_0000000001' },
   messages,
@@ -35,6 +36,21 @@ describe('parseChatTurnRequest', () => {
 
     await expect(parseChatTurnRequest(request([message]))).resolves.toMatchObject({ messages: [message] });
   });
+});
+
+describe('chatTurnRequestSchema projectId', () => {
+  it.each(['project_1', 'proj 1', 'wc_0123456789abcdefghijk'])(
+    'refuses %j as the project a turn belongs to',
+    (projectId) => {
+      const message = { id: 'message_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] };
+      const verdict = chatTurnRequestSchema.safeParse({ ...request([message]), projectId });
+
+      expect(verdict).toMatchObject({
+        success: false,
+        error: { issues: [expect.objectContaining({ code: 'invalid_format', path: ['projectId'] })] },
+      });
+    },
+  );
 });
 
 describe('chatExecutionTargetSchema', () => {

@@ -46,6 +46,22 @@ describe('idSchema', () => {
     expect(z.toJSONSchema(z.object({ digest: idSchema(format) }))).toEqual(plain);
   });
 
+  it('should keep a format described with .describe() or .meta(), in parsing and in JSON Schema', () => {
+    const described: IdSchema<ProjectId> = idSchema(
+      prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }).describe('The project.'),
+    );
+    const annotated: IdSchema<ProjectId> = idSchema(
+      prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }).meta({ title: 'Project' }),
+    );
+
+    expect(described.parse('proj_a00000000000000000000')).toBe('proj_a00000000000000000000');
+    expect(annotated.safeParse('wc_a00000000000000000000').success).toBe(false);
+    expect(z.toJSONSchema(described)).toMatchObject({ description: 'The project.' });
+    expect(z.toJSONSchema(described)).toHaveProperty('pattern');
+    expect(z.toJSONSchema(annotated)).toMatchObject({ title: 'Project' });
+    expect(z.toJSONSchema(annotated)).toHaveProperty('pattern');
+  });
+
   it('should compose into object schemas and report the field path', () => {
     const wire = z.object({ projectId: projectIdSchema, requestId: requestIdSchema.optional() });
     expect(wire.parse({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa' })).toEqual({

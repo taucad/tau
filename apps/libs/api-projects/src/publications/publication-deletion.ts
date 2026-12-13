@@ -1,24 +1,42 @@
 import { addAbortSignal } from 'node:stream';
 import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import type { DatabaseType } from '@taucad/api-database';
 import { lockProjectLifecycle, readProjectDeletion } from '@taucad/api-database/project-lifecycle';
 import { blobRef, projectDeletionManifest, publication } from '@taucad/api-database/schema';
-import type { StoredPublicationManifest } from '#publications/publications.dto.js';
 import { storedPublicationManifestSchema } from '#publications/publications.dto.js';
 import type { ObjectStorageServiceContract } from '@taucad/api-object-storage';
 
 /** Milliseconds allowed for fetching and reading one immutable manifest. */
 export const publicationManifestReadTimeout = 10_000;
 
+/**
+ * A captured manifest as retirement reads it back. Its project id is only compared with the deleted project's, so it
+ * is the stored string: a project whose id predates the project id format still releases its references.
+ */
+// oxlint-disable-next-line tau-lint/branded-id-field -- an id that predates the format is stored; it is compared, not parsed.
+const retiredPublicationManifestSchema = storedPublicationManifestSchema.extend({ projectId: z.string() });
+
+/** A captured manifest as retirement reads it back. */
+export type RetiredPublicationManifest = z.infer<typeof retiredPublicationManifestSchema>;
+
 /** Read exactly the provider-declared object length with a bounded storage deadline.
  * Publication paths have no byte-length ceiling, so a fixed 1 MiB limit would
  * strand valid publications. The private store's Content-Length is the bound;
  * reject a missing length or a truncated/overlong stream rather than guessing.
+ *
+ * Exported for its unit test; retirement reads manifests through
+ * {@link releaseDeletedProjectPublicationReferences}.
+ *
+ * @internal
+ * @param storage - The private manifest reader.
+ * @param manifestKey - The captured manifest's object key.
+ * @returns The manifest, with its project id as stored.
  */
-const readRetiredManifest = async (
+export const readRetiredManifest = async (
   storage: Pick<ObjectStorageServiceContract, 'getBlob'>,
   manifestKey: string,
-): Promise<StoredPublicationManifest> => {
+): Promise<RetiredPublicationManifest> => {
   const signal = AbortSignal.timeout(publicationManifestReadTimeout);
   const stored = await storage.getBlob({ namespace: 'derivatives', key: manifestKey, tier: 'private', signal });
   try {
@@ -42,7 +60,7 @@ const readRetiredManifest = async (
     if (length !== expectedLength) {
       throw new Error('Captured publication manifest is truncated');
     }
-    return storedPublicationManifestSchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    return retiredPublicationManifestSchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
   } finally {
     stored.body.destroy();
   }

@@ -4,6 +4,9 @@ import type { MyUIMessage } from '@taucad/chat';
 import { chatTurnRequestSchema } from '@taucad/chat/schemas';
 import type { CadAgentConfigInput, ChatTurnRequestInput } from '@taucad/chat/schemas';
 import { ChatMessagesValidationPipe } from '#chat.dto.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
+
+const projectId = generateProjectId();
 
 const validUserMessage: MyUIMessage = {
   id: 'msg_1',
@@ -22,7 +25,7 @@ const cadAgent: CadAgentConfigInput = {
 
 const baseBody = {
   id: 'chat_1',
-  projectId: 'proj_1',
+  projectId,
   execution: { hostId: 'host_1', workspaceId: 'workspace_1', baseRevisionId: 'rev_1' },
   admission: { version: 1, idempotencyKey: 'request_0000000001' },
   messages: [validUserMessage],
@@ -55,7 +58,7 @@ describe('chatTurnRequestSchema', () => {
     it('should accept a body with a valid project_name agent', () => {
       const result = chatTurnRequestSchema.safeParse({
         id: 'chat_pn',
-        projectId: 'proj_1',
+        projectId,
         admission: { version: 1, idempotencyKey: 'request_0000000002' },
         messages: [validUserMessage],
         agent: { profile: 'project_name' },
@@ -67,7 +70,7 @@ describe('chatTurnRequestSchema', () => {
     it('should accept a body with a valid commit_name agent', () => {
       const result = chatTurnRequestSchema.safeParse({
         id: 'chat_cn',
-        projectId: 'proj_1',
+        projectId,
         admission: { version: 1, idempotencyKey: 'request_0000000003' },
         messages: [validUserMessage],
         agent: { profile: 'commit_name' },

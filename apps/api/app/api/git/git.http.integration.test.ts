@@ -63,6 +63,7 @@ import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import type { RepositoryStore, StoredObject } from '@taucad/api-git-core/store/port';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { createGitTestListener } from '#api/git/git-test-listener.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 /**
  * The Tau Hosted Remote end to end over the repository store (W4).
@@ -74,7 +75,7 @@ import { createGitTestListener } from '#api/git/git-test-listener.js';
  */
 
 const suffix = randomBytes(5).toString('hex');
-const projectId = `proj-w4-${suffix}`;
+const projectId = generateProjectId();
 const ownerId = `user-owner-${suffix}`;
 
 /** The four callers D27's roles are proved with. */

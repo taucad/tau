@@ -87,6 +87,31 @@ describe('classifyConfig', () => {
     expect(raise?.reasons).toEqual(['reserved entry']);
   });
 
+  it('should match an entry whose path changed by its name, so a raise under a new path is still classified', () => {
+    const [raise] = classifyConfig(
+      config,
+      [{ name: 'total (ESM JS) — measured later', path: ['dist/**/*.js'], limit: '20 kB' }],
+      { base: [js('8 kB')] },
+    );
+
+    expect(raise).toMatchObject({ name: 'total (ESM JS)', from: 8000, to: 20_000, decision: 'operator' });
+    expect(raise?.reasons).toContain('path changed');
+  });
+
+  it('should keep a reserved entry reserved when its path changes', () => {
+    const [raise] = classifyConfig(
+      'packages/runtime/.size-limit.json',
+      [{ name: 'total (ESM JS)', path: ['dist/**/*.mjs', '!dist/**/wasm/**'], limit: '235 kB' }],
+      {
+        base: [
+          { name: 'total (ESM JS)', path: ['dist/**/*.mjs', '!dist/**/wasm/**', '!dist/**/fonts/**'], limit: '234 kB' },
+        ],
+      },
+    );
+
+    expect(raise?.reasons).toEqual(['reserved entry', 'path changed']);
+  });
+
   it('should ignore new entries, new files, unchanged and lowered limits', () => {
     expect(classifyConfig(config, [js('8 kB'), wasm('1 MB')], { base: [js('9 kB')] })).toEqual([]);
     expect(classifyConfig(config, [js('8 kB')], { base: undefined })).toEqual([]);

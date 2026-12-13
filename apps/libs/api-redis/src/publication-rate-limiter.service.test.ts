@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RedisService } from '#redis.service.js';
 import { PublicationRateLimiterService } from '#publication-rate-limiter.service.js';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
+
+const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
 
 function createServiceWithEvalReturns(values: number[]): {
   service: PublicationRateLimiterService;
@@ -21,7 +26,7 @@ describe('PublicationRateLimiterService', () => {
 
     const attempts = Array.from({ length: 6 }, async () =>
       service.consumePublicationViewSlot({
-        publicationId: 'pub_1',
+        publicationId: publicationIdOf('1'),
         viewerHash: 'h-anon',
       }),
     );
@@ -35,7 +40,7 @@ describe('PublicationRateLimiterService', () => {
     const { service, evalSpy } = createServiceWithEvalReturns([1]);
 
     await service.consumePublicationViewSlot({
-      publicationId: 'pub_1',
+      publicationId: publicationIdOf('1'),
       viewerHash: 'h-anon',
     });
 
@@ -52,7 +57,8 @@ describe('PublicationRateLimiterService', () => {
     expect(script).toContain('INCR');
     expect(script).toContain('EXPIRE');
     expect(numberKeys).toBe(1);
-    expect(key).toMatch(/^pub:pub_1:rl:h-anon:\d{8}$/u);
+    expect(key).toMatch(/^pub:pub_[\da-z]{21}:rl:h-anon:\d{8}$/iu);
+    expect(key.split(':')[1]).toBe(publicationIdOf('1'));
     expect(expirySeconds).toBe('86400');
   });
 

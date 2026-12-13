@@ -17,12 +17,13 @@ import type { FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
 import { UseAuth, User } from '@taucad/api-auth';
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
-import { isProjectRepositoryId } from '@taucad/api-git-core/git.constants';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ProjectPreviewDto } from '#projects/project-preview.dto.js';
 import { ProjectPreviewService } from '#projects/project-preview.service.js';
 import { DatabaseService } from '@taucad/api-database';
 import { assertActiveProjectLocked } from '@taucad/api-database/project-lifecycle';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdPipe } from '#id-pipes.js';
 
 @Controller({ path: 'projects', version: '1' })
 @UseAuth()
@@ -38,11 +39,10 @@ export class ProjectPreviewController {
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   public async get(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @User('id') userId: string,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile | undefined> {
-    this.validateId(projectId);
     const { ownerId } = await this.access.authorize(projectId, userId, 'read');
     const bytes = await this.previews.get({ ownerId, projectId });
     await this.access.authorize(projectId, userId, 'read');
@@ -58,12 +58,11 @@ export class ProjectPreviewController {
   @Put(':projectId/preview')
   @Header('Cache-Control', 'private, no-store')
   public async put(
-    @Param('projectId') projectId: string,
+    @Param('projectId', projectIdPipe) projectId: ProjectId,
     @User('id') userId: string,
     @Body() body: ProjectPreviewDto,
     @Headers('if-none-match') ifNoneMatch?: string,
   ): Promise<{ version: string }> {
-    this.validateId(projectId);
     const { ownerId } = await this.access.authorize(projectId, userId, 'write');
     const budget = await this.rateLimiter.consumeDailyBudget({ key: `project:preview:${userId}`, limit: 1000 });
     if (!budget.allowed) {
@@ -78,11 +77,5 @@ export class ProjectPreviewController {
       // Keep deletion waiting until the bounded object-store write settles. A response-time check cannot undo a PUT.
       return this.previews.put({ ownerId, projectId, image: body.image, createOnly: ifNoneMatch === '*' });
     });
-  }
-
-  private validateId(projectId: string): void {
-    if (!isProjectRepositoryId(projectId)) {
-      throw new BadRequestException('Not a project id');
-    }
   }
 }

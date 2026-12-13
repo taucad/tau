@@ -27,6 +27,19 @@ import { AuthGuard, isOptionalAuth } from '@taucad/api-auth';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { ConfigService } from '@nestjs/config';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import {
+  projectShareAccessIdSchema,
+  projectShareIdSchema,
+  publicationIdSchema,
+} from '@taucad/project-core/publication-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
+const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
+const shareAccessIdOf = (seed: string) =>
+  projectShareAccessIdSchema.parse(examplePrefixedId(idPrefix.projectShareAccess, seed));
+const shareIdOf = (seed: string) => projectShareIdSchema.parse(examplePrefixedId(idPrefix.projectShare, seed));
 
 @Injectable()
 class PublicationsHttpTestAuthGuard implements CanActivate {
@@ -173,14 +186,18 @@ describe('Publications HTTP integration', () => {
 
   it('POST /v1/publications returns 201 and strips extra keys from serialized body', async () => {
     publicationService.publishFromRevision.mockResolvedValue({
-      id: 'pub_integration',
+      id: publicationIdOf('integration'),
       urls: {
-        view: 'https://app.example/s/tau~shr_integration',
-        share: 'https://app.example/s/tau~shr_integration',
+        view: `https://app.example/s/tau~${shareIdOf('integration')}`,
+        share: `https://app.example/s/tau~${shareIdOf('integration')}`,
         og: 'https://cdn.example/og.png',
         thumbnail: 'https://cdn.example/thumb.webp',
       },
-      share: { id: 'shr_integration', url: 'https://app.example/s/tau~shr_integration', visibility: 'public' },
+      share: {
+        id: shareIdOf('integration'),
+        url: `https://app.example/s/tau~${shareIdOf('integration')}`,
+        visibility: 'public',
+      },
       version: { tag: 'v1' },
       extraLeak: 'must-not-serialize',
     });
@@ -189,7 +206,7 @@ describe('Publications HTTP integration', () => {
       method: 'POST',
       headers: { Authorization: 'Bearer owner-token', 'content-type': 'application/json' },
       body: JSON.stringify({
-        projectId: 'proj_integration',
+        projectId: projectIdOf('integration'),
         projectName: 'Integration',
         tag: 'v1',
         revisionId: 'a'.repeat(40),
@@ -203,10 +220,10 @@ describe('Publications HTTP integration', () => {
 
     expect(response.status).toBe(201);
     const body = (await response.json()) as Record<string, unknown>;
-    expect(body['id']).toBe('pub_integration');
+    expect(body['id']).toBe(publicationIdOf('integration'));
     expect(body['share']).toEqual({
-      id: 'shr_integration',
-      url: 'https://app.example/s/tau~shr_integration',
+      id: shareIdOf('integration'),
+      url: `https://app.example/s/tau~${shareIdOf('integration')}`,
       visibility: 'public',
     });
     expect(body['version']).toEqual({ tag: 'v1' });
@@ -215,7 +232,7 @@ describe('Publications HTTP integration', () => {
     expect(publicationService.publishFromRevision).toHaveBeenCalledWith({
       ownerId: 'user-owner',
       request: {
-        projectId: 'proj_integration',
+        projectId: projectIdOf('integration'),
         projectName: 'Integration',
         tag: 'v1',
         revisionId: 'a'.repeat(40),
@@ -237,7 +254,7 @@ describe('Publications HTTP integration', () => {
     form.append(
       'manifest',
       JSON.stringify({
-        projectId: 'proj_integration',
+        projectId: projectIdOf('integration'),
         projectName: 'Integration',
         entryPath: 'main.ts',
         visibility: 'public',
@@ -260,7 +277,7 @@ describe('Publications HTTP integration', () => {
    * a storage key from it. The service-side guard lives in `repositoryLocator`,
    * which every lease this project ever gets is hydrated through (NI15).
    */
-  it.each([['../../tmp/evil'], ['proj_1/../../escape'], ['']])(
+  it.each([['../../tmp/evil'], [`${projectIdOf('1')}/../../escape`], ['']])(
     'POST /v1/publications refuses projectId %j without reaching the service',
     async (projectId) => {
       const response = await fetch(`${baseUrl}/v1/publications`, {
@@ -286,7 +303,7 @@ describe('Publications HTTP integration', () => {
       method: 'POST',
       headers: { Authorization: 'Bearer owner-token', 'content-type': 'application/json' },
       body: JSON.stringify({
-        projectId: 'proj_integration',
+        projectId: projectIdOf('integration'),
         projectName: 'Integration',
         entryPath: 'main.ts',
         visibility: 'public',
@@ -316,8 +333,8 @@ describe('Publications HTTP integration', () => {
   it('GET /v1/shares/:shareId passes undefined viewer without Authorization', async () => {
     publicationService.getShareForViewer.mockResolvedValue({
       publication: {
-        id: 'pub_view',
-        projectId: 'proj',
+        id: publicationIdOf('view'),
+        projectId: projectIdOf('view'),
         tag: 'v1',
         revisionId: 'a'.repeat(40),
         ownerId: 'owner',
@@ -339,15 +356,15 @@ describe('Publications HTTP integration', () => {
       },
       viewerRole: 'public',
       urls: {
-        view: 'https://app.example/s/tau~shr_view',
-        share: 'https://app.example/s/tau~shr_view',
+        view: `https://app.example/s/tau~${shareIdOf('view')}`,
+        share: `https://app.example/s/tau~${shareIdOf('view')}`,
         og: 'https://cdn.example/og.png',
         thumbnail: 'https://cdn.example/thumb.webp',
         manifest: 'https://cdn.example/manifest.json',
       },
       manifest: {
         version: 1,
-        projectId: 'proj',
+        projectId: projectIdOf('view'),
         entryPath: 'main.ts',
         files: { 'main.ts': `sha256:${'b'.repeat(64)}` },
         kernels: [],
@@ -359,7 +376,7 @@ describe('Publications HTTP integration', () => {
       extraLeak: 'strip-me',
     });
 
-    const response = await fetch(`${baseUrl}/v1/shares/shr_view`);
+    const response = await fetch(`${baseUrl}/v1/shares/${shareIdOf('view')}`);
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       publication: {
@@ -370,7 +387,7 @@ describe('Publications HTTP integration', () => {
       urls: Record<string, unknown>;
       extraLeak?: string;
     };
-    expect(body.publication.id).toBe('pub_view');
+    expect(body.publication.id).toBe(publicationIdOf('view'));
     expect(body.publication.ownerSnapshot).toEqual({
       id: 'owner',
       name: 'Ada',
@@ -384,7 +401,7 @@ describe('Publications HTTP integration', () => {
     expect(body.urls['manifest']).toBeUndefined();
 
     expect(publicationService.getShareForViewer).toHaveBeenCalledWith({
-      shareId: 'shr_view',
+      shareId: shareIdOf('view'),
       viewerUserId: undefined,
     });
   });
@@ -392,8 +409,8 @@ describe('Publications HTTP integration', () => {
   it('GET /v1/shares/:shareId passes viewer id when Authorization is present', async () => {
     publicationService.getShareForViewer.mockResolvedValue({
       publication: {
-        id: 'pub_auth',
-        projectId: 'proj',
+        id: publicationIdOf('auth'),
+        projectId: projectIdOf('view'),
         tag: 'v1',
         revisionId: 'a'.repeat(40),
         ownerId: 'owner',
@@ -412,14 +429,14 @@ describe('Publications HTTP integration', () => {
       },
       viewerRole: 'owner',
       urls: {
-        view: 'https://app.example/s/tau~shr_auth',
-        share: 'https://app.example/s/tau~shr_auth',
+        view: `https://app.example/s/tau~${shareIdOf('auth')}`,
+        share: `https://app.example/s/tau~${shareIdOf('auth')}`,
         og: 'https://cdn.example/og.png',
         thumbnail: 'https://cdn.example/thumb.webp',
       },
       manifest: {
         version: 1,
-        projectId: 'proj',
+        projectId: projectIdOf('view'),
         entryPath: 'main.ts',
         files: { 'main.ts': `sha256:${'c'.repeat(64)}` },
         kernels: [],
@@ -430,29 +447,29 @@ describe('Publications HTTP integration', () => {
       files: { 'main.ts': 'https://blobs.example/o' },
     });
 
-    const response = await fetch(`${baseUrl}/v1/shares/shr_auth`, {
+    const response = await fetch(`${baseUrl}/v1/shares/${shareIdOf('auth')}`, {
       headers: { Authorization: 'Bearer owner-token' },
     });
     expect(response.status).toBe(200);
 
     expect(publicationService.getShareForViewer).toHaveBeenCalledWith({
-      shareId: 'shr_auth',
+      shareId: shareIdOf('auth'),
       viewerUserId: 'user-owner',
     });
   });
 
   it('GET /v1/publications/:id is gone: a cloud link is read at /v1/shares/:shareId', async () => {
-    const response = await fetch(`${baseUrl}/v1/publications/pub_view`);
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('view')}`);
 
     expect(response.status).toBe(404);
     expect(publicationService.getShareForViewer).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['GET', '/v1/publications/pub_auth/access'],
-    ['POST', '/v1/publications/pub_auth/access'],
-    ['DELETE', '/v1/publications/pub_auth/access/sga_1'],
-    ['PATCH', '/v1/publications/pub_auth/visibility'],
+    ['GET', `/v1/publications/${publicationIdOf('auth')}/access`],
+    ['POST', `/v1/publications/${publicationIdOf('auth')}/access`],
+    ['DELETE', `/v1/publications/${publicationIdOf('auth')}/access/${shareAccessIdOf('1')}`],
+    ['PATCH', `/v1/publications/${publicationIdOf('auth')}/visibility`],
   ])('%s %s no longer exists', async (method, path) => {
     const hasBody = method === 'POST' || method === 'PATCH';
     const response = await fetch(`${baseUrl}${path}`, {
@@ -469,19 +486,24 @@ describe('Publications HTTP integration', () => {
 
   it('GET /v1/projects/:projectId/share returns the owner cloud link envelope', async () => {
     publicationService.getProjectShareEnvelope.mockResolvedValue({
-      project: { id: 'proj_share', name: 'Tray', description: null },
+      project: { id: projectIdOf('share'), name: 'Tray', description: null },
       share: {
-        id: 'shr_share',
-        url: 'https://app.example/s/tau~shr_share',
+        id: shareIdOf('share'),
+        url: `https://app.example/s/tau~${shareIdOf('share')}`,
         visibility: 'private',
         status: 'active',
         stoppedAt: null,
         publishedAt: '2026-01-02T00:00:00.000Z',
-        currentVersion: { publicationId: 'pub_share', tag: 'v1', revisionId: 'a'.repeat(40), extraLeak: 'strip-me' },
+        currentVersion: {
+          publicationId: publicationIdOf('share'),
+          tag: 'v1',
+          revisionId: 'a'.repeat(40),
+          extraLeak: 'strip-me',
+        },
         access: {
           grants: [
             {
-              id: 'sga_1',
+              id: shareAccessIdOf('1'),
               recipientEmail: 'friend@example.com',
               status: 'active',
               createdAt: '2026-01-03T00:00:00.000Z',
@@ -495,7 +517,7 @@ describe('Publications HTTP integration', () => {
       extraLeak: 'strip-me',
     });
 
-    const response = await fetch(`${baseUrl}/v1/projects/proj_share/share`, {
+    const response = await fetch(`${baseUrl}/v1/projects/${projectIdOf('share')}/share`, {
       headers: { Authorization: 'Bearer owner-token' },
     });
 
@@ -509,23 +531,27 @@ describe('Publications HTTP integration', () => {
       currentPublication?: unknown;
       extraLeak?: string;
     };
-    expect(body.share.id).toBe('shr_share');
-    expect(body.share.currentVersion).toEqual({ publicationId: 'pub_share', tag: 'v1', revisionId: 'a'.repeat(40) });
+    expect(body.share.id).toBe(shareIdOf('share'));
+    expect(body.share.currentVersion).toEqual({
+      publicationId: publicationIdOf('share'),
+      tag: 'v1',
+      revisionId: 'a'.repeat(40),
+    });
     expect(body.share.access.grants).toHaveLength(1);
     expect(body.share.access.grants[0]?.extraLeak).toBeUndefined();
     /* No compatibility fields: the old envelope's keys are not on the wire. */
     expect(body.currentPublication).toBeUndefined();
     expect(body.extraLeak).toBeUndefined();
     expect(publicationService.getProjectShareEnvelope).toHaveBeenCalledWith({
-      projectId: 'proj_share',
+      projectId: projectIdOf('share'),
       ownerId: 'user-owner',
     });
   });
 
   it('PATCH /v1/projects/:projectId/share validates and forwards who can open the link', async () => {
     publicationService.updateProjectShare.mockResolvedValue({
-      id: 'shr_share',
-      url: 'https://app.example/s/tau~shr_share',
+      id: shareIdOf('share'),
+      url: `https://app.example/s/tau~${shareIdOf('share')}`,
       visibility: 'public',
       status: 'active',
       stoppedAt: null,
@@ -534,23 +560,23 @@ describe('Publications HTTP integration', () => {
       access: { grants: [] },
     });
 
-    const response = await fetch(`${baseUrl}/v1/projects/proj_share/share`, {
+    const response = await fetch(`${baseUrl}/v1/projects/${projectIdOf('share')}/share`, {
       method: 'PATCH',
       headers: { Authorization: 'Bearer owner-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({ visibility: 'public' }),
     });
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ id: 'shr_share', visibility: 'public' });
+    await expect(response.json()).resolves.toMatchObject({ id: shareIdOf('share'), visibility: 'public' });
     expect(publicationService.updateProjectShare).toHaveBeenCalledWith({
-      projectId: 'proj_share',
+      projectId: projectIdOf('share'),
       ownerId: 'user-owner',
       visibility: 'public',
     });
   });
 
   it('PATCH /v1/projects/:projectId/share rejects invalid visibility literals', async () => {
-    const response = await fetch(`${baseUrl}/v1/projects/proj_share/share`, {
+    const response = await fetch(`${baseUrl}/v1/projects/${projectIdOf('share')}/share`, {
       method: 'PATCH',
       headers: { Authorization: 'Bearer owner-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({ visibility: 'secret' }),
@@ -563,20 +589,20 @@ describe('Publications HTTP integration', () => {
   it('DELETE /v1/projects/:projectId/share stops sharing with 204', async () => {
     publicationService.stopProjectShare.mockResolvedValue(undefined);
 
-    const response = await fetch(`${baseUrl}/v1/projects/proj_share/share`, {
+    const response = await fetch(`${baseUrl}/v1/projects/${projectIdOf('share')}/share`, {
       method: 'DELETE',
       headers: { Authorization: 'Bearer owner-token' },
     });
 
     expect(response.status).toBe(204);
     expect(publicationService.stopProjectShare).toHaveBeenCalledWith({
-      projectId: 'proj_share',
+      projectId: projectIdOf('share'),
       ownerId: 'user-owner',
     });
   });
 
   it('DELETE /v1/projects/:projectId/share needs a signed-in owner', async () => {
-    const response = await fetch(`${baseUrl}/v1/projects/proj_share/share`, { method: 'DELETE' });
+    const response = await fetch(`${baseUrl}/v1/projects/${projectIdOf('share')}/share`, { method: 'DELETE' });
 
     expect(response.status).toBe(403);
     expect(publicationService.stopProjectShare).not.toHaveBeenCalled();
@@ -584,7 +610,7 @@ describe('Publications HTTP integration', () => {
 
   it('POST /v1/projects/:projectId/share/access forwards a normalized address and answers the email outcome', async () => {
     publicationService.inviteProjectShareAccess.mockResolvedValue({
-      id: 'sga_2',
+      id: shareAccessIdOf('2'),
       recipientEmail: 'team@example.com',
       status: 'active',
       createdAt: new Date().toISOString(),
@@ -592,7 +618,7 @@ describe('Publications HTTP integration', () => {
       email: { status: 'skipped', reason: 'email_disabled' },
     });
 
-    const response = await fetch(`${baseUrl}/v1/projects/proj_share/share/access`, {
+    const response = await fetch(`${baseUrl}/v1/projects/${projectIdOf('share')}/share/access`, {
       method: 'POST',
       headers: { Authorization: 'Bearer owner-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: ' Team@Example.com ', notifyRecipient: true }),
@@ -603,7 +629,7 @@ describe('Publications HTTP integration', () => {
     expect(body.recipientEmail).toBe('team@example.com');
     expect(body.email).toEqual({ status: 'skipped', reason: 'email_disabled' });
     expect(publicationService.inviteProjectShareAccess).toHaveBeenCalledWith({
-      projectId: 'proj_share',
+      projectId: projectIdOf('share'),
       ownerId: 'user-owner',
       recipientEmail: 'team@example.com',
       notifyRecipient: true,
@@ -612,32 +638,35 @@ describe('Publications HTTP integration', () => {
 
   it('DELETE /v1/projects/:projectId/share/access/:accessId removes an invited address', async () => {
     publicationService.revokeProjectShareAccess.mockResolvedValue({
-      id: 'sga_2',
+      id: shareAccessIdOf('2'),
       recipientEmail: 'team@example.com',
       status: 'revoked',
       createdAt: new Date().toISOString(),
       revokedAt: new Date().toISOString(),
     });
 
-    const response = await fetch(`${baseUrl}/v1/projects/proj_share/share/access/sga_2`, {
-      method: 'DELETE',
-      headers: { Authorization: 'Bearer owner-token' },
-    });
+    const response = await fetch(
+      `${baseUrl}/v1/projects/${projectIdOf('share')}/share/access/${shareAccessIdOf('2')}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer owner-token' },
+      },
+    );
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as { status: string };
     expect(body.status).toBe('revoked');
     expect(publicationService.revokeProjectShareAccess).toHaveBeenCalledWith({
-      projectId: 'proj_share',
+      projectId: projectIdOf('share'),
       ownerId: 'user-owner',
-      accessId: 'sga_2',
+      accessId: shareAccessIdOf('2'),
     });
   });
 
   it('PATCH /v1/publications/:id/views records an anonymous view without issuing a cookie', async () => {
     publicationService.recordView.mockResolvedValue(undefined);
 
-    const response = await fetch(`${baseUrl}/v1/publications/pub_view/views`, {
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('view')}/views`, {
       method: 'PATCH',
     });
 
@@ -649,7 +678,7 @@ describe('Publications HTTP integration', () => {
       publicationId: string;
       identity: { viewerHash: string; sessionUserId?: string };
     };
-    expect(recordViewCall.publicationId).toBe('pub_view');
+    expect(recordViewCall.publicationId).toBe(publicationIdOf('view'));
     expect(typeof recordViewCall.identity.viewerHash).toBe('string');
     expect(recordViewCall.identity.viewerHash.length).toBeGreaterThan(0);
     expect(recordViewCall.identity.sessionUserId).toBeUndefined();
@@ -658,7 +687,7 @@ describe('Publications HTTP integration', () => {
   it('PATCH /v1/publications/:id/views does not issue cookie for authenticated session', async () => {
     publicationService.recordView.mockResolvedValue(undefined);
 
-    const response = await fetch(`${baseUrl}/v1/publications/pub_view/views`, {
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('view')}/views`, {
       method: 'PATCH',
       headers: { Authorization: 'Bearer owner-token' },
     });
@@ -681,7 +710,7 @@ describe('Publications HTTP integration', () => {
     });
 
     const response = await fetch(
-      `${baseUrl}/v1/publications/pub_files/files?path=${encodeURIComponent('src/main.ts')}`,
+      `${baseUrl}/v1/publications/${publicationIdOf('files')}/files?path=${encodeURIComponent('src/main.ts')}`,
       {
         headers: { Authorization: 'Bearer owner-token' },
       },
@@ -694,7 +723,7 @@ describe('Publications HTTP integration', () => {
     await expect(response.text()).resolves.toBe('blob-bytes');
 
     expect(publicationService.resolvePublicationFile).toHaveBeenCalledWith({
-      publicationId: 'pub_files',
+      publicationId: publicationIdOf('files'),
       viewerUserId: 'user-owner',
       path: 'src/main.ts',
     });
@@ -704,7 +733,7 @@ describe('Publications HTTP integration', () => {
     const sha = 'e'.repeat(64);
     publicationService.resolvePublicationFile.mockResolvedValue({ sha256Hex: sha, etag: `"${sha}"` });
 
-    const response = await fetch(`${baseUrl}/v1/publications/pub_files/files?path=main.ts`, {
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('files')}/files?path=main.ts`, {
       headers: { Authorization: 'Bearer owner-token', 'If-None-Match': `"${sha}"` },
     });
 
@@ -719,7 +748,7 @@ describe('Publications HTTP integration', () => {
       new UnauthorizedException({ code: publicationApiCode.UNAUTHORIZED, message: 'Authentication required' }),
     );
 
-    const response = await fetch(`${baseUrl}/v1/publications/pub_files/files?path=main.ts`);
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('files')}/files?path=main.ts`);
 
     expect(response.status).toBe(401);
     const body = (await response.json()) as { code: string };
@@ -731,7 +760,7 @@ describe('Publications HTTP integration', () => {
       new ForbiddenException({ code: publicationApiCode.FORBIDDEN, message: 'This link is for invited people only' }),
     );
 
-    const response = await fetch(`${baseUrl}/v1/publications/pub_files/files?path=main.ts`, {
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('files')}/files?path=main.ts`, {
       headers: { Authorization: 'Bearer owner-token' },
     });
 
@@ -745,7 +774,7 @@ describe('Publications HTTP integration', () => {
       new BadRequestException({ code: publicationApiCode.INVALID_PATH, message: 'Missing path query' }),
     );
 
-    const response = await fetch(`${baseUrl}/v1/publications/pub_files/files`, {
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('files')}/files`, {
       headers: { Authorization: 'Bearer owner-token' },
     });
 
@@ -763,7 +792,7 @@ describe('Publications HTTP integration', () => {
       ),
     );
 
-    const response = await fetch(`${baseUrl}/v1/publications/pub_view/views`, {
+    const response = await fetch(`${baseUrl}/v1/publications/${publicationIdOf('view')}/views`, {
       method: 'PATCH',
     });
 

@@ -1,9 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+import { Logger } from '@nestjs/common';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import type { DatabaseService } from '@taucad/api-database';
 import { hostDevice } from '@taucad/api-database/schema';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /**
  * A cloud host's repository-scoped push credential (D21, I10): the third
@@ -15,6 +18,8 @@ import { hostDevice } from '@taucad/api-database/schema';
  * construction, and only `git-transport.ts` resolves it.
  */
 export const hostGitCredentialPrefix = 'taugit_';
+
+const logger = new Logger('HostGitCredential');
 
 /**
  * The hash a row stores. Same construction as the device credential's, so a
@@ -38,7 +43,7 @@ export const mintHostGitCredential = (): string => `${hostGitCredentialPrefix}${
 export type HostGitPrincipal = {
   readonly ownerId: string;
   readonly deviceId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectId;
 };
 
 /**
@@ -70,5 +75,14 @@ export const resolveHostGitCredential = async (
   if (!row?.cloudProjectId) {
     return undefined;
   }
-  return { ownerId: row.ownerId, deviceId: row.id, projectId: row.cloudProjectId };
+  /* Re-validated on read (storage policy): a binding in a format ID1 no longer accepts resolves to nothing. */
+  const projectId = projectIdSchema.safeParse(row.cloudProjectId);
+  if (!projectId.success) {
+    logger.warn(
+      { deviceId: row.id, projectId: row.cloudProjectId },
+      'A cloud host’s stored project id does not parse; its push credential is refused',
+    );
+    return undefined;
+  }
+  return { ownerId: row.ownerId, deviceId: row.id, projectId: projectId.data };
 };

@@ -12,6 +12,9 @@ import {
   UpdateProjectShareDto,
 } from '#publications/publications.dto.js';
 import { PublicationsService } from '#publications/publications.service.js';
+import type { ProjectShareAccessId, ProjectShareId } from '@taucad/project-core/publication-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { accessIdPipe, projectIdPipe, shareIdPipe } from '#id-pipes.js';
 
 /**
  * The owner's side of a project's one stable cloud link (stable cloud link
@@ -27,7 +30,7 @@ export class ProjectShareController {
   @UseAuth()
   @ZodSerializerDto(ProjectShareEnvelopeDto)
   public async getProjectShare(
-    @Param('id') projectId: string,
+    @Param('id', projectIdPipe) projectId: ProjectId,
     @User('id') ownerId: string,
   ): Promise<ProjectShareEnvelopeDto> {
     return this.publicationsService.getProjectShareEnvelope({ projectId, ownerId });
@@ -37,7 +40,7 @@ export class ProjectShareController {
   @UseAuth()
   @ZodSerializerDto(ProjectShareDto)
   public async updateProjectShare(
-    @Param('id') projectId: string,
+    @Param('id', projectIdPipe) projectId: ProjectId,
     @User('id') ownerId: string,
     @Body() body: UpdateProjectShareDto,
   ): Promise<ProjectShareDto> {
@@ -48,7 +51,10 @@ export class ProjectShareController {
   @Delete(':id/share')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseAuth()
-  public async stopProjectShare(@Param('id') projectId: string, @User('id') ownerId: string): Promise<void> {
+  public async stopProjectShare(
+    @Param('id', projectIdPipe) projectId: ProjectId,
+    @User('id') ownerId: string,
+  ): Promise<void> {
     await this.publicationsService.stopProjectShare({ projectId, ownerId });
   }
 
@@ -57,7 +63,7 @@ export class ProjectShareController {
   @UseAuth()
   @ZodSerializerDto(ProjectShareAccessInviteResponseDto)
   public async inviteAccess(
-    @Param('id') projectId: string,
+    @Param('id', projectIdPipe) projectId: ProjectId,
     @User('id') ownerId: string,
     @Body() body: InviteProjectShareAccessDto,
   ): Promise<ProjectShareAccessInviteResponseDto> {
@@ -73,8 +79,8 @@ export class ProjectShareController {
   @UseAuth()
   @ZodSerializerDto(ProjectShareAccessGrantDto)
   public async revokeAccess(
-    @Param('id') projectId: string,
-    @Param('accessId') accessId: string,
+    @Param('id', projectIdPipe) projectId: ProjectId,
+    @Param('accessId', accessIdPipe) accessId: ProjectShareAccessId,
     @User('id') ownerId: string,
   ): Promise<ProjectShareAccessGrantDto> {
     return this.publicationsService.revokeProjectShareAccess({ projectId, ownerId, accessId });
@@ -94,7 +100,7 @@ export class SharesController {
   @OptionalAuth()
   @ZodSerializerDto(PublicationViewResponseDto)
   public async getShare(
-    @Param('shareId') shareId: string,
+    @Param('shareId', shareIdPipe) shareId: ProjectShareId,
     @OptionalUser('id') viewerUserId: string | undefined,
   ): Promise<PublicationViewResponseDto> {
     return this.publicationsService.getShareForViewer({ shareId, viewerUserId });

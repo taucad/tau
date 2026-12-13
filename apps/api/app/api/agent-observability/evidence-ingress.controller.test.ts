@@ -17,6 +17,11 @@ import {
 import { EvidenceIngressService } from '@taucad/api-agent-observability/evidence-ingress.service';
 import type { EvidenceReceipt } from '@taucad/api-agent-observability/evidence-admission';
 import { CloudHostEvidenceGuard, HostsService } from '@taucad/api-hosts';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 type Session = NonNullable<FakeSession>;
 
@@ -91,7 +96,7 @@ describe('EvidenceIngressController', () => {
   });
 
   it('admits a cloud host for its owner, bound to its device and project', async () => {
-    const { app, ingress } = await createApp(false, device('project-1'));
+    const { app, ingress } = await createApp(false, device(projectIdOf('one')));
     const body = JSON.stringify({ marker });
 
     const response = await post(app, body, { authorization: 'Bearer device-credential' });
@@ -99,7 +104,7 @@ describe('EvidenceIngressController', () => {
     expect(response.statusCode).toBe(200);
     expect(ingress.admit).toHaveBeenCalledWith('owner-1', Uint8Array.from(Buffer.from(body)), {
       deviceId: 'device-1',
-      projectId: 'project-1',
+      projectId: projectIdOf('one'),
     });
   });
 

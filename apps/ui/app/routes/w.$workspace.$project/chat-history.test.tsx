@@ -21,6 +21,7 @@ import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { arriveFirstMessage, departFirstMessage } from '#lib/departing-first-message.js';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 // `useKernel` must NOT be called from chat-history anymore — guard with a
 // throwing mock so any regression is caught loudly.
@@ -540,7 +541,7 @@ describe('ChatHistory — submit routes through useCadChatClient', () => {
     };
     const wireBody = {
       id: 'chat_test',
-      projectId: 'project_test',
+      projectId: generateProjectId(),
       messages: [userMessage],
       agent: cadChatRef.current.agent,
       admission: { version: 1, idempotencyKey: 'request_0000000001' },

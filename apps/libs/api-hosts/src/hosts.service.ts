@@ -32,6 +32,7 @@ import type { CloudHostProvisioner } from '#cloud-host.provisioner.js';
 import { hashHostGitCredential, mintHostGitCredential } from '#host-git-credential.js';
 import { hostCapabilitiesSchema, hostControlMessageSchema } from '#hosts.dto.js';
 import type { HostCapabilities, HostControlMessage } from '#hosts.dto.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 const pairingLifetimeSeconds = 600;
 /**
@@ -374,7 +375,7 @@ export class HostsService implements OnModuleDestroy {
    * when the provisioner refuses or is unreachable; the half-created device is
    * revoked first.
    */
-  public async provisionCloudHost(options: { userId: string; projectId: string }): Promise<{
+  public async provisionCloudHost(options: { userId: string; projectId: ProjectId }): Promise<{
     readonly deviceId: string;
     readonly label: string;
     readonly state: 'existing' | 'provisioned';

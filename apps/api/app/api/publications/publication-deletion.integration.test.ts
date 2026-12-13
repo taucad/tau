@@ -12,6 +12,7 @@ import {
   releaseDeletedProjectPublicationReferences,
   publicationManifestReadTimeout,
 } from '@taucad/api-projects/publications/publication-deletion';
+import type { RetiredPublicationManifest } from '@taucad/api-projects/publications/publication-deletion';
 import { collectZeroCountBlobs } from '@taucad/api-git-mirror/maintenance/blob-collector';
 import { blobKeyFromSha256Hex, sha256HexFromBytes } from '@taucad/api-object-storage/sha256';
 import {
@@ -20,7 +21,6 @@ import {
 } from '@taucad/api-projects/publications/publication-materializer';
 import type { MaterializerDependencies } from '@taucad/api-projects/publications/publication-materializer';
 import { PublicationsService } from '@taucad/api-projects/publications/publications.service';
-import type { StoredPublicationManifest } from '@taucad/api-projects/publications/publications.dto';
 import type { DatabaseService, DatabaseType } from '@taucad/api-database';
 import { lockProjectLifecycle } from '@taucad/api-database/project-lifecycle';
 import * as schema from '@taucad/api-database/schema';
@@ -28,6 +28,9 @@ import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { createScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import type { ScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { generateProjectShareId, generatePublicationId } from '@taucad/project-core/publication-id';
 
 /** Real transactions and independent pooled connections; all data lives in a disposable database. */
 describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publication deletion lifecycle', () => {
@@ -61,11 +64,12 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
     await scratch?.drop();
   });
 
-  const seed = async () => {
+  /** @param legacyProjectId - An older storage-safe name, for a project that predates the project id format. */
+  const seed = async <Id extends string = ProjectId>(legacyProjectId?: Id) => {
+    const projectId = legacyProjectId ?? generateProjectId();
     const suffix = randomUUID();
     const ownerId = `owner_${suffix}`;
-    const projectId = `project_${suffix}`;
-    const publicationId = `publication_${suffix}`;
+    const publicationId = generatePublicationId();
     const revisionId = 'a'.repeat(40);
     const manifestKey = `publications/${publicationId}/${revisionId}.json`;
     await database
@@ -94,13 +98,13 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
       throw new Error('Publication fixture failed');
     }
     /* The project's cloud link shows this version, so the viewer and the file proxy reach it. */
-    const shareId = `shr_${suffix}`;
+    const shareId = generateProjectShareId();
     await database
       .update(schema.project)
       .set({ currentPublicationId: publicationId })
       .where(eq(schema.project.id, projectId));
     await database.insert(schema.projectShare).values({ id: shareId, projectId, ownerId, visibility: 'private' });
-    const manifest: StoredPublicationManifest = {
+    const manifest: RetiredPublicationManifest = {
       version: 1,
       projectId,
       entryPath: 'main.ts',
@@ -321,7 +325,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
           .values({ sha256: last, sizeBytes: 1n, refcount: fault === 'insufficient count' ? 1 : 3 });
       }
       if (fault === 'wrong project') {
-        fixture.manifest.projectId = 'another-project';
+        fixture.manifest.projectId = generateProjectId();
       }
       if (fault === 'bad digest') {
         fixture.manifest.files['other.ts'] = 'invalid';
@@ -519,6 +523,18 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
       expect(await refcount(shared)).toBe(deleted ? 1 : 2);
     },
   );
+
+  it('should release a manifest captured for a project whose id predates the project id format', async () => {
+    const fixture = await seed(`legacy-repo_${randomUUID().slice(0, 8)}`);
+    const shared = digest();
+    fixture.manifest.files = { 'main.ts': `sha256:${shared}` };
+    storeManifest(fixture);
+    await database.insert(schema.blobRef).values({ sha256: shared, sizeBytes: 1n, refcount: 1 });
+    await intent(fixture);
+    expect(await release(fixture)).toBe(1);
+    expect(await refcount(shared)).toBe(0);
+    expect(await receipt(fixture)).toMatchObject({ releasedAt: purgeAfter, lastError: null });
+  });
 
   it('should release captured references after the account and project rows have cascaded away', async () => {
     const fixture = await seed();

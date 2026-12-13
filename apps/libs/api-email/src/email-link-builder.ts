@@ -1,4 +1,5 @@
 import type { EmailTemplate } from '#email.types.js';
+import type { ProjectShareId } from '@taucad/project-core/publication-id';
 
 const authEmailPaths = {
   'magic-link': '/auth/magic-link/verify',
@@ -117,7 +118,7 @@ export const buildCloudLinkUrl = ({
   shareId,
 }: {
   readonly frontendURL: string;
-  readonly shareId: string;
+  readonly shareId: ProjectShareId;
 }): string => new URL(`/s/tau~${shareId}`, frontendURL).toString();
 
 /** The accept page of a collaborator invitation, `/invitations/<token>`. */

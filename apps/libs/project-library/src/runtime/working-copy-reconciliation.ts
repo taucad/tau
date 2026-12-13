@@ -404,8 +404,10 @@ export const readCopyEvidence = async (
 
 /**
  * Whether a hold record's text holds the directory from the cloud: any record does, one that cannot be parsed included,
- * except one naming a separation into the very project the directory now carries (W9). That record is a separation
- * whose identity write landed; the copy's next open deletes it, and until then it is no evidence of a byte copy.
+ * except a whole version-1 record naming a separation into the very project the directory now carries (W9). That
+ * record is a separation whose identity write landed; the copy's next open deletes it, and until then it is no evidence
+ * of a byte copy. A record of any other shape is held, as the revisions' own reader (`readCloudHold`) reads it (W9
+ * review).
  */
 const holdsFrom = (holdText: string | undefined, projectId: string): boolean => {
   if (holdText === undefined) {
@@ -413,11 +415,19 @@ const holdsFrom = (holdText: string | undefined, projectId: string): boolean => 
   }
   try {
     const record: unknown = JSON.parse(holdText);
+    if (typeof record !== 'object' || record === null) {
+      return true;
+    }
+    const remote: unknown = Reflect.get(record, 'remote');
     return !(
-      typeof record === 'object' &&
-      record !== null &&
+      Reflect.get(record, 'version') === 1 &&
       Reflect.get(record, 'separated') === projectId &&
-      Reflect.get(record, 'completing') !== true
+      Reflect.get(record, 'completing') === undefined &&
+      (remote === undefined ||
+        (typeof remote === 'object' &&
+          remote !== null &&
+          typeof Reflect.get(remote, 'name') === 'string' &&
+          typeof Reflect.get(remote, 'url') === 'string'))
     );
   } catch {
     return true;

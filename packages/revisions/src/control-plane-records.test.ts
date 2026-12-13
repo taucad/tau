@@ -203,6 +203,56 @@ describe('control-plane records', () => {
     expect(await provider.readdir('.git')).toStrictEqual(['sync-pending']);
   });
 
+  it('leaves a newer writer’s record standing when it sweeps a sibling the provider is still checking (G2)', async () => {
+    const provider = await memory();
+    const files = filesOf(provider);
+    let raced = false;
+    /* The node provider's way on Windows: the sibling is put in place, then read back; a newer writer lands between. */
+    const older: ControlPlaneFiles = {
+      ...files,
+      writeFile: async (target, data) => {
+        await files.writeFile(target, data);
+        if (!raced && target.endsWith('.writing')) {
+          raced = true;
+          await pause();
+          await writeControlRecord(files, path, 'newer\n');
+          await files.stat(target).catch((error: unknown) => {
+            throw Object.assign(new Error('Checked write may have been applied.', { cause: error }), {
+              code: 'CHECKED_WRITE_POTENTIALLY_APPLIED',
+            });
+          });
+        }
+      },
+    };
+
+    await writeControlRecord(older, path, 'older\n');
+
+    expect(await provider.readFile(path, 'utf8')).toBe('newer\n');
+    expect(await provider.readdir('.git')).toStrictEqual(['sync-pending']);
+  });
+
+  it('throws a failed write that left its sibling standing, or no record', async () => {
+    const provider = await memory();
+    const files = filesOf(provider);
+    const refused = Object.assign(new Error('The write was refused.'), { code: 'EACCES' });
+    const refusing: ControlPlaneFiles = {
+      ...files,
+      writeFile: async () => {
+        throw refused;
+      },
+    };
+    await expect(writeControlRecord(refusing, path, 'mine\n')).rejects.toBe(refused);
+
+    const missing = Object.assign(new Error('No such directory.'), { code: 'ENOENT' });
+    const missingDirectory: ControlPlaneFiles = {
+      ...files,
+      writeFile: async () => {
+        throw missing;
+      },
+    };
+    await expect(writeControlRecord(missingDirectory, path, 'mine\n')).rejects.toBe(missing);
+  });
+
   it('writes again only when its sibling is gone and no record stands', async () => {
     const provider = await memory();
     const files = filesOf(provider);

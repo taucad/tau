@@ -155,6 +155,23 @@ const sweepSiblings = async (files: ControlPlaneFiles, path: string, landedAt: n
   await Promise.all(stale.map(async (sibling) => files.unlink(sibling.path).catch(() => undefined)));
 };
 
+/*
+ * A newer writer that lands sweeps the siblings written no later than its own, and a sibling this writer's provider
+ * had already put in place counts as one while the provider still checks it (a Windows write verifies after its
+ * rename): that check then finds the sibling gone. Overtaken, as a rename that finds its sibling gone is, when the
+ * failure names a missing file, the sibling is gone and a record stands; any other failure is the write's own.
+ */
+const sweptWhileWriting = async (
+  files: ControlPlaneFiles,
+  error: unknown,
+  { writing, path }: Readonly<{ writing: string; path: string }>,
+): Promise<boolean> => {
+  if (!isMissing(error) && !isMissing((error as { cause?: unknown } | undefined)?.cause)) {
+    return false;
+  }
+  return (await modifiedAt(files, writing)) === undefined && (await modifiedAt(files, path)) !== undefined;
+};
+
 /**
  * Replace one record whole.
  *
@@ -170,7 +187,8 @@ const sweepSiblings = async (files: ControlPlaneFiles, path: string, landedAt: n
  * stopped writer's sibling lasts only until the next write. A rename that
  * finds its sibling gone (`ENOENT`) or loses to another writer (`EEXIST`
  * after the unlink) was overtaken by a newer write, which stands: the writer
- * writes again only when no record is there at all.
+ * writes again only when no record is there at all. So is a write whose
+ * provider finds its sibling swept before it finished checking it.
  *
  * @param files - Where the record lives.
  * @param path - The record's path, under `.git`.
@@ -179,8 +197,16 @@ const sweepSiblings = async (files: ControlPlaneFiles, path: string, landedAt: n
 export const writeControlRecord = async (files: ControlPlaneFiles, path: string, body: string): Promise<void> => {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const writing = `${path}.${randomUuid()}.writing`;
-    // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
-    await files.writeFile(writing, body);
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
+      await files.writeFile(writing, body);
+    } catch (error) {
+      // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
+      if (await sweptWhileWriting(files, error, { writing, path })) {
+        return;
+      }
+      throw error;
+    }
     // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
     const writtenAt = await modifiedAt(files, writing);
     // oxlint-disable-next-line no-await-in-loop -- one attempt after another.

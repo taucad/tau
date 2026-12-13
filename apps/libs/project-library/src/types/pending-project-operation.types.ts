@@ -162,6 +162,7 @@ export const permanentDeleteRouteKeys = (
 ): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
   /* The journal is stored data: its route id is read with its project id, never trusted for its brand. */
   const { workingCopyId, projectId } = workingCopyKeysSchema.parse({
+    // Assumes a pre-W2 row (no routeId) is its project's migrated copy: wrong only for a W7-minted copy deleted pre-W2.
     workingCopyId: operation.routeId ?? operation.projectId,
     projectId: operation.projectId,
   });

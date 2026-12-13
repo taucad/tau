@@ -76,15 +76,20 @@ const siblingsOf = async (files: ControlPlaneFiles, path: string): Promise<Sibli
 /*
  * Windows refuses a rename over a file another handle has open, as when a
  * second writer is replacing the same record, or a reader holds it: a
- * moment later the rename goes through. These codes are retried, briefly.
+ * moment later the rename goes through. There those codes are retried,
+ * briefly; elsewhere `EPERM` and `EACCES` are a real refusal, and only
+ * `EBUSY` (a target in use) is retried.
  */
 const isBusy = (error: unknown): boolean => {
   const code = (error as { code?: unknown } | undefined)?.code;
-  return code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
+  /* A browser worker has no `process`, and no Windows rename to wait out. */
+  const windows = (globalThis as { process?: { platform?: string } }).process?.platform === 'win32';
+  return code === 'EBUSY' || (windows && (code === 'EPERM' || code === 'EACCES'));
 };
 
 /* Rename, retrying while the target is busy: about 1.3 s in all, backing off as graceful-fs does a win32 rename, but
- * bounded so a real refusal still surfaces. Any other failure, or the last busy one, is thrown. */
+ * bounded so a real refusal still surfaces. Any other failure is thrown; so is the last busy one, once the sibling is
+ * removed, so a record that could not land leaves no `.writing` file behind. */
 const renameOnceFree = async (files: ControlPlaneFiles, from: string, to: string): Promise<void> => {
   for (let wait = 5; ; wait *= 2) {
     try {
@@ -92,7 +97,12 @@ const renameOnceFree = async (files: ControlPlaneFiles, from: string, to: string
       await files.rename(from, to);
       return;
     } catch (error) {
-      if (wait > 640 || !isBusy(error)) {
+      if (!isBusy(error)) {
+        throw error;
+      }
+      if (wait > 640) {
+        // oxlint-disable-next-line no-await-in-loop -- the last attempt: the sibling goes before the failure surfaces.
+        await files.unlink(from).catch(() => undefined);
         throw error;
       }
     }

@@ -7,7 +7,7 @@
  * and G2).
  */
 import { MemoryProvider } from '@taucad/filesystem/backend';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
 import type { ControlPlaneFiles, ControlRecordReading } from '#control-plane-records.js';
 
@@ -276,8 +276,21 @@ describe('control-plane records', () => {
     expect(await provider.readdir('.git')).toStrictEqual(['sync-pending']);
   });
 
+  /* The platform a rename runs on, for the duration of one test. */
+  const onPlatform = (platform: NodeJS.Platform): void => {
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { ...descriptor, value: platform });
+    onTestFinished(() => {
+      Object.defineProperty(process, 'platform', descriptor);
+    });
+  };
+
   /* Windows refuses a rename over a file another writer or reader has open, for a moment (W9 review, CI on win32). */
-  it('lands a record once a busy target lets the rename through', async () => {
+  it.each([
+    ['EPERM', 'win32'],
+    ['EBUSY', 'linux'],
+  ] as const)('lands a record once a busy target lets the rename through (%s on %s)', async (code, platform) => {
+    onPlatform(platform);
     const provider = await memory();
     const files = renamingOver(provider);
     await writeControlRecord(files, path, 'one\n');
@@ -287,9 +300,7 @@ describe('control-plane records', () => {
       rename: async (from, to) => {
         if (refusals < 3) {
           refusals += 1;
-          throw Object.assign(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}'`), {
-            code: 'EPERM',
-          });
+          throw Object.assign(new Error(`${code}: rename '${from}' -> '${to}'`), { code });
         }
         return files.rename(from, to);
       },
@@ -302,7 +313,8 @@ describe('control-plane records', () => {
     expect(await provider.readdir('.git')).toStrictEqual(['sync-pending']);
   });
 
-  it('gives up on a target that stays busy, and keeps the record standing', async () => {
+  it('gives up on a target that stays busy, keeps the record standing and leaves no sibling', async () => {
+    onPlatform('win32');
     const provider = await memory();
     const files = renamingOver(provider);
     await writeControlRecord(files, path, 'one\n');
@@ -318,6 +330,28 @@ describe('control-plane records', () => {
     await expect(writeControlRecord(refused, path, 'two\n')).rejects.toMatchObject({ code: 'EACCES' });
 
     expect(attempts).toBe(9);
+    await expect(readControlRecord(files, path, reading)).resolves.toBe('one\n');
+    expect(await provider.readdir('.git')).toStrictEqual(['sync-pending']);
+  });
+
+  /* Off Windows a refused rename is a real refusal: it surfaces at once, not after the busy retries. */
+  it.each(['EPERM', 'EACCES'] as const)('throws %s at once off Windows', async (code) => {
+    onPlatform('linux');
+    const provider = await memory();
+    const files = renamingOver(provider);
+    await writeControlRecord(files, path, 'one\n');
+    let attempts = 0;
+    const refused: ControlPlaneFiles = {
+      ...files,
+      rename: async () => {
+        attempts += 1;
+        throw Object.assign(new Error(`${code}: refused`), { code });
+      },
+    };
+
+    await expect(writeControlRecord(refused, path, 'two\n')).rejects.toMatchObject({ code });
+
+    expect(attempts).toBe(1);
     await expect(readControlRecord(files, path, reading)).resolves.toBe('one\n');
   });
 });

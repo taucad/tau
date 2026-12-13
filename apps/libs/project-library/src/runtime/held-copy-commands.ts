@@ -23,6 +23,7 @@ import {
   separateWorkingCopy,
 } from '@taucad/files-ui/filesystem/held-copy-rows';
 import type { HeldChoice, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import { parseCloudHold } from '@taucad/revisions';
 import { WorkspaceDirectoryRequiredError } from '@taucad/ui-core/filesystem/workspace-errors';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import { generateProjectId, projectIdSchema as projectKeySchema } from '@taucad/project-core/project-id';
@@ -68,8 +69,8 @@ export type HeldCopyContext = Readonly<{
  * @param locator - Where the directory is.
  * @returns `gone` when the directory is not there, or its workspace no longer exists (W9 review N5); otherwise the
  *   project a hold record names, `undefined` when there is no record or it names none.
- * @throws Error When the directory's folder is not connected yet (its reads are refused), or a read fails otherwise:
- *   nothing is known.
+ * @throws Error When the directory's folder is not connected yet (its reads are refused), a read fails otherwise, or
+ *   the record is one the revisions cannot parse: nothing is known.
  */
 const readSeparationOnDisk = async (
   storage: Pick<ScopedStorageClient, 'readFile' | 'readShallowDirectory'>,
@@ -101,14 +102,13 @@ const readSeparationOnDisk = async (
     }
     throw error;
   }
-  let separated: unknown;
-  try {
-    const record: unknown = JSON.parse(text);
-    separated = typeof record === 'object' && record !== null ? Reflect.get(record, 'separated') : undefined;
-  } catch {
-    separated = undefined;
+  /* Read as the revisions read it (W9 review): a record they cannot parse is not known to name anything, so nothing is
+   * written over it and the mark stays for a later start. */
+  const record = parseCloudHold(text);
+  if (record.unreadable === true) {
+    throw new Error(`This copy's hold record cannot be read; its separation was not finished: ${directory}`);
   }
-  return typeof separated === 'string' ? { gone: false, separated } : { gone: false };
+  return record.separated === undefined ? { gone: false } : { gone: false, separated: record.separated };
 };
 
 /**

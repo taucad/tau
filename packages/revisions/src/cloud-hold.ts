@@ -111,6 +111,23 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
 };
 
 /**
+ * Parse a hold record's text, as every reader of it does: the revisions' own reads, and a library resuming a separation
+ * from the record a crash left (W9 review), so neither takes a record the other refuses.
+ *
+ * @param text - The record's bytes as text.
+ * @returns The record, or `{ version: 1, unreadable: true }` for one this host cannot parse.
+ * @public
+ */
+export const parseCloudHold = (text: string): CloudHoldRecord => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isHoldRecord(parsed) ? parsed : { version: 1, unreadable: true };
+  } catch {
+    return { version: 1, unreadable: true };
+  }
+};
+
+/**
  * Read a copy's hold record.
  *
  * A record this host cannot parse is still a hold: reading it as none would let the copy join the cloud, which a
@@ -123,15 +140,7 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
  */
 export const readCloudHold = async (files: ControlPlaneFiles): Promise<CloudHoldRecord | undefined> => {
   const text = await readControlRecord(files, cloudHoldPath, { accepts: jsonRecord(() => true) });
-  if (text === undefined) {
-    return undefined;
-  }
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return isHoldRecord(parsed) ? parsed : { version: 1, unreadable: true };
-  } catch {
-    return { version: 1, unreadable: true };
-  }
+  return text === undefined ? undefined : parseCloudHold(text);
 };
 
 /**

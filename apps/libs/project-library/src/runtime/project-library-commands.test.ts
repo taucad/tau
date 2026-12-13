@@ -1049,6 +1049,27 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     expect(separation.rows.get(minted)?.separating).toBeDefined();
   });
 
+  /* W9 review: the hold record is read as the revisions read it; one they cannot parse names nothing to write. */
+  it.each([
+    ['another version', (becomes: string) => JSON.stringify({ version: 2, separated: becomes })],
+    ['not JSON', () => '{ "version": 1, "separated": '],
+  ])(
+    'should write no identity over a hold record the revisions cannot read (%s), and keep the mark',
+    async (_name, record) => {
+      const copy = separateWith(minted);
+      separation.crashAt = 'identity';
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      separation.crashAt = undefined;
+      copy.files.set(holdPath, record(copy.hold.separated!));
+
+      await expect(copy.commands.resumeSeparations()).rejects.toThrow('hold record cannot be read');
+
+      expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+      expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([p1, p1]);
+      expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
+    },
+  );
+
   /* W9 review N7: a memory row is never held, so it is never separated and a mark on one is never finished. */
   it('should refuse to separate a memory row, and give up a mark on one without writing its identity', async () => {
     const copy = separateWith(minted);

@@ -10,6 +10,7 @@ import type {
 } from 'xstate';
 import { produce } from 'immer';
 import type { Project, ProjectManifestParseIssue } from '@taucad/types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { assertRootedPath, normalizePath } from '@taucad/utils/path';
 import { classify } from '@taucad/filesystem/path-registry';
 import { isBrowser } from '@taucad/files-ui/constants/browser.constants';
@@ -35,10 +36,9 @@ type ViewPresentation = Readonly<{ unitId: string | undefined; mediaType: string
 export type ProjectContext = {
   /**
    * The open copy's route key: the `/projects/<routeKey>` directory and every child actor id are keyed by it. A
-   * migrated copy's key reads as its project id; a minted copy's (`wc_…`) does not. Previews and the converter pass a
-   * key of their own, so it is not branded here.
+   * migrated copy's key reads as its project id; a minted copy's (`wc_…`) does not.
    */
-  routeKey: string;
+  routeKey: WorkingCopyId;
   project: Project | undefined;
   /**
    * Why `tau.json` on disk is not the canonical manifest `project` holds (blueprint R4/R5).
@@ -108,10 +108,9 @@ export type ProjectContext = {
 type ProjectInput = {
   /**
    * The open copy's route key: the `/projects/<routeKey>` directory and every child actor id are keyed by it. A
-   * migrated copy's key reads as its project id; a minted copy's (`wc_…`) does not. Previews and the converter pass a
-   * key of their own, so it is not branded here.
+   * migrated copy's key reads as its project id; a minted copy's (`wc_…`) does not.
    */
-  routeKey: string;
+  routeKey: WorkingCopyId;
   shouldLoadModelOnStart?: boolean;
   fileManagerRef: ActorRefFrom<typeof fileManagerMachine>;
   fileSystemRoot: string;
@@ -123,7 +122,7 @@ type ProjectInput = {
 };
 
 /** The load names the copy by its route key, the directory it reads `tau.json` from. */
-export type ProjectLoadInput = { readonly routeKey: string };
+export type ProjectLoadInput = { readonly routeKey: WorkingCopyId };
 
 export type ProjectRetrievedEvent = {
   readonly type: 'projectRetrieved';

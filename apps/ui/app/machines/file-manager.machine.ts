@@ -81,8 +81,8 @@ const documentFileContentBudget = new FileContentBudget({ maxTotalBytes: fileCac
  * The worker's compute and revision ports are admitted for one working copy, by its route key: the key `/projects/<key>`
  * mounts at. The worker's messages still name the field `projectId` (a wire both sides read); it carries the route key.
  */
-const computeOpeners = (worker: Worker, admittedRouteKey: string | undefined) => {
-  const openComputeStorePort = (routeKey: string): MessagePort => {
+const computeOpeners = (worker: Worker, admittedRouteKey: WorkingCopyId | undefined) => {
+  const openComputeStorePort = (routeKey: WorkingCopyId): MessagePort => {
     if (!admittedRouteKey || routeKey !== admittedRouteKey) {
       throw new Error('Compute store project authority does not match the active project.');
     }
@@ -92,7 +92,7 @@ const computeOpeners = (worker: Worker, admittedRouteKey: string | undefined) =>
   };
   /* The runtime transport opens one port per runtime binding and hands it to the kernel worker, so store
    * calls go worker to worker; this page relays none of them (geometry-cache blueprint T4). */
-  const openComputeBinding = (routeKey: string) => {
+  const openComputeBinding = (routeKey: WorkingCopyId) => {
     let disposed = false;
     const store = fromComputeStoreChannel(() => {
       if (disposed) {
@@ -108,7 +108,7 @@ const computeOpeners = (worker: Worker, admittedRouteKey: string | undefined) =>
     };
   };
   const computeControl = <Name extends keyof ComputeStoreControl>(
-    routeKey: string,
+    routeKey: WorkingCopyId,
     action: Name,
     input: Parameters<ComputeStoreControl[Name]>[0],
   ): ReturnType<ComputeStoreControl[Name]> => {
@@ -133,7 +133,7 @@ const computeOpeners = (worker: Worker, admittedRouteKey: string | undefined) =>
   };
   /* W8 TS-S5: a port into this project's revision root for the resident agent host, as a placement session or a
    * `revisions` tool reader. The worker serves it only once the page's own revision port has opened the root. */
-  const openRevisionSessionPort = (kind: 'placement' | 'reader', routeKey: string): MessagePort => {
+  const openRevisionSessionPort = (kind: 'placement' | 'reader', routeKey: WorkingCopyId): MessagePort => {
     if (!admittedRouteKey || routeKey !== admittedRouteKey) {
       throw new Error('Revision session project authority does not match the active project.');
     }
@@ -183,8 +183,8 @@ type FileManagerContext = {
     consumer: RootedBridgeConsumer,
     options?: Readonly<{ lane?: 'interactive' | 'background' }>,
   ) => FileSystemBridgeConnection;
-  openComputeBinding?: (routeKey: string) => { compute: ComputeBinding; dispose: () => void };
-  openComputeStorePort?: (routeKey: string) => MessagePort;
+  openComputeBinding?: (routeKey: WorkingCopyId) => { compute: ComputeBinding; dispose: () => void };
+  openComputeStorePort?: (routeKey: WorkingCopyId) => MessagePort;
   computeControl?: ReturnType<typeof computeOpeners>['computeControl'];
   openRevisionSessionPort?: ReturnType<typeof computeOpeners>['openRevisionSessionPort'];
   contentService: FileContentService | undefined;
@@ -326,8 +326,8 @@ type WorkerConnectedEvent = {
     consumer: RootedBridgeConsumer,
     options?: Readonly<{ lane?: 'interactive' | 'background' }>,
   ) => FileSystemBridgeConnection;
-  openComputeBinding: (routeKey: string) => { compute: ComputeBinding; dispose: () => void };
-  openComputeStorePort: (routeKey: string) => MessagePort;
+  openComputeBinding: (routeKey: WorkingCopyId) => { compute: ComputeBinding; dispose: () => void };
+  openComputeStorePort: (routeKey: WorkingCopyId) => MessagePort;
   computeControl: ReturnType<typeof computeOpeners>['computeControl'];
   openRevisionSessionPort: ReturnType<typeof computeOpeners>['openRevisionSessionPort'];
   /** What configuring the roots reported, when this connection configured them (the root mount only). */

@@ -86,7 +86,7 @@ export const sessionFileManagerSpec = (routeKey: WorkingCopyId): FileManagerSpec
   routeKey,
 });
 
-const releaseFailed = (routeKey: string, error: unknown): void => {
+const releaseFailed = (routeKey: WorkingCopyId, error: unknown): void => {
   console.error(`[sessions] releasing project ${routeKey}'s file manager failed`, error);
 };
 

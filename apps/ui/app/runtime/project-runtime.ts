@@ -173,7 +173,8 @@ export type ProjectRuntimeProfileOptions =
     }>;
 
 export type ProjectRuntimeOptions = Readonly<{
-  projectId: string;
+  /** The open copy's route key (the field keeps its historical name): the project machine's `routeKey`. */
+  projectId: WorkingCopyId;
   fileManager: ProjectRuntimeFileManager;
   library: ProjectRuntimeLibrary;
   /** Omitted, the project runs the local kernel with the current reuse preference (the converter's case today). */

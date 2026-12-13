@@ -5,13 +5,15 @@
  * own port, so a server request's runtime never sees another's.
  */
 import { Topic } from '@taucad/events';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { AppRuntime } from '#runtime/app-runtime.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import type { ProjectRuntimeViewSource } from '#runtime/project-runtime.session.js';
 
-/** A project the shell can read: its id, its file manager and its runtime. */
+/** A project the shell can read: its route key, its file manager and its runtime. */
 export type StandaloneProject = Readonly<{
-  projectId: string;
+  /** The copy's route key (the field keeps its historical name). */
+  projectId: WorkingCopyId;
   fileManagerRef: FileManagerRef | undefined;
   runtime: ProjectRuntimeViewSource | undefined;
 }>;

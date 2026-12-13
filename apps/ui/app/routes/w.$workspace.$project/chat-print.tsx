@@ -264,7 +264,8 @@ function ProjectPreparation(
   properties: React.ComponentProps<typeof MachineWorkbenchContent> & { readonly isShown: boolean },
 ): React.JSX.Element {
   const { client, entry, provider, openJob, control, isShown } = properties;
-  const { projectId, editorRef } = useProject();
+  /* A job names the project the copy holds; only this project's jobs are previewed from its files. */
+  const { cloudProjectId, editorRef } = useProject();
   const onPreview = useCallback(
     (job: MachineJob) => {
       editorRef.send({ type: 'openFile', path: job.artifact.path, source: 'user' });
@@ -294,7 +295,7 @@ function ProjectPreparation(
   return (
     <MachineWorkbenchContent
       {...properties}
-      projectId={projectId}
+      projectId={cloudProjectId}
       onPreview={onPreview}
       preparation={preparation}
       actions={actions}

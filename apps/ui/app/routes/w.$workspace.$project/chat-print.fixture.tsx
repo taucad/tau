@@ -6,6 +6,8 @@
  * @module
  */
 
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { Topic } from '@taucad/events';
@@ -57,7 +59,10 @@ export const timestamp = '2026-09-24T02:00:00.000Z';
 export const later = '2026-09-24T02:00:05.000Z';
 
 /** The open project's established project ID, which every artifact the pane records carries (blueprint D5). */
-export const projectId = 'proj_000000000000000000001';
+export const projectId = projectIdSchema.parse('proj_000000000000000000001');
+
+/** The open copy's route key, a minted working-copy key: this device's stores are keyed by it, never a job. */
+export const routeKey = workingCopyIdSchema.parse('wc_000000000000000000001');
 
 export const mockEditorSend = vi.fn();
 export const mockProjectSend = vi.fn();
@@ -164,6 +169,7 @@ export const renderGeometry = (glb?: Uint8Array<ArrayBuffer>): void => {
 
 type ProjectSeam = Readonly<{
   projectId: string;
+  cloudProjectId: ProjectId | undefined;
   geometryUnits: Map<string, typeof cadActor>;
   viewRecords: ReadonlyMap<string, { entryPath: string }>;
   mainEntryPath: string;
@@ -210,7 +216,8 @@ const projectRef = {
 /** What the pane reads from `useProject`. */
 export const projectMock = {
   useProject: (): ProjectSeam => ({
-    projectId,
+    projectId: routeKey,
+    cloudProjectId: projectId,
     geometryUnits,
     viewRecords: new Map(Object.entries(viewSettings)),
     mainEntryPath: 'main.ts',

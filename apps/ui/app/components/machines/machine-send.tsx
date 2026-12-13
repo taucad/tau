@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { Heading } from '@taucad/ui/components/heading';
 import { useId, useRef, useState } from 'react';
 import { Loader } from '@taucad/ui/components/loader';
@@ -683,7 +684,8 @@ export function JobsSection({
   readonly control: MachineControl;
   readonly jobs: readonly MachineJob[];
   readonly bridge: MachineApprovalBridge;
-  readonly projectId?: string | undefined;
+  /** The project the open copy holds: only its jobs' files are in this copy to preview. */
+  readonly projectId?: ProjectId | undefined;
   readonly onPreview?: ((job: MachineJob) => void) | undefined;
   readonly sourceLink?: ((job: MachineJob) => React.ReactNode) | undefined;
   readonly selectedJobId?: string | undefined;

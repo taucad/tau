@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { presentMachine } from '#components/machines/machine-presentation.js';
 import { Loader } from '@taucad/ui/components/loader';
 import { isOpenJob } from '#hooks/use-machines-jobs.js';
@@ -315,7 +316,8 @@ export function MachineWorkbenchContent({
   readonly preparation?: React.ReactNode;
   readonly actions?: React.ReactNode;
   readonly slicer?: string | undefined;
-  readonly projectId?: string | undefined;
+  /** The project the open copy holds: only its jobs' files are in this copy to preview. */
+  readonly projectId?: ProjectId | undefined;
   readonly onPreview?: ((job: MachineJob) => void) | undefined;
   readonly sourceLink?: ((job: MachineJob) => React.ReactNode) | undefined;
   readonly selectedJobId?: string | undefined;

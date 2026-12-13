@@ -2962,7 +2962,8 @@ export class ChatSessionStore {
     }
     const run = selectCurrentRun(projection);
     const steerTarget = run === undefined ? undefined : commandableRunId(run.runId);
-    if (run !== undefined && steerTarget === undefined) {
+    /* Only a live run an earlier version recorded refuses the steer: one that has ended needs no stop, as none would. */
+    if (run !== undefined && steerTarget === undefined && !hasEnded(run.lifecycle)) {
       throw new Error('The current turn was recorded by an earlier version of Tau and cannot be stopped from here.');
     }
     await session.messageQueueStore.exclusive(async () =>

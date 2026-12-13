@@ -6044,6 +6044,25 @@ describe('ChatSessionStore', () => {
       }
     });
 
+    /* Branded ids ID2 (OQ-B5): a run an earlier version recorded holds a request id no command names. */
+    it('should refuse Send now over a live run an earlier version recorded, and not once that run has ended', async () => {
+      const chatId = 'queue_steer_legacy';
+      const { store, hostCommand, unpublish } = await open(chatId, 'queue_steer_project');
+      const legacyRunId = 'req_0123456789ABCDEFGHijk';
+      try {
+        publishLogRows(store, chatId, runningRows(legacyRunId));
+        await expect(store.steerQueuedMessage(chatId, 'urgent')).rejects.toThrow(
+          'The current turn was recorded by an earlier version of Tau and cannot be stopped from here.',
+        );
+        publishLogRows(store, chatId, [lifecycleRow(2, 'completed', legacyRunId)], 2);
+        await expect(store.steerQueuedMessage(chatId, 'urgent')).resolves.toBeUndefined();
+        expect(hostCommand).not.toHaveBeenCalled();
+      } finally {
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
     it('should capture the live run a send interrupts, and only when it interrupts', async () => {
       const chatId = 'queue_interrupt_intent';
       const { store, unpublish } = await open(chatId, 'queue_project');

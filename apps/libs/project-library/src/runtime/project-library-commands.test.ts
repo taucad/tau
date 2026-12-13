@@ -1337,12 +1337,10 @@ describe('ProjectCommands.permanentlyDeleteProject, by its route', () => {
     return { commands: new ProjectCommands(host), worker, abandon };
   };
 
-  it('should refuse, asking which copy, when the copy the route binds is not found and another copy is', async () => {
+  it('should refuse, asking for a refresh, when the copy the route binds is not found and another copy is', async () => {
     const { commands, worker, abandon } = commandsOver('another-copy');
 
-    await expect(commands.permanentlyDeleteProject(routed)).rejects.toThrow(
-      'Choose which copy of the project to delete',
-    );
+    await expect(commands.permanentlyDeleteProject(routed)).rejects.toThrow('refresh the library and try again');
 
     expect(worker.beginPermanentDeleteProject).not.toHaveBeenCalled();
     expect(abandon).toHaveBeenCalledOnce();

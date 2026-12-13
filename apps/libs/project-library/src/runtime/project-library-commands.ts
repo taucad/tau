@@ -1144,7 +1144,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * Trash (fast-path FW3, steps 2 and 3): target, probe, then a root-status check.
    *
    * - Target: the copy at `locator`, or with none the copy the route binds, from the current pass (`discover` with
-   *   `reuse`, no scan); a route that binds no copy found deletes nothing, and the person chooses which copy. The authority checks once more, under the project and physical locks, that it
+   *   `reuse`, no scan); a route that binds no copy found deletes nothing, and the person refreshes the library and
+   *   tries again. The authority checks once more, under the project and physical locks, that it
    *   still carries the id before it removes anything.
    * - Probe: every other known location of the id, the pass's copies and the route's directory together with the
    *   authority's own (`known`), each read now under the project's locks. `survives` is true only when one of them
@@ -1215,9 +1216,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   }
 
   /**
-   * The occurrence a permanent delete targets in `discovery`, once its root is observed: the copy at `locator`, the
-   * copy the route binds, or, with no route, the only copy. A route whose copy is not found deletes nothing: the
-   * person chooses which copy.
+   * The occurrence a permanent delete targets in `discovery`, once its root is observed: the copy at `locator`, or the
+   * copy the route binds. A route whose copy is not found deletes nothing: the person refreshes the library, whose
+   * next pass re-points the route, and tries again.
    */
   #permanentDeleteTarget(
     {
@@ -1239,15 +1240,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       throw new Error(`Project storage is not completely observable: ${projectId}`);
     }
     const occurrences = projectOccurrences(discovery, projectId);
-    /* With no locator, a configured route deletes only the copy it binds: when that copy is gone, the only other copy
-     * is another working copy, never a stand-in for it (W7 review). The only copy stands in only with no route. */
+    /* With no locator, the route deletes only the copy it binds (the caller refused a delete with neither): when that
+     * copy is not in the pass, the only other copy is another working copy, never a stand-in for it (W7 review). */
     const target =
       locator === undefined
-        ? configured === undefined
-          ? occurrences.length === 1
-            ? occurrences[0]
-            : undefined
-          : occurrences.find((occurrence) => routeBindsLocator(configured, occurrence.locator))
+        ? occurrences.find(
+            (occurrence) => configured !== undefined && routeBindsLocator(configured, occurrence.locator),
+          )
         : occurrences.find(
             (occurrence) =>
               occurrence.locator.storageRootKey === locator.storageRootKey &&
@@ -1256,7 +1255,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (target === undefined) {
       throw new Error(
         locator === undefined
-          ? `Choose which copy of the project to delete: ${projectId}`
+          ? `This copy of the project was not found; refresh the library and try again: ${projectId}`
           : `This folder no longer holds the project: ${projectId}`,
       );
     }

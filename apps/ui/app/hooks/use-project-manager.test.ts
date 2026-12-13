@@ -5427,7 +5427,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
-      'Choose which copy of the project to delete',
+      'refresh the library and try again',
     );
 
     expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
@@ -5694,7 +5694,7 @@ describe('useProjectManager.createProject', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({ ...boundConfig, providerBasePath: 'moved-away' });
 
       await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
-        'Choose which copy of the project to delete',
+        'refresh the library and try again',
       );
       expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
     });

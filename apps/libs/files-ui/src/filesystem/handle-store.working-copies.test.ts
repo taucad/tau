@@ -496,6 +496,41 @@ describe('fs-handles v5: the working-copies store', () => {
       });
     });
 
+    /* W10 review: an undo is recorded only while no other separation owns the row, and kept until it is settled. */
+    it('should record an undo only on a row with no mark that still holds its project, and drop it when settled', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const key = row!.workingCopyId;
+
+      await store.markWorkingCopySeparating(key, projectB);
+      await expect(store.markWorkingCopyRollingBack(key, { projectId: projectB }, projectA)).resolves.toBeUndefined();
+      await store.keepWorkingCopyInSync(key);
+      await expect(store.markWorkingCopyRollingBack(key, { projectId: projectB }, projectB)).resolves.toBeUndefined();
+
+      await store.markWorkingCopyRollingBack(key, { projectId: projectB }, projectA);
+      await expect(store.getProjectFileSystemConfig(key)).resolves.toMatchObject({
+        projectId: projectA,
+        rollingBack: { projectId: projectB },
+      });
+      await expect(store.settleWorkingCopyRollback(key, projectA)).resolves.toBeUndefined();
+      await store.settleWorkingCopyRollback(key, projectB);
+      const settled = await store.getProjectFileSystemConfig(key);
+      expect(settled?.rollingBack).toBeUndefined();
+    });
+
+    it('should drop an undo’s record when a separation of the row finishes', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const key = row!.workingCopyId;
+      await store.markWorkingCopyRollingBack(key, { projectId: projectB }, projectA);
+
+      const marked = await store.markWorkingCopySeparating(key, projectB);
+      const separated = await store.separateWorkingCopy(key, marked!.separating!);
+
+      expect(separated).toMatchObject({ projectId: projectB });
+      expect(separated?.rollingBack).toBeUndefined();
+    });
+
     it('should separate nothing for a key with no row', async () => {
       const store = await loadStore();
       await expect(store.markWorkingCopySeparating(mintedKey, projectB)).resolves.toBeUndefined();

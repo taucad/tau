@@ -86,6 +86,12 @@ export type WorkingCopyRow = ProjectFileSystemConfig & {
   readonly cloudHeld?: CloudHeld;
   /** **Make a separate project** is under way: the project the copy becomes, and a migrated row's next key (W9). */
   readonly separating?: SeparatingTo;
+  /**
+   * A separation whose mark was cleared after it wrote is being undone (W10 review): the separation it undoes. Recorded
+   * before the first reverse write and dropped once the directory's identity, its chats and its library state name the
+   * row's project again, so a start resumes an undo a crash or a failed write cut short, as an undo.
+   */
+  readonly rollingBack?: SeparatingTo;
   /** The person's choice for this held copy, made once for its folder and applied at its next open (W9). */
   readonly heldChoice?: HeldChoice;
   /**
@@ -233,6 +239,7 @@ export const workingCopyRowFields = (
   const recordDevices = ownRecordDevicesOf(value['recordDevices']);
   const cloudHeld = cloudHeldOf(value['cloudHeld']);
   const separating = separatingOf(value['separating']);
+  const rollingBack = separatingOf(value['rollingBack']);
   const { heldChoice, holdsEnded } = value;
   return {
     workingCopyId: keys.workingCopyId,
@@ -243,6 +250,7 @@ export const workingCopyRowFields = (
     ...(typeof value['unsyncedAtClose'] === 'boolean' ? { unsyncedAtClose: value['unsyncedAtClose'] } : {}),
     ...(cloudHeld === undefined ? {} : { cloudHeld }),
     ...(separating === undefined ? {} : { separating }),
+    ...(rollingBack === undefined ? {} : { rollingBack }),
     ...(heldChoice === 'keep' || heldChoice === 'separate' ? { heldChoice } : {}),
     ...(typeof holdsEnded === 'number' && Number.isSafeInteger(holdsEnded) && holdsEnded > 0 ? { holdsEnded } : {}),
   };

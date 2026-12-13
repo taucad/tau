@@ -116,6 +116,8 @@ export async function separateWorkingCopy(
         unsyncedAtClose: _unsynced,
         separating: _separating,
         heldChoice: _choice,
+        /* This separation owns the copy now: an earlier one's undo no longer applies (W10 review). */
+        rollingBack: _undo,
         ...kept
       } = stored as Record<string, unknown>;
       const next = {
@@ -277,6 +279,53 @@ export async function abandonWorkingCopySeparation(
       return undefined;
     }
     const { separating: _mark, ...kept } = stored;
+    return kept;
+  });
+}
+
+/**
+ * Record that a separation whose mark was cleared after it wrote is being undone (W10 review), in the transaction that
+ * reads who owns the copy: only while the row still holds the project it held before (`from`) and no separation is
+ * marked on it. A row marked again, or separated since, belongs to that separation, whose state is never undone.
+ * Idempotent: a row already recording this undo keeps it, so a start resumes it.
+ *
+ * @param workingCopyId - The row's key.
+ * @param undone - The separation's mark: the project it named and a migrated row's next key.
+ * @param from - The project the row holds.
+ * @returns The row as stored, or `undefined` when another separation owns the copy or no row has the key.
+ * @public
+ */
+export async function markWorkingCopyRollingBack(
+  workingCopyId: WorkingCopyId,
+  undone: SeparatingTo,
+  from: ProjectId,
+): Promise<WorkingCopyRow | undefined> {
+  return rewriteWorkingCopyRow(workingCopyId, (stored, row) => {
+    if (row.separating !== undefined || row.projectId !== from) {
+      return undefined;
+    }
+    return { ...stored, rollingBack: undone };
+  });
+}
+
+/**
+ * Drop the record of an undone separation (W10 review) once the directory's identity, its chats and its library state
+ * name the row's project again, or once another separation owns the copy. Only a record naming `undone` is dropped.
+ *
+ * @param workingCopyId - The row's key.
+ * @param undone - The project the undone separation named.
+ * @returns The row as stored, or `undefined` when no row carries that record.
+ * @public
+ */
+export async function settleWorkingCopyRollback(
+  workingCopyId: WorkingCopyId,
+  undone: ProjectId,
+): Promise<WorkingCopyRow | undefined> {
+  return rewriteWorkingCopyRow(workingCopyId, (stored, row) => {
+    if (row.rollingBack?.projectId !== undone) {
+      return undefined;
+    }
+    const { rollingBack: _undo, ...kept } = stored;
     return kept;
   });
 }

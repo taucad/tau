@@ -79,14 +79,6 @@ export type ViewerStudioEnvironment = Readonly<{
 }>;
 
 /**
- * A reflection environment the viewer can take by default, and every capture reproduces: Three.js's neutral
- * `RoomEnvironment`, or the profile's analytic {@link ViewerStudioEnvironment} (`lighting.softbox`).
- *
- * @public
- */
-export type ViewerDefaultEnvironment = 'room' | 'softbox';
-
-/**
  * The most cards an analytic environment may hold.
  *
  * @public
@@ -190,11 +182,6 @@ export const viewerRenderProfile = {
   /** Linear exposure applied before tone mapping. */
   exposure: 1,
   lighting: {
-    /**
-     * Reflection environment: the softbox studio (`lighting.softbox`). `'room'` is Three.js's neutral `RoomEnvironment`.
-     * Captures follow it, so a change flips both.
-     */
-    environment: 'softbox' as ViewerDefaultEnvironment,
     /** Scene environment intensity. */
     environmentIntensity: 1,
     /** Flat ambient light intensity (Three.js units). */
@@ -218,11 +205,12 @@ export const viewerRenderProfile = {
       softwareRasterizer: 64,
     },
     /**
-     * The `'softbox'` environment: a graded surround and six feathered cards (key, left strip, right fill, top and two
-     * rims) with no geometry, so reflections show deliberate highlights and never the room's furniture. Tuned in the
-     * viewer lab (Tau Brain `research/viewer-emissive-scene-lighting.md`, Finding R4 and C1): the key sits 35° right
+     * The reflection environment, the softbox studio, which every capture reproduces card for card: a graded surround
+     * and six feathered cards (key, left strip, right fill, top and two rims) with no geometry, so reflections show
+     * deliberate highlights and never a room's furniture. Tuned in the viewer lab (Tau Brain `research/viewer-emissive-scene-lighting.md`, Finding R4 and C1): the key sits 35° right
      * and 35° up so flat faces near the view axis reflect the surround rather than the key, and the dark nadir keeps
-     * metals' form. Mean brightness is within 5% of the room on the reference traffic light.
+     * metals' form. Mean brightness is within 5% of Three.js's neutral room, which it replaced, on the reference traffic
+     * light.
      */
     softbox: {
       space: 'view',

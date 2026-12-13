@@ -16,7 +16,6 @@ import {
   RGBAFormat,
 } from 'three';
 import { CubeRenderTarget, PMREMGenerator as WebGpuPmremGenerator } from 'three/webgpu';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createPortal, useThree, useFrame } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
@@ -125,7 +124,6 @@ export function Lights({
 
   // Drei recaptures whenever its children change, so each environment is memoised on exactly what it draws: only
   // the environment's own geometry and radiance recapture.
-  const roomEnvironment = useMemo(() => <RoomLightingEnvironment resolution={resolution} />, [resolution]);
   const softboxEnvironment = useMemo(() => <SoftboxLightingEnvironment resolution={resolution} />, [resolution]);
   const whiteEnvironment = useMemo(
     () => (
@@ -148,25 +146,8 @@ export function Lights({
       <directionalLight ref={cameraLightReference} intensity={headlampBaseIntensity} color='white' />
 
       {showEnvironment && lighting.environment === 'softbox' ? softboxEnvironment : null}
-      {showEnvironment && lighting.environment === 'room' ? roomEnvironment : null}
       {showEnvironment && lighting.environment === 'white' ? whiteEnvironment : null}
     </>
-  );
-}
-
-/** Three.js's neutral room is a reproducible reference environment, owned by this mount. */
-function RoomLightingEnvironment({ resolution }: { readonly resolution: number }): React.JSX.Element {
-  const room = useMemo(() => new RoomEnvironment(), []);
-  useLayoutEffect(
-    () => () => {
-      room.dispose();
-    },
-    [room],
-  );
-  return (
-    <OwnedLightingEnvironment resolution={resolution} near={0.01} far={100}>
-      <primitive object={room} />
-    </OwnedLightingEnvironment>
   );
 }
 
@@ -307,8 +288,15 @@ function NodeLightingEnvironment({
   return <>{createPortal(children, captureScene)}</>;
 }
 
-/** Own the filtered target and use the appropriate source capture for each renderer family. */
-function OwnedLightingEnvironment({
+/**
+ * Capture an environment scene, prefilter it into a target this mount owns, and install it on the scene; the
+ * appropriate source capture for each renderer family. Children are captured again whenever they change, so pass a
+ * memoised element.
+ *
+ * @param props - The environment scene, the cube face size and the capture camera's clip range.
+ * @returns The capture portal.
+ */
+export function OwnedLightingEnvironment({
   children,
   resolution,
   near,

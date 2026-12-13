@@ -68,6 +68,7 @@ const baseConfig: UserConfig = {
     'src/graphics/three/materials/infinite-grid-material.ts',
     'src/graphics/three/materials/infinite-grid-material.node.ts',
     'src/graphics/three/post-processing-settings.ts',
+    'src/graphics/three/react/calibration-room-environment.tsx',
     'src/graphics/three/react/exact-measurement.tsx',
     'src/graphics/three/react/gltf-mesh.tsx',
     'src/graphics/three/render-frame-timing.ts',

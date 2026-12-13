@@ -717,7 +717,7 @@ describe('useOpenCloudProject', () => {
     await act(async () => result.current.open(entry));
 
     expect(mockOpenAhead).toHaveBeenCalledExactlyOnceWith({
-      projectId: createdKey,
+      routeKey: createdKey,
       slugs: { workspaceSlug: 'home', projectSlug: 'bracket-beta' },
       asserted: true,
     });
@@ -752,7 +752,7 @@ describe('useOpenCloudProject', () => {
 
     await act(async () => result.current.open({ id: held.projectId, name: held.name, role: 'owner' }));
 
-    expect(mockOpenAhead).toHaveBeenCalledExactlyOnceWith({ projectId: held.id, slugs: held.slugs });
+    expect(mockOpenAhead).toHaveBeenCalledExactlyOnceWith({ routeKey: held.id, slugs: held.slugs });
   });
 
   it('keeps a journaled partial stub pending on its minted key after creation fails', async () => {

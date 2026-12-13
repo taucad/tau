@@ -42,7 +42,8 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
   const [isForFolder, setIsForFolder] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const folderToggleId = useId();
-  /* The recorded choice this open has tried: a failed one is not retried until the copy's next open. */
+  /* The choice this open has tried, recorded or the person's: a failed one is not retried until the copy's next open,
+   * and a recorded one read after the person chose is not applied (W10 review). */
   const tried = useRef<HeldChoice | undefined>(undefined);
 
   useEffect(() => {
@@ -124,9 +125,10 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
     setChoosing(true);
     setFailure(undefined);
     const isFolderChoice = isForFolder && folder !== undefined;
+    /* A recorded choice read after this click is never applied over it. */
+    tried.current = choice;
     try {
       if (isFolderChoice) {
-        tried.current = choice;
         await recordHeldChoice(folder.copies, choice, folder.observed);
       }
       await apply(choice);

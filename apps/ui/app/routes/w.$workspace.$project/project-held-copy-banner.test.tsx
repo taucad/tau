@@ -124,6 +124,26 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
     expect(revisionStatusHarness.choices.keepInSync).not.toHaveBeenCalled();
   });
 
+  /* W10 review: a choice recorded earlier, read after the person chose here, never overrides what they chose. */
+  it('should not apply a recorded Make a separate project that loads after the person chose Keep in sync', async () => {
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, held: true };
+    const answer = Promise.withResolvers<HeldOffer>();
+    heldCopyChoice.mockReturnValue(answer.promise);
+    render(<ProjectHeldCopyBanner />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep in sync with HeatX' }));
+    await waitFor(() => {
+      expect(keepInSync).toHaveBeenCalledOnce();
+    });
+    await act(async () => {
+      answer.resolve({ choice: 'separate' });
+      await Promise.resolve();
+    });
+
+    expect(makeSeparateProject).not.toHaveBeenCalled();
+    expect(revisionStatusHarness.choices.separateCopy).not.toHaveBeenCalled();
+  });
+
   it('should say so when a choice fails, and offer both choices again', async () => {
     revisionStatusHarness.status = { ...revisionStatusHarness.status, held: true };
     revisionStatusHarness.choices.keepInSync.mockRejectedValueOnce(new Error('busy'));

@@ -222,12 +222,27 @@ const comparableUrl = (url: string): string => {
  */
 export const sameRemoteUrl = (left: string, right: string): boolean => comparableUrl(left) === comparableUrl(right);
 
+/**
+ * The project a Tau Cloud repository address names (`/v1/git/<projectId>.git`), at any API address and under any
+ * remote name; `undefined` for an address that names none (W9).
+ *
+ * @param url - A remote's address.
+ * @returns The project id it names.
+ */
+export const cloudProjectOf = (url: string | undefined): string | undefined =>
+  url === undefined ? undefined : /\/v1\/git\/(proj_[\dA-Za-z]{21})\.git\/?$/u.exec(url)?.[1];
+
 /** What {@link guardCloudHold} asks of its host. @public */
 export type CloudHoldGuard = Readonly<{
   /** Whether the copy is held now: its hold record, or a first-open step still owed. */
   held: () => Promise<boolean>;
   /** The project's cloud repository address, where the host knows it. */
   cloudUrl: () => string | undefined;
+  /**
+   * The project the copy is. A remote whose address is this project's cloud repository at any API address is the
+   * cloud's, so a host that cannot name its address now (safe mode) still knows it (W9 review).
+   */
+  projectId?: string;
 }>;
 
 /* The one check: whether a remote is the cloud's, and the copy is held. */
@@ -243,7 +258,11 @@ const cloudRefusal = (
       /* A host that cannot name the project's cloud address names no call to it either. */
       cloud = undefined;
     }
-    return url !== undefined && cloud !== undefined && sameRemoteUrl(url, cloud);
+    return (
+      url !== undefined &&
+      ((guard.projectId !== undefined && cloudProjectOf(url) === guard.projectId) ||
+        (cloud !== undefined && sameRemoteUrl(url, cloud)))
+    );
   };
   const refusal = (): RevisionPortError =>
     new RevisionPortError(
@@ -293,8 +312,8 @@ const transferRefusal = (port: RevisionPort, guard: CloudHoldGuard): (() => Prom
 /**
  * A port that refuses every call to the cloud while its copy is held (OQ1, OQ19, I13): a listing, a fetch, a push and
  * a write that records the cloud remote are refused `CLOUD_HELD` before any request. A remote is the cloud's when it
- * carries the reserved name, or its address is the project's cloud repository's, a named remote resolved through the
- * store's own list. A large-object fetch, and a tree read that may fetch one (any but `largeObjects: 'local'`), are
+ * carries the reserved name, or its address is the project's cloud repository's (the host's address for it, or any
+ * address naming the guard's project), a named remote resolved through the store's own list. A large-object fetch, and a tree read that may fetch one (any but `largeObjects: 'local'`), are
  * refused while the store names the cloud remote.
  *
  * @param port - The copy's port.

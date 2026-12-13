@@ -158,6 +158,7 @@ import { createSyncQueue } from '#sync-queue.js';
 import { createOpsLog, opsRefName, opsRefPrefix, undoCandidates } from '#ops-ref.js';
 import type { OpsLog } from '#ops-ref.js';
 import {
+  cloudProjectOf,
   guardCloudHold,
   hasCloudHold,
   readCloudHold,
@@ -863,12 +864,6 @@ const isUnderRoot = (path: string, roots: ReadonlySet<string>): boolean => {
   }
   return false;
 };
-/**
- * The project a cloud repository address names (`tauRemoteUrl`'s `/v1/git/<projectId>.git`), at any API address and
- * under any remote name; `undefined` for an address that names no project id, which no project check reads (W9).
- */
-const cloudProjectOf = (url: string | undefined): string | undefined =>
-  url === undefined ? undefined : /\/v1\/git\/(proj_[\dA-Za-z]{21})\.git\/?$/u.exec(url)?.[1];
 /* How long a checkout's comparisons pause before the newest one's record is written (Tau #2013). */
 const keepComparisonDelayMilliseconds = 2000;
 const isMissingFile = (error: unknown): boolean => {
@@ -1077,6 +1072,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const guarded = guardCloudHold(options.port, {
     held: async () => held(),
     cloudUrl: () => cloudUrl(),
+    projectId,
   });
   /* A refusal says the copy is held now, whatever its last open reported: another client held it since (W9). */
   const heard = async <Result>(call: () => Promise<Result>): Promise<Result> => {
@@ -3929,7 +3925,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const held = async (): Promise<boolean> =>
     (options.cloudHeld !== undefined && !openConcluded) || hasCloudHold(await liveFiles());
   let openConcluded = false;
-  const holdGuard: CloudHoldGuard = { held, cloudUrl };
+  const holdGuard: CloudHoldGuard = { held, cloudUrl, projectId };
 
   /**
    * The project the directory's identity record names now: `undefined` with no record, `''` when it names none.
@@ -4013,9 +4009,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    */
   const openingLog = (): OpsLog =>
     createOpsLog({ port: options.port, recordsFileSystem: liveFiles, now, identity: options.identity });
+  /* The cloud's remote: the reserved name, or an address naming this project's cloud repository, read from the address
+   * itself so a host that cannot name the cloud now (safe mode) still finds it (W9 review). */
   const isCloudRemote = (remote: Readonly<{ kind: string; url: string }>): boolean => {
     const url = cloudUrlOrNone();
-    return remote.kind === 'tau' || (url !== undefined && sameRemoteUrl(remote.url, url));
+    return (
+      remote.kind === 'tau' ||
+      cloudProjectOf(remote.url) === projectId ||
+      (url !== undefined && sameRemoteUrl(remote.url, url))
+    );
   };
   const removeCloudRemotes = async (): Promise<void> => {
     for (const remote of await options.port.listRemotes()) {

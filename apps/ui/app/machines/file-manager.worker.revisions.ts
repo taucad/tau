@@ -640,6 +640,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       const apiBaseUrl = options.apiBaseUrl?.();
       return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, projectId);
     },
+    projectId,
   };
   /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
   const candidatePortOf =

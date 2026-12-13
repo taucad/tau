@@ -67,6 +67,26 @@ describe('the cloud hold guard', () => {
     expect(port.setRemote).not.toHaveBeenCalled();
   });
 
+  /* W9 review: in safe mode the host cannot name the cloud's address; the project's own address is still the cloud's. */
+  it('should refuse the project’s own cloud address while held when the host cannot name it', async () => {
+    const { port } = await guarded(true);
+    const guard = guardCloudHold(port, {
+      held: async () => true,
+      cloudUrl: () => {
+        throw new Error('safe mode');
+      },
+      projectId: 'proj_GuardProjectAAAAAAAAA',
+    });
+
+    await expect(guard.fetch({ remote: 'origin' })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(
+      guard.listRemoteRefs({ name: 'origin', url: 'https://api.other.example/v1/git/proj_GuardProjectAAAAAAAAA.git' }),
+    ).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await guard.fetch({ remote: 'github-22' });
+    expect(port.fetch).toHaveBeenCalledOnce();
+    expect(port.listRemoteRefs).not.toHaveBeenCalled();
+  });
+
   it('should pass another remote while held, and the cloud while not held', async () => {
     const held = await guarded(true);
     await held.guard.fetch({ remote: 'github-22' });

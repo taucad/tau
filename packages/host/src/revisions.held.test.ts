@@ -88,6 +88,41 @@ it('should keep a hold that names a remote in safe mode, and release one with no
   }
 });
 
+/* W9 review: safe mode names no cloud address, yet a held copy's own cloud `origin` is still the cloud's: the open
+ * unlinks it, and nothing reaches it. */
+it('should unlink a held copy’s own cloud origin at open in safe mode', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-held-safe-origin-'));
+  const filesystem = new NodeFsProvider(workspaceRoot);
+  await filesystem.writeFile('main.ts', 'first');
+  /* A project id as the cloud's addresses carry it, so the address alone names the project. */
+  const ownId = 'proj_W9HostSafeOriginAAAAA';
+  const port = createIsomorphicGitRevisionPort({
+    filesystem,
+    checkouts: { projectId: ownId, root: () => filesystem },
+  });
+  await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+  await port.setRemote({ name: 'origin', url: `https://api.tau.new/v1/git/${ownId}.git` });
+  await filesystem.writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1 }));
+  const revisions = createProjectRevisions({
+    via: 'desktop',
+    workspaceRoot,
+    projectId: ownId,
+    watchWorkspace: false,
+    filesystem: () => filesystem,
+    port,
+    apiBaseUrl: 'https://api.tau.new',
+    safeMode: true,
+  });
+  try {
+    await revisions.opened();
+
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+  } finally {
+    await revisions.release();
+    await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
 /* W9: the project a separation names is a project id, and a retried separation keeps the one it began with. */
 it('should refuse a separateCopy whose id is not a project id, and answer the project an earlier separation named', async () => {
   const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-separate-'));

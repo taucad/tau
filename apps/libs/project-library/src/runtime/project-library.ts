@@ -1503,7 +1503,7 @@ export class ProjectLibrary<
           if (this.#stopped) {
             return;
           }
-          await this.commands.resumeSeparations(this.#lifetime.signal);
+          await this.commands.resumeSeparations({ signal: this.#lifetime.signal });
         } catch (error) {
           if (!this.#stopped) {
             this.#services.reportFault(asError(error));

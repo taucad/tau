@@ -411,6 +411,12 @@ export type ProjectCommandsHost<
   releaseCopyState: (workingCopyId: WorkingCopyId) => Promise<void>;
 }>;
 
+/** What `resumeSeparations` takes (W9). */
+export type ResumeSeparationsInput = Readonly<{
+  /** The library's lifetime: one stopped while the commands load resumes nothing, and the abort is thrown. */
+  signal?: AbortSignal;
+}>;
+
 /**
  * What a held copy's line offers beyond its own two choices (project identity W9): the choice recorded for it, and its
  * copied folder's name, held copies and their number of distinct projects when the folder holds at least two.
@@ -818,11 +824,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   /**
    * Finish what a crash left of **Make a separate project** (W9), at the library's start; see `held-copy-commands.ts`.
    *
-   * @param signal - The library's lifetime: one stopped while the commands load resumes nothing, and the abort is thrown.
+   * @param input - The resume's controls; see {@link ResumeSeparationsInput}.
    */
-  public readonly resumeSeparations = async (signal?: AbortSignal): Promise<void> => {
+  public readonly resumeSeparations = async (input: ResumeSeparationsInput = {}): Promise<void> => {
     const held = await this.#heldCopyCommands();
-    signal?.throwIfAborted();
+    input.signal?.throwIfAborted();
     await held.resumeSeparations(this.#heldCopyContext());
   };
 

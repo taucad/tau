@@ -26,6 +26,7 @@ import type { ChatStorage } from '#types/chat-storage.types.js';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 import { routeIdOf } from '#types/project-library.types.js';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
+import type * as CodeLoadingModule from '@taucad/ui-core/lib/code-loading';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { idPrefix } from '@taucad/ids';
@@ -97,6 +98,28 @@ const separation = vi.hoisted(() => ({
     }
   },
 }));
+
+/* The held-copy commands' load (W9), held while a test holds it, so the library can stop while it is pending. */
+const codeLoading = vi.hoisted(() => ({ held: undefined as Promise<void> | undefined, pending: 0 }));
+vi.mock('@taucad/ui-core/lib/code-loading', async (importOriginal) => {
+  const original = await importOriginal<typeof CodeLoadingModule>();
+  return {
+    ...original,
+    loadCode: async <Module>(importer: () => Promise<Module>, options?: Parameters<typeof original.loadCode>[1]) => {
+      const module = await original.loadCode(importer, options);
+      const { held } = codeLoading;
+      if (held !== undefined) {
+        codeLoading.pending += 1;
+        try {
+          await held;
+        } finally {
+          codeLoading.pending -= 1;
+        }
+      }
+      return module;
+    },
+  };
+});
 
 /* A create's storage: the Home backend, and an allocation that records the name it is asked for. */
 const creation = vi.hoisted(() => ({
@@ -375,6 +398,7 @@ afterEach(() => {
     library.stop();
   }
   logs.clear();
+  codeLoading.held = undefined;
   leases.ledElsewhere = undefined;
   leases.taken.length = 0;
   leases.released = 0;
@@ -1032,12 +1056,19 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   it('should resume nothing for a library stopped while the commands loaded', async () => {
     const copy = separateWith(minted);
     separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
-    const lifetime = new AbortController();
-    lifetime.abort();
+    const libraryLifetime = new AbortController();
+    const commandsLoad = Promise.withResolvers<void>();
+    codeLoading.held = commandsLoad.promise;
 
-    await expect(copy.commands.resumeSeparations(lifetime.signal)).rejects.toThrow(
-      expect.objectContaining({ name: 'AbortError' }),
-    );
+    const resumed = copy.commands.resumeSeparations({ signal: libraryLifetime.signal });
+    await vi.waitFor(() => {
+      expect(codeLoading.pending).toBe(1);
+    });
+    libraryLifetime.abort();
+    codeLoading.held = undefined;
+    commandsLoad.resolve();
+
+    await expect(resumed).rejects.toThrow(expect.objectContaining({ name: 'AbortError' }));
 
     expect(separation.rows.get(minted)?.['rollingBack']).toEqual({ projectId: p2 });
     await copy.commands.resumeSeparations();

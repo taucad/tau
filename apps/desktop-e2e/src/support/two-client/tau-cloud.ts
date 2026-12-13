@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- E2E is the established project acronym. */
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
@@ -248,9 +247,6 @@ export const mintOneTimeToken = async (bearer: string): Promise<string> => {
   }
   return token;
 };
-
-/** A fresh project id in the shape `isProjectRepositoryId` accepts. */
-export const twoClientProjectId = (): string => `proj_${randomUUID().replaceAll('-', '')}`;
 
 /** Run `git` and return its exit code and output without throwing. */
 export const runGit = async (

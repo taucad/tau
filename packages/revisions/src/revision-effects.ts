@@ -4125,7 +4125,18 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
   const reportOpened = async (log: OpsLog, held: boolean): Promise<void> => {
     if (options.onOpened !== undefined) {
-      const [own, current] = await Promise.all([log.ownDevices(), log.currentDevices()]);
+      let own: ReadonlySet<string>;
+      let current: ReadonlySet<string>;
+      try {
+        [own, current] = await Promise.all([log.ownDevices(), log.currentDevices()]);
+      } catch (error) {
+        /* The hold stands whatever the device file says: the host's status learns it here, and the read's failure
+         * goes on to the open's own diagnostic (W10 review). */
+        if (held) {
+          options.onCloudHeld?.();
+        }
+        throw error;
+      }
       options.onOpened({
         recordDevices: {
           current: [...current].toSorted(),
@@ -4273,7 +4284,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       if (restore !== undefined && cloud === undefined) {
         throw new RevisionPortError(
           'CLOUD_UNNAMED',
-          'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.',
+          'The cloud can’t be reached from this window, so this copy stays held. Reload Tau normally, then choose again.',
         );
       }
       /* The record stops naming a separation before the remote returns, so a crash between them never leaves a
@@ -6031,13 +6042,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     reconnectCheckouts: async () =>
       tracked(
         (async (): Promise<CheckoutsReconnected> => {
-          /* Counted against a listing just before, so a Reconnect that took nothing back says so (W9 review). */
-          const linked = (checkouts: readonly Checkout[] | undefined): number =>
-            (checkouts ?? []).filter((checkout) => checkout.kind === 'linked').length;
-          const before = linked(await options.port.listCheckouts?.());
+          /* Counted against a listing just before, so a Reconnect that took nothing back says so (W9 review). A
+           * checkout counts when its id is new to the second listing, so one that went missing meanwhile does not
+           * cancel one that came back (W10). */
+          const linked = (checkouts: readonly Checkout[] | undefined): readonly string[] =>
+            (checkouts ?? []).filter((checkout) => checkout.kind === 'linked').map((checkout) => checkout.id);
+          const before = new Set(linked(await options.port.listCheckouts?.()));
           const after = linked(await options.port.reconnectCheckouts?.());
           return {
-            reconnected: Math.max(0, after - before),
+            reconnected: after.filter((id) => !before.has(id)).length,
             remaining: (await options.port.unavailableCheckouts?.()) ?? 0,
           };
         })(),

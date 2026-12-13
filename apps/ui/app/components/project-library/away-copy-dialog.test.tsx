@@ -35,6 +35,8 @@ describe('useAwayCopyPrompt', () => {
 
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Drive/twin-shaft');
     expect(screen.getByRole('alertdialog')).not.toHaveTextContent('backed up');
+    /* UX policy rule 13: the place is the cloud, never "Tau Cloud". */
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('download another copy from the cloud.');
     expect(screen.getByRole('button', { name: 'Reconnect' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
     await expect(answer).resolves.toBe('reconnect');
@@ -71,6 +73,7 @@ describe('useAwayCopyPrompt', () => {
 
     expect(dialog).toHaveTextContent('Home/twin-shaft');
     expect(dialog).not.toHaveTextContent('isn’t connected');
+    expect(dialog).toHaveTextContent('download another copy from the cloud.');
     expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Show in library' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Download another copy' }));

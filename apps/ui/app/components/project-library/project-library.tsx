@@ -1171,7 +1171,7 @@ type CloudNotice = 'offline' | 'safe-mode' | 'failed';
 const quietNoticeCopy: Partial<Record<CloudNotice, string>> = {
   offline: 'Offline. Showing projects on this device.',
   /* W9 R5 (operator ruling): safe mode makes no Tau Cloud read. */
-  'safe-mode': 'Tau Cloud is off in safe mode. Showing projects on this device.',
+  'safe-mode': 'The cloud is off in safe mode. Showing projects on this device.',
 };
 
 /**

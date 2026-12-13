@@ -2370,11 +2370,11 @@ describe('ProjectLibrary', () => {
     });
 
     /* W9 R5 (operator ruling): safe mode reads no Tau Cloud, and the slot says so, with no Retry. */
-    it('says Tau Cloud is off in safe mode, with no Retry', () => {
+    it('says the cloud is off in safe mode, with no Retry', () => {
       cloudListing.isSafeMode = true;
       const slot = renderSlot();
       expect(
-        within(slot.header()).getByText('Tau Cloud is off in safe mode. Showing projects on this device.'),
+        within(slot.header()).getByText('The cloud is off in safe mode. Showing projects on this device.'),
       ).toHaveAttribute('role', 'status');
       expect(within(slot.header()).queryByRole('button', { name: 'Try loading cloud projects again' })).toBeNull();
     });

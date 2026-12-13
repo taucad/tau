@@ -678,6 +678,26 @@ describe('a working copy beside its project', () => {
     expect(heldNow).toHaveBeenCalled();
   });
 
+  /* W10 review: a hold the open found reaches the host even when the record devices cannot be read. */
+  it('should tell its host the copy is held when its open cannot read the record devices (W10)', async () => {
+    const root = await syncedProject();
+    const heldNow = vi.fn();
+    const opened: WorkingCopyOpened[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* Written before the actors exist, so no open they start reads the copy before. */
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    await files.writeFile('.git/ops-devices.json', '{');
+    const { actors } = open(root, { onCloudHeld: heldNow, onOpened: (facts) => opened.push(facts) });
+
+    await run(actors.remote.readRemote, { projectId }).catch(() => undefined);
+
+    expect(heldNow).toHaveBeenCalled();
+    expect(opened).toStrictEqual([]);
+    expect(warn).toHaveBeenCalledWith('[revisions] the working copy could not be read at open', expect.anything());
+    warn.mockRestore();
+  });
+
   it('should refuse a held copy’s connect before it replaces the remote it has (M3)', async () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);
@@ -1549,6 +1569,13 @@ describe('Reconnect of unavailable linked checkouts (OQ6, W9)', () => {
       after: [linked('a'), linked('b')],
       remaining: 0,
       expected: { reconnected: 1, remaining: 0 },
+    },
+    {
+      name: 'one gone, one back',
+      before: [linked('a')],
+      after: [linked('b')],
+      remaining: 1,
+      expected: { reconnected: 1, remaining: 1 },
     },
   ])(
     'should answer how many checkouts came back and how many stay unavailable ($name)',

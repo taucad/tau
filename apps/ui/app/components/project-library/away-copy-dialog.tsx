@@ -71,8 +71,8 @@ export const useAwayCopyPrompt = (): Readonly<{ ask: AskAwayCopy; dialog: React.
             {where}
             {places}.{' '}
             {unreadable
-              ? 'Tau can’t read it as a project. See what’s wrong in the project library, or download another copy from Tau Cloud.'
-              : 'Reconnect the folder to open it, or download another copy from Tau Cloud.'}
+              ? 'Tau can’t read it as a project. See what’s wrong in the project library, or download another copy from the cloud.'
+              : 'Reconnect the folder to open it, or download another copy from the cloud.'}
             {unsynced ? ' That copy may hold changes that aren’t backed up.' : ''}
           </AlertDialogDescription>
         </AlertDialogHeader>

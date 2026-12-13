@@ -37,28 +37,31 @@ Files, history, chats, and UI state must not become competing authorities. One g
 
 Use each term for exactly one concept and keep engineering terms out of product copy.
 
-| Term            | Meaning                                                                                                                                                                             |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workspace       | Directory served by one authority and the unit a client binds to; Home is a workspace                                                                                               |
-| Project         | Directory containing `tau.json`; unit of export, portability, and revision history                                                                                                  |
-| Revision        | Engineering term only: immutable authored tree plus parents, provenance, and summary, addressed by commit id                                                                        |
-| History entry   | What a person sees of one revision: its title, who and time, and no number                                                                                                          |
-| Revision graph  | Revisions and named refs of one project; one repository per project                                                                                                                 |
-| Branch          | Movable named ref; `main` is the default for a new project, while an import may select another line                                                                                 |
-| Head            | Revision named by a branch or applied to a checkout                                                                                                                                 |
-| Checkout        | Addressable working copy of one branch; never a revision                                                                                                                            |
-| Live checkout   | The project directory, tracking `main` for a new project or the selected imported branch                                                                                            |
-| Linked checkout | Additional private working copy, one per branch                                                                                                                                     |
-| Turn            | One attempt of an agent run against one checkout. Its placement may first mint the dirty base it found, kept as the person's edit; its settlement mints at most one result revision |
-| Lease           | Host record attaching a run to a checkout, stored under `.tau/runs/`                                                                                                                |
-| Backend         | Local revision engine behind `RevisionPort`                                                                                                                                         |
-| Remote          | Peer Git revision graph; refs and objects move, never working trees                                                                                                                 |
-| Version         | Annotated tag with note, actor, creation time, and a project-wide number (`V2` onward; V1 is the Start entry), shown as `V3 · Ready for print`                                      |
-| Publication     | A published version: the record of one version synced to Tau Cloud that a project's cloud link can show                                                                             |
-| Cloud link      | The project's one stable link, `/s/tau~shr_…`; it shows the version last published, and who can open it and the invited people belong to it, not to a version                       |
-| Project session | All resources held for one live project on one client                                                                                                                               |
+| Term            | Meaning                                                                                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace       | Directory served by one authority and the unit a client binds to; Home is a workspace                                                                                                  |
+| Project         | Directory containing `tau.json`; unit of export, portability, and revision history                                                                                                     |
+| Working copy    | Engineering term only: one project directory on one device, with its own repository, records and checkouts, keyed there by its working-copy id. It contains checkouts and is never one |
+| Copy            | What a person sees of a working copy: the noun with its place ("the copy in tau-workspace", "on this device", "cloud copy"); never working copy, clone, checkout or identity           |
+| Held copy       | Engineering term only; the product says "This folder is a copy of X": a copy held from the cloud (rule 2) until the person chooses **Keep in sync** or **Make a separate project**     |
+| Revision        | Engineering term only: immutable authored tree plus parents, provenance, and summary, addressed by commit id                                                                           |
+| History entry   | What a person sees of one revision: its title, who and time, and no number                                                                                                             |
+| Revision graph  | Revisions and named refs of one working copy; one repository per working copy                                                                                                          |
+| Branch          | Movable named ref; `main` is the default for a new project, while an import may select another line                                                                                    |
+| Head            | Revision named by a branch or applied to a checkout                                                                                                                                    |
+| Checkout        | Addressable tree of one branch inside a working copy; never a revision                                                                                                                 |
+| Live checkout   | The project directory, tracking `main` for a new project or the selected imported branch                                                                                               |
+| Linked checkout | Additional private tree, one per branch                                                                                                                                                |
+| Turn            | One attempt of an agent run against one checkout. Its placement may first mint the dirty base it found, kept as the person's edit; its settlement mints at most one result revision    |
+| Lease           | Host record attaching a run to a checkout, stored under `.tau/runs/`                                                                                                                   |
+| Backend         | Local revision engine behind `RevisionPort`                                                                                                                                            |
+| Remote          | Peer Git revision graph; refs and objects move, never working trees                                                                                                                    |
+| Version         | Annotated tag with note, actor, creation time, and a project-wide number (`V2` onward; V1 is the Start entry), shown as `V3 · Ready for print`                                         |
+| Publication     | A published version: the record of one version synced to Tau Cloud that a project's cloud link can show                                                                                |
+| Cloud link      | The project's one stable link, `/s/tau~shr_…`; it shows the version last published, and who can open it and the invited people belong to it, not to a version                          |
+| Project session | All resources held for one live project on one client                                                                                                                                  |
 
-Use **History**, **Version**, **Branch**, **Current**, **Restore**, **Switch**, **Merge**, **Close**, **Back up**, **the cloud** (with **Tau** as the backup choice's label), **system**, and **Read-only** in operator-facing UI. Never expose checkout, lease, backend, worktree, ref, head, remote, line, linked, or host (except "Git host") as product vocabulary.
+Use **History**, **Version**, **Branch**, **Current**, **Restore**, **Switch**, **Merge**, **Close**, **Back up**, **copy** (with its place), **the cloud** (with **Tau** as the backup choice's label), **system**, and **Read-only** in operator-facing UI. Never expose checkout, lease, backend, worktree, ref, head, remote, line, linked, or host (except "Git host") as product vocabulary.
 
 Reserve **revision** and **Rev A, B, C** for a release workflow (blueprint M11). A save is a history entry: product copy never calls it a revision and never gives it a number; it names an entry by its title, an autosave by its time, and a version by `V3`. "Revision" stays the engineering term for the immutable tree in code, package and file names (`@taucad/revisions`, `RevisionRow`, `RevisionPort`).
 

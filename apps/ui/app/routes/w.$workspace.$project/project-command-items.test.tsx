@@ -594,22 +594,52 @@ describe('ProjectCommandPaletteItems', () => {
 
   /* W9 review: the toast says what the Reconnect came to, never success for one that took nothing back. */
   it.each([
-    { name: 'all', outcome: { reconnected: 2, remaining: 0 }, kind: 'success', title: 'Branches reconnected' },
-    { name: 'none', outcome: { reconnected: 0, remaining: 2 }, kind: 'warning', title: 'No branches reconnected' },
-    { name: 'some', outcome: { reconnected: 1, remaining: 1 }, kind: 'warning', title: '1 of 2 branches reconnected' },
-  ] as const)('reports a Reconnect that restored $name of the branches as it did', async ({ outcome, kind, title }) => {
-    revisionStatusHarness.role = 'write';
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, unavailableCheckouts: 2 };
-    revisionStatusHarness.choices.reconnectCheckouts.mockResolvedValueOnce(outcome);
-    render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
+    {
+      name: 'all',
+      outcome: { reconnected: 2, remaining: 0 },
+      kind: 'success',
+      title: 'Branches reconnected',
+      description: undefined,
+    },
+    {
+      name: 'none',
+      outcome: { reconnected: 0, remaining: 2 },
+      kind: 'warning',
+      title: 'No branches reconnected',
+      description: 'Another copy of this project still uses them.',
+    },
+    {
+      name: 'some',
+      outcome: { reconnected: 1, remaining: 1 },
+      kind: 'warning',
+      title: '1 of 2 branches reconnected',
+      description: 'Another copy of this project still uses the rest.',
+    },
+    /* W10 review: the records went before the click, so nothing came back and nothing is left. */
+    {
+      name: 'nothing left',
+      outcome: { reconnected: 0, remaining: 0 },
+      kind: 'warning',
+      title: 'No branches reconnected',
+      description: undefined,
+    },
+  ] as const)(
+    'reports a Reconnect that restored $name of the branches as it did',
+    async ({ outcome, kind, title, description }) => {
+      revisionStatusHarness.role = 'write';
+      revisionStatusHarness.status = { ...revisionStatusHarness.status, unavailableCheckouts: 2 };
+      revisionStatusHarness.choices.reconnectCheckouts.mockResolvedValueOnce(outcome);
+      render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
 
-    registeredItems.find((item) => item.id === 'reconnect-checkouts')?.action?.();
+      registeredItems.find((item) => item.id === 'reconnect-checkouts')?.action?.();
 
-    await waitFor(() => {
-      expect(vi.mocked(toast[kind]).mock.calls.at(0)?.[0]).toBe(title);
-    });
-    expect(toast[kind === 'success' ? 'warning' : 'success']).not.toHaveBeenCalled();
-  });
+      await waitFor(() => {
+        expect(vi.mocked(toast[kind]).mock.calls.at(0)?.[0]).toBe(title);
+      });
+      expect(vi.mocked(toast[kind]).mock.calls.at(0)?.[1]?.description).toBe(description);
+      expect(toast[kind === 'success' ? 'warning' : 'success']).not.toHaveBeenCalled();
+    },
+  );
 
   it('hides Reconnect linked checkouts while no record is unavailable, and while the copy is held (W9)', () => {
     revisionStatusHarness.role = 'write';

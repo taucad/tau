@@ -706,6 +706,8 @@ describe('a project-id address held only by copies the library does not list', (
     expect(spec?.title).toBe('This project is in a folder that isn’t connected');
     expect(spec?.description).toContain('Drive/twin-shaft');
     expect(spec?.description).toContain('may hold changes that aren’t backed up');
+    /* UX policy rule 13: the place is the cloud, never "Tau Cloud". */
+    expect(spec?.description).toContain('download another copy from the cloud.');
     expect(spec?.actions.map(({ run, isPrimary }) => ({ run, isPrimary }))).toEqual([
       { run: 'reconnect-copy', isPrimary: true },
       { run: 'download-copy', isPrimary: undefined },
@@ -744,6 +746,7 @@ describe('a project-id address held only by copies the library does not list', (
     });
 
     expect(held?.description).toContain('Home/twin-shaft');
+    expect(held?.description).toContain('download another copy from the cloud.');
     expect(held?.actions.map(({ run, isPrimary }) => ({ run, isPrimary }))).toEqual([
       { run: 'projects', isPrimary: true },
       { run: 'download-copy', isPrimary: undefined },

@@ -496,6 +496,101 @@ describe('fs-handles v5: the working-copies store', () => {
       });
     });
 
+    /* W10 review: an undo is recorded only while no other separation owns the row, and kept until it is settled. */
+    it('should record an undo only on a row with no mark that still holds its project, and drop it when settled', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const key = row!.workingCopyId;
+
+      await store.markWorkingCopySeparating(key, projectB);
+      await expect(
+        store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectA, expected: 'fresh' }),
+      ).resolves.toBeUndefined();
+      await store.abandonWorkingCopySeparation(key, projectB);
+      await expect(
+        store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectB, expected: 'fresh' }),
+      ).resolves.toBeUndefined();
+
+      await store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectA, expected: 'fresh' });
+      await expect(store.getProjectFileSystemConfig(key)).resolves.toMatchObject({
+        projectId: projectA,
+        rollingBack: { projectId: projectB },
+      });
+      await expect(store.settleWorkingCopyRollback(key, projectA)).resolves.toBeUndefined();
+      await store.settleWorkingCopyRollback(key, projectB);
+      const settled = await store.getProjectFileSystemConfig(key);
+      expect(settled?.rollingBack).toBeUndefined();
+    });
+
+    /* W10 review: a start's stale snapshot never records an undo finished meanwhile, and a fresh undo never overwrites
+     * a different, earlier one. */
+    it('should record an undo only as the caller read the row’s record', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const key = row!.workingCopyId;
+      const projectC = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'c'));
+
+      /* Resumed from a snapshot whose undo has finished since: nothing is recorded again. */
+      await expect(
+        store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectA, expected: 'recorded' }),
+      ).resolves.toBeUndefined();
+      const unrecorded = await store.getProjectFileSystemConfig(key);
+      expect(unrecorded?.rollingBack).toBeUndefined();
+
+      await store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectA, expected: 'fresh' });
+      await expect(
+        store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectA, expected: 'recorded' }),
+      ).resolves.toMatchObject({ rollingBack: { projectId: projectB } });
+      /* A fresh undo of this separation finds it recorded (Keep in sync recorded it) and runs it. */
+      await expect(
+        store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectA, expected: 'fresh' }),
+      ).resolves.toMatchObject({ rollingBack: { projectId: projectB } });
+      /* Another undo, fresh or resumed from a stale snapshot, never overwrites it. */
+      for (const expected of ['fresh', 'recorded'] as const) {
+        // oxlint-disable-next-line no-await-in-loop -- each expectation against the same row.
+        await expect(
+          store.markWorkingCopyRollingBack(key, { projectId: projectC }, { from: projectA, expected }),
+        ).resolves.toBeUndefined();
+      }
+      const kept = await store.getProjectFileSystemConfig(key);
+      expect(kept?.rollingBack).toEqual({ projectId: projectB });
+    });
+
+    /* W10 review: a new separation never interleaves with the reverse writes of an undo still recorded. */
+    it('should never mark a row that records an undo', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const key = row!.workingCopyId;
+      await store.markWorkingCopyRollingBack(key, { projectId: projectB }, { from: projectA, expected: 'fresh' });
+
+      const refused = await store.markWorkingCopySeparating(key, projectB);
+
+      expect(refused).toMatchObject({ workingCopyId: key, rollingBack: { projectId: projectB } });
+      expect(refused?.separating).toBeUndefined();
+      const stored = await store.getProjectFileSystemConfig(key);
+      expect(stored?.separating).toBeUndefined();
+      await store.settleWorkingCopyRollback(key, projectB);
+      await expect(store.markWorkingCopySeparating(key, projectB)).resolves.toMatchObject({
+        separating: { projectId: projectB },
+      });
+    });
+
+    it('should drop an undo’s record when a separation of the row finishes', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const key = row!.workingCopyId;
+      /* A row stored with both (an earlier build): the separation owns the copy, and the undo no longer applies. */
+      const stored = ((await rawAll('workingCopies')) as Array<Record<string, unknown>>).find(
+        (value) => value['workingCopyId'] === key,
+      );
+      await rawPut({ ...stored, separating: { projectId: projectB }, rollingBack: { projectId: projectB } });
+
+      const separated = await store.separateWorkingCopy(key, { projectId: projectB });
+
+      expect(separated).toMatchObject({ projectId: projectB });
+      expect(separated?.rollingBack).toBeUndefined();
+    });
+
     it('should separate nothing for a key with no row', async () => {
       const store = await loadStore();
       await expect(store.markWorkingCopySeparating(mintedKey, projectB)).resolves.toBeUndefined();
@@ -519,6 +614,26 @@ describe('fs-handles v5: the working-copies store', () => {
       const openedRow = await store.getProjectFileSystemConfig(opened!.workingCopyId);
       expect(heldRow?.cloudHeld).toEqual({ devices: ['d0', 'd1'] });
       expect(openedRow?.cloudHeld).toBeUndefined();
+    });
+
+    /* W10 review: two holds merged keep either's unreadable mark, since an unreadable hold owes its step whatever is
+     * current. */
+    it.each([
+      { name: 'the stored hold', stored: { devices: [], unreadable: true } as const, added: { devices: ['d1'] } },
+      { name: 'the added hold', stored: { devices: ['d0'] }, added: { devices: ['d1'], unreadable: true } as const },
+    ])('should keep a hold unreadable when $name of two merged is', async ({ stored, added }) => {
+      const store = await loadStore();
+      const [fresh] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: stored },
+      ]);
+
+      await store.setWorkingCopyHolds([{ workingCopyId: fresh!.workingCopyId, cloudHeld: added }]);
+
+      const row = await store.getProjectFileSystemConfig(fresh!.workingCopyId);
+      expect(row?.cloudHeld).toEqual({
+        devices: [...new Set([...stored.devices, ...added.devices])],
+        unreadable: true,
+      });
     });
 
     /* W7 review: an unreadable hold is marked so, never read as an empty device list, which owes its step only while no
@@ -1013,6 +1128,14 @@ describe('fs-handles v5: the working-copies store', () => {
         expect(row?.separating).toBeUndefined();
         expect(row?.heldChoice).toBeUndefined();
       }
+      /* W10 review: the dropped mark is recorded as an undo in the same write, so a crash of the separating tab before
+       * its own undo still leaves one for the next start; a row with no mark records none. */
+      const [undoing, plain] = await Promise.all([
+        store.getProjectFileSystemConfig(a),
+        store.getProjectFileSystemConfig(b),
+      ]);
+      expect(undoing?.rollingBack).toEqual({ projectId: projectC });
+      expect(plain?.rollingBack).toBeUndefined();
       /* The row keeps its project, its key and the fields this build does not know. */
       expect(await rawAll('workingCopies')).toEqual(
         expect.arrayContaining([

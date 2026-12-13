@@ -3,7 +3,7 @@ title: 'Project Manifest Policy'
 description: 'Authority contract for the strict first-release tau.json manifest, host-local project library state, lifecycle overlays, and filesystem-first discovery.'
 status: active
 created: '2026-07-13'
-updated: '2026-10-19'
+updated: '2026-12-07'
 related:
   - docs/policy/filesystem-authority-policy.md
   - docs/policy/filesystem-policy.md
@@ -203,7 +203,7 @@ Ephemeral preview/converter mounts and server-rendered publication surfaces are 
 
 ### 14. Manifests are untrusted input and paths come from discovery
 
-Readers bound bytes before `JSON.parse`, validate through the selected strict schema, and classify each entry by Rule 15: a declaration defect degrades the entry, while an identity failure quarantines only that entry with a structured reason that names the problem. Physical provider paths come exclusively from the discovery `ProjectLocator`. A validated generated `projectId` is logical identity and may name a virtual route only after duplicate-ID detection; it is never joined into a provider path.
+Readers bound bytes before `JSON.parse`, validate through the selected strict schema, and classify each entry by Rule 15: a declaration defect degrades the entry, while an identity failure quarantines only that entry with a structured reason that names the problem. Physical provider paths come exclusively from the discovery `ProjectLocator`. A validated generated `projectId` is logical identity, shared by every working copy of the project; a route names one working copy by its working-copy key, and neither is ever joined into a provider path.
 
 ### 15. Identity and declarations have separate failure states
 
@@ -213,9 +213,9 @@ The shared `@taucad/project-core/identity` XState lifecycle resolves `.tau/proje
 
 Discovery carries `projectId` beside `manifest` and physical `locator`. Initialize only after recognizing a declaration or validated legacy conversion. A declaration with no identity record whose repository names a remote at this deployment's own repository URL (`/v1/git/<id>.git` on its API origin), whatever the remote is called, initializes the id that URL names rather than a random one, because a stock clone carries no record; a git config that cannot be read decides nothing and the directory is read again. The match is exact and conservative: a URL that is not exactly this deployment's (embedded credentials, another case, a missing `.git`, a rewrite through `insteadOf`, or a worktree whose `.git` is a file) restores nothing and the directory is minted a new id, as is one whose Tau remotes name different ids. Explicit native host admission may bootstrap identity before a declaration exists, preserving empty-directory `tau serve`; the sidecar alone never establishes project existence. A named runtime `Project` may compose `id` with declaration fields, but it is never serialized wholesale.
 
-Keep generated identity hidden from agent views and exclude it from normal revisions and portable shares. Watch identity changes and invalidate resolved bindings through the owning machine. A raw copy retaining the sidecar retains identity and follows duplicate quarantine; explicit Duplicate creates a fresh identity. A move preserving the record retains identity.
+Keep generated identity hidden from agent views and exclude it from normal revisions and portable shares. Watch identity changes and invalidate resolved bindings through the owning machine. A raw copy retaining the sidecar retains identity and lists as a working copy of its own, held from the cloud while it is a detected byte copy (`docs/policy/revisions-policy.md` rule 2); explicit Duplicate creates a fresh identity. A move preserving the record retains identity.
 
-Degraded views are lossy. Refuse implicit writes while degraded; explicit Repair alone canonicalizes them and is unavailable for JSON syntax errors. Adopt restores a remembered route identity only after fresh uniqueness verification. Duplicate resolution changes bindings without rewriting project content. Preserve both manifest and generated identity through partial deletion failure.
+Degraded views are lossy. Refuse implicit writes while degraded; explicit Repair alone canonicalizes them and is unavailable for JSON syntax errors. Adopt restores a remembered route identity only after fresh uniqueness verification. Two copies of one project are never a conflict to resolve; only **Make a separate project**, which the person chooses, gives an identified copy a new identity. Preserve both manifest and generated identity through partial deletion failure.
 
 **Why**: Authoring a declaration must not require minting an ID, while a broken declaration must not erase an established route, chats or recovery ownership.
 

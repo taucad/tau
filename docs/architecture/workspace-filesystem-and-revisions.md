@@ -22,7 +22,7 @@ This document names one canonical representation and derives every surface from 
 
 ## The one sentence
 
-> Every consumer — agent tool, Files tree, editor, viewer, parameters, revisions pane, export, CLI — reads **one composed view of one checkout**. A **checkout** is a working copy of a **project** that tracks a **branch** of that project's **revision graph**. Revisions are the only durable history; checkouts are working state; everything else is a projection.
+> Every consumer — agent tool, Files tree, editor, viewer, parameters, revisions pane, export, CLI — reads **one composed view of one checkout**. A **checkout** is a tree of one **branch** of a **revision graph**, inside one **working copy** of a **project**. Revisions are the only durable history; checkouts are working state; everything else is a projection.
 
 The rest of the document is the elaboration of that sentence.
 

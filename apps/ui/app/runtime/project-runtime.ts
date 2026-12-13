@@ -893,17 +893,18 @@ export const createManifestObservationLogic = (
 
 /**
  * The project's two emits go to the library (row S14): an update invalidates the project listing, and activity touches
- * the project first. A shared workbench reports neither.
+ * the project first. A project with no library row (a shared workbench, or a project with its own loader such as the
+ * converter's) reports neither.
  *
- * @param options - The project id, the profile and the library.
+ * @param options - The project id, whether it has a library row, and the library.
  * @returns The library events' callback logic.
  */
 export const createLibraryEventsLogic = (
-  options: Readonly<{ projectId: string; profile: ProjectRuntimeProfile; library: ProjectRuntimeLibrary }>,
+  options: Readonly<{ projectId: string; libraryRow: boolean; library: ProjectRuntimeLibrary }>,
 ): ProjectChildLogic => {
-  const { projectId, profile, library } = options;
+  const { projectId, libraryRow, library } = options;
   return createCallbackLogic<{ type: 'never' }, ProjectChildInput>(({ input: { project } }) => {
-    if (profile === 'shared') {
+    if (!libraryRow) {
       return undefined;
     }
     const updated = project.on('projectUpdated', () => {
@@ -1145,10 +1146,17 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
           })
       : projectMachine.provide({ actors: provide.actors });
 
+  /*
+   * Only the editor loading from disk has a library row. A shared workbench, and a project with its own loader (the
+   * converter's transient project), read and write no editor state, chat or activity of the library: a write would
+   * leave a record no row owns.
+   */
+  const libraryRow = profile === 'editor' && provide === undefined;
+
   const providedEditor = editorMachine.provide({
     actors: {
       loadEditorStateActor: fromSafeAsync(async ({ input }) => {
-        if (profile === 'shared') {
+        if (!libraryRow) {
           return { type: 'editorStateRetrieved', state: undefined };
         }
         /* The route's working copy: its key is the route's own, read with no row (W7). */
@@ -1156,13 +1164,13 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
         return { type: 'editorStateRetrieved', state };
       }),
       saveEditorStateActor: fromSafeAsync(async ({ input }) => {
-        if (profile === 'shared') {
+        if (!libraryRow) {
           return;
         }
         await library.updateEditorState({ ...input.editorState, workingCopyId: routeIdOf(input.projectId) });
       }),
       ensureFocusedChatActor: fromSafeAsync(async ({ input }) => {
-        if (profile === 'shared') {
+        if (!libraryRow) {
           return { type: 'focusedChatEnsured', focusedChatId: `shared:${input.projectId}` };
         }
         return ensureFocusedChatForProject({
@@ -1199,7 +1207,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
         fileManagerRef,
         loadedManifest: () => loadedManifest,
       }),
-      libraryEvents: createLibraryEventsLogic({ projectId, profile, library }),
+      libraryEvents: createLibraryEventsLogic({ projectId, libraryRow, library }),
       resources: createResourcesLogic({
         parameterService,
         closesParameterService: profile === 'shared' && previewParameterService === undefined,

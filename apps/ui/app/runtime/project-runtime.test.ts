@@ -12,7 +12,8 @@ import type { ActorRefFrom } from 'xstate';
 import type { AdmissionKit } from '#runtime/project-runtime.admission.js';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
-import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
+import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { ObservationService } from '@taucad/fs-client/observation-service';
 import { sha256Bytes } from '@taucad/utils/hash';
@@ -25,6 +26,7 @@ import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set
 import type { ParameterFilesClient } from '#hooks/use-file-manager.js';
 import { editorIgnoredEvents, editorMachine } from '#machines/editor.machine.js';
 import { projectIgnoredEvents, projectMachine } from '#machines/project.machine.js';
+import type { ProjectLoadInput, ProjectRetrievedEvent } from '#machines/project.machine.js';
 import {
   createLibraryEventsLogic,
   createParameterObserversLogic,
@@ -416,6 +418,48 @@ describe('createProjectRuntime', () => {
       expect(selectProjectRuntimeFault(actor.getSnapshot())).toBeUndefined();
     },
   );
+
+  it("should write nothing to the library for a project with its own loader, which has no library row (the converter's)", async () => {
+    const content = createContent();
+    const library = createLibrary();
+    const clock = new StepClock();
+    const routeKey = workingCopyIdSchema.parse('wc_converter000000000000');
+    const { actor } = createProjectRuntime({
+      projectId: routeKey,
+      fileManager: {
+        fileManagerRef: createFileManager(content.service),
+        parameterFiles: fixedPort(mock<ParameterFilesClient>()),
+      },
+      library,
+      profile: 'editor',
+      provide: {
+        actors: {
+          loadProjectActor: fromSafeAsync<ProjectRetrievedEvent, ProjectLoadInput>(async () => ({
+            type: 'projectRetrieved',
+            project: { ...project, id: routeKey },
+          })),
+        },
+      },
+      input: { shouldLoadModelOnStart: false },
+      clock,
+    });
+    actor.start();
+    await settle();
+    expect(selectEditorRef(actor.getSnapshot()).getSnapshot().matches('ready')).toBe(true);
+    clock.next();
+    await settle();
+    selectProjectRef(actor.getSnapshot()).send({
+      type: 'projectFileActivity',
+      operation: 'written',
+      paths: ['main.ts'],
+    });
+    await settle();
+    expect(library.getEditorState).not.toHaveBeenCalled();
+    expect(library.updateEditorState).not.toHaveBeenCalled();
+    expect(library.touchProject).not.toHaveBeenCalled();
+    expect(library.invalidateChatListing).not.toHaveBeenCalled();
+    actor.stop();
+  });
 
   /* A8b exit: the layout is the runtime's child, not the focused page's. A project that is not focused is flushed
    * through its runtime's producers (its persistence guard's `hidden` flush), and the runtime's stop (a session's
@@ -1271,10 +1315,13 @@ describe('the library events', () => {
       const library = createLibrary();
       const source = createActor(emitter);
       source.start();
-      const events = createActor(createLibraryEventsLogic({ projectId: project.id, profile, library }), {
-        // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stand-in that only emits.
-        input: { project: source as unknown as ActorRefFrom<typeof projectMachine> },
-      });
+      const events = createActor(
+        createLibraryEventsLogic({ projectId: project.id, libraryRow: profile === 'editor', library }),
+        {
+          // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stand-in that only emits.
+          input: { project: source as unknown as ActorRefFrom<typeof projectMachine> },
+        },
+      );
       events.start();
       source.send({ type: 'update' });
       source.send({ type: 'active' });

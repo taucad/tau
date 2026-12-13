@@ -175,13 +175,34 @@ vi.mock('@taucad/files-ui/filesystem/held-copy-rows', () => ({
     separation.rows.set(key, next);
     return next;
   },
+  markWorkingCopyRollingBack: async (key: string, undone: SeparatingModel, from: string) => {
+    const row = separation.rows.get(key);
+    if (row === undefined || row.separating !== undefined || row.projectId !== from) {
+      return undefined;
+    }
+    const next = { ...row, rollingBack: undone };
+    separation.rows.set(key, next);
+    return next;
+  },
+  settleWorkingCopyRollback: async (key: string, undone: string) => {
+    const row = separation.rows.get(key);
+    if ((row?.['rollingBack'] as SeparatingModel | undefined)?.projectId !== undone) {
+      return undefined;
+    }
+    const { rollingBack: _undo, ...kept } = row!;
+    separation.rows.set(key, kept as ModelRow);
+    return kept;
+  },
   separateWorkingCopy: async (key: string, mark: SeparatingModel) => {
     separation.crash('row');
     const row = separation.rows.get(key);
     if (row?.separating?.projectId !== mark.projectId) {
-      return row ?? (mark.workingCopyId === undefined ? undefined : separation.rows.get(mark.workingCopyId));
+      const answer = row ?? (mark.workingCopyId === undefined ? undefined : separation.rows.get(mark.workingCopyId));
+      /* Another tab may write the row after this answer was read. */
+      separation.crash('row answered');
+      return answer;
     }
-    const { separating, cloudHeld: _held, ...kept } = row;
+    const { separating, cloudHeld: _held, rollingBack: _undo, ...kept } = row;
     const successor = separating.workingCopyId;
     const next = {
       ...kept,
@@ -802,6 +823,63 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(p1));
     },
   );
+
+  /* W10 review: another tab marked the row again after this separation's row write found its mark gone. The copy is
+   * that separation's: nothing is undone, and its next key's state is never released. */
+  it.each([
+    ['a minted row', minted],
+    ['a migrated row', migrated],
+  ])('should undo nothing of %s once another separation marked it again', async (_name, routeId) => {
+    const copy = separateWith(routeId);
+    separation.meanwhile.set('row', () => {
+      const { separating: mark, ...kept } = separation.rows.get(routeId)!;
+      separation.rows.set(routeId, kept as ModelRow);
+      separation.meanwhile.set('row answered', () => {
+        separation.rows.set(routeId, { ...separation.rows.get(routeId)!, separating: mark });
+      });
+    });
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+
+    const becomes = copy.hold.separated!;
+    expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(becomes));
+    expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([becomes, becomes]);
+    expect(copy.released).toEqual([]);
+    expect(separation.rows.get(routeId)?.['rollingBack']).toBeUndefined();
+    /* That separation finishes at the next start, onto the project it marked. */
+    await copy.commands.resumeSeparations();
+    expectConverged(copy, routeId === migrated ? fresh : minted, routeId);
+  });
+
+  /* W10 review: an undo a failed write cut short stays recorded on the row, and the next start finishes it as an undo. */
+  it.each([
+    ['a minted row', minted, minted],
+    ['a migrated row', migrated, fresh],
+  ])('should finish an undo of %s a failed chat write cut short at the next start', async (_name, routeId, next) => {
+    const copy = separateWith(routeId);
+    separation.meanwhile.set('row', () => {
+      const { separating: _mark, ...kept } = separation.rows.get(routeId)!;
+      separation.rows.set(routeId, kept as ModelRow);
+      separation.crashAt = 'chat c2';
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+    expect(copy.chats.get('c2')?.resourceId).toBe(copy.hold.separated);
+
+    await copy.commands.resumeSeparations();
+
+    expect([...separation.rows.values()]).toEqual([expect.objectContaining({ workingCopyId: routeId, projectId: p1 })]);
+    expect(separation.rows.get(routeId)?.['rollingBack']).toBeUndefined();
+    expect(separation.rows.get(routeId)?.separating).toBeUndefined();
+    expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(p1));
+    expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([p1, p1]);
+    expect(copy.states.get(routeId)).toMatchObject({ projectId: p1 });
+    expect(copy.released).toEqual(next === routeId ? [] : [next]);
+    expect(copy.states.has(next) && next !== routeId).toBe(false);
+  });
 
   /* W9 review: the mark is read again just before the identity's write, after the hold record's check. */
   it('should write no identity when Keep in sync dropped the mark after the hold record was read', async () => {

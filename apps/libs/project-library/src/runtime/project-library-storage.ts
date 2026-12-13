@@ -1550,9 +1550,10 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
 
 /**
  * The deletes of a pass that still apply: a dropped row's only while the stored row is the one the pass read, holding
- * the same project at the same place with no separation under way (W9). The pass read its rows before it probed, so a
- * row **Make a separate project** marked before its identity write (the write the probe then read as a vacancy) is
- * marked by the time this reads it, and keeps its device state. Every other delete (a swept key no row holds) applies.
+ * the same project at the same place with no separation under way or being undone (W9, W10 review). The pass read its
+ * rows before it probed, so a row **Make a separate project** marked before its identity write (the write the probe
+ * then read as a vacancy) is marked by the time this reads it, and keeps its device state. Every other delete (a swept
+ * key no row holds) applies.
  */
 const stillDroppable = async (writes: DiscoveryWrites): Promise<readonly string[]> => {
   const seen = new Map(
@@ -1577,6 +1578,7 @@ const stillDroppable = async (writes: DiscoveryWrites): Promise<readonly string[
     return (
       row !== undefined &&
       row.separating === undefined &&
+      row.rollingBack === undefined &&
       row.projectId === read.projectId &&
       workingCopyLocatorKey(row) === read.locator
     );

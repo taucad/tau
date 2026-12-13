@@ -18,11 +18,13 @@ import {
 import {
   abandonWorkingCopySeparation,
   keepWorkingCopyInSync,
+  markWorkingCopyRollingBack,
   markWorkingCopySeparating,
   recordHeldChoices,
   separateWorkingCopy,
+  settleWorkingCopyRollback,
 } from '@taucad/files-ui/filesystem/held-copy-rows';
-import type { HeldChoice, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { HeldChoice, SeparatingTo, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import { parseCloudHold } from '@taucad/revisions';
 import { WorkspaceDirectoryRequiredError } from '@taucad/ui-core/filesystem/workspace-errors';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
@@ -138,17 +140,27 @@ const heldCopyLock = (key: string): string => `tau:held-copy:${key}`;
 /**
  * Undo steps 3 and 4 of a separation whose mark was cleared after its identity was written (W9 review): the
  * directory's identity, its chats and its library state name the project the row still names, and a library state
- * written under a migrated row's next key is released. A row marked again meanwhile is left for that separation.
+ * written under a migrated row's next key is released.
+ *
+ * Owned or left whole (W10 review): the row records the undo in the transaction that reads it still holds its project
+ * with no separation marked, and every reverse write runs under the lock a separation's identity write takes. A row
+ * marked again, or separated since, belongs to that separation: nothing of it is undone, and its next key's state is
+ * never released. The record is dropped only once identity, chats and state agree, so a start resumes an undo a crash
+ * or a failed write cut short (`resumeSeparations`), as an undo, never as a separation.
  */
 const rollBackSeparation = async (
   context: HeldCopyContext,
   row: WorkingCopyRow,
-  { becomes, next }: Readonly<{ becomes: ProjectId; next: WorkingCopyId }>,
+  undone: SeparatingTo,
 ): Promise<void> => {
   const key = row.workingCopyId;
+  const becomes = undone.projectId;
+  const next = undone.workingCopyId ?? key;
   await withNamedLock(heldCopyLock(key), async () => {
-    const current = await getProjectFileSystemConfig(key);
-    if (current?.separating?.projectId === becomes) {
+    const owned = await markWorkingCopyRollingBack(key, undone, row.projectId);
+    if (owned === undefined) {
+      /* Another separation owns the copy: a record a crash left of this undo goes, and nothing is written. */
+      await settleWorkingCopyRollback(key, becomes);
       return;
     }
     const fileManager = await context.host.facade();
@@ -158,20 +170,21 @@ const rollBackSeparation = async (
         serializeProjectIdentity({ version: 1, projectId: row.projectId }),
       );
     }
-  });
-  const chatStore = context.host.chatStore();
-  for (const chat of (await chatStore?.getChatsForResource(key, { includeDeleted: true })) ?? []) {
-    if (chat.resourceId === becomes) {
-      // oxlint-disable-next-line no-await-in-loop -- one chat record after another, as the store writes them.
-      await chatStore?.updateChat(key, chat.id, { resourceId: row.projectId });
+    const chatStore = context.host.chatStore();
+    for (const chat of (await chatStore?.getChatsForResource(key, { includeDeleted: true })) ?? []) {
+      if (chat.resourceId === becomes) {
+        // oxlint-disable-next-line no-await-in-loop -- one chat record after another, as the store writes them.
+        await chatStore?.updateChat(key, chat.id, { resourceId: row.projectId });
+      }
     }
-  }
-  if (next === key) {
-    const worker = await context.host.readiedWorker();
-    await worker.setProjectLibraryProjectId(key, row.projectId);
-  } else {
-    await context.host.releaseCopyState(next);
-  }
+    if (next === key) {
+      const worker = await context.host.readiedWorker();
+      await worker.setProjectLibraryProjectId(key, row.projectId);
+    } else {
+      await context.host.releaseCopyState(next);
+    }
+    await settleWorkingCopyRollback(key, becomes);
+  });
 };
 
 /** Steps 3 to 6 of a separation, from a marked row; see `makeSeparateProject`. `undefined` when it was given up. */
@@ -251,8 +264,9 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
    * separation is not reported done, and what it wrote is undone so the directory, chats and state name the row's
    * project again; no start would finish a separation whose mark is gone (W9 review). */
   if (separated.projectId !== becomes) {
-    await rollBackSeparation(context, row, { becomes, next }).catch((error: unknown) => {
-      console.warn('[ProjectManager] a separation kept in sync meanwhile could not be undone', error);
+    /* A failed undo stays recorded on the row, and the next start resumes it (W10 review). */
+    await rollBackSeparation(context, row, separating).catch((error: unknown) => {
+      console.warn('[ProjectManager] a separation kept in sync meanwhile is undone at the next start', error);
     });
     throw new Error(`This copy was kept in sync while it was being separated; open it again to choose: ${key}`);
   }
@@ -313,7 +327,8 @@ const releaseSeparatedKey = async (context: HeldCopyContext, from: WorkingCopyId
  * named for a new project with that remote would sync into the original. Such a separation, or one whose directory
  * is gone, is given up instead: the mark is cleared, and the row keeps its project, its key and its device state.
  * Step 3's check and write run under a lock Keep in sync's drop of the mark also takes; a mark cleared after the write
- * anyway (another client's Keep in sync) undoes steps 3 and 4, so no store names a project the row does not.
+ * anyway (another client's Keep in sync) undoes steps 3 and 4, so no store names a project the row does not; the undo
+ * is recorded on the row until it is done, so a start finishes one cut short (W10 review).
  *
  * @param context - The commands' host and row note.
  * @param routeKey - The copy's route key.
@@ -370,11 +385,12 @@ export const makeSeparateProject = async (
 export const resumeSeparations = async (context: HeldCopyContext): Promise<void> => {
   const rows = await getAllProjectFileSystemConfigs();
   const marked = rows.filter((row) => row.separating !== undefined);
+  const undoing = rows.flatMap((row) => (row.rollingBack === undefined ? [] : [{ row, undone: row.rollingBack }]));
   const dropped = await getUpgradeDroppedWorkingCopies();
   const separated = dropped.flatMap((row) =>
     row.reason === 'separated' ? [{ from: row.workingCopyId, to: row.successor }] : [],
   );
-  if (marked.length === 0 && separated.length === 0) {
+  if (marked.length === 0 && separated.length === 0 && undoing.length === 0) {
     return;
   }
   /* Each row on its own: one that fails is left for the next start and stops no other (W9 review M3); the failures
@@ -387,6 +403,11 @@ export const resumeSeparations = async (context: HeldCopyContext): Promise<void>
       failures.push(error);
     }
   };
+  /* An undo first, so a separation marked since finds the copy as the undo left it (W10 review). */
+  for (const { row, undone } of undoing) {
+    // oxlint-disable-next-line no-await-in-loop -- one unfinished undo after another; there is rarely one.
+    await isolated(async () => rollBackSeparation(context, row, undone));
+  }
   for (const row of marked) {
     // oxlint-disable-next-line no-await-in-loop -- one unfinished separation after another; there is rarely one.
     await isolated(async () => finishSeparation(context, row));

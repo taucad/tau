@@ -257,6 +257,18 @@ describe('reconcileWorkingCopies: a separation under way (W9, OQ22)', () => {
 
     expect(result.known.map(({ row: known }) => known.workingCopyId)).toEqual([key('a')]);
   });
+
+  /* W10 review: an undo of a separation is under way until its record goes, the directory still naming the new id. */
+  it('should keep a row undoing a separation whose directory a pass still reads under the new id', () => {
+    const undoing = { ...row(key('a'), projectP, 'd'), rollingBack: { projectId: projectQ } };
+    const entries = [valid(projectQ, at('d'))];
+
+    const result = reconcileWorkingCopies(input([undoing], entries, { probes: { [key('a')]: 'vacant' } }));
+
+    expect(result.drops).toEqual([]);
+    expect(result.registrations).toEqual([]);
+    expect(result.known.map(({ row: known }) => known.workingCopyId)).toEqual([key('a')]);
+  });
 });
 
 describe('reconcileWorkingCopies: an ambiguous move (OQ23)', () => {

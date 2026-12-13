@@ -8,7 +8,7 @@
  * | Observation | Action |
  * | --- | --- |
  * | A row names `D` and holds `P` | None |
- * | A row names `D`, holds another id and is separating into `P` (W9) | None: the separation finishes it |
+ * | A row names `D`, holds another id and is separating into `P` (W9), or undoing a separation into `P` | None: the separation or its undo finishes it |
  * | A row names `D` and holds another id | Drop that row and its device state; register `D` |
  * | No row names `D`; one row for `P` names a vacant place in a complete root, `D` the only new copy of `P` | Re-point it |
  * | No row names `D`, any other case | Register a row, `origin: 'discovered'` |
@@ -117,11 +117,14 @@ const stateOf = (
   const place = placeKey(root, row.providerBasePath);
   const entry = entries.get(place);
   /* The pass read the row's own directory holding its id: it is there, however its root reported (table row 1). */
-  /* A row whose separation is under way holds its copy under either id: the identity write may have landed (W9). */
+  /* A row whose separation is under way, or being undone, holds its copy under either id: the identity write may have
+   * landed, or not been undone yet (W9, W10 review). */
   if (
     entry !== undefined &&
     'projectId' in entry &&
-    (entry.projectId === row.projectId || entry.projectId === row.separating?.projectId)
+    (entry.projectId === row.projectId ||
+      entry.projectId === row.separating?.projectId ||
+      entry.projectId === row.rollingBack?.projectId)
   ) {
     return entry.status === 'valid' ? 'known' : 'unreadable';
   }

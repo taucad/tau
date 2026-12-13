@@ -12,7 +12,7 @@ import type { AddressInfo } from 'node:net';
 import { runCommand } from 'citty';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 
 import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
@@ -331,11 +331,13 @@ describe('replayChat', () => {
 
   it('should keep the command id on a re-send', async () => {
     const received: HostCommand[] = [];
+    const sockets: WebSocket[] = [];
     const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
     await new Promise<void>((resolve) => {
       server.once('listening', resolve);
     });
     server.on('connection', (socket) => {
+      sockets.push(socket);
       const launcher = {
         execute: async (command: HostCommand): Promise<CommandAnswer> => {
           received.push(command);
@@ -380,7 +382,27 @@ describe('replayChat', () => {
       if (environment.token === undefined) {
         delete process.env['TAU_HOST_AGENT_TOKEN'];
       }
-      server.close();
+      /* The command's own close only starts each closing handshake, and `ws` arms a 30 s close timer on both ends
+       * until it completes: wait for every connection to finish closing so no timer or socket outlives this test. */
+      await Promise.all(
+        sockets.map(
+          async (socket) =>
+            new Promise<void>((resolve) => {
+              if (socket.readyState === WebSocket.CLOSED) {
+                resolve();
+                return;
+              }
+              socket.once('close', () => {
+                resolve();
+              });
+            }),
+        ),
+      );
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
     }
   });
 });

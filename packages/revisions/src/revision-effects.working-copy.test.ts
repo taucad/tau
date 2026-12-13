@@ -1551,6 +1551,7 @@ describe('Reconnect of unavailable linked checkouts (OQ6, W9)', () => {
       }));
 
       await expect(actors.reconnectCheckouts()).resolves.toStrictEqual(expected);
+      await actors.settled();
     },
   );
 });

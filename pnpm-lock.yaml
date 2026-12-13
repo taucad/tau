@@ -7285,6 +7285,9 @@ importers:
         specifier: workspace:*
         version: link:../../units
     devDependencies:
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime

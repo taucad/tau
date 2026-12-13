@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { getEventListeners } from 'node:events';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +35,7 @@ const program = [
 ].join('\n');
 
 const artifact: MachineArtifactReference = {
-  projectId: 'proj_abcdefghijklmnopqrstu',
+  projectId: projectIdSchema.parse('proj_abcdefghijklmnopqrstu'),
   path: 'cam/pocket.nc',
   digest: `sha256:${'ab'.repeat(32)}` as MachineArtifactReference['digest'],
   length: program.length,

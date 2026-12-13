@@ -3,10 +3,13 @@ import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueuePath, createChatMessageQueueStore } from '#db/chat-message-queue-store.js';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
 import { createPendingSendsStore, movePendingSends, pendingSendsPath } from '#db/pending-sends.js';
+import { runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 
 const item = (id: string): QueuedChatMessage => ({
   id,
-  requestId: `req_${id}`,
+  requestId: runIdSchema.parse(examplePrefixedId(idPrefix.run, id.replaceAll('-', ''))),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
 });
 
@@ -134,16 +137,16 @@ describe('pending sends (P36)', () => {
     expect(await d.pendingItems()).toEqual([]);
   });
 
-  it("should skip an item whose queue drained when the chat ledger's applied set holds its requestId (c)", async () => {
+  it("should skip an item whose queue drained when the chat ledger's applied set holds its start command (c)", async () => {
     const d = device();
     await d.pending().enqueue(item('one'));
     d.crashOn(pendingSendsPath('project'), 1);
     await expect(movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock })).rejects.toThrow(
       'crashed',
     );
-    /* Delivered and removed from the queue: the ledger applied its start command, whose id is its requestId. */
+    /* Delivered and removed from the queue: the ledger applied its start command, keyed `startCommandIdOf(requestId)`. */
     await d.queue('chat-a').update((record) => ({ ...record, items: [] }));
-    const applied = new Set(['req_one']);
+    const applied = new Set<string>([startCommandIdOf(item('one').requestId)]);
 
     await movePendingSends(d.client, {
       projectId: 'project',

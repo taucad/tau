@@ -6,8 +6,8 @@
 import { z } from 'zod';
 import { cadAgentExecutionSchema, safeValidateUiMessages } from '@taucad/chat';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
-import { commandPayloads } from '@taucad/agent-host/wire';
-import type { HostCommand } from '@taucad/agent-host/wire';
+import { commandIdSchema, commandPayloads, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import type { CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import { composerRecordPaths } from '#db/composer-record-store.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
 import { isNotFound } from '#db/attachment-store.js';
@@ -22,15 +22,15 @@ import { attachmentReferenceOf } from '#utils/attachment.utils.js';
  */
 export type ChatMessageQueueIntent = Readonly<{
   afterTerminalRunId?: string;
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- host run ids have no kind yet; it is copied into the steer's `cancel` payload, whose wire schema types `runId` as a string
-  steerRunId?: string;
+  steerRunId?: RunId;
 }>;
 
 export type QueuedStartCommand = Extract<HostCommand, { type: 'start' }>;
 export type QueuedCancelCommand = Extract<HostCommand, { type: 'cancel' }>;
 export type QueuedChatMessage = Readonly<{
   id: string;
-  requestId: string;
+  /** The run the send starts, minted when it is queued; its start command's key is `startCommandIdOf(requestId)`. */
+  requestId: RunId;
   afterTerminalRunId?: string;
   message: MyUIMessage;
   execution?: CadAgentExecution;
@@ -77,16 +77,16 @@ export const chatMessageQueuePath = (projectId: string, chatId: string): string 
 
 const itemSchema = z.strictObject({
   id: z.string().min(1),
-  requestId: z.string().min(1),
+  requestId: runIdSchema,
   afterTerminalRunId: z.string().min(1).optional(),
   message: z.unknown(),
   execution: cadAgentExecutionSchema.optional(),
   command: z
-    .strictObject({ type: z.literal('start'), commandId: z.string(), payload: commandPayloads.start })
+    .strictObject({ type: z.literal('start'), commandId: commandIdSchema, payload: commandPayloads.start })
     .optional(),
   commandPlacement: z.string().min(1).optional(),
   steer: z
-    .strictObject({ type: z.literal('cancel'), commandId: z.string(), payload: commandPayloads.cancel })
+    .strictObject({ type: z.literal('cancel'), commandId: commandIdSchema, payload: commandPayloads.cancel })
     .optional(),
   held: z.literal(true).optional(),
   movingTo: z.string().min(1).optional(),
@@ -102,7 +102,17 @@ const recordSchema = z.strictObject({
 const emptyRecord: ChatMessageQueueRecord = { version: 1, items: [] };
 
 const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<ChatMessageQueueRecord> => {
-  const record = recordSchema.parse(input);
+  const parsed = recordSchema.safeParse(input);
+  if (!parsed.success) {
+    /* A send queued before run and command ids had their own kinds holds a request id: it is refused, not migrated. */
+    throw new Error(
+      source === 'saved'
+        ? 'Queued messages could not be read. The saved file has been preserved.'
+        : 'Queued delivery is not well formed.',
+      { cause: parsed.error },
+    );
+  }
+  const record = parsed.data;
   if (record.items.length === 0) {
     return { ...record, items: [] };
   }
@@ -128,7 +138,7 @@ const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<Ch
     }
     if (
       item.command !== undefined &&
-      (item.command.commandId !== item.requestId ||
+      (item.command.commandId !== startCommandIdOf(item.requestId) ||
         item.command.payload.runId !== item.requestId ||
         item.command.payload.message.id !== item.id)
     ) {
@@ -151,12 +161,12 @@ export type ChatMessageQueueStore = {
     change: (item: QueuedChatMessage) => QueuedChatMessage | undefined,
   ): Promise<ChatMessageQueueRecord>;
   move(id: string, beforeId: string | undefined): Promise<ChatMessageQueueRecord>;
-  acknowledge(id: string, commandId: string, placement?: string): Promise<ChatMessageQueueRecord>;
+  acknowledge(id: string, commandId: CommandId, placement?: string): Promise<ChatMessageQueueRecord>;
   /**
    * HA-I4 (HA4): the host answered the item's command applied with nothing to do (`not-applied`), so it ends without a
    * receipt: no run started, and the next item's terminal barrier stays where it was.
    */
-  end(id: string, commandId: string): Promise<ChatMessageQueueRecord>;
+  end(id: string, commandId: CommandId): Promise<ChatMessageQueueRecord>;
   remove(): Promise<void>;
 };
 export const createChatMessageQueueStore = (
@@ -232,7 +242,7 @@ export const createChatMessageQueueStore = (
           return { ...record, items };
         }),
       ),
-    acknowledge: async (id: string, commandId: string, placement?: string): Promise<ChatMessageQueueRecord> =>
+    acknowledge: async (id: string, commandId: CommandId, placement?: string): Promise<ChatMessageQueueRecord> =>
       update((record) => {
         const item = record.items.find((entry) => entry.id === id);
         return item?.command?.commandId === commandId
@@ -245,7 +255,7 @@ export const createChatMessageQueueStore = (
             }
           : record;
       }),
-    end: async (id: string, commandId: string): Promise<ChatMessageQueueRecord> =>
+    end: async (id: string, commandId: CommandId): Promise<ChatMessageQueueRecord> =>
       update((record) =>
         record.items.some((entry) => entry.id === id && entry.command?.commandId === commandId)
           ? { ...record, items: record.items.filter((entry) => entry.id !== id) }

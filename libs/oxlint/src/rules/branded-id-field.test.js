@@ -12,6 +12,12 @@ const ruleTester = new RuleTester({
 
 const source = 'packages/agent-host/src/wire/commands.schema.ts';
 
+/*
+ * Known gap, deferred from the ID1 review (branded-ids blueprint, follow-ups):
+ * - m4: a Zod re-export that evades `zodReexport` (through an object, a function's return or a second module's
+ *   re-export of a wrapper) still lets its importer write an id field as `z.string()` unseen.
+ */
+
 /**
  * @template {{ filename?: string }} T
  * @param {T[]} cases
@@ -99,6 +105,14 @@ describe('branded-id-field', () => {
           code: 'z.object({ tool_call_id: toolCallIdSchema })',
           options: [{ snakeCase: true }],
           name: 'snake case, opted in, with a kind',
+        },
+        {
+          code: 'const api = makeApi(); api.z.object({ projectId: api.z.string() });',
+          name: 'N1 a `.z` member of a value that is not a namespace import is not Zod',
+        },
+        {
+          code: "import v from './my-zod'; v.z.object({ projectId: v.z.string() });",
+          name: 'N1 a default import is not a namespace import',
         },
       ]),
       invalid: inSource([

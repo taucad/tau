@@ -125,10 +125,23 @@ export const ZOD_MODULE = /^zod(?:-latest)?(?:\/|$)/u;
  * The local names a module binds to Zod. `z` is always Zod's, whatever binds it, so neither a snippet with no import
  * nor a `z` re-exported through another module escapes.
  *
- * @typedef {{ namespaces: Set<string>; functions: Map<string, string>; importsZod: boolean }} ZodBindings
+ * `moduleNamespaces` holds every other module's namespace import (`import * as v from './zod'`), the only receiver
+ * through which `v.z.string()` reaches Zod.
+ *
+ * @typedef {{
+ *   namespaces: Set<string>;
+ *   moduleNamespaces: Set<string>;
+ *   functions: Map<string, string>;
+ *   importsZod: boolean;
+ * }} ZodBindings
  * @returns {ZodBindings}
  */
-export const createZodBindings = () => ({ namespaces: new Set(['z']), functions: new Map(), importsZod: false });
+export const createZodBindings = () => ({
+  namespaces: new Set(['z']),
+  moduleNamespaces: new Set(),
+  functions: new Map(),
+  importsZod: false,
+});
 
 /**
  * Record a module's imports in `bindings`: `import { z } from 'zod'` (renamed or not), `import * as Z from 'zod'`,
@@ -142,6 +155,9 @@ export const observeZodImport = (bindings, node) => {
   for (const specifier of node.specifiers) {
     const local = specifier.local.name;
     if (!isZod) {
+      if (specifier.type === 'ImportNamespaceSpecifier') {
+        bindings.moduleNamespaces.add(local);
+      }
       continue;
     }
     bindings.importsZod = true;
@@ -187,10 +203,12 @@ export const zodFunctionName = (node, bindings) => {
     return bindings.namespaces.has(receiver.name) ? callee.property.name : undefined;
   }
   // `v.z.string()`: Zod's namespace reached through a namespace import of a local wrapper (`import * as v from './zod'`).
+  // Any other value's `.z` member is not Zod's.
   const isWrappedNamespace =
     receiver.type === 'MemberExpression' &&
     !receiver.computed &&
     receiver.object.type === 'Identifier' &&
+    bindings.moduleNamespaces.has(receiver.object.name) &&
     receiver.property.type === 'Identifier' &&
     receiver.property.name === 'z';
   return isWrappedNamespace ? callee.property.name : undefined;

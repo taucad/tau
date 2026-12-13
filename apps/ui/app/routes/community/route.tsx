@@ -3,7 +3,7 @@ import type { RefCallback } from 'react';
 import type { MetaFunction } from 'react-router';
 import { PageContent } from '#components/layout/page-content.js';
 import { useLocation, useNavigate } from 'react-router';
-import { SearchX } from 'lucide-react';
+import { Boxes, SearchX } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { z } from 'zod';
 import { getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
@@ -11,12 +11,13 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { kernelConfigurations, kernelProviders } from '@taucad/types/constants';
 import type { KernelId } from '@taucad/types/constants';
 import { Button } from '@taucad/ui/components/button';
-import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import { PageHeader } from '#components/layout/page-header.js';
 import { NewProjectLink } from '#components/project-library/new-project-link.js';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
-import { DataTablePagination } from '@taucad/ui-kit/components/data-table';
+import { DataTableFilter, DataTablePagination } from '@taucad/ui-kit/components/data-table';
+import type { DataTableFilterOption } from '@taucad/ui-kit/components/data-table';
+import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { CommunityProjectGrid } from '#components/project-grid.js';
 import { featuredCommunityLocator, galleryProjects } from '#constants/project-examples.js';
@@ -46,8 +47,12 @@ export const meta: MetaFunction = () => [
 ];
 
 const allKernels = 'all';
-/** A shelf tile from md up (name, count and a line of description); a segment of the chrome track below it. */
-const shelfItemClassName = 'shrink-0 md:h-auto md:flex-col md:items-start md:gap-0.5 md:px-3 md:py-2 md:text-left';
+
+/* The Filter control's picker, its popover and drawer, loads on the first press, as Projects' does. */
+const FilterPicker = lazyCode(async () => {
+  const module = await import('@taucad/ui/components/combobox-responsive');
+  return { default: module.ComboBoxResponsive<DataTableFilterOption> };
+});
 
 /** Examples per kernel, in the curated order of each kernel's first example. */
 const kernelCounts = new Map<KernelId, number>();
@@ -55,10 +60,10 @@ for (const project of galleryProjects) {
   kernelCounts.set(project.kernel, (kernelCounts.get(project.kernel) ?? 0) + 1);
 }
 
-/** The kernel shelf lists only kernels that have examples, in the catalog's words. */
-const shelfKernels = [...kernelCounts].flatMap(([id, count]) => {
+/** The kernel filter lists only kernels that have examples, in the catalog's words. */
+const filterKernels = [...kernelCounts].flatMap(([id, count]) => {
   const configuration = kernelConfigurations.find((kernel) => kernel.id === id);
-  return configuration ? [{ id, count, name: configuration.name, description: configuration.description }] : [];
+  return configuration ? [{ id, count, name: configuration.name }] : [];
 });
 
 const queryParameter = stringParameter();
@@ -186,8 +191,8 @@ export default function CadCommunity(): React.JSX.Element {
         count={galleryProjects.length}
         className='gap-x-4 gap-y-3'
         action={
-          <div className='ml-auto flex w-full items-center gap-2 sm:w-auto'>
-            {/* The page's search field: a 44px chrome field at phone width (OP33). */}
+          <div className='ml-auto flex w-full items-center touch-gap-2 touch-reach-y-1 sm:w-auto'>
+            {/* The page's search field and the one Filter control beside it, both 44px at phone width (OP33, OP7). */}
             <SearchInput
               ref={adoptSearch}
               aria-label='Search examples'
@@ -203,61 +208,54 @@ export default function CadCommunity(): React.JSX.Element {
                 setQuery('');
               }}
             />
+            <DataTableFilter
+              Picker={FilterPicker}
+              table={table}
+              description='Choose the kernel whose examples are shown.'
+              groups={[
+                {
+                  name: 'Kernel',
+                  options: [
+                    {
+                      value: `kernel:${allKernels}`,
+                      label: 'All kernels',
+                      icon: <Boxes aria-hidden />,
+                      count: galleryProjects.length,
+                      isChecked: kernel === allKernels,
+                      onSelect: () => {
+                        setKernel(allKernels);
+                      },
+                    },
+                    ...filterKernels.map((filterKernel) => ({
+                      value: `kernel:${filterKernel.id}`,
+                      label: filterKernel.name,
+                      icon: <SvgIcon id={filterKernel.id} className='size-4' aria-hidden />,
+                      count: filterKernel.count,
+                      isChecked: kernel === filterKernel.id,
+                      onSelect: () => {
+                        setKernel(filterKernel.id);
+                      },
+                    })),
+                  ],
+                },
+              ]}
+            />
             <NewProjectLink isDeferredToPhoneBar />
           </div>
         }
       />
 
-      <div className='flex flex-wrap items-end gap-2'>
-        {/* Below md the shelf scrolls sideways in this wrapper rather than inside its track, so the scroller's 8px of
-            block padding leaves the segments room for their 44px hit areas (Rule 1); from md up it is no box at all. */}
-        <div className='w-full max-md:-my-2 max-md:[scrollbar-width:none] max-md:overflow-x-auto max-md:py-2 md:contents'>
-          <ToggleGroup
-            type='single'
-            variant='outline'
-            spacing={2}
-            /* Rule 4: below md the shelf is one chrome segmented track that scrolls sideways; from md up, tiles. */
-            surface='chrome'
-            className='w-full max-md:w-max max-md:min-w-full max-md:justify-start md:w-auto md:flex-wrap'
-            aria-label='Kernel'
-            value={kernel}
-            onValueChange={(value) => {
-              if (value !== '') {
-                setKernel(kernelParameter.parse(value));
-              }
-            }}
-          >
-            <ToggleGroupItem value={allKernels} className={shelfItemClassName}>
-              <span className='flex items-center gap-2'>
-                All kernels <span className='text-muted-foreground tabular-nums'>{galleryProjects.length}</span>
-              </span>{' '}
-              <span className='text-xs font-normal text-muted-foreground max-md:hidden'>Every example</span>
-            </ToggleGroupItem>
-            {shelfKernels.map((shelfKernel) => (
-              <ToggleGroupItem key={shelfKernel.id} value={shelfKernel.id} className={shelfItemClassName}>
-                <span className='flex items-center gap-2'>
-                  <SvgIcon id={shelfKernel.id} className='size-4' aria-hidden />
-                  {shelfKernel.name} <span className='text-muted-foreground tabular-nums'>{shelfKernel.count}</span>
-                </span>{' '}
-                <span className='max-w-56 truncate text-xs font-normal text-muted-foreground max-md:hidden'>
-                  {shelfKernel.description}
-                </span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-        <div className='ml-auto flex items-center gap-2'>
-          <p role='status' className='text-sm text-muted-foreground tabular-nums'>
-            {isFiltered
-              ? `${filteredProjects.length} of ${galleryProjects.length} match`
-              : `${galleryProjects.length} examples`}
-          </p>
-          {isFiltered ? (
-            <Button variant='ghost' size='sm' onClick={clearFilters}>
-              <CloseIcon aria-hidden /> Clear
-            </Button>
-          ) : null}
-        </div>
+      <div className='flex items-center justify-end gap-2'>
+        <p role='status' className='text-sm text-muted-foreground tabular-nums'>
+          {isFiltered
+            ? `${filteredProjects.length} of ${galleryProjects.length} match`
+            : `${galleryProjects.length} examples`}
+        </p>
+        {isFiltered ? (
+          <Button variant='ghost' size='sm' onClick={clearFilters}>
+            <CloseIcon aria-hidden /> Clear
+          </Button>
+        ) : null}
       </div>
 
       {filteredProjects.length === 0 ? (

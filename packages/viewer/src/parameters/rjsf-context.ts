@@ -95,8 +95,19 @@ export type RjsfLayoutContextValue = {
     readonly onRemove: () => void;
   };
   readonly objectArrayItem?: boolean;
+  /** The object is the chosen schema of a pushed `oneOf`/`anyOf`: its fields are rows of the choice's page. */
+  readonly isChoiceBranch?: boolean;
+  /**
+   * Where a field sits on a phone parameter page, when groups push pages: `page` is a field of the page itself, so a
+   * group there is a labelled section with its fields open in its card; `section` is a field inside such a section's
+   * card, so a group there is a row that pushes its own page. Unset is `page`.
+   */
+  readonly pushLevel?: 'page' | 'section';
   /** RJSF array identity and parent depth keep disclosure choices attached through removal/reorder. */
-  readonly arrayDisclosure?: { readonly key: string; readonly parentDepth: number };
+  readonly arrayDisclosure?: {
+    readonly key: string;
+    readonly parentDepth: number;
+  };
 };
 
 /**

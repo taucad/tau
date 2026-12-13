@@ -1,7 +1,46 @@
 import { init, parse } from 'es-module-lexer';
 
-/** Compiler-neutral source kinds understood by Tau bundler adapters. @public */
-export type BundlerSourceIntent = 'script' | 'json' | 'text' | 'binary' | 'base64' | 'dataurl' | 'file';
+/**
+ * Compiler-neutral source kinds understood by Tau bundler adapters. `url` is a project-file reference: the module's
+ * default export is the file's root-relative project path (`/models/part.glb`), and the bundle never holds its bytes.
+ * @public
+ */
+export type BundlerSourceIntent = 'script' | 'json' | 'text' | 'binary' | 'base64' | 'dataurl' | 'file' | 'url';
+
+/**
+ * Extensions an import of which evaluates to a project-file reference (intent `url`) rather than script: the static
+ * asset extensions tscircuit treats the same way (3D models and KiCad footprints). A query suffix or import
+ * attribute still selects its own intent.
+ * @public
+ */
+export const projectReferenceExtensions: readonly string[] = [
+  '.glb',
+  '.gltf',
+  '.obj',
+  '.stl',
+  '.step',
+  '.stp',
+  '.kicad_mod',
+];
+
+/**
+ * Whether a path names a file whose import is a project-file reference (see {@link projectReferenceExtensions}).
+ * @param path - Project path or specifier, without a query suffix.
+ * @returns `true` for a static asset extension, compared case-insensitively.
+ * @public
+ */
+export const isProjectReferencePath = (path: string): boolean => {
+  const lower = path.toLowerCase();
+  return projectReferenceExtensions.some((extension) => lower.endsWith(extension));
+};
+
+/**
+ * The project-file reference a `url` import evaluates to: the canonical project path with a leading `/`.
+ * @param path - Canonical root-relative project path (`models/part.glb`).
+ * @returns The root-relative reference (`/models/part.glb`).
+ * @public
+ */
+export const projectFileReference = (path: string): string => `/${path}`;
 
 const queryIntents = new Map<string, BundlerSourceIntent>([
   ['?raw', 'text'],

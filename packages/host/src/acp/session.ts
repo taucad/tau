@@ -128,6 +128,7 @@ import {
   getMachineOutputSchema,
 } from '@taucad/chat/schemas/tools/machine';
 import { exportModelInputSchema, exportModelOutputSchema } from '@taucad/chat/schemas/tools/export-model';
+import { sendFilesInputSchema, sendFilesOutputSchema } from '@taucad/chat/schemas/tools/send-files';
 import { evaluateModelInputSchema, evaluateModelOutputSchema } from '@taucad/chat/schemas/tools/evaluate-model';
 import { screenshotInputSchema, screenshotMcpOutputSchema } from '@taucad/chat/schemas/tools/screenshot';
 import { testModelInputSchema, testModelOutputSchema } from '@taucad/chat/schemas/tools/test-model';
@@ -912,6 +913,7 @@ const tauMcpSchemas = {
   [toolName.testModel]: { input: testModelInputSchema, output: testModelOutputSchema },
   [toolName.screenshot]: { input: screenshotInputSchema, output: screenshotMcpOutputSchema },
   [toolName.exportModel]: { input: exportModelInputSchema, output: exportModelOutputSchema },
+  [toolName.sendFiles]: { input: sendFilesInputSchema, output: sendFilesOutputSchema },
   /* The endpoint supplies the chat, so an external call carries none. */
   [toolName.askQuestions]: { input: askQuestionsInputSchema.omit({ chatId: true }), output: askQuestionsOutputSchema },
 } as const;

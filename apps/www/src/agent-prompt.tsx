@@ -27,7 +27,7 @@ export function AgentPrompt(): React.JSX.Element {
         <TooltipProvider>
           <CopyButton
             getText={readPrompt}
-            size='icon-sm'
+            size='icon-dense'
             tooltip='Copy prompt'
             data-event='cta'
             data-placement='hero-agent'

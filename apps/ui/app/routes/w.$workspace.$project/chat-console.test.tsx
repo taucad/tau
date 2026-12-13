@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActorRefFrom } from 'xstate';
 import type { cadMachine } from '#machines/cad.machine.js';
 import { logMachine } from '#machines/logs.machine.js';
+import { PaneHeaderSlot, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 
 let geometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
 let logRef = createActor(logMachine);
@@ -241,6 +242,62 @@ describe('ChatConsole', () => {
     });
     expect(screen.getByText('No logs yet.')).toBeInTheDocument();
     expect(clearButton).toBeDisabled();
+  });
+
+  it('hands the log actions to a hosting drawer bar’s ⋯ and draws no toolbar of its own (Rule 6a)', async () => {
+    geometryUnits = new Map([['main.ts', cadRef]]);
+    logRef.send({ type: 'addLog', message: 'rendered', options: { level: 'info', origin: { file: 'main.ts' } } });
+    const { ChatConsole } = await import('./chat-console.js');
+    render(
+      <PaneHeaderSlots>
+        <header data-testid='host-header'>
+          <PaneHeaderSlot name='end' />
+        </header>
+        <ChatConsole />
+      </PaneHeaderSlots>,
+    );
+
+    const more = await screen.findByRole('button', { name: 'More Console actions' });
+    expect(screen.getByTestId('host-header')).toContainElement(more);
+    expect(screen.queryByRole('button', { name: 'Filter by log level' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Console settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear logs' })).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Filter logs' })).toBeInTheDocument();
+
+    fireEvent.keyDown(more, { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: 'Log levels' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Display options' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Clear logs' }));
+    expect(screen.getByText('No logs yet.')).toBeInTheDocument();
+  });
+
+  it('fills a hosting drawer with one model’s logs and puts the model pill in its title (Rule 14)', async () => {
+    geometryUnits = new Map([
+      ['helper.ts', cadRef],
+      ['main.ts', cadRef],
+    ]);
+    logRef.send({ type: 'addLog', message: 'main output', options: { level: 'info', origin: { file: 'main.ts' } } });
+    logRef.send({
+      type: 'addLog',
+      message: 'helper output',
+      options: { level: 'info', origin: { file: 'helper.ts' } },
+    });
+    const { ChatConsole } = await import('./chat-console.js');
+    render(
+      <PaneHeaderSlots>
+        <header data-testid='host-header'>
+          <PaneHeaderSlot name='title' />
+        </header>
+        <ChatConsole />
+      </PaneHeaderSlots>,
+    );
+
+    expect(await screen.findByRole('log', { name: 'Console logs for main.ts' })).toHaveTextContent('main output');
+    expect(screen.queryAllByTestId(/^console-pane-/u)).toEqual([]);
+    expect(screen.queryByRole('log', { name: 'Console logs for helper.ts' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('host-header')).toContainElement(
+      await screen.findByRole('button', { name: 'Model: main.ts' }),
+    );
   });
 
   it('follows new output only at the bottom and offers recovery after scrolling away', async () => {

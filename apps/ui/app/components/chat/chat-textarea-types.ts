@@ -1,4 +1,5 @@
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
+import { composerOffersStop } from '#utils/session-agent-activity.js';
 import type { CadReference } from '@taucad/chat/references';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import {
@@ -327,6 +328,8 @@ export function useChatTextareaLogic({
   handleAddImage: (image: string, options?: ChatAttachmentAddOptions) => void;
   rejectUnsupportedImageInput: () => void;
   handleTextareaBlur: () => void;
+  /** A finished send: leaves the composer unless its editor still holds focus. */
+  handleTextareaRelease: () => void;
   handlePointerDown: (event: React.MouseEvent<HTMLDivElement>) => void;
   focusInput: () => void;
   removeAttachment: (index: number) => void;
@@ -368,12 +371,7 @@ export function useChatTextareaLogic({
     draftActorRef,
   } = useChatComposer();
   /* A turn being admitted, or a send leaving for one, is stoppable before any byte streams: Stop puts it back. */
-  const canStop =
-    status === 'streaming' ||
-    status === 'submitted' ||
-    agentActivity === 'working' ||
-    agentActivity === 'approval-required' ||
-    agentActivity === 'stopping';
+  const canStop = composerOffersStop(status, agentActivity);
   const attachmentModel = useMemo(
     () => attachmentModelForExecution(execution, selectedModel),
     [execution, selectedModel],
@@ -944,7 +942,10 @@ export function useChatTextareaLogic({
     }
   }, []);
 
-  const { handleBlur: handleTextareaBlur } = useComposerExit({ containerReference, onExit: onBlur });
+  const { handleBlur: handleTextareaBlur, handleRelease: handleTextareaRelease } = useComposerExit({
+    containerReference,
+    onExit: onBlur,
+  });
 
   return {
     // State
@@ -994,6 +995,7 @@ export function useChatTextareaLogic({
     handleAddImage,
     rejectUnsupportedImageInput,
     handleTextareaBlur,
+    handleTextareaRelease,
     handlePointerDown,
     focusInput,
     removeAttachment,

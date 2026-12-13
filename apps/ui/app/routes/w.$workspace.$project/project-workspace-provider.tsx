@@ -249,7 +249,9 @@ export function ProjectWorkspaceProvider({
       if (!isSurfaceShipped(panelId)) {
         return;
       }
-      if (workbenchMode === 'pane') {
+      /* A shared page's desktop workbench is one pane beside the viewer; on a phone the page mounts the phone shell,
+       * whose drawer shows the pane as the project page's does (Mobile UI Policy, Rule 14). */
+      if (workbenchMode === 'pane' && !isMobile) {
         onWorkbenchOpen?.();
         if (openerRef.current) {
           openerRef.current(panelId);

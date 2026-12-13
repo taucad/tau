@@ -25,8 +25,8 @@
  */
 import type { ProjectRootDiscoveryStatus } from '@taucad/filesystem';
 import { remoteUrlsOf } from '@taucad/filesystem/git-config-remotes';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { copiedFolderKey } from '@taucad/files-ui/filesystem/working-copy-row';
+import { isCloudGitRemoteOf } from '@taucad/project-core/cloud-path';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry } from '#types/library-discovery.types.js';
 
@@ -365,7 +365,7 @@ const recordDeviceIds = (value: unknown): string[] =>
  */
 export const readCopyEvidence = async (
   read: (path: string) => Promise<string | undefined>,
-  projectId: string,
+  projectId: ProjectId,
 ): Promise<CopyEvidence | undefined> => {
   let texts: Array<string | undefined>;
   try {
@@ -393,20 +393,16 @@ export const readCopyEvidence = async (
     const retired = recordDeviceIds(Reflect.get(stored, 'retired'));
     devices = current.length + retired.length === 0 ? undefined : { current, retired };
   }
-  const cloudPath = `/v1/git/${encodeURIComponent(projectId)}`;
-  const cloudRepository = remoteUrlsOf(configText ?? '').some((url) =>
-    url
-      .replace(/\/+$/u, '')
-      .replace(/\.git$/u, '')
-      .endsWith(cloudPath),
-  );
+  const cloudRepository = remoteUrlsOf(configText ?? '').some((url) => isCloudGitRemoteOf(url, projectId));
   return { ...(devices === undefined ? {} : { devices }), cloudRepository, held: holdsFrom(holdText, projectId) };
 };
 
 /**
  * Whether a hold record's text holds the directory from the cloud: any record does, one that cannot be parsed included,
- * except one naming a separation into the very project the directory now carries (W9). That record is a separation
- * whose identity write landed; the copy's next open deletes it, and until then it is no evidence of a byte copy.
+ * except a whole version-1 record naming a separation into the very project the directory now carries (W9). That
+ * record is a separation whose identity write landed; the copy's next open deletes it, and until then it is no evidence
+ * of a byte copy. A record of any other shape is held, as the revisions' own reader (`readCloudHold`) reads it (W9
+ * review).
  */
 const holdsFrom = (holdText: string | undefined, projectId: string): boolean => {
   if (holdText === undefined) {
@@ -414,62 +410,21 @@ const holdsFrom = (holdText: string | undefined, projectId: string): boolean => 
   }
   try {
     const record: unknown = JSON.parse(holdText);
+    if (typeof record !== 'object' || record === null) {
+      return true;
+    }
+    const remote: unknown = Reflect.get(record, 'remote');
     return !(
-      typeof record === 'object' &&
-      record !== null &&
+      Reflect.get(record, 'version') === 1 &&
       Reflect.get(record, 'separated') === projectId &&
-      Reflect.get(record, 'completing') !== true
+      Reflect.get(record, 'completing') === undefined &&
+      (remote === undefined ||
+        (typeof remote === 'object' &&
+          remote !== null &&
+          typeof Reflect.get(remote, 'name') === 'string' &&
+          typeof Reflect.get(remote, 'url') === 'string'))
     );
   } catch {
     return true;
   }
-};
-
-/* ------------------------------------------------------------------------------------------------------------------ */
-/*
- * The copied folder a held copy is in, for the choice a person makes once for the whole folder (project identity W9,
- * OQ1 option B: "for a whole folder that was copied, W9 offers the choice once for the folder").
- *
- * The workspace layer gives a copied folder a new workspace id when it is connected (reconnect blueprint I2), but it
- * keeps no durable record that the workspace is a copy: `minted` is answered once and never stored, and a new folder is
- * minted the same way. So a folder is recognised by what it holds: a connected workspace, or a folder picked on the
- * desktop, holding at least two held copies. Home and the browser's own stores are never a copied folder.
- *
- * A copy is held when its row still carries the byte-copy hold it was registered with (it has not opened here), or
- * when its own `.git` holds a hold record. Evidence that cannot be read is not counted: the choice is recorded only for
- * copies known to be held, and each copy applies it only while its open finds it held.
- */
-
-/**
- * The held copies in the folder of one held copy: that copy first, then every other copy in the same folder that is
- * held. A row a separation is under way on is not offered the choice again.
- *
- * @param rows - Every working-copy row.
- * @param own - The held copy the person is choosing for; the caller knows it is held.
- * @param readEvidence - Reads a copy's own `.git` evidence; `undefined` when it could not be read.
- * @returns The keys, `own` first; empty when `own` is in no copied folder.
- */
-export const heldCopiesInFolder = async (
-  rows: readonly WorkingCopyRow[],
-  own: WorkingCopyId,
-  readEvidence: (row: WorkingCopyRow) => Promise<CopyEvidence | undefined>,
-): Promise<WorkingCopyId[]> => {
-  const self = rows.find((row) => row.workingCopyId === own);
-  const folder = self === undefined ? undefined : copiedFolderKey(self);
-  if (folder === undefined) {
-    return [];
-  }
-  const others = rows.filter(
-    (row) => row.workingCopyId !== own && row.separating === undefined && copiedFolderKey(row) === folder,
-  );
-  const held = await Promise.all(
-    others.map(async (row) => {
-      if (row.cloudHeld !== undefined) {
-        return true;
-      }
-      const evidence = await readEvidence(row);
-      return evidence?.held === true;
-    }),
-  );
-  return [own, ...others.filter((_, index) => held[index]).map((row) => row.workingCopyId)];
 };

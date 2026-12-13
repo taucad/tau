@@ -2,13 +2,30 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { createStaticDataSource } from '@taucad/workbench-panes/files/file-selector';
-import type { DockviewApi, DockviewPanelApi, IDockviewPanel } from 'dockview-react';
+import type { DockviewApi, DockviewGroupPanel, DockviewPanelApi, IDockviewPanel } from 'dockview-react';
 import { mock } from 'vitest-mock-extended';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ChatInterfaceNav, chatTabs } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
+import type * as XstateReact from '@xstate/react';
 
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => true }));
+
+const project = vi.hoisted(() => ({ send: vi.fn(), openPanel: vi.fn() }));
+vi.mock('@xstate/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof XstateReact>()),
+  useSelector: () => 'project',
+}));
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ editorRef: { send: project.send }, projectRef: {} }),
+}));
+vi.mock('#hooks/use-native-file-manager.js', () => ({
+  useRevealInFileManager: () => undefined,
+  NativeFileManagerIcon: () => null,
+}));
+vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
+  useProjectWorkspace: () => ({ openPanel: project.openPanel }),
+}));
 
 const flags = vi.hoisted(() => ({ machines: false, tauDebug: false }));
 vi.mock('#flags/use-feature.js', () => ({
@@ -118,6 +135,17 @@ describe('All surfaces', () => {
     expect(within(sheet).queryByRole('heading', { name: 'Diagnostics' })).not.toBeInTheDocument();
   });
 
+  it('should open All docked with no scrim dimming the page (OP50, OP51)', async () => {
+    render(<ControlledNav />);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'All' }));
+
+    const sheet = await screen.findByRole('dialog', { name: 'All surfaces' });
+    expect(sheet).toHaveAttribute('data-placement', 'docked');
+    const overlay = document.querySelector('[data-slot=drawer-overlay]');
+    expect(overlay).toHaveClass('bg-transparent');
+    expect(overlay).not.toHaveClass('bg-black/50');
+  });
+
   it('should move focus into All as it opens, so a keyboard user is inside the modal sheet', async () => {
     render(<ControlledNav />);
     const all = within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'All' });
@@ -220,8 +248,9 @@ describe('All surfaces', () => {
     }
     const sheet = screen.getByRole('dialog', { name: 'All surfaces' });
     for (const button of within(sheet).getAllByRole('button')) {
-      // The touch size: 44px rows and a 44px close action, past the 40px floor for primary targets (I3).
-      expect(button.className).toMatch(/(?:^|\s)(?:h|size)-11(?:\s|$)/u);
+      // The touch size: 44px rows (`controlSize='chrome'`) and a 44px close action, past the 40px floor for primary
+      // targets (I3).
+      expect(button.className).toMatch(/(?:^|\s)(?:(?:h|size)-11|max-md:(?:h|size)-\(--chrome-size\))(?:\s|$)/u);
     }
     expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveClass('size-11', 'rounded-full!');
   });
@@ -255,30 +284,30 @@ describe('All surfaces', () => {
 });
 
 describe('mobile navigation height', () => {
-  it('should draw 36px destinations with 44px targets in the 48px bar, above the home indicator (OP14)', () => {
+  it('should draw full-height destinations with 44px targets in the 48px floating capsule, above the home indicator (OP14)', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
 
-    // The 48px --nav-height row holds the 36px items with room for their 4px block reach; the inset goes below.
+    // The 48px --nav-height capsule floats --nav-gap above the screen bottom, inset from the sides.
     expect(navigation).toHaveClass(
       '[--nav-height:calc(var(--spacing)*12)]',
-      'h-(--nav-offset)',
-      'border-t',
-      'touch-reach-y-1',
-      'pb-[env(safe-area-inset-bottom)]',
+      'h-(--nav-height)',
+      'mb-(--nav-gap)',
+      'mx-5',
+      'rounded-full',
     );
     for (const button of within(navigation).getAllByRole('button')) {
-      expect(button).toHaveClass('h-(--control-size)', 'touch-target');
+      expect(button).toHaveClass('h-full', 'touch-target');
     }
   });
 });
 
-// The flat edge from current main, and the selected destination filled rather than framed (Rule 4).
+// The floating capsule's edge, and the selected destination filled rather than framed (Rule 4).
 describe('mobile navigation frame', () => {
-  it('should render a flat bar and fill the active destination with no border', () => {
+  it('should render a bordered floating capsule and fill the active destination with no border', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
-    expect(navigation).toHaveClass('rounded-none', 'border-t', 'border-x-0', 'border-b-0');
+    expect(navigation).toHaveClass('rounded-full', 'border');
     const selected = within(navigation).getByRole('button', { name: 'Chat' });
     expect(selected).toHaveAttribute('aria-current', 'page');
     expect(selected).toHaveClass('[&:is([aria-current=page],[data-state=active])]:bg-accent', 'border-0');
@@ -318,12 +347,19 @@ describe('Chat cue (I5)', () => {
 it('selects existing same-file views and releases the previous viewer subscriptions', async () => {
   const frontApi = mock<DockviewPanelApi>({ setActive: vi.fn() });
   const rightApi = mock<DockviewPanelApi>({ setActive: vi.fn() });
-  Object.defineProperty(frontApi, 'title', { value: 'main.ts' });
-  Object.defineProperty(rightApi, 'title', { value: 'main.ts' });
+  const group = mock<DockviewGroupPanel>({ panels: [] });
+  Object.defineProperties(frontApi, { title: { value: 'main.ts' }, group: { value: group } });
+  Object.defineProperties(rightApi, { title: { value: 'main.ts' }, group: { value: group } });
   const front = mock<IDockviewPanel>({ id: 'front' });
   const right = mock<IDockviewPanel>({ id: 'right' });
-  Object.defineProperty(front, 'api', { value: frontApi });
-  Object.defineProperty(right, 'api', { value: rightApi });
+  Object.defineProperties(front, {
+    api: { value: frontApi },
+    params: { value: { viewId: 'front', entryPath: 'main.ts' } },
+  });
+  Object.defineProperties(right, {
+    api: { value: rightApi },
+    params: { value: { viewId: 'right', entryPath: 'main.ts' } },
+  });
   const api = mock<DockviewApi>();
   const dispose = vi.fn();
   for (const event of [
@@ -371,9 +407,15 @@ it('selects existing same-file views and releases the previous viewer subscripti
 
 it.each([0, 1])('keeps the real file picker available with %i viewer panels', async (count) => {
   const panelApi = mock<DockviewPanelApi>();
-  Object.defineProperty(panelApi, 'title', { value: 'main.ts' });
+  Object.defineProperties(panelApi, {
+    title: { value: 'main.ts' },
+    group: { value: mock<DockviewGroupPanel>({ panels: [] }) },
+  });
   const panel = mock<IDockviewPanel>({ id: 'existing' });
-  Object.defineProperty(panel, 'api', { value: panelApi });
+  Object.defineProperties(panel, {
+    api: { value: panelApi },
+    params: { value: { viewId: 'existing', entryPath: 'main.ts' } },
+  });
   const api = mock<DockviewApi>();
   for (const event of [
     'onDidAddPanel',
@@ -397,7 +439,9 @@ it.each([0, 1])('keeps the real file picker available with %i viewer panels', as
   );
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
   fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
-  const picker = await screen.findByRole('dialog', { name: 'Open File' });
+  /* The picker is a page pushed in the All sheet, never a second drawer (Mobile UI Policy, Rule 5). */
+  const picker = await screen.findByRole('region', { name: 'Open File' });
+  expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
   fireEvent.click(await within(picker).findByRole('option', { name: 'main.ts' }));
   expect(openFile).toHaveBeenCalledExactlyOnceWith('main.ts');
   expect(onTabChange).toHaveBeenLastCalledWith('viewer');
@@ -406,5 +450,114 @@ it.each([0, 1])('keeps the real file picker available with %i viewer panels', as
   });
   await waitFor(() => {
     expect(screen.getByRole('button', { name: 'Model' })).toHaveFocus();
+  });
+});
+
+/** A dock of views split over two groups, and a launcher a phone never lists. */
+const createSplitViewer = () => {
+  const groups = [mock<DockviewGroupPanel>(), mock<DockviewGroupPanel>()];
+  const panels: IDockviewPanel[] = [];
+  const add = (id: string, group: DockviewGroupPanel, params: Record<string, unknown>): IDockviewPanel => {
+    const panelApi = mock<DockviewPanelApi>();
+    const panel = mock<IDockviewPanel>({ id });
+    Object.defineProperties(panelApi, {
+      id: { value: id },
+      title: { value: typeof params['entryPath'] === 'string' ? params['entryPath'].split('/').pop() : 'Viewer' },
+      group: { value: group },
+    });
+    panelApi.close.mockImplementation(() => {
+      panels.splice(
+        panels.findIndex((candidate) => candidate.id === id),
+        1,
+      );
+    });
+    Object.defineProperties(panel, { api: { value: panelApi }, params: { value: params }, group: { value: group } });
+    panels.push(panel);
+    return panel;
+  };
+  add('main', groups[0]!, { viewId: 'main', entryPath: 'models/main.ts' });
+  add('launcher', groups[0]!, { mode: 'launcher' });
+  add('strainer', groups[1]!, { viewId: 'strainer', entryPath: 'models/strainer.js' });
+  for (const group of groups) {
+    Object.defineProperty(group, 'panels', { get: () => panels.filter((panel) => panel.group === group) });
+  }
+  const api = mock<DockviewApi>();
+  for (const event of [
+    'onDidAddPanel',
+    'onDidRemovePanel',
+    'onDidActivePanelChange',
+    'onDidLayoutFromJSON',
+    'onDidLayoutChange',
+  ] as const) {
+    Object.defineProperty(api, event, { value: () => ({ dispose: vi.fn() }) });
+  }
+  Object.defineProperties(api, {
+    panels: { get: () => [...panels] },
+    activePanel: { get: () => panels[0] },
+  });
+  api.getPanel.mockImplementation((id) => panels.find((panel) => panel.id === id));
+  return { api, panels };
+};
+
+describe('a view’s actions page (Mobile UI Policy, Rule 14)', () => {
+  /* The jsdom document has no scrolling; All keeps a focused action in its scrollport. */
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+  const openActions = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }));
+    return screen.findByRole('group', { name: name.split(' · ').pop() });
+  };
+
+  it('lists views only, never a launcher', () => {
+    const { api } = createSplitViewer();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    const views = within(screen.getByRole('region', { name: 'Views' }));
+    expect(views.getAllByRole('button', { name: /^More actions for / }).map((button) => button.ariaLabel)).toEqual([
+      'More actions for main.ts',
+      'More actions for strainer.js',
+    ]);
+  });
+
+  it('is titled with the file name and holds two cards without split or strip-order actions', async () => {
+    const { api } = createSplitViewer();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={vi.fn()} />);
+    const page = await openActions('main.ts');
+
+    const cards = [...page.querySelectorAll('[data-slot=dropdown-menu-drawer-card]')].map((card) =>
+      within(card as HTMLElement)
+        .getAllByRole('button')
+        .map((row) => row.textContent),
+    );
+    expect(cards).toEqual([
+      ['Open in Editor', 'Reveal in Files', 'Copy path'],
+      ['Close view', 'Close other views'],
+    ]);
+    for (const absent of [/split/iu, /to the (left|right)/iu, /close all/iu, /tab/iu]) {
+      expect(within(page).queryByRole('button', { name: absent })).not.toBeInTheDocument();
+    }
+  });
+
+  it('closes the other views in every group, keeping launchers', async () => {
+    const { api, panels } = createSplitViewer();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={vi.fn()} />);
+    const page = await openActions('main.ts');
+    fireEvent.click(within(page).getByRole('button', { name: 'Close other views' }));
+    expect(panels.map((panel) => panel.id)).toEqual(['main', 'launcher']);
+  });
+
+  it('opens the view’s file in the Editor', async () => {
+    const { api } = createSplitViewer();
+    const onTabChange = vi.fn();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={onTabChange} />);
+    const page = await openActions('strainer.js');
+    fireEvent.click(within(page).getByRole('button', { name: 'Open in Editor' }));
+    expect(project.send).toHaveBeenCalledWith({ type: 'openFile', path: 'models/strainer.js', source: 'user' });
+    expect(onTabChange).toHaveBeenLastCalledWith('editor');
   });
 });

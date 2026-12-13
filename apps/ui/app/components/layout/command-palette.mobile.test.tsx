@@ -103,6 +103,29 @@ describe('Commands on a phone', () => {
     });
   });
 
+  it('should publish the visual viewport on the sheet while it is open, never on the document (Rule 5)', async () => {
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 400, offsetTop: 300, scale: 1 }));
+    const user = userEvent.setup();
+    renderCommands();
+    const html = document.documentElement.style;
+
+    expect(html.getPropertyValue('--visual-viewport-height')).toBe('');
+
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Search' });
+
+    expect(sheet.style.getPropertyValue('--visual-viewport-height')).toBe('400px');
+    expect(sheet.style.getPropertyValue('--visual-viewport-top')).toBe('300px');
+    expect(html.getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(html.getPropertyValue('--visual-viewport-top')).toBe('');
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Search' })).not.toBeInTheDocument();
+    });
+    expect(sheet.style.getPropertyValue('--visual-viewport-height')).toBe('');
+  });
+
   it('should list the recent projects under Recents before a search, and every match after one', async () => {
     const user = userEvent.setup();
     renderCommands();

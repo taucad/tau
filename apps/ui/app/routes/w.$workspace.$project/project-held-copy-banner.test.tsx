@@ -19,10 +19,12 @@ const toastError = vi.fn();
 /* W9: what the library reads and records for the copy's copied folder. */
 type HeldOffer = {
   choice?: 'keep' | 'separate';
-  folder?: { name: string; copies: readonly string[]; projects: number };
+  folder?: { name: string; copies: readonly string[]; projects: number; observed: Readonly<Record<string, number>> };
 };
 const heldCopyChoice = vi.fn<(routeKey: string) => Promise<HeldOffer>>(async () => ({}));
-const recordHeldChoice = vi.fn(async (copies: readonly string[], _choice: string) => [...copies]);
+const recordHeldChoice = vi.fn(
+  async (copies: readonly string[], _choice: string, _observed?: Readonly<Record<string, number>>) => [...copies],
+);
 /* The library's Keep in sync: the revision client releases the hold, then the row drops its mark and choice. */
 const keepInSync = vi.fn(async (_routeKey: string, releaseHold: () => Promise<void>) => {
   await releaseHold();
@@ -154,7 +156,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
 
   describe('one choice for a copied folder (W9, OQ1 option B)', () => {
     const copies = [routeKey, 'wc_SecondCopyAAAAAAAAAAAA', 'wc_ThirdCopyAAAAAAAAAAAAA'];
-    const folder = { name: 'Projects (copy)', copies, projects: 1 };
+    const folder = { name: 'Projects (copy)', copies, projects: 1, observed: { [copies[0]!]: 2 } };
     const folderToggle = 'Apply to all 3 copies in Projects (copy)';
 
     it('should offer the choice for all held copies of the folder, and none for a copy alone in its folder', async () => {
@@ -195,7 +197,8 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
       await waitFor(() => {
         expect(keepInSync).toHaveBeenCalledWith(routeKey, expect.any(Function));
       });
-      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'keep');
+      /* With the hold tokens the copies were offered with, so a copy whose hold ended since is skipped (W9 review). */
+      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'keep', folder.observed);
       expect(recordHeldChoice.mock.invocationCallOrder[0]).toBeLessThan(
         revisionStatusHarness.choices.keepInSync.mock.invocationCallOrder[0]!,
       );
@@ -220,7 +223,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
           projectId: separatedKey,
         });
       });
-      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'separate');
+      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'separate', folder.observed);
       expect(makeSeparateProject).toHaveBeenCalledOnce();
       expect(revisionStatusHarness.choices.keepInSync).not.toHaveBeenCalled();
     });

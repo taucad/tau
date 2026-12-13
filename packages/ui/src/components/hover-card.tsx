@@ -2,6 +2,7 @@ import * as React from 'react';
 import { HoverCard as HoverCardPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 
 /**
  * Show supplementary, non-essential content on pointer hover or keyboard focus.
@@ -39,9 +40,23 @@ function HoverCard({ ...properties }: React.ComponentProps<typeof HoverCardPrimi
  * ```
  */
 function HoverCardTrigger({
+  onFocus,
   ...properties
 }: React.ComponentProps<typeof HoverCardPrimitive.Trigger>): React.JSX.Element {
-  return <HoverCardPrimitive.Trigger data-slot='hover-card-trigger' {...properties} />;
+  return (
+    <HoverCardPrimitive.Trigger
+      data-slot='hover-card-trigger'
+      onFocus={(event) => {
+        onFocus?.(event);
+        /* Keyboard focus only: focus a tap or a script moves (a pushed page focusing its first control) is not a
+           request to see the card, so it never opens over the page. */
+        if (!event.currentTarget.matches(':focus-visible')) {
+          event.preventDefault();
+        }
+      }}
+      {...properties}
+    />
+  );
 }
 
 /**
@@ -65,8 +80,9 @@ function HoverCardContent({
   sideOffset = 4,
   ...properties
 }: React.ComponentProps<typeof HoverCardPrimitive.Content>): React.JSX.Element {
+  const container = useOverlayContainer();
   return (
-    <HoverCardPrimitive.Portal data-slot='hover-card-portal'>
+    <HoverCardPrimitive.Portal data-slot='hover-card-portal' container={container}>
       <HoverCardPrimitive.Content
         data-slot='hover-card-content'
         align={align}
@@ -94,7 +110,8 @@ function HoverCardContent({
  * ```
  */
 function HoverCardPortal({ ...properties }: React.ComponentProps<typeof HoverCardPrimitive.Portal>): React.JSX.Element {
-  return <HoverCardPrimitive.Portal data-slot='hover-card-portal' {...properties} />;
+  const container = useOverlayContainer();
+  return <HoverCardPrimitive.Portal data-slot='hover-card-portal' container={container} {...properties} />;
 }
 
 export { HoverCard, HoverCardTrigger, HoverCardContent, HoverCardPortal };

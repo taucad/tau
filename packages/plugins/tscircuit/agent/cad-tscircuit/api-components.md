@@ -105,6 +105,9 @@
   // Whether to show the components from `internalCircuit` in the schematic
   schShowInternalCircuit?: boolean
 
+  // Group the displayed pin numbers of internally connected pins on the same side with the same label when only one is wired or annotated
+  schCombineSameNamedPins?: boolean
+
   internallyConnectedPins?: (string | number)[][]
 
   externallyConnectedPins?: string[][]
@@ -143,6 +146,9 @@
 
   schOrientation?: SchematicOrientation
 
+  // Select a compact schematic symbol
+  schSize?: SchematicSymbolSize
+
 // Category: Components
 // JSX element <fuse> with FuseProps, required currentRating, name
 <fuse>: FuseProps extends CommonComponentProps
@@ -165,13 +171,15 @@
 // JSX element <led> with LedProps, required name
 <led>: LedProps extends CommonComponentProps
 
+  color?: string
+
   connections?: Partial<Record<"left" | "right" | "pin1" | "pin2" | "anode" | "pos" | "cathode" | "neg", string | readonly string[] | string[]>>
 
   pinLabels?: Partial<Record<"left" | "right" | "pin1" | "pin2" | "anode" | "pos" | "cathode" | "neg", string | readonly string[] | string[]>> | Partial<Record<"1" | "2", string | readonly string[] | string[]>>
 
   schOrientation?: "vertical" | "horizontal" | "pos_top" | "pos_bottom" | "pos_left" | "pos_right" | "neg_top" | "neg_bottom" | "neg_left" | "neg_right"
 
-  color?: string
+  schSize?: string | number
 
   wavelength?: string
 
@@ -289,6 +297,9 @@
   // Whether to show the components from `internalCircuit` in the schematic
   schShowInternalCircuit?: boolean
 
+  // Group the displayed pin numbers of internally connected pins on the same side with the same label when only one is wired or annotated
+  schCombineSameNamedPins?: boolean
+
   internallyConnectedPins?: (string | number)[][]
 
   externallyConnectedPins?: string[][]
@@ -330,6 +341,9 @@
   // Whether to show the components from `internalCircuit` in the schematic
   schShowInternalCircuit?: boolean
 
+  // Group the displayed pin numbers of internally connected pins on the same side with the same label when only one is wired or annotated
+  schCombineSameNamedPins?: boolean
+
   internallyConnectedPins?: (string | number)[][]
 
   externallyConnectedPins?: string[][]
@@ -370,8 +384,6 @@
 
   // Maximum allowed PCB trace length between the crystal and its connected component
   maxTraceLength?: number | string
-
-  mpn?: string
 
   pinVariant?: PinVariant
 
@@ -426,6 +438,9 @@
   // Whether to show the components from `internalCircuit` in the schematic
   schShowInternalCircuit?: boolean
 
+  // Group the displayed pin numbers of internally connected pins on the same side with the same label when only one is wired or annotated
+  schCombineSameNamedPins?: boolean
+
   internallyConnectedPins?: (string | number)[][]
 
   externallyConnectedPins?: string[][]
@@ -453,8 +468,8 @@
   // Schematic facing direction
   schFacingDirection?: "up" | "down" | "left" | "right"
 
-  // Whether the header is male, female, or unpopulated
-  gender?: "male" | "female" | "unpopulated"
+  // Whether the header is male or female
+  gender?: "male" | "female"
 
   // Mount the header on the top of the board, so it is connected to from above
   connectsFromAbove?: boolean
@@ -520,6 +535,9 @@
 
   type: "npn" | "pnp" | "bjt" | "jfet" | "mosfet" | "igbt"
 
+  // Physical package pins mapped to semantic terminal names (and optional aliases)
+  pinLabels?: PinLabelsProp<string, PinLabel>
+
   connections?: Connections<transistorPinsLabels>
 
 // Category: Components
@@ -529,6 +547,9 @@
   type?: "spst" | "spdt" | "dpst" | "dpdt"
 
   pinLabels?: PinLabelsProp<SchematicPinLabel>
+
+  // Pin names or aliases intentionally left unconnected
+  noConnect?: readonly SchematicPinLabel[] | SchematicPinLabel[]
 
   isNormallyClosed?: boolean
 
@@ -568,6 +589,9 @@
 
   // The side of the schematic symbol where the gate port is placed
   symbolGateSide?: "left" | "right" | "top" | "bottom"
+
+  // Physical package pins mapped to terminal names
+  pinLabels?: PinLabelsProp<string, PinLabel>
 
   connections?: Connections<MosfetPinLabels>
 

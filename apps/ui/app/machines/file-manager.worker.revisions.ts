@@ -27,6 +27,7 @@ import {
 } from '@taucad/revisions/revision-effects';
 import type {
   CheckoutCutsOutcome,
+  CheckoutsReconnected,
   EditorConflictInput,
   EditorConflictOutcome,
   RevisionConflictRead,
@@ -99,8 +100,9 @@ import type {
   WorkspaceFileService,
 } from '@taucad/filesystem';
 import { workerTimings } from '@taucad/filesystem';
+import { isCloudGitRemoteOf } from '@taucad/project-core/cloud-path';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
 import type { ChangeEvent } from '@taucad/types';
 import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-copy';
@@ -148,7 +150,7 @@ const compareWaitMilliseconds = 10_000;
 const casLostMessage = 'Something else changed this project first. Try again.';
 
 /** What the device saw when it found a copy a byte copy: the record devices it shared (OQ20); W7's row field. @public */
-export type CloudHeldDetection = Readonly<{ devices: readonly string[] }>;
+export type CloudHeldDetection = Readonly<{ devices: readonly string[]; unreadable?: true }>;
 
 /**
  * The keys one working copy's revision root is opened under (project identity blueprint, W4): the device's key for the
@@ -282,8 +284,8 @@ export type WorkerProjectRevisions = Readonly<{
   keepInSync: () => Promise<void>;
   /** The revisions half of **Make a separate project** (W9); answers the project the copy becomes. */
   separateCopy: (proposed: string) => Promise<string>;
-  /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). */
-  reconnectCheckouts: () => Promise<void>;
+  /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9); answers what it came to. */
+  reconnectCheckouts: () => Promise<CheckoutsReconnected>;
   /** Private candidate artifact operations; each rereads device-local consent. */
   fetchGeoSpecCandidates: () => Promise<ReadonlyArray<Uint8Array<ArrayBuffer>>>;
   publishGeoSpecCandidate: (candidate: Uint8Array<ArrayBuffer>) => Promise<'updated' | 'upToDate' | 'rejected'>;
@@ -588,6 +590,12 @@ export const createRemoteAttention = (): RemoteAttention => {
   };
 };
 
+/* A root's project id as Tau Cloud names it, or none when it does not parse as one (route-key cloud identity D11). */
+const cloudProjectOfId = (id: string): ProjectId | undefined => {
+  const parsed = projectIdSchema.safeParse(id);
+  return parsed.success ? parsed.data : undefined;
+};
+
 /**
  * Start one project's revision tree in this worker.
  *
@@ -611,6 +619,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const { projectId } = options;
   /* The directory's key on this device: routes, device state and local locks are its (W4; I7). */
   const routeKey: string = options.workingCopyId ?? projectId;
+  /* The project as Tau Cloud names it (route-key cloud identity D11): every cloud call takes it, and a root whose id
+   * is not a project id (a route key the page could not resolve) makes none. */
+  const cloudProjectId = cloudProjectOfId(projectId);
   /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
   let openConcluded = false;
   let cloudHeld = false;
@@ -638,8 +649,11 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     },
     cloudUrl: () => {
       const apiBaseUrl = options.apiBaseUrl?.();
-      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, projectId);
+      return apiBaseUrl === undefined || cloudProjectId === undefined
+        ? undefined
+        : tauRemoteUrl(apiBaseUrl, cloudProjectId);
     },
+    ownCloudRepository: (url) => cloudProjectId !== undefined && isCloudGitRemoteOf(url, cloudProjectId),
   };
   /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
   const candidatePortOf =
@@ -948,14 +962,17 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     /* Tau Cloud's repository for this project, from the origin the page named. */
     remoteUrl: (id) => {
       const apiBaseUrl = options.apiBaseUrl?.();
-      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, id);
+      const remoteProjectId = cloudProjectOfId(id);
+      return apiBaseUrl === undefined || remoteProjectId === undefined
+        ? undefined
+        : tauRemoteUrl(apiBaseUrl, remoteProjectId);
     },
     /* D18: the owner's usage for the Sync region, with the page's own session. */
     remoteStorage: async () => {
       const apiBaseUrl = options.safeMode === true ? undefined : options.apiBaseUrl?.();
-      return apiBaseUrl === undefined
+      return apiBaseUrl === undefined || cloudProjectId === undefined
         ? undefined
-        : readRemoteStorageOverHttp(apiBaseUrl, { kind: 'cookie' }, projectId);
+        : readRemoteStorageOverHttp(apiBaseUrl, { kind: 'cookie' }, cloudProjectId);
     },
     /* P51: connecting registers the project before anything asks the remote
      * for an advertisement it would otherwise answer `404`. */
@@ -981,13 +998,18 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
          * answers, from the one ladder both hosts read (C6). */
         throw new Error(registerProjectFailureMessage(401));
       }
+      const registeredProjectId = cloudProjectOfId(id);
+      if (registeredProjectId === undefined) {
+        /* A root whose id names no cloud project registers nothing: the cloud would only refuse it. */
+        throw new Error(registerProjectFailureMessage(404));
+      }
       /* B4c: a project its linked import tied to a GitHub repository says so, so
        * the push check admits the commits Tau did not record (B4). */
       await registerProjectOverHttp(
         apiBaseUrl,
         { kind: 'cookie' },
         {
-          id,
+          id: registeredProjectId,
           name,
           ...registrationOrigin(await options.port.listRemotes()),
         },
@@ -2404,7 +2426,9 @@ const answerOf = (
         .then((becomes) => ({ kind: 'separated', projectId: projectIdSchema.parse(becomes) }) as const);
     }
     case 'reconnectCheckouts': {
-      return tree.reconnectCheckouts().then(() => ({ kind: 'chosen' }) as const);
+      return tree
+        .reconnectCheckouts()
+        .then(({ reconnected, remaining }) => ({ kind: 'reconnected', reconnected, remaining }) as const);
     }
     case 'fetchGeoSpecCandidates': {
       return tree.fetchGeoSpecCandidates().then((candidates) => ({ kind: 'geoSpecCandidates', candidates }) as const);

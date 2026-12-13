@@ -148,9 +148,24 @@ export function ChatLaneToggle({ place }: { readonly place: Place }): React.JSX.
 }
 
 /**
+ * The 16 px hairline that sets a cluster of top-row controls apart: after the
+ * viewer's chat toggle, before its tabs, and, with the desktop sidebar
+ * collapsed, after the host's titlebar controls, before the chat toggle.
+ *
+ * @returns The vertical separator.
+ */
+export function LaneHairline(): React.JSX.Element {
+  /* The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height. */
+  return <Separator orientation='vertical' className='shrink-0 data-[orientation=vertical]:h-4' />;
+}
+
+/**
  * The viewer's tab-bar prefix: the chat lane toggle at the head of the
  * top-left group's tabs, on desktop, while the chat lane is hidden, with the
- * same hairline that sets the top-right cluster apart from the tabs.
+ * same hairline that sets the top-right cluster apart from the tabs. With the
+ * sidebar collapsed the host's titlebar controls sit just before it, so a
+ * hairline leads the toggle too, as it does in the chat pane header; the
+ * toggle keeps the pixel it holds there.
  *
  * @param properties - Dockview's header-action props for the group.
  * @returns The toggle, or nothing in every other group and state.
@@ -158,15 +173,15 @@ export function ChatLaneToggle({ place }: { readonly place: Place }): React.JSX.
 export function ViewerChatLaneToggle(properties: IDockviewHeaderActionsProps): React.JSX.Element | undefined {
   const isTopLeft = useIsTopLeftGroup(properties.group, properties.containerApi);
   const { chat: isChatVisible } = useWorkspaceLanes();
-  const { isMobile } = useSidebar();
+  const { isMobile, open: isSidebarOpen } = useSidebar();
   if (!isTopLeft || isChatVisible || isMobile) {
     return undefined;
   }
   return (
     <div className='flex h-full items-center gap-1 pl-1'>
+      {isSidebarOpen ? null : <LaneHairline />}
       <ChatLaneToggle place='viewer' />
-      {/* The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height. */}
-      <Separator orientation='vertical' className='data-[orientation=vertical]:h-4' />
+      <LaneHairline />
     </div>
   );
 }

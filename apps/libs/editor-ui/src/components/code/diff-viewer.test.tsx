@@ -85,6 +85,17 @@ describe('DiffViewer', () => {
     expect(blankLine?.closest('pre')?.parentElement).toHaveClass('[&_.line]:min-h-[1.6em]');
   });
 
+  /* A removed line keeps full text contrast: its red wash and dashed marker say it went, not a fade (WCAG 1.4.3). */
+  it('should draw removed lines at full opacity, marked by their wash and dashed rule', () => {
+    const { container } = render(<DiffViewer originalContent={'a\nb'} modifiedContent={'a\nc'} language='plaintext' />);
+
+    const removed = container.querySelector('.line.diff.remove');
+    expect(removed).toBeInstanceOf(HTMLElement);
+    const segment = removed?.closest('pre')?.parentElement;
+    expect(segment).toHaveClass('[&_.diff.remove]:bg-destructive/20');
+    expect(segment?.className ?? '').not.toMatch(/\bopacity-/u);
+  });
+
   it('should label hidden lines at the 12 px minimum text size', async () => {
     const originalContent = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8'].join('\n');
     const modifiedContent = ['l1', 'X', 'l3', 'l4', 'l5', 'l6', 'l7', 'Y'].join('\n');

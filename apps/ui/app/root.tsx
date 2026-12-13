@@ -9,6 +9,7 @@ import { OfflineShell } from '#offline/offline-shell.js';
 import { webManifestLinks } from '#lib/web-manifest.js';
 import { globalStylesLinks } from '#styles/global.styles.js';
 import { CookieConsentBanner } from '#components/cookie-consent-banner.js';
+import { OverlayRoot } from '@taucad/ui/components/overlay-root';
 import { WebAnalyticsProvider } from '#providers/web-analytics-provider.js';
 import { ProductApp, RootErrorBoundary, RootLayout } from '#root-layout.js';
 import { RootCommandPaletteItems } from '#root-command-items.js';
@@ -114,6 +115,9 @@ export function Layout({ children }: { readonly children: ReactNode }): React.JS
       }
     >
       {children}
+      {/* R1 (I4): every overlay mounts here, after the application, so opening one adds nothing to <body>. It lives in
+          the layout, so the error document and every route share the one root. */}
+      <OverlayRoot />
     </RootLayout>
   );
 }

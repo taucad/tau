@@ -15,7 +15,6 @@ import {
   createLiveToolRegistry,
   liveCadSystemPrompt,
   liveCompletionCeiling,
-  liveProseSectionTag,
   liveSessionModel,
 } from '#testing/live/live-gateway.harness.js';
 
@@ -212,26 +211,16 @@ describe('live effort override', () => {
 });
 
 /**
- * Hermetic guard on `TAU_LIVE_PROSE`: an arm of the prose evaluation is only evidence when the prompt the provider
- * receives is the one its name says (agent prose policy rule 17), so this reads the body the gateway is sent. A
- * prompt that renders no prose section cannot run the `human` arm at all: the harness refuses it instead of sending
- * the standard prompt under that name.
+ * Hermetic guard on the prose section: a live suite is only evidence for the prompt people get when the prompt the
+ * provider receives carries the person-facing prose section (agent prose policy rule 17), so this reads the body the
+ * gateway is sent.
  */
-describe('live prose style', () => {
+describe('live prose section', () => {
   const modelId = 'anthropic-claude-opus-5.5';
   const bodies: string[] = [];
   let gateway: Server | undefined;
   let baseUrl = '';
   let root = '';
-
-  /** Whether this build's CAD prompt renders the prose section when asked for the `human` style. */
-  const rendersProseSection = (() => {
-    try {
-      return liveCadSystemPrompt({ chatId: 'prose-probe', modelId, proseStyle: 'human' }).includes(liveProseSectionTag);
-    } catch {
-      return false;
-    }
-  })();
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'tau-api-live-prose-'));
@@ -251,10 +240,6 @@ describe('live prose style', () => {
     await once(server, 'listening');
     gateway = server;
     baseUrl = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  });
-
-  afterEach(() => {
-    delete process.env['TAU_LIVE_PROSE'];
   });
 
   afterAll(async () => {
@@ -288,45 +273,9 @@ describe('live prose style', () => {
     return bodies.slice(before).join('\n');
   };
 
-  it('should send the CAD prompt with no prose section when the variable is unset', async () => {
+  it('should send the CAD prompt with the prose section last', async () => {
     const body = await sentBody();
     expect(body).toContain('<role>');
-    expect(body).not.toContain(liveProseSectionTag);
-  });
-
-  it('should send the same prompt for the standard style as for no style', async () => {
-    const unset = liveCadSystemPrompt({ chatId: 'prose-same', modelId, testingEnabled: true });
-    process.env['TAU_LIVE_PROSE'] = 'standard';
-    expect(liveCadSystemPrompt({ chatId: 'prose-same', modelId, testingEnabled: true })).toBe(unset);
-    expect(await sentBody()).not.toContain(liveProseSectionTag);
-  });
-
-  it.runIf(rendersProseSection)('should send the prose section when the variable names human', async () => {
-    process.env['TAU_LIVE_PROSE'] = 'human';
-    expect(await sentBody()).toContain(liveProseSectionTag);
-  });
-
-  it.runIf(!rendersProseSection)(
-    'should refuse the human style while the prompt renders no prose section, before anything is sent',
-    async () => {
-      process.env['TAU_LIVE_PROSE'] = 'human';
-      const before = bodies.length;
-      await expect(sentBody()).rejects.toThrow('renders none');
-      expect(bodies.length).toBe(before);
-    },
-  );
-
-  it('should let a suite name the style itself, over the variable', () => {
-    process.env['TAU_LIVE_PROSE'] = 'human';
-    expect(
-      liveCadSystemPrompt({ chatId: 'prose-own', modelId, testingEnabled: true, proseStyle: 'standard' }),
-    ).not.toContain(liveProseSectionTag);
-  });
-
-  it('should refuse a style it does not know', () => {
-    process.env['TAU_LIVE_PROSE'] = 'plain';
-    expect(() => liveCadSystemPrompt({ chatId: 'prose-unknown', modelId })).toThrow(
-      'TAU_LIVE_PROSE must be one of standard, human; got plain.',
-    );
+    expect(body).toContain('<user_facing_prose>');
   });
 });

@@ -297,8 +297,30 @@ describe('ProjectWorkspaceProvider', () => {
       nextContainer.remove();
     },
   );
-  it('opens a Preview drawer and delivers Export once its workbench mounts on mobile', () => {
+  it("shows a shared page's pane in the phone shell's drawer, not its desktop workbench, on mobile", () => {
     state.isMobile = true;
+    const reveal = vi.fn();
+    const open = vi.fn();
+    render(
+      <ProjectWorkspaceProvider workbenchMode='pane' onWorkbenchOpen={reveal}>
+        <Probe />
+      </ProjectWorkspaceProvider>,
+    );
+    act(() => {
+      workspace.connectWorkbench(open);
+    });
+    act(() => {
+      workspace.openPanel('export');
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      type: 'setPanelState',
+      panelState: { mobileActiveTab: 'converter' },
+    });
+    expect(reveal).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('opens a Preview drawer and delivers Export once its workbench mounts', () => {
     const reveal = vi.fn();
     const open = vi.fn();
     render(

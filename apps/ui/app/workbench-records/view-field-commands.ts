@@ -34,6 +34,7 @@ import { exceptionsForView, viewExceptions, viewExceptionsStore } from '#workben
 import type { SectionWriteResult } from '#preferences/section-store.js';
 import { useOnboardingTelemetry } from '#telemetry/onboarding-telemetry.js';
 import { useViewLevels } from '#workbench-records/view-levels.js';
+import { isViewFieldException } from '#workbench-records/view-fields-set.js';
 
 /** The view a command writes: its id, and the entry a new record names when the file is missing. */
 // oxlint-disable-next-line typescript/no-restricted-types -- A view record names no entry with `null` (the file picker).
@@ -77,9 +78,6 @@ const runAfter = async (previous: Promise<unknown> | undefined, run: () => Promi
   }
   return run();
 };
-
-const hasPersonalDefault = (defaults: PersonalViewDefaults, leaf: ViewFieldPath): boolean =>
-  (defaults as Readonly<Partial<Record<ViewFieldPath, unknown>>>)[leaf] !== undefined;
 
 /**
  * The view commands over explicit ports, so tests run them against the real record store.
@@ -145,7 +143,7 @@ export const createViewFieldCommands = (ports: ViewFieldCommandPorts): ViewField
   return {
     async setViewField(view, leaf, value) {
       return queued(view.viewId, leaf, async () => {
-        const listed = value === viewRecordV1Defaults[leaf] && hasPersonalDefault(ports.personDefaults(), leaf);
+        const listed = isViewFieldException(ports.personDefaults(), leaf, value);
         return withExceptions(listing(view.viewId, leaf, listed), async () =>
           write(view, (record) => withViewField(record, leaf, value)),
         );

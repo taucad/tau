@@ -6,7 +6,6 @@ import { Check, Plus } from 'lucide-react';
 import { useModels, type Model, type ResolvedModel } from '#hooks/use-models.js';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Badge } from '@taucad/ui/components/badge';
-import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
 import { cloudGroupModels } from '#cloud/cloud-model-groups.js';
@@ -142,21 +141,22 @@ export const ChatModelSelector = memo(function ({
       onOpenChange={setOpen}
       onSelect={handleSelectModel}
       onClose={onClose}
-      footer={
-        <>
-          <div className='border-t' />
-          <div className='p-1'>
-            <MenuItemButton
-              onClick={() => {
+      actions={[
+        {
+          id: 'models',
+          actions: [
+            {
+              id: 'add-models',
+              label: 'Add models',
+              icon: <Plus />,
+              onSelect: () => {
+                setOpen(false);
                 openSettings('models');
-              }}
-            >
-              <Plus />
-              Add models
-            </MenuItemButton>
-          </div>
-        </>
-      }
+              },
+            },
+          ],
+        },
+      ]}
     >
       {children({ selectedModel })}
     </ComboBoxResponsive>

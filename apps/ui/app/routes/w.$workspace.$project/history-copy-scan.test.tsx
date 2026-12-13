@@ -27,7 +27,6 @@ import { turnRevisionDetail, turnRevisionLabel } from '@taucad/revisions-ui/lib/
 import type { TurnRevisionState } from '@taucad/revisions-ui/lib/chat-turn-revision-state';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
-import { projectSyncIndicator } from '#components/nav/project-sync-status.js';
 import { selectProjectFacts } from '#hooks/use-sidebar-status.js';
 import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import type { RevisionToast, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
@@ -403,21 +402,6 @@ describe('History copy (C8, M11)', () => {
   });
 
   it('the sidebar status says no save number and no “revision”', () => {
-    const facets: readonly SyncFacet[] = [
-      sync({ state: 'conflicted' }),
-      sync({ state: 'failed', reason: 'unauthorized', pendingCount: 1 }),
-      sync({ state: 'failed', reason: 'forbidden' }),
-      sync({ state: 'queued', pendingCount: 2, online: false }),
-      sync({ state: 'checking' }),
-      sync({ state: 'backedUp', pullPhase: 'fetching' }),
-      sync({ state: 'backedUp', chats: 'failed' }),
-    ];
-    for (const facet of facets) {
-      for (const isCloudPending of [false, true]) {
-        const indicator = projectSyncIndicator(facet, isCloudPending);
-        expectHistoryCopy('sidebar sync', `${indicator?.label ?? ''} ${indicator?.detail ?? ''}`);
-      }
-    }
     const rest: ProjectSidebarRow = {
       projectId: 'p',
       glyph: 'idle',

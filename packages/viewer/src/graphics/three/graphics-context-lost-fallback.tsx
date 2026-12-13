@@ -22,7 +22,7 @@ export function GraphicsContextLostFallback({ onRetry }: GraphicsContextLostFall
         </p>
       </div>
       <Button variant='default' size='sm' className='gap-2' onClick={onRetry}>
-        <RotateCcw className='size-4' />
+        <RotateCcw />
         Retry
       </Button>
     </div>

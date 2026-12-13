@@ -30,8 +30,9 @@ const arrangeWorkbench = 'arrange_workbench';
 /**
  * Whether an external agent's call that fits no family could still have written to the project.
  *
- * Tau's own steps with no family (an export, a printer step, a question) never write the model, and neither do an
- * external agent's task list, question or approval. Any other call Tau cannot place might have.
+ * Only an external agent's call is weighed here: Tau's own steps outside the edit families (an export, which now
+ * folds in its own `export` family, a hand-over, a printer step, a question) never write the model. Neither does an
+ * external agent's Tau MCP call, task list, question or approval. Any other call Tau cannot place might have.
  */
 const isUnplacedWrite = (part: MyMessagePart): boolean => {
   if (part.type !== 'dynamic-tool') {
@@ -56,7 +57,9 @@ const callEffect = (part: MyMessagePart): StoppedTurnModelState => {
     return 'unchanged';
   }
   const family = activityFamily(part);
-  if (family === 'edit') {
+  /* A parameter change rewrites the model's values just as a file edit rewrites its source, and an install writes the
+   * project's packages. */
+  if (family === 'edit' || family === 'parameter-edit' || family === 'packages') {
     /* Arranging the panes changes the view, not the model. */
     if (part.type === `tool-${arrangeWorkbench}` || agentToolName(part) === arrangeWorkbench) {
       return 'unchanged';
@@ -64,7 +67,8 @@ const callEffect = (part: MyMessagePart): StoppedTurnModelState => {
     /* A change that came back happened; one that failed or never answered may have landed in part. */
     return state === 'output-available' ? 'changed' : 'maybe-changed';
   }
-  if (family === 'execute' || (family === 'other' && isUnplacedWrite(part))) {
+  /* A foreign MCP tool may write anywhere its server reaches. */
+  if (family === 'execute' || family === 'mcp' || (family === 'other' && isUnplacedWrite(part))) {
     return 'maybe-changed';
   }
   return 'unchanged';

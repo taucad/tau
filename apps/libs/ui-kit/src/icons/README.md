@@ -61,9 +61,25 @@ pnpm nx run ui-kit:generate-svg-sprite
   `fbd2d56e3f734e889f1373e71c8368cc4e60e0d7`, licensed under MIT (Copyright 2023 LobeHub).
 - `build123d.svg` is sourced from build123d's `docs/assets/build123d_logo/logo.svg` at
   commit `0f0e021b602e14347cb07d8aad051db0a345650b`, licensed under Apache-2.0 (Copyright Roger Maitland).
-- `csharp.svg` is sourced from [Simple Icons](https://simpleicons.org/)' `csharp.svg`
-  (vendored at `repos/nx/astro-docs/public/images/icons/csharp.svg`), licensed under
-  CC0-1.0, recoloured to the C# brand purple `#68217A`.
+- `csharp.svg` uses the official C# hexagon mark as published in
+  [Devicon](https://devicon.dev/) 2.18.0 (npm `devicon`, `icons/csharp/csharp-plain.svg`,
+  MIT), path data unchanged and set in white on a C# brand purple `#68217A` rounded square,
+  matching the `cpp.svg` treatment. The C# mark is a Microsoft trademark, used here to
+  denote the language.
+- `c.svg` uses the community C hexagon mark (C has no official logo), the public-domain
+  [`C_Programming_Language.svg`](https://commons.wikimedia.org/wiki/File:C_Programming_Language.svg)
+  on Wikimedia Commons, its hexagon, ring and right face kept as path data and redrawn in white
+  on a `#3949AB` rounded square (the mark's own indigo) so it matches `cpp.svg` and `csharp.svg`.
+- `c-header.svg` and `cpp-header.svg` keep the hexagon of `c.svg` and of `cpp.svg` (with its
+  "++") unchanged and replace the ring with a lowercase "h" drawn for Tau: the ring's stroke
+  width, an ascender top cut parallel to the hexagon's upper-left edge, and flat feet on one
+  baseline. `.h` takes the C header icon; `.hpp`, `.hh`, `.hxx` and `.h++` take the C++ one.
+- `cpp.svg` and `arduino.svg` use the `cplusplus.svg` and `arduino.svg`
+  glyphs of [Simple Icons](https://simpleicons.org/) 16.40.0 (npm `simple-icons`), licensed
+  under CC0-1.0, path data unchanged and set in white on the `csharp.svg` rounded square so
+  the language icons read as one family: C++ on its brand blue `#00599C`, and Arduino on its
+  brand teal `#00878F`. The C++ and Arduino marks are trademarks of the Standard C++
+  Foundation and Arduino SA, used here to denote the language.
 - `picovoxel.svg` is the canonical project-owned PicoVoxel mark, `assets/logo.svg` in
   [taucad/picovoxel](https://github.com/taucad/picovoxel) at commit
   `802d86da6e6120a472b045fddb306ce0dfa5d5f8` (Apache-2.0), admitted under the project-owned logo

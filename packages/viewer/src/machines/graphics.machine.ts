@@ -280,10 +280,10 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `sectionCuts` (entry-scoped; the cut ids are made anew at every seed).
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
- *   `isGridSizeLocked`, `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
+ *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
  *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
- *   `gridSizes`, `gridSizesComputed`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
+ *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
  *   `hoveredMeasurementId`, `measureSnapDistance`, every
@@ -328,6 +328,10 @@ export interface GraphicsContext {
   gridSizesComputed: GridSizes;
   /** Whether the grid size should be locked to the computed value */
   isGridSizeLocked: boolean;
+  /** The "lights on" presentation: the studio dims so the model's own light sources read as light. */
+  isLightsOn: boolean;
+  /** Whether the presented model has a light source, so the viewer offers the "lights on" presentation. */
+  hasLightSources: boolean;
 
   /** Projection-neutral visible vertical span supplied by the active renderer. */
   cameraVisibleSpan: number;
@@ -345,6 +349,8 @@ export interface GraphicsContext {
   enableGrid: boolean;
   enableAxes: boolean;
   enableMatcap: boolean;
+  /** Whether the soft ground shadow (and the dark scheme's floor light and the part's ground occlusion) is drawn. */
+  enableShadows: boolean;
   upDirection: 'x' | 'y' | 'z';
   /** User preference (`auto` uses runtime GPU probe). */
   graphicsBackendPreference: GraphicsBackendPreference;
@@ -525,6 +531,8 @@ export type GraphicsEvent =
   | { type: 'setGridVisibility'; payload: boolean }
   | { type: 'setAxesVisibility'; payload: boolean }
   | { type: 'setMatcapVisibility'; payload: boolean }
+  | { type: 'setShadowsVisibility'; payload: boolean }
+  | { type: 'setLightsOn'; payload: boolean }
   | { type: 'setUpDirection'; payload: 'x' | 'y' | 'z' }
   /**
    * A view record's up direction (charter G6): graphics takes it, and the camera adopts it through
@@ -715,6 +723,8 @@ export type GraphicsEvent =
       key: string;
       unitId: string;
       manifest: GeometryComponentManifest;
+      /** Whether the committed scene draws a light source; absent counts as none. */
+      hasLightSources?: boolean;
     }
   | { type: 'gltfPresentationFailed'; revision: number; key: string }
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
@@ -836,6 +846,8 @@ export const graphicsEventTypes = [
   'setGridVisibility',
   'setAxesVisibility',
   'setMatcapVisibility',
+  'setShadowsVisibility',
+  'setLightsOn',
   'setUpDirection',
   'adoptUpDirection',
   'setGraphicsBackendPreference',
@@ -1043,6 +1055,8 @@ export interface GraphicsInput extends Partial<GraphicsOwnedSettings> {
   camera?: Partial<CameraOwnedSettings>;
   measureSnapDistance?: number; // Default 10px for a fine pointer
   modelInteractionRef?: ModelInteractionRef;
+  /** Draw the soft ground shadow. Session-scoped, not persisted: defaults to on. */
+  enableShadows?: boolean;
 }
 
 type GraphicsSnapshot = SnapshotFrom<typeof graphicsMachine>;
@@ -1638,6 +1652,8 @@ const graphicsMachineDefinition = setup({
       gridSizes: { smallSize: 0.001, largeSize: 0.01 },
       gridSizesComputed: { smallSize: 0.001, largeSize: 0.01 },
       isGridSizeLocked: false,
+      isLightsOn: false,
+      hasLightSources: false,
       displayUnits: {
         length: {
           symbol: 'mm',
@@ -1660,9 +1676,10 @@ const graphicsMachineDefinition = setup({
       enableSurfaces: input.enableSurfaces ?? true,
       enableLines: input.enableLines ?? true,
       enableGizmo: input.enableGizmo ?? true,
-      enableGrid: input.enableGrid ?? true,
-      enableAxes: input.enableAxes ?? true,
+      enableGrid: input.enableGrid ?? false,
+      enableAxes: input.enableAxes ?? false,
       enableMatcap: input.enableMatcap ?? false,
+      enableShadows: input.enableShadows ?? true,
       upDirection: input.upDirection ?? 'z',
       graphicsBackendPreference: preference,
       webGpuAvailable: false,
@@ -1964,6 +1981,8 @@ const graphicsMachineDefinition = setup({
         },
         setAxesVisibility: { context: ({ event }) => ({ enableAxes: event.payload }) },
         setMatcapVisibility: { context: ({ event }) => ({ enableMatcap: event.payload }) },
+        setShadowsVisibility: { context: ({ event }) => ({ enableShadows: event.payload }) },
+        setLightsOn: { context: ({ event }) => ({ isLightsOn: event.payload }) },
         setUpDirection: ({ context, event }, enq) => {
           if (event.payload === context.upDirection) {
             return {};
@@ -2403,6 +2422,7 @@ const graphicsMachineDefinition = setup({
               pickableMeshesVersion: context.pickableMeshesVersion + 1,
               presentedManifest: event.manifest,
               framedFocusComponentId,
+              hasLightSources: event.hasLightSources ?? false,
             },
           };
         },

@@ -21,7 +21,7 @@ const { cloudOpenContinuationTestApi, continueCloudOpen } = await import('#hooks
 const { revisionClientTestApi } = await import('#hooks/use-revision-status.js');
 const { createSessionRevisionsAheadPorts } = await import('#runtime/session-revisions.js');
 
-const projectId = 'prj_aheadport0000000000000';
+const projectId = 'proj_aheadport000000000000';
 const worker = { name: 'shared-worker' } as unknown as Worker;
 
 beforeEach(() => {
@@ -91,7 +91,7 @@ describe('the early open’s cloud-open port (STO-25 SP6)', () => {
         sync: { hasAppliedRemote: true },
       } as unknown as RevisionStatusProjection;
     });
-    expect(await continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true })).toBe(true);
+    expect(await continueCloudOpen({ routeKey: projectId, account: 'usr_ada', connect, asserted: true })).toBe(true);
     expect(connect).toHaveBeenCalledOnce();
   });
 });

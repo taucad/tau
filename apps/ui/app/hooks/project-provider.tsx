@@ -42,9 +42,37 @@ import { standaloneProjectPortOf } from '#runtime/standalone-project-port.js';
 
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import type { ProjectContextType } from '#hooks/use-project.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { cloudProjectOf, subscribeWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Parameter operation failed.';
+
+/**
+ * The cloud project a route's key names, resolved once for the whole project subtree (route-key cloud identity D3):
+ * `cloudProjectOf` over the remembered rows, read again whenever rows arrive. Subscribing reads the copy's row once
+ * (idempotent), so a mount that reads no row itself, such as a preview or a shared workbench, still resolves (AR5a).
+ */
+const useCloudProjectOf = (routeKey: string): ProjectId | undefined => {
+  const subscribe = useCallback(
+    (listener: () => void): (() => void) => {
+      const unsubscribe = subscribeWorkingCopies(listener);
+      // async-iife: bootstrap -- the row read remembers the row, which notifies the subscription above.
+      void (async (): Promise<void> => {
+        try {
+          await getProjectFileSystemConfig(routeKey);
+        } catch {
+          /* No device store here (a server render, a test without IndexedDB): the project stays unknown. */
+        }
+      })();
+      return unsubscribe;
+    },
+    [routeKey],
+  );
+  const read = useCallback((): ProjectId | undefined => cloudProjectOf(routeKey), [routeKey]);
+  return useSyncExternalStore(subscribe, read, read);
+};
 
 /** The file manager's parts this provider feeds its runtime: the parameter client (A6a R-b) and the record watch. */
 type ProjectProviderFiles = Readonly<{
@@ -495,9 +523,12 @@ function ProjectRuntimeView({
     return snapshot.context.project.assets.main.entryPath;
   }, [actorRef]);
 
+  const cloudProjectId = useCloudProjectOf(projectId);
+
   const value = useMemo<ProjectContextType>(() => {
     return {
       projectId,
+      cloudProjectId,
       profile,
       manifestObservationError,
       retryManifestObservation,
@@ -535,6 +566,7 @@ function ProjectRuntimeView({
     };
   }, [
     projectId,
+    cloudProjectId,
     profile,
     manifestObservationError,
     retryManifestObservation,

@@ -1,0 +1,138 @@
+diff --git a/dist/index.js b/dist/index.js
+index 4f5d987..deed33d 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -14006,6 +14006,7 @@ function transformTriangle(t, m) {
+       (i) => applyLinearTransform(t.vertices[i], m)
+     ),
+     normal: transformNormal(t.normal, m),
++    ...t.vertexNormals ? { vertexNormals: order.map((i) => transformNormal(t.vertexNormals[i], m)) } : {},
+     ...t.uvs ? { uvs: order.map((i) => t.uvs[i]) } : {}
+   };
+ }
+@@ -14260,6 +14261,14 @@ function createBoxMeshByFaces(size) {
+   }
+   return result;
+ }
++function vertexNormalOf(triangle, corner) {
++  const n = triangle.vertexNormals?.[corner];
++  const length = n ? Math.hypot(n.x, n.y, n.z) : 0;
++  if (!n || !Number.isFinite(length) || length < 1e-12) {
++    return triangle.normal;
++  }
++  return { x: n.x / length, y: n.y / length, z: n.z / length };
++}
+ function createMeshFromSTL(stlMesh, opts) {
+   const getDefaultUv = opts?.getDefaultUv ?? ((vertex) => ({ u: vertex.x, v: vertex.z }));
+   const positions = [];
+@@ -14270,7 +14279,8 @@ function createMeshFromSTL(stlMesh, opts) {
+     for (const [i, vertex] of triangle.vertices.entries()) {
+       indices.push(positions.length / 3);
+       positions.push(vertex.x, vertex.y, vertex.z);
+-      normals.push(triangle.normal.x, triangle.normal.y, triangle.normal.z);
++      const n = vertexNormalOf(triangle, i);
++      normals.push(n.x, n.y, n.z);
+       const uv = triangle.uvs?.[i] ?? getDefaultUv(vertex);
+       texcoords.push(uv.u, uv.v);
+     }
+@@ -14722,7 +14732,8 @@ function rotateMesh(mesh, rotationDeg) {
+     vertices: triangle.vertices.map(
+       (vertex) => rotatePoint(vertex, rotationDeg)
+     ),
+-    normal: rotatePoint(triangle.normal, rotationDeg)
++    normal: rotatePoint(triangle.normal, rotationDeg),
++    vertexNormals: triangle.vertexNormals?.map((n) => rotatePoint(n, rotationDeg))
+   }));
+   return {
+     ...mesh,
+@@ -15277,6 +15288,7 @@ function extractTrianglesFromGLTF(gltf, binaryBuffer) {
+             z: positions[i2 * 3 + 2]
+           };
+           let normal;
++          let vertexNormals;
+           if (normals) {
+             const n = {
+               x: (normals[i0 * 3] + normals[i1 * 3] + normals[i2 * 3]) / 3,
+@@ -15284,6 +15296,7 @@ function extractTrianglesFromGLTF(gltf, binaryBuffer) {
+               z: (normals[i0 * 3 + 2] + normals[i1 * 3 + 2] + normals[i2 * 3 + 2]) / 3
+             };
+             normal = n;
++            vertexNormals = [i0, i1, i2].map((k) => ({ x: normals[k * 3], y: normals[k * 3 + 1], z: normals[k * 3 + 2] }));
+           } else {
+             normal = computeNormal(v0, v1, v2);
+           }
+@@ -15322,7 +15335,7 @@ function extractTrianglesFromGLTF(gltf, binaryBuffer) {
+           }
+           triangles.push(
+             applyNodeTransformToTriangle(
+-              { vertices: [v0, v1, v2], normal, color: triangleColor },
++              { vertices: [v0, v1, v2], normal, vertexNormals, color: triangleColor },
+               worldMatrix
+             )
+           );
+@@ -15345,6 +15358,7 @@ function extractTrianglesFromGLTF(gltf, binaryBuffer) {
+             z: positions[(i + 2) * 3 + 2]
+           };
+           let normal;
++          let vertexNormals;
+           if (normals) {
+             const n = {
+               x: (normals[i * 3] + normals[(i + 1) * 3] + normals[(i + 2) * 3]) / 3,
+@@ -15352,6 +15366,7 @@ function extractTrianglesFromGLTF(gltf, binaryBuffer) {
+               z: (normals[i * 3 + 2] + normals[(i + 1) * 3 + 2] + normals[(i + 2) * 3 + 2]) / 3
+             };
+             normal = n;
++            vertexNormals = [i, i + 1, i + 2].map((k) => ({ x: normals[k * 3], y: normals[k * 3 + 1], z: normals[k * 3 + 2] }));
+           } else {
+             normal = computeNormal(v0, v1, v2);
+           }
+@@ -15390,7 +15405,7 @@ function extractTrianglesFromGLTF(gltf, binaryBuffer) {
+           }
+           triangles.push(
+             applyNodeTransformToTriangle(
+-              { vertices: [v0, v1, v2], normal, color: triangleColor },
++              { vertices: [v0, v1, v2], normal, vertexNormals, color: triangleColor },
+               worldMatrix
+             )
+           );
+@@ -17078,12 +17093,14 @@ function convertOcctResultToMesh(result, transform) {
+         z: positions[i2 * 3 + 2]
+       };
+       let normal;
++      let vertexNormals;
+       if (normals) {
+         normal = {
+           x: (normals[i0 * 3] + normals[i1 * 3] + normals[i2 * 3]) / 3,
+           y: (normals[i0 * 3 + 1] + normals[i1 * 3 + 1] + normals[i2 * 3 + 1]) / 3,
+           z: (normals[i0 * 3 + 2] + normals[i1 * 3 + 2] + normals[i2 * 3 + 2]) / 3
+         };
++        vertexNormals = [i0, i1, i2].map((k) => ({ x: normals[k * 3], y: normals[k * 3 + 1], z: normals[k * 3 + 2] }));
+       } else {
+         normal = computeNormal2(v0, v1, v2);
+       }
+@@ -17113,6 +17130,7 @@ function convertOcctResultToMesh(result, transform) {
+       allTriangles.push({
+         vertices: [v0, v1, v2],
+         normal,
++        vertexNormals,
+         color: triangleColor
+       });
+     }
+@@ -18655,7 +18673,8 @@ function foldRigidMesh(mesh, fold, { flatAnchor, label = "Rigid mesh", mount })
+     vertices: t.vertices.map(
+       (p) => fold.point(p, flatAnchor)
+     ),
+-    normal: fold.direction(t.normal, flatAnchor)
++    normal: fold.direction(t.normal, flatAnchor),
++    vertexNormals: t.vertexNormals?.map((n) => fold.direction(n, flatAnchor))
+   }));
+   return { ...mesh, triangles, boundingBox: boundsOfTriangles2(triangles) };
+ }
+@@ -18731,6 +18750,7 @@ function swapMeshFrame(mesh) {
+         swapPcbSceneAxes
+       ),
+       normal: swapPcbSceneAxes(t.normal),
++      ...t.vertexNormals ? { vertexNormals: [t.vertexNormals[0], t.vertexNormals[2], t.vertexNormals[1]].map(swapPcbSceneAxes) } : {},
+       ...t.uvs ? { uvs: [t.uvs[0], t.uvs[2], t.uvs[1]] } : {}
+     }))
+   };

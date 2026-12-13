@@ -483,6 +483,46 @@ describe('createServicesBroker', () => {
     }
   });
 
+  /* W8b: the desktop host's answer to a rating reaches main, which hands it to the page (chat reconnect D11). No open
+   * host answers `pending`, and so does a utility that exits before answering; asking never forks one. */
+  it('should relay a rating to the running utility and answer with its host’s answer, else pending', async () => {
+    const { broker, spawns } = brokerHarness();
+    const rating = {
+      projectId: 'proj_a',
+      routeKey: 'wc_a',
+      chatId: 'chat-1',
+      runId: 'run-1',
+      value: 'positive',
+      at: 1,
+    };
+    await expect(broker.rateRun(rating)).resolves.toBe('pending');
+    expect(spawns).toHaveLength(0);
+
+    broker.connect('nodeFs');
+    const question = (): Record<string, unknown> | undefined =>
+      (spawns[0]?.posted ?? []).findLast(
+        (message): message is Record<string, unknown> =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message['type'] === 'agent-host-rated',
+      );
+    const held = broker.rateRun(rating);
+    expect(question()).toMatchObject({ type: 'agent-host-rated', ...rating });
+    expect(typeof question()?.['requestId']).toBe('string');
+    spawns[0]?.message({ type: 'agent-host-rating-answered', requestId: question()?.['requestId'], answer: 'held' });
+    await expect(held).resolves.toBe('held');
+
+    const unknown = broker.rateRun(rating);
+    spawns[0]?.message({ type: 'agent-host-rating-answered', requestId: question()?.['requestId'], answer: 'kept' });
+    await expect(unknown).resolves.toBe('pending');
+
+    const unanswered = broker.rateRun(rating);
+    spawns[0]?.exit();
+    await expect(unanswered).resolves.toBe('pending');
+    expect(spawns).toHaveLength(1);
+  });
+
   it('should peek at the streaming machines for keep-awake with a read-only question, never forking a utility', async () => {
     const { broker, spawns } = brokerHarness();
     await expect(broker.peekStreamingMachines(1000)).resolves.toEqual([]);
@@ -1241,6 +1281,59 @@ describe('attempt-bound machine quit recovery', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  /* A rating posted to a utility that recovery then tears down is answered `pending` when that utility exits, though
+   * it is no longer current, and at the teardown itself: nothing else would ever answer it. */
+  it('answers a rating pending when recovery tears down the utility it was posted to', async () => {
+    const { broker, spawns } = brokerHarness();
+    broker.connect('nodeFs');
+    const old = spawns[0]!;
+    const first = broker.streamingMachines(1000, 'first');
+    old.message({ type: 'machines-streaming-answered', requestId: 'first', machines: [] });
+    await first;
+    const rating = broker.rateRun({ projectId: 'proj_a', chatId: 'c', runId: 'r', value: 'positive', at: 1 });
+    const closed = broker.quiesce(1000, { attemptId: 'first', forceMachines: false });
+    old.message({ type: 'quiesced' });
+    await closed;
+    await broker.recover('first', 1000);
+    expect(old.kill).toHaveBeenCalledOnce();
+    old.exit();
+    const hung = new Promise<'hung'>((resolve) => {
+      setTimeout(() => {
+        resolve('hung');
+      }, 50);
+    });
+    await expect(Promise.race([rating, hung])).resolves.toBe('pending');
+  });
+  it('answers a rating pending at teardown even before the killed utility reports its exit', async () => {
+    const { broker, spawns } = brokerHarness();
+    broker.connect('nodeFs');
+    const old = spawns[0]!;
+    const first = broker.streamingMachines(1000, 'first');
+    old.message({ type: 'machines-streaming-answered', requestId: 'first', machines: [] });
+    await first;
+    const rating = broker.rateRun({ projectId: 'proj_a', chatId: 'c', runId: 'r', value: 'positive', at: 1 });
+    const closed = broker.quiesce(1000, { attemptId: 'first', forceMachines: false });
+    old.message({ type: 'quiesced' });
+    await closed;
+    await broker.recover('first', 1000);
+    const hung = new Promise<'hung'>((resolve) => {
+      setTimeout(() => {
+        resolve('hung');
+      }, 50);
+    });
+    await expect(Promise.race([rating, hung])).resolves.toBe('pending');
+    broker.connect('nodeFs');
+    const current = spawns[1]!;
+    const fresh = broker.rateRun({ projectId: 'proj_a', chatId: 'c', runId: 'r2', value: 'positive', at: 2 });
+    old.exit();
+    old.message({ type: 'agent-host-rating-answered', requestId: 'agent-host-rating-2', answer: 'kept' });
+    const asked = current.posted.findLast(
+      (message): message is Record<string, unknown> =>
+        typeof message === 'object' && message !== null && 'type' in message && message['type'] === 'agent-host-rated',
+    );
+    current.message({ type: 'agent-host-rating-answered', requestId: asked?.['requestId'], answer: 'held' });
+    await expect(fresh).resolves.toBe('held');
   });
   it('refuses malformed assessments and stale force consent after utility exit', async () => {
     const { broker, spawns } = brokerHarness();

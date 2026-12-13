@@ -45,23 +45,26 @@ export const createCliPlugins = async (options: CliRuntimeOptions = {}): Promise
     import('@taucad/brep'),
     import('@taucad/cadmpeg'),
     import('@taucad/slicer'),
-    import('@taucad/tscircuit'),
   ]);
-  const [{ assimp }, { image }, { heif }, { zoo }, { smlibpy }, { build123d }, { picogk }] = await Promise.all([
-    import('@taucad/assimp'),
-    import('@taucad/image'),
-    import('@taucad/heif'),
-    import('@taucad/zoo'),
-    import('@taucad/smlibpy'),
-    import('@taucad/build123d'),
-    import('@taucad/picogk'),
-  ]);
+  const [{ tscircuit }, { assimp }, { image }, { heif }, { zoo }, { smlibpy }, { build123d }, { picogk }] =
+    await Promise.all([
+      import('@taucad/tscircuit'),
+      import('@taucad/assimp'),
+      import('@taucad/image'),
+      import('@taucad/heif'),
+      import('@taucad/zoo'),
+      import('@taucad/smlibpy'),
+      import('@taucad/build123d'),
+      import('@taucad/picogk'),
+    ]);
   const builtIns = [
     middlewareModule.plugin(),
     esbuildModule.plugin(
       options.acquisition === 'locked' ? { bundlers: { default: { acquisition: 'locked' } } } : undefined,
     ),
     ...kernelModules.map(({ plugin }) => plugin()),
+    /* A locked run downloads no 3D model either: parts render from the project's asset store or as placeholders. */
+    tscircuit(options.acquisition === 'locked' ? { kernels: { default: { parts: 'local' } } } : undefined),
     /* The credential rides the WebSocket upgrade (`#zoo-proxy.ts`), never these options. */
     zoo({
       kernels: {

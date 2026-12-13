@@ -111,7 +111,8 @@ function ProjectOpenButton({ project }: { readonly project: ProjectListItem }): 
           }
         }}
       >
-        {isOpening ? 'Opening…' : 'Open'}
+        {/* The label stays put while the project opens: only the arrow turns into the spinner. */}
+        Open
         {isOpening ? <Loader /> : <ArrowRight />}
       </NavLink>
     </Button>

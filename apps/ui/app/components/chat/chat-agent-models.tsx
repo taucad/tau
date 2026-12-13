@@ -178,7 +178,6 @@ export function MoreModelsRow({ onOpen }: { readonly onOpen: () => void }): Reac
       <CommandItem
         value={moreModelsValue}
         keywords={['More models']}
-        data-slot='sheet-more-models'
         aria-haspopup='true'
         className={comboboxViewTriggerClass}
         onSelect={onOpen}

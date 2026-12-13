@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Panel, EditorView } from '@codemirror/view';
 import { runScopeHandlers } from '@codemirror/view';
 import {
@@ -19,6 +19,12 @@ import { Input } from '@taucad/ui/components/input';
 function SearchControls({ view }: { readonly view: EditorView }): React.JSX.Element {
   const query = getSearchQuery(view.state);
   const [isReplacing, setIsReplacing] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
+  /* The panel opens with its field focused, as soon as the field exists: the root renders asynchronously, so a frame
+     scheduled as CodeMirror mounts the panel can run before it. */
+  useLayoutEffect(() => {
+    searchField.current?.focus();
+  }, []);
   const change = (patch: Partial<SearchQuery>): void => {
     view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ ...query, ...patch })) });
   };
@@ -65,7 +71,7 @@ function SearchControls({ view }: { readonly view: EditorView }): React.JSX.Elem
       <div className='flex flex-wrap items-center gap-1'>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label={isReplacing ? 'Hide replace' : 'Show replace'}
           aria-expanded={isReplacing}
           disabled={view.state.readOnly}
@@ -83,6 +89,7 @@ function SearchControls({ view }: { readonly view: EditorView }): React.JSX.Elem
             className='border-muted-foreground bg-background text-base md:text-sm dark:bg-background'
             ref={(element) => {
               element?.setAttribute('main-field', 'true');
+              searchField.current = element;
             }}
             name='search'
             aria-label='Find'
@@ -97,7 +104,7 @@ function SearchControls({ view }: { readonly view: EditorView }): React.JSX.Elem
         </div>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label='Close search'
           title='Close search (Escape)'
           onClick={() => {
@@ -153,7 +160,7 @@ function SearchControls({ view }: { readonly view: EditorView }): React.JSX.Elem
           <Button
             key={key}
             variant={query[key] ? 'secondary' : 'ghost'}
-            size='icon-sm'
+            size='icon-dense'
             aria-label={label}
             title={label}
             aria-pressed={query[key]}
@@ -173,7 +180,7 @@ function SearchControls({ view }: { readonly view: EditorView }): React.JSX.Elem
         </span>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label='Previous match'
           title='Previous match (Shift+Enter)'
           disabled={!hasMatches}
@@ -185,7 +192,7 @@ function SearchControls({ view }: { readonly view: EditorView }): React.JSX.Elem
         </Button>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label='Next match'
           title='Next match (Enter)'
           disabled={!hasMatches}

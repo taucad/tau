@@ -7,8 +7,10 @@ import { createActor } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import type { CatchUpFrame, ReadAnswer } from '@taucad/agent-host/wire';
+import type { SourceLiveEvent } from '@taucad/agent-host';
 import type { AgentHostClient } from '#services/agent-host-client.js';
-import { chatProjectionLogic } from '#machines/chat-projection.logic.js';
+import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.js';
+import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import {
   hostAttachment,
   remoteCloseRefusal,
@@ -326,6 +328,344 @@ describe('hostAttachment remote read loop', () => {
     } finally {
       actor.stop();
       projection.stop();
+    }
+  });
+});
+
+describe('hostAttachment remote live before the placement is known', () => {
+  it('should report a revocation that closes the connection while the placement is decided, and subscribe nothing on it', async () => {
+    let closeHandler: ((info: RemoteCloseInfo) => void) | undefined;
+    /* The first connection's own calls; a retry dials a new one. */
+    const subscribeLive = vi.fn(() => vi.fn());
+    const subscribe = vi.fn(() => vi.fn());
+    const connect = vi.fn(async () => {
+      const first = connect.mock.calls.length === 1;
+      return {
+        read: vi.fn(async () => emptyBatch),
+        catchUp: writerOwnedCatchUp,
+        subscribe: first ? subscribe : vi.fn(() => vi.fn()),
+        subscribeLive: first ? subscribeLive : vi.fn(() => vi.fn()),
+        onClose: (handler: (info: RemoteCloseInfo) => void) => {
+          closeHandler ??= handler;
+          return () => undefined;
+        },
+        close: async () => undefined,
+      };
+    });
+    const projection = createActor(chatProjectionLogic).start();
+    const statuses: HostAttachmentStatus[] = [];
+    /* The store's placement waits on disk checks, the host settings and a first pass: many turns, not a microtask. */
+    const placement = Promise.withResolvers<boolean>();
+    const actor = createActor(hostAttachment, {
+      input: {
+        chatId,
+        connect,
+        projection,
+        local: async () => placement.promise,
+        onStatus: (event) => statuses.push(event),
+      },
+    }).start();
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledOnce();
+      });
+      await connect.mock.results[0]!.value;
+      await Promise.resolve();
+      closeHandler?.({ code: 4003, reason: 'device revoked' });
+      placement.resolve(false);
+      await vi.waitFor(() => {
+        expect(statuses).toContainEqual({ type: 'attachment.lost', reason: 'revoked', residual: 'R6' });
+      });
+      expect(subscribeLive).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    } finally {
+      actor.stop();
+      projection.stop();
+    }
+  });
+
+  it('should report a close while the placement is decided as a loss when the placement is local', async () => {
+    let closeHandler: ((info: RemoteCloseInfo) => void) | undefined;
+    const subscribeLive = vi.fn(() => vi.fn());
+    const connect = vi.fn(async () => ({
+      read: vi.fn(async () => emptyBatch),
+      catchUp: writerOwnedCatchUp,
+      subscribe: vi.fn(() => vi.fn()),
+      subscribeLive,
+      onClose: (handler: (info: RemoteCloseInfo) => void) => {
+        closeHandler ??= handler;
+        return () => undefined;
+      },
+      close: async () => undefined,
+    }));
+    const projection = createActor(chatProjectionLogic).start();
+    const statuses: HostAttachmentStatus[] = [];
+    const placement = Promise.withResolvers<boolean>();
+    const actor = createActor(hostAttachment, {
+      input: {
+        chatId,
+        connect,
+        projection,
+        local: async () => placement.promise,
+        onStatus: (event) => statuses.push(event),
+      },
+    }).start();
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledOnce();
+      });
+      await connect.mock.results[0]!.value;
+      await Promise.resolve();
+      closeHandler?.({ code: 4003, reason: 'device revoked' });
+      placement.resolve(true);
+      await vi.waitFor(() => {
+        expect(statuses).toEqual([{ type: 'attachment.lost', reason: 'revoked' }]);
+      });
+      expect(subscribeLive).not.toHaveBeenCalled();
+    } finally {
+      actor.stop();
+      projection.stop();
+    }
+  });
+
+  it('should show a tail delta larger than the local hold when the projection already holds its run (D5)', async () => {
+    const block = 'x'.repeat(70_000);
+    const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };
+    const tail: SourceLiveEvent[] = [
+      { type: 'text-start', ...live },
+      { type: 'text-delta', ...live, delta: block, offset: 0 },
+    ];
+    const connect = vi.fn(async () => ({
+      read: vi.fn(async () => emptyBatch),
+      catchUp: writerOwnedCatchUp,
+      subscribe: vi.fn(() => vi.fn()),
+      /* A host with a tail sends it in the step that registers the subscription. */
+      subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+        for (const event of tail) {
+          next(chatId, event);
+        }
+        return vi.fn();
+      },
+      close: async () => undefined,
+    }));
+    /* An attachment restart keeps the projection, which already read this writer's running run. */
+    const projection = createActor(chatProjectionLogic).start();
+    projection.send({
+      type: 'batch',
+      answer: {
+        status: 'batch',
+        sourceHealth: healthy,
+        sourceGeneration: 'host-a',
+        cursor: 0,
+        nextCursor: 2,
+        endCursor: 2,
+        events: [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
+      },
+    });
+    const placement = Promise.withResolvers<boolean>();
+    const actor = createActor(hostAttachment, {
+      input: { chatId, connect, projection, local: async () => placement.promise },
+    }).start();
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledOnce();
+      });
+      await connect.mock.results[0]!.value;
+      placement.resolve(false);
+
+      await vi.waitFor(() => {
+        expect(
+          chunksOf(projection.getSnapshot().context.live?.chunks)
+            .map((chunk) => ('delta' in chunk ? chunk.delta : ''))
+            .join(''),
+        ).toHaveLength(block.length);
+      });
+    } finally {
+      actor.stop();
+      projection.stop();
+    }
+  });
+
+  /**
+   * A fresh remote attach: the projection holds nothing, the read admits the running run, and the host sends `tail` (or
+   * `tail(n)` to its n-th subscription, from 1) in the step that registers it.
+   */
+  const freshAttach = (
+    tail: readonly SourceLiveEvent[] | ((subscription: number) => readonly SourceLiveEvent[]),
+    rows: readonly unknown[],
+    delivery: 'in the subscribing step' | 'a microtask later',
+  ) => {
+    let subscriptions = 0;
+    let latest: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
+    const connect = vi.fn(async () => ({
+      read: vi.fn(async () => emptyBatch),
+      catchUp: writerOwnedCatchUp,
+      subscribe: vi.fn((...parameters: Parameters<AgentHostClient['subscribe']>) => {
+        queueMicrotask(() =>
+          parameters[3]?.({
+            status: 'batch',
+            sourceHealth: healthy,
+            sourceGeneration: 'host-a',
+            chatId,
+            cursor: 0,
+            nextCursor: rows.length,
+            endCursor: rows.length,
+            events: [...rows],
+          }),
+        );
+        return vi.fn();
+      }),
+      subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+        subscriptions += 1;
+        latest = next;
+        const sent = typeof tail === 'function' ? tail(subscriptions) : tail;
+        const send = (): void => {
+          for (const event of sent) {
+            next(chatId, event);
+          }
+        };
+        if (delivery === 'in the subscribing step') {
+          send();
+        } else {
+          queueMicrotask(send);
+        }
+        return vi.fn();
+      },
+      close: async () => undefined,
+    }));
+    const projection = createActor(chatProjectionLogic).start();
+    const statuses: HostAttachmentStatus[] = [];
+    const actor = createActor(hostAttachment, {
+      input: { chatId, connect, projection, local: async () => false, onStatus: (event) => statuses.push(event) },
+    }).start();
+    const shown = (chunks: Parameters<typeof chunksOf>[0]): string =>
+      chunksOf(chunks)
+        .map((chunk) => ('delta' in chunk ? chunk.delta : ''))
+        .join('');
+    return {
+      projection,
+      losses: () => statuses.filter((status) => status.type === 'attachment.lost'),
+      subscriptions: (): number => subscriptions,
+      /** Deliver on the latest subscription. */
+      emit: (event: SourceLiveEvent) => latest?.(chatId, event),
+      live: () => shown(projection.getSnapshot().context.live?.chunks),
+      durable: () => shown(projection.getSnapshot().context.views['run_1']?.chunks),
+      stop: () => {
+        actor.stop();
+        projection.stop();
+      },
+    };
+  };
+  const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };
+
+  it.each(['in the subscribing step', 'a microtask later'] as const)(
+    "should show a tail under the host's staging budget whole on a fresh remote attach, sent %s, with no loss",
+    async (delivery) => {
+      const block = 'x'.repeat(40_000);
+      const attach = freshAttach(
+        [
+          { type: 'text-start', ...live },
+          { type: 'text-delta', ...live, delta: block, offset: 0 },
+        ],
+        [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
+        delivery,
+      );
+      try {
+        await vi.waitFor(() => {
+          expect(attach.live()).toHaveLength(block.length);
+        });
+        expect(attach.losses()).toEqual([]);
+      } finally {
+        attach.stop();
+      }
+    },
+  );
+
+  it('should show the block from the read, with no loss, when the host sends no tail because it is over the budget', async () => {
+    const block = 'x'.repeat(70_000);
+    const attach = freshAttach(
+      [],
+      [
+        lifecycleRow(0, 'admitted'),
+        lifecycleRow(1, 'running'),
+        logRow(2, {
+          runId: 'run_1',
+          type: 'message.appended',
+          message: { id: 'assistant_1', role: 'assistant', content: [{ type: 'text', text: block }] },
+        }),
+      ],
+      'in the subscribing step',
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(attach.durable()).toHaveLength(block.length);
+      });
+      expect(attach.losses()).toEqual([]);
+    } finally {
+      attach.stop();
+    }
+  });
+
+  it('should stage 30 KB of live deltas with no tail on a fresh remote attach with no loss', async () => {
+    const later = Array.from({ length: 3 }, () => 'y'.repeat(10_000));
+    const attach = freshAttach(
+      [
+        { type: 'text-start', ...live },
+        ...later.map((delta): SourceLiveEvent => ({ type: 'text-delta', ...live, delta })),
+      ],
+      [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
+      'in the subscribing step',
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(attach.live()).toHaveLength(30_000);
+      });
+      expect(attach.losses()).toEqual([]);
+    } finally {
+      attach.stop();
+    }
+  });
+
+  /*
+   * The residual of the host's tail budget (W2, #3540): its 49,152 bytes leave 16 KiB of the early staging's 65,536 for
+   * live events staged before the read admits the run, where a host with no tail leaves all of it. The page's
+   * discard-and-resubscribe on the fold (D6) lifts it.
+   */
+  // D6 (U17 amended): the tail and the live deltas after it pass the staging's bound before the read admits the run, so
+  // what was staged is discarded with no loss and the run is read again on one resubscription when the read admits it.
+  // By then the host's tail holds 70,000 characters, past `liveTailSubscriberBytes`, so the resubscription is sent none
+  // and the block shows whole at its end.
+  it('should stage 30 KB of live deltas after a 40,000-character tail on a fresh remote attach with no loss', async () => {
+    const block = 'x'.repeat(40_000);
+    const later = Array.from({ length: 3 }, () => 'y'.repeat(10_000));
+    const attach = freshAttach(
+      (subscription) =>
+        subscription === 1
+          ? [
+              { type: 'text-start', ...live },
+              { type: 'text-delta', ...live, delta: block, offset: 0 },
+              ...later.map((delta): SourceLiveEvent => ({ type: 'text-delta', ...live, delta })),
+            ]
+          : [],
+      [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
+      'in the subscribing step',
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(attach.subscriptions()).toBe(2);
+      });
+      /* The block's next delta states no offset and its start was discarded: it waits for the end, asking for nothing. */
+      attach.emit({ type: 'text-delta', ...live, delta: 'z' });
+      expect(attach.live()).toBe('');
+      const whole = `${block}${later.join('')}z`;
+      attach.emit({ type: 'text-end', ...live, content: whole });
+      await vi.waitFor(() => {
+        expect(attach.live()).toBe(whole);
+      });
+      expect(attach.subscriptions()).toBe(2);
+      expect(attach.losses()).toEqual([]);
+    } finally {
+      attach.stop();
     }
   });
 });

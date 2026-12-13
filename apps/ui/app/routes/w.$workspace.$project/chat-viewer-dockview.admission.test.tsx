@@ -40,10 +40,19 @@ function FoldProvider({
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer.js', () => ({ ChatViewer: () => <div>Model</div> }));
 
-/* The one panel the viewer pane is given: always visible. */
+/* The one panel the viewer pane is given: always visible, laid out 640 px wide; `dimensionListeners` resize it. */
+const dimensionListeners = new Set<(event: { width: number; height: number }) => void>();
 const panel = {
   params: { viewId: 'view_1', entryPath: 'main.ts' },
-  api: { isVisible: true, onDidVisibilityChange: () => ({ dispose: () => undefined }) },
+  api: {
+    isVisible: true,
+    width: 640,
+    onDidVisibilityChange: () => ({ dispose: () => undefined }),
+    onDidDimensionsChange: (listener: (event: { width: number; height: number }) => void) => {
+      dimensionListeners.add(listener);
+      return { dispose: () => dimensionListeners.delete(listener) };
+    },
+  },
 } as unknown as IDockviewPanelProps<{ viewId: string; entryPath: string }>;
 
 const workbenchUnit = ['workbench'] as const;
@@ -308,6 +317,34 @@ describe('admission order (E2c)', () => {
     expect(screen.getByText('Workbench')).toBeDefined();
     expect(await screen.findByText('Model')).toBeDefined();
     expect(container.querySelector('span[hidden]')).toBeNull();
+  });
+
+  /* R2, I3: the stage is no query container; its pane publishes its width tier from the panel's layout sizes, and
+   * writes again only when a resize crosses a tier boundary. */
+  it('should publish the viewer pane width tier from the panel layout, writing only when the tier changes', async () => {
+    renderWith(undefined, <Layout />);
+    const model = await screen.findByText('Model');
+    const pane = model.parentElement!;
+    expect(pane).toHaveAttribute('data-viewer-width', 'xl');
+    /* Each write's previous tier: one record per write. */
+    const replaced: Array<string | undefined> = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        replaced.push(record.oldValue ?? undefined);
+      }
+    });
+    observer.observe(pane, { attributeFilter: ['data-viewer-width'], attributeOldValue: true });
+    act(() => {
+      for (const width of [600, 577, 575, 521, 519, 321, 319]) {
+        for (const listener of dimensionListeners) {
+          listener({ width, height: 400 });
+        }
+      }
+    });
+    await Promise.resolve();
+    observer.disconnect();
+    expect(replaced).toEqual(['xl', 'lg', 'md', 'sm']);
+    expect(pane).toHaveAttribute('data-viewer-width', 'xs');
   });
 
   it("should hold every heavy pane and report nothing while the fold's own chunk loads", () => {

@@ -155,6 +155,7 @@ it('should deliver a reply through the retained active session without a sidebar
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
   const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
     runId: 'run',
+    attempt: 0,
     leaseTurnId: undefined,
     request: {
       kind: 'send',
@@ -282,6 +283,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
   const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
     runId: 'run',
+    attempt: 0,
     leaseTurnId: undefined,
     request: {
       kind: 'send',

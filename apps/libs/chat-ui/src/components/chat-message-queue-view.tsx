@@ -137,6 +137,7 @@ export function ChatMessageQueueView({
                 <Button
                   variant='ghost'
                   size='icon-xs'
+                  glyph='sm'
                   className={cn(
                     'group/handle cursor-grab touch-none text-muted-foreground/90 active:cursor-grabbing',
                     drag?.id === item.id && 'cursor-grabbing bg-accent/50 text-accent-foreground',
@@ -233,20 +234,20 @@ export function ChatMessageQueueView({
                   }}
                 >
                   {busy ? (
-                    <Loader className='size-3.5 motion-reduce:animate-none' />
+                    <Loader className='motion-reduce:animate-none' />
                   ) : (
                     <>
                       <ListEnd
                         aria-hidden='true'
                         className={cn(
-                          'size-3.5 group-hover/handle:hidden group-focus-visible/handle:hidden',
+                          'group-hover/handle:hidden group-focus-visible/handle:hidden',
                           drag?.id === item.id && 'hidden',
                         )}
                       />
                       <GripVertical
                         aria-hidden='true'
                         className={cn(
-                          'size-3.5 group-hover/handle:block group-focus-visible/handle:block',
+                          'group-hover/handle:block group-focus-visible/handle:block',
                           drag?.id === item.id ? 'block' : 'hidden',
                         )}
                       />
@@ -271,6 +272,7 @@ export function ChatMessageQueueView({
                       <Button
                         variant='ghost'
                         size='xs'
+                        glyph='sm'
                         className={cn(
                           'gap-1 px-1 font-normal has-[>svg]:px-1',
                           statusLabel !== undefined && 'disabled:opacity-100',
@@ -284,7 +286,7 @@ export function ChatMessageQueueView({
                       >
                         {statusLabel === undefined ? (
                           <>
-                            <CornerDownRight aria-hidden='true' className='size-3.5' />
+                            <CornerDownRight aria-hidden='true' />
                             Send now
                           </>
                         ) : spoken ? (
@@ -300,23 +302,25 @@ export function ChatMessageQueueView({
                   <Button
                     variant='ghost'
                     size='icon-xs'
+                    glyph='sm'
                     aria-label={`Delete queued message ${String(index + 1)}`}
                     disabled={locked}
                     onClick={() => {
                       act(item.id, 'Removing…', async () => onEdit(item.id, undefined));
                     }}
                   >
-                    <Trash2 className='size-3.5' />
+                    <Trash2 />
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant='ghost'
                         size='icon-xs'
+                        glyph='sm'
                         aria-label={`Options for queued message ${String(index + 1)}`}
                         disabled={locked}
                       >
-                        <MoreIcon className='size-3.5' />
+                        <MoreIcon />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align='end'>

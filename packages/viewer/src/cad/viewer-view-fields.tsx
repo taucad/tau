@@ -53,7 +53,7 @@ export const viewerViewFieldPaths: readonly ViewerViewFieldPath[] = Object.freez
 
 /**
  * Tau's default for each leaf, the values "Reset viewer settings" restores without a host's view commands. Mirrors
- * `viewRecordV1Defaults` in `@taucad/workbench`.
+ * `tauViewDefaults` in `@taucad/workbench`: the grid and axes are off since the grounded scene became the default view.
  *
  * @public
  */
@@ -63,8 +63,8 @@ export const viewerViewFieldDefaults: Readonly<ViewerViewFieldValues> = Object.f
   'display.surfaces': true,
   'display.lines': true,
   'display.gizmo': true,
-  'display.grid': true,
-  'display.axes': true,
+  'display.grid': false,
+  'display.axes': false,
   'display.matcap': false,
   'grid.unit': 'mm',
 });

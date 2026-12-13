@@ -48,7 +48,7 @@ function renderAgentSettings(): ReturnType<typeof render> {
  * 2 - Testing tools
  * 3 - Project files
  * 4 - Active file
- * 5 - Open tabs
+ * 5 - Open files
  */
 const switchIndex = {
   showModelCost: 0,
@@ -56,7 +56,7 @@ const switchIndex = {
   testing: 2,
   filesystem: 3,
   activeFile: 4,
-  openTabs: 5,
+  openFiles: 5,
 } as const;
 
 function getAllSwitches(): HTMLElement[] {
@@ -87,7 +87,7 @@ describe('AgentSettings', () => {
   it('should toggle a switch when its row text is tapped', async () => {
     renderAgentSettings();
 
-    await userEvent.click(screen.getByText('Include every open editor tab'));
+    await userEvent.click(screen.getByText('Include every file open in the editor'));
 
     expect(mockSetIncludeOpenFiles).toHaveBeenCalledTimes(1);
     expect(mockSetIncludeOpenFiles).toHaveBeenCalledWith(false);
@@ -96,7 +96,7 @@ describe('AgentSettings', () => {
   it('should toggle a switch once when the switch itself is tapped inside its row', async () => {
     renderAgentSettings();
 
-    await userEvent.click(screen.getByRole('switch', { name: 'Open tabs' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Open files' }));
 
     expect(mockSetIncludeOpenFiles).toHaveBeenCalledTimes(1);
     expect(mockSetIncludeOpenFiles).toHaveBeenCalledWith(false);
@@ -200,7 +200,7 @@ describe('AgentSettings', () => {
     renderAgentSettings();
     const user = userEvent.setup();
 
-    await user.click(getSwitchAt(switchIndex.openTabs));
+    await user.click(getSwitchAt(switchIndex.openFiles));
     expect(mockSetIncludeOpenFiles).toHaveBeenCalledWith(false);
   });
 

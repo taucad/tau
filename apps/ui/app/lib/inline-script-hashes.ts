@@ -24,9 +24,9 @@
  */
 export const tauInlineScriptHashes = {
   /** `clientFactsScript` (`#lib/client-facts`), in every document's `<head>`. */
-  clientFacts: "'sha256-kzYmJkp26aW5o7NUGjpG/YTWLXPIakUd9wx+L9C0cYo='",
+  clientFacts: "'sha256-Mq/UWmrmpCOUICPR14p/RSDsedPKDnpDBxXP5tKzbag='",
   /** `buildFrameHintScript()` (`#lib/frame-hint`), in every document's `<head>`. */
-  frameHint: "'sha256-c1yuMu36JC6Rjm5i9FWflnZafwYOl3izf/jvtkgs8WE='",
+  frameHint: "'sha256-JUFe/a7eVcvwzj8fUvkeqzQ2nRS4TeD/yAVCN0U5SbI='",
   /** The hand-off recorder served in a `HandOffSlot` of the `project-composer` surface. */
   handOffProjectComposer: "'sha256-egBzfIXCdSqZEoYyGxf2d65cbA68cOrX5meDomnK3Zw='",
   /** The hand-off recorder served after Home's early chat input (`earlyInputScript`). */

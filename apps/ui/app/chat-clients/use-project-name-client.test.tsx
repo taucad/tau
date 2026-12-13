@@ -3,6 +3,9 @@ import { renderHook, act } from '@testing-library/react';
 import { parseChatTurnRequest } from '@taucad/chat/schemas';
 import { useProjectNameClient } from '#chat-clients/use-project-name-client.js';
 import { NameGeneratorRequestError } from '#chat-clients/_internal/name-generator-client.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const testProject = projectIdSchema.parse('proj_test00000000000000000');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- ENV/TAU_API_URL mirror the SCREAMING_SNAKE_CASE keys exported by the real environment.config module
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test.local' } }));
@@ -59,7 +62,7 @@ describe('useProjectNameClient', () => {
     const { result } = renderHook(() => useProjectNameClient());
 
     await act(async () => {
-      await result.current.generate({ projectId: 'proj_test', text: 'Design a desk lamp' });
+      await result.current.generate({ projectId: testProject, text: 'Design a desk lamp' });
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -90,7 +93,7 @@ describe('useProjectNameClient', () => {
     const controller = new AbortController();
     const { result } = renderHook(() => useProjectNameClient());
 
-    const generated = result.current.generate({ projectId: 'proj_test', text: 'Hi', signal: controller.signal });
+    const generated = result.current.generate({ projectId: testProject, text: 'Hi', signal: controller.signal });
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
@@ -116,7 +119,7 @@ describe('useProjectNameClient', () => {
 
     let resolved: string | undefined;
     await act(async () => {
-      resolved = await result.current.generate({ projectId: 'proj_test', text: 'Hi' });
+      resolved = await result.current.generate({ projectId: testProject, text: 'Hi' });
     });
 
     expect(resolved).toBe('Hello, world');
@@ -138,7 +141,7 @@ describe('useProjectNameClient', () => {
 
     let resolved: string | undefined;
     await act(async () => {
-      resolved = await result.current.generate({ projectId: 'proj_test', text: 'Hi' });
+      resolved = await result.current.generate({ projectId: testProject, text: 'Hi' });
     });
 
     expect(resolved).toBe('Final');
@@ -153,7 +156,7 @@ describe('useProjectNameClient', () => {
 
     try {
       await act(async () => {
-        await result.current.generate({ projectId: 'proj_test', text: 'Hi' });
+        await result.current.generate({ projectId: testProject, text: 'Hi' });
       });
       expect.fail('should have thrown');
     } catch (error) {
@@ -171,7 +174,7 @@ describe('useProjectNameClient', () => {
 
     let resolved: string | undefined;
     await act(async () => {
-      resolved = await result.current.generate({ projectId: 'proj_test', text: 'Hi' });
+      resolved = await result.current.generate({ projectId: testProject, text: 'Hi' });
     });
 
     expect(resolved).toBe('');
@@ -193,7 +196,7 @@ describe('useProjectNameClient', () => {
     const { result } = renderHook(() => useProjectNameClient());
 
     try {
-      await act(async () => result.current.generate({ projectId: 'proj_test', text: 'Hi' }));
+      await act(async () => result.current.generate({ projectId: testProject, text: 'Hi' }));
       expect.fail('should have thrown');
     } catch (error) {
       expect(error).toBeInstanceOf(NameGeneratorRequestError);
@@ -210,7 +213,7 @@ describe('useProjectNameClient', () => {
 
     try {
       await act(async () => {
-        await result.current.generate({ projectId: 'proj_test', text: 'Hi' });
+        await result.current.generate({ projectId: testProject, text: 'Hi' });
       });
       expect.fail('should have thrown');
     } catch (error) {
@@ -226,7 +229,7 @@ describe('useProjectNameClient', () => {
     const second = 'data:image/webp;base64,UklGRgQAAABXRUJQ';
 
     await act(async () => {
-      await result.current.generate({ projectId: 'proj_test', text: '', imageUrls: [first, second] });
+      await result.current.generate({ projectId: testProject, text: '', imageUrls: [first, second] });
     });
 
     const [, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
@@ -244,7 +247,7 @@ describe('useProjectNameClient', () => {
 
     await act(async () => {
       await result.current.generate({
-        projectId: 'proj_test',
+        projectId: testProject,
         text: 'Bracket',
         imageUrls: ['data:application/pdf;base64,JVBERi0=', `attachments/${'a'.repeat(64)}.png`, image],
       });

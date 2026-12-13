@@ -117,6 +117,7 @@ export const scriptedHost = (overrides: Partial<LeadershipHost> = {}): ScriptedH
     writing: () => false,
     wakeReads: () => undefined,
     publishLive: () => undefined,
+    liveTail: () => ({ events: [], withheldInputs: new Set() }),
     ...overrides,
   };
   return { host, calls };

@@ -15,13 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
-import {
-  FloatingPanel,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
-  FloatingPanelMenuButton,
-} from '#components/ui/floating-panel.js';
+import { FloatingPanel, FloatingPanelMenuButton, PaneHeader } from '#components/ui/floating-panel.js';
 import { sidebarRowClass } from '#components/nav/sidebar-row.js';
 
 /*
@@ -39,9 +33,10 @@ describe('a floating panel header action', () => {
     render(
       <TooltipProvider>
         <FloatingPanel side='right' isOpen>
-          <FloatingPanelContentHeader>
-            <FloatingPanelContentTitle>Chat</FloatingPanelContentTitle>
-            <FloatingPanelContentHeaderActions>
+          <PaneHeader
+            title='Chat'
+            hasClose={false}
+            actions={
               <DropdownMenu modal={false}>
                 <FloatingPanelMenuButton asChild aria-label='Options'>
                   <DropdownMenuTrigger>Options</DropdownMenuTrigger>
@@ -50,8 +45,8 @@ describe('a floating panel header action', () => {
                   <DropdownMenuItem>Rename</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            </FloatingPanelContentHeaderActions>
-          </FloatingPanelContentHeader>
+            }
+          />
         </FloatingPanel>
       </TooltipProvider>,
     );

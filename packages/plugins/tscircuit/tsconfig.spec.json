@@ -19,6 +19,9 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.js",
-    "src/**/*.jsx"
-  ]
+    "src/**/*.jsx",
+    "scripts/**/*.mts"
+  ],
+  // Corpus boards are tscircuit user projects: the kernel's bundler and engine check them, not tsc.
+  "exclude": ["src/fixtures/corpus/boards/**"]
 }

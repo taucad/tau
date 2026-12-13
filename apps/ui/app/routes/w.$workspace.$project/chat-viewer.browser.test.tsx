@@ -12,6 +12,7 @@ import type { cadMachine } from '#machines/cad.machine.js';
 import type { ActorRefFrom } from 'xstate';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
+import { viewerWidthTier } from '@taucad/workbench-panes/shell/viewer-width';
 
 const state = vi.hoisted(() => ({
   records: new Map<string, WorkbenchView>(),
@@ -125,7 +126,7 @@ function DockFixture({
     }
   };
   return (
-    <div data-testid='frame' className='@container/viewer' style={{ width, height: 400 }}>
+    <div data-testid='frame' data-viewer-width={viewerWidthTier(width)} style={{ width, height: 400 }}>
       <Dockview
         components={{ viewer: BrowserViewerPane }}
         rightHeaderActionsComponent={ViewerRightActions}

@@ -279,12 +279,12 @@ function RecordIssuesPopover({
           data-slot='record-issues-trigger'
           aria-label={name}
           tooltip={name}
-          className='@max-xl/viewer:px-1.5'
+          className='viewer-max-xl:px-1.5'
         >
           <CircleAlert aria-hidden className={cn('size-3.5', tone)} />
-          {/* Below `@xl/viewer` the label folds to the count, like Share and Export fold to their icons. */}
-          <span className='hidden @xl/viewer:inline'>{counted}</span>
-          <span className='tabular-nums @xl/viewer:hidden'>{summary.count}</span>
+          {/* Below the `xl` viewer tier the label folds to the count, like Share and Export fold to their icons. */}
+          <span className='hidden viewer-xl:inline'>{counted}</span>
+          <span className='tabular-nums viewer-xl:hidden'>{summary.count}</span>
         </PaneButton>
       </PopoverTrigger>
       <PopoverContent

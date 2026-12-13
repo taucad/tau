@@ -156,7 +156,7 @@ export function ParameterGroupSelector({
                 autoFocus
                 autoComplete='off'
                 value={createValue}
-                className='h-6 text-xs pointer-coarse:h-10'
+                className='h-6 text-xs pointer-coarse:h-10 md:pointer-coarse:h-7'
                 onChange={(event) => {
                   setCreateValue(event.target.value);
                 }}
@@ -208,7 +208,7 @@ export function ParameterGroupSelector({
               autoFocus
               autoComplete='off'
               value={renameValue}
-              className='h-6 text-xs pointer-coarse:h-10'
+              className='h-6 text-xs pointer-coarse:h-10 md:pointer-coarse:h-7'
               onChange={(event) => {
                 setRenameValue(event.target.value);
               }}
@@ -255,13 +255,14 @@ export function ParameterGroupSelector({
             <Button
               variant='nested'
               size='icon-xs'
+              glyph='xs'
               aria-label={`Rename ${item.name}`}
               onClick={(event) => {
                 event.stopPropagation();
                 handleStartRename(item.name);
               }}
             >
-              <Pencil className='size-3' />
+              <Pencil />
             </Button>
             <Button
               variant='destructive'
@@ -273,7 +274,7 @@ export function ParameterGroupSelector({
                 handleDelete(item.name);
               }}
             >
-              <Trash className='size-3' />
+              <Trash />
             </Button>
           </div>
         </div>

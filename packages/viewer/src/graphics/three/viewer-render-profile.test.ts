@@ -56,14 +56,10 @@ describe('viewer render profile adoption', () => {
     expect(darkModeAmbientBoost).toBe(1.15);
     expect(defaultHeadlampConfig).toStrictEqual({ rightOffset: 2, upOffset: 2, targetRightSkew: 0, targetUpSkew: 0 });
     expect(defaultStudioLighting).toStrictEqual({
-      environment: 'room',
+      environment: 'softbox',
       ambientIntensity: 0.1,
       headlampIntensity: 1.5,
       environmentIntensity: 1,
-      keyIntensity: 64,
-      keySize: 1.2,
-      fillIntensity: 1,
-      backgroundIntensity: 0,
       exposure: 1,
     });
   });

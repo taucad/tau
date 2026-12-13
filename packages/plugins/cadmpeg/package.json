@@ -1,6 +1,6 @@
 {
   "name": "@taucad/cadmpeg",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.10",
   "description": "SOLIDWORKS, CATIA, Inventor, Fusion, FreeCAD and Rhino import for @taucad/runtime, powered by cadmpeg",
   "type": "module",
   "sideEffects": false,

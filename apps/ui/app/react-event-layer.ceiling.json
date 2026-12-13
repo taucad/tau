@@ -48,6 +48,7 @@
   "apps/ui/app/routes/w.$workspace.$project/chat-agents.tsx": 1,
   "apps/ui/app/routes/w.$workspace.$project/chat-converter.tsx": 2,
   "apps/ui/app/routes/w.$workspace.$project/chat-editor-file-tree.tsx": 1,
+  "apps/ui/app/routes/w.$workspace.$project/chat-editor-layout.tsx": 1,
   "apps/ui/app/routes/w.$workspace.$project/chat-error-agent-stop.tsx": 1,
   "apps/ui/app/routes/w.$workspace.$project/chat-error-rate-limit.tsx": 1,
   "apps/ui/app/routes/w.$workspace.$project/chat-history.tsx": 1,

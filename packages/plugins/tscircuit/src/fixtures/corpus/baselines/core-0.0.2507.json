@@ -1,0 +1,23 @@
+{
+  "engine": {
+    "@tscircuit/core": "0.0.2507"
+  },
+  "provenance": "upstream-bun-probe",
+  "note": "Pending: measured upstream with scripts/acceptance.mts --upstream --record-pending (bun, Tau platform object plus placementDrcChecksDisabled), not through Tau. The corpus test never gates on it; when the kernel moves to this engine, re-record with TAU_CORPUS_RECORD=1 and compare the diff with these numbers.",
+  "platform": {
+    "autorouter": "auto",
+    "placementDrcChecksDisabled": true
+  },
+  "boards": {
+    "edge-programmer": {
+      "circuit": {
+        "errors": {},
+        "pcbTrace": 12,
+        "pcbVia": 4,
+        "routeSha256": "ce15b52655b904087b34c9dee93346ca71fbf50a2e10d2ce826c7bc5796e401c",
+        "schematicSheets": 3,
+        "cadComponents": 6
+      }
+    }
+  }
+}

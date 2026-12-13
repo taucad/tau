@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link2 } from 'lucide-react';
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { WorkbenchPanesHost } from '#host/workbench-host.jsx';
@@ -453,5 +454,47 @@ describe('SharePane', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Share with Direct link' })).toBeEnabled();
     });
+  });
+});
+
+describe('SharePane in a phone drawer', () => {
+  const renderInDrawer = (share: ShareSource): ReturnType<typeof render> => {
+    const host: WorkbenchPanesHost = { useUnits: () => [], share };
+    return render(
+      <Drawer open handleOnly modal={false} snapPoints={[0.5, 1]}>
+        <DrawerContent>
+          <DrawerTitle>Share</DrawerTitle>
+          <DrawerDescription>Share the project</DrawerDescription>
+          <WorkbenchPanesHostProvider value={host}>
+            <TooltipProvider>
+              <SharePane />
+            </TooltipProvider>
+          </WorkbenchPanesHostProvider>
+        </DrawerContent>
+      </Drawer>,
+    );
+  };
+
+  it('should draw each password choice as a shared drawer checkbox row in a card, the whole row toggling it', async () => {
+    renderInDrawer({ methods: [directMethod()] });
+
+    const protect = screen.getByRole('checkbox', { name: 'Protect with a password' });
+    const row = protect.closest('[data-slot=drawer-checkbox-row]');
+    expect(row).not.toBeNull();
+    expect(row!.parentElement).toHaveAttribute('data-slot', 'drawer-group');
+
+    await userEvent.click(row!);
+
+    expect(protect).toHaveAttribute('aria-checked', 'true');
+    expect(protect).toHaveAccessibleDescription(
+      'The project is encrypted on this device. People need the password to open it.',
+    );
+    const include = screen.getByRole('checkbox', { name: 'Include password in the link' });
+    expect(include.closest('[data-slot=drawer-checkbox-row]')).not.toBeNull();
+
+    include.focus();
+    await userEvent.keyboard(' ');
+
+    expect(include).toHaveAttribute('aria-checked', 'false');
   });
 });

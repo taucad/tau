@@ -639,9 +639,10 @@ describe('MobileProjectTopBar', () => {
     render(<MobileProjectTopBar />, { wrapper });
 
     const sidebarIcon = within(topBar()).getByRole('button', { name: 'Open sidebar' }).querySelector('svg');
-    const shareIcon = within(topBar()).getByRole('button', { name: 'Share' }).querySelector('svg');
+    const share = within(topBar()).getByRole('button', { name: 'Share' });
     expect(sidebarIcon).toHaveClass('size-5');
-    expect(shareIcon).toHaveClass('size-5');
+    // Share's glyph is its Button's `glyph='lg'`, 20px.
+    expect(share).toHaveClass("[&_svg:not([class*='size-'])]:size-5");
   });
 
   it('hands focus to the surface a destination opened, not back to the title', async () => {
@@ -663,6 +664,23 @@ describe('MobileProjectTopBar', () => {
       expect(document.activeElement).toBe(document.querySelector('[data-slot=mobile-surface]'));
     });
     expect(document.activeElement).not.toBe(titleButton());
+  });
+
+  it('lays the sheet header out as every drawer header: Close at the start, the name centred, no Close at the end (Rule 6a)', async () => {
+    render(<MobileProjectTopBar />, { wrapper });
+
+    fireEvent.click(titleButton());
+    const sheet = await screen.findByRole('dialog', { name: projectName });
+    const header = sheet.querySelector<HTMLElement>('[data-slot=drawer-bar]');
+    expect(header).not.toBeNull();
+    const close = within(sheet).getByRole('button', { name: 'Close project sheet' });
+    const start = header!.querySelector('[data-slot=header-bar-start]');
+    const centre = header!.querySelector('[data-slot=header-bar-title]');
+    const end = header!.querySelector('[data-slot=header-bar-end]');
+    expect(start).toContainElement(close);
+    expect(within(centre as HTMLElement).getByRole('heading', { name: projectName })).toHaveClass('text-center');
+    expect(centre).toContainElement(statusLine(sheet));
+    expect(within(end as HTMLElement).queryByRole('button')).toBeNull();
   });
 
   it('moves focus into the project sheet as it opens, so a keyboard user is inside the modal sheet', async () => {

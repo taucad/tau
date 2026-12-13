@@ -5,7 +5,7 @@ import { act, render as renderBare, screen, waitFor } from '@testing-library/rea
 import { mock } from 'vitest-mock-extended';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
 import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-manager-context';
-import { useAttachmentSource } from '#hooks/use-attachment-source.js';
+import { isProjectPathUrl, projectRootOf, useAttachmentSource } from '#hooks/use-attachment-source.js';
 import type { AttachmentSource } from '#hooks/use-attachment-source.js';
 
 const files = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -178,5 +178,61 @@ describe('useAttachmentSource', () => {
       expect(screen.getByTestId('missing')).toHaveTextContent('absent');
     });
     expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  // ── Project paths ─────────────────────────────────────────────────────────
+
+  it('should read a project path from the project that owns the directory', async () => {
+    files.set('/projects/p1/exports/plate.png', new Uint8Array([137, 80, 78, 71]));
+    render(<Probe id='project' part={{ url: 'exports/plate.png', mediaType: 'image/png' }} />);
+
+    await screen.findByText('ready blob:object-1');
+    expect(readFile).toHaveBeenCalledExactlyOnceWith('/projects/p1/exports/plate.png');
+  });
+
+  it('should share one object URL between a project path and its every consumer', async () => {
+    files.set('/projects/p1/exports/plate.png', new Uint8Array([1]));
+    const part = { url: 'exports/plate.png', mediaType: 'image/png' };
+    render(
+      <>
+        <Probe id='first' part={part} />
+        <Probe id='second' part={part} />
+      </>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('second')).toHaveTextContent('ready blob:object-1');
+    });
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it('should report a project image past the image cap, or one that is gone, as absent', async () => {
+    files.set('/projects/p1/big.png', new Uint8Array(4 * 1024 * 1024 + 1));
+    render(
+      <>
+        <Probe id='big' part={{ url: 'big.png', mediaType: 'image/png' }} />
+        <Probe id='gone' part={{ url: 'gone/plate.webp', mediaType: 'image/webp' }} />
+      </>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('big')).toHaveTextContent('absent');
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('gone')).toHaveTextContent('absent');
+    });
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('should tell a project path from a reference, a scheme and an escape', () => {
+    expect(isProjectPathUrl('exports/plate.png')).toBe(true);
+    expect(isProjectPathUrl('.tau/artifacts/call_1__main.ts-stl/main.stl.render.webp')).toBe(true);
+    expect(isProjectPathUrl(imagePart.url)).toBe(false);
+    expect(isProjectPathUrl('data:image/png;base64,AA==')).toBe(false);
+    expect(isProjectPathUrl('blob:https://tau.new/1')).toBe(false);
+    expect(isProjectPathUrl('/etc/passwd')).toBe(false);
+    expect(isProjectPathUrl('exports/../../secret.png')).toBe(false);
+    expect(projectRootOf(directory)).toBe('/projects/p1');
+    expect(projectRootOf('/composer/records/r1/attachments')).toBeUndefined();
   });
 });

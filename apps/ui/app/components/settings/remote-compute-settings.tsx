@@ -90,7 +90,7 @@ export function RemoteComputeSettings(): React.JSX.Element {
               await refresh();
             }}
           >
-            <RefreshCw className='size-4' aria-hidden='true' />
+            <RefreshCw aria-hidden='true' />
           </Button>
         }
       >
@@ -139,7 +139,7 @@ export function RemoteComputeSettings(): React.JSX.Element {
                     selectRemoteComputeDevice(device.id);
                   }}
                 >
-                  <Cpu className='size-4' aria-hidden='true' /> Use
+                  <Cpu aria-hidden='true' /> Use
                 </Button>
                 <Button
                   variant='ghost'
@@ -150,7 +150,7 @@ export function RemoteComputeSettings(): React.JSX.Element {
                     await revoke(device.id);
                   }}
                 >
-                  <Trash2 className='size-4' aria-hidden='true' />
+                  <Trash2 aria-hidden='true' />
                 </Button>
               </>
             }

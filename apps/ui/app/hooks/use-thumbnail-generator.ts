@@ -25,6 +25,8 @@ const thumbnailLook = buildViewerCaptureImageOptions({
   width: thumbnailWidth,
   height: thumbnailHeight,
   colorScheme: 'light',
+  // The card shows the thumbnail over its own page.
+  backdrop: false,
 });
 
 const validateThumbnailWebp = async (bytes: Uint8Array<ArrayBuffer>): Promise<void> => {

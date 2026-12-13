@@ -149,7 +149,9 @@ export const renderTranscoder = defineTranscoder({
   // 16.0.0 = nanoraster 0.9: `lineColor`, `toneMapping`, the GTAO controls, `lighting.headlamp` and the environment
   //          object reach the backend.
   // 17.0.0 = nanoraster 0.10: AO profile H2, the viewer's smooth GTAO distance falloff and untrimmed denoise.
-  version: '17.0.0',
+  // 18.0.0 = nanoraster 0.11: light sources keep their emission under AO; the analytic environment, `emitters`,
+  //          `bloom`, `ground` and gradient `background` reach the backend, so Tau captures draw the viewer's scene.
+  version: '18.0.0',
   edges,
 
   async initialize() {

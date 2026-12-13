@@ -99,13 +99,14 @@ function ViewerBuildOutcome({ failureMessage }: { readonly failureMessage: strin
         </p>
         <Button
           size='sm'
+          glyph='sm'
           variant='outline'
           disabled={isOffline}
           onClick={() => {
             globalThis.location.reload();
           }}
         >
-          <RefreshCw aria-hidden className='size-3.5' />
+          <RefreshCw aria-hidden />
           {isOffline ? offlineRetryLabel : 'Reload'}
         </Button>
       </section>

@@ -43,6 +43,12 @@ type ComputeWorkerJob = {
 type ComputeWorkerTransport = {
   readonly resident: ResidentCacheBinding;
   readonly dispose: () => void;
+  /**
+   * The worker process was replaced: it holds no records, so the next preload names no session and sends every record
+   * as a file. The resident records stay, so a recycle loses no hits. The memory budget does not answer the old
+   * process's working set, so the limit holds.
+   */
+  readonly recycled: () => void;
   readonly open: (input: {
     readonly compute: KernelComputeCapability;
     readonly sessionRoot: string;
@@ -136,6 +142,10 @@ export const createComputeWorkerTransport = (
   return {
     resident: adapter.resident,
     dispose: adapter.dispose,
+    recycled: () => {
+      held = undefined;
+      memory?.recycled();
+    },
     open: async (input: {
       readonly compute: KernelComputeCapability;
       readonly sessionRoot: string;

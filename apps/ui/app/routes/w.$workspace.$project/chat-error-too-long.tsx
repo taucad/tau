@@ -46,11 +46,12 @@ export const ChatErrorTooLong = memo(function ({
           {resumable ? (
             <Button
               size='xs'
+              glyph='sm'
               onClick={() => {
                 continueChat();
               }}
             >
-              <Play className='size-3.5' />
+              <Play />
               Resume
             </Button>
           ) : null}
@@ -58,23 +59,25 @@ export const ChatErrorTooLong = memo(function ({
             <Button
               variant='outline'
               size='xs'
+              glyph='sm'
               onClick={() => {
                 regenerate();
               }}
             >
-              <RefreshCcw className='size-3.5' />
+              <RefreshCcw />
               Try again
             </Button>
           ) : null}
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             disabled={!canOpenNewChat}
             onClick={() => {
               void openNewChat({ activeExecution: execution });
             }}
           >
-            <MessageSquarePlus className='size-3.5' />
+            <MessageSquarePlus />
             New chat
           </Button>
         </>

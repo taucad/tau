@@ -47,6 +47,11 @@ export type ComputeMemoryBudget = {
   readonly observe: (observation: ComputeMemoryObservation) => void;
   /** The latest sizing, its inputs and the native bytes carried. */
   readonly state: () => ComputeMemoryState;
+  /**
+   * The worker process was replaced. The working set it last reported belonged to the old process, whose memory is
+   * returned, so the next build's limits do not answer it: the limit holds until the new worker reports its own.
+   */
+  readonly recycled: () => void;
 };
 
 /**
@@ -229,6 +234,41 @@ export const hostMemory: HostMemory = createHostMemory({
   },
 });
 
+/**
+ * The working set the worker is held to: half of what it could reach (the memory available plus what it holds), and at
+ * most half of total memory. The budget shrinks its limit above it, and the desktop worker is recycled above it.
+ * @param total - The memory the process may use in all.
+ * @param available - The memory still available to the process.
+ * @param workingSetBytes - What the worker reported holding after its latest build.
+ * @returns The target in bytes.
+ */
+const workerTarget = (total: number, available: number, workingSetBytes: number): number =>
+  Math.min(
+    computeBudgetConstants.availableShare * (available + workingSetBytes),
+    computeBudgetConstants.workerShare * total,
+  );
+
+/**
+ * Whether a worker's working set, reported after a delivered build, calls for recycling the worker before its next build.
+ *
+ * The threshold is the compute budget's own target, read again from the host's memory: a worker over it holds more than
+ * the budget allows, and shrinking the limit does not return what the worker already holds to the operating system. A
+ * restarted worker does. Memory that cannot be read never recycles.
+ * @internal
+ * @param memory - Where the host's available and total memory are read; the host's own by default.
+ * @returns A predicate over the worker's working set in bytes.
+ */
+export const createWorkerRecyclePolicy =
+  (memory: HostMemory = hostMemory) =>
+  (workingSetBytes: number): boolean => {
+    const total = memory.total(),
+      available = memory.available();
+    if (!Number.isFinite(total) || !Number.isFinite(available) || total <= 0) {
+      return false;
+    }
+    return workingSetBytes > workerTarget(total, available, workingSetBytes);
+  };
+
 const clamp = (value: number, minimum: number, maximum: number): number => Math.min(maximum, Math.max(minimum, value));
 const toStep = (bytes: number): number =>
   clamp(
@@ -287,7 +327,7 @@ export const createComputeMemoryBudget = (memory: HostMemory = hostMemory): Comp
         }
         sized = { availableBytes: available, targetBytes: undefined };
       } else {
-        const target = Math.min(constants.availableShare * (available + workingSet), constants.workerShare * total);
+        const target = workerTarget(total, available, workingSet);
         const stepGrowth = constants.stepFactor * constants.stepBytes;
         if (pending && workingSet > target) {
           const steps = Math.ceil((workingSet - target) / stepGrowth);
@@ -308,5 +348,8 @@ export const createComputeMemoryBudget = (memory: HostMemory = hostMemory): Comp
       }
     },
     state: () => ({ limitBytes: current, nativeBytes: carried, ...sized }),
+    recycled: () => {
+      pending = false;
+    },
   };
 };

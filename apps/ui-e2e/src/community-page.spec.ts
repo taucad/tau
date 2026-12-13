@@ -16,7 +16,23 @@ const search = selectors.getByRole('searchbox', { name: 'Search examples' });
 const status = selectors.getByRole('status').filter({ hasText: /examples|match/u });
 const listItems = selectors.getByCss('main ul[role="list"] > li');
 const featuredBadge = selectors.getByText('Featured', { exact: true });
-const kernelTile = (name: RegExp) => selectors.getByRole('radio', { name });
+const filterButton = selectors.getByRole('button', { name: 'Filter', exact: true });
+const kernelOption = (name: RegExp) => selectors.getByRole('option', { name });
+
+/** Picks a kernel from the Filter control beside search; the pick closes it. */
+const pickKernel = async (name: RegExp): Promise<void> => {
+  await target.click(filterButton);
+  await target.click(kernelOption(name));
+  await target.expectHidden(kernelOption(name));
+};
+
+/** The Filter control checks the kernel shown; Escape closes it again. */
+const expectKernelChecked = async (name: RegExp): Promise<void> => {
+  await target.click(filterButton);
+  await target.expectVisible(kernelOption(name).getByLabelText('Selected'));
+  await target.keyboardPress('Escape');
+  await target.expectHidden(kernelOption(name));
+};
 
 const laptop = { width: 1280, height: 720 };
 
@@ -73,7 +89,7 @@ describe('Community explorer', () => {
     await openCommunity();
     await target.expectText(status, '20 examples');
 
-    await target.click(kernelTile(/^OpenSCAD/u));
+    await pickKernel(/^OpenSCAD/u);
     await expect.poll(searchParameters).toEqual({ kernel: 'openscad' });
     await target.expectText(status, '4 of 20 match');
     await target.expectCount(listItems, 4);
@@ -85,7 +101,7 @@ describe('Community explorer', () => {
 
     const expectVaseView = async (): Promise<void> => {
       await target.expectValue(search, 'vase', 30_000);
-      await target.expectAttribute(kernelTile(/^OpenSCAD/u), 'aria-checked', 'true');
+      await expectKernelChecked(/^OpenSCAD/u);
       await target.expectText(status, '1 of 20 match');
       await target.expectCount(listItems, 1);
       await target.expectVisible(selectors.getByRole('link', { name: 'Open Fluted Vase', exact: true }));
@@ -158,7 +174,7 @@ describe('Community explorer', () => {
     // The featured card leads only the unfiltered first page.
     await target.expectCount(featuredBadge, 0);
 
-    await target.click(kernelTile(/^Replicad/u));
+    await pickKernel(/^Replicad/u);
     await target.expectVisible(selectors.getByText('Page 1 of 3', { exact: true }));
     await target.expectVisible(selectors.getByText('1–5 of 15 examples', { exact: true }));
     await target.expectCount(featuredBadge, 0);

@@ -55,8 +55,9 @@ export function FullscreenViewControl(): React.JSX.Element {
           <Button
             ref={setButton}
             variant='ghost'
-            size='icon-sm'
+            size='icon-dense'
             surface='toolbar'
+            shape='round'
             aria-label={label}
             /* The wrapper holds the error note, so it is the line's child: the button takes the reach the line gives it. */
             className='[--touch-reach-block:inherit] [--touch-reach-inline:inherit]'
@@ -65,7 +66,7 @@ export function FullscreenViewControl(): React.JSX.Element {
             aria-disabled={isPending}
             onClick={toggleFullscreen}
           >
-            {isFullscreen ? <Minimize2 className='size-4' /> : <Maximize2 className='size-4' />}
+            {isFullscreen ? <Minimize2 /> : <Maximize2 />}
           </Button>
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>

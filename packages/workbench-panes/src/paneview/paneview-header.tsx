@@ -218,7 +218,7 @@ export function PaneviewHeaderTitle({
  * Pushes content to the trailing edge via `ml-auto`. Accepts arbitrary div
  * attributes (e.g. `data-testid`) — internal event handlers are not
  * overridable since they own the propagation contract. It sets no tone on
- * the buttons inside: each control owns its own through `nestedActionVariants`.
+ * the buttons inside: each control owns its own (`variant='nested'`).
  * @public
  */
 export function PaneviewHeaderControls({
@@ -272,8 +272,8 @@ export function PaneviewHeaderContentActions({
 /**
  * Compact icon button for paneview panel headers.
  *
- * Sized at 24px (`size-6`) for a compact WCAG 2.2 target, toned by
- * `nestedActionVariants` — the sidebar row's action, so it reads as a surface
+ * Sized at 24px (`icon-xs`) for a compact WCAG 2.2 target, toned by
+ * `variant='nested'` — the sidebar row's action, so it reads as a surface
  * on the lit header. Wraps in a `Tooltip` when the `tooltip` prop is provided.
  * @public
  */

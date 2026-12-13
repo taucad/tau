@@ -11,6 +11,7 @@ import { WorkspaceLanesContext } from '#routes/w.$workspace.$project/project-wor
 
 const state = vi.hoisted(() => ({
   isMobile: false,
+  isSidebarOpen: true,
   isTopLeft: true,
   status: undefined as ChatSidebarStatus | undefined,
 }));
@@ -33,7 +34,9 @@ vi.mock('#hooks/use-sidebar-status.js', async (importOriginal) => ({
 vi.mock('#components/panes/use-is-top-right-group.js', () => ({
   useIsTopLeftGroup: () => state.isTopLeft,
 }));
-vi.mock('#components/ui/sidebar.js', () => ({ useSidebar: () => ({ isMobile: state.isMobile }) }));
+vi.mock('#components/ui/sidebar.js', () => ({
+  useSidebar: () => ({ isMobile: state.isMobile, open: state.isSidebarOpen }),
+}));
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', async (importOriginal) => ({
   ...(await importOriginal<typeof ProjectWorkspaceContext>()),
   useProjectWorkspace: () => ({ setChatOpen }),
@@ -132,6 +135,7 @@ describe('ChatLaneToggle', () => {
 describe('ViewerChatLaneToggle', () => {
   beforeEach(() => {
     state.isMobile = false;
+    state.isSidebarOpen = true;
     state.isTopLeft = true;
   });
 
@@ -141,10 +145,23 @@ describe('ViewerChatLaneToggle', () => {
     expect(prefix).toHaveClass('pl-1');
     // The same hairline the top-right cluster sets between the tabs and its own groups.
     expect(prefix?.lastElementChild).toHaveAttribute('data-orientation', 'vertical');
+    // With the sidebar open nothing stands before it in the tab bar.
+    expect(prefix?.firstElementChild).toHaveAccessibleName('Toggle Chat lane');
     container.remove();
 
     const visible = renderWithLanes(<ViewerChatLaneToggle {...headerProperties} />, true);
     expect(visible.container).toBeEmptyDOMElement();
+  });
+
+  it('leads with a hairline too while the sidebar is collapsed, apart from the titlebar controls', () => {
+    state.isSidebarOpen = false;
+    renderWithLanes(<ViewerChatLaneToggle {...headerProperties} />, false);
+    const toggle = screen.getByRole('button', { name: 'Toggle Chat lane' });
+    const prefix = toggle.parentElement;
+    expect(prefix?.children).toHaveLength(3);
+    expect(prefix?.firstElementChild).toHaveAttribute('data-orientation', 'vertical');
+    expect(prefix?.children[1]).toBe(toggle);
+    expect(prefix?.lastElementChild).toHaveAttribute('data-orientation', 'vertical');
   });
 
   it('stays out of every other group and off mobile', () => {

@@ -45,16 +45,35 @@ export function Tau(properties: React.SVGProps<SVGSVGElement>): React.JSX.Elemen
   );
 }
 `;
+// `scale` shrinks the mark about the centre (the avatar geometry); without it the mark is full bleed.
 const rasterize = async ({
   size,
   background,
+  scale,
 }: {
   size: number;
   background?: string;
+  scale?: number;
 }): Promise<Buffer> => {
-  const image = sharp(Buffer.from(svg)).resize({ width: size, height: size });
+  const source =
+    scale === undefined
+      ? svg
+      : toSvg(toPathData(createTauLogo({ avatar: true, avatarScale: scale })));
+  const image = sharp(Buffer.from(source)).resize({
+    width: size,
+    height: size,
+  });
   return (background ? image.flatten({ background }) : image).png().toBuffer();
 };
+
+/*
+ * Installed-app icons. 0.6 puts the mark's farthest point at 38.6% of the side: inside a maskable icon's 40% safe
+ * circle and well inside an iOS rounded corner. The touch icon is 0.7, still 83 units inside the corner: at 0.6 it read
+ * small beside other white-tiled apps on a device. 0.8 is the square avatar's geometry, for transparent `any` icons.
+ */
+const touchIconScale = 0.7;
+const anyIconScale = 0.8;
+const maskableIconScale = 0.6;
 
 const createIco = (
   images: ReadonlyArray<{ size: number; data: Buffer }>,
@@ -84,13 +103,17 @@ const [
   appleTouchIcon,
   android192,
   android512,
+  androidMaskable192,
+  androidMaskable512,
   circleAvatarPng,
   squareAvatarPng,
 ] = await Promise.all([
   rasterize({ size: 96 }),
-  rasterize({ size: 180, background: '#ffffff' }),
-  rasterize({ size: 192, background: '#ffffff' }),
-  rasterize({ size: 512, background: '#ffffff' }),
+  rasterize({ size: 180, background: '#ffffff', scale: touchIconScale }),
+  rasterize({ size: 192, scale: anyIconScale }),
+  rasterize({ size: 512, scale: anyIconScale }),
+  rasterize({ size: 192, background: '#ffffff', scale: maskableIconScale }),
+  rasterize({ size: 512, background: '#ffffff', scale: maskableIconScale }),
   sharp(Buffer.from(circleAvatarSvg)).resize(512, 512).png().toBuffer(),
   sharp(Buffer.from(squareAvatarSvg)).resize(512, 512).png().toBuffer(),
 ]);
@@ -114,6 +137,14 @@ const outputs = [
     join(workspaceRoot, 'apps/ui/public/android-chrome-512x512.png'),
     android512,
   ],
+  [
+    join(workspaceRoot, 'apps/ui/public/android-chrome-maskable-192x192.png'),
+    androidMaskable192,
+  ],
+  [
+    join(workspaceRoot, 'apps/ui/public/android-chrome-maskable-512x512.png'),
+    androidMaskable512,
+  ],
   [join(workspaceRoot, 'apps/ui/public/favicon.ico'), faviconIco],
   [join(workspaceRoot, 'apps/ui/public/avatar-circle.svg'), circleAvatarSvg],
   [join(workspaceRoot, 'apps/ui/public/avatar-circle.png'), circleAvatarPng],
@@ -125,12 +156,15 @@ const outputs = [
 ] as const;
 
 if (process.argv.includes('--check')) {
-  for (const [output, expected] of outputs) {
-    const expectedBytes =
-      typeof expected === 'string' ? Buffer.from(expected) : expected;
-    if (!readFileSync(output).equals(expectedBytes)) {
-      throw new Error(`Generated logo differs: ${output}`);
-    }
+  const drifted = outputs
+    .filter(([output, expected]) => {
+      const expectedBytes =
+        typeof expected === 'string' ? Buffer.from(expected) : expected;
+      return !readFileSync(output).equals(expectedBytes);
+    })
+    .map(([output]) => output);
+  if (drifted.length > 0) {
+    throw new Error(`Generated logo differs:\n${drifted.join('\n')}`);
   }
 } else {
   for (const [output, contents] of outputs) {

@@ -42,7 +42,7 @@ import type {
 import { createNodeAttachmentReader } from '@taucad/agent-host/node';
 import { createSkillBundleRegistry } from '@taucad/agent-tools/registry';
 import { tauMcpInstructions } from '@taucad/mcp';
-import { tauMcpKernelDigest, tauMcpKernelDigestHuman } from '@taucad/chat/prompts/kernel-routing-digest';
+import { tauMcpKernelDigest } from '@taucad/chat/prompts/kernel-routing-digest';
 import { isRecord } from '@taucad/utils/schema';
 import type { QuestionRecordFileSystem } from '@taucad/chat/rpc';
 import { replyStyleBlock, replyStyleSent } from '#acp/reply-style.js';
@@ -347,11 +347,10 @@ const contextBlock = (uri: string, mimeType: string, text: string): ContentBlock
  * This content is transmitted to the vendor, exactly like the tree the agent
  * already reads.
  *
- * Under the `human` prose style (agent user-facing prose blueprint, C9) the guidance carries the digest that asks for no
- * kernel announcement, and the reply-style block is the last of Tau's blocks, so nothing Tau sends after it
- * contradicts it. A vendor session is sent the block once: with the guidance on its first prompt, and for a session
- * that began without it (a chat older than the style, or a turn under `standard`) with the guidance again on its
- * first `human` prompt. With no style in the admission every block is as it always was.
+ * The guidance carries the digest that asks for no kernel announcement, and the reply-style block (agent user-facing
+ * prose blueprint, C9) is the last of Tau's blocks, so nothing Tau sends after it contradicts it. A vendor session is
+ * sent the block once: with the guidance on its first prompt, and for a session that began without it (a chat older
+ * than the block) with the guidance again on its next prompt.
  *
  * @param config - The admission config the client sent for this turn.
  * @param first - Whether this is the first prompt on the vendor session.
@@ -360,16 +359,7 @@ const contextBlock = (uri: string, mimeType: string, text: string): ContentBlock
  */
 /** The MCP instructions and the kernel routing digest (automatic kernel selection blueprint D4): an ACP agent reaches no
  * plugin skill, so the digest is what tells it how to choose a kernel for an entry-less project. */
-const agentGuidance = {
-  standard: `${tauMcpInstructions}\n\n${tauMcpKernelDigest}`,
-  human: `${tauMcpInstructions}\n\n${tauMcpKernelDigestHuman}`,
-} as const;
-
-/**
- * The prose style of a turn whose admission names none. A client sends the field only to override this default, so
- * cutting the style over for every person is this one value (and a host release), with no client sending anything.
- */
-const defaultProseStyle: keyof typeof agentGuidance = 'standard';
+const agentGuidance = `${tauMcpInstructions}\n\n${tauMcpKernelDigest}`;
 
 const cadContextBlocks = (
   config: ExternalAgentTurn['config'],
@@ -380,12 +370,9 @@ const cadContextBlocks = (
     return [];
   }
   const skills = config.clientContext?.skills ?? [];
-  const proseStyle = config.proseStyle ?? defaultProseStyle;
-  const sendsReplyStyle = proseStyle === 'human' && !styled;
+  const sendsReplyStyle = !styled;
   return [
-    ...(first || sendsReplyStyle
-      ? [contextBlock('tau://agent-guidance', 'text/markdown', agentGuidance[proseStyle])]
-      : []),
+    ...(first || sendsReplyStyle ? [contextBlock('tau://agent-guidance', 'text/markdown', agentGuidance)] : []),
     ...(skills.length === 0
       ? []
       : [

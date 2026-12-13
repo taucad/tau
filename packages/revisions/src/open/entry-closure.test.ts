@@ -5,7 +5,7 @@ import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import { lfsPointerFor } from '#lfs.js';
-import { readEntryClosure } from '#open/entry-closure.js';
+import { entryClosurePaths, readEntryClosure } from '#open/entry-closure.js';
 import type { ReadTreeOptions, RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
@@ -128,5 +128,19 @@ describe('the entry closure (D10)', () => {
     expect(named?.files.map(({ path }) => path)).toStrictEqual(['tau.json']);
     const bare = await store({ 'main.scad': 'cube(1);\n' });
     expect(await readEntryClosure(bare.port, bare.head)).toStrictEqual({ files: [], missing: ['tau.json'] });
+  });
+});
+
+describe('a render closure (T6, STO-25 E4f)', () => {
+  it('names the manifest, then the main entry, and not the thumbnail a render never reads', () => {
+    expect(entryClosurePaths(manifest({ entryPath: 'models/part.stl', thumbnail: 'thumb.png' }), true)).toStrictEqual([
+      'tau.json',
+      'models/part.stl',
+    ]);
+  });
+
+  it('names the manifest alone when there is none, or it does not parse', () => {
+    expect(entryClosurePaths(undefined, true)).toStrictEqual(['tau.json']);
+    expect(entryClosurePaths(encoder.encode('{'), true)).toStrictEqual(['tau.json']);
   });
 });

@@ -52,16 +52,16 @@ const sidebarMinimumWidth = 192;
 const sidebarMaximumWidth = 480;
 const sidebarKeyboardResizeStep = 16;
 
-const headerOffsetClasses = 'mt-(--header-height) h-[calc(100dvh-var(--header-height)-1px)]';
+const headerOffsetClasses = 'mt-(--header-height) h-[calc(100%-var(--header-height)-1px)]';
 // A phone-only bar offsets the page below `md` only; from `md` up the page keeps the headerless layout.
-const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100dvh-var(--header-height)-1px)]';
+const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100%-var(--header-height)-1px)]';
 /**
  * Without a header, the closed sidebar's titlebar controls overlay the page top from `md` up; a page that draws its
  * own bar (`enablePageHeader: false`) keeps this inset as the shell gives a headerless page.
  *
  * @public
  */
-export const desktopTitlebarInset = 'md:sidebar-closed:pt-9 md:pointer-coarse:sidebar-closed:pt-11.25';
+export const desktopTitlebarInset = 'md:sidebar-closed:pt-9 md:pointer-coarse:sidebar-closed:pt-10';
 
 /*
  * Each history entry keeps its place in the shell's scroller. React Router's
@@ -188,9 +188,9 @@ export function PageParentCrumb({
   readonly className?: string;
 }): React.JSX.Element {
   return (
-    <Button asChild variant='ghost' size='icon' className={className} data-slot='page-parent-crumb'>
+    <Button asChild variant='ghost' size='icon' glyph='lg' className={className} data-slot='page-parent-crumb'>
       <Link to={to} aria-label={`Back to ${label}`}>
-        <ChevronLeft aria-hidden className='size-5' />
+        <ChevronLeft aria-hidden />
       </Link>
     </Button>
   );
@@ -331,9 +331,9 @@ const resolveHeaderLayout = ({
     isPhoneOnly,
     insetClass: isDesktopTarget
       ? '[--header-height:calc(var(--spacing)*9)]'
-      : /* Under a coarse pointer from `md` the top row is 44 px above its hairline, so its 28 px controls reach 44
-           (Rule 1, OP27). */
-        '[--header-height:calc(var(--spacing)*13)] md:[--header-height:calc(var(--spacing)*9)] md:pointer-coarse:[--header-height:calc(var(--spacing)*11.25)]',
+      : /* Under a coarse pointer from `md` the top row is 40 px, 4 px taller than the desktop's, and its 28 px controls
+           reach its height (Rule 10, WCAG 2.5.8). */
+        '[--header-height:calc(var(--spacing)*13)] md:[--header-height:calc(var(--spacing)*9)] md:pointer-coarse:[--header-height:calc(var(--spacing)*10)]',
     sectionClass: headerOffsetClasses,
     ...phone,
   };
@@ -450,13 +450,90 @@ const WebTitlebarControls = ({
   <div
     data-slot='web-titlebar-controls'
     /* Under touch the bar gives Toggle Sidebar and Home 8 px of reach above and below (Rule 1). From `md` under touch
-       the bar is the 44 px top row, so that reach stays on screen, and the 12 px gap leaves Toggle Sidebar its own 8 px
-       reach beside Home's. A fine pointer keeps the 36 px bar and the 4 px gap. */
-    className='fixed top-0 left-0 z-50 hidden h-9 w-(--titlebar-controls-width) items-center touch-gap-1 bg-transparent pr-1 pl-2 touch-reach-y-2 md:flex md:pointer-coarse:h-11 md:pointer-coarse:touch-gap-3'
+       the bar is the 40 px top row, so its controls reach its height, and the 8 px gap gives each 4 px of reach along
+       the bar, a 36×40 target (Rule 10). A fine pointer keeps the 36 px bar and the 4 px gap. */
+    className='fixed top-0 left-0 z-50 hidden h-9 w-(--titlebar-controls-width) items-center touch-gap-1 bg-transparent pr-1 pl-2 touch-reach-y-2 md:flex md:pointer-coarse:h-10 md:pointer-coarse:touch-gap-2'
   >
     <TitlebarNavigation onSidebarResize={onSidebarResize} />
   </div>
 );
+
+/**
+ * The shell's children that take their width from `--titlebar-controls-width`, which follows `--sidebar-panel-width`
+ * while the sidebar is open. A divider drag sizes them directly (R3).
+ */
+const titlebarWidthSelector = ['web-titlebar-controls', 'desktop-titlebar', 'desktop-drag-band']
+  .map((slot) => `:scope > [data-slot=${slot}]`)
+  .join(', ');
+
+/**
+ * Keeps `--sidebar-panel-width` on the shell in step with the sidebar pane without writing it at pointer rate.
+ *
+ * The property is inherited by every element of the application, so writing it restyles all of them: 28.5 ms per step
+ * in WebKit (editor layout performance, Finding 5). Allotment already sizes both panes inline, so during a drag only
+ * the titlebar controls, the property's one live consumer, need the new width, and they take it as their own `width`.
+ * The property is written once on release, and at once for a change outside a drag (a keyboard step, a reset).
+ */
+const useSidebarPanelWidth = (
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object
+  shellRef: React.RefObject<HTMLDivElement | null>,
+  widthRef: React.RefObject<number>,
+): {
+  readonly onChange: (sizes: number[]) => void;
+  readonly onDragStart: () => void;
+  readonly onDragEnd: () => void;
+} => {
+  const publishedWidthRef = useRef(sidebarPreferredWidth);
+  const isDraggingRef = useRef(false);
+
+  const sizedConsumers = useCallback(
+    (): HTMLElement[] => [...(shellRef.current?.querySelectorAll<HTMLElement>(titlebarWidthSelector) ?? [])],
+    [shellRef],
+  );
+
+  const publish = useCallback(() => {
+    const shell = shellRef.current;
+    if (!shell || publishedWidthRef.current === widthRef.current) {
+      return;
+    }
+    publishedWidthRef.current = widthRef.current;
+    // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- once per drag release or keyboard step, never per pointer move.
+    shell.style.setProperty('--sidebar-panel-width', `${widthRef.current}px`);
+  }, [shellRef, widthRef]);
+
+  const onChange = useCallback(
+    (sizes: number[]) => {
+      const width = sizes[0];
+      if (width === undefined || width <= 0) {
+        return;
+      }
+      widthRef.current = width;
+      if (!isDraggingRef.current) {
+        publish();
+        return;
+      }
+      // Matches `calc(var(--sidebar-panel-width) - 1px)`, the open sidebar's titlebar width.
+      for (const consumer of sizedConsumers()) {
+        consumer.style.width = `${width - 1}px`;
+      }
+    },
+    [publish, sizedConsumers, widthRef],
+  );
+
+  const onDragStart = useCallback(() => {
+    isDraggingRef.current = true;
+  }, []);
+
+  const onDragEnd = useCallback(() => {
+    isDraggingRef.current = false;
+    publish();
+    for (const consumer of sizedConsumers()) {
+      consumer.style.removeProperty('width');
+    }
+  }, [publish, sizedConsumers]);
+
+  return { onChange, onDragStart, onDragEnd };
+};
 
 /**
  * The shell's first-paint geometry. Allotment sizes its panes from a measurement after
@@ -487,6 +564,11 @@ const ApplicationShell = ({
   const allotmentRef = useRef<AllotmentHandle>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const sidebarWidthRef = useRef(sidebarPreferredWidth);
+  const {
+    onChange: onSidebarPanelChange,
+    onDragStart: onSidebarPanelDragStart,
+    onDragEnd: onSidebarPanelDragEnd,
+  } = useSidebarPanelWidth(shellRef, sidebarWidthRef);
 
   const resizeSidebar = useCallback(
     (direction: 'narrower' | 'wider') => {
@@ -553,13 +635,9 @@ const ApplicationShell = ({
         separator={false}
         snap={false}
         className='size-full [--separator-border:var(--sidebar-border)]'
-        onChange={(sizes) => {
-          const sidebarWidth = sizes[0];
-          if (sidebarWidth !== undefined && sidebarWidth > 0) {
-            sidebarWidthRef.current = sidebarWidth;
-            shellRef.current?.style.setProperty('--sidebar-panel-width', `${sidebarWidth}px`);
-          }
-        }}
+        onChange={onSidebarPanelChange}
+        onDragStart={onSidebarPanelDragStart}
+        onDragEnd={onSidebarPanelDragEnd}
       >
         <Allotment.Pane
           key='app-sidebar'
@@ -613,10 +691,15 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
   const pageScrollRef = useRef<HTMLDivElement>(null);
   const previousPathnameRef = useRef(pathname);
   const isRestoringRef = useRef(false);
+  // The entry the document loaded at, until the first navigation away from it.
+  const loadedKeyRef = useRef<string | undefined>(locationKey);
   useLayoutEffect(() => {
     const scroller = pageScrollRef.current;
     const isSamePage = previousPathnameRef.current === pathname;
     previousPathnameRef.current = pathname;
+    if (loadedKeyRef.current !== locationKey) {
+      loadedKeyRef.current = undefined;
+    }
     if (!isDocumentScroll || !scroller) {
       return;
     }
@@ -633,6 +716,11 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
       return;
     }
     const savedTop = readSavedScroll(locationKey);
+    // The loaded entry with no offset of its own keeps where the person has scrolled while the page hydrated: a reset
+    // here moves the page under a finger that is already on it.
+    if (savedTop === 0 && loadedKeyRef.current === locationKey) {
+      return;
+    }
     scroller.scrollTop = savedTop;
     // The top needs no hold, and a fragment names its own place, which the route scrolls to after this.
     if (savedTop === 0 || hash !== '') {
@@ -758,7 +846,7 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
             <section
               ref={pageScrollRef}
               className={cn(
-                'h-dvh',
+                'h-full',
                 isDocumentScroll && 'overflow-x-auto overflow-y-auto',
                 sectionClass,
                 phoneAction !== undefined && pageActionClearance,

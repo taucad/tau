@@ -1,7 +1,8 @@
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
 import type { ViewerViewFields } from '#cad/viewer-view-fields.jsx';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { FlipHorizontal, MessageSquarePlus, Ruler } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { FlipHorizontal, MapPin, MessageSquarePlus, PencilRuler, Ruler } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { CommentControl, CommentOptions } from '#cad/comment-control.jsx';
 import { useCommentPins } from '#cad/comment-pins.jsx';
@@ -25,6 +26,7 @@ import {
   createViewerToolOverflow,
   SectionViewControl,
   useViewerToolOverflowRows,
+  ViewerToolButton,
   ViewerToolSlot,
 } from '#cad/section-view-control.jsx';
 import type { ViewerToolOverflow } from '#cad/section-view-control.jsx';
@@ -58,12 +60,20 @@ const leadingSpacingPx = 10 + 9;
  * the bar sits in. Measured from the groups' children, so a stacked group can unstack when the strip widens.
  */
 function useStackedLeading(
-  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
-  barRef: React.RefObject<HTMLElement | null>,
-  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
-  leadingRef: React.RefObject<HTMLElement | null>,
-  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
-  controlsRef: React.RefObject<HTMLElement | null>,
+  {
+    barRef,
+    leadingRef,
+    controlsRef,
+  }: Readonly<{
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    barRef: React.RefObject<HTMLElement | null>;
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    leadingRef: React.RefObject<HTMLElement | null>;
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    controlsRef: React.RefObject<HTMLElement | null>;
+  }>,
+  // Re-measured across the phone breakpoint, where the line and its groups are new elements.
+  isMobile: boolean,
 ): boolean {
   const [stacked, setStacked] = useState(false);
   useLayoutEffect(() => {
@@ -83,7 +93,10 @@ function useStackedLeading(
     };
     const measure = (): void => {
       const leadingWidth = contentWidth(leading);
-      setStacked(leadingWidth > 0 && leadingWidth + contentWidth(controls) + leadingSpacingPx > strip.clientWidth);
+      setStacked(
+        leadingWidth > 0 &&
+          leadingWidth + contentWidth(controls) + leadingSpacingPx > stripRoom(strip, barRef.current ?? undefined),
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -101,8 +114,30 @@ function useStackedLeading(
       observer.disconnect();
       mutations.disconnect();
     };
-  }, [barRef, leadingRef, controlsRef]);
+  }, [barRef, leadingRef, controlsRef, isMobile]);
   return stacked;
+}
+
+/**
+ * The width the bar may take in its strip: the strip's, less what sits beside the bar there (the show and hide toggle)
+ * and the gap to it.
+ * @param strip - The row the bar sits in.
+ * @param bar - The element measured against its siblings in the row.
+ * @returns The room in CSS pixels.
+ */
+function stripRoom(strip: HTMLElement, bar: HTMLElement | undefined): number {
+  const gap = Number.parseFloat(getComputedStyle(strip).columnGap) || 0;
+  const beside = [...strip.children]
+    .filter(
+      (child): child is HTMLElement =>
+        child !== bar &&
+        child instanceof HTMLElement &&
+        child.offsetWidth > 0 &&
+        // Out of flow (the live announcer) takes no room.
+        getComputedStyle(child).position !== 'absolute',
+    )
+    .reduce((width, child) => width + child.offsetWidth + gap, 0);
+  return strip.clientWidth - beside;
 }
 
 /** The gap a constrained bar keeps from the top of the viewer frame, matching the stage's inset below it. */
@@ -114,11 +149,13 @@ const barTopInsetPx = 8;
  * `max-h-full` alone cannot bound the bar; the measured height lets the tool rows scroll inside the stage instead of
  * running off its top.
  * @param barRef - The element whose height is bounded, in the stage's controls slot.
+ * @param isMobile - Whether the bar is a phone's, in its dock; re-measured when that changes.
  * @returns The bar's maximum height in pixels; undefined outside a viewer frame.
  */
 function useViewerBarMaxHeight(
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
   barRef: React.RefObject<HTMLElement | null>,
+  isMobile: boolean,
 ): number | undefined {
   const [maxHeight, setMaxHeight] = useState<number>();
   useLayoutEffect(() => {
@@ -138,10 +175,12 @@ function useViewerBarMaxHeight(
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
     observer.observe(slot);
+    // A bar that opens from closed (hidden) is measured again once it has a box.
+    observer.observe(bar);
     return () => {
       observer.disconnect();
     };
-  }, [barRef]);
+  }, [barRef, isMobile]);
   return maxHeight;
 }
 
@@ -161,11 +200,23 @@ type ToolRowProps = Readonly<{
   onDone: () => void;
 }>;
 
-/** A running tool's row inside the bar: its name, its options, then Done. */
-function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): React.JSX.Element {
+type BarRowProps = Readonly<{
+  /** The row's name; the row is named `{name} options`. */
+  name: string;
+  icon: React.ReactNode;
+  /** Unfolds above the row's main line. */
+  above?: React.ReactNode;
+  children: React.ReactNode;
+  /** The row's one action, at its end: a tool's Done, or Hide. */
+  action: Readonly<{ label: string; ariaLabel: string; onClick: () => void }>;
+  rowRef?: React.Ref<HTMLDivElement>;
+  /** The tool the row belongs to, for the focus hand-off back to its toggle. */
+  tool?: Tool;
+}>;
+
+/** A row of the bar above its controls line: its glyph and name, what it is doing, then its one action. */
+function BarRow({ name, icon, above, children, action, rowRef, tool }: BarRowProps): React.JSX.Element {
   const isMobile = useIsMobile();
-  const rowRef = useRef<HTMLDivElement>(null);
-  useFocusHandOff(rowRef, resolveToolToggle);
   return (
     <div
       ref={rowRef}
@@ -175,22 +226,56 @@ function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): R
       className='flex max-w-full flex-col gap-1 border-b pb-1'
     >
       {above}
-      {/* Narrow panes wrap whole option groups and Done in reading order, with room for every target. */}
-      <div className={cn('flex min-h-7 items-center gap-1 @max-[20rem]/viewer:flex-wrap', isMobile && 'flex-wrap')}>
+      {/* Narrow panes wrap whole option groups and the action in reading order, with room for every target. */}
+      <div className={cn('flex min-h-7 items-center gap-1 viewer-max-sm:flex-wrap', isMobile && 'flex-wrap')}>
         <span className='flex shrink-0 items-center gap-1 px-1 text-xs font-medium'>
           {icon}
           {/* Below 520 px the name gives way to its glyph, as the toggles' labels do, so the row fits. */}
-          <span className='hidden @min-[520px]/viewer:inline'>{name}</span>
+          <span className='hidden viewer-lg:inline'>{name}</span>
         </span>
         <Hairline className='mx-1' />
-        <div className='contents @max-[20rem]/viewer:block @max-[20rem]/viewer:min-w-0 @max-[20rem]/viewer:basis-full'>
-          {children}
-        </div>
-        <Button variant='secondary' size='xs' className='h-7' aria-label={`Done with ${tool}`} onClick={onDone}>
-          Done
+        <div className='contents viewer-max-sm:block viewer-max-sm:min-w-0 viewer-max-sm:basis-full'>{children}</div>
+        <Button variant='secondary' size='dense' shape='round' aria-label={action.ariaLabel} onClick={action.onClick}>
+          {action.label}
         </Button>
       </div>
     </div>
+  );
+}
+
+/** A running tool's row inside the bar: its name, its options, then Done. */
+function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): React.JSX.Element {
+  const rowRef = useRef<HTMLDivElement>(null);
+  useFocusHandOff(rowRef, resolveToolToggle);
+  return (
+    <BarRow
+      rowRef={rowRef}
+      tool={tool}
+      name={name}
+      icon={icon}
+      above={above}
+      action={{ label: 'Done', ariaLabel: `Done with ${tool}`, onClick: onDone }}
+    >
+      {children}
+    </BarRow>
+  );
+}
+
+/**
+ * The bar's row while the viewer shows an earlier message's comments in place of the draft's: which they are, and Hide,
+ * in the same place and type as a running tool's row, so the bar is the one place that says what the viewer shows.
+ */
+function EarlierCommentsRow({ count, onHide }: Readonly<{ count: number; onHide: () => void }>): React.JSX.Element {
+  return (
+    <BarRow
+      name='Earlier comments'
+      icon={<MapPin className='size-4 text-muted-foreground' />}
+      action={{ label: 'Hide', ariaLabel: 'Hide earlier comments', onClick: onHide }}
+    >
+      <span role='status' className='px-1 text-xs text-muted-foreground'>
+        {count === 1 ? 'Showing 1 comment' : `Showing ${count} comments`} from an earlier message
+      </span>
+    </BarRow>
   );
 }
 
@@ -236,7 +321,7 @@ export type ViewerControlsProps = Readonly<{
  * The viewer's one bar, shared by the Tau app and the agent plugin viewer. A running tool adds its row above the controls row, Section's above Measure's, and the open
  * cut's editor and the section's status unfold above the Section row. The controls row holds the Section and Measure
  * toggles, Fit view and Fullscreen, Capture in its own section, and Viewer settings, which holds the grid size and units.
- * Below 520 px of viewer width (`@container/viewer`) the toggles drop to their glyphs. The bar never shrinks below its
+ * Below 520 px of viewer width (the `data-viewer-width` tier) the toggles drop to their glyphs. The bar never shrinks below its
  * rows, so a host strip narrower than the bar must start it at its left edge (`items-center-safe`), keeping Section in
  * view. The bar also owns the viewer's keyboard shortcuts, and speaks each one's result in a polite
  * live region.
@@ -258,6 +343,102 @@ export function ViewerControls(props: ViewerControlsProps): React.JSX.Element {
 }
 
 /**
+ * The bar's shape (Rule 3): a capsule while it is one line, and while rows stack above or within the line a rounded box
+ * whose corners are concentric with the line's circles (a 28 px tool's 14 px radius plus the bar's 4 px padding; 18 px
+ * plus 4 at phone width).
+ */
+const barShape =
+  'rounded-[1.125rem] max-md:rounded-[1.375rem] has-[>[data-slot=viewer-controls-line]:first-child:not([data-stacked=true])]:shape-round';
+
+/**
+ * Whether a new phone bar starts open: the last choice made in this page's life, so a viewer that remounts (a phone
+ * moving between its tabs, a pane reopened) keeps it. Before any choice it starts closed, where it would cover most of
+ * a half-height stage.
+ */
+const lastPhoneBarOpen: { value?: boolean } = {};
+
+/**
+ * The bar's open state. A desktop bar is always open; a phone's sits behind the show and hide toggle, and a tool that
+ * starts while it is closed (by its key) opens it, so its row and Done are in view.
+ * @param isMobile - Whether the viewport is a phone's.
+ * @param runningTools - Whether Section, Measure and Comment are each running.
+ * @returns Whether the bar is open, and the toggle's action.
+ */
+function useViewerBarOpen(
+  isMobile: boolean,
+  runningTools: Readonly<Record<'section' | 'measure' | 'comment', boolean>>,
+): readonly [boolean, () => void] {
+  const [choice, setChoice] = useState<boolean | undefined>(undefined);
+  const isPhoneOpen = choice ?? lastPhoneBarOpen.value ?? false;
+  const { section, measure, comment } = runningTools;
+  const previous = useRef(runningTools);
+  useEffect(() => {
+    const was = previous.current;
+    previous.current = { section, measure, comment };
+    // Each tool that starts reveals the bar, also while another tool already runs behind a closed bar.
+    if ((section && !was.section) || (measure && !was.measure) || (comment && !was.comment)) {
+      // oxlint-disable-next-line react/set-state-in-effect -- A tool started from its key reveals the closed bar it runs in.
+      setChoice(true);
+    }
+  }, [section, measure, comment]);
+  const toggle = useCallback(() => {
+    const next = !isPhoneOpen;
+    lastPhoneBarOpen.value = next;
+    setChoice(next);
+  }, [isPhoneOpen]);
+  return [!isMobile || isPhoneOpen, toggle];
+}
+
+/**
+ * The phone's floating chrome surface (`floatingChromeClass` in `@taucad/ui/components/tab-bar.variants`, which the
+ * top bar's circles and the tab bar draw): repeated literally, so the viewer adds no request to a page's critical tier.
+ */
+const floatingChromeClass = 'border bg-background shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
+
+/**
+ * The phone's always-present toggle in the stage's bottom-right corner that shows and hides the bar: a one-tool capsule the
+ * bar's own height, so the two read as one set when the bar is open.
+ */
+function ViewerBarToggle({
+  isOpen,
+  barId,
+  onToggle,
+}: Readonly<{
+  isOpen: boolean;
+  barId: string;
+  onToggle: () => void;
+}>): React.JSX.Element {
+  const label = isOpen ? 'Hide viewer tools' : 'Show viewer tools';
+  return (
+    <div
+      data-slot='viewer-controls-toggle'
+      /* The phone's floating chrome (the top bar's circles, the tab bar): a 44 px circle in the same surface. */
+      className={cn('pointer-events-auto order-last flex shrink-0 shape-round p-[3px]', floatingChromeClass)}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant='ghost'
+            size='icon-dense'
+            surface='toolbar'
+            shape='round'
+            aria-label={label}
+            aria-expanded={isOpen}
+            aria-controls={barId}
+            // The reach the bar's line gives its tools (Rule 1): 44 px from a phone's 36 px, 36 from a coarse 28 px.
+            className='text-muted-foreground touch-reach-1 hover:text-foreground'
+            onClick={onToggle}
+          >
+            {isOpen ? <CloseIcon /> : <PencilRuler />}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side='top'>{label}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+/**
  * The bar's layout classes. On a phone the bar fits the space it is given and scrolls its tool rows, and its controls
  * line keeps one line by moving tools into the ⋯ drawer; a desktop pane's bar never shrinks below its rows, so a narrow
  * strip keeps them whole, but a pane under 20rem wraps its controls line rather than cut off its last controls.
@@ -267,8 +448,11 @@ export function ViewerControls(props: ViewerControlsProps): React.JSX.Element {
 function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls: string } {
   return {
     bar: cn(
-      // A touch tablet's line reaches 8 px above its tools, so the tool rows above it sit 8 px away (Rule 1).
-      'pointer-events-auto flex max-w-full flex-col gap-1 rounded-lg border bg-sidebar p-1 shadow-xs md:pointer-coarse:gap-2',
+      'pointer-events-auto flex max-w-full flex-col gap-1',
+      barShape,
+      // A phone's bar floats over the viewer in the top bar's and the tab bar's surface, 3 px around its 36 px tools as
+      // the 44 px toggle beside it; a desktop pane's sits on the sidebar's fill.
+      isMobile ? cn('p-[3px]', floatingChromeClass) : 'border bg-sidebar p-1 shadow-xs',
       // `max-h-full` is the fallback for a phone bar outside a viewer frame, in a parent of bounded height; inside a
       // frame the measured max height replaces it. Every section may shrink, so the issues list scrolls beside the tool
       // rows instead of squeezing them out; the controls line holds its height (`shrink-0`).
@@ -276,21 +460,21 @@ function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls
       // line as a phone does instead of running it past the pane's edge.
       isMobile
         ? 'max-h-full min-h-0 min-w-0 *:min-h-0'
-        : 'min-w-min @max-[20rem]/viewer:max-h-(--viewer-controls-max-height) @max-[20rem]/viewer:min-h-0 @max-[20rem]/viewer:min-w-0 @max-[20rem]/viewer:*:min-h-0',
+        : 'min-w-min viewer-max-sm:max-h-(--viewer-controls-max-height) viewer-max-sm:min-h-0 viewer-max-sm:min-w-0 viewer-max-sm:*:min-h-0',
     ),
     toolRows: cn(
-      'flex flex-col gap-1 @max-[20rem]/viewer:min-h-0 @max-[20rem]/viewer:overflow-y-auto',
+      'flex flex-col gap-1 viewer-max-sm:min-h-0 viewer-max-sm:overflow-y-auto',
       isMobile && 'min-h-0 overflow-y-auto',
     ),
     // The tools sit 4 px apart on desktop and 8 px on a phone; the gap gives each its hit area along the line, and
     // `touch-reach-y-1` the 4 px above and below a phone's 36 px tool, inside the bar's padding (44 px, Rule 1). A touch
-    // tablet keeps the 28 px tools and widens the gap to 16 px, with 8 px above and below over the bar's padding and the
-    // viewer, so each tool takes a 44 px tap (Rule 1, Rule 10: a bar widens its gap under a coarse pointer).
+    // tablet keeps the 28 px tools and the bar's desktop height, 8 px apart, with 4 px of reach each way inside the
+    // gap and the bar's padding, so each tool takes a 36 px tap (Rule 10, WCAG 2.5.8).
     controls: cn(
-      'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-4 md:pointer-coarse:touch-reach-y-2',
+      'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-2',
       isMobile && 'max-w-full flex-wrap justify-center',
       !isMobile &&
-        'h-7 @max-[20rem]/viewer:h-auto @max-[20rem]/viewer:max-w-full @max-[20rem]/viewer:flex-wrap @max-[20rem]/viewer:justify-center',
+        'h-7 viewer-max-sm:h-auto viewer-max-sm:max-w-full viewer-max-sm:flex-wrap viewer-max-sm:justify-center',
     ),
   };
 }
@@ -308,18 +492,19 @@ const phoneToolPriority: readonly ToolSlot[] = ['fit', 'section', 'measure', 'se
 const lineOrder: readonly ToolSlot[] = ['section', 'measure', 'comment', 'fit', 'ar', 'capture', 'settings', 'actions'];
 
 /**
- * How many of the bar's tools a phone frame keeps in its line (the phone canvas measured it with the separators): all
- * seven from a 390 px frame, five from 360 px (375 too), four below. A frame a few pixels short of a breakpoint (a
- * pane's border) keeps the breakpoint's count.
+ * How many of the bar's tools a phone frame keeps in its line, which it shares with the show and hide toggle (46 px and
+ * a 4 px gap) inside the dock's 16 px corner inset (12 px from the right under 330 px): all seven from a 414 px frame,
+ * five from 375 px (390 too), four below. A frame a few pixels short of a breakpoint (a pane's border) keeps the
+ * breakpoint's count.
  * @param frameWidth - The viewer frame's width in CSS pixels; `undefined` before it is measured.
  * @returns The number of tools in the line.
  * @public
  */
 export function phoneLineToolCount(frameWidth: number | undefined): number {
-  if (frameWidth === undefined || frameWidth <= 0 || frameWidth >= 384) {
+  if (frameWidth === undefined || frameWidth <= 0 || frameWidth >= 412) {
     return phoneToolPriority.length;
   }
-  return frameWidth >= 352 ? 5 : 4;
+  return frameWidth >= 373 ? 5 : 4;
 }
 
 /**
@@ -357,14 +542,127 @@ function useViewerFrameWidth(
   return width;
 }
 
+/** The room a desktop bar keeps from each side of its viewer frame, in CSS pixels. */
+const desktopBarInset = 8;
+
 /**
- * The trailing ⋯ "More tools" capsule: a drawer listing the tools the phone line could not hold, filled while one of
- * them is active.
+ * How many of the bar's tools a desktop or tablet line keeps: every tool while the line fits its viewer frame, and one
+ * fewer, in priority order, each time it runs past the frame, so a narrow pane (a tablet's, or a desktop's beside a
+ * lane) moves its last tools into the ⋯ menu instead of running the bar past its edge. A tool comes back once the room
+ * beside the bar holds another tool and its gap.
+ * @param refs - The elements measured.
+ * @param refs.barRef - The bar whose width, and whose controls line, are measured against its viewer frame.
+ * @param refs.overflowTrigger - The overflow's trailing control: ⋯, or the one tool it holds, drawn in its place.
+ * @param isEnabled - Whether to fit the line (a bar in the desktop layout).
+ * @param total - The tools the line can hold.
+ * @returns The number of tools in the line.
+ */
+function useFittedLineToolCount(
+  {
+    barRef,
+    overflowTrigger,
+  }: Readonly<{
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    barRef: React.RefObject<HTMLElement | null>;
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    overflowTrigger: React.RefObject<HTMLElement | null>;
+  }>,
+  isEnabled: boolean,
+  total: number,
+): number {
+  const [count, setCount] = useState(total);
+  // Bumped when the frame or bar resizes, so the line is fitted again.
+  const [, setResized] = useState(0);
+  // The room at which the line last gave up a tool: a tool only comes back once the room grows past it.
+  const shrunkAt = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    setCount(total);
+    shrunkAt.current = undefined;
+  }, [total]);
+  // Runs after every commit, so the line sheds a tool per pass until it fits, before the browser paints.
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const frame = bar?.closest<HTMLElement>('[data-viewer-frame]') ?? bar?.parentElement ?? undefined;
+    if (!isEnabled || !bar || !frame) {
+      return;
+    }
+    const room = frame.clientWidth - 2 * desktopBarInset;
+    if (room <= 0) {
+      return;
+    }
+    const { width } = bar.getBoundingClientRect();
+    const line = bar.querySelector<HTMLElement>('[data-slot=viewer-controls-line] > :last-child');
+    // A pane under 20rem wraps the controls rather than run past its edge: a wrapped line has run out of room too.
+    const buttons = [...(line?.querySelectorAll<HTMLElement>('button') ?? [])].filter((item) => item.offsetWidth > 0);
+    const isWrapped = buttons.some(
+      (item) => item.getBoundingClientRect().top >= (buttons[0]?.getBoundingClientRect().bottom ?? Infinity),
+    );
+    if ((width > room || isWrapped) && count > 0) {
+      shrunkAt.current = room;
+      setCount(count - 1);
+      return;
+    }
+    const gap = line ? Number.parseFloat(getComputedStyle(line).columnGap) || 0 : 0;
+    const tool = bar.querySelector<HTMLElement>('[data-slot=viewer-controls-line] button')?.offsetWidth ?? 28;
+    /* The last tool to come back takes the place of the overflow's trailing control (More tools, or the one tool it
+     * holds, drawn in its place) and its hairline, so their room counts as free. */
+    const more = count === total - 1 ? (overflowTrigger.current ?? undefined) : undefined;
+    const moreHairline = more?.previousElementSibling;
+    const freed = more
+      ? more.offsetWidth + gap + (moreHairline instanceof HTMLElement ? moreHairline.offsetWidth + gap : 0)
+      : 0;
+    const hasGrown = shrunkAt.current === undefined || room > shrunkAt.current;
+    if (count < total && hasGrown && room - width + freed >= tool + gap) {
+      shrunkAt.current = undefined;
+      setCount(count + 1);
+    }
+  });
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const frame = bar?.closest<HTMLElement>('[data-viewer-frame]') ?? bar?.parentElement ?? undefined;
+    if (!isEnabled || !bar || !frame || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      setResized((value) => value + 1);
+    });
+    observer.observe(frame);
+    // A tool that appears late (AR once detected) widens the bar without resizing the frame or rendering this body.
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+    };
+  }, [barRef, isEnabled]);
+  return isEnabled ? count : total;
+}
+
+/**
+ * The trailing ⋯ "More tools" capsule: a drawer (phone) or popover (wider), whose checks trail as a drawer's do, listing the tools the line could not hold, filled while one of
+ * them is active. A menu of one is no menu: when the line could not hold just one tool, that tool's own button (its
+ * glyph, its name as accessible name and tooltip, its state) takes the place of ⋯, so ⋯ only ever opens two or more.
  */
 function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow }): React.JSX.Element | undefined {
   const rows = useViewerToolOverflowRows(overflow);
-  if (rows.length === 0) {
+  const [first] = rows;
+  if (first === undefined) {
     return undefined;
+  }
+  if (rows.length === 1) {
+    const { tool, row } = first;
+    return (
+      <ViewerToolButton
+        ref={overflow.anchorRef}
+        tool={tool}
+        name={row.name}
+        icon={row.icon}
+        tooltip={row.tooltip}
+        shortcut={row.shortcut}
+        isActive={row.isActive}
+        isDisabled={row.isDisabled}
+        isBusy={row.isBusy}
+        onSelect={row.onSelect}
+      />
+    );
   }
   const isActive = rows.some(({ row }) => row.isActive === true);
   return (
@@ -375,8 +673,9 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
             <Button
               ref={overflow.anchorRef}
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               surface='toolbar'
+              shape='round'
               aria-label='More tools'
               data-active={isActive}
               className='data-[active=true]:bg-accent data-[active=true]:[&_svg]:text-viewer-tool-active'
@@ -406,6 +705,7 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
               key={tool}
               data-tool-row={tool}
               checked={row.isActive}
+              indicator='trailing'
               disabled={row.isDisabled}
               onCheckedChange={() => {
                 row.onSelect();
@@ -437,8 +737,8 @@ function ViewerControlsBody({
   const barRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
-  const isLeadingStacked = useStackedLeading(barRef, leadingRef, controlsRef);
-  const barMaxHeight = useViewerBarMaxHeight(barRef);
+  const isLeadingStacked = useStackedLeading({ barRef, leadingRef, controlsRef }, isMobile);
+  const barMaxHeight = useViewerBarMaxHeight(barRef, isMobile);
   const barStyle =
     barMaxHeight === undefined
       ? undefined
@@ -452,16 +752,27 @@ function ViewerControlsBody({
   const isMeasureInputReady = useGraphicsSelector((state) => state.context.isMeasureInputReady);
   const measurementCount = useGraphicsSelector((state) => state.context.measurements.length);
   // The Comment tool exists only where a host gives the viewer its pins.
-  const hasCommentTool = useCommentPins() !== undefined;
+  const commentPins = useCommentPins();
+  const hasCommentTool = commentPins !== undefined;
+  const earlierComments = commentPins?.earlier;
   const isCommentActive = useGraphicsSelector((state) => hasCommentTool && state.context.isCommentActive);
   const [measurementsExpanded, setMeasurementsExpanded] = useState(false);
+  const runningTools = {
+    section: !is2dGeometry && isSectionViewActive,
+    measure: !is2dGeometry && isMeasureActive,
+    comment: !is2dGeometry && isCommentActive,
+  };
+  const isToolRunning = Object.values(runningTools).includes(true);
+  const [isOpen, toggleOpen] = useViewerBarOpen(isMobile, runningTools);
+  const barId = useId();
   /* On a phone the line keeps as many tools as the frame's width allows, in priority order; the rest, and the host's
    * actions, are rows of the ⋯ drawer. They stay mounted in their slots, so a capture or an AR launch carries on. */
   const frameWidth = useViewerFrameWidth(barRef, isMobile);
   const [overflow] = useState(() => createViewerToolOverflow(lineOrder));
   const present: Readonly<Record<ToolSlot, boolean>> = {
     section: !is2dGeometry,
-    measure: !is2dGeometry,
+    // A phone has no Measure: it is little use on a touch screen, and its place goes to the tools after it.
+    measure: !is2dGeometry && !isMobile,
     comment: !is2dGeometry && hasCommentTool,
     fit: true,
     ar: mobileAction !== undefined,
@@ -469,12 +780,22 @@ function ViewerControlsBody({
     settings: true,
     actions: actions !== undefined,
   };
-  const inLine = new Set(phoneToolPriority.filter((slot) => present[slot]).slice(0, phoneLineToolCount(frameWidth)));
+  // Viewer settings never leaves a desktop line, so only the tools that can leave it are counted there.
+  const prioritized = phoneToolPriority.filter((slot) => present[slot] && (isMobile || slot !== 'settings'));
+  // The desktop line keeps as many tools as its viewer frame's width allows, in the same priority order.
+  const fittedCount = useFittedLineToolCount(
+    { barRef, overflowTrigger: overflow.anchorRef },
+    !isMobile,
+    prioritized.length,
+  );
+  const inLine = new Set(prioritized.slice(0, isMobile ? phoneLineToolCount(frameWidth) : fittedCount));
+  const hasDesktopOverflow = !isMobile && fittedCount < prioritized.length;
   const slotProps = (
     slot: ToolSlot,
   ): Readonly<{ tool: ToolSlot; isOverflowed: boolean; overflow: ViewerToolOverflow }> => ({
     tool: slot,
-    isOverflowed: isMobile && (slot === 'actions' || !inLine.has(slot)),
+    // On a phone the host's actions always live in the ⋯ drawer; on desktop they stay in the line.
+    isOverflowed: isMobile ? slot === 'actions' || !inLine.has(slot) : slot !== 'actions' && !inLine.has(slot),
     overflow,
   });
   // Counted, so a phrase said twice in a row is a new node and is announced again.
@@ -497,10 +818,25 @@ function ViewerControlsBody({
     focusFirstControl(barRef.current?.querySelector('[data-tool-bar="measure"]') ?? undefined);
   }, []);
 
-  return (
-    <div ref={barRef} data-slot='viewer-controls' className={layout.bar} style={barStyle}>
-      {!is2dGeometry && (isSectionViewActive || isMeasureActive || isCommentActive) ? (
+  const announcer = (
+    <span role='status' className='sr-only'>
+      <span key={announcement.count}>{announcement.phrase}</span>
+    </span>
+  );
+  const bar = (
+    <div
+      ref={barRef}
+      id={barId}
+      data-slot='viewer-controls'
+      data-state={isOpen ? 'open' : 'closed'}
+      className={cn(layout.bar, !isOpen && 'hidden')}
+      style={barStyle}
+    >
+      {isToolRunning || earlierComments !== undefined ? (
         <div data-slot='viewer-tool-rows' className={layout.toolRows}>
+          {earlierComments === undefined ? null : (
+            <EarlierCommentsRow count={earlierComments.count} onHide={earlierComments.onHide} />
+          )}
           {isSectionViewActive ? (
             <ToolRow
               tool='section'
@@ -560,6 +896,8 @@ function ViewerControlsBody({
       <div
         role='group'
         aria-label='Viewer controls'
+        data-slot='viewer-controls-line'
+        data-stacked={isLeadingStacked}
         className='flex shrink-0 flex-wrap items-center justify-center gap-1 self-center text-muted-foreground [&_button]:font-normal [&_button:focus-visible]:text-foreground [&_button:hover]:text-foreground [&_button[aria-expanded=true]]:text-foreground [&_button[aria-pressed=true]]:text-foreground [&_button[data-state=open]]:text-foreground'
       >
         {leading === undefined ? null : (
@@ -568,7 +906,7 @@ function ViewerControlsBody({
               ref={leadingRef}
               data-slot='viewer-leading'
               className={cn(
-                'flex min-w-0 items-center gap-1 empty:hidden',
+                'flex min-w-0 items-center gap-1 empty:hidden [&_button]:shape-round',
                 'h-7',
                 isLeadingStacked && 'h-8 basis-full justify-center border-b pb-1',
               )}
@@ -584,9 +922,11 @@ function ViewerControlsBody({
               <ViewerToolSlot {...slotProps('section')}>
                 <SectionViewControl shortcut={keys.section} onStart={focusSectionRow} />
               </ViewerToolSlot>
-              <ViewerToolSlot {...slotProps('measure')}>
-                <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
-              </ViewerToolSlot>
+              {isMobile ? null : (
+                <ViewerToolSlot {...slotProps('measure')}>
+                  <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
+                </ViewerToolSlot>
+              )}
               {hasCommentTool ? (
                 <ViewerToolSlot {...slotProps('comment')}>
                   <CommentControl shortcut={keys.comment} />
@@ -604,7 +944,7 @@ function ViewerControlsBody({
           ) : (
             <>
               <FullscreenViewControl />
-              {mobileAction}
+              <ViewerToolSlot {...slotProps('ar')}>{mobileAction}</ViewerToolSlot>
             </>
           )}
           {capture === undefined ? null : (
@@ -621,7 +961,7 @@ function ViewerControlsBody({
               <ViewerToolSlot {...slotProps('actions')}>{actions}</ViewerToolSlot>
             </>
           )}
-          {isMobile ? (
+          {isMobile || hasDesktopOverflow ? (
             <>
               <Hairline />
               <MoreToolsControl overflow={overflow} />
@@ -629,9 +969,27 @@ function ViewerControlsBody({
           ) : null}
         </div>
       </div>
-      <span role='status' className='sr-only'>
-        <span key={announcement.count}>{announcement.phrase}</span>
-      </span>
+      {isMobile ? null : announcer}
+    </div>
+  );
+  if (!isMobile) {
+    return bar;
+  }
+  return (
+    /* A phone's dock: the bar, then the toggle in the stage's bottom-right corner. The bar opens out of the corner
+     beside it, and while closed it stays mounted (hidden), so a capture, an AR launch and the keys carry on. The corner
+     is inset 16 px on both sides (the stage's 8 px and the dock's 8 px), so the toggle centres over a drawer header's
+     Close below it, and the bar sits 4 px from the toggle, as the header's buttons sit from each other. Under 330 px the
+     right inset is 12 px, so a 320 px phone's line keeps its four tools. */
+    <div
+      data-slot='viewer-controls-dock'
+      className='pointer-events-none flex max-h-full min-h-0 w-full max-w-full min-w-0 items-end justify-end-safe gap-1 pr-2 pb-2 max-[329px]:pr-1'
+    >
+      {/* First in the tab order, so Tab from the toggle enters the tools it shows; drawn last, in the corner. */}
+      <ViewerBarToggle isOpen={isOpen} barId={barId} onToggle={toggleOpen} />
+      {bar}
+      {/* Outside the bar, so a key's result is still spoken while the bar is closed. */}
+      {announcer}
     </div>
   );
 }

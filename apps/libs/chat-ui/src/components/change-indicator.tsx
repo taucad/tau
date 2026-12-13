@@ -1,4 +1,5 @@
 import { cn } from '@taucad/ui/utils/cn';
+import { formatCount } from '#utils/count-of.js';
 
 type ChangeIndicatorProps = {
   readonly linesAdded: number;
@@ -20,7 +21,7 @@ export function ChangeIndicator({
             colorMode === 'header-hover' && 'text-inherit group-hover/file-mutation-trigger:text-success',
           )}
         >
-          +{linesAdded}
+          +{formatCount(linesAdded)}
         </span>
       )}
       {linesRemoved > 0 && (
@@ -30,7 +31,7 @@ export function ChangeIndicator({
             colorMode === 'header-hover' && 'text-inherit group-hover/file-mutation-trigger:text-destructive',
           )}
         >
-          -{linesRemoved}
+          -{formatCount(linesRemoved)}
         </span>
       )}
     </span>

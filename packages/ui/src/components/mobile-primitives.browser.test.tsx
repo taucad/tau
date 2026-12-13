@@ -11,9 +11,16 @@ import { DensityProvider } from '#components/density-context.js';
 import { Drawer, DrawerContent, DrawerGroup, DrawerTitle } from '#components/drawer.js';
 import { HeaderBar } from '#components/header-bar.js';
 import { Input, InputHost } from '#components/input.js';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '#components/input-group.js';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupTextarea,
+} from '#components/input-group.js';
 import { SearchInput } from '#components/search-input.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#components/select.js';
+import { Textarea } from '#components/textarea.js';
 
 declare module 'vitest/internal/browser' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
@@ -81,7 +88,7 @@ const size = (element: Element): { width: number; height: number } => {
 };
 
 const Icon = ({ label, className }: { readonly label: string; readonly className?: string }) => (
-  <Button variant='ghost' size='icon-sm' aria-label={label} className={className}>
+  <Button variant='ghost' size='icon-dense' aria-label={label} className={className}>
     <FileIcon aria-hidden />
   </Button>
 );
@@ -552,6 +559,60 @@ describe('search field', () => {
     }
   });
 
+  it('should inset the clear circle as far from the capsule end as from its top and bottom', () => {
+    render(
+      <>
+        <SearchInput readOnly value='Viewer' aria-label='Shipped' onClear={() => undefined} />
+        <SearchInput readOnly value='Viewer' controlSize='chrome' aria-label='Chrome' onClear={() => undefined} />
+        <SearchInput readOnly value='Viewer' controlSize='control' aria-label='Control' onClear={() => undefined} />
+      </>,
+    );
+
+    const expected = { Shipped: [32, 24, 4], Chrome: [44, 28, 8], Control: [36, 24, 6] } as const;
+    for (const [name, [height, diameter, inset]] of Object.entries(expected)) {
+      const field = screen.getByRole('searchbox', { name });
+      const clear = field.parentElement!.querySelector('button')!;
+      const fieldBox = field.getBoundingClientRect();
+      const clearBox = clear.getBoundingClientRect();
+      expect(
+        [
+          fieldBox.height,
+          clearBox.width,
+          clearBox.height,
+          fieldBox.right - clearBox.right,
+          clearBox.top - fieldBox.top,
+          fieldBox.bottom - clearBox.bottom,
+        ],
+        name,
+      ).toEqual([height, diameter, diameter, inset, inset, inset]);
+      expect(Number.parseFloat(getComputedStyle(clear).borderTopLeftRadius), name).toBeGreaterThanOrEqual(diameter / 2);
+      // The typed text stops before the clear circle.
+      expect(fieldBox.right - Number.parseFloat(getComputedStyle(field).paddingRight), name).toBeLessThanOrEqual(
+        clearBox.left,
+      );
+    }
+  });
+
+  it('should keep the clear at its desktop inset and corner on a desktop', async () => {
+    await desktop();
+    render(
+      <>
+        <SearchInput readOnly value='Viewer' controlSize='chrome' aria-label='Search' onClear={() => undefined} />
+        <Button variant='secondary' size='icon-xs' aria-label='Shipped' />
+      </>,
+    );
+
+    const field = screen.getByRole('searchbox', { name: 'Search' });
+    const clear = screen.getByRole('button', { name: 'Clear search' });
+    expect([
+      clear.getBoundingClientRect().width,
+      field.getBoundingClientRect().right - clear.getBoundingClientRect().right,
+    ]).toEqual([24, 4]);
+    expect(getComputedStyle(clear).borderTopLeftRadius).toBe(
+      getComputedStyle(screen.getByRole('button', { name: 'Shipped' })).borderTopLeftRadius,
+    );
+  });
+
   it('should keep the field corner on a desktop', async () => {
     await desktop();
     render(
@@ -566,7 +627,8 @@ describe('search field', () => {
     );
   });
 
-  it('should draw a page search 44px high with a 20px glyph inset 12px on a touch tablet, and 16px text', async () => {
+  /* Compact touch (Rule 10, 2026-12-08) supersedes OP33's 44px page search on a touch tablet: it keeps the desktop field. */
+  it('should keep a page search at the desktop field with its 16px glyph inset 8px on a touch tablet, and 16px text', async () => {
     await page.viewport(1024, 768);
     render(<SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />);
 
@@ -574,8 +636,8 @@ describe('search field', () => {
     const glyph = field.parentElement!.querySelector('svg')!;
     const fieldBox = field.getBoundingClientRect();
     const glyphBox = glyph.getBoundingClientRect();
-    expect([getComputedStyle(field).height, getComputedStyle(field).fontSize]).toEqual(['44px', '16px']);
-    expect([glyphBox.width, glyphBox.left - fieldBox.left, glyphBox.top - fieldBox.top]).toEqual([20, 12, 12]);
+    expect([getComputedStyle(field).height, getComputedStyle(field).fontSize]).toEqual(['32px', '16px']);
+    expect([glyphBox.width, glyphBox.left - fieldBox.left, glyphBox.top - fieldBox.top]).toEqual([16, 8, 8]);
   });
 
   it('should keep a pane search at its desktop size on a touch tablet', async () => {
@@ -605,6 +667,52 @@ describe('search field', () => {
         shipped.fontSize,
         shipped.paddingLeft,
       ]);
+    }
+  });
+});
+
+describe('text field shape', () => {
+  it('should draw every single-line field as the capsule on a phone, and keep a multi-line group its corner (Rule 3)', () => {
+    render(
+      <>
+        <Input readOnly aria-label='Field' />
+        <InputGroup controlSize='chrome' aria-label='Chrome group'>
+          <InputGroupInput readOnly aria-label='Grouped' />
+        </InputGroup>
+        <InputGroup aria-label='Notes group'>
+          <InputGroupTextarea readOnly aria-label='Notes' />
+        </InputGroup>
+        <Textarea readOnly aria-label='Description' />
+      </>,
+    );
+
+    const isCapsule = (element: Element): boolean =>
+      Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) >= element.getBoundingClientRect().height / 2;
+    expect(isCapsule(screen.getByRole('textbox', { name: 'Field' }))).toBe(true);
+    expect(isCapsule(screen.getByRole('group', { name: 'Chrome group' }))).toBe(true);
+    expect(isCapsule(screen.getByRole('group', { name: 'Notes group' }))).toBe(false);
+    expect(isCapsule(screen.getByRole('textbox', { name: 'Description' }))).toBe(false);
+    expect(getComputedStyle(screen.getByRole('textbox', { name: 'Grouped' })).borderTopLeftRadius).toBe('0px');
+  });
+
+  it('should keep the ladder corner of every field on a desktop', async () => {
+    await desktop();
+    render(
+      <>
+        <Input readOnly aria-label='Field' />
+        <InputGroup aria-label='Group'>
+          <InputGroupInput readOnly aria-label='Grouped' />
+        </InputGroup>
+        <div data-testid='ladder' className='h-8 rounded-md' />
+      </>,
+    );
+
+    const ladder = getComputedStyle(screen.getByTestId('ladder')).borderTopLeftRadius;
+    for (const element of [
+      screen.getByRole('textbox', { name: 'Field' }),
+      screen.getByRole('group', { name: 'Group' }),
+    ]) {
+      expect(getComputedStyle(element).borderTopLeftRadius).toBe(ladder);
     }
   });
 });

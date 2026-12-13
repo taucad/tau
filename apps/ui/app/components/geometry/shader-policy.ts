@@ -54,6 +54,21 @@ export const shaderSites = [
     risks: ['camera', 'spatial-frame', 'derivatives', 'transparency', 'depth', 'lifecycle', 'hot-path'],
   },
   {
+    id: 'ground-shadow',
+    helpers: [
+      'packages/viewer/src/graphics/three/ground/backdrop.ts',
+      'packages/viewer/src/graphics/three/ground/ground-occlusion.ts',
+    ],
+    modules: [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.ts',
+      'packages/viewer/src/graphics/three/ground/ground-shadow-composite.ts',
+      'packages/viewer/src/graphics/three/ground/ground-light-pool.ts',
+    ],
+    authoring: ['tsl', 'render-pass'],
+    backends: ['webgl', 'webgpu'],
+    risks: ['custom-position', 'depth', 'transparency', 'lifecycle'],
+  },
+  {
     id: 'scene-overlay',
     modules: ['packages/viewer/src/graphics/three/scene-overlay.tsx'],
     authoring: ['render-pass'],
@@ -130,6 +145,8 @@ export const shaderSites = [
       'packages/viewer/src/graphics/three/surface-reuse.ts',
       'packages/viewer/src/graphics/three/camera-preparation.ts',
       'packages/viewer/src/graphics/three/transmission-retirement.ts',
+      'packages/viewer/src/graphics/three/transmission-layering.ts',
+      'packages/viewer/src/graphics/three/page-background-output.ts',
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.ts',
       'packages/viewer/src/graphics/three/webgpu-stencil-state.ts',
       'packages/viewer/src/graphics/three/webgl-clear-state.ts',
@@ -289,10 +306,36 @@ export const shaderEvidence = {
       'fades radially before the camera-sized proxy boundary',
       'packages/viewer/src/graphics/three/materials/infinite-grid-material.node.test.ts::matches stable stripped material JSON snapshot',
     ),
-    pixels: [`${graphicsBackendEndToEnd}::framed GLTF keeps the complete radial grid fade for`],
+    pixels: [
+      `${graphicsBackendEndToEnd}::framed GLTF keeps the complete radial grid fade for`,
+      'packages/viewer/src/graphics/svg/svg-grid-parity.browser.test.tsx::should draw the SVG grid as the %s 3D grid draws it in %s mode',
+    ],
     'depth-clipping': [
       `${graphicsBackendEndToEnd}::framed GLTF keeps the complete radial grid fade for`,
       `${graphicsBackendEndToEnd}::keeps nearby rear GLTF edges occluded behind the front slab`,
+    ],
+  },
+  'ground-shadow': {
+    reference: [
+      'packages/viewer/src/graphics/three/ground/ground-frame.test.ts::should match the golden shears and layers',
+    ],
+    'generated-source': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    'real-compile': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    pixels: [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    'backend-differential': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    'depth-clipping': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    lifecycle: [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.test.ts::should release its area targets on dispose',
     ],
   },
   'scene-overlay': evidence(
@@ -482,6 +525,7 @@ export const shaderEvidence = {
     'generated-source': [
       'packages/viewer/src/graphics/three/gtao-node.test.ts::should stay pinned to the three release it copies',
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.test.ts::should require requalification when Three sampled-view caching or texture lifetime changes',
+      'packages/viewer/src/graphics/three/transmission-layering.test.ts::should pin the upstream draw order and copy contract it relies on',
       'packages/viewer/src/graphics/three/webgl-clear-state.test.ts::should require requalification when Three color-clear or mask caching changes',
       'packages/viewer/src/graphics/three/ao-denoise.test.ts::should preserve the deterministic depth and normal %s graph',
       'packages/viewer/src/graphics/three/fxaa.test.ts::should preserve the resource-free FXAA graph for a caller-owned color input',
@@ -493,6 +537,8 @@ export const shaderEvidence = {
     ],
     pixels: [
       'packages/viewer/src/graphics/three/fxaa.browser.test.ts::should retain surface boundary quality with bounded FXAA on %s',
+      'packages/viewer/src/graphics/three/page-background.browser.test.ts::should tint the page colour through a coloured lens once the scene draws it on %s',
+      'packages/viewer/src/graphics/three/transmission-layering.browser.test.ts::should show a coloured lens through the lens in front of it on %s',
       'packages/viewer/src/graphics/three/post-processing-antialias.browser.test.tsx::should retain planetary surface boundaries and motion with six-step filtering at 5K on %s',
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.browser.test.ts::should preserve sampled depth and attachment stencil through resize/recreation',
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.browser.test.ts::should restore repeated stencil references across passes and framebuffer copies',
@@ -508,6 +554,7 @@ export const shaderEvidence = {
     'backend-differential': [
       'packages/viewer/src/graphics/three/post-processing-antialias.browser.test.tsx::should keep contact AO smooth without erasing it',
       'packages/viewer/src/graphics/three/gtao-falloff.browser.test.ts::should weight GTAO samples by the smooth 3D-distance falloff, not the hard slab, on %s',
+      'packages/viewer/src/graphics/three/transmission-layering.browser.test.ts::should show a coloured lens through the lens in front of it on %s',
     ],
     'real-compile': [
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.browser.test.ts::should preserve sampled depth and attachment stencil through resize/recreation',
@@ -557,6 +604,9 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/canvas-three-gl.test.ts::should configure both native camera projections before the first WebGPU scene pass',
     ],
     'structural-perf': [
+      'packages/viewer/src/graphics/three/transmission-layering.test.ts::should copy once per overlapping layer, forget what a copy captured, and restart each render',
+      'packages/viewer/src/graphics/three/transmission-layering.test.ts::should spend the refresh budget on the frontmost layers once a view settles',
+      'packages/viewer/src/graphics/three/transmission-layering.test.ts::should not copy for side-by-side lenses, opaque draws, back-side passes or overrides',
       'packages/viewer/src/graphics/three/post-processing-webgpu.test.tsx::should share D24S8 on node WebGL2 and prepare all three views before drawing',
       'packages/viewer/src/graphics/three/post-processing-webgpu.test.tsx::should reuse scene color with compact composition and precise depth on %s',
       'packages/viewer/src/graphics/three/post-processing-antialias.browser.test.tsx::should occlude grid and hidden outlines through actual stencil caps',

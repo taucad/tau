@@ -296,6 +296,7 @@ const queueAdmission = () =>
     }
     return {
       runId: gesture.requestId,
+      attempt: 0,
       leaseTurnId: gesture.message.id,
       request: {
         kind: 'send',

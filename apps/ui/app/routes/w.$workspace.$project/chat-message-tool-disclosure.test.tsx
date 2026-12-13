@@ -52,7 +52,7 @@ describe('tool disclosure content parity', () => {
 
   it.each([
     ['ready', 'Rendered'],
-    ['error', 'Failed to render'],
+    ['error', 'Couldn’t render'],
   ] as const)('shows truthful %s kernel status without empty diagnostics', (status, verb) => {
     render(
       <ChatMessageToolGetKernelResult
@@ -77,7 +77,7 @@ describe('tool disclosure content parity', () => {
         })}
       />,
     );
-    expect(screen.getByText('0 requirements')).toBeInTheDocument();
+    expect(screen.getByText('No tests ran')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -87,12 +87,12 @@ describe('tool disclosure content parity', () => {
         part={admittedForTest({
           toolCallId: 'image',
           state: 'output-available',
-          input: { ...input, mode: 'single' },
+          input: { ...input, angles: ['isometric'] },
           output: { images: [{ view: 'front', dataUrl: 'offloaded:image' }] },
         })}
       />,
     );
-    expect(screen.getByText('Captured').parentElement).toHaveTextContent('1 screenshot');
+    expect(screen.getByText('Captured').parentElement).toHaveTextContent('front view');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -102,12 +102,12 @@ describe('tool disclosure content parity', () => {
         part={admittedForTest({
           toolCallId: 'image',
           state: 'output-available',
-          input: { ...input, mode: 'single' },
+          input: { ...input, angles: ['isometric'] },
           output: { images: [{ view: 'front', dataUrl: 'data:image/png;base64,AA==' }] },
         })}
       />,
     );
-    const toggle = screen.getByRole('button', { name: /Captured 1 screenshot/ });
+    const toggle = screen.getByRole('button', { name: /Captured front view/u });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     toggle.focus();
     await userEvent.keyboard('{Enter}');

@@ -1436,13 +1436,20 @@ describe('rpc-handlers', () => {
         const fileManager = createMockFileManager();
         const deps = buildDeps({ projectRef, fileManager, headlessImageService: { export: exportImage } });
 
-        const result = await deps.images!.captureImages({ mode: 'single', targetFile: 'src/pen.ts' });
+        const result = await deps.images!.captureImages({ angles: ['isometric'], targetFile: 'src/pen.ts' });
 
         expect(result).toEqual({
           success: true,
-          images: [{ view: 'isometric', dataUrl: captureDataUrl() }],
+          images: [{ view: 'isometric', dataUrl: captureDataUrl(), cardPicture: { dataUrl: captureDataUrl() } }],
         });
-        expect(exportImage).toHaveBeenCalledOnce();
+        // The capture, then its card picture: a second job on the same GLB in the card look.
+        expect(exportImage).toHaveBeenCalledTimes(2);
+        expect(exportImage.mock.calls[1]![0]).toMatchObject({
+          kind: 'capture',
+          identity: 'capture:src/pen.ts:geometry-hash:agent:isometric:card',
+          content: gltfRendering.artifact.content,
+          exportOptions: { mode: 'single', width: 800, height: 600, axes: false, scaleBar: false },
+        });
         const job = exportImage.mock.calls[0]![0];
         if (job.sourceFormat !== 'glb' || job.kind !== 'capture') {
           throw new Error('Expected a GLB capture job');
@@ -1513,7 +1520,7 @@ describe('rpc-handlers', () => {
           .fn<NonNullable<RpcHandlerDependencies['headlessImageService']>['export']>()
           .mockResolvedValue([{ name: 'render.webp', mimeType: 'image/webp', bytes: captureWebp() }]);
         const deps = buildDeps({ projectRef, headlessImageService: { export: exportImage } });
-        const result = await deps.images!.captureImages({ mode: 'single', targetFile: entryPath });
+        const result = await deps.images!.captureImages({ angles: ['isometric'], targetFile: entryPath });
         return { result, job: exportImage.mock.calls[0]![0] };
       };
 
@@ -1545,7 +1552,7 @@ describe('rpc-handlers', () => {
 
         expect(result).toEqual({
           success: true,
-          images: [{ view: 'isometric', dataUrl: captureDataUrl() }],
+          images: [{ view: 'isometric', dataUrl: captureDataUrl(), cardPicture: { dataUrl: captureDataUrl() } }],
           message: omittedSectionCutsNotice,
         });
       });
@@ -1568,26 +1575,27 @@ describe('rpc-handlers', () => {
         const deps = buildDeps({ projectRef, fileManager, headlessImageService: { export: exportImage } });
 
         const result = await deps.images!.captureImages({
-          mode: 'multi_angle',
+          angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
           targetFile: 'pen.ts',
           includeEdges: false,
         });
 
         expect(result).toEqual({
           success: true,
-          images: [
-            { view: 'front', dataUrl: captureDataUrl(0) },
-            { view: 'back', dataUrl: captureDataUrl(1) },
-            { view: 'right', dataUrl: captureDataUrl(2) },
-            { view: 'left', dataUrl: captureDataUrl(3) },
-            { view: 'top', dataUrl: captureDataUrl(4) },
-            { view: 'bottom', dataUrl: captureDataUrl(5) },
-          ],
+          images: ['front', 'back', 'right', 'left', 'top', 'bottom'].map((view, index) => ({
+            view,
+            dataUrl: captureDataUrl(index),
+            cardPicture: { dataUrl: captureDataUrl(index) },
+          })),
         });
-        expect(exportImage).toHaveBeenCalledOnce();
-        expect(exportImage).toHaveBeenCalledWith({
+        expect(exportImage).toHaveBeenCalledTimes(2);
+        expect(exportImage.mock.calls[1]![0]).toMatchObject({
+          identity: 'capture:pen.ts:geometry-hash:agent:front,back,right,left,top,bottom:card',
+          exportOptions: { mode: 'batch', width: 800, height: 600, lines: false },
+        });
+        expect(exportImage).toHaveBeenNthCalledWith(1, {
           kind: 'capture',
-          identity: 'capture:pen.ts:geometry-hash:agent:orthographic',
+          identity: 'capture:pen.ts:geometry-hash:agent:front,back,right,left,top,bottom',
           sourceFormat: 'glb',
           geometryHash: 'geometry-hash',
           sourcePath: entryPath,
@@ -1693,7 +1701,10 @@ describe('rpc-handlers', () => {
           .mockResolvedValue([{ name: 'render-front.webp', mimeType: 'image/webp', bytes: new Uint8Array([1]) }]);
         const deps = buildDeps({ projectRef, headlessImageService: { export: exportImage } });
 
-        const result = await deps.images!.captureImages({ mode: 'multi_angle', targetFile: 'pen.ts' });
+        const result = await deps.images!.captureImages({
+          angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+          targetFile: 'pen.ts',
+        });
 
         expect(result).toEqual({
           success: false,
@@ -1712,21 +1723,21 @@ describe('rpc-handlers', () => {
           .mockResolvedValue([{ name: 'render.webp', mimeType: 'image/webp', bytes: new Uint8Array() }]);
         const deps = buildDeps({ projectRef, headlessImageService: { export: exportImage } });
 
-        expect(await deps.images!.captureImages({ mode: 'single', targetFile: 'pen.ts' })).toEqual({
+        expect(await deps.images!.captureImages({ angles: ['isometric'], targetFile: 'pen.ts' })).toEqual({
           success: false,
           errorCode: 'IO_ERROR',
           message: 'Image capture expected non-empty image/webp artifacts',
         });
 
         exportImage.mockResolvedValue([{ name: 'render.webp', mimeType: 'image/png', bytes: new Uint8Array([1]) }]);
-        expect(await deps.images!.captureImages({ mode: 'single', targetFile: 'pen.ts' })).toEqual({
+        expect(await deps.images!.captureImages({ angles: ['isometric'], targetFile: 'pen.ts' })).toEqual({
           success: false,
           errorCode: 'IO_ERROR',
           message: 'Image capture expected non-empty image/webp artifacts',
         });
       });
 
-      it('returns one truthful drawing PNG for either SVG capture mode, with a note on multi_angle', async () => {
+      it('returns one truthful drawing PNG for any angles, with a note on angles other than the default', async () => {
         const rendering = {
           ...gltfRendering,
           view: 'drawing',
@@ -1744,7 +1755,7 @@ describe('rpc-handlers', () => {
           .mockResolvedValue([{ name: 'drawing.png', mimeType: 'image/png', bytes: capturePng() }]);
         const deps = buildDeps({ projectRef, headlessImageService: { export: exportImage } });
 
-        await expect(deps.images!.captureImages({ mode: 'single', targetFile: 'drawing.ts' })).resolves.toEqual({
+        await expect(deps.images!.captureImages({ angles: ['isometric'], targetFile: 'drawing.ts' })).resolves.toEqual({
           success: true,
           images: [
             { view: 'drawing', dataUrl: `data:image/png;base64,${Buffer.from(capturePng()).toString('base64')}` },
@@ -1755,13 +1766,18 @@ describe('rpc-handlers', () => {
         );
 
         exportImage.mockClear();
-        await expect(deps.images!.captureImages({ mode: 'multi_angle', targetFile: 'drawing.ts' })).resolves.toEqual({
+        await expect(
+          deps.images!.captureImages({
+            angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+            targetFile: 'drawing.ts',
+          }),
+        ).resolves.toEqual({
           success: true,
           images: [
             { view: 'drawing', dataUrl: `data:image/png;base64,${Buffer.from(capturePng()).toString('base64')}` },
           ],
           message:
-            'View drawing is a 2D drawing with one canonical view, so multi_angle returned one image; its six camera angles apply to 3D views only.',
+            'View drawing is a 2D drawing with one canonical view, so angles returned one image; camera angles apply to 3D views only.',
         });
         expect(exportImage).toHaveBeenCalledOnce();
       });
@@ -1780,7 +1796,7 @@ describe('rpc-handlers', () => {
         const exportImage = vi.fn<NonNullable<RpcHandlerDependencies['headlessImageService']>['export']>();
         const deps = buildDeps({ projectRef, headlessImageService: { export: exportImage } });
 
-        await expect(deps.images!.captureImages({ mode: 'single', targetFile: 'live.ts' })).resolves.toEqual({
+        await expect(deps.images!.captureImages({ angles: ['isometric'], targetFile: 'live.ts' })).resolves.toEqual({
           success: false,
           errorCode: 'IO_ERROR',
           message: 'Unsupported CAD artifact: application/x-webrtc',
@@ -1795,7 +1811,7 @@ describe('rpc-handlers', () => {
         const exportImage = vi.fn<NonNullable<RpcHandlerDependencies['headlessImageService']>['export']>();
         const deps = buildDeps({ projectRef, headlessImageService: { export: exportImage } });
 
-        const result = await deps.images!.captureImages({ mode: 'single', targetFile: 'pen.ts' });
+        const result = await deps.images!.captureImages({ angles: ['isometric'], targetFile: 'pen.ts' });
 
         expect(result).toEqual({
           success: false,

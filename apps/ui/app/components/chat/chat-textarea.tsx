@@ -156,6 +156,22 @@ const DraftCommentList = lazyCode(async () => {
   return { default: module.DraftCommentList };
 });
 
+/**
+ * The notices above the main composer: where its agent runs, a run on another device, a paused run's interrupt.
+ *
+ * None shows the draft, so none renders for a keystroke (editor-layout-performance R10): they take no props and render
+ * only for their own state, which reaches them through the chat's context and store.
+ */
+const ChatComposerNotices = memo(function ChatComposerNotices(): React.JSX.Element {
+  return (
+    <>
+      <ChatPlacementNotice />
+      <ChatRunElsewhereNotice />
+      <ChatApprovalBanner />
+    </>
+  );
+});
+
 export const ChatTextarea = memo(function ({
   ref,
   onSubmit,
@@ -319,6 +335,16 @@ export const ChatTextarea = memo(function ({
     onViewerScreenshotDrop: handleViewerScreenshotDrop,
     onAddContextChips: handleAddContextChips,
   });
+  /* A send on a phone ends the person's turn at the composer: it folds unless the editor kept focus through it. */
+  const { isSubmitting, handleTextareaRelease } = logic;
+  const wasSubmittingRef = useRef(false);
+  useEffect(() => {
+    const wasSubmitting = wasSubmittingRef.current;
+    wasSubmittingRef.current = isSubmitting;
+    if (enableMobileCollapse && wasSubmitting && !isSubmitting) {
+      handleTextareaRelease();
+    }
+  }, [enableMobileCollapse, handleTextareaRelease, isSubmitting]);
   const markUp = useComposerMarkUp({
     mode,
     markupByAttachment: logic.markupByAttachment,
@@ -577,14 +603,7 @@ export const ChatTextarea = memo(function ({
    * main composer, and only under a real session: the new-project composer runs
    * on `ChatComposerProvider`, which has no chat to be paused. An agent this
    * device cannot reach is explained in the same place, beside its choice. */
-  const composerNotices =
-    mode === 'main' && projectContext && session ? (
-      <>
-        <ChatPlacementNotice />
-        <ChatRunElsewhereNotice />
-        <ChatApprovalBanner />
-      </>
-    ) : undefined;
+  const composerNotices = mode === 'main' && projectContext && session ? <ChatComposerNotices /> : undefined;
 
   /* Home's painted draft (its host hands the early input over): an Enter on it nobody edited is decided from Home's
    * record as the project route's is from the chat's (ruling 2026-11-17T03:43Z), waiting while it is unread, so one

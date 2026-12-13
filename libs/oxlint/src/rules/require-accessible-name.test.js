@@ -15,7 +15,7 @@ describe('require-accessible-name', () => {
     ruleTester.run('require-accessible-name', requireAccessibleNameRule, {
       valid: [
         { name: 'labelled icon button', code: "<Button size='icon' aria-label='Close'><X /></Button>" },
-        { name: 'labelledby icon button', code: "<Button size='icon-sm' aria-labelledby='title'><X /></Button>" },
+        { name: 'labelledby icon button', code: "<Button size='icon-dense' aria-labelledby='title'><X /></Button>" },
         { name: 'titled icon button', code: "<Button size='icon' title='Close'><X /></Button>" },
         { name: 'sr-only child', code: "<Button size='icon'><X /><span className='sr-only'>Close</span></Button>" },
         { name: 'visible text child', code: "<Button size='icon'>Go</Button>" },

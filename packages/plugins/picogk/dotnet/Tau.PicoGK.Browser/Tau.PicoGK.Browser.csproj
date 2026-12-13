@@ -43,6 +43,21 @@
     <NativeFileReference Include="$(TauPicoGKArchiveRoot)/libblosc.a" />
     <NativeFileReference Include="$(TauPicoGKArchiveRoot)/libz.a" />
   </ItemGroup>
+  <!-- Framework assemblies a model reaches that the host itself barely uses, so the trimmer would drop them or
+       most of their API while the compiler still offers it (tau-brain research/picogk-browser-trimmed-facade-load-failure.md).
+       `List<T>` collection expressions compile to CollectionsMarshal. Each root is small; larger, rarer assemblies
+       (Regex, PLINQ, XML, compression) stay trimmed and CompilationService reports their use as a compile error. -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="System.Runtime.InteropServices" />
+    <TrimmerRootAssembly Include="System.Runtime.Intrinsics" />
+    <TrimmerRootAssembly Include="System.Collections.Concurrent" />
+    <TrimmerRootAssembly Include="System.Threading.Tasks.Parallel" />
+    <TrimmerRootAssembly Include="System.Threading.ThreadPool" />
+    <TrimmerRootAssembly Include="System.Text.Encoding.Extensions" />
+    <TrimmerRootAssembly Include="System.ComponentModel.Primitives" />
+    <TrimmerRootAssembly Include="System.ObjectModel" />
+    <TrimmerRootAssembly Include="System.Diagnostics.StackTrace" />
+  </ItemGroup>
   <Import Project="$(TauPicoGKRetentionProps)" Condition="Exists('$(TauPicoGKRetentionProps)')" />
   <Target Name="ValidateBrowserHostInputs" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(PicoGKProject)')" Text="Provide the qualified browser PicoGK project via PicoGKProject." />

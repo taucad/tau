@@ -30,6 +30,8 @@ export type BundleResult = {
   issues: VmIssue[];
   success: boolean;
   dependencies: string[];
+  /** Dependencies the code names by project path (asset references) instead of embedding. */
+  referencedPaths: string[];
   unresolvedPaths: string[];
 };
 
@@ -134,6 +136,7 @@ const loaders: Record<BundlerSourceIntent, Loader> = {
   base64: 'base64',
   dataurl: 'dataurl',
   file: 'dataurl',
+  url: 'text',
 };
 
 const scriptLoader = (path: string): Loader => {
@@ -403,6 +406,7 @@ export class EsbuildBundler {
         sourceMap,
         issues,
         dependencies: observation.dependencies,
+        referencedPaths: observation.referencedPaths,
         unresolvedPaths: observation.unresolvedPaths,
         success: output !== undefined,
       };
@@ -412,6 +416,7 @@ export class EsbuildBundler {
         code: '',
         issues: [...issuesFromError(error), ...observation.issues.map(packageWarning)],
         dependencies: observation.dependencies,
+        referencedPaths: observation.referencedPaths,
         unresolvedPaths: observation.unresolvedPaths,
         success: false,
       };

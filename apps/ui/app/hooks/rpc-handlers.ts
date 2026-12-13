@@ -74,13 +74,9 @@ import {
   seemsBinary,
 } from '@taucad/filesystem';
 import { z } from 'zod';
-import {
-  canonicalCaptureViews,
-  captureCadImages,
-  captureFilesToDataUrls,
-  omittedSectionCutsNotice,
-} from '#services/headless-capture.js';
+import { captureCadImages, captureFilesToDataUrls, omittedSectionCutsNotice } from '#services/headless-capture.js';
 import { planarMultiAngleNotice } from '@taucad/agent-tools/capture';
+import { isDefaultCaptureAngles } from '@taucad/chat/schemas/tools/screenshot';
 
 /** Source of file write operations */
 type FileWriteSource = 'editor' | 'user' | 'machine';
@@ -805,32 +801,26 @@ function createBrowserImageClient(
 
         const includeEdges = input.includeEdges ?? true;
         try {
-          const { files, omittedSectionCutIds } = await captureCadImages({
+          const { files, omittedSectionCutIds, cardPictures } = await captureCadImages({
             cadRef: resolved.cadUnit,
             graphicsRef: findGraphicsRef(input.targetFile),
             imageService,
-            recipe: {
-              purpose: 'agent',
-              mode: input.mode === 'single' ? 'isometric' : 'orthographic',
-              includeEdges,
-            },
+            recipe: { purpose: 'agent', angles: input.angles, includeEdges },
           });
           const planar =
             resolved.cadSnapshot.context.rendering?.success === true &&
             asKnownArtifact(resolved.cadSnapshot.context.rendering.artifact)?.mimeType === 'image/svg+xml';
-          const views = planar
-            ? (['drawing'] as const)
-            : input.mode === 'single'
-              ? (['isometric'] as const)
-              : canonicalCaptureViews.map((view) => view.id);
+          const views = planar ? (['drawing'] as const) : input.angles;
           const dataUrls = captureFilesToDataUrls(files);
+          const cardDataUrls = cardPictures?.length === files.length ? captureFilesToDataUrls(cardPictures) : undefined;
           const images = views.map((view, index) => ({
             view,
             dataUrl: dataUrls[index]!,
+            ...(cardDataUrls?.[index] === undefined ? {} : { cardPicture: { dataUrl: cardDataUrls[index] } }),
           }));
           // One line each, so the agent never describes a cut the images do not show or expects six drawings.
           const notes = [
-            ...(planar && input.mode === 'multi_angle' ? [planarMultiAngleNotice('drawing')] : []),
+            ...(planar && !isDefaultCaptureAngles(input.angles) ? [planarMultiAngleNotice('drawing')] : []),
             ...(omittedSectionCutIds.length > 0 ? [omittedSectionCutsNotice] : []),
           ];
           return {

@@ -120,6 +120,9 @@ const finish = async (
   });
 };
 
+/* A project Tau Cloud can name: a cloud call names a project id, never a bare route key (route-key cloud identity). */
+const cloudAlpha = 'proj_AlphaCloudProject0000';
+
 const harness = (
   projectIds: readonly string[],
   wrapPort = (port: RevisionPort): RevisionPort => port,
@@ -2425,7 +2428,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       body: BodyInit | undefined;
     }> = [];
     /* Tau Cloud answers its advertisement `404` until the project is registered. */
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([cloudAlpha], (port) => ({
       ...port,
       listRemoteRefs: async () => {
         advertisements.push(requests.length);
@@ -2436,9 +2439,9 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       },
     }));
     await fixture.service
-      .createRootedFileSystem('/projects/alpha')
+      .createRootedFileSystem(`/projects/${cloudAlpha}`)
       .writeFile('tau.json', JSON.stringify({ name: 'Alpha project' }));
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(cloudAlpha);
     const original = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       requests.push({
@@ -2466,7 +2469,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       expect(puts).toEqual([
         {
           method: 'PUT',
-          url: 'https://api.test/v1/projects/alpha',
+          url: `https://api.test/v1/projects/${cloudAlpha}`,
           credentials: 'include',
           body: JSON.stringify({ name: 'Alpha project' }),
         },
@@ -2483,7 +2486,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * their working copies, each over its own directory; every cloud call either makes names the project.
    */
   it('should open two working copies of one project as two roots and name the project to the cloud (I5, I7)', async () => {
-    const projectId = 'proj_W4WorkerProjectAAAAA';
+    const projectId = 'proj_W4WorkerProjectAAAAAA';
     const first = workingCopyIdSchema.parse('wc_W4WorkerFirstAAAAAAAA');
     const second = workingCopyIdSchema.parse('wc_W4WorkerSecondAAAAAAA');
     const requests: Array<{ method: string; url: string }> = [];
@@ -2765,6 +2768,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const fixture = harness([key], (port) => ({ ...port, unavailableCheckouts: async () => unavailable }));
     await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
     const channel = new MessageChannel();
+    const frames: WorkerRevisionResponse[] = [];
+    channel.port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionResponse>) => {
+      frames.push(data);
+    });
     channel.port2.start();
     fixture.registry.connect(channel.port1, { workingCopyId: key, projectId });
     channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
@@ -2779,6 +2786,14 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     await vi.waitFor(() => {
       expect(root.status().unavailableCheckouts).toBeUndefined();
+    });
+    /* W9 review: the answer says what the Reconnect came to, here none left unavailable. */
+    await vi.waitFor(() => {
+      expect(frames).toContainEqual({
+        type: 'result',
+        id: 921,
+        result: { kind: 'reconnected', reconnected: 0, remaining: 0 },
+      });
     });
   });
 
@@ -2871,7 +2886,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const held = new Promise<void>((resolve) => {
       releaseFetch = resolve;
     });
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([cloudAlpha], (port) => ({
       ...port,
       listRemoteRefs: async () => advertised,
       fetch: async () => {
@@ -2879,7 +2894,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         return { refs: [] };
       },
     }));
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(cloudAlpha);
     const statuses = (): RevisionStatusProjection[] =>
       alpha.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
     expect(statuses().at(-1)).toMatchObject({ remote: { phase: 'none' }, readiness: 'filled' });
@@ -2920,7 +2935,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   it('should register a GitHub-linked project with the GitHub origin (B4c)', async () => {
     const bodies: Array<BodyInit | undefined> = [];
     let registered = false;
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([cloudAlpha], (port) => ({
       ...port,
       listRemotes: async (): Promise<readonly Remote[]> => [
         ...(await port.listRemotes()),
@@ -2941,9 +2956,9 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       },
     }));
     await fixture.service
-      .createRootedFileSystem('/projects/alpha')
+      .createRootedFileSystem(`/projects/${cloudAlpha}`)
       .writeFile('tau.json', JSON.stringify({ name: 'Alpha project' }));
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(cloudAlpha);
     const original = globalThis.fetch;
     globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === 'PUT') {
@@ -2997,11 +3012,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* W1b: a History row's Publish names the revision it was opened on, not the head. */
   it('should name the revision a Publish was opened on, not the branch head', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([cloudAlpha]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${cloudAlpha}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(cloudAlpha);
+    const root = await fixture.root(cloudAlpha);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -3037,11 +3052,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* Stable cloud link P6: the Share pane publishes with no name, and the worker names it in this locale. */
   it('should name an auto-named publish nobody named, as the host does', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([cloudAlpha]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${cloudAlpha}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(cloudAlpha);
+    const root = await fixture.root(cloudAlpha);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -3068,11 +3083,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   }, 20_000);
 
   it('should name an auto-named publish whose draft arrives with no name at all', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([cloudAlpha]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${cloudAlpha}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(cloudAlpha);
+    const root = await fixture.root(cloudAlpha);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -3854,11 +3869,11 @@ describe('the sync attempt reporter follows the page consent (runtime observabil
   const connectWith = async (
     consent: WorkerRevisionRequest | undefined,
   ): Promise<Readonly<{ alpha: Client; seen: Seen; restore: () => void }>> => {
-    const fixture = harness(['alpha'], (port) => ({ ...port, listRemoteRefs: async () => [] }));
+    const fixture = harness([cloudAlpha], (port) => ({ ...port, listRemoteRefs: async () => [] }));
     await fixture.service
-      .createRootedFileSystem('/projects/alpha')
+      .createRootedFileSystem(`/projects/${cloudAlpha}`)
       .writeFile('tau.json', JSON.stringify({ name: 'Alpha project' }));
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(cloudAlpha);
     const seen: Seen = { ingest: [], requests: [] };
     const original = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -3909,7 +3924,7 @@ describe('the sync attempt reporter follows the page consent (runtime observabil
     try {
       /* The pull ran: its usage read went out, and the attempt it settled had every turn to be reported. */
       await vi.waitFor(() => {
-        expect(seen.requests).toContain('https://api.test/v1/projects/alpha/usage');
+        expect(seen.requests).toContain(`https://api.test/v1/projects/${cloudAlpha}/usage`);
       });
       await settle(40);
       expect(seen.ingest).toEqual([]);

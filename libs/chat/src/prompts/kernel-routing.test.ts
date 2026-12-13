@@ -138,7 +138,7 @@ describe('renderKernelGuidance', () => {
 
   it('should keep the project kernel under Auto once an entry exists', () => {
     expect(renderKernelGuidance({ preference: 'auto', owner, profile: profiles.web })).toBe(
-      "This project's model is written for Replicad (`main.ts`). Activate `cad-replicad`. Keep this kernel; if the request cannot be met in it, say so.",
+      "This project's model is written for Replicad (`main.ts`). Activate `cad-replicad`. Keep this kernel; if the request cannot be met in it, tell the person what cannot be done in this project and what can.",
     );
   });
 
@@ -216,11 +216,11 @@ describe('buildSnapshotKernel', () => {
 });
 
 /*
- * The sentences that decide what the person reads branch on the chat's prose style (agent user-facing prose blueprint,
- * C6). The standard texts are pinned here as `main` renders them: the plugin skill and `llms.md` pass no style.
+ * The sentences that decide what the person reads branch on the audience (agent user-facing prose blueprint, C6): a Tau
+ * chat by default, and `reference` for the plugin skill and `llms.md`, read by agents outside Tau.
  */
-describe('the prose style of the kernel routing text', () => {
-  const standard = {
+describe('the audience of the kernel routing text', () => {
+  const reference = {
     broadZone:
       'In a broad zone every listed kernel is correct: weigh the signals against the request, choose, and name the trade-off you weighed. Do not ask. A request that fits no row is read against the nearest one.',
     announce:
@@ -230,7 +230,7 @@ describe('the prose style of the kernel routing text', () => {
     digest:
       'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose, and say which kernel and why in one sentence before modelling.',
   };
-  const human = {
+  const chat = {
     broadZone:
       'In a broad zone every listed kernel is correct: weigh the signals against the request and choose. Do not ask. A request that fits no row is read against the nearest one.',
     announce:
@@ -240,7 +240,7 @@ describe('the prose style of the kernel routing text', () => {
     digest:
       'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose. Do not announce the kernel or why you chose it; name one only when the person named one or asks.',
   };
-  /** A request to announce the kernel, in any of the standard wordings. */
+  /** A request to announce the kernel, in any of the reference wordings. */
   const announcement = /say (?:in one sentence )?which kernel|name the trade-off/u;
   const owner = { kernel: 'replicad', entryPath: 'main.ts' } as const;
   const states = [
@@ -250,100 +250,74 @@ describe('the prose style of the kernel routing text', () => {
     { preference: 'openscad', owner },
   ] as const;
 
-  it.each(Object.entries(profiles))(
-    'should keep the %s card and digest as they are with no style',
-    (_name, profile) => {
-      const card = renderKernelRoutingCard(profile);
-      const digest = renderKernelRoutingDigest(profile);
+  it.each(Object.entries(profiles))('should render the chat %s card and digest by default', (_name, profile) => {
+    const card = renderKernelRoutingCard(profile);
+    const digest = renderKernelRoutingDigest(profile);
 
-      expect(renderKernelRoutingCard(profile, 'standard')).toBe(card);
-      expect(renderKernelRoutingDigest(profile, 'standard')).toBe(digest);
-      expect(card).toContain(`### Use cases\n\n${standard.broadZone}\n\n`);
-      expect(card).toContain(`\n${standard.announce}\n`);
-      expect(card.endsWith(`\n${standard.limit}`)).toBe(true);
-      expect(digest.split('\n')[2]).toBe(standard.digest);
-    },
-  );
+    expect(renderKernelRoutingCard(profile, 'chat')).toBe(card);
+    expect(renderKernelRoutingDigest(profile, 'chat')).toBe(digest);
+    expect(card).toContain(`### Use cases\n\n${chat.broadZone}\n\n`);
+    expect(card).toContain(`\n${chat.announce}\n`);
+    expect(card.endsWith(`\n${chat.limit}`)).toBe(true);
+    expect(digest.split('\n')[2]).toBe(chat.digest);
+  });
 
-  it.each(Object.entries(profiles))('should reword only three sentences of the %s card', (_name, profile) => {
-    expect(renderKernelRoutingCard(profile, 'human')).toBe(
+  it.each(Object.entries(profiles))('should reword only three sentences of the %s reference card', (_name, profile) => {
+    expect(renderKernelRoutingCard(profile, 'reference')).toBe(
       renderKernelRoutingCard(profile)
-        .replace(standard.broadZone, human.broadZone)
-        .replace(standard.announce, human.announce)
-        .replace(standard.limit, human.limit),
+        .replace(chat.broadZone, reference.broadZone)
+        .replace(chat.announce, reference.announce)
+        .replace(chat.limit, reference.limit),
     );
   });
 
-  it.each(Object.entries(profiles))('should reword only one sentence of the %s digest', (_name, profile) => {
-    const digest = renderKernelRoutingDigest(profile, 'human');
+  it.each(Object.entries(profiles))('should reword only one sentence of the %s reference digest', (_name, profile) => {
+    const digest = renderKernelRoutingDigest(profile, 'reference');
 
-    expect(digest).toBe(renderKernelRoutingDigest(profile).replace(standard.digest, human.digest));
-    expect(digest.split('\n')[2]).toBe(human.digest);
-    expect(new TextEncoder().encode(human.digest).byteLength).toBe(199);
-    expect(new TextEncoder().encode(standard.digest).byteLength).toBe(165);
+    expect(digest).toBe(renderKernelRoutingDigest(profile).replace(chat.digest, reference.digest));
+    expect(digest.split('\n')[2]).toBe(reference.digest);
+    expect(new TextEncoder().encode(chat.digest).byteLength).toBe(199);
+    expect(new TextEncoder().encode(reference.digest).byteLength).toBe(165);
   });
 
   it('should say what cannot be done in the project when its kernel cannot meet the request', () => {
-    expect(renderKernelGuidance({ preference: 'auto', owner, profile: profiles.web, proseStyle: 'human' })).toBe(
+    expect(renderKernelGuidance({ preference: 'auto', owner, profile: profiles.web })).toBe(
       "This project's model is written for Replicad (`main.ts`). Activate `cad-replicad`. Keep this kernel; if the request cannot be met in it, tell the person what cannot be done in this project and what can.",
     );
   });
 
-  it('should carry the human card under Auto with no entry, between the same first and last paragraphs', () => {
-    const text = renderKernelGuidance({ preference: 'auto', profile: profiles.web, proseStyle: 'human' });
-
-    expect(text).toBe(
+  it('should carry the chat card under Auto with no entry, between the same first and last paragraphs', () => {
+    expect(renderKernelGuidance({ preference: 'auto', profile: profiles.web })).toBe(
       [
         kernelChoiceCondition,
-        renderKernelRoutingCard(profiles.web, 'human'),
+        renderKernelRoutingCard(profiles.web),
         `After choosing, activate that kernel's \`cad-\` skill before writing. ${entryAdoptionSentence}`,
       ].join('\n\n'),
     );
   });
 
-  it('should keep a manual pick as it is under either style', () => {
-    for (const state of [states[2], states[3]]) {
-      expect(renderKernelGuidance({ ...state, profile: profiles.web, proseStyle: 'human' })).toBe(
-        renderKernelGuidance({ ...state, profile: profiles.web }),
-      );
-    }
-  });
-
-  it.each(states)('should keep the $preference text as it is for the standard style', (state) => {
+  it('should ask for no kernel announcement in the snapshot text or the digest of a chat', () => {
     for (const profile of Object.values(profiles)) {
-      expect(renderKernelGuidance({ ...state, profile, proseStyle: 'standard' })).toBe(
-        renderKernelGuidance({ ...state, profile }),
-      );
-      expect(buildSnapshotKernel({ ...state, profile, proseStyle: 'standard' })).toEqual(
-        buildSnapshotKernel({ ...state, profile }),
-      );
-    }
-  });
-
-  it('should ask for no kernel announcement in a human chat, in the snapshot text or the digest', () => {
-    for (const profile of Object.values(profiles)) {
-      /* The standard text asks for it under Auto with no entry: the pattern finds what the style removes. */
-      expect(buildSnapshotKernel({ preference: 'auto', profile }).guidance).toMatch(announcement);
-      expect(renderKernelRoutingDigest(profile)).toMatch(announcement);
+      /* The reference text asks for it: the pattern finds what the chat text leaves out. */
+      expect(renderKernelRoutingDigest(profile, 'reference')).toMatch(announcement);
+      expect(renderKernelRoutingCard(profile, 'reference')).toMatch(announcement);
       for (const state of states) {
-        const kernel = buildSnapshotKernel({ ...state, profile, proseStyle: 'human' });
+        const kernel = buildSnapshotKernel({ ...state, profile });
 
         expect(kernel.guidance).not.toMatch(announcement);
-        expect(kernel.guidance).toBe(renderKernelGuidance({ ...state, profile, proseStyle: 'human' }));
-        /* Only the text follows the style: the object carries the same facts and no style of its own. */
-        expect({ ...kernel, guidance: '' }).toEqual({ ...buildSnapshotKernel({ ...state, profile }), guidance: '' });
+        expect(kernel.guidance).toBe(renderKernelGuidance({ ...state, profile }));
       }
-      expect(renderKernelRoutingDigest(profile, 'human')).not.toMatch(announcement);
+      expect(renderKernelRoutingDigest(profile)).not.toMatch(announcement);
     }
   });
 
-  it('should hold its measured size under the human style', () => {
+  it('should hold its measured size', () => {
     for (const profile of Object.values(profiles)) {
-      expect(estimatedTokens(renderKernelRoutingCard(profile, 'human'))).toBeLessThanOrEqual(ceilings.card);
-      expect(estimatedTokens(renderKernelRoutingDigest(profile, 'human'))).toBeLessThanOrEqual(ceilings.digest);
-      expect(
-        estimatedTokens(renderKernelGuidance({ preference: 'auto', profile, proseStyle: 'human' })),
-      ).toBeLessThanOrEqual(ceilings.guidance);
+      expect(estimatedTokens(renderKernelRoutingCard(profile))).toBeLessThanOrEqual(ceilings.card);
+      expect(estimatedTokens(renderKernelRoutingDigest(profile))).toBeLessThanOrEqual(ceilings.digest);
+      expect(estimatedTokens(renderKernelGuidance({ preference: 'auto', profile }))).toBeLessThanOrEqual(
+        ceilings.guidance,
+      );
     }
   });
 });

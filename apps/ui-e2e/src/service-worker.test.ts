@@ -8,7 +8,8 @@
  * cross-origin isolated, from the precached shell with its headers replayed. API, auth, data requests and marketing
  * pages are never answered by it, and the precache holds exactly the list the build generated from the route-class
  * registry: no heavy family, wasm or worker asset. Settings, which the precache holds although no document loads it
- * (`workerHeldRoots`), opens offline on a device that never opened it online.
+ * (`workerHeldRoots`), opens offline on a device that never opened it online. Every loader-less app page opens offline
+ * from its own prerendered document, which the worker answers only when the navigation fails (offline-first Q4 A).
  *
  * Offline PWA blueprint WP1 adds two rows. R4, a guard that is green today: in a persistent profile, a project whose
  * kernel ran online renders its model offline with no failed kernel request. The U24 probe, report only: whether a
@@ -41,7 +42,9 @@ import type {
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
-import { settingsNeedConnectionCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+import { pageNeedsConnectionCopy, settingsNeedConnectionCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+// oxlint-disable-next-line no-restricted-imports -- the registry's own list: the row opens every page it names.
+import { offlineDocumentPaths, shellSentinel } from '../../ui/app/lib/route-classes.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 
 type ServerBuild = Parameters<typeof createRequestHandler>[0]['build'];
 // oxlint-disable-next-line typescript/no-restricted-types -- Workbox's precache wire value for "no revision".
@@ -68,6 +71,8 @@ const kernelRequest = /^\/assets\/(?:runtime\.worker|replicad|esbuild)[\w.-]*\.(
 const kernelWasm = /^\/assets\/(?:replicad|esbuild)[\w.-]*\.wasm$/u;
 const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
 const esbuildWasm = /^\/assets\/esbuild[\w.-]*\.wasm$/u;
+/** The file service's two worker bundles, which the install holds from OW1 (`route-classes.ts` `bootWorkers`). */
+const fileServiceWorker = /^\/assets\/(?:file-manager|object-store)\.worker-[\w-]+\.js$/u;
 
 /** A request the test server received: its path, and whether the browser sent it as a navigation preload request. */
 type ServerRequest = { readonly path: string; readonly navigationPreload: boolean };
@@ -376,6 +381,163 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         .getByRole('combobox', { name: 'Reuse results' });
       await reopened.waitFor({ timeout: 60_000 });
       expect(await reopened.textContent()).toBe('Off');
+      await page.close();
+    } finally {
+      await fresh.close();
+    }
+  }, 300_000);
+
+  /*
+   * B1 (offline PWA blueprint revision 6, OW1): the file service starts offline from the precache alone. The install's
+   * boot tier holds the file service's two workers (`route-classes.ts` `bootWorkers`), so with every other worker cache
+   * deleted and the HTTP cache cleared, an offline open of a local project and of Home gets both from the worker, and
+   * the file service does not fail to start. Before OW1 no class's closure held them (blueprint Finding 4): both
+   * requests failed and the project showed the file service's start failure. The project's own lazy code (the kernel
+   * runtime's client, the panes) is outside the boot tier until the fill (OW3), so the row reads the frame and the file
+   * service, not the workspace.
+   */
+  it('B1: should start the file service offline from the precache alone, the worker answering its two workers', async () => {
+    const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    try {
+      await fresh.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects/new`);
+      await waitForControllingWorker(online);
+      await online.locator('input#project-name').fill('Precached gearbox');
+      await online.getByRole('button', { name: /Create Project/u }).click();
+      await online.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+      await online.locator(workspace).waitFor({ timeout: 60_000 });
+      const projectUrl = online.url();
+      const bootWorkerFiles = precache.map((entry) => entry.url).filter((url) => fileServiceWorker.test(url));
+
+      // Only the precache is left: every other worker cache and the browser's HTTP cache go.
+      await online.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          if (!name.startsWith('tau-precache-')) {
+            // oxlint-disable-next-line no-await-in-loop -- a handful of caches, deleted in turn.
+            await caches.delete(name);
+          }
+        }
+      });
+      const session = await fresh.newCDPSession(online);
+      await session.send('Network.clearBrowserCache');
+      await session.detach();
+      const unheld = await readUnheldFiles(online, bootWorkerFiles);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      /** Each file service worker request of the open under way: its answer, or `failed`. */
+      let answers: string[] = [];
+      page.on('response', (response) => {
+        const { pathname } = new URL(response.url());
+        if (fileServiceWorker.test(pathname)) {
+          answers.push(
+            `${pathname} ${String(response.status())}${response.fromServiceWorker() ? ' from the worker' : ''}`,
+          );
+        }
+      });
+      page.on('requestfailed', (request) => {
+        const { pathname } = new URL(request.url());
+        if (fileServiceWorker.test(pathname)) {
+          answers.push(`${pathname} failed`);
+        }
+      });
+      const fileServiceFailure = page.getByRole('alert').filter({ visible: true, hasText: /file service/u });
+      /** What an offline open shows once both workers were asked for, or after 60 s. */
+      const readFileService = async (): Promise<{ answers: string[]; alerts: string[]; error: number }> => {
+        await expect
+          .poll(() => new Set(answers.map((answer) => answer.split(' ')[0])).size, { timeout: 60_000 })
+          .toBe(2)
+          .catch(() => undefined);
+        // A start failure is shown once the file service gives up on its worker: give it the time to say so.
+        await expect
+          .poll(async () => fileServiceFailure.count(), { timeout: 5000 })
+          .toBeGreaterThan(0)
+          .catch(() => undefined);
+        const read = {
+          answers: [...new Set(answers)].toSorted(),
+          alerts: await fileServiceFailure.allTextContents(),
+          error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        };
+        answers = [];
+        return read;
+      };
+      const fromWorker = bootWorkerFiles.map((url) => `${url} 200 from the worker`).toSorted();
+
+      const project = await readOpen(page, await page.goto(projectUrl));
+      expect(project).toStrictEqual(isolatedFromCache);
+      const projectRead = await readFileService();
+      const frame = await page.locator('[data-slot="workspace-frame"]').count();
+      const home = await readOpen(page, await page.goto(`${origin()}/`));
+      expect(home).toStrictEqual(isolatedFromCache);
+      const homeRead = await readFileService();
+      await page.close();
+
+      expect(
+        { project: projectRead, frame, home: homeRead },
+        'the file service offline, from the precache alone',
+      ).toStrictEqual({
+        project: { answers: fromWorker, alerts: [], error: 0 },
+        frame: 1,
+        home: { answers: fromWorker, alerts: [], error: 0 },
+      });
+      expect(bootWorkerFiles, "the install list holds the file service's two workers").toHaveLength(2);
+      expect(unheld, 'the worker holds them with the first-use and HTTP caches gone').toStrictEqual([]);
+    } finally {
+      await fresh.close();
+    }
+  }, 300_000);
+
+  it('should open every loader-less app page offline from its own document, and none from it online (Q4 A)', async () => {
+    const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    try {
+      await fresh.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      // Online every app page is the function's document (Principal ruling 1), worker or not.
+      const live = await readOpen(online, await online.goto(`${origin()}/usage`));
+      expect(live.servedFromCache, '/usage online came from the precache').toBe(false);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      // A sentinel shell's path is opened at a real URL of its page (a project preview).
+      for (const path of offlineDocumentPaths.map((prerendered) =>
+        prerendered.replaceAll(shellSentinel, 'offline-sample'),
+      )) {
+        // oxlint-disable-next-line no-await-in-loop -- one page, opened at each path in turn.
+        const open = await readOpen(page, await page.goto(`${origin()}${path}`));
+        expect(open, path).toStrictEqual(isolatedFromCache);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await page.getByRole('main').waitFor({ timeout: 60_000 });
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        expect(await page.getByRole('heading', { name: 'Something went wrong' }).count(), path).toBe(0);
+      }
+      // Pages that need the server, and any URL no page claims: Tau's own notice, never the browser's error page.
+      // `/` and `/?website` too: this context sets no `tau-entry`, so they are marketing, which the notice stands for offline.
+      for (const path of [
+        '/auth/cli',
+        '/machines/host-1/machine-1',
+        '/import/https/example.com/a',
+        '/no-such-page',
+        '/',
+        '/?website',
+      ]) {
+        // oxlint-disable-next-line no-await-in-loop -- one page, opened at each path in turn.
+        const open = await readOpen(page, await page.goto(`${origin()}${path}`));
+        expect(open, path).toStrictEqual(isolatedFromCache);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await page.getByRole('heading', { level: 1, name: pageNeedsConnectionCopy[0] }).waitFor({ timeout: 60_000 });
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        expect(await page.getByText(pageNeedsConnectionCopy[1]).count(), path).toBe(1);
+      }
       await page.close();
     } finally {
       await fresh.close();

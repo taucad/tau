@@ -4,7 +4,7 @@ import { Bot, Check, Server } from 'lucide-react';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Badge } from '@taucad/ui/components/badge';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
-import type { ChatAgentActivity } from '#hooks/active-chat-provider.js';
+import type { ChatAgentActivity } from '#utils/session-agent-activity.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { useAgentHostPlacements, useBrowserAgentHostProjectAvailability } from '#hooks/use-cad-agent-config.js';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';

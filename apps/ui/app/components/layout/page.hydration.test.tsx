@@ -83,4 +83,23 @@ describe('Page hydration', () => {
     root.unmount();
     container.remove();
   });
+
+  it('keeps where the person scrolled the served page while it hydrated', async () => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<Page />);
+    document.body.append(container);
+    const scroller = container.querySelector<HTMLElement>('.overflow-y-auto')!;
+    scroller.scrollTop = 180;
+
+    const root = hydrateRoot(container, <Page />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(scroller.scrollTop).toBe(180);
+
+    root.unmount();
+    container.remove();
+    sessionStorage.clear();
+  });
 });

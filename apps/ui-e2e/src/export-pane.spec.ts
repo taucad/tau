@@ -38,7 +38,7 @@ const selectFormat = async (format: string, { isMore = false }: { readonly isMor
   await target.expectVisible(picker, 15_000);
   await target.click(picker);
   if (isMore) {
-    await target.click(selectors.getByRole('button', { name: /^More formats/u }));
+    await target.click(selectors.getByRole('option', { name: /^More formats/u }));
   }
   await target.click(selectors.getByCss(`[cmdk-item][data-value="${format.toLowerCase()}"]`));
 };

@@ -11,7 +11,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '#components/dialog.js';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from '#components/drawer.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '#components/dropdown-menu.js';
-import { nestedActionVariants } from '#components/nested-action.variants.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -387,14 +387,14 @@ describe('the open fill and ring in each variant owner', () => {
     ['toggleVariants (default)', toggleVariants({ variant: 'default' })],
     ['toggleVariants (outline)', toggleVariants({ variant: 'outline' })],
     ['selectControlVariants (trigger)', selectControlVariants({ part: 'trigger' })],
-    ['nestedActionVariants', nestedActionVariants()],
+    ['nestedActionClass', nestedActionClass],
   ])('should pair every hover fill of %s with its open twin and draw the ring', (_name, classes) => {
     expect(missingTwins(classes)).toEqual([]);
     expect(classes.split(' ')).toEqual(expect.arrayContaining(openRing));
   });
 
   it('should key nested actions on the open trigger, not on data-state', () => {
-    expect(nestedActionVariants()).not.toContain('data-[state=open]:');
+    expect(nestedActionClass).not.toContain('data-[state=open]:');
   });
 
   it('should pair every hover fill of SidebarMenuButton with its open twin and draw the ring', () => {

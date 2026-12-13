@@ -127,7 +127,7 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
     try {
       if (isFolderChoice) {
         tried.current = choice;
-        await recordHeldChoice(folder.copies, choice);
+        await recordHeldChoice(folder.copies, choice, folder.observed);
       }
       await apply(choice);
     } catch (error) {

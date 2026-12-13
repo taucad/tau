@@ -1,0 +1,11 @@
+{
+  "src/cad/measure-tool-row.tsx": {
+    "glyphs": 1
+  },
+  "src/cad/section-view-control.tsx": {
+    "overrides": 2
+  },
+  "src/cad/viewer-controls.tsx": {
+    "glyphs": 1
+  }
+}

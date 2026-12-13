@@ -15,9 +15,13 @@
   transition: none !important;
 }
 
-/* Clipped collapsed bodies must also leave the accessibility/focus tree. */
-.section-resize .dv-pane:has([data-slot='paneview-header'][data-state='closed']) > .dv-pane-body {
-  visibility: hidden;
+/* Clipped collapsed bodies must also leave the accessibility/focus tree (I6). The pane tests its own header and its
+   body reads the result (I7): unset, the body inherits its visibility as before. */
+.section-resize .dv-pane:has([data-slot='paneview-header'][data-state='closed']) {
+  --section-body-visibility: hidden;
+}
+.section-resize .dv-pane > .dv-pane-body {
+  visibility: var(--section-body-visibility);
 }
 
 /* Dockview's ::before expands coarse-pointer targets. Keep it and paint on ::after. */

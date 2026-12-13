@@ -344,10 +344,14 @@ test('sends from the chat directory, renders and downloads both attachments, and
   expect(pdfDownload.suggestedFilename).toBe('bracket-spec.pdf');
   expect(pdfDownload.base64).toBe(pdf.base64);
 
-  // The image viewer offers Close and Annotate only: no download.
+  // The image viewer's Download saves the attached photo's own bytes under its name.
   await target.click(transcriptImage);
   await target.expectVisible(selectors.getByRole('button', { name: 'Close image preview' }));
-  await target.expectHidden(selectors.getByRole('link', { name: 'Download bracket-photo.jpg' }));
+  const photoDownload = await target.download(
+    selectors.getByRole('button', { name: 'Download bracket-photo.jpg', exact: true }),
+  );
+  expect(photoDownload.suggestedFilename).toBe('bracket-photo.jpg');
+  expect(photoDownload.base64).toBe(jpeg.base64);
   await target.click(selectors.getByRole('button', { name: 'Close image preview' }));
 
   // An edit re-references the chat's attachments: a new request, no new bytes anywhere.

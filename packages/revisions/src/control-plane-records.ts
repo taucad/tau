@@ -74,13 +74,53 @@ const siblingsOf = async (files: ControlPlaneFiles, path: string): Promise<Sibli
 };
 
 /*
+ * Windows refuses a rename over a file another handle has open, as when a
+ * second writer is replacing the same record, or a reader holds it: a
+ * moment later the rename goes through. There those codes are retried,
+ * briefly; elsewhere `EPERM` and `EACCES` are a real refusal, and only
+ * `EBUSY` (a target in use) is retried.
+ */
+const isBusy = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  /* A browser worker has no `process`, and no Windows rename to wait out. */
+  const windows = (globalThis as { process?: { platform?: string } }).process?.platform === 'win32';
+  return code === 'EBUSY' || (windows && (code === 'EPERM' || code === 'EACCES'));
+};
+
+/* Rename, retrying while the target is busy: about 1.3 s in all, backing off as graceful-fs does a win32 rename, but
+ * bounded so a real refusal still surfaces. Any other failure is thrown; so is the last busy one, once the sibling is
+ * removed, so a record that could not land leaves no `.writing` file behind. */
+const renameOnceFree = async (files: ControlPlaneFiles, from: string, to: string): Promise<void> => {
+  for (let wait = 5; ; wait *= 2) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the one before it.
+      await files.rename(from, to);
+      return;
+    } catch (error) {
+      if (!isBusy(error)) {
+        throw error;
+      }
+      if (wait > 640) {
+        // oxlint-disable-next-line no-await-in-loop -- the last attempt: the sibling goes before the failure surfaces.
+        await files.unlink(from).catch(() => undefined);
+        throw error;
+      }
+    }
+    // oxlint-disable-next-line no-await-in-loop -- the retry backs off before the next attempt.
+    await new Promise((resolve) => {
+      setTimeout(resolve, wait);
+    });
+  }
+};
+
+/*
  * Rename the sibling into place. `landed` when it is the record now;
  * `overtaken` when another hand moved it or another writer landed first —
  * either way a record stands that is this text or newer.
  */
 const landRecord = async (files: ControlPlaneFiles, writing: string, path: string): Promise<'landed' | 'overtaken'> => {
   try {
-    await files.rename(writing, path);
+    await renameOnceFree(files, writing, path);
     return 'landed';
   } catch (error) {
     if (isMissing(error)) {
@@ -92,7 +132,7 @@ const landRecord = async (files: ControlPlaneFiles, writing: string, path: strin
   }
   await files.unlink(path).catch(ignoreMissing);
   try {
-    await files.rename(writing, path);
+    await renameOnceFree(files, writing, path);
     return 'landed';
   } catch (error) {
     if (!isMissing(error) && !isExisting(error)) {
@@ -115,6 +155,23 @@ const sweepSiblings = async (files: ControlPlaneFiles, path: string, landedAt: n
   await Promise.all(stale.map(async (sibling) => files.unlink(sibling.path).catch(() => undefined)));
 };
 
+/*
+ * A newer writer that lands sweeps the siblings written no later than its own, and a sibling this writer's provider
+ * had already put in place counts as one while the provider still checks it (a Windows write verifies after its
+ * rename): that check then finds the sibling gone. Overtaken, as a rename that finds its sibling gone is, when the
+ * failure names a missing file, the sibling is gone and a record stands; any other failure is the write's own.
+ */
+const sweptWhileWriting = async (
+  files: ControlPlaneFiles,
+  error: unknown,
+  { writing, path }: Readonly<{ writing: string; path: string }>,
+): Promise<boolean> => {
+  if (!isMissing(error) && !isMissing((error as { cause?: unknown } | undefined)?.cause)) {
+    return false;
+  }
+  return (await modifiedAt(files, writing)) === undefined && (await modifiedAt(files, path)) !== undefined;
+};
+
 /**
  * Replace one record whole.
  *
@@ -130,7 +187,8 @@ const sweepSiblings = async (files: ControlPlaneFiles, path: string, landedAt: n
  * stopped writer's sibling lasts only until the next write. A rename that
  * finds its sibling gone (`ENOENT`) or loses to another writer (`EEXIST`
  * after the unlink) was overtaken by a newer write, which stands: the writer
- * writes again only when no record is there at all.
+ * writes again only when no record is there at all. So is a write whose
+ * provider finds its sibling swept before it finished checking it.
  *
  * @param files - Where the record lives.
  * @param path - The record's path, under `.git`.
@@ -139,8 +197,16 @@ const sweepSiblings = async (files: ControlPlaneFiles, path: string, landedAt: n
 export const writeControlRecord = async (files: ControlPlaneFiles, path: string, body: string): Promise<void> => {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const writing = `${path}.${randomUuid()}.writing`;
-    // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
-    await files.writeFile(writing, body);
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
+      await files.writeFile(writing, body);
+    } catch (error) {
+      // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
+      if (await sweptWhileWriting(files, error, { writing, path })) {
+        return;
+      }
+      throw error;
+    }
     // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
     const writtenAt = await modifiedAt(files, writing);
     // oxlint-disable-next-line no-await-in-loop -- one attempt after another.

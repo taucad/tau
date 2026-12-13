@@ -117,6 +117,7 @@ export const hostMcpAllowedTools = [
   toolName.requestJob,
   toolName.checkJob,
   toolName.askQuestions,
+  toolName.sendFiles,
   prepareKernelToolName,
 ] as const;
 
@@ -134,6 +135,7 @@ const hostMcpRegistryTools: ReadonlySet<HostMcpAllowedTool> = new Set<HostMcpAll
   toolName.getParameters,
   toolName.applyParameterOperation,
   toolName.askQuestions,
+  toolName.sendFiles,
   toolName.listMachines,
   toolName.getMachine,
   toolName.machineAction,
@@ -183,6 +185,13 @@ const hostMcpAnnotationOverrides: Readonly<Partial<Record<string, NonNullable<Ta
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: true,
+  },
+  /* Hands project files to the person; changes no file it delivers, and writes a render for a model that has none. */
+  [toolName.sendFiles]: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
   },
   /* Records a question for the person and waits for them; nothing outside the chat changes. */
   [toolName.askQuestions]: {
@@ -297,7 +306,8 @@ const present = async (
       const capture = screenshotOutputSchema.parse(payload);
       const images = await Promise.all(
         capture.images.map(async (image) => {
-          const { dataUrl, ...echo } = screenshotImageSchema.parse(image);
+          /* The card picture is for the person's delivery card in Tau's chat; an MCP client never receives it. */
+          const { dataUrl, cardPicture: _cardPicture, ...echo } = screenshotImageSchema.parse(image);
           const match = /^data:(image\/(?:png|webp));base64,([A-Za-z0-9+/]+=*)$/u.exec(dataUrl);
           if (!match?.[1] || !match[2]) {
             throw new Error('Tau screenshot returned an invalid image data URL.');
@@ -1065,7 +1075,9 @@ export const serveLocalHostMcp = async (
         .filter(
           (definition) =>
             hostMcpRegistryTools.has(definition.name as HostMcpAllowedTool) &&
-            !chatScopedRegistryTools.has(definition.name),
+            !chatScopedRegistryTools.has(definition.name) &&
+            /* It hands files to a person in Tau's chat, which a `tau mcp` client has none of: masked, not a receipt nobody sees. */
+            definition.name !== toolName.sendFiles,
         )
         .map((definition) => hostToolOf(definition)),
       screenshotImages: 'inline',

@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 /*
  * `flake-regression.yml` dispatches `flake-repro.yml` and writes to issues, so its guardrails are pinned
- * here: it follows the ledger, it holds the workflow token's three scopes and no secret, one bisect runs at a time,
+ * here: it runs on dispatch, it holds the workflow token's three scopes and reads the App's secrets only to mint the
+ * flake tracker's token (ruling O4), one bisect runs at a time,
  * the shared kill switch stops it, and its sparse checkout carries every module the CLI imports.
  */
 const workflows = resolve(import.meta.dirname, '../../.github/workflows');
@@ -53,10 +54,8 @@ const importsOf = (entry: string): Set<string> => {
 };
 
 describe('flake regression workflow', () => {
-  it('should run after each flake ledger ingestion, or on an operator dispatch', () => {
-    const ledger = load(readFileSync(resolve(workflows, 'flake-ledger.yml'), 'utf8')) as Workflow;
-    expect(Object.keys(workflow.on)).toEqual(['workflow_run', 'workflow_dispatch']);
-    expect(workflow.on['workflow_run']).toEqual({ workflows: [ledger.name], types: ['completed'] });
+  it('should run only on an operator dispatch (CI flake strategy reset WP4)', () => {
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
     expect(Object.keys(workflow.on['workflow_dispatch']?.inputs ?? {})).toEqual([
       'id',
       'good',
@@ -64,14 +63,20 @@ describe('flake regression workflow', () => {
       'modes',
       'dry-run',
     ]);
-    expect(job?.if).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(job?.if).not.toContain('workflow_run');
   });
 
-  it('should hold only the workflow token, with three scopes and no secret or environment', () => {
+  it('should hold the workflow token with three scopes, and the App only for the tracker issues (ruling O4)', () => {
     expect(workflow.permissions).toEqual({});
     expect(job?.permissions).toEqual({ actions: 'write', contents: 'read', issues: 'write' });
-    expect(job?.environment).toBeUndefined();
-    expect(text).not.toMatch(/secrets\./u);
+    expect(job?.environment).toEqual({ name: 'flake-bot', deployment: false });
+    const mint = steps.find((step) => step.name === 'Mint the flake tracker token');
+    expect(mint?.with).toMatchObject({ repositories: 'tau-brain', 'permission-issues': 'write' });
+    expect(Object.keys(mint?.with ?? {}).filter((key) => key.startsWith('permission-'))).toEqual(['permission-issues']);
+    // The App's secrets are read by the mint and by the job's switch that skips it, nowhere else.
+    const secretUses = [...text.matchAll(/secrets\.(\w+)/gu)].map((match) => match[1]);
+    expect(new Set(secretUses)).toEqual(new Set(['FLAKE_BOT_APP_ID', 'FLAKE_BOT_APP_PRIVATE_KEY']));
+    expect(secretUses).toHaveLength(4);
     expect(
       steps.find((step) => step.name === 'Checkout the scripts and project roots')?.with?.['persist-credentials'],
     ).toBe(false);

@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSt
 import type { ComponentProps, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@taucad/ui/components/button';
+import { DrawerGrabStrip } from '@taucad/ui/components/drawer';
 import { cn } from '@taucad/ui/utils/cn';
 
 /**
@@ -27,6 +28,8 @@ export type PaneHeaderSlotName = 'title' | 'end';
 export type PaneHeaderTitleProperties = Omit<ComponentProps<'button'>, 'children' | 'title'> & {
   /** The title the control shows. */
   readonly title: string;
+  /** A glyph before the title, such as the shown model's file icon. */
+  readonly leading?: ReactNode;
 };
 
 type PaneHeaderSlotsValue = Readonly<{
@@ -146,6 +149,10 @@ export function useIsPaneHeaderHosted(): boolean {
  * Hand content to the host header's `name` slot. Renders nothing where no host slot of that name is rendered, so a
  * pane draws the same content in place there.
  *
+ * A host header in a phone drawer is the drawer's grab strip (Mobile UI Policy Rule 6a). The content is portaled, so its
+ * presses bubble through the pane's tree, not the header's: it takes a `DrawerGrabStrip` of its own, and a drag that
+ * starts on it moves the drawer as one that starts on the host's own controls does. Outside a drawer that adds nothing.
+ *
  * @param properties - The slot's name and the content.
  * @returns The content, rendered in the host's slot.
  * @public
@@ -168,7 +175,7 @@ export function PaneHeaderFill({
   const addFill = slots?.addFill;
   const isTargeted = target !== undefined;
   useLayoutEffect(() => (isTargeted ? addFill?.(name) : undefined), [addFill, isTargeted, name]);
-  return target === undefined ? null : createPortal(children, target);
+  return target === undefined ? null : createPortal(<DrawerGrabStrip>{children}</DrawerGrabStrip>, target);
 }
 
 /**
@@ -187,13 +194,14 @@ export function PaneHeaderFill({
  * </PaneHeaderFill>
  * ```
  */
-export function PaneHeaderTitle({ title, className, ...properties }: PaneHeaderTitleProperties): ReactNode {
+export function PaneHeaderTitle({ title, leading, className, ...properties }: PaneHeaderTitleProperties): ReactNode {
   const renderTitle = useContext(PaneHeaderSlotsContext)?.renderTitle;
   if (renderTitle !== undefined) {
-    return renderTitle({ title, className, ...properties });
+    return renderTitle({ title, leading, className, ...properties });
   }
   return (
     <Button type='button' variant='outline' className={cn('min-w-0', className)} {...properties}>
+      {leading}
       <span className='min-w-0 truncate'>{title}</span>
     </Button>
   );

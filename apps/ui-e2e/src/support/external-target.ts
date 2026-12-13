@@ -7,6 +7,7 @@ import type { ProjectionFixtureProof, ProjectionDirectoryReceipt } from '#suppor
 import type { GatewayScriptTurn, GatewayTurnCount } from '#support/agent-host-gateway-script.js';
 import type { LinkedGithubFixtureDescription, LinkedGithubFixtureState } from '#support/linked-github-fixture.js';
 import type { FlagStateName } from '#support/flag-state.js';
+import type { StyleRecalcSummary } from '#support/style-recalc-trace.js';
 import type { SectionViewTestPresentedTier } from '@taucad/app/test-bridges/section-view';
 
 /** The GitHub-linked project's far side, as a spec names it (R15). */
@@ -304,6 +305,7 @@ export type UiBrowserCommands = {
   uiReadObservedWasm(settle?: boolean): Promise<readonly string[]>;
   uiStartObservedRequests(): Promise<void>;
   uiReadObservedRequests(settle?: boolean): Promise<readonly string[]>;
+  uiRefuseTargetPaths(paths: readonly string[]): Promise<void>;
   uiEmulateColorScheme(colorScheme: 'dark' | 'light' | 'no-preference', surface?: TargetSurface): Promise<void>;
   uiEmulateContrast(contrast: 'more' | 'no-preference', surface?: TargetSurface): Promise<void>;
   uiEmulateCpuThrottling(rate: number, surface?: TargetSurface): Promise<void>;
@@ -398,8 +400,12 @@ export type UiBrowserCommands = {
   uiSetViewport(viewport: TargetViewport, surface?: TargetSurface): Promise<void>;
   uiStartHostFixture(): Promise<string>;
   uiStartLinkedGithubFixture(): Promise<TargetLinkedGithub>;
-  uiStartTauServeFixture(options?: { readonly externalAgents?: boolean | 'codex' }): Promise<TargetTauServeFixture>;
+  uiStartTauServeFixture(options?: {
+    readonly externalAgents?: boolean | 'codex';
+    readonly holdAfter?: number;
+  }): Promise<TargetTauServeFixture>;
   uiStopTauServeFixture(): Promise<void>;
+  uiStyleRecalcTrace(action: 'start' | 'stop', surface?: TargetSurface): Promise<StyleRecalcSummary | undefined>;
   uiRestartTauServeFixture(): Promise<void>;
   uiReleaseTauServeGateway(): Promise<void>;
   uiIsTauServeGatewayHeld(): Promise<boolean>;
@@ -596,6 +602,18 @@ export const startCpuProfile = async (surface?: TargetSurface): Promise<void> =>
 /** End the page's CPU profile and write it as `artifactName`; resolves to its path. */
 export const stopCpuProfile = async (artifactName: string, surface?: TargetSurface): Promise<string> =>
   (await server.commands.uiCpuProfile('stop', artifactName, surface)) ?? artifactName;
+/** Begin a Chromium timeline trace of the page's style recalculations; see {@link stopStyleRecalcTrace}. */
+export const startStyleRecalcTrace = async (surface?: TargetSurface): Promise<void> => {
+  await server.commands.uiStyleRecalcTrace('start', surface);
+};
+/** End the trace and summarize the style recalculations of the page's main document. */
+export const stopStyleRecalcTrace = async (surface?: TargetSurface): Promise<StyleRecalcSummary> => {
+  const summary = await server.commands.uiStyleRecalcTrace('stop', surface);
+  if (!summary) {
+    throw new Error('The style recalculation trace returned no summary.');
+  }
+  return summary;
+};
 export const addCookies = (values: readonly TargetCookie[]): Promise<void> => server.commands.uiAddCookies(values);
 export const authenticateTauTestUser = (account: TargetTauTestAccount): Promise<void> =>
   server.commands.uiAuthenticateTauTestUser(account);
@@ -819,7 +837,7 @@ export const startHostFixture = (): Promise<string> => server.commands.uiStartHo
 
 /** AV-4 (rung 1): a real `tau serve` daemon serving the real serve-mode SPA. */
 export const startTauServeFixture = (
-  options: { readonly externalAgents?: boolean | 'codex' } = {},
+  options: { readonly externalAgents?: boolean | 'codex'; readonly holdAfter?: number } = {},
 ): Promise<TargetTauServeFixture> => server.commands.uiStartTauServeFixture(options);
 export const stopTauServeFixture = (): Promise<void> => server.commands.uiStopTauServeFixture();
 export const restartTauServeFixture = (): Promise<void> => server.commands.uiRestartTauServeFixture();
@@ -1066,3 +1084,7 @@ export const startObservedRequests = (): Promise<void> => server.commands.uiStar
 /** Drain the request paths the target started since the last read, by default after its network settles. */
 export const readObservedRequests = (settle?: boolean): Promise<readonly string[]> =>
   server.commands.uiReadObservedRequests(settle);
+
+/** Refuse every request for these root-relative paths from now on (`uiRefuseTargetPaths`). */
+export const refuseTargetPaths = (paths: readonly string[]): Promise<void> =>
+  server.commands.uiRefuseTargetPaths(paths);

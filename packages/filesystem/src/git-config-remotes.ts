@@ -51,10 +51,12 @@ const valueOf = (raw: string): string => {
 export const remoteUrlsOf = (config: string): string[] => {
   const urls: string[] = [];
   let inRemote = false;
-  for (const line of config.split(/\r?\n/u)) {
+  for (let line of config.split(/\r?\n/u)) {
     if (anySection.test(line)) {
-      inRemote = remoteSection.test(line);
-      continue;
+      /* A key may follow its section header on the same line (`[remote "origin"] url = …`), as git reads it. */
+      const header = remoteSection.exec(line);
+      inRemote = header !== null;
+      line = header === null ? '' : line.slice(header[0].length);
     }
     const url = inRemote ? urlKey.exec(line) : null;
     if (url !== null) {

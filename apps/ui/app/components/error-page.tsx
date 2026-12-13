@@ -154,11 +154,11 @@ export function ErrorPage(): React.JSX.Element {
         </div>
         <PageActions className='flex-wrap items-center justify-center'>
           <Button variant='default' size='sm' className='gap-2' onClick={goBack}>
-            <ArrowLeft className='size-4' />
+            <ArrowLeft />
             Go Back
           </Button>
           <Button variant='outline' size='sm' className='gap-2' onClick={refreshPage}>
-            <RefreshCcw className='size-4' />
+            <RefreshCcw />
             Reload Page
           </Button>
         </PageActions>
@@ -210,7 +210,7 @@ export function ErrorPage(): React.JSX.Element {
           disabled={staleOutcome === 'reloading' && reloadState === 'pending'}
           onClick={refreshPage}
         >
-          <RefreshCcw className='size-4' />
+          <RefreshCcw />
           Reload
         </Button>
       </div>
@@ -234,11 +234,11 @@ export function ErrorPage(): React.JSX.Element {
         </div>
         <PageActions className='flex-wrap items-center justify-center'>
           <Button variant='default' size='sm' className='gap-2' onClick={retryNavigation}>
-            <RefreshCcw className='size-4' />
+            <RefreshCcw />
             Try Again
           </Button>
           <Button variant='outline' size='sm' className='gap-2' onClick={goBack}>
-            <ArrowLeft className='size-4' />
+            <ArrowLeft />
             Go Back
           </Button>
         </PageActions>
@@ -292,11 +292,11 @@ export function ErrorPage(): React.JSX.Element {
           {/* Action Buttons */}
           <PageActions className='flex-wrap items-center justify-center'>
             <Button variant='default' size='sm' className='gap-2' onClick={goBack}>
-              <ArrowLeft className='size-4' />
+              <ArrowLeft />
               Go Back
             </Button>
             <Button variant='outline' size='sm' className='gap-2' onClick={refreshPage}>
-              <RefreshCcw className='size-4' />
+              <RefreshCcw />
               Reload Page
             </Button>
           </PageActions>

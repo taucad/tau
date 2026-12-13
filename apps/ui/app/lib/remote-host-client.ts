@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 
@@ -143,11 +144,11 @@ export type CloudHostProvisioning = z.infer<typeof cloudHostSchema>;
  * host returns that host rather than starting a second one, so the selector can
  * call it on every choice without checking first.
  *
- * @param projectId - The project whose host this is.
+ * @param projectId - The Tau Cloud project whose host this is: never a working copy's route key.
  * @returns The device the caller can now place turns on.
  * @public
  */
-export const provisionCloudHost = async (projectId: string): Promise<CloudHostProvisioning> => {
+export const provisionCloudHost = async (projectId: ProjectId): Promise<CloudHostProvisioning> => {
   const response = await request('/cloud', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

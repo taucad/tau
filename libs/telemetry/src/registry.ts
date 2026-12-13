@@ -1136,6 +1136,22 @@ export const TauMetrics = {
     }),
   }),
 
+  /**
+   * Chat file delivery: a settled turn that exported a binary file and handed nothing over with `send_files`, so the
+   * person was left to dig for it. Read it against `tau.agent.turns`.
+   */
+  agentUndeliveredExports: defineCounter({
+    name: 'tau.agent.undelivered_exports',
+    unit: '{turn}',
+    description:
+      'Settled agent turns that exported a binary file and handed none to the person, by agent, placement and outcome (reported by client)',
+    attributes: z.object({
+      'agent.id': z.string(),
+      'agent.placement': z.enum(agentPlacements),
+      outcome: z.enum(['completed', 'cancelled', 'error', 'refused']),
+    }),
+  }),
+
   agentErrors: defineCounter({
     name: 'tau.agent.errors',
     unit: '{error}',

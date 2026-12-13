@@ -14,6 +14,7 @@ import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils'
 import type { ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
+  activityLineText,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
   splitWorkingNarrative,
@@ -35,9 +36,11 @@ import { ChatMessageContextCompaction } from '#routes/w.$workspace.$project/chat
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
 import { ChatMessageText } from '#routes/w.$workspace.$project/chat-message-text.js';
 import { ChatMessageMedia, ChatMessageMediaThumbnails } from '#routes/w.$workspace.$project/chat-message-media.js';
+import { activityGroupMedia } from '#routes/w.$workspace.$project/chat-image-carousel.js';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { When } from '@taucad/ui-kit/utils/when';
 import { ChatTextarea } from '#components/chat/chat-textarea.js';
@@ -50,7 +53,6 @@ import {
   LiveActivityMeta,
 } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
-import { screenshotMedia } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { parseLateAnswerMessage } from '@taucad/chat';
 import { ChatLateAnswer } from '#components/chat/chat-late-answer.js';
@@ -62,7 +64,7 @@ import {
   unknownPartRenderer,
 } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
 import type { ToolPartRenderer, ToolPartRenderers } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
-import { externalPartMedia, sanitizeAgentPath } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
+import { sanitizeAgentPath } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
 import { annotationsOf, emptyAnnotations } from '@taucad/chat/annotations';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { ChatMessageFileAttachments } from '#routes/w.$workspace.$project/chat-message-file.js';
@@ -311,7 +313,6 @@ function renderAssistantPartContent(
             mediaType: part.mediaType,
             ...(part.filename ? { filename: part.filename } : {}),
           }}
-          className='my-2'
         />
       );
     }
@@ -426,10 +427,11 @@ function renderActivityGroup(
     <ActivityGroup
       key={`${context.messageId}-group-${groupIndex}`}
       summary={group.summary}
+      failures={group.failures}
       isSettled={!context.isMessageActive}
       {...(isLive
         ? {
-            label: <LiveActivityLabel fallback={group.summary} />,
+            label: <LiveActivityLabel fallback={activityLineText(group.summary, group.failures)} />,
             leading: <LiveActivityLeading />,
             meta: <LiveActivityMeta />,
             announcement: <LiveActivityAnnouncement />,
@@ -441,24 +443,6 @@ function renderActivityGroup(
     </ActivityGroup>
   );
 }
-
-/**
- * Every image a group's calls produced, in the order they were made: captures and an external agent's media.
- *
- * @param parts - The group's parts.
- * @returns The media, oldest first.
- */
-const activityGroupMedia = (parts: readonly MyMessagePart[]): readonly ChatMedia[] =>
-  parts.flatMap((part) => {
-    if (!isToolMessagePart(part)) {
-      return [];
-    }
-    const { rendering } = admitToolPart(part);
-    if (rendering?.kind === 'tool' && rendering.name === 'screenshot') {
-      return rendering.part.state === 'output-available' ? screenshotMedia(rendering.part.output) : [];
-    }
-    return rendering?.kind === 'dynamic' ? externalPartMedia(rendering.part) : [];
-  });
 
 /**
  * Every image a folded narrative produced, in order: what its "Worked for" line previews.
@@ -539,6 +523,11 @@ const AssistantActivityGroup = memo(function AssistantActivityGroup({
   readonly isLive: boolean;
   readonly taskList?: TaskList | undefined;
 }): React.JSX.Element | undefined {
+  /* A phone shows the latest task list in the Tasks sheet the chat title opens, so its transcript draws no card. */
+  const isMobile = useIsMobile();
+  if (isMobile && taskList !== undefined) {
+    return undefined;
+  }
   return renderActivityGroup(group, groupIndex, {
     messageId,
     isActiveGroup,
@@ -684,8 +673,8 @@ function AssistantParts({
             <ChatWorkedFold
               key='worked-fold'
               summary={fold.summary}
+              failures={fold.failures}
               elapsed={elapsed}
-              shortfall={fold.shortfall}
               trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
             >
               {fold.narrative.map((group) => renderGroup(group))}
@@ -710,15 +699,19 @@ type ChatMessageProperties = {
  * time. ponytail: computed at render, so "just now" ages only when the message
  * re-renders; a shared minute ticker is the upgrade if that ever shows.
  *
+ * A phone leaves it out: beside the copy button it is noise on a narrow row, and
+ * a touch has no hover to reach its exact time.
+ *
  * @param properties - The message's `metadata.createdAt`, epoch milliseconds.
- * @returns The timestamp, or nothing for an unstamped message.
+ * @returns The timestamp, or nothing for an unstamped message or on mobile.
  */
 function ChatMessageTimestamp({
   createdAt,
 }: {
   readonly createdAt: number | undefined;
 }): React.JSX.Element | undefined {
-  if (createdAt === undefined) {
+  const isMobile = useIsMobile();
+  if (createdAt === undefined || isMobile) {
     return undefined;
   }
   const date = new Date(createdAt);
@@ -744,7 +737,7 @@ export const ChatMessage = memo(function ({
   messageId,
   footer,
   isPastTurn = false,
-}: ChatMessageProperties): React.JSX.Element {
+}: ChatMessageProperties): React.JSX.Element | undefined {
   const userMessageCollapseRowThreshold = 8;
   const userMessageCollapseCharacterThreshold = 900;
   const userMessagePreviewCharacterLimit = 220 * (userMessageCollapseRowThreshold + 1);
@@ -772,15 +765,24 @@ export const ChatMessage = memo(function ({
     return usageDataParts;
   });
   // An answer with nothing visible yet (only `step-start`, empty text) has nothing to copy or date, and an answer still
-  // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place.
-  const hasVisibleContent = useChatSelector((state) => {
+  // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place. A
+  // phone draws no task card (the Tasks sheet holds the list), so the latest task list alone is nothing visible there.
+  const isMobile = useIsMobile();
+  const shows = useChatSelector((state): 'nothing' | 'parts' | 'parts-and-actions' => {
     const message_ = state.messageEdits[messageId] ?? state.messagesById.get(messageId);
     if (message_?.role === messageRole.user) {
-      return true;
+      return 'parts-and-actions';
     }
     const isStreaming = state.status === 'streaming' && state.messageOrder.at(-1) === messageId;
-    return !isStreaming && findLastMeaningfulPartIndex(message_?.parts ?? []) >= 0;
+    const hiddenPart = isMobile ? state.latestTaskList?.part : undefined;
+    const parts = message_?.parts ?? [];
+    const shownParts = hiddenPart === undefined ? parts : parts.filter((part) => part !== hiddenPart);
+    if (findLastMeaningfulPartIndex(shownParts) < 0) {
+      return 'nothing';
+    }
+    return isStreaming ? 'parts' : 'parts-and-actions';
   });
+  const hasVisibleContent = shows === 'parts-and-actions';
   const { startEditingMessage, exitEditMode } = useChatActions();
   const cadChat = useCadChatClient();
   const [isEditing, setIsEditing] = useState(false);
@@ -915,8 +917,15 @@ export const ChatMessage = memo(function ({
     toggleEdit();
   };
 
+  // An answer with nothing to show draws no element: an empty box in the turn's column would still take its gap.
+  if (shows === 'nothing') {
+    return undefined;
+  }
+
   return (
     <article
+      data-slot='chat-message'
+      data-role={isUser ? 'user' : 'assistant'}
       className={cn(
         'group/chat-message flex w-full flex-row items-start',
         isUser && 'items-end gap-2 space-x-reverse',
@@ -942,10 +951,12 @@ export const ChatMessage = memo(function ({
           // ChatScroller reserves a fixed scrollbar gutter, so dropping the
           // right margin here lets bubbles use that space when the scrollbar
           // is hidden, and the gutter doubles as the right margin when shown.
-          // A request's hover-only row sits 4px under its bubble, so the turn
-          // reads as one exchange rather than two islands; an answer keeps 8px,
-          // which its row's `-mt-2` cancels.
-          isUser ? 'mx-2 space-y-1' : 'mx-4 space-y-2',
+          // The space around the message is the turn's (`chatTurnClassName`);
+          // inside it, only the action row's distance is set here, with no
+          // margin of its own. A request's row stands 4px under its bubble, the
+          // room its touch reach needs; an answer's row stands on the surface's
+          // own 4px of padding.
+          isUser ? 'mx-2 gap-1' : 'mx-4',
         )}
       >
         {/* The bubble and its attached footer (the turn's revision card) read as one surface. */}
@@ -1025,13 +1036,14 @@ export const ChatMessage = memo(function ({
           {footer}
         </div>
         {/* Both roles get the same row: a request is as worth copying and dating
-            as an answer. Usage only ever exists on an answer, so it self-omits.
+            as an answer (dated on desktop only; a phone's row is the actions). Usage only ever exists on an answer, so it self-omits.
             A request's row mirrors its bubble: right-aligned under it, with the
             time to the left of the buttons — `flex-row-reverse` gives that order
             from the same children, and the extra inset mirrors the answer row's
             own column (the user column is mx-2 against the assistant's mx-4). */}
         <When shouldRender={hasVisibleContent}>
           <div
+            data-slot='chat-message-actions'
             className={cn(
               // Centred: the touch-sized copy button is taller than the timestamp.
               'flex flex-row items-center justify-start text-muted-foreground transition-opacity duration-150',
@@ -1040,18 +1052,15 @@ export const ChatMessage = memo(function ({
               'group-focus-within/chat-message:opacity-100',
               // A touch screen has no hover to reveal the row.
               'pointer-coarse:opacity-100',
-              // An answer's last paragraph carries the markdown viewer's own bottom
-              // margin, so its row cancels the column gap; a bubble has none, so a
-              // request's row keeps it above and gives it back below, where the
-              // indicator's margin and the turn-group gap already separate the
-              // request from the answer.
-              isUser ? 'mx-2 -mb-1 flex-row-reverse' : '-mt-2',
+              // No margin: what follows the row is the turn's gap, whichever role comes next.
+              isUser && 'mx-2 flex-row-reverse',
             )}
           >
             <CopyButton
               tooltipContentProperties={{ side: 'bottom' }}
               size='icon-xs'
-              className='pointer-coarse:size-8'
+              /* Under a coarse pointer the 24 px action reaches 4 px all round, to the 32 px target it drew before. */
+              className='touch-reach-1'
               getText={() => serializeMessage(displayMessage)}
               tooltip='Copy message'
             />

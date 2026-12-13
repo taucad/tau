@@ -1050,6 +1050,7 @@ const checkJob = async (
     return {
       status: 'refused',
       simulated: isSimulatedMachine(entry.descriptor.capabilities),
+      machineName: entry.name,
       message: refusedText(entry, check),
       ...reported,
     };
@@ -1066,6 +1067,7 @@ const checkJob = async (
   return asJson({
     status: check.status,
     simulated: isSimulatedMachine(entry.descriptor.capabilities),
+    machineName: entry.name,
     program: check.program,
     ...(checks.length === 0 ? {} : { checks }),
     ...reported,

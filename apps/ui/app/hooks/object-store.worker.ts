@@ -1,4 +1,4 @@
-import type { WorkingCopyId, ProjectManifest } from '@taucad/types';
+import type { ProjectId, WorkingCopyId, ProjectManifest } from '@taucad/types';
 import { expose } from 'comlink';
 import type { PartialDeep } from 'type-fest';
 import { idPrefix } from '@taucad/types/constants';
@@ -335,6 +335,13 @@ const objectStoreWorker = {
 
   async setProjectLibraryLocators(updates: readonly ProjectLibraryLocatorUpdate[]): Promise<number> {
     return storage.setProjectLibraryLocators(updates);
+  },
+
+  async setProjectLibraryProjectId(
+    workingCopyId: WorkingCopyId,
+    projectId: ProjectId,
+  ): Promise<ProjectLibraryState | undefined> {
+    return storage.setProjectLibraryProjectId(workingCopyId, projectId);
   },
 
   async createProjectLibraryState(state: ProjectLibraryState): Promise<ProjectLibraryState> {

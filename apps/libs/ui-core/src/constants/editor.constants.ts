@@ -23,8 +23,8 @@ export const panelMinSizeViewerTight = 200;
 /** Below this workspace width the Viewer takes {@link panelMinSizeViewerTight}: the widest lane beside the full viewer. */
 export const tightWorkspaceWidth = Math.max(panelMinSizeChat, panelMinSizeWorkbench) + panelMinSizeViewer;
 
-/** The detent a surface opens at from the model: half the screen. */
-export const mobileDrawerOpenSnapPoint = 0.5;
+/** The detent a surface opens at from the model: its top 40% of the screen's height down, the viewer above it (operator, 2026-12-11). */
+export const mobileDrawerOpenSnapPoint = 0.6;
 
 /**
  * Mobile drawer snap points for the projects interface: half and full. Collapsed is the sheet closed on the model

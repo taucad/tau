@@ -82,7 +82,7 @@ export function SettingsChoice<Value extends string>({
           className='max-w-full justify-end gap-1 font-normal text-muted-foreground'
         >
           <span className='min-w-0 truncate'>{selected?.name}</span>
-          <ChevronRight aria-hidden className='size-4 shrink-0' />
+          <ChevronRight aria-hidden className='shrink-0' />
         </Button>
       </ComboBoxResponsive>
     );

@@ -53,7 +53,6 @@ import type { BundledTypesMountEntry, BundledTypesRoot } from '@taucad/editor-ui
 import { ensureBundledTypesMount } from '@taucad/editor-ui/lib/bundled-types-sentinel';
 import { createLazyBundledTypesReads } from '@taucad/editor-ui/lib/bundled-types-lazy';
 import { homeBackendFromWorkerName, isSafeModeWorkerName } from '@taucad/files-ui/machines/file-manager-worker-name';
-import { trustFromWorkerName } from '#machines/file-manager-worker-trust.js';
 import { repositoryApiUrlFromWorkerName } from '#machines/file-manager-worker-repository.js';
 import { listWorkspaceDirectories } from '@taucad/files-ui/machines/file-manager-sync-fs-adapter';
 import {
@@ -62,6 +61,7 @@ import {
   createWorkerRevisionRegistry,
   versionedChangePaths,
 } from '#machines/file-manager.worker.revisions.js';
+import type { CloudHeldDetection } from '#machines/file-manager.worker.revisions.js';
 import { dependencyMountRoot } from '@taucad/ui-core/lib/bundled-types-tree.constants';
 import { readBuildIdentity } from '#lib/build-identity.js';
 import { isDesktopTarget } from '#lib/build-target.js';
@@ -280,8 +280,6 @@ const fileService = new WorkspaceFileService({
   ...(repositoryApiUrl === undefined
     ? {}
     : { repositoryProjectId: (remoteUrl: string) => tauRemoteProjectId(repositoryApiUrl, remoteUrl) }),
-  /* The `trust` option (STO-25 E1b), on the worker's name like Home's engine: a change applies at the next session. */
-  trust: trustFromWorkerName(self.name),
 });
 
 const t0 = performance.now();
@@ -747,6 +745,20 @@ const runComputeControl = async (data: {
   }
 };
 
+/**
+ * The byte-copy hold a connect message carries for a copy. A hold whose devices do not read as a list of ids is still a
+ * hold, marked unreadable so its first-open step is owed whatever devices are current (W7 review).
+ */
+const cloudHeldDetectionOf = (value: unknown): CloudHeldDetection => {
+  const devices: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'devices') : undefined;
+  const ids = Array.isArray(devices) ? devices.filter((device): device is string => typeof device === 'string') : [];
+  const unreadable =
+    !Array.isArray(devices) ||
+    ids.length !== devices.length ||
+    (typeof value === 'object' && value !== null && Reflect.get(value, 'unreadable') === true);
+  return { devices: ids, ...(unreadable ? { unreadable: true } : {}) };
+};
+
 self.addEventListener(
   'message',
   (
@@ -797,15 +809,9 @@ self.addEventListener(
         } else {
           hostServedProjects.delete(keys.data.workingCopyId);
         }
-        const devices: unknown =
-          typeof data.cloudHeld === 'object' && data.cloudHeld !== null
-            ? Reflect.get(data.cloudHeld, 'devices')
-            : undefined;
         revisionRegistry.connect(data.port, {
           ...keys.data,
-          ...(Array.isArray(devices)
-            ? { cloudHeld: { devices: devices.filter((device): device is string => typeof device === 'string') } }
-            : {}),
+          ...(data.cloudHeld === undefined ? {} : { cloudHeld: cloudHeldDetectionOf(data.cloudHeld) }),
         });
       } else {
         data.port.close();

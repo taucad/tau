@@ -33,6 +33,8 @@
     "./machines/library-discovery.machine": "./src/machines/library-discovery.machine.ts",
     "./machines/library-recovery.machine": "./src/machines/library-recovery.machine.ts",
     "./machines/project-manager.machine": "./src/machines/project-manager.machine.ts",
+    "./runtime/held-copy-commands": "./src/runtime/held-copy-commands.ts",
+    "./runtime/held-copy-folder": "./src/runtime/held-copy-folder.ts",
     "./runtime/project-library-chat-logs": "./src/runtime/project-library-chat-logs.ts",
     "./runtime/project-library-commands": "./src/runtime/project-library-commands.ts",
     "./runtime/project-library-observations": "./src/runtime/project-library-observations.ts",

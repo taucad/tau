@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { KernelIssue } from '@taucad/runtime';
 import type { RpcFileSystem, RpcGraphicsClient } from '#rpc/rpc-dependencies.js';
@@ -130,6 +130,191 @@ describe('handleExportModel', () => {
         files: { 'src/pen with spaces.ts': `sha256:${'a'.repeat(64)}` },
       });
     }
+  });
+
+  it('should name a one-file export after its source and write the render beside it', async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    const recordRenderOutcome = vi.fn();
+    graphics.recordRenderOutcome = recordRenderOutcome;
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: 'stl',
+      files: [{ name: 'model.stl', bytes: new Uint8Array([1, 2, 3]), mimeType: 'model/stl' }],
+      render: { name: 'render.webp', bytes: new Uint8Array([9]), mimeType: 'image/webp' },
+      renderOutcome: 'made',
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockResolvedValue(undefined);
+
+    const result = await handleExportModel(
+      { toolCallId: 'call_1', targetFile: 'models/card-holder.ts', to: 'stl' },
+      { graphics, fileSystem },
+    );
+
+    const artifactPath = '.tau/artifacts/call_1__models_card-holder.ts-stl/card-holder.stl';
+    expect(result).toMatchObject({
+      success: true,
+      files: [{ name: 'card-holder.stl', artifactPath, mimeType: 'model/stl', byteLength: 3 }],
+      render: { path: `${artifactPath}.render.webp` },
+    });
+    expect(fileSystem.writeBinaryFile.mock.calls.map(([path]) => path)).toEqual([
+      artifactPath,
+      `${artifactPath}.render.webp`,
+    ]);
+    expect(recordRenderOutcome).toHaveBeenCalledExactlyOnceWith({ tool: 'export_model', outcome: 'made' });
+  });
+
+  it("should name each variant of one source by the call's name, in a folder of its own, with its render beside it", async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: '3mf',
+      files: [{ name: 'model.3mf', bytes: new Uint8Array([1]), mimeType: 'model/3mf' }],
+      render: { name: 'render.webp', bytes: new Uint8Array([9]), mimeType: 'image/webp' },
+      renderOutcome: 'made',
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockResolvedValue(undefined);
+
+    const body = await handleExportModel(
+      { toolCallId: 'call_1', targetFile: 'main.scad', to: '3mf', parameters: { part: 'body' }, name: 'body' },
+      { graphics, fileSystem },
+    );
+    const roof = await handleExportModel(
+      { toolCallId: 'call_2', targetFile: 'main.scad', to: '3mf', parameters: { part: 'roof' }, name: 'roof' },
+      { graphics, fileSystem },
+    );
+
+    const [bodyFile] = body.success ? body.files : [];
+    const [roofFile] = roof.success ? roof.files : [];
+    expect(bodyFile?.name).toBe('body.3mf');
+    expect(roofFile?.name).toBe('roof.3mf');
+    expect(bodyFile?.artifactPath).toMatch(/^\.tau\/artifacts\/call_1__main\.scad~[\da-f]{8}-3mf\/body\.3mf$/u);
+    expect(roofFile?.artifactPath).toMatch(/^\.tau\/artifacts\/call_2__main\.scad~[\da-f]{8}-3mf\/roof\.3mf$/u);
+    expect(bodyFile?.artifactPath.split('/')[2]!.slice(8)).not.toBe(roofFile?.artifactPath.split('/')[2]!.slice(8));
+    expect(roof).toMatchObject({ render: { path: `${roofFile?.artifactPath}.render.webp` } });
+    /* The name is the file's, never the kernel's: the client is asked for the export alone. */
+    expect(graphics.exportModel).toHaveBeenLastCalledWith(
+      { targetFile: 'main.scad', to: '3mf', parameters: { part: 'roof' } },
+      undefined,
+    );
+  });
+
+  it('should keep the names of a set of several files and say so in a warning when the call names it', async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: 'obj',
+      files: [
+        { name: 'model.obj', bytes: new Uint8Array([1]), mimeType: 'model/obj' },
+        { name: 'model.mtl', bytes: new Uint8Array([2]), mimeType: 'model/mtl' },
+      ],
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockResolvedValue(undefined);
+
+    const result = await handleExportModel(
+      { toolCallId: 'call_1', targetFile: 'main.scad', to: 'obj', name: 'roof' },
+      { graphics, fileSystem },
+    );
+
+    expect(rpcSchemasRegistry[rpcName.exportModel].resultSchema.parse(result)).toMatchObject({
+      success: true,
+      files: [{ name: 'model.obj' }, { name: 'model.mtl' }],
+      warnings: [
+        {
+          code: 'REPRESENTATION_UNSUPPORTED',
+          severity: 'warning',
+          message:
+            'This export writes 2 files that refer to one another, so they keep their own names and `name` was not used.',
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['a path', 'parts/roof'],
+    ['a leading dot', '.roof'],
+    ['a reserved character', 'roof?'],
+    ['nothing but spaces', '   '],
+    ['more than 64 characters', 'r'.repeat(65)],
+  ])('should refuse a name with %s', (_case, name) => {
+    expect(
+      exportModelInputSchema.safeParse({ toolCallId: 'tc-1', targetFile: 'main.ts', to: 'stl', name }).success,
+    ).toBe(false);
+  });
+
+  it('should return no render for an export the client did not render, such as a text export', async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    const recordRenderOutcome = vi.fn();
+    graphics.recordRenderOutcome = recordRenderOutcome;
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: 'bom',
+      files: [{ name: 'bom.json', bytes: new Uint8Array([123, 125]), mimeType: 'application/json' }],
+      renderOutcome: 'skipped',
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockResolvedValue(undefined);
+
+    const result = await handleExportModel(
+      { toolCallId: 'call_2', targetFile: 'main.ts', to: 'bom' },
+      { graphics, fileSystem },
+    );
+
+    expect(result).toMatchObject({ success: true, files: [{ name: 'main.json' }] });
+    expect(result.success && 'render' in result).toBe(false);
+    expect(fileSystem.writeBinaryFile).toHaveBeenCalledTimes(1);
+    expect(recordRenderOutcome).toHaveBeenCalledExactlyOnceWith({ tool: 'export_model', outcome: 'skipped' });
+  });
+
+  it('should drop the render, never the export, when the render cannot be written', async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: 'stl',
+      files: [{ name: 'model.stl', bytes: new Uint8Array([1]), mimeType: 'model/stl' }],
+      render: { name: 'render.webp', bytes: new Uint8Array([9]), mimeType: 'image/webp' },
+      renderOutcome: 'made',
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockImplementation(async (path) => {
+      if (path.endsWith('.render.webp')) {
+        throw Object.assign(new Error('read-only'), { code: 'EROFS' });
+      }
+    });
+
+    const result = await handleExportModel(
+      { toolCallId: 'call_3', targetFile: 'main.ts', to: 'stl' },
+      { graphics, fileSystem },
+    );
+
+    expect(result).toMatchObject({ success: true, files: [{ name: 'main.stl' }] });
+    expect(result.success && 'render' in result).toBe(false);
+  });
+
+  it('should keep a producer file that already holds the render name, and return no render', async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: 'gltf',
+      files: [
+        { name: 'model.gltf', bytes: new Uint8Array([1]), mimeType: 'model/gltf+json' },
+        { name: 'model.gltf.render.webp', bytes: new Uint8Array([2]), mimeType: 'image/webp' },
+      ],
+      render: { name: 'render.webp', bytes: new Uint8Array([9]), mimeType: 'image/webp' },
+      renderOutcome: 'made',
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockResolvedValue(undefined);
+
+    const result = await handleExportModel(
+      { toolCallId: 'call_4', targetFile: 'main.ts', to: 'gltf' },
+      { graphics, fileSystem },
+    );
+
+    expect(result.success && 'render' in result).toBe(false);
+    expect(fileSystem.writeBinaryFile).toHaveBeenCalledTimes(2);
   });
 
   it('should hand the validation of the exported files to the tool output', async () => {

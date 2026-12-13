@@ -37,7 +37,9 @@ export function NavChat(): React.JSX.Element {
         {({ isActive, isPending }) => (
           <SidebarMenuButton asChild isActive={isActive}>
             <span>
-              {isPending ? <Loader /> : <Plus aria-hidden className='size-4 shrink-0' />}
+              {/* The project rows' New chat glyph, 20 px at a 1.25 stroke; it keeps the 16 px icon column, so New's
+                  label lines up with Search and Projects below it. */}
+              {isPending ? <Loader /> : <Plus aria-hidden strokeWidth={1.25} className='-mx-0.5 size-5! shrink-0' />}
               <span className='flex-1 whitespace-nowrap'>New</span>
               {/* Drawn at first paint, so it carries both platforms' labels (I7): it keeps its box through hydration. */}
               <KeyShortcut

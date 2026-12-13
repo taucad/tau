@@ -8,7 +8,7 @@
 
 export { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 export type { IsomorphicGitCheckoutOptions } from '#isomorphic-git-adapter.js';
-export { guardCloudHold, hasCloudHold } from '#cloud-hold.js';
+export { guardCloudHold, hasCloudHold, parseCloudHold } from '#cloud-hold.js';
 export type { CloudHoldGuard, WorkingCopyOpened } from '#cloud-hold.js';
 export { createRawObjectReader } from '#object-store/raw-object-reader.js';
 export { createInlineCompute, serveComputeWorker } from '#compute-worker/compute-worker.js';

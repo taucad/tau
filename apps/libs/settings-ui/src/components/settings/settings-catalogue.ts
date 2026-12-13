@@ -464,7 +464,12 @@ const baseSections = [
         description: 'Include the file you are editing',
         keywords: ['editor', 'context'],
       },
-      { id: 'open-tabs', label: 'Open tabs', description: 'Include every open editor tab', keywords: ['context'] },
+      {
+        id: 'open-tabs',
+        label: 'Open files',
+        description: 'Include every file open in the editor',
+        keywords: ['context', 'tabs'],
+      },
       {
         id: 'use-setup-answers',
         label: 'Use my setup answers',

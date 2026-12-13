@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // oxlint-disable-next-line import/no-unassigned-import -- installs Vitest DOM matchers.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
@@ -21,6 +21,8 @@ import {
 } from '#components/publish/project-share-panel.js';
 import { ProjectShareServicesProvider } from '#components/publish/project-share-services.js';
 import type { ProjectShareServices } from '#components/publish/project-share-services.js';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
 const portableProviderPublish = vi.hoisted(() => vi.fn());
@@ -132,6 +134,10 @@ const revisionClient = {
 // Pro by default so the pre-existing private-flow tests exercise
 // publish behaviour, not the tier gate; the gate suite flips this per-test.
 const plan = { canCreatePrivateShares: true, isResolved: true };
+
+/* The cloud project the panel's copy holds (route-key cloud identity D3); `undefined` while it is not known. */
+const shareProject = generateProjectId();
+const cloudProjectHarness: { id: ProjectId | undefined } = { id: shareProject };
 const openSettingsDialogMock = vi.hoisted(() => vi.fn());
 
 /* The app's services, as `apps/ui` binds them, over the scripted fakes above. */
@@ -162,6 +168,7 @@ const services: ProjectShareServices = {
   useAuthLinks: ({ redirectTo }) => ({ signIn: `/auth/sign-in?redirectTo=${encodeURIComponent(redirectTo)}` }),
   useSettingsDialog: () => ({ open: openSettingsDialogMock }),
   apiBaseUrl: () => 'https://api.example',
+  useCloudProjectId: () => cloudProjectHarness.id,
   useShareMethodPreference: () => {
     const [method, setMethod] = useState(() => shareMethodPreference.get('method'));
     return [
@@ -336,7 +343,7 @@ const panelElement = (projectId: string): React.JSX.Element => (
     <MemoryRouter>
       <TooltipProvider>
         <ProjectShareServicesProvider value={services}>
-          <ProjectSharePanel projectId={projectId} projectName='Demo' entryPath='main.ts' />
+          <ProjectSharePanel routeKey={projectId} projectName='Demo' entryPath='main.ts' />
         </ProjectShareServicesProvider>
       </TooltipProvider>
     </MemoryRouter>
@@ -345,6 +352,7 @@ const panelElement = (projectId: string): React.JSX.Element => (
 
 describe('ProjectSharePanel', () => {
   beforeEach(() => {
+    cloudProjectHarness.id = shareProject;
     planIs('pro');
     revisionStatusHarness.reset();
     openSettingsDialogMock.mockClear();
@@ -385,7 +393,7 @@ describe('ProjectSharePanel', () => {
   it('uses a full-width provider combobox with branded icons and publish-capable choices only', async () => {
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_picker'
+        routeKey='proj_picker'
         projectName='Picker'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -434,7 +442,7 @@ describe('ProjectSharePanel', () => {
 
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_direct'
+        routeKey='proj_direct'
         projectName='Direct'
         entryPath='main.ts'
         collectSnapshot={collectSnapshot}
@@ -460,7 +468,7 @@ describe('ProjectSharePanel', () => {
 
   it('should leave sign-in to the cloud link rather than asking under the direct link (D95)', async () => {
     renderPanel(
-      <ProjectSharePanel projectId='proj_direct' projectName='Direct' entryPath='main.ts' collectSnapshot={vi.fn()} />,
+      <ProjectSharePanel routeKey='proj_direct' projectName='Direct' entryPath='main.ts' collectSnapshot={vi.fn()} />,
     );
 
     expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
@@ -475,7 +483,7 @@ describe('ProjectSharePanel', () => {
     const collectSnapshot = vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }));
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_encrypted'
+        routeKey='proj_encrypted'
         projectName='Encrypted'
         entryPath='main.ts'
         collectSnapshot={collectSnapshot}
@@ -517,7 +525,7 @@ describe('ProjectSharePanel', () => {
     );
     const view = renderPanel(
       <ProjectSharePanel
-        projectId='proj_abort'
+        routeKey='proj_abort'
         projectName='Abort'
         entryPath='main.ts'
         collectSnapshot={collectSnapshot}
@@ -536,7 +544,7 @@ describe('ProjectSharePanel', () => {
     getGithubGistConnectionStatus.mockResolvedValueOnce('permission-required');
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_gist'
+        routeKey='proj_gist'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -562,7 +570,7 @@ describe('ProjectSharePanel', () => {
     connectGithubGist.mockRejectedValueOnce(new Error('GitHub authorization could not be started.'));
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_gist_failure'
+        routeKey='proj_gist_failure'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -584,7 +592,7 @@ describe('ProjectSharePanel', () => {
       connectGithubGist.mockResolvedValueOnce('system-browser');
       renderPanel(
         <ProjectSharePanel
-          projectId='proj_gist_desktop'
+          routeKey='proj_gist_desktop'
           projectName='Gist'
           entryPath='main.ts'
           collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -657,7 +665,7 @@ describe('ProjectSharePanel', () => {
     });
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_public_gist'
+        routeKey='proj_public_gist'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -690,7 +698,7 @@ describe('ProjectSharePanel', () => {
     const snapshot: ShareProjectSnapshot = { entryPath: 'main.ts', files: [], warnings: [] };
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_manage_gist'
+        routeKey='proj_manage_gist'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => snapshot)}
@@ -748,7 +756,7 @@ describe('ProjectSharePanel', () => {
     );
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_manage_reconnect'
+        routeKey='proj_manage_reconnect'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -772,7 +780,7 @@ describe('ProjectSharePanel', () => {
     const collectSnapshot = vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }));
     const first = renderPanel(
       <ProjectSharePanel
-        projectId='proj_remembered'
+        routeKey='proj_remembered'
         projectName='Remembered'
         entryPath='main.ts'
         collectSnapshot={collectSnapshot}
@@ -784,7 +792,7 @@ describe('ProjectSharePanel', () => {
 
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_remembered'
+        routeKey='proj_remembered'
         projectName='Remembered'
         entryPath='main.ts'
         collectSnapshot={collectSnapshot}
@@ -798,7 +806,7 @@ describe('ProjectSharePanel', () => {
     getGithubGistConnectionStatus.mockResolvedValueOnce('connected');
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_gist_return'
+        routeKey='proj_gist_return'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -815,7 +823,7 @@ describe('ProjectSharePanel', () => {
     getGithubGistConnectionStatus.mockResolvedValueOnce('connected');
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_gist_returned'
+        routeKey='proj_gist_returned'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -834,7 +842,7 @@ describe('ProjectSharePanel', () => {
   it('presents signed-out Tau persistence as a normal state', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 401 } as Response);
 
-    renderPanel(<ProjectSharePanel projectId='proj_signed_out' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_signed_out' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByText('Sign in to create a cloud link')).toBeInTheDocument();
     expect(screen.getByText('Cloud links are saved to your account.')).toBeInTheDocument();
@@ -850,7 +858,7 @@ describe('ProjectSharePanel', () => {
   it('preserves unrelated return parameters when building the sign-in link', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 401 } as Response);
 
-    renderPanel(<ProjectSharePanel projectId='proj_signed_out' projectName='Demo' entryPath='main.ts' />, [
+    renderPanel(<ProjectSharePanel routeKey='proj_signed_out' projectName='Demo' entryPath='main.ts' />, [
       '/?error=another-feature&source=editor',
     ]);
 
@@ -863,7 +871,7 @@ describe('ProjectSharePanel', () => {
   it('presents offline Tau persistence without an exceptional error state', async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('offline'));
 
-    renderPanel(<ProjectSharePanel projectId='proj_offline' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_offline' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load this project's cloud link");
     expect(screen.getByText('Check your connection, then try again.')).toBeInTheDocument();
@@ -874,7 +882,7 @@ describe('ProjectSharePanel', () => {
   it('says a project whose cloud copy was deleted has none, rather than blaming the network', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 410, headers: new Headers() } as Response);
 
-    renderPanel(<ProjectSharePanel projectId='proj_cloud_deleted' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_cloud_deleted' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByText("This project isn't in the cloud")).toBeInTheDocument();
     expect(screen.getByText(/duplicate the project and share the copy/iu)).toBeInTheDocument();
@@ -882,8 +890,33 @@ describe('ProjectSharePanel', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
+  /* Route-key cloud identity S4: a working copy's cloud link is read under its project, never its route key. */
+  it("reads a working copy's cloud link under its cloud project, and nothing before that is known", async () => {
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    cloudProjectHarness.id = undefined;
+    const view = renderPanel(<ProjectSharePanel routeKey={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    view.unmount();
+
+    cloudProjectHarness.id = copy.projectId;
+    renderPanel(<ProjectSharePanel routeKey={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
+
+    await screen.findByRole('region', { name: 'Link' });
+    expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${copy.projectId}/share`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    const urls = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([url]) => (typeof url === 'string' || url instanceof URL ? url.toString() : url.url));
+    expect(urls.some((url) => url.includes(copy.routeKey))).toBe(false);
+  });
+
   it('offers Publish and copy link for a project with no link, private by default and with nothing to name', async () => {
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     expect(
@@ -899,7 +932,7 @@ describe('ProjectSharePanel', () => {
     expect(screen.queryByRole('combobox', { name: /invite people/iu })).not.toBeInTheDocument();
     expect(screen.queryByText(/stopped sharing/iu)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /publish and copy link/i })).toBeEnabled();
-    expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+    expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
     });
@@ -908,7 +941,7 @@ describe('ProjectSharePanel', () => {
   it('publishes an auto-named version as one gesture, leaving a first publish to the server default (private)', async () => {
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_ok'
+        routeKey='proj_ok'
         projectName='Demo'
         projectDescription='a beautiful model'
         entryPath='main.ts'
@@ -932,7 +965,7 @@ describe('ProjectSharePanel', () => {
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(mockJsonResponse(unpublishedEnvelope))
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope));
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ok' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ok' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: /publish and copy link/i }));
     expect(revisionStatusHarness.commands.confirmPublish).toHaveBeenCalledOnce();
@@ -961,7 +994,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse(unpublishedEnvelope))
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope))
       .mockResolvedValue(mockJsonResponse(republishedEnvelope));
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ok' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ok' projectName='Demo' entryPath='main.ts' />);
     const link = 'https://tau.example/s/tau~shr_ui';
 
     await userEvent.click(await screen.findByRole('button', { name: /publish and copy link/i }));
@@ -999,7 +1032,7 @@ describe('ProjectSharePanel', () => {
       );
     headOfMainAt('rev_v3');
     historyOfMain('rev_v3', 'rev_v2');
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Publish changes' }));
     publishFacet({ phase: 'success', shareUrl: 'https://tau.example/s/tau~shr_ui', publicationId: 'pub_v3' });
@@ -1025,7 +1058,7 @@ describe('ProjectSharePanel', () => {
         }
       },
     );
-    renderPanel(<ProjectSharePanel projectId='proj_ok' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ok' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: /publish and copy link/i }));
 
@@ -1040,7 +1073,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse(unpublishedEnvelope))
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope));
     vi.mocked(navigator.clipboard.writeText).mockRejectedValue(new Error('denied'));
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ok' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ok' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: /publish and copy link/i }));
     publishFacet({ phase: 'success', shareUrl: 'https://tau.example/s/tau~shr_ui' });
@@ -1054,7 +1087,10 @@ describe('ProjectSharePanel', () => {
     });
   });
 
-  it("invites and removes people on the project's link", async () => {
+  /* Route-key cloud identity S5: a working copy's link invitees are kept under its cloud project. */
+  it("invites and removes people on the project's link, under a working copy's cloud project", async () => {
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    cloudProjectHarness.id = copy.projectId;
     const reloadedEnvelope = { ...publishedEnvelope, share: { ...sharedLink, access: { grants: [] } } };
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope))
@@ -1063,7 +1099,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse({ status: 'revoked' }))
       .mockResolvedValueOnce(mockJsonResponse(reloadedEnvelope));
 
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.type(
       await screen.findByRole('combobox', { name: 'Invite people by email' }),
@@ -1072,7 +1108,7 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share/access', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${copy.projectId}/share/access`, {
         method: 'POST',
         credentials: 'include',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -1086,19 +1122,26 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(await screen.findByRole('button', { name: /remove access for friend@example.com/i }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share/access/sga_1', {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        `https://api.example/v1/projects/${copy.projectId}/share/access/sga_1`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        },
+      );
     });
+    const urls = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([url]) => (typeof url === 'string' || url instanceof URL ? url.toString() : url.url));
+    expect(urls.some((url) => url.includes(copy.routeKey))).toBe(false);
   });
 
   it('says the project changed since the version the link shows and publishes the changes to the same link', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(publishedEnvelope));
     headOfMainAt('rev_after_v2');
     historyOfMain('rev_after_v2', 'rev_v2');
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const notice = await screen.findByText(
       "You've changed this project since you published V2. People who open the link still see V2.",
@@ -1121,7 +1164,7 @@ describe('ProjectSharePanel', () => {
   it('offers only Copy link when the link shows the head of main', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(publishedEnvelope));
     headOfMainAt('rev_v2');
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     expect(
@@ -1141,7 +1184,7 @@ describe('ProjectSharePanel', () => {
     onTestFinished(() => {
       divergence.mockRestore();
     });
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     await waitFor(async () => {
@@ -1163,7 +1206,7 @@ describe('ProjectSharePanel', () => {
     onTestFinished(() => {
       divergence.mockRestore();
     });
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     await waitFor(() => {
@@ -1190,7 +1233,7 @@ describe('ProjectSharePanel', () => {
         { ...branch, name: 'lid-fit', checkoutId: 'lid-fit', head: 'rev_lid' as (typeof status)['headRevisionId'] },
       ]),
     };
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await screen.findByRole('region', { name: 'Link' });
     expect(screen.queryByRole('button', { name: 'Publish changes' })).not.toBeInTheDocument();
@@ -1198,7 +1241,7 @@ describe('ProjectSharePanel', () => {
 
   it('offers only Copy link when the head of main is not known, since a publish could take the link back', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(publishedEnvelope));
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     expect(
@@ -1212,7 +1255,7 @@ describe('ProjectSharePanel', () => {
   it('offers only Copy link before the revision status has answered', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(publishedEnvelope));
     revisionStatusHarness.connected = false;
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     expect(
@@ -1226,7 +1269,7 @@ describe('ProjectSharePanel', () => {
     globalThis.fetch = vi
       .fn()
       .mockResolvedValue(mockJsonResponse({ ...publishedEnvelope, share: { ...sharedLink, currentVersion: null } }));
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     expect(
@@ -1243,14 +1286,14 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse(publicEnvelope.share))
       .mockResolvedValueOnce(mockJsonResponse(publicEnvelope));
 
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const accessSelect = await screen.findByRole('combobox', { name: /who can open the link/i });
     await userEvent.click(accessSelect);
     await userEvent.click(await screen.findByRole('option', { name: 'Anyone with the link' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -1274,14 +1317,14 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope.share))
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope));
 
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const accessSelect = await screen.findByRole('combobox', { name: /who can open the link/i });
     await userEvent.click(accessSelect);
     await userEvent.click(await screen.findByRole('option', { name: 'Only people you invite' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -1299,7 +1342,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope))
       .mockResolvedValueOnce({ ok: false, status: 500 } as Response);
 
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const accessSelect = await screen.findByRole('combobox', { name: /who can open the link/i });
     await userEvent.click(accessSelect);
@@ -1319,7 +1362,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce({ ok: true, status: 204 } as Response)
       .mockResolvedValueOnce(mockJsonResponse(stoppedEnvelope));
     headOfMainAt('rev_v2');
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Stop sharing…' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop sharing this project?' });
@@ -1329,7 +1372,7 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Stop sharing' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
         method: 'DELETE',
         credentials: 'include',
         headers: { Accept: 'application/json' },
@@ -1351,7 +1394,7 @@ describe('ProjectSharePanel', () => {
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope))
       .mockResolvedValueOnce({ ok: false, status: 500, headers: new Headers() } as Response);
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const stop = await screen.findByRole('button', { name: 'Stop sharing…' });
     await userEvent.click(stop);
@@ -1379,7 +1422,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValue(
         mockJsonResponse({ ...stoppedEnvelope, share: { ...stoppedEnvelope.share, visibility: 'public' } }),
       );
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByText(/you stopped sharing this project/iu)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /anyone with the link/i })).toBeChecked();
@@ -1396,7 +1439,7 @@ describe('ProjectSharePanel', () => {
 
   it('sends the setting the person picked when turning a stopped link back on', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(stoppedEnvelope));
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('radio', { name: /anyone with the link/i }));
     await userEvent.click(screen.getByRole('button', { name: /publish and copy link/i }));
@@ -1426,7 +1469,7 @@ describe('ProjectSharePanel', () => {
       return mockJsonResponse(publishedEnvelope);
     });
     headOfMainAt('rev_v2');
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Stop sharing…' }));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop sharing' }));
@@ -1465,7 +1508,7 @@ describe('ProjectSharePanel', () => {
       return mockJsonResponse(envelopeReads === 1 ? publishedEnvelope : stoppedEnvelope);
     });
     headOfMainAt('rev_v2');
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.type(
       await screen.findByRole('combobox', { name: 'Invite people by email' }),
@@ -1496,7 +1539,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse(unpublishedEnvelope))
       /* Since that publish, the link was made invite-only and stopped (here, or on another device). */
       .mockResolvedValue(mockJsonResponse(stoppedEnvelope));
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ok' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ok' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('radio', { name: /anyone with the link/i }));
     await userEvent.click(screen.getByRole('button', { name: /publish and copy link/i }));
@@ -1508,7 +1551,7 @@ describe('ProjectSharePanel', () => {
   });
 
   it('keeps the choice when the publish fails, so a retry sends it again', async () => {
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ok' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ok' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('radio', { name: /anyone with the link/i }));
     await userEvent.click(screen.getByRole('button', { name: /publish and copy link/i }));
@@ -1524,7 +1567,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValue(mockJsonResponse(stoppedEnvelope));
     headOfMainAt('rev_after_v2');
     historyOfMain('rev_after_v2', 'rev_v2');
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Publish changes' }));
     publishFacet({ phase: 'success', shareUrl: 'https://tau.example/s/tau~shr_ui', publicationId: 'pub_ui' });
@@ -1542,7 +1585,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValue(
         mockJsonResponse({ ...publishedEnvelope, share: { ...sharedLink, access: { grants: [invitedFriend, null] } } }),
       );
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load this project's cloud link");
     expect(screen.queryByRole('textbox', { name: 'Share link' })).not.toBeInTheDocument();
@@ -1550,7 +1593,7 @@ describe('ProjectSharePanel', () => {
 
   it('shows Publishing with a spinner while the machine is working', async () => {
     publishFacet({ phase: 'working' });
-    renderPanel(<ProjectSharePanel projectId='proj_busy' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_busy' projectName='Demo' entryPath='main.ts' />);
 
     const publishingButton = await screen.findByRole('button', { name: /publishing/iu });
     expect(publishingButton).toBeDisabled();
@@ -1561,7 +1604,7 @@ describe('ProjectSharePanel', () => {
 
   it('presents the failure as the one sentence the machine wrote', async () => {
     publishFacet({ phase: 'error', error: 'This version is larger than 50 MB. Remove some files and try again.' });
-    renderPanel(<ProjectSharePanel projectId='proj_huge' projectName='Huge' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_huge' projectName='Huge' entryPath='main.ts' />);
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('This version is larger than 50 MB. Remove some files and try again.');
@@ -1570,7 +1613,7 @@ describe('ProjectSharePanel', () => {
 
   it('offers sign-in only when the sentence asks for it', async () => {
     publishFacet({ phase: 'error', error: 'Sign in to publish to the cloud.' });
-    renderPanel(<ProjectSharePanel projectId='proj_signin' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_signin' projectName='Demo' entryPath='main.ts' />);
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
@@ -1579,7 +1622,7 @@ describe('ProjectSharePanel', () => {
   it('draws the first load as a skeleton and keeps the content on screen through a reload', async () => {
     const envelope = Promise.withResolvers<Response>();
     globalThis.fetch = vi.fn(async () => envelope.promise);
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const loading = await screen.findByRole('status', { name: 'Loading cloud link' });
     expect(loading).toHaveAttribute('aria-busy', 'true');
@@ -1593,7 +1636,7 @@ describe('ProjectSharePanel', () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(publishedEnvelope));
     publishFacet({ tags: [tag(2, 'Shared Jan 2')] });
     headOfMainAt('rev_v2');
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
     expect(section).toMatchTextContent(/Shows V2 · Shared Jan 2, published .*2026\./u);
@@ -1613,7 +1656,7 @@ describe('ProjectSharePanel', () => {
   it('selects the link for a manual copy when the clipboard refuses it', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(publishedEnvelope));
     vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error('denied'));
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
 
@@ -1626,7 +1669,7 @@ describe('ProjectSharePanel', () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 401 } as Response);
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_signed_out'
+        routeKey='proj_signed_out'
         projectName='Demo'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -1653,7 +1696,7 @@ describe('ProjectSharePanel', () => {
       });
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_warn'
+        routeKey='proj_warn'
         projectName='Warn'
         entryPath='main.ts'
         collectSnapshot={collectSnapshot}
@@ -1675,7 +1718,7 @@ describe('ProjectSharePanel', () => {
     portableProviderPublish.mockRejectedValueOnce(new ShareError('SHARE_ARTIFACT_LIMIT', 'Artifact exceeds 26214400'));
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_large'
+        routeKey='proj_large'
         projectName='Large'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -1694,7 +1737,7 @@ describe('ProjectSharePanel', () => {
     getGithubGistConnectionStatus.mockRejectedValueOnce(new Error('offline'));
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_gist_check'
+        routeKey='proj_gist_check'
         projectName='Gist'
         entryPath='main.ts'
         collectSnapshot={vi.fn(async () => ({ entryPath: 'main.ts', files: [], warnings: [] }))}
@@ -1712,7 +1755,7 @@ describe('ProjectSharePanel', () => {
   it("draws the host sections after the method, in the pane's one scroll area", async () => {
     renderPanel(
       <ProjectSharePanel
-        projectId='proj_ui'
+        routeKey='proj_ui'
         projectName='Demo'
         entryPath='main.ts'
         extraSections={<p>People section</p>}
@@ -1750,7 +1793,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
   });
 
   it('locks the private option and defaults free users to public', async () => {
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByRole('region', { name: 'Link' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /only people you invite/i })).toBeDisabled();
@@ -1759,7 +1802,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
   it('routes the upgrade affordance to billing settings', async () => {
     const user = userEvent.setup();
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await screen.findByRole('region', { name: 'Link' });
     await user.click(screen.getByRole('button', { name: /upgrade/i }));
@@ -1776,7 +1819,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope.share))
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope));
 
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const accessSelect = await screen.findByRole('combobox', { name: /who can open the link/i });
     await userEvent.click(accessSelect);
@@ -1784,7 +1827,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
-        'https://api.example/v1/projects/proj_ui/share',
+        `https://api.example/v1/projects/${shareProject}/share`,
         expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ visibility: 'private' }) }),
       );
     });
@@ -1793,7 +1836,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
   it('offers Publish as public when the API refuses a private link for the plan (C1)', async () => {
     planIs('free', false);
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ok' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ok' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('radio', { name: /only people you invite/i }));
     await userEvent.click(screen.getByRole('button', { name: /publish and copy link/i }));
@@ -1812,7 +1855,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
   it('asks who can open a first link while the plan is still loading, rather than assuming private', async () => {
     planIs('free', false);
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const publish = await screen.findByRole('button', { name: /publish and copy link/i });
     expect(publish).toBeDisabled();
@@ -1830,7 +1873,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
   it('publishes a stopped link again while the plan is still loading, keeping its own setting', async () => {
     planIs('free', false);
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(stoppedEnvelope));
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: /publish and copy link/i }));
 
@@ -1845,7 +1888,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
   });
 
   it('names public only as the default for a link the first publish makes, so a link made elsewhere keeps its own', async () => {
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('button', { name: /publish and copy link/i }));
 
@@ -1859,7 +1902,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
   it('keeps a stopped invite-only link invite-only after the plan lapses (T16)', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(stoppedEnvelope));
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByText(/for the same people/iu)).toBeInTheDocument();
     const invited = screen.getByRole('radio', { name: /only people you invite/i });
@@ -1878,7 +1921,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
   /* A private pick made before the plan answered, then refused by it, waits for an explicit pick rather than publishing. */
   it('holds a private pick the plan then refuses, publishing nothing until public is picked', async () => {
     planIs('free', false);
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('radio', { name: /only people you invite/i }));
     planIs('free');
@@ -1894,7 +1937,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
   it('publishes public once public is picked after the plan refuses a private pick', async () => {
     planIs('free', false);
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('radio', { name: /only people you invite/i }));
     planIs('free');
@@ -1909,7 +1952,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
   });
 
   it('defaults a first publish on a known Free plan to public, asking nothing', async () => {
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const publish = await screen.findByRole('button', { name: /publish and copy link/i });
     expect(screen.getByRole('radio', { name: /anyone with the link/i })).toBeChecked();
@@ -1923,7 +1966,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
   it('keeps a private pick made before the plan answered when the plan is paid', async () => {
     planIs('free', false);
-    const view = renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    const view = renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.click(await screen.findByRole('radio', { name: /only people you invite/i }));
     planIs('pro');
@@ -1938,7 +1981,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
   it('offers Stop sharing on every plan', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(publicEnvelope));
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     expect(await screen.findByRole('button', { name: 'Stop sharing…' })).toBeEnabled();
   });

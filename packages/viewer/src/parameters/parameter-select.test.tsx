@@ -2,7 +2,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { ParameterSelect } from '#parameters/parameter-select.jsx';
+import { ParameterSelect, parameterFieldDensityClass } from '#parameters/parameter-select.jsx';
 
 it('shows grouped material options with shaded swatches and keeps the text accessible', async () => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -38,4 +38,17 @@ it('shows grouped material options with shaded swatches and keeps the text acces
   expect(swatch?.classList.contains('rounded-full')).toBe(true);
   await user.keyboard('{ArrowDown}{Enter}');
   expect(onChange).toHaveBeenCalledExactlyOnceWith('blue');
+});
+
+it('sets the parameter field height for a mouse, a phone and a touch tablet in one class', () => {
+  const classes = parameterFieldDensityClass.split(' ');
+  // 24px with a mouse, 36px (`--control-size`) on a phone, 28px on a touch tablet (compact touch, Rule 10).
+  expect(classes).toEqual(
+    expect.arrayContaining([
+      '[--param-field-h:1.5rem]',
+      'max-md:pointer-coarse:[--param-field-h:var(--control-size)]',
+      'md:pointer-coarse:[--param-field-h:1.75rem]',
+      'pointer-coarse:[&_input]:text-base',
+    ]),
+  );
 });

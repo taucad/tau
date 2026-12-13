@@ -19,11 +19,11 @@ const keyboardShortcutVariants = cva(
         normal: 'tracking-[0.1em]',
         tight: 'tracking-[0.05em]',
       },
-      /* Rule 9: a navigation row's hint is hidden at rest and shown while the row (`group/key-hint`) is hovered or holds
-         keyboard focus. Opacity, never `display`, hides it, so the label's box never changes. */
+      /* Rule 9: a navigation row's hint is hidden at rest and shown while the row (`keyHintRowClassName`) is hovered
+         or holds keyboard focus. Opacity, never `display`, hides it, so the label's box never changes. */
       reveal: {
         always: '',
-        row: 'opacity-0 group-hover/key-hint:opacity-100 group-has-[:focus-visible]/key-hint:opacity-100',
+        row: 'opacity-[var(--key-hint-opacity,0)] group-hover/key-hint:opacity-100',
       },
     },
     defaultVariants: {
@@ -33,6 +33,15 @@ const keyboardShortcutVariants = cva(
     },
   },
 );
+
+/**
+ * The classes of a row whose shortcut hint (`reveal='row'`) shows while the row is hovered or holds keyboard focus
+ * (Rule 9). The row tests its own focus and hands the hint an opacity, so a change inside it restyles the row alone
+ * (no non-subject `:has()`: app styling performance, I7).
+ *
+ * @public
+ */
+export const keyHintRowClassName = 'group/key-hint has-[:focus-visible]:[--key-hint-opacity:1]';
 
 /**
  * Properties of {@link KeyShortcut}: the key combination, its visual variant and when it shows. Other attributes, such

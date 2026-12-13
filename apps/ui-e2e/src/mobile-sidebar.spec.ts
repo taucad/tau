@@ -3,6 +3,7 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { prepareComposerPage } from '#support/chat-attachments.js';
+import { motionSettled } from '#support/phone-shell.js';
 import { openPhoneSearch, phoneSearchField, phoneSearchResults, phoneSearchSheet } from '#support/phone-search.js';
 
 /**
@@ -29,9 +30,16 @@ const insetOffset = async (): Promise<number> =>
   target.evaluateLocator(sidebarInset(), (inset) => new DOMMatrixReadOnly(getComputedStyle(inset).transform).m41);
 const navigation = (): Locator => selectors.getByRole('navigation', { name: 'Workbench' });
 /** The phone chat header's title: the chat's name, a capsule only while the chat has tasks (OP36). */
-const chatTitle = (): Locator => selectors.getByCss('[data-slot="chat-header-bar"] [data-slot="header-bar-title"]');
+const chatTitle = (): Locator =>
+  selectors.getByCss('[data-slot="floating-panel-content-header"] [data-slot="header-bar-title"]');
 /** The chat header's ⋯ menu, a drawer on a phone (OP53). */
 const chatOptions = (): Locator => selectors.getByRole('button', { name: 'Options', exact: true });
+/** A row of the chat's Options, a page pushed inside the Chat drawer, whose rows are buttons in its group. */
+const chatOptionsItem = (name: string): Locator =>
+  selectors
+    .getByCss('[data-slot=push-page-layer]')
+    .getByRole('group', { name: 'Options', exact: true })
+    .getByRole('button', { name, exact: true });
 const composer = (): Locator => selectors.getByRole('textbox', { name: 'Ask Tau to build anything...', exact: true });
 /** Whether a located element holds focus. */
 const hasFocus = async (locator: Locator): Promise<boolean> =>
@@ -47,12 +55,11 @@ const openSeededProject = async (viewport: { readonly width: number; readonly he
   await target.expectVisible(navigation(), 60_000);
 };
 
-/** Waits for every transition under the document to end, so boxes are read where they settle. */
-const settleMotion = async (): Promise<void> => {
-  await target.evaluate(async () => {
-    await Promise.all(document.getAnimations().map(async (animation) => animation.finished.catch(() => undefined)));
-  });
-};
+/**
+ * Waits for every transition under the document with an end to finish, so boxes are read where they settle. The
+ * seed's live activity spins without an end, so it is not waited on (`motionSettled`).
+ */
+const settleMotion = motionSettled;
 
 const openSidebarSheet = async (): Promise<void> => {
   await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
@@ -202,6 +209,46 @@ test.each([
     expect(await insetOffset()).toBe(0);
   },
 );
+
+test('leads a project row with its chevron in the nav icons column and starts every name on the labels edge', async () => {
+  await openSeededProject({ width: 390, height: 844 });
+  await openSidebarSheet();
+  const geometry = await target.evaluateLocator(sidebarSheet(), (sheet) => {
+    const textLeft = (node: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    };
+    const centre = (node: Element): number => {
+      const bounds = node.getBoundingClientRect();
+      return bounds.left + bounds.width / 2;
+    };
+    const navButton = sheet.querySelector('[data-sidebar-nav="main"] [data-sidebar="menu-button"]');
+    const navIcon = navButton?.querySelector('svg');
+    const navLabel = navButton?.querySelector('span.flex-1');
+    const project = sheet.querySelector('[data-slot="project-trigger"]');
+    const chevron = project?.firstElementChild;
+    const projectLabel = project?.querySelector('a .fade-label');
+    const chatLabel = sheet.querySelector('[data-slot="chat-trigger"] a .fade-label');
+    if (!navIcon || !navLabel || !chevron || !projectLabel || !chatLabel) {
+      throw new Error('Sidebar rows were not ready.');
+    }
+    return {
+      chevronIsToggle: chevron.matches('button[aria-expanded]'),
+      chevronHeight: chevron.getBoundingClientRect().height,
+      chevronToNavIcon: centre(chevron) - centre(navIcon),
+      navLabelLeft: textLeft(navLabel) - sheet.getBoundingClientRect().left,
+      projectToNavLabel: textLeft(projectLabel) - textLeft(navLabel),
+      chatToNavLabel: textLeft(chatLabel) - textLeft(navLabel),
+    };
+  });
+  expect(geometry.chevronIsToggle).toBe(true);
+  expect(geometry.chevronHeight).toBe(40);
+  expect(Math.abs(geometry.chevronToNavIcon)).toBeLessThanOrEqual(0.5);
+  expect(geometry.navLabelLeft).toBeCloseTo(50, 0);
+  expect(Math.abs(geometry.projectToNavLabel)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(geometry.chatToNavLabel)).toBeLessThanOrEqual(0.5);
+});
 
 test('dims the uncovered sidebar under a scrim, and Escape closes it with focus back on the trigger', async () => {
   const viewport = { width: 390, height: 844 };
@@ -360,12 +407,8 @@ test('opens every sidebar menu in a drawer above the sheet on a real tap, and ea
     chatNames[0],
     { name: 'Rename', role: 'button' },
   );
-  // The seed leaves one project live and the other idle, so the Recents label carries its menu (#1595 renamed it).
-  await expectMenuDrawer(
-    sheet.getByRole('button', { name: 'More actions for recent projects', exact: true }),
-    'Recents',
-    { name: 'Close 1 idle project', role: 'button' },
-  );
+  // The project list has no label and no idle-close menu (sidebar hierarchy blueprint Q2).
+  await target.expectCount(sheet.getByRole('button', { name: 'More actions for recent projects', exact: true }), 0);
   // More is marked with horizontal dots, like the rows' actions.
   const more = sheet.getByRole('button', { name: 'More', exact: true });
   await target.expectCount(more.getByCss('svg.lucide-ellipsis'), 1);
@@ -471,12 +514,13 @@ test('starts a new chat with the composer focused and renames in place from the 
   await target.click(navigation().getByRole('button', { name: 'Chat', exact: true }), { touch: true });
   await target.expectVisible(chatTitle(), 60_000);
   await target.expectVisible(composer(), 60_000);
-  // The chat header lists no chats: the sidebar has them (OP53).
-  expect(await target.textContent(chatTitle())).not.toContain(chatNames[1]);
+  // The chat header lists no chats: it names the open one alone, and the sidebar has the rest (OP53).
+  const headerTitle = (await target.textContent(chatTitle())) ?? '';
+  expect(chatNames.filter((name) => headerTitle.includes(name))).toHaveLength(1);
 
   const urlBefore = await target.currentUrl();
   await target.click(chatOptions(), { touch: true });
-  await target.click(menuDrawer('Options').getByRole('menuitem', { name: 'New chat', exact: true }), { touch: true });
+  await target.click(chatOptionsItem('New chat'), { touch: true });
   await expect.poll(async () => target.textContent(chatTitle())).toContain('New chat');
   await expect.poll(async () => target.currentUrl()).not.toBe(urlBefore);
   // PN-CHAT-3: the new chat's composer takes focus.
@@ -484,7 +528,7 @@ test('starts a new chat with the composer focused and renames in place from the 
 
   // Rename: the editor starts once the menu has gone, and the page is left scrollable.
   await target.click(chatOptions(), { touch: true });
-  await target.click(menuDrawer('Options').getByRole('menuitem', { name: 'Rename', exact: true }), { touch: true });
+  await target.click(chatOptionsItem('Rename'), { touch: true });
   const field = selectors.getByRole('textbox', { name: 'Chat name' });
   await target.expectVisible(field);
   await expect.poll(async () => hasFocus(field)).toBe(true);

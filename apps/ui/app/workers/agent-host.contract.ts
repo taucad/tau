@@ -11,12 +11,11 @@ import type {
 import { jsonValueSchema, userProviderMessageSchema } from '@taucad/agent-host';
 import {
   agentChannelModelSchema,
-  agentChannelProseStyleSchema,
   agentChannelSystemPromptBlockSchema,
   agentChannelToolChoiceSchema,
   agentWireHelloSchema,
 } from '@taucad/agent-host/wire';
-import type { AgentChannelProseStyle, AgentWireHello } from '@taucad/agent-host/wire';
+import type { AgentWireHello } from '@taucad/agent-host/wire';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
@@ -199,11 +198,6 @@ export type AgentHostExternalContext = {
   readonly contextPayload?: ClientContext | undefined;
   /** The editor snapshot this turn was composed against. */
   readonly snapshot?: JsonValue | undefined;
-  /**
-   * How the agent is asked to write to the person, when the turn overrides the host's default. Absent on every other
-   * turn: a host built before the field refuses a turn that carries it.
-   */
-  readonly proseStyle?: AgentChannelProseStyle | undefined;
 };
 
 /** One project in the worker: the host incarnation that serves it, if any, and the worker's capability (LT14). */
@@ -418,7 +412,6 @@ export const agentHostExternalContextSchema = z.strictObject({
   systemPrompt: z.string(),
   contextPayload: clientContextSchema.optional(),
   snapshot: jsonValueSchema.optional(),
-  proseStyle: agentChannelProseStyleSchema.optional(),
 });
 
 const capabilityChecksSchema = z.strictObject({

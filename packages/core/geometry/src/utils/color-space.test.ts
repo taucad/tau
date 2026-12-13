@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { srgbHexToLinearTuple, srgbToLinear, srgbTupleToLinear } from '#utils/color-space.js';
+import { linearToSrgb, srgbHexToLinearTuple, srgbToLinear, srgbTupleToLinear } from '#utils/color-space.js';
 
 describe('color-space utilities', () => {
   describe('srgbToLinear', () => {
@@ -22,6 +22,20 @@ describe('color-space utilities', () => {
 
     it('uses the gamma-2.4 segment above the 0.04045 threshold', () => {
       expect(srgbToLinear(0.5)).toBeCloseTo(((0.5 + 0.055) / 1.055) ** 2.4, 6);
+    });
+  });
+
+  describe('linearToSrgb', () => {
+    it('encodes linear mid-gray (0.2140) as 0.5 sRGB', () => {
+      expect(linearToSrgb(0.214041)).toBeCloseTo(0.5, 4);
+    });
+
+    it('uses the linear segment below the 0.0031308 threshold', () => {
+      expect(linearToSrgb(0.002)).toBeCloseTo(0.002 * 12.92, 6);
+    });
+
+    it.each([0, 0.01, 0.2, 0.5, 0.9, 1])('inverts srgbToLinear at %s', (value) => {
+      expect(linearToSrgb(srgbToLinear(value))).toBeCloseTo(value, 6);
     });
   });
 

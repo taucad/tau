@@ -119,6 +119,55 @@ describe('FileSystemAccessProvider', () => {
     it('should throw ENOENT for non-existent file with encoding', async () => {
       await expect(provider.readFile('missing.txt', 'utf8')).rejects.toThrow('ENOENT');
     });
+
+    /** A snapshot a concurrent writable's commit invalidated: Chromium rejects reading it `NotFoundError`. */
+    const invalidatedSnapshot = (): File =>
+      ({
+        arrayBuffer: async () => {
+          throw new DOMException('A requested file or directory could not be found.', 'NotFoundError');
+        },
+      }) as unknown as File;
+
+    /** The prototype every mock file handle shares. */
+    const snapshotSource = async (): Promise<{ getFile(): Promise<File> }> =>
+      Object.getPrototypeOf(await createMockRootHandle().getFileHandle('probe', { create: true })) as {
+        getFile(): Promise<File>;
+      };
+
+    it('should read a new snapshot when a concurrent write invalidated the one it took', async () => {
+      await provider.writeFile('log.jsonl', 'row\n');
+      const snapshots = vi.spyOn(await snapshotSource(), 'getFile').mockResolvedValueOnce(invalidatedSnapshot());
+      try {
+        await expect(provider.readFile('log.jsonl', 'utf8')).resolves.toBe('row\n');
+        expect(snapshots).toHaveBeenCalledTimes(2);
+      } finally {
+        snapshots.mockRestore();
+      }
+    });
+
+    it('should throw ENOENT when the file went away after its snapshot was invalidated', async () => {
+      await provider.writeFile('log.jsonl', 'row\n');
+      const snapshots = vi.spyOn(await snapshotSource(), 'getFile').mockImplementationOnce(async () => {
+        await rootHandle.removeEntry('log.jsonl');
+        return invalidatedSnapshot();
+      });
+      try {
+        await expect(provider.readFile('log.jsonl')).rejects.toMatchObject({ code: 'ENOENT' });
+      } finally {
+        snapshots.mockRestore();
+      }
+    });
+
+    it('should not read past a bounded number of invalidated snapshots', async () => {
+      await provider.writeFile('log.jsonl', 'row\n');
+      const snapshots = vi.spyOn(await snapshotSource(), 'getFile').mockResolvedValue(invalidatedSnapshot());
+      try {
+        await expect(provider.readFile('log.jsonl')).rejects.toMatchObject({ name: 'NotFoundError' });
+        expect(snapshots).toHaveBeenCalledTimes(3);
+      } finally {
+        snapshots.mockRestore();
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------

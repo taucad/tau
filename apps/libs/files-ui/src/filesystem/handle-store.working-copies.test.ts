@@ -7,6 +7,7 @@ import { idPrefix } from '@taucad/types/constants';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type * as HandleStore from '#filesystem/handle-store.js';
+import type * as HeldCopyRows from '#filesystem/held-copy-rows.js';
 import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
 import { workingCopyLocatorKey } from '#filesystem/working-copy-row.js';
 
@@ -62,7 +63,7 @@ const writeAll = async (db: IDBDatabase, store: string, values: readonly unknown
 /** A fresh profile; with `v4`, one an older build left at version 4 holding these route rows. */
 const loadStore = async (
   v4?: readonly V4Config[],
-): Promise<typeof HandleStore & Pick<typeof WorkingCopyRowModule, 'knownWorkingCopy'>> => {
+): Promise<typeof HandleStore & typeof HeldCopyRows & Pick<typeof WorkingCopyRowModule, 'knownWorkingCopy'>> => {
   globalThis.indexedDB = new IDBFactory();
   if (v4 !== undefined) {
     const db = await open(4, (created) => {
@@ -76,9 +77,11 @@ const loadStore = async (
   }
   vi.resetModules();
   const store = await import('#filesystem/handle-store.js');
+  /* The held copy's row writes (W9) live beside the store and write its database. */
+  const heldCopyRows = await import('#filesystem/held-copy-rows.js');
   const { knownWorkingCopy } = await import('#filesystem/working-copy-row.js');
   await store.pinHomeStorageBackend('indexeddb');
-  return { ...store, knownWorkingCopy };
+  return { ...store, ...heldCopyRows, knownWorkingCopy };
 };
 
 type Store = Awaited<ReturnType<typeof loadStore>>;
@@ -518,7 +521,9 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(openedRow?.cloudHeld).toBeUndefined();
     });
 
-    it('should read a stored hold it cannot parse as a hold with no devices', async () => {
+    /* W7 review: an unreadable hold is marked so, never read as an empty device list, which owes its step only while no
+     * device is current. */
+    it('should read a stored hold it cannot parse as an unreadable hold with no devices', async () => {
       const store = await loadStore();
       await rawPut({
         ...home(projectA, 'a'),
@@ -529,7 +534,21 @@ describe('fs-handles v5: the working-copies store', () => {
       });
 
       const row = await store.getProjectFileSystemConfig(mintedKey);
-      expect(row?.cloudHeld).toEqual({ devices: [] });
+      expect(row?.cloudHeld).toEqual({ devices: [], unreadable: true });
+    });
+
+    it('should keep a hold unreadable once a write stored it so', async () => {
+      const store = await loadStore();
+      await rawPut({
+        ...home(projectA, 'a'),
+        workingCopyId: mintedKey,
+        origin: 'discovered',
+        locator: 'x',
+        cloudHeld: { devices: [], unreadable: true },
+      });
+
+      const row = await store.getProjectFileSystemConfig(mintedKey);
+      expect(row?.cloudHeld).toEqual({ devices: [], unreadable: true });
     });
   });
 
@@ -766,6 +785,7 @@ describe('fs-handles v5: the working-copies store', () => {
   /* W9, OQ1 option B: one choice for a whole copied folder, recorded on each held copy and applied at its next open. */
   describe('the choice recorded for a copied folder', () => {
     const projectC = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'c'));
+    const projectD = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'd'));
     const opened = { current: ['d1'], retired: ['d0'] };
 
     /** A row's recorded choice, read back. */
@@ -827,6 +847,27 @@ describe('fs-handles v5: the working-copies store', () => {
       );
       const stored = await rawAll('workingCopies');
       expect(stored.every((value) => (value as { identityHead?: unknown }).identityHead === 'h1')).toBe(true);
+    });
+
+    /* W9 review: a choice offered while a copy was held is never recorded on it once that hold ended. */
+    it('should skip a copy whose hold ended after the choice was offered, by Keep in sync or an open not held', async () => {
+      const { store, a, b, c } = await threeHeld();
+      const tokens = async (): Promise<Record<string, number>> => {
+        const rows = await store.getAllProjectFileSystemConfigs();
+        return Object.fromEntries(rows.map((row) => [row.workingCopyId, row.holdsEnded ?? 0]));
+      };
+      const observed = await tokens();
+      /* Copy b's Keep in sync and copy c's open that found it not held both finish before the person records the choice. */
+      await store.keepWorkingCopyInSync(b);
+      await store.recordWorkingCopyOpened(c, { recordDevices: opened, held: false });
+
+      await expect(store.recordHeldChoices([a, b, c], 'separate', observed)).resolves.toEqual([a]);
+
+      expect(await choiceOf(store, a)).toBe('separate');
+      expect(await choiceOf(store, b)).toBeUndefined();
+      expect(await choiceOf(store, c)).toBeUndefined();
+      /* Offered again with the tokens as they are now, each is recorded. */
+      await expect(store.recordHeldChoices([a, b, c], 'keep', await tokens())).resolves.toEqual([a, b, c]);
     });
 
     it('should skip a key with no row and a row a separation is under way on', async () => {
@@ -1036,6 +1077,104 @@ describe('fs-handles v5: the working-copies store', () => {
         workspaceId: 'w-other',
       });
       expect(await choiceOf(store, key)).toBeUndefined();
+    });
+
+    /* W9 review: the line read the folder's copies; one moved to another folder before the person chose. */
+    it('should record a folder choice only on copies still in the open copy’s folder', async () => {
+      const store = await loadStore();
+      const inFolder = (
+        projectId: string,
+        providerBasePath: string,
+      ): Parameters<Store['registerWorkingCopies']>[0][number] => ({
+        location: { projectId, backend: 'webaccess', workspaceId: 'w-copy', providerBasePath },
+        origin: 'discovered',
+        cloudHeld: { devices: ['d0'] },
+      });
+      const rows = await register(store, [inFolder(projectA, 'pa'), inFolder(projectB, 'pb')]);
+      const [a, b] = rows.map((row) => row!.workingCopyId);
+      const offered = await store.getProjectFileSystemConfig(b!);
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...offered!, backend: 'webaccess', workspaceId: 'w-other', providerBasePath: 'pb' }],
+        deletes: [],
+      });
+
+      await expect(store.recordHeldChoices([a!, b!], 'separate')).resolves.toEqual([a]);
+
+      expect(await choiceOf(store, b!)).toBeUndefined();
+    });
+
+    /* W9 review: two tabs capture one rename; one applies it and separates the copy, the other applies it late. */
+    it('should keep a separated row as stored when a repoint read before the separation lands', async () => {
+      const store = await loadStore();
+      const [copy] = await register(store, [{ location: home(projectA, 'copy'), origin: 'discovered' }]);
+      const key = copy!.workingCopyId;
+      const captured = await store.getProjectFileSystemConfig(key);
+      await store.markWorkingCopySeparating(key, projectC);
+      const separating = await store.getProjectFileSystemConfig(key);
+      await store.separateWorkingCopy(key, separating!.separating!);
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...captured!, providerBasePath: 'copy-renamed' }],
+        deletes: [],
+      });
+
+      expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
+        workingCopyId: key,
+        projectId: projectC,
+        providerBasePath: 'copy',
+      });
+      /* A rename of the row as it is now still applies. */
+      const now = await store.getProjectFileSystemConfig(key);
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...now!, providerBasePath: 'copy-renamed' }],
+        deletes: [],
+      });
+      expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
+        projectId: projectC,
+        providerBasePath: 'copy-renamed',
+      });
+    });
+
+    /* W9 review: the stale repoint keeps its row in its directory, and the same batch moves another row into it. */
+    it('should leave out a row the batch moves into a directory a stale repoint keeps, and write the rest', async () => {
+      const store = await loadStore();
+      const rows = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectB, 'two'), origin: 'discovered' },
+        { location: home(projectC, 'three'), origin: 'discovered' },
+      ]);
+      const [one, two, three] = rows.map((row) => row!.workingCopyId);
+      const captured = await store.getProjectFileSystemConfig(one!);
+      await store.markWorkingCopySeparating(one!, projectD);
+      const separating = await store.getProjectFileSystemConfig(one!);
+      await store.separateWorkingCopy(one!, separating!.separating!);
+      const [second, third] = await Promise.all([
+        store.getProjectFileSystemConfig(two!),
+        store.getProjectFileSystemConfig(three!),
+      ]);
+
+      /* The two exchange directories, read before the separation; an unrelated rename rides in the same batch. */
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [
+          { ...captured!, providerBasePath: 'two' },
+          { ...second!, providerBasePath: 'one' },
+          { ...third!, providerBasePath: 'three-renamed' },
+        ],
+        deletes: [],
+      });
+
+      expect(await store.getProjectFileSystemConfig(one!)).toMatchObject({
+        projectId: projectD,
+        providerBasePath: 'one',
+      });
+      expect(await store.getProjectFileSystemConfig(two!)).toMatchObject({
+        projectId: projectB,
+        providerBasePath: 'two',
+      });
+      expect(await store.getProjectFileSystemConfig(three!)).toMatchObject({
+        projectId: projectC,
+        providerBasePath: 'three-renamed',
+      });
     });
 
     it('should keep a choice as stored when a pass moves the row', async () => {

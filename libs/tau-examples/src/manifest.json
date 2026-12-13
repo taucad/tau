@@ -1196,6 +1196,17 @@
     "kind": "model",
     "geometry": "3d",
     "kernel": "replicad",
+    "name": "led-matrix",
+    "mainFile": "main.ts",
+    "files": [
+      "main.ts",
+      "tau.json"
+    ]
+  },
+  {
+    "kind": "model",
+    "geometry": "3d",
+    "kernel": "replicad",
     "name": "lego",
     "mainFile": "main.ts",
     "files": [

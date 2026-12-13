@@ -48,6 +48,81 @@ it('should say a held copy is held in its status, and end the hold on the keepIn
   }
 });
 
+/* W9 review: in safe mode the cloud address cannot be used, so a hold that names a remote stays for a normal open. */
+it('should keep a hold that names a remote in safe mode, and release one with nothing to restore', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-held-safe-'));
+  const filesystem = new NodeFsProvider(workspaceRoot);
+  await filesystem.writeFile('main.ts', 'first');
+  const port = createIsomorphicGitRevisionPort({ filesystem, checkouts: { projectId, root: () => filesystem } });
+  const revisions = createProjectRevisions({
+    via: 'desktop',
+    workspaceRoot,
+    projectId,
+    watchWorkspace: false,
+    filesystem: () => filesystem,
+    port,
+    apiBaseUrl: 'https://api.tau.new',
+    safeMode: true,
+  });
+  const recorded = { name: 'tau', url: `https://api.tau.new/v1/git/${projectId}.git` };
+  try {
+    await revisions.opened();
+    await filesystem.writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1, remote: recorded }));
+
+    await expect(revisions.channel.request({ command: 'keepInSync' })).rejects.toMatchObject({
+      code: 'CLOUD_UNNAMED',
+    });
+
+    expect(JSON.parse(await filesystem.readFile('.git/tau-cloud-hold.json', 'utf8'))).toStrictEqual({
+      version: 1,
+      remote: recorded,
+    });
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+
+    await filesystem.writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1 }));
+    await revisions.channel.request({ command: 'keepInSync' });
+    await expect(filesystem.exists('.git/tau-cloud-hold.json')).resolves.toBe(false);
+  } finally {
+    await revisions.release();
+    await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+/* W9 review: safe mode names no cloud address, yet a held copy's own cloud `origin` is still the cloud's: the open
+ * unlinks it, and nothing reaches it. */
+it('should unlink a held copy’s own cloud origin at open in safe mode', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-held-safe-origin-'));
+  const filesystem = new NodeFsProvider(workspaceRoot);
+  await filesystem.writeFile('main.ts', 'first');
+  /* A project id as the cloud's addresses carry it, so the address alone names the project. */
+  const ownId = 'proj_W9HostSafeOriginAAAAA';
+  const port = createIsomorphicGitRevisionPort({
+    filesystem,
+    checkouts: { projectId: ownId, root: () => filesystem },
+  });
+  await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+  await port.setRemote({ name: 'origin', url: `https://api.tau.new/v1/git/${ownId}.git` });
+  await filesystem.writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1 }));
+  const revisions = createProjectRevisions({
+    via: 'desktop',
+    workspaceRoot,
+    projectId: ownId,
+    watchWorkspace: false,
+    filesystem: () => filesystem,
+    port,
+    apiBaseUrl: 'https://api.tau.new',
+    safeMode: true,
+  });
+  try {
+    await revisions.opened();
+
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+  } finally {
+    await revisions.release();
+    await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
 /* W9: the project a separation names is a project id, and a retried separation keeps the one it began with. */
 it('should refuse a separateCopy whose id is not a project id, and answer the project an earlier separation named', async () => {
   const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-separate-'));
@@ -70,6 +145,24 @@ it('should refuse a separateCopy whose id is not a project id, and answer the pr
 
     expect(first.result).toStrictEqual({ projectId: 'proj_W9HostFirstAAAAAAAAAA' });
     expect(retried.result).toStrictEqual({ projectId: 'proj_W9HostFirstAAAAAAAAAA' });
+  } finally {
+    await revisions.release();
+    await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+/* W9 review: the channel answers what a Reconnect came to, so the page never reports one that took nothing back. */
+it('should answer the reconnectCheckouts request with how many checkouts came back and how many stay unavailable', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-reconnect-'));
+  const filesystem = new NodeFsProvider(workspaceRoot);
+  await filesystem.writeFile('main.ts', 'first');
+  const revisions = openAt(filesystem, workspaceRoot);
+  try {
+    await revisions.opened();
+
+    const answer = await revisions.channel.request({ command: 'reconnectCheckouts' });
+
+    expect(answer.result).toStrictEqual({ reconnected: 0, remaining: 0 });
   } finally {
     await revisions.release();
     await rm(workspaceRoot, { recursive: true, force: true });

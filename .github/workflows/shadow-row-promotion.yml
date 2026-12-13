@@ -58,6 +58,7 @@ jobs:
           sparse-checkout: |
             scripts/package.json
             scripts/src/ci-flake-ledger.ts
+            scripts/src/ci-flake-demotion.ts
             scripts/src/ci-flake-ledger-state.ts
             scripts/src/ci-flake-ledger-store.ts
             scripts/src/ci-github-client.ts

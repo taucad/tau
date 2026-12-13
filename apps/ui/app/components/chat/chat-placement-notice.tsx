@@ -102,11 +102,12 @@ export function ChatPlacementNotice(): React.JSX.Element | undefined {
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               setActiveExecution(tauHere(lastTauExecution));
             }}
           >
-            <Repeat className='size-3.5' />
+            <Repeat />
             Continue here with Tau
           </Button>
         ) : undefined

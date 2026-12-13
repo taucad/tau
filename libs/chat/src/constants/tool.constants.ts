@@ -17,6 +17,7 @@ export const toolName = {
   getParameters: 'get_parameters',
   applyParameterOperation: 'apply_parameter_operation',
   screenshot: 'screenshot',
+  sendFiles: 'send_files',
   history: 'history',
   updateTodos: 'update_todos',
   askQuestions: 'ask_questions',

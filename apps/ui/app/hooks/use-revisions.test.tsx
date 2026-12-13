@@ -29,7 +29,10 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { resetPushRecords } from '#lib/revision-pushes.js';
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p' }) }));
+/* The route key 'p', and the cloud project its copy holds: push records are read by the latter. */
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ projectId: 'p', cloudProjectId: 'proj_PushRecordsProject000' }),
+}));
 vi.mock('#hooks/use-revision-status.js', async () => {
   const harness = await import('#hooks/use-revision-status.test-harness.js');
   return harness.revisionStatusMock();
@@ -1335,7 +1338,7 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
     });
     expect(result.current.revisions.some((card) => card.isYours === true)).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toMatch(/\/v1\/projects\/p\/git\/pushes\?after=0$/u);
+    expect(fetchMock.mock.calls[0]?.[0]).toMatch(/\/v1\/projects\/proj_PushRecordsProject000\/git\/pushes\?after=0$/u);
   });
 
   it('reads no push record for a project with no Tau Cloud backup', async () => {

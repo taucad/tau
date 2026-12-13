@@ -13,6 +13,7 @@ import { CadReferenceChip } from '#components/cad-reference-chip.js';
 const modelInteraction = createActor(modelInteractionMachine, { input: {} }).start();
 const project: ProjectContextValue = {
   projectId: 'project-1',
+  cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: vi.fn() },
   modelInteractionRef: modelInteraction,

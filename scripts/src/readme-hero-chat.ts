@@ -371,7 +371,7 @@ const steps: readonly ScriptedStep[] = [
       {
         id: 'call_screenshot_1',
         name: 'screenshot',
-        input: { mode: 'single', targetFile: 'main.ts' },
+        input: { angles: ['isometric'], targetFile: 'main.ts' },
         result: { images: [{ view: 'model', angle: 'isometric', dataUrl }] },
         ms: 2600,
       },

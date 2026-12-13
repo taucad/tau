@@ -10,6 +10,7 @@ import type { BoundFunctions, queries, RenderOptions } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as DrawerModule from '@taucad/ui/components/drawer';
 import { fffProcessOf } from '@taucad/runtime/machine';
 import type { MachineClient, MachineDirectoryEntry, MaterialSlotSnapshot } from '@taucad/runtime/machine';
 import { machineSettingsPath, serializeMachineSettings, readMachineSettings } from '@taucad/runtime/machine/settings';
@@ -88,6 +89,12 @@ import { PrintPanel, nextAction } from '#routes/w.$workspace.$project/chat-print
 import { awaitFreshRender } from '#machines/await-fresh-render.js';
 
 vi.mock('#machines/await-fresh-render.js', () => ({ awaitFreshRender: vi.fn() }));
+/** Whether the pane renders as if inside a phone drawer, as the workbench's docked drawers host it. */
+const drawerHost = vi.hoisted(() => ({ isInside: false }));
+vi.mock('@taucad/ui/components/drawer', async (importOriginal) => ({
+  ...(await importOriginal<typeof DrawerModule>()),
+  useIsInsideDrawer: () => drawerHost.isInside,
+}));
 
 /* The real parser, which one test makes refuse a plate too large to preview. */
 vi.mock('@taucad/slicer/toolpath', async (importOriginal) => {
@@ -1523,6 +1530,30 @@ describe('Print pane jobs', () => {
       }),
     );
     expect(fixture.resolveJob.mock.invocationCallOrder[0]).toBeLessThan(respond.mock.invocationCallOrder[0]!);
+  });
+
+  it('in a phone drawer, takes the attestation from a drawer card row that a tap anywhere on toggles', async () => {
+    drawerHost.isInside = true;
+    try {
+      const fixture = createFixture({ jobs: [agentJob()] });
+      const user = userEvent.setup();
+      renderPane(fixture.client);
+
+      const region = await screen.findByRole('region', { name: jobRegionName });
+      const confirm = within(region).getByRole('region', { name: 'You confirm' });
+      const checkbox = within(confirm).getByRole('checkbox', { name: 'The build plate is clear' });
+      const row = checkbox.closest('[data-slot=drawer-checkbox-row]');
+      expect(row).toHaveAttribute('data-drawer-row');
+      expect(row?.parentElement).toHaveAttribute('data-slot', 'drawer-group');
+
+      const start = within(region).getByRole('button', { name: 'Start print' });
+      expect(start).toBeDisabled();
+      await user.click(within(row as HTMLElement).getByText('The build plate is clear'));
+      expect(checkbox).toBeChecked();
+      expect(start).toBeEnabled();
+    } finally {
+      drawerHost.isInside = false;
+    }
   });
 
   it('denies on the person’s session, then answers the paused chat, or denies directly when no chat waits', async () => {

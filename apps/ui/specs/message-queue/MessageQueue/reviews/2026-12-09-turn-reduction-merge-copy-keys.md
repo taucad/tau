@@ -1,0 +1,5 @@
+The turn reduction's one selector (W6a) merged with `main`'s working-copy keys (project identity W5 to W8), a review of the merged text of `chat-session-store.ts`. The selector's additions take the copy's key where `main` moved the store to it: the page facts, the log as last read and its first-read stamp, the unpublished admission's refusal (by the admission's `routeKey`), the pending-seed starts and the chat-record watch read the session's `ChatKey`; the chat topic the row hears stays per chat id, as `main` keeps it. Neither side's queue logic changed in the merge: the advance, the outbox gate, `#awaitsRun`, `stopRun`'s targets, the release of a Stop and every host command are `main`'s, with W6a's row-only reads beside them. Nothing here is a queued item, a command, an acknowledgement, a barrier, the outbox move or `DropApplied`, and the session machine is not edited by W6a, so the alphabet is unchanged. The queue's actions, guards, invariants and verdicts are unchanged; the model is unchanged and TLC was not run for this note.
+
+```sha256
+94e937f48a8bed53dc940bb71b6404670a356c330656f23ef274c27f278cb157  apps/ui/app/services/chat-session-store.ts
+```

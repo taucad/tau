@@ -147,7 +147,7 @@ describe('buildCaptureExportOptions with a workbench view', () => {
     const planes = [{ point: [0, 0.006, 0], normal: [0, -1, 0] }] as const;
     const workbench = { camera, planes, display: { surfaces: true, lines: false, gizmo: false } };
 
-    expect(buildCaptureExportOptions({ mode: 'single', size: 1600, workbench })).toStrictEqual({
+    expect(buildCaptureExportOptions({ angles: ['isometric'], size: 1600, workbench })).toStrictEqual({
       width: 1600,
       height: 1600,
       ...buildViewerCaptureImageOptions({ width: 1600, height: 1600, colorScheme: 'light' }),
@@ -161,8 +161,8 @@ describe('buildCaptureExportOptions with a workbench view', () => {
       camera,
       quality: 1,
     });
-    expect(buildCaptureExportOptions({ mode: 'single', size: 1600, includeEdges: true, workbench })).not.toHaveProperty(
-      'lines',
-    );
+    expect(
+      buildCaptureExportOptions({ angles: ['isometric'], size: 1600, includeEdges: true, workbench }),
+    ).not.toHaveProperty('lines');
   });
 });

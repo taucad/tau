@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { CornerDownLeft, Move, Trash2 } from 'lucide-react';
+import { CornerDownLeft, Trash2 } from 'lucide-react';
 import { annotationLimits } from '@taucad/chat/annotations';
 import type { AnnotationComment } from '@taucad/chat/annotations';
 import { Button } from '@taucad/ui/components/button';
@@ -73,7 +73,7 @@ function CardAction({
   onClick,
 }: {
   readonly label: string;
-  readonly icon: typeof Move;
+  readonly icon: typeof Trash2;
   readonly onClick: () => void;
 }): React.JSX.Element {
   return (
@@ -89,7 +89,7 @@ function CardAction({
 }
 
 /**
- * A draft comment's card: its words, with Move and Remove above them and, below, the composer's microphone (charter
+ * A draft comment's card: its words, with Remove above them (the pin moves by dragging its head) and, below, the composer's microphone (charter
  * D15) beside Add to chat, which finishes the comment into the draft as Enter does.
  *
  * @param props - The comment, and what its controls do.
@@ -100,7 +100,6 @@ export function CommentCard({
   onText,
   onRemove,
   onDone,
-  onMove,
   isOutdated,
   onShowSection,
 }: {
@@ -108,8 +107,6 @@ export function CommentCard({
   readonly onText: (text: string) => void;
   readonly onRemove: () => void;
   readonly onDone: () => void;
-  /** Starts a move without a drag; a pin that cannot move has none. */
-  readonly onMove?: () => void;
   readonly isOutdated: boolean;
   /** Shows the pin's section cut again, when the pin is on a cap the viewer is not showing. */
   readonly onShowSection?: () => void;
@@ -148,7 +145,6 @@ export function CommentCard({
         <span className='min-w-0 flex-1 truncate text-xs text-muted-foreground'>
           {partLabelOf(comment) ?? 'Comment'}
         </span>
-        {onMove === undefined ? null : <CardAction label='Move' icon={Move} onClick={onMove} />}
         <CardAction label='Remove' icon={Trash2} onClick={onRemove} />
       </div>
       <Textarea
@@ -189,7 +185,7 @@ export function CommentCard({
             {/* Send's own face: the composer's round action button. */}
             <Button
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               aria-label='Add to chat'
               aria-keyshortcuts='Enter'
               disabled={!canAdd}

@@ -7731,7 +7731,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     const resolvedByBundler = this.bundlerResolvedEntries.delete(ownerFilePath);
     const unresolvedPaths = [...new Set(depsResult.unresolved.map((path) => assertRootedPath(path)))];
     const rootedPaths = [...new Set(depsResult.resolved.map((path) => assertRootedPath(path)))];
-    const bundleDependency = await this.bundleDependencyFor({
+    const bundleIdentity = await this.bundleDependencyFor({
       resolvedByBundler,
       owner,
       entryPath: ownerFilePath,
@@ -7787,9 +7787,13 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       path: rootedPath,
       contentHash: this.fileHashCache.get(rootedPath)!,
     }));
-    if (bundleDependency) {
+    const bundleDependency = bundleIdentity?.dependency;
+    if (bundleIdentity) {
+      // A file the bundle only names (an asset reference) is not covered by its code: its content stays keyed.
       for (const dependency of fileDeps) {
-        this.bundleCoveredFiles.add(dependency);
+        if (!bundleIdentity.referencedPaths.has(dependency.path)) {
+          this.bundleCoveredFiles.add(dependency);
+        }
       }
     }
 
@@ -7846,7 +7850,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
    * @param input.entryPath - The rooted entry path.
    * @param input.rootedPaths - The resolved dependency paths, in discovery order.
    * @param input.runtime - The runtime discovery ran with; its bundler is the one the kernel uses.
-   * @returns The bundle dependency, or `undefined` to key on raw content.
+   * @returns The bundle dependency and the paths its code names without embedding (which stay keyed by content),
+   * or `undefined` to key on raw content.
    */
   private async bundleDependencyFor(input: {
     resolvedByBundler: boolean;
@@ -7854,7 +7859,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     entryPath: string;
     rootedPaths: readonly string[];
     runtime: KernelRuntime;
-  }): Promise<BundleDependency | undefined> {
+  }): Promise<{ dependency: BundleDependency; referencedPaths: ReadonlySet<string> } | undefined> {
     const { resolvedByBundler, owner, entryPath, rootedPaths, runtime } = input;
     if (!resolvedByBundler || this.kernelSourceIdentity(owner) !== 'bundle') {
       return undefined;
@@ -7876,7 +7881,10 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       codeHash = sha256String(portableKernelModuleCode(bundle.code, { registryScope: this.registryScope }));
       this.bundleCodeHashes.set(bundle, codeHash);
     }
-    return { type: 'bundle', entryPath, codeHash: await codeHash };
+    return {
+      dependency: { type: 'bundle', entryPath, codeHash: await codeHash },
+      referencedPaths: new Set((bundle.referencedPaths ?? []).map((path) => assertRootedPath(path))),
+    };
   }
 
   /**

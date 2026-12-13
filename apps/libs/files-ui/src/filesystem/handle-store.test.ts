@@ -4,7 +4,7 @@ import { IDBDatabase as FakeIDBDatabase, IDBFactory, IDBObjectStore as FakeIDBOb
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { projectIdSchema, workspaceMarkerPath, workspaceMarkerSchemaUrl } from '@taucad/types';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
-import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type * as HandleStore from '#filesystem/handle-store.js';
 import type { WorkingCopyRow } from '#filesystem/working-copy-row.js';
 
@@ -3102,5 +3102,41 @@ describe('node roots from the daemon that served the page', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(configuration.roots).toEqual([{ backend: 'indexeddb' }]);
+  });
+});
+
+/* W7 review: a checkout route is placed by its working copy's key and its root as well as its project and directory. */
+describe('setCheckoutRootConfigs', () => {
+  const projectId = projectIdSchema.parse('proj_000000000000000000011');
+  const route = {
+    routeId: migratedWorkingCopyId(projectId),
+    projectId,
+    checkoutId: 'chk_one',
+    backend: 'webaccess',
+    workspaceId: 'w-one',
+    providerBasePath: '.tau/checkouts/one',
+  } as const;
+
+  it('should report a change of the copy’s key, the backend or the root, and none for the same routes', async () => {
+    const { setCheckoutRootConfigs } = await loadStore();
+    expect(setCheckoutRootConfigs([route])).toBe(true);
+    expect(setCheckoutRootConfigs([{ ...route }])).toBe(false);
+
+    const otherCopy = workingCopyIdSchema.parse('wc_othercopy000000000000');
+    expect(setCheckoutRootConfigs([{ ...route, routeId: otherCopy }])).toBe(true);
+    expect(setCheckoutRootConfigs([{ ...route, routeId: otherCopy, workspaceId: 'w-two' }])).toBe(true);
+    expect(
+      setCheckoutRootConfigs([
+        {
+          routeId: otherCopy,
+          projectId,
+          checkoutId: 'chk_one',
+          backend: 'node',
+          path: '/w-two',
+          providerBasePath: route.providerBasePath,
+        },
+      ]),
+    ).toBe(true);
+    expect(setCheckoutRootConfigs([])).toBe(true);
   });
 });

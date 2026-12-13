@@ -23,16 +23,15 @@ describe('no-phone-control-height', () => {
         { name: 'a desktop height', code: "<Button className='md:h-9' />" },
         { name: 'a phone height on a non-control', code: "<div className='max-md:h-11' />" },
         {
+          name: 'a Button, which no-button-size-override owns at every width',
+          code: "<Button size='icon' className='max-md:size-11' />",
+        },
+        {
           name: 'buttonVariants without classes',
           code: "const className = buttonVariants({ size: 'icon', controlSize: 'control' });",
         },
       ],
       invalid: [
-        {
-          name: 'policy INCORRECT: a height in place of controlSize',
-          code: "<Button size='icon' className='max-md:size-11' />",
-          errors: [{ messageId: 'violation', data: { found: 'max-md:size-11' } }],
-        },
         {
           name: 'a raw button',
           code: "<button className={cn('size-7', 'max-md:h-9')} />",
@@ -42,16 +41,6 @@ describe('no-phone-control-height', () => {
           name: 'a search field',
           code: "<SearchInput className='max-sm:min-h-12' />",
           errors: [{ messageId: 'violation', data: { found: 'max-sm:min-h-12' } }],
-        },
-        {
-          name: 'buttonVariants restyled through cn',
-          code: "const className = cn(buttonVariants({ size: 'sm' }), 'max-md:h-10');",
-          errors: [{ messageId: 'violation', data: { found: 'max-md:h-10' } }],
-        },
-        {
-          name: 'buttonVariants given a className',
-          code: "const className = buttonVariants({ size: 'sm', className: 'max-md:h-10' });",
-          errors: [{ messageId: 'violation', data: { found: 'max-md:h-10' } }],
         },
       ],
     });

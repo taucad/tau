@@ -72,7 +72,7 @@ const projectLibraryServices: ProjectLibraryServices<
   },
   deviceStores: {
     release: (workingCopyId) => {
-      releaseWorkingCopyDeviceStores(workingCopyId);
+      void releaseWorkingCopyDeviceStores(workingCopyId);
     },
   },
   isCaughtUp: (projection) => selectCaughtUp(projection),

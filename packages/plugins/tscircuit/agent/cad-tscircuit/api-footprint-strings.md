@@ -16,7 +16,7 @@ footprint strings: string
 
   to263: (num_pins?: number) => FootprinterParamsBuilder<"p" | "pw" | "pl" | "tabw" | "tabh" | "span" | "w" | "h">
 
-  cap: () => FootprinterParamsBuilder<CommonPassiveOptionKey>
+  cap: () => FootprinterParamsBuilder<CommonPassiveOptionKey | "polarized" | "positivepin" | "negativepin">
 
   crystal: (num_pins?: number) => FootprinterParamsBuilder<"px" | "py" | "pw" | "ph">
 
@@ -36,9 +36,9 @@ footprint strings: string
 
   quad: (num_pins?: number) => FootprinterParamsBuilder<"w" | "l" | "square" | "pl" | "pr" | "pb" | "pt" | "p" | "pw" | "ph" | "pillpads">
 
-  bga: (num_pins?: number) => FootprinterParamsBuilder<"grid" | "p" | "w" | "h" | "ball" | "pad" | "missing" | "tlorigin" | "blorigin" | "trorigin" | "brorigin" | "circularpads">
+  bga: (num_pins?: number) => FootprinterParamsBuilder<"grid" | "p" | "w" | "h" | "ball" | "pad" | "missing" | "tlorigin" | "blorigin" | "trorigin" | "brorigin" | "circularpads" | "pinnumbering">
 
-  qfn: (num_pins?: number) => FootprinterParamsBuilder<"w" | "h" | "p" | "px" | "py" | "pw" | "pl" | "lrpw" | "lrpl" | "leftrightpadwidth" | "leftrightpadlength" | "leftpins" | "toppins" | "rightpins" | "bottompins" | "lrpins" | "leftrightpins" | "tbpins" | "topbottompins" | "thermalpad" | "thermalpadcenteroffsetx" | "thermalpadcenteroffsety" | "thermalvias" | "thermalviapitch" | "thermalviaid" | "thermalviaod" | "pillpads">
+  qfn: (num_pins?: number) => FootprinterParamsBuilder<"w" | "h" | "p" | "px" | "py" | "pw" | "pl" | "lrpw" | "lrpl" | "leftrightpadwidth" | "leftrightpadlength" | "leftpins" | "toppins" | "rightpins" | "bottompins" | "lrpins" | "leftrightpins" | "tbpins" | "topbottompins" | "thermalpad" | "thermalpadcenteroffsetx" | "thermalpadcenteroffsety" | "thermalvias" | "thermalviapitch" | "thermalviaid" | "thermalviaod" | "pillpads" | "grid" | "rows" | "rowgap" | "rowspan" | "staggered" | "circularpads" | "pinnumbering" | "missing", "ballcoords">
 
   tqfp: (num_pins?: number) => FootprinterParamsBuilder<"w" | "h" | "p" | "pillpads">
 
@@ -46,15 +46,17 @@ footprint strings: string
 
   mlp: (num_pins?: number) => FootprinterParamsBuilder<"w" | "h" | "p" | "pillpads">
 
-  ssop: (num_pins?: number) => FootprinterParamsBuilder<"w" | "p" | "thermalpad" | "thermalpadcenteroffsetx" | "thermalpadcenteroffsety">
+  ssop: (num_pins?: number) => FootprinterParamsBuilder<"bodywidth" | "bodyheight" | "bodythickness" | "w" | "p" | "thermalpad" | "thermalpadcenteroffsetx" | "thermalpadcenteroffsety">
 
   tssop: (num_pins?: number) => FootprinterParamsBuilder<"w" | "p" | "thermalpad" | "thermalpadcenteroffsetx" | "thermalpadcenteroffsety">
 
-  dfn: (num_pins?: number) => FootprinterParamsBuilder<"w" | "p" | "pw" | "pl" | "missing" | "pillpads" | "thermalpad" | "thermalpadcenteroffsetx" | "thermalpadcenteroffsety" | "thermalvias" | "thermalviapitch" | "thermalviaid" | "thermalviaod" | "cornerpads" | "cornerpadcutlength">
+  dfn: (num_pins?: number) => FootprinterParamsBuilder<"w" | "p" | "pw" | "pl" | "missing" | "pillpads" | "thermalpad" | "thermalpadcenteroffsetx" | "thermalpadcenteroffsety" | "thermalvias" | "thermalviapitch" | "thermalviaid" | "thermalviaod" | "cornerpads" | "cornerpadcutlength" | "bodywidth" | "bodylength" | "bodythickness" | "standoff" | "terminalinset" | "terminallength" | "terminalwidth" | "terminalpitch" | "terminalthickness" | "pin1terminalchamfer" | "pin1markwidth">
 
-  pinrow: (num_pins?: number) => FootprinterParamsBuilder<"p" | "id" | "od" | "male" | "female" | "rows" | "smd" | "surfacemount" | "rightangle" | "pw" | "pl" | "pinlabeltextalignleft" | "pinlabeltextaligncenter" | "pinlabeltextalignright" | "pinlabelverticallyinverted" | "pinlabelorthogonal" | "nosquareplating" | "nopinlabels" | "doublesidedpinlabel" | "bottomsidepinlabel" | "silkscreenborder" | "silkscreenlabel">
+  do219ad: () => FootprinterParamsBuilder<"p" | "pw" | "ph" | "cyw" | "cyh" | "bodylength" | "bodywidth" | "bodyheight" | "leadspan" | "cathodelength" | "cathodewidth" | "anodelength" | "anodewidth" | "terminalthickness" | "standoff" | "taperinset" | "markingwidth">
 
-  headermodule: (num_pins?: number) => FootprinterParamsBuilder<"p" | "id" | "od" | "male" | "female" | "rows" | "smd" | "surfacemount" | "rightangle" | "pw" | "pl" | "pinlabeltextalignleft" | "pinlabeltextaligncenter" | "pinlabeltextalignright" | "pinlabelverticallyinverted" | "pinlabelorthogonal" | "nosquareplating" | "nopinlabels" | "doublesidedpinlabel" | "bottomsidepinlabel" | "silkscreenborder" | "silkscreenlabel">
+  pinrow: (num_pins?: number) => FootprinterParamsBuilder<"p" | "id" | "od" | "male" | "female" | "rows" | "pinnumbering" | "smd" | "surfacemount" | "rightangle" | "pw" | "pl" | "pinlabeltextalignleft" | "pinlabeltextaligncenter" | "pinlabeltextalignright" | "pinlabelverticallyinverted" | "pinlabelorthogonal" | "nosquareplating" | "nopinlabels" | "doublesidedpinlabel" | "bottomsidepinlabel" | "silkscreenborder" | "silkscreenlabel" | "cyw" | "cyh", PinrowPinNumbering>
+
+  headermodule: (num_pins?: number) => FootprinterParamsBuilder<"p" | "id" | "od" | "male" | "female" | "rows" | "pinnumbering" | "smd" | "surfacemount" | "rightangle" | "pw" | "pl" | "pinlabeltextalignleft" | "pinlabeltextaligncenter" | "pinlabeltextalignright" | "pinlabelverticallyinverted" | "pinlabelorthogonal" | "nosquareplating" | "nopinlabels" | "doublesidedpinlabel" | "bottomsidepinlabel" | "silkscreenborder" | "silkscreenlabel" | "cyw" | "cyh", PinrowPinNumbering>
 
   smdpinheader: (num_pins?: number) => FootprinterParamsBuilder<"p" | "py" | "pw" | "ph" | "bh">
 
@@ -112,7 +114,7 @@ footprint strings: string
 
   lqfp: (num_pins?: number) => FootprinterParamsBuilder<"w" | "h" | "pl" | "pw" | "pillpads">
 
-  lga: (num_pins?: number) => FootprinterParamsBuilder<"grid" | "p" | "w" | "h" | "pl" | "pw" | "pillpads">
+  lga: (num_pins?: number) => FootprinterParamsBuilder<"bodywidth" | "bodyheight" | "bodythickness" | "grid" | "p" | "px" | "py" | "lrendpitch" | "tbendpitch" | "cw" | "ccw" | "startingpin" | "w" | "h" | "pl" | "pw" | "pillpads">
 
   sma: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
 
@@ -129,6 +131,8 @@ footprint strings: string
   sod923: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
 
   sod323: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
+
+  sod323he: () => FootprinterParamsBuilder<"p" | "pw" | "ph" | "cyw" | "cyh" | "bodylength" | "bodywidth" | "bodyheight" | "leadspan" | "cathodelength" | "cathodewidth" | "anodelength" | "anodewidth" | "terminalthickness" | "standoff" | "taperinset" | "markingwidth">
 
   sod80: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
 
@@ -201,6 +205,10 @@ footprint strings: string
   pad: () => FootprinterParamsBuilder<"w" | "h"> & {params: () => any; soup: () => AnySoupElement[]; circuitJson: () => AnyCircuitElement[]; }
 
   solderjumper: (num_pins?: number) => FootprinterParamsBuilder<"bridged" | "p" | "pw" | "ph">
+
+  usba: (num_pins?: number) => FootprinterParamsBuilder<"tht" | "pinstart" | "reverse" | "p" | "centerp" | "id" | "ring" | "shieldspan" | "shieldy" | "shieldid" | "shieldring" | "w" | "h" | "bodybottom">
+
+  usbmicro: (num_pins?: number) => FootprinterParamsBuilder<"frontflange" | "pinstart" | "reverse" | "p" | "pw" | "ph" | "rowy" | "rearspan" | "reary" | "rearhw" | "rearhh" | "rearring" | "frontspan" | "fronthw" | "fronthh" | "frontpw" | "frontph" | "tabspan" | "tabpw" | "tabph" | "w" | "bodytop" | "bodybottom">
 
   usbcmidmount: (num_pins?: number) => FootprinterParamsBuilder<"pinstart" | "split" | "reverse" | "noholes" | "rowy" | "ph" | "pw" | "powerpw" | "powerx" | "shellx" | "topy" | "bottomy" | "tophw" | "tophh" | "topring" | "bottomhw" | "bottomhh" | "bottomring" | "holex" | "holey" | "holed" | "bodybottom">
 

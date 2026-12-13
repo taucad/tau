@@ -1,29 +1,36 @@
 /**
- * Post the timing-budget lane's results to the owner issues (CI decomposition ruling D-DC17, operator Q3 option B).
+ * Compare the timing-budget specs' samples with their rolling baseline (CI decomposition ruling D-DC17; ring 2 of the
+ * CI flake strategy reset, Brain `research/ci-flake-strategy-reset-blueprint.md`, WP5).
  *
- * `timing-budgets.yml` runs each spec of a `test:e2e:timing-budgets` target as its own job; each job uploads the
- * Vitest JSON report it wrote. This reads those reports and the plan's owner list (spec to issue, from the target's
- * `metadata.owners`) and keeps one comment per owner issue: the run, its commit and every one of that issue's specs
- * with its result. The comment carries {@link marker}, so a later run edits it in place instead of adding another.
- * A spec with no report (its job failed before Vitest wrote one, or ran out of time) reads "no result".
+ * `e2e-nightly.yml` runs each spec of `ui-e2e test:e2e:timing-budgets` as its own job, `metadata.samples` times, and
+ * keeps each sample's Vitest JSON report. This reads them all and, per spec, counts the samples that passed and takes
+ * the median wall time. The baseline of a spec is the median of the medians the last {@link baselineRuns} scheduled
+ * nightlies on `main` recorded in their `timing-budget-summary` artifact; a spec whose median is more than
+ * {@link slowerBy} above it is marked slower, one under it by as much faster. A runner that is slow for a night moves
+ * every spec together, so the comparison is read across the table, not as a verdict on one spec. The report gates
+ * nothing: the spec jobs are red when most of their samples failed.
  *
- * Usage: node scripts/src/timing-budget-report.ts --reports <dir> [--summary <file>]
- * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), OWNERS (JSON array of {project, root, spec, issue}), RUN_URL,
- * HEAD_SHA.
- * Exit codes: 0 every owner issue was updated (whatever the specs' results: the spec jobs already fail the run); 1 a
- * GitHub API failure; 2 usage.
+ * Usage: node scripts/src/timing-budget-report.ts --reports <dir> --out <summary.json> [--summary <file>]
+ * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), GITHUB_RUN_ID (left out of the baseline).
+ * Exit codes: 0 the report was written (a baseline that cannot be read reads as none); 1 the samples cannot be read;
+ * 2 usage.
  */
-import { appendFile, readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
-/** One timing-budget spec and the issue that owns it, as the plan job lists them. */
-export type Owner = {
-  readonly project: string;
-  readonly root: string;
-  readonly spec: string;
-  readonly issue: number;
-};
+import { client, listRuns } from '#ci-github-client.js';
+import type { Client } from '#ci-github-client.js';
+
+/** Scheduled nightlies whose medians make the baseline. */
+export const baselineRuns = 7;
+/** A median this far from the baseline, as a fraction of it, is marked. */
+export const slowerBy = 0.25;
+/** The artifact each nightly keeps its medians in. */
+export const summaryArtifact = 'timing-budget-summary';
 
 /** The parts of Vitest's JSON report this reads. */
 export type VitestReport = {
@@ -36,20 +43,38 @@ export type VitestReport = {
   }>;
 };
 
-export type SpecResult = Owner & {
-  readonly outcome: 'passed' | 'failed' | 'no result';
+/** One spec's samples in one run, as the summary artifact keeps them. */
+export type SpecSamples = {
+  readonly samples: number;
   readonly passed: number;
-  readonly failed: number;
-  readonly skipped: number;
-  readonly milliseconds?: number;
+  readonly medianTime?: number;
 };
 
-export type Run = { readonly url: string; readonly sha: string };
+export type Summary = {
+  readonly version: 1;
+  readonly specs: Readonly<Record<string, SpecSamples>>;
+};
 
-/** Identifies the lane's comment on an issue. */
-export const marker = '<!-- tau:timing-budgets-lane -->';
+export type SpecRow = SpecSamples & {
+  readonly spec: string;
+  /** Milliseconds. */
+  readonly baselineTime?: number;
+  readonly nights: number;
+};
 
-/** Every `*.json` file under `directory` (one per downloaded artifact), parsed; a missing directory reads as none. */
+/** The workspace-relative path of a spec file Vitest reports by its absolute path. */
+export const specPath = (name: string): string => /(?:^|\/)((?:apps|packages|libs)\/.+)$/u.exec(name)?.[1] ?? name;
+
+export const median = (values: readonly number[]): number | undefined => {
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length === 0) {
+    return undefined;
+  }
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+};
+
+/** Every `*.json` file under `directory`, parsed; a missing directory reads as none. */
 export const readReports = async (directory: string): Promise<VitestReport[]> => {
   let entries: string[];
   try {
@@ -63,191 +88,175 @@ export const readReports = async (directory: string): Promise<VitestReport[]> =>
   );
 };
 
-/** Each owner's spec, matched to its file in the reports by the path below its project's root. */
-export const specResults = (owners: readonly Owner[], reports: readonly VitestReport[]): SpecResult[] =>
-  owners.map((owner) => {
-    const suffix = `/${owner.root}/${owner.spec}`;
-    const file = reports.flatMap((report) => report.testResults).find(({ name }) => name.endsWith(suffix));
-    if (!file) {
-      return { ...owner, outcome: 'no result', passed: 0, failed: 0, skipped: 0 };
+/** Each spec's samples across the reports: one report per sample of a job. */
+export const summarize = (reports: readonly VitestReport[]): Summary => {
+  const bySpec = new Map<string, { samples: number; passed: number; times: number[] }>();
+  for (const file of reports.flatMap((report) => report.testResults)) {
+    const spec = specPath(file.name);
+    const entry = bySpec.get(spec) ?? { samples: 0, passed: 0, times: [] };
+    entry.samples += 1;
+    const failed = file.status === 'failed' || file.assertionResults.some((test) => test.status === 'failed');
+    if (!failed) {
+      entry.passed += 1;
     }
-    const count = (status: string): number => file.assertionResults.filter((test) => test.status === status).length;
-    const failed = count('failed');
+    if (file.startTime !== undefined && file.endTime !== undefined) {
+      entry.times.push(file.endTime - file.startTime);
+    }
+    bySpec.set(spec, entry);
+  }
+  const specs: Record<string, SpecSamples> = {};
+  for (const [spec, { samples, passed, times }] of [...bySpec].sort(([a], [b]) => a.localeCompare(b))) {
+    const medianTime = median(times);
+    specs[spec] = {
+      samples,
+      passed,
+      ...(medianTime === undefined ? {} : { medianTime }),
+    };
+  }
+  return { version: 1, specs };
+};
+
+/** Tonight's rows against the earlier nights' summaries, newest first. */
+export const compare = (tonight: Summary, earlier: readonly Summary[]): SpecRow[] =>
+  Object.entries(tonight.specs).map(([spec, samples]) => {
+    const history = earlier
+      .map((summary) => summary.specs[spec]?.medianTime)
+      .filter((value): value is number => value !== undefined);
+    const baselineTime = median(history);
     return {
-      ...owner,
-      outcome: file.status === 'failed' || failed > 0 ? 'failed' : 'passed',
-      passed: count('passed'),
-      failed,
-      skipped: file.assertionResults.length - count('passed') - failed,
-      ...(file.startTime !== undefined && file.endTime !== undefined
-        ? { milliseconds: file.endTime - file.startTime }
-        : {}),
+      spec,
+      ...samples,
+      nights: history.length,
+      ...(baselineTime === undefined ? {} : { baselineTime }),
     };
   });
 
-const minutes = (milliseconds: number | undefined): string =>
-  milliseconds === undefined ? '' : `${(milliseconds / 60_000).toFixed(1)} min`;
+const seconds = (milliseconds: number | undefined): string =>
+  milliseconds === undefined ? '' : `${(milliseconds / 1000).toFixed(1)} s`;
 
-/** The results as a Markdown table, one row per spec. */
-export const resultTable = (results: readonly SpecResult[]): string =>
+/** How a median reads against its baseline. */
+export const drift = (row: SpecRow): string => {
+  if (row.medianTime === undefined || row.baselineTime === undefined || row.baselineTime === 0) {
+    return 'no baseline';
+  }
+  const change = (row.medianTime - row.baselineTime) / row.baselineTime;
+  const percent = `${change >= 0 ? '+' : ''}${(change * 100).toFixed(0)} %`;
+  return change > slowerBy ? `**slower** ${percent}` : change < -slowerBy ? `faster ${percent}` : percent;
+};
+
+/** The rows as a Markdown table. */
+export const resultTable = (rows: readonly SpecRow[]): string =>
   [
-    '| Spec | Result | Passed | Failed | Skipped | Time |',
-    '| --- | --- | --- | --- | --- | --- |',
-    ...results.map(
-      (result) =>
-        `| \`${result.root}/${result.spec}\` | ${result.outcome} | ${result.passed} | ${result.failed} | ${result.skipped} | ${minutes(result.milliseconds)} |`,
+    `Each spec ran its samples on one runner; the baseline is the median of the last ${baselineRuns} scheduled nightlies' medians. A spec is red when most of its samples failed. Non-gating.`,
+    '',
+    '| Spec | Samples passed | Median | Baseline (nights) | Against baseline |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows.map(
+      (row) =>
+        `| \`${row.spec}\` | ${row.passed} of ${row.samples} | ${seconds(row.medianTime)} | ${row.baselineTime === undefined ? '' : `${seconds(row.baselineTime)} (${row.nights})`} | ${drift(row)} |`,
     ),
   ].join('\n');
 
-/** The comment one owner issue carries: its own specs' results from the newest finished run. */
-export const commentBody = (results: readonly SpecResult[], run: Run): string => {
-  const failing = results.filter((result) => result.outcome !== 'passed').length;
-  return [
-    marker,
-    '### Timing-budget lane',
-    '',
-    `Latest \`main\` run: [${run.url.split('/').pop() ?? run.url}](${run.url}) on \`${run.sha.slice(0, 10)}\`. ${
-      failing === 0
-        ? 'Every spec of this issue passed.'
-        : `${failing} of ${results.length} specs of this issue are not green.`
-    }`,
-    '',
-    resultTable(results),
-    '',
-    'Non-gating (CI decomposition ruling D-DC17): `timing-budgets.yml` runs these on `main` pushes that affect `ui`, and a newer push cancels an older run. This comment is updated in place on each run. Once every spec is green the release gate will require the lane.',
-  ].join('\n');
-};
-
-/** A GitHub REST call: method and path relative to the API root, with an optional JSON body. */
-export type Request = (method: string, path: string, body?: unknown) => Promise<unknown>;
-
-/** Edit the issue's lane comment, or create it when the issue has none. */
-export const upsertComment = async ({
-  request,
-  repository,
-  issue,
-  body,
-}: {
-  readonly request: Request;
-  readonly repository: string;
-  readonly issue: number;
-  readonly body: string;
-}): Promise<'updated' | 'created'> => {
-  for (let page = 1; ; page += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- Pages are read in order until the comment or the last page.
-    const comments = (await request(
-      'GET',
-      `repos/${repository}/issues/${issue}/comments?per_page=100&page=${page}`,
-    )) as ReadonlyArray<{ readonly id: number; readonly body?: string }>;
-    const existing = comments.find((comment) => comment.body?.includes(marker));
-    if (existing) {
-      // oxlint-disable-next-line no-await-in-loop -- The loop ends here: one edit of the comment found.
-      await request('PATCH', `repos/${repository}/issues/comments/${existing.id}`, { body });
-      return 'updated';
+/** The summaries of the last scheduled nightlies on `main` other than `exclude`, newest first. */
+export const earlierSummaries = async (github: Client, exclude: number, now: Date): Promise<Summary[]> => {
+  const from = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const listed = await listRuns(github, {
+    workflow: 'e2e-nightly.yml',
+    event: 'schedule',
+    status: 'completed',
+    from: `${from.toISOString().slice(0, 19)}Z`,
+    to: `${now.toISOString().slice(0, 19)}Z`,
+  });
+  const runs = listed
+    .filter((run) => run.head_branch === 'main' && run.id !== exclude)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const directory = await mkdtemp(join(tmpdir(), 'timing-budget-baseline-'));
+  const summaries: Summary[] = [];
+  try {
+    for (const run of runs) {
+      if (summaries.length >= baselineRuns) {
+        break;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- runs are read newest first until the baseline is full
+      const { artifacts } = await github.get<{
+        artifacts: ReadonlyArray<{
+          id: number;
+          name: string;
+          expired: boolean;
+        }>;
+      }>(`/repos/${github.repository}/actions/runs/${run.id}/artifacts?name=${summaryArtifact}`);
+      const artifact = artifacts.find((entry) => entry.name === summaryArtifact && !entry.expired);
+      if (!artifact) {
+        continue;
+      }
+      const zip = join(directory, `${artifact.id}.zip`);
+      // oxlint-disable-next-line no-await-in-loop -- one artifact at a time
+      await writeFile(zip, await github.getBytes(`/repos/${github.repository}/actions/artifacts/${artifact.id}/zip`));
+      const text = execFileSync('unzip', ['-p', zip, 'summary.json'], {
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      const parsed = JSON.parse(text) as Partial<Summary>;
+      if (parsed.version === 1 && parsed.specs) {
+        summaries.push(parsed as Summary);
+      }
     }
-    if (comments.length < 100) {
-      break;
-    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
-  await request('POST', `repos/${repository}/issues/${issue}/comments`, { body });
-  return 'created';
-};
-
-const githubRequest =
-  (token: string): Request =>
-  async (method, path, body) => {
-    const response = await fetch(`https://api.github.com/${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    if (!response.ok) {
-      throw new Error(`${method} ${path}: GitHub API ${response.status}`);
-    }
-    return response.json() as Promise<unknown>;
-  };
-
-/** Report every owner issue's results; the summary gets every spec. */
-export const report = async ({
-  owners,
-  reports,
-  run,
-  repository,
-  request,
-  log,
-}: {
-  readonly owners: readonly Owner[];
-  readonly reports: readonly VitestReport[];
-  readonly run: Run;
-  readonly repository: string;
-  readonly request: Request;
-  readonly log: (line: string) => void;
-}): Promise<SpecResult[]> => {
-  const results = specResults(owners, reports);
-  const issues = [...new Set(results.map((result) => result.issue))].sort((a, b) => a - b);
-  const actions = await Promise.all(
-    issues.map(async (issue) => {
-      const own = results.filter((result) => result.issue === issue);
-      const action = await upsertComment({ request, repository, issue, body: commentBody(own, run) });
-      return `#${issue}: ${action} (${own.map((result) => `${result.spec} ${result.outcome}`).join(', ')})`;
-    }),
-  );
-  for (const line of actions) {
-    log(line);
-  }
-  return results;
+  return summaries;
 };
 
 const main = async (args: readonly string[]): Promise<number> => {
   let reportsDirectory: string | undefined;
-  let summary: string | undefined;
+  let out: string | undefined;
+  let summaryFile: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === '--reports' && args[index + 1]) {
       reportsDirectory = args[++index];
+    } else if (args[index] === '--out' && args[index + 1]) {
+      out = args[++index];
     } else if (args[index] === '--summary' && args[index + 1]) {
-      summary = args[++index];
+      summaryFile = args[++index];
     } else {
       console.error(`Unknown argument: ${args[index]}`);
       return 2;
     }
   }
-  const {
-    GITHUB_TOKEN: token,
-    GITHUB_REPOSITORY: repository,
-    OWNERS: owners,
-    RUN_URL: url,
-    HEAD_SHA: sha,
-  } = process.env;
-  if (!reportsDirectory || !token || !repository || !owners || !url || !sha) {
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository = 'taucad/tau', GITHUB_RUN_ID: runId = '0' } = process.env;
+  if (!reportsDirectory || !out || !token) {
     console.error(
-      'Usage: node scripts/src/timing-budget-report.ts --reports <dir> [--summary <file>] (env: GITHUB_TOKEN, GITHUB_REPOSITORY, OWNERS, RUN_URL, HEAD_SHA)',
+      'Usage: node scripts/src/timing-budget-report.ts --reports <dir> --out <summary.json> [--summary <file>] (env: GITHUB_TOKEN)',
     );
     return 2;
   }
+  let tonight: Summary;
   try {
-    const results = await report({
-      owners: JSON.parse(owners) as Owner[],
-      reports: await readReports(reportsDirectory),
-      run: { url, sha },
-      repository,
-      request: githubRequest(token),
-      log: (line) => {
-        console.log(line);
-      },
-    });
-    if (summary) {
-      await appendFile(summary, `## Timing budgets\n\n${resultTable(results)}\n`);
-    }
-    return 0;
+    tonight = summarize(await readReports(reportsDirectory));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
+  await mkdir(dirname(out), { recursive: true });
+  await writeFile(out, `${JSON.stringify(tonight, undefined, 2)}\n`);
+  let earlier: Summary[] = [];
+  try {
+    const github = client({
+      api: 'https://api.github.com',
+      token,
+      repository,
+      maxRequests: 200,
+    });
+    earlier = await earlierSummaries(github, Number(runId), new Date());
+  } catch (error) {
+    console.error(`No baseline: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const table = resultTable(compare(tonight, earlier));
+  console.log(table);
+  if (summaryFile) {
+    await appendFile(summaryFile, `## Timing budgets\n\n${table}\n`);
+  }
+  return 0;
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

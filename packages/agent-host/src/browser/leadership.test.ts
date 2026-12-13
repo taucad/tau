@@ -327,6 +327,45 @@ describe('browser leadership binding', () => {
     expect(calls.filter((call) => call === 'execute')).toHaveLength(executed + 2);
   });
 
+  /* D7: a chat's leadership that faults while a live subscriber waits for the holder's `lt` closes (its `onError`), and
+   * that snapshot reaches the relay as no holder, so it registers the subscriber at once, as a release does. */
+  it("should register a subscriber waiting for an lt at once when the chat's leadership faults", async () => {
+    const project = uniqueProject();
+    let fault = false;
+    let faulted = false;
+    const { host } = scriptedHost({
+      wakeReads: () => {
+        if (fault) {
+          faulted = true;
+          throw new Error('A wake failed.');
+        }
+      },
+    });
+    const port = bindTab(host, { project });
+    const leader = await playLeader(project, 'chat-r', 1);
+    const gate = port.relayLive!('chat-r', { replay: () => undefined }, []);
+    const event = {
+      type: 'text-start',
+      messageId: 'msg-1',
+      contentIndex: 0,
+      chatId: 'chat-r',
+      runId: 'run-1',
+      sourceGeneration: 'generation-a',
+    } as const;
+    leader.heartbeat();
+    await until(() => port.role('chat-r').role === 'follower');
+    const waiting = gate.admit(event);
+
+    /* The release is heard, and the wake it orders throws: the leadership faults before it hears that no one holds. */
+    fault = true;
+    leader.release();
+    await until(() => faulted);
+
+    expect(waiting).toBe(false);
+    expect(gate.admit(event)).toBe(true);
+    gate.close();
+  });
+
   /* W6.r1 round 4 (T3): a leader draining its project refuses a forwarded start `HOST_CLOSED`; the sender keeps it
    * for the successor, which admits it, instead of failing the send. */
   it('should re-forward a start a draining leader refused to its successor, which admits it', async () => {

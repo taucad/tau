@@ -87,6 +87,7 @@ export const tauToolNames = [
   'test_model',
   'export_model',
   'screenshot',
+  'send_files',
   'history',
   'use_skill',
   'update_todos',
@@ -312,6 +313,12 @@ const agentTurnEntrySchema = z.object({
     chatState: z.enum(['open', 'reopened']).optional(),
     /** Whether the admission awaited a deployment-answer request instead of reading a fresh answer (C7). */
     deploymentRefetched: z.boolean().optional(),
+    /**
+     * The turn exported a binary file (a `mimeType` neither `text/*` nor `application/json`) and handed nothing to the
+     * person with a successful `send_files`: they were left to find the file (chat file delivery blueprint,
+     * Observability). Folded from the turn's rows; absent when it did not.
+     */
+    undeliveredExport: z.literal(true).optional(),
     toolCalls: z
       .array(
         z.object({

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ThumbnailEvent, ThumbnailInput } from '#machines/thumbnail.machine.js';
 import type { HeadlessImageJob } from '#services/headless-image.service.js';
+import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
 
 let thumbnailInput: ThumbnailInput | undefined;
 const send = vi.fn<(event: ThumbnailEvent) => void>();
@@ -114,6 +115,10 @@ const renderArtifact = async () => {
   return result;
 };
 
+/** The light scheme's softbox environment as captures send it. */
+const softboxStudio = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme: 'light' }).lighting
+  .environment;
+
 describe('useThumbnailGenerator', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -187,9 +192,24 @@ describe('useThumbnailGenerator', () => {
           headlamp: { intensity: 1.5, rightOffset: 2, upOffset: 2 },
           lights: [],
           ambient: (0.1 * 1 * 1) / Math.PI,
-          environment: { intensity: 1 },
+          // The viewer's softbox studio at intensity 1, as `viewer-capture-options.test.ts` pins it card for card.
+          environment: softboxStudio,
           space: 'view',
           exposure: 1,
+        },
+        emitters: { threshold: 0.6, lights: { gain: 30, maxLights: 4, patchDirectionality: 0.35 } },
+        bloom: { strength: 0.8, radius: 0.4 },
+        // The viewer's Shadows default: the light scheme's ground, on a transparent card.
+        ground: {
+          color: '#1b2230',
+          shadow: { opacity: 0.5, gamma: 1 },
+          contact: { opacity: 0.55 },
+          light: false,
+          occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+          pool: false,
+          grounded: 0.002,
+          floating: 0.5,
+          horizonFade: 4,
         },
         camera: {
           framing: 'bounds',

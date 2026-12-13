@@ -256,6 +256,35 @@ describe('the served folder as the project (served-folder TS-3 to TS-5)', () => 
   }, 300_000);
 
   /**
+   * Chat reconnect W2 (run G2): the daemon's gateway parks the closing turn inside its text block. A page that reloads
+   * meanwhile is sent the block so far by the host's live tail (a few hundred bytes, inside its 49,152-byte budget),
+   * before the gateway is released.
+   */
+  test('shows an open block’s text after a reload while the daemon holds the step inside it', async () => {
+    const openText = 'Tau Host completed';
+    const { origin } = await target.startTauServeFixture({ holdAfter: openText.length });
+    try {
+      await target.setViewport({ width: 1440, height: 900 });
+      await openServedProject(origin);
+      await sendPrompt('Create the Tau Host proof file.');
+      await expect.poll(async () => target.readTauServeFile(proofFile), { timeout: 120_000 }).toBe(proofContent);
+      await expect.poll(target.isTauServeGatewayHeld, { timeout: 120_000 }).toBe(true);
+      const openBlock = selectors.getByText(openText, { exact: true }).first();
+      await target.expectVisible(openBlock, 60_000);
+
+      await target.reload();
+      await ensureChatOpen();
+
+      await target.expectVisible(openBlock, 60_000);
+      expect(await target.isTauServeGatewayHeld()).toBe(true);
+      await target.releaseTauServeGateway();
+      await target.expectVisible(selectors.getByText(finalText, { exact: true }), 120_000);
+    } finally {
+      await target.stopTauServeFixture();
+    }
+  }, 300_000);
+
+  /**
    * HA3: the daemon is unplugged and plugged back in under an open chat. Nothing here reloads: the follow-up turn's
    * answer can only render if the read loop reattached by itself.
    */

@@ -8,6 +8,24 @@
 
   title?: string
 
+  // e.g
+  mountedTo?: string
+
+  // Clearance from the mounting face, e.g
+  mountGap?: Distance
+
+  // e.g
+  mountRotationAnchor?: BoardMountRotationAnchor
+
+  // e.g
+  mountRotation?: string
+
+  // e.g
+  mountOrientation?: BoardMountOrientation
+
+  // Fabricator preset, preserved as supplied
+  fabricatorPreset?: "jlcpcb_economy" | "jlcpcb_standard" | "jlcpcb_economy_20260912" | "jlcpcb_standard_20260912"
+
   material?: "fr4" | "fr1" | "flex"
 
   // Number of layers for the PCB
@@ -15,6 +33,11 @@
 
   // Whether the autorouter may generate blind and buried vias
   allowBlindAndBuriedVias?: boolean
+
+  // Whether to route remaining unrouted connections after explicit routing phases
+  routeRemaining?: boolean
+
+  defaultViaTenting?: boolean | "both_sides" | "top_and_bottom_tented" | "top_tented" | "bottom_tented" | "exposed"
 
   borderRadius?: Distance
 
@@ -53,8 +76,17 @@
   // Whether implicit copper pours should be generated automatically
   automaticPoursEnabled?: boolean
 
+  // Whether to stitch copper pours on the same net across layers with vias
+  enableViaStitching?: boolean
+
+  // Positive center-to-center stitching via spacing in millimeters or a unit string
+  viaStitchPitch?: Distance
+
   // Whether this board should be omitted from the schematic view
   schematicDisabled?: boolean
+
+  // Solder paste margin per side, in mm or a unit string, for every pad on the board that does not set its own solderPasteMargin
+  defaultSolderPasteMargin?: Distance
 
 // Category: Boards, groups and layout
 // JSX element <drccheck> with DrcCheckProps, required checkFn
@@ -72,6 +104,13 @@
 
   mountOrientation?: "faceDown" | "faceUp"
 
+  // Alias for manufacturerPartNumber
+  mpn?: string
+
+  // Alias for manufacturerPartNumber
+  mfn?: string
+
+  // Manufacturer's part number
   manufacturerPartNumber?: string
 
   pinLabels?: PinLabelsProp<SchematicPinLabel, PinLabel>
@@ -119,6 +158,24 @@
 
   mouseBites?: boolean
 
+  // If true, the board-to-panel tabs are V-scored instead of perforated with mouse bites
+  vScore?: boolean
+
+  // Minimum finished panel width, including edge padding
+  minWidth?: Distance
+
+  // Maximum finished panel width, including edge padding
+  maxWidth?: Distance
+
+  // Minimum finished panel height, including edge padding
+  minHeight?: Distance
+
+  // Maximum finished panel height, including edge padding
+  maxHeight?: Distance
+
+  // Positive number of evenly spaced tabs per rectangular board edge
+  tabCountPerEdge?: number
+
   edgePadding?: Distance
 
   edgePaddingLeft?: Distance
@@ -158,6 +215,24 @@
 
   mouseBites?: boolean
 
+  // If true, the board-to-panel tabs are V-scored instead of perforated with mouse bites
+  vScore?: boolean
+
+  // Minimum finished panel width, including edge padding
+  minWidth?: Distance
+
+  // Maximum finished panel width, including edge padding
+  maxWidth?: Distance
+
+  // Minimum finished panel height, including edge padding
+  minHeight?: Distance
+
+  // Maximum finished panel height, including edge padding
+  maxHeight?: Distance
+
+  // Positive number of evenly spaced tabs per rectangular board edge
+  tabCountPerEdge?: number
+
   edgePadding?: Distance
 
   edgePaddingLeft?: Distance
@@ -177,6 +252,9 @@
 // Category: Boards, groups and layout
 // JSX element <breakout> with BreakoutProps
 <breakout>: BreakoutProps extends SubcircuitGroupProps
+
+  // Saved port-to-exit wire/via routes in the fanout's local PCB frame
+  pcbTracePaths?: FanoutTracePath[]
 
   // Minimum clearance between this fanout boundary and another fanout boundary
   fanoutMargin?: Distance
@@ -207,7 +285,15 @@
 
   autorouter?: AutorouterProp
 
+  // Custom async routing function accepting simple route JSON and returning the routing result, using the same contract as autorouter.algorithmFn
+  algorithmFn?: AutorouterConfig["algorithmFn"]
+
+  preflightRoutingCheckPolicy?: PreflightRoutingCheckPolicy
+
   phaseIndex?: number
+
+  // Saved PCB wire/via routes using the same format as fanout pcbTracePaths
+  pcbTracePaths?: FanoutTracePath[]
 
   region?: {shape?: "rect"; minX: number; maxX: number; minY: number; maxY: number; }
 
@@ -217,6 +303,24 @@
 
   reroute?: boolean
 
+  // Select the test-point autorouter
+  addTestPoints?: boolean
+
+  // Test-point layer
+  testPointLayer?: "top" | "bottom"
+
+  // Probe pad diameter, mm or unit string
+  testPointDiameter?: Distance
+
+  // Copper edge clearance, mm or unit string
+  testPointClearance?: Distance
+
+  // Minimum probe center spacing, mm or unit string
+  testPointMinProbeSpacing?: Distance
+
+  // Maximum local trace detour, mm or unit string
+  testPointMaxDetour?: Distance
+
   minTraceWidth?: Distance
 
   minViaHoleEdgeToViaHoleEdgeClearance?: Distance
@@ -224,6 +328,9 @@
   minPlatedHoleDrillEdgeToDrillEdgeClearance?: Distance
 
   minTraceToPadEdgeClearance?: Distance
+
+  // Minimum trace copper edge to non-plated hole edge clearance
+  minTraceToHoleEdgeClearance?: Distance
 
   minPadEdgeToPadEdgeClearance?: Distance
 
@@ -296,6 +403,9 @@
 // JSX element <subcircuit> with SubcircuitGroupProps
 <subcircuit>: SubcircuitGroupProps extends BaseGroupProps
 
+  // Default unit for bare schX and schY coordinates
+  defaultSchematicLengthUnit?: SchematicLengthUnit
+
   manualEdits?: ManualEditsFileInput
 
   routingDisabled?: boolean
@@ -311,7 +421,9 @@
 
   autorouter?: AutorouterProp
 
-  autorouterEffortLevel?: "1x" | "2x" | "5x" | "10x" | "100x"
+  preflightRoutingCheckPolicy?: PreflightRoutingCheckPolicy
+
+  autorouterEffortLevel?: "1x" | "1.5x" | "2x" | "5x" | "10x" | "100x"
 
   // Selects the local autorouting pipeline
   autorouterVersion?: "beta_pipeline1" | "beta_pipeline3" | "beta_pipeline4" | "beta_pipeline5" | "beta_pipeline7" | "beta_pipeline9" | "latest" | (string & {})
@@ -356,6 +468,9 @@
   minPlatedHoleDrillEdgeToDrillEdgeClearance?: Distance
 
   minTraceToPadEdgeClearance?: Distance
+
+  // Minimum trace copper edge to non-plated hole edge clearance
+  minTraceToHoleEdgeClearance?: Distance
 
   minPadEdgeToPadEdgeClearance?: Distance
 

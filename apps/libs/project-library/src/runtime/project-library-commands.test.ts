@@ -1028,6 +1028,22 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
   });
 
+  /* A library stopped while the held-copy commands load resumes nothing: the row keeps what the next start finishes. */
+  it('should resume nothing for a library stopped while the commands loaded', async () => {
+    const copy = separateWith(minted);
+    separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
+    const lifetime = new AbortController();
+    lifetime.abort();
+
+    await expect(copy.commands.resumeSeparations(lifetime.signal)).rejects.toThrow(
+      expect.objectContaining({ name: 'AbortError' }),
+    );
+
+    expect(separation.rows.get(minted)?.['rollingBack']).toEqual({ projectId: p2 });
+    await copy.commands.resumeSeparations();
+    expect(separation.rows.get(minted)?.['rollingBack']).toBeUndefined();
+  });
+
   /* W10 review: an identity record the undo cannot parse names nothing it wrote: the undo goes on and its record goes. A
    * record it cannot read is kept for a later start. */
   it('should finish an undo over an identity it cannot parse, and keep one whose identity cannot be read', async () => {

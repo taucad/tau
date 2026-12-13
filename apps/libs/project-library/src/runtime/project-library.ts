@@ -1497,12 +1497,13 @@ export class ProjectLibrary<
       const resume = async (): Promise<void> => {
         try {
           this.#syncWriteStop();
-          /* A library stopped while it waits ends the wait: nothing is resumed in it. */
+          /* A library stopped while it waits, or while the held-copy commands load, ends the wait: nothing is resumed
+           * in it. */
           await until(this.discovery, (snapshot) => snapshot.matches({ stop: 'running' }), this.#lifetime.signal);
           if (this.#stopped) {
             return;
           }
-          await this.commands.resumeSeparations();
+          await this.commands.resumeSeparations(this.#lifetime.signal);
         } catch (error) {
           if (!this.#stopped) {
             this.#services.reportFault(asError(error));

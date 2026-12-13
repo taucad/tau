@@ -6,6 +6,7 @@
  * @module
  */
 
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { bambuSettingsConfiguration } from '@taucad/bambu/settings';
 import {
   defineMachineAction,
@@ -530,7 +531,7 @@ export const fixtureEntry = (input: FixtureEntryInput = {}): MachineDirectoryEnt
 
 /** A well-formed reference to a sliced plate in the project. */
 export const fixtureArtifact: MachineArtifactReference = {
-  projectId: 'proj_000000000000000000001',
+  projectId: projectIdSchema.parse('proj_000000000000000000001'),
   path: '.tau/artifacts/call-1__main.ts-gcode.3mf/pyramid.gcode.3mf',
   // SAFETY: a well-formed sha256 literal for the branded digest.
   digest: `sha256:${'d'.repeat(64)}` as MachineArtifactReference['digest'],

@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { MachineTypeId, MachineSettingsService } from '@taucad/types';
 import { MachineSettingsOwner } from '@taucad/runtime/host';
 import { machineSettingsPath } from '@taucad/runtime/machine/settings';
@@ -239,7 +240,7 @@ const machineToolNames = [
 ] as const;
 
 /** The project the registry works in, as the host names it. */
-const projectId = 'proj_000000000000000000001';
+const projectId = projectIdSchema.parse('proj_000000000000000000001');
 const textEncoder = new TextEncoder();
 
 /**

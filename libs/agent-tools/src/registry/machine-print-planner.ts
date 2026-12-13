@@ -1,6 +1,7 @@
 import type { HostToolResult, JsonObject } from '@taucad/agent-host';
 import { exportModelOutputSchema } from '@taucad/chat/schemas/tools/export-model';
 import type { KernelIssue } from '@taucad/runtime';
+import type { ProjectId } from '@taucad/types';
 import { bambuSlotOf } from '@taucad/bambu/settings';
 import { fffProcessOf } from '@taucad/runtime/machine';
 import type {
@@ -157,7 +158,7 @@ export type MachinePrintPlannerDependencies = Readonly<{
    * slice from that project only. A host that cannot name its project passes
    * no print context at all, so nothing guesses one.
    */
-  projectId: string;
+  projectId: ProjectId;
   /** Supplies the provider manifest the expected setup is composed from. */
   machines: Pick<MachineClient, 'listProviders'>;
   /**

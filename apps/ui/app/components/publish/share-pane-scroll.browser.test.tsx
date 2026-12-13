@@ -7,6 +7,11 @@ import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ShareMethod } from '@taucad/publish-ui/components/publish/project-share-panel';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import {
+  generateProjectShareAccessId,
+  generateProjectShareId,
+  generatePublicationId,
+} from '@taucad/project-core/publication-id';
 
 /*
  * The Share pane scrolls as one, at phone and desktop sizes, with Collaborators present: the reported failure was
@@ -59,7 +64,7 @@ const people = Array.from({ length: 7 }, (_unused, index) => ({
 }));
 
 const grants = Array.from({ length: 12 }, (_unused, index) => ({
-  id: `sga_${String(index)}`,
+  id: generateProjectShareAccessId(),
   recipientEmail: `invited-person-with-a-long-address-${String(index)}@example.test`,
   status: 'active',
   createdAt: '2026-01-03T00:00:00.000Z',
@@ -67,21 +72,22 @@ const grants = Array.from({ length: 12 }, (_unused, index) => ({
   notDelivered: index === 1,
 }));
 
+/* The panel parses every id in the cloud link answer, so the answer carries real ones. */
 const publishedEnvelope = {
-  project: { id: 'proj_ui', name: 'Demo', description: 'a model' },
+  project: { id: sharedProject, name: 'Demo', description: 'a model' },
   share: {
-    id: 'shr_ui',
+    id: generateProjectShareId(),
     url: 'https://tau.example/s/tau~shr_ui',
     visibility: 'private',
     status: 'active',
     stoppedAt: null,
     publishedAt: '2026-01-02T00:00:00.000Z',
-    currentVersion: { publicationId: 'pub_ui', tag: 'v2', revisionId: 'rev_v2' },
+    currentVersion: { publicationId: generatePublicationId(), tag: 'v2', revisionId: 'rev_v2' },
     access: { grants },
   },
 };
 const unpublishedEnvelope = {
-  project: { id: 'proj_ui', name: 'Demo', description: null },
+  project: { id: sharedProject, name: 'Demo', description: null },
   share: null,
 };
 

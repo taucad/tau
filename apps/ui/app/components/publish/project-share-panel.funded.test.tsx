@@ -75,8 +75,9 @@ beforeEach(() => {
   harness.publish = idlePublish;
   harness.confirmPublish.mockClear();
   harness.openSettings.mockClear();
+  /* The panel parses the answer's project id: it is the open copy's cloud project, a real one. */
   globalThis.fetch = vi.fn(async () =>
-    Response.json({ project: { id: 'proj_ui', name: null, description: null }, share: null }),
+    Response.json({ project: { id: 'proj_FundedFundedFunded100', name: null, description: null }, share: null }),
   );
 });
 

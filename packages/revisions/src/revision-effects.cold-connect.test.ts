@@ -203,7 +203,10 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
     const { actors, port, steps, listings, releaseInit, createStore } = await harness({ failInit: true });
     releaseInit();
     await expect(start(actors.remote.writeRemote, tauConnect)).rejects.toThrow('The store could not be created.');
-    expect(listings).toHaveLength(1);
+    /* The early listing first re-reads the directory's project (R6), so it may answer after the write failed. */
+    await vi.waitFor(() => {
+      expect(listings).toHaveLength(1);
+    });
     /* The destination is recorded by some later path; its `validate` asks the remote itself. */
     await createStore();
     await port.setRemote({ name: 'tau', url: tauUrl });

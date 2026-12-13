@@ -289,6 +289,8 @@ export const refusals = {
   CHECKOUT_CONFLICT: { owner: 'revisions', retry: 'never' },
   /** A copy made outside Tau is held from the cloud until the person chooses (project identity OQ19). */
   CLOUD_HELD: { owner: 'revisions', retry: 'never' },
+  /** Keep in sync cannot name the project's cloud address here (safe mode, no API address): the copy stays held (W9). */
+  CLOUD_UNNAMED: { owner: 'revisions', retry: 'never' },
   ENGINE_FAILED: { owner: 'revisions', retry: 'never' },
   ENGINE_UNAVAILABLE: { owner: 'revisions', retry: 'never' },
   INVALID_REPOSITORY: { owner: 'revisions', retry: 'never' },

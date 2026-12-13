@@ -69,6 +69,7 @@ const deviceStateKeys: Readonly<Record<string, Keying>> = {
   'tau-geospec-candidate-consent:': { by: 'working-copy' },
   'tau-revision-close-owed:': { by: 'working-copy' },
   'tau:github-project:': { by: 'working-copy' },
+  'tau:held-copy:': { by: 'working-copy' },
   'tau:print:selected-machine:': { by: 'working-copy' },
   'tau:revisions-pin:': { by: 'working-copy' },
   'tau:tau-cloud-intent:': { by: 'working-copy' },

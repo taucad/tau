@@ -27,6 +27,7 @@ import {
 } from '@taucad/revisions/revision-effects';
 import type {
   CheckoutCutsOutcome,
+  CheckoutsReconnected,
   EditorConflictInput,
   EditorConflictOutcome,
   RevisionConflictRead,
@@ -99,6 +100,7 @@ import type {
   WorkspaceFileService,
 } from '@taucad/filesystem';
 import { workerTimings } from '@taucad/filesystem';
+import { isCloudGitRemoteOf } from '@taucad/project-core/cloud-path';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
@@ -148,7 +150,7 @@ const compareWaitMilliseconds = 10_000;
 const casLostMessage = 'Something else changed this project first. Try again.';
 
 /** What the device saw when it found a copy a byte copy: the record devices it shared (OQ20); W7's row field. @public */
-export type CloudHeldDetection = Readonly<{ devices: readonly string[] }>;
+export type CloudHeldDetection = Readonly<{ devices: readonly string[]; unreadable?: true }>;
 
 /**
  * The keys one working copy's revision root is opened under (project identity blueprint, W4): the device's key for the
@@ -278,6 +280,12 @@ export const createPendingObjectSource =
 export type WorkerProjectRevisions = Readonly<{
   /** Request one explicit repository push through the scheduler. */
   pushGithub: (repositoryUrl: string) => Promise<void>;
+  /** **Keep in sync** for a copy made outside Tau (OQ1, W9); see `ProjectRevisions.keepInSync`. */
+  keepInSync: () => Promise<void>;
+  /** The revisions half of **Make a separate project** (W9); answers the project the copy becomes. */
+  separateCopy: (proposed: string) => Promise<string>;
+  /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9); answers what it came to. */
+  reconnectCheckouts: () => Promise<CheckoutsReconnected>;
   /** Private candidate artifact operations; each rereads device-local consent. */
   fetchGeoSpecCandidates: () => Promise<ReadonlyArray<Uint8Array<ArrayBuffer>>>;
   publishGeoSpecCandidate: (candidate: Uint8Array<ArrayBuffer>) => Promise<'updated' | 'upToDate' | 'rejected'>;
@@ -616,16 +624,36 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const cloudProjectId = cloudProjectOfId(projectId);
   /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
   let openConcluded = false;
+  let cloudHeld = false;
+  /* The linked-checkout records the copy keeps unavailable: the page offers Reconnect only while there are some. */
+  let unavailableCheckouts = 0;
+  /* Set once the status publisher exists; an open that reports before it has nothing to republish yet. */
+  let republishHeld: () => void = () => undefined;
+  /* The copy is held now: another client of a shared folder may have held it since its open said otherwise (W9). */
+  const heardHeld = (): void => {
+    if (!cloudHeld) {
+      cloudHeld = true;
+      republishHeld();
+    }
+  };
   const cloudGuard: CloudHoldGuard = {
-    held: async () =>
-      (options.cloudHeld !== undefined && !openConcluded) ||
-      hasCloudHold(await options.filesystem(`/projects/${routeKey}`)),
+    held: async () => {
+      const held =
+        (options.cloudHeld !== undefined && !openConcluded) ||
+        (await hasCloudHold(await options.filesystem(`/projects/${routeKey}`)));
+      /* The worker's own guarded transports (candidates, compare reads) refuse on this answer: the status follows. */
+      if (held && openConcluded) {
+        heardHeld();
+      }
+      return held;
+    },
     cloudUrl: () => {
       const apiBaseUrl = options.apiBaseUrl?.();
       return apiBaseUrl === undefined || cloudProjectId === undefined
         ? undefined
         : tauRemoteUrl(apiBaseUrl, cloudProjectId);
     },
+    ownCloudRepository: (url) => cloudProjectId !== undefined && isCloudGitRemoteOf(url, cloudProjectId),
   };
   /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
   const candidatePortOf =
@@ -858,6 +886,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     resolvePlaceholder,
     checkLargeObjects,
     pullsChats,
+    keepInSync,
+    separateCopy,
+    reconnectCheckouts,
   } = createProjectRevisionsActor({
     port: withCommitAuthor(options.port, (who) => (who.id === person?.id ? commitAuthor : undefined)),
     projectId,
@@ -865,7 +896,17 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     ...(options.cloudHeld === undefined ? {} : { cloudHeld: options.cloudHeld }),
     onOpened: (opened) => {
       openConcluded = true;
+      /* The status says whether the copy is held, as each open and each choice reports it (OQ1, W9). */
+      cloudHeld = opened.held;
+      republishHeld();
       options.onOpened?.(opened);
+    },
+    onCloudHeld: heardHeld,
+    onCheckoutsListed: (unavailable) => {
+      if (unavailable !== unavailableCheckouts) {
+        unavailableCheckouts = unavailable;
+        republishHeld();
+      }
     },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
@@ -1097,8 +1138,10 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     const applyingRoots = [...applying.keys()].toSorted();
     const landed = landedOf(status.checkoutRoot);
     const entryManifest = entryManifestOf(status.checkoutRoot);
-    const merged = {
+    const merged: RevisionStatusProjection = {
       ...status,
+      ...(cloudHeld ? { held: true } : {}),
+      ...(unavailableCheckouts > 0 ? { unavailableCheckouts } : {}),
       ...(facet === undefined ? {} : { largeObjects: facet }),
       ...(applyingRoots.length === 0 ? {} : { applyingRoots }),
       ...(landed === undefined ? {} : { landedPaths: landed }),
@@ -1138,6 +1181,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     published = next;
     listeners.emit(next);
   };
+  republishHeld = republish;
 
   actor.subscribe((snapshot) => {
     /* Settled changes only: the machine passes through `minting`/`dirty` more
@@ -1637,6 +1681,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
 
   return {
     pushGithub: async (repositoryUrl) => pushExplicitly({ actor, repositoryUrl }),
+    keepInSync,
+    separateCopy,
+    reconnectCheckouts,
     fetchGeoSpecCandidates: async () => {
       if (options.candidatePort === undefined) {
         throw new Error('This host has no bounded candidate transport.');
@@ -1941,7 +1988,10 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
           break;
         }
         case 'fetchGeoSpecCandidates':
-        case 'publishGeoSpecCandidate': {
+        case 'publishGeoSpecCandidate':
+        case 'keepInSync':
+        case 'separateCopy':
+        case 'reconnectCheckouts': {
           break;
         }
         default: {
@@ -2366,6 +2416,19 @@ const answerOf = (
     }
     case 'materialize': {
       return tree.materialize(request.checkoutId, request.paths).then(() => ({ kind: 'materialized' }) as const);
+    }
+    case 'keepInSync': {
+      return tree.keepInSync().then(() => ({ kind: 'chosen' }) as const);
+    }
+    case 'separateCopy': {
+      return tree
+        .separateCopy(request.projectId)
+        .then((becomes) => ({ kind: 'separated', projectId: projectIdSchema.parse(becomes) }) as const);
+    }
+    case 'reconnectCheckouts': {
+      return tree
+        .reconnectCheckouts()
+        .then(({ reconnected, remaining }) => ({ kind: 'reconnected', reconnected, remaining }) as const);
     }
     case 'fetchGeoSpecCandidates': {
       return tree.fetchGeoSpecCandidates().then((candidates) => ({ kind: 'geoSpecCandidates', candidates }) as const);

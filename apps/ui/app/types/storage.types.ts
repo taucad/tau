@@ -3,7 +3,7 @@ import type {
   ProjectLibraryState,
   ProjectLibraryLocatorUpdate,
 } from '@taucad/project-library/types/project-library.types';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { AppUiPreferences } from '@taucad/project-library/types/project-library-io.types';
 
 /**
@@ -34,6 +34,10 @@ export type StorageProvider = {
   getProjectLibraryState(workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined>;
   getProjectLibraryStates(workingCopyIds?: readonly WorkingCopyId[]): Promise<ProjectLibraryState[]>;
   setProjectLibraryLocators(updates: readonly ProjectLibraryLocatorUpdate[]): Promise<number>;
+  setProjectLibraryProjectId(
+    workingCopyId: WorkingCopyId,
+    projectId: ProjectId,
+  ): Promise<ProjectLibraryState | undefined>;
   touchProjectActivity(workingCopyId: WorkingCopyId, activityAt?: number): Promise<ProjectLibraryState | undefined>;
   setGeoSpecCandidateConsent(workingCopyId: WorkingCopyId, enabled: boolean): Promise<ProjectLibraryState | undefined>;
   trashProject(workingCopyId: WorkingCopyId, deletedAt?: number): Promise<ProjectLibraryState | undefined>;

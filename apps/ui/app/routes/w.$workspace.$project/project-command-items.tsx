@@ -15,6 +15,7 @@ import {
   Info,
   RefreshCw,
   Rotate3d,
+  Unplug,
   Save,
   Share2,
   SlidersHorizontal,
@@ -36,7 +37,12 @@ import { useFileManager } from '#hooks/use-file-manager.js';
 import { useFileTreeMap } from '@taucad/files-ui/hooks/use-file-tree';
 import { useProjectAvailability } from '#hooks/use-project-availability.js';
 import { useThumbnailGenerator } from '#hooks/use-thumbnail-generator.js';
-import { useProjectRole, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
+import {
+  useProjectRole,
+  useRevisionClient,
+  useRevisionCommands,
+  useRevisionStatus,
+} from '#hooks/use-revision-status.js';
 import { isSyncReadOnly } from '#hooks/use-cloud-projects.js';
 import { useSaveRevisionRequest } from '#routes/w.$workspace.$project/revision-save-shortcut.js';
 import { selectStripVerbs, useRevisionFacts } from '#routes/w.$workspace.$project/revision-vocabulary.js';
@@ -50,6 +56,33 @@ import { getFileTreeDownloadErrorMessage } from '@taucad/files-ui/utils/file-tre
 import { useFeature } from '#flags/use-feature.js';
 import { useHeadlessImageService } from '#providers/headless-image-provider.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
+
+/**
+ * The person's **Reconnect** (project identity W9, OQ6), reported as what it came to: never success for a Reconnect that
+ * took nothing back (W9 review).
+ *
+ * @param client - The project's revision client.
+ */
+const reconnectAndReport = async (client: Pick<RevisionClient, 'reconnectCheckouts'>): Promise<void> => {
+  let outcome: Awaited<ReturnType<RevisionClient['reconnectCheckouts']>>;
+  try {
+    outcome = await client.reconnectCheckouts();
+  } catch {
+    toast.error('Could not reconnect branches');
+    return;
+  }
+  const { reconnected, remaining } = outcome;
+  if (remaining === 0) {
+    toast.success('Branches reconnected');
+  } else if (reconnected === 0) {
+    toast.warning('No branches reconnected', { description: 'Another copy of this project still uses them.' });
+  } else {
+    toast.warning(`${String(reconnected)} of ${String(reconnected + remaining)} branches reconnected`, {
+      description: 'Another copy of this project still uses the rest.',
+    });
+  }
+};
 
 /**
  * The focused project's palette items. Rendered inside the focused project's view (A11), they register into the
@@ -138,6 +171,14 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
   /* C2: the palette's branch and version verbs open the control History owns, in its own words. */
   const canWriteHistory = isLineKnown && projectRole !== 'read' && projectRole !== 'revoked';
   const headRevisionId = revisionStatus?.headRevisionId;
+  /* Project identity W9 (OQ6): a linked checkout whose owner copy is gone stays unlisted until the person reconnects it. */
+  const revisionClient = useRevisionClient();
+  const handleReconnectCheckouts = useCallback(() => {
+    if (revisionClient === undefined) {
+      return;
+    }
+    void reconnectAndReport(revisionClient);
+  }, [revisionClient]);
   const handleCreateVersion = useCallback(() => {
     if (headRevisionId !== undefined) {
       /* The entry the files are at opens in History, where Create version… is its first action. */
@@ -347,6 +388,16 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
         visible: canWriteHistory && headRevisionId !== undefined,
       },
       {
+        id: 'reconnect-checkouts',
+        label: 'Reconnect linked checkouts',
+        group: 'History',
+        icon: <Unplug />,
+        action: handleReconnectCheckouts,
+        /* Only while a listing keeps linked-checkout records unavailable, and never on a held copy: its inherited
+         * records are dropped at its first open, and a held copy reconnects nothing until the person chooses (W9). */
+        visible: canWriteHistory && (revisionStatus.unavailableCheckouts ?? 0) > 0 && revisionStatus.held !== true,
+      },
+      {
         id: 'undo-restore',
         label: 'Undo restore',
         group: 'History',
@@ -525,6 +576,7 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
       handleCreateVersion,
       handleSwitchBranch,
       handleNewBranch,
+      handleReconnectCheckouts,
       branchCount,
     ],
   );

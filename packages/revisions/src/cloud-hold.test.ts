@@ -8,7 +8,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { revisionId } from '#algorithms/index.js';
-import { guardCloudHold, sameRemoteUrl } from '#cloud-hold.js';
+import {
+  cloudHoldPath,
+  cloudProjectOf,
+  deleteCloudHold,
+  guardCloudHold,
+  readCloudHold,
+  sameRemoteUrl,
+} from '#cloud-hold.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 
@@ -52,6 +59,18 @@ describe('the cloud hold guard', () => {
     expect(sameRemoteUrl(cloud, 'https://api.tau.new/v1/git/proj_OtherProjectAAAAAAAAAA.git')).toBe(false);
   });
 
+  it('should name the project of a cloud address with or without its .git, and none for another address (W9 review)', () => {
+    expect(cloudProjectOf(cloud)).toBe('proj_GuardProjectAAAAAAAAA');
+    expect(cloudProjectOf(`${cloud}/`)).toBe('proj_GuardProjectAAAAAAAAA');
+    expect(cloudProjectOf(cloud.replace(/\.git$/u, ''))).toBe('proj_GuardProjectAAAAAAAAA');
+    expect(cloudProjectOf('http://127.0.0.1:4100/v1/git/proj_GuardProjectAAAAAAAAA/')).toBe(
+      'proj_GuardProjectAAAAAAAAA',
+    );
+    expect(cloudProjectOf('https://github.com/o/r.git')).toBeUndefined();
+    expect(cloudProjectOf('https://api.tau.new/v1/git/proj_GuardProjectAAAAAAAAA.gitx')).toBeUndefined();
+    expect(cloudProjectOf(undefined)).toBeUndefined();
+  });
+
   it('should refuse every call to the cloud while held, by name, by address or by a named remote’s address', async () => {
     const { port, guard } = await guarded(true);
 
@@ -65,6 +84,26 @@ describe('the cloud hold guard', () => {
     expect(port.fetch).not.toHaveBeenCalled();
     expect(port.push).not.toHaveBeenCalled();
     expect(port.setRemote).not.toHaveBeenCalled();
+  });
+
+  /* W9 review: in safe mode the host cannot name the cloud's address; the project's own address is still the cloud's. */
+  it('should refuse the project’s own cloud address while held when the host cannot name it', async () => {
+    const { port } = await guarded(true);
+    const guard = guardCloudHold(port, {
+      held: async () => true,
+      cloudUrl: () => {
+        throw new Error('safe mode');
+      },
+      ownCloudRepository: (url) => url.includes('/v1/git/proj_GuardProjectAAAAAAAAA.git'),
+    });
+
+    await expect(guard.fetch({ remote: 'origin' })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(
+      guard.listRemoteRefs({ name: 'origin', url: 'https://api.other.example/v1/git/proj_GuardProjectAAAAAAAAA.git' }),
+    ).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await guard.fetch({ remote: 'github-22' });
+    expect(port.fetch).toHaveBeenCalledOnce();
+    expect(port.listRemoteRefs).not.toHaveBeenCalled();
   });
 
   it('should pass another remote while held, and the cloud while not held', async () => {
@@ -110,5 +149,69 @@ describe('the cloud hold guard', () => {
     await free.guard.readTree(revisionId('0'.repeat(40)));
     expect(free.port.fetchLargeObjects).toHaveBeenCalledOnce();
     expect(free.port.readTree).toHaveBeenCalledOnce();
+  });
+});
+
+describe('deleteCloudHold (W9)', () => {
+  it('should delete the record and any whole sibling a reader would answer from in its place', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-delete-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    /* A writer stopped between unlinking the record and renaming its sibling into place. */
+    await files.writeFile(`${cloudHoldPath}.stopped.writing`, JSON.stringify({ version: 1 }));
+    await files.writeFile('.git/config', '');
+
+    await deleteCloudHold(files);
+    await deleteCloudHold(files);
+
+    await expect(readCloudHold(files)).resolves.toBeUndefined();
+    await expect(files.exists('.git/config')).resolves.toBe(true);
+  });
+
+  it('should keep the record while a sibling it would answer from cannot be deleted, so every reader still sees a hold', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-delete-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    await files.writeFile(`${cloudHoldPath}.stopped.writing`, JSON.stringify({ version: 1 }));
+    const failing = new Proxy(files, {
+      get: (target, property) =>
+        property === 'unlink'
+          ? async (path: string) => {
+              if (path.endsWith('.writing')) {
+                throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+              }
+              return target.unlink(path);
+            }
+          : (Reflect.get(target, property, target) as (...args: unknown[]) => unknown).bind(target),
+    });
+
+    await expect(deleteCloudHold(failing)).rejects.toThrow('busy');
+
+    /* Admission (the record itself) and recovery (the record or its sibling) agree: still held. */
+    await expect(files.exists(cloudHoldPath)).resolves.toBe(true);
+    await expect(readCloudHold(files)).resolves.toStrictEqual({ version: 1 });
+  });
+
+  it.each([
+    ['an array', '[]'],
+    ['a number', '1'],
+    ['another version', JSON.stringify({ version: 2 })],
+    ['a remote with no address', JSON.stringify({ version: 1, remote: { name: 'tau' } })],
+    ['a separation that is not an id', JSON.stringify({ version: 1, separated: 7 })],
+    ['a separation that is not a project id', JSON.stringify({ version: 1, separated: '' })],
+    ['a separation that names a path', JSON.stringify({ version: 1, separated: '../other' })],
+    ['a `completing` that is not true', JSON.stringify({ version: 1, completing: 'yes' })],
+  ])('should read a record that parses but is %s as a hold it cannot read, never as no hold', async (_name, text) => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-shape-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, text);
+
+    await expect(readCloudHold(files)).resolves.toStrictEqual({
+      version: 1,
+      unreadable: true,
+    });
   });
 });

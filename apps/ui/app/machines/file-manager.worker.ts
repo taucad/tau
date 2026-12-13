@@ -61,6 +61,7 @@ import {
   createWorkerRevisionRegistry,
   versionedChangePaths,
 } from '#machines/file-manager.worker.revisions.js';
+import type { CloudHeldDetection } from '#machines/file-manager.worker.revisions.js';
 import { dependencyMountRoot } from '@taucad/ui-core/lib/bundled-types-tree.constants';
 import { readBuildIdentity } from '#lib/build-identity.js';
 import { isDesktopTarget } from '#lib/build-target.js';
@@ -517,12 +518,14 @@ const revisionRegistry = createWorkerRevisionRegistry({
    */
   hostServesRevisions: (projectId) => hostServedProjects.has(projectId),
   /* The page keeps the rows: each open's own record devices go to the copy's row there, and its first open ends the
-   * row's byte-copy hold, which the copy's own hold record replaces (OQ19, OQ20). */
+   * row's byte-copy hold, which the copy's own hold record replaces (OQ19, OQ20). Whether the open found the copy held
+   * goes too: a choice recorded for a copy that is not held is cleared (W9). */
   opened: (key, opened) => {
     const message: WorkingCopyOpenedMessage = {
       type: workingCopyOpenedMessageType,
       key,
       recordDevices: opened.recordDevices,
+      held: opened.held,
     };
     self.postMessage(message);
   },
@@ -742,6 +745,20 @@ const runComputeControl = async (data: {
   }
 };
 
+/**
+ * The byte-copy hold a connect message carries for a copy. A hold whose devices do not read as a list of ids is still a
+ * hold, marked unreadable so its first-open step is owed whatever devices are current (W7 review).
+ */
+const cloudHeldDetectionOf = (value: unknown): CloudHeldDetection => {
+  const devices: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'devices') : undefined;
+  const ids = Array.isArray(devices) ? devices.filter((device): device is string => typeof device === 'string') : [];
+  const unreadable =
+    !Array.isArray(devices) ||
+    ids.length !== devices.length ||
+    (typeof value === 'object' && value !== null && Reflect.get(value, 'unreadable') === true);
+  return { devices: ids, ...(unreadable ? { unreadable: true } : {}) };
+};
+
 self.addEventListener(
   'message',
   (
@@ -792,15 +809,9 @@ self.addEventListener(
         } else {
           hostServedProjects.delete(keys.data.workingCopyId);
         }
-        const devices: unknown =
-          typeof data.cloudHeld === 'object' && data.cloudHeld !== null
-            ? Reflect.get(data.cloudHeld, 'devices')
-            : undefined;
         revisionRegistry.connect(data.port, {
           ...keys.data,
-          ...(Array.isArray(devices)
-            ? { cloudHeld: { devices: devices.filter((device): device is string => typeof device === 'string') } }
-            : {}),
+          ...(data.cloudHeld === undefined ? {} : { cloudHeld: cloudHeldDetectionOf(data.cloudHeld) }),
         });
       } else {
         data.port.close();

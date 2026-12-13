@@ -27,7 +27,11 @@ import type {
   RevisionTag,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
-import type { CheckoutCutsOutcome, EditorConflictOutcome } from '@taucad/revisions/revision-effects';
+import type {
+  CheckoutCutsOutcome,
+  CheckoutsReconnected,
+  EditorConflictOutcome,
+} from '@taucad/revisions/revision-effects';
 import { isGithubRemoteUrl, tauRemoteUrl } from '@taucad/revisions';
 import { githubNoreplyAuthor, githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import type { GithubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
@@ -45,7 +49,7 @@ import type {
 } from '#types/revision-worker-protocol.js';
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
-import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
@@ -174,6 +178,15 @@ export const isRevisionGraph = (value: unknown): value is RevisionGraph =>
 const saveOutcomeOf = (answer: unknown): CheckoutCutsOutcome => {
   const outcome = isObject(answer) ? answer['outcome'] : undefined;
   return outcome === 'recorded' || outcome === 'nothingToRecord' ? outcome : 'refused';
+};
+
+/* What a host's Reconnect came to (W9 review); a count a host does not answer, an older host's, reads as none. */
+const reconnectedOf = (answer: unknown): CheckoutsReconnected => {
+  const count = (key: string): number => {
+    const value = isObject(answer) ? answer[key] : undefined;
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
+  };
+  return { reconnected: count('reconnected'), remaining: count('remaining') };
 };
 
 const branchCreatedOf = (answer: unknown, name: string): BranchCreated => {
@@ -380,7 +393,7 @@ export type RevisionClientCopy = Readonly<{
   /** The project the directory is a copy of: every cloud call names it (I5). */
   projectId: ProjectId;
   /** The record devices the device saw when it found the copy a byte copy, whose first-open step is owed (OQ19, OQ20). */
-  cloudHeld?: Readonly<{ devices: readonly string[] }>;
+  cloudHeld?: Readonly<{ devices: readonly string[]; unreadable?: true }>;
 }>;
 
 export type RevisionStatusServices = Readonly<{
@@ -803,6 +816,18 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       sessionChanged: async () => {
         await ask({ command: 'sessionChanged' });
       },
+      keepInSync: async () => {
+        await ask({ command: 'keepInSync' });
+      },
+      separateCopy: async (proposed) => {
+        /* The host answers the project an earlier separation named; an older host answers nothing (W9). */
+        const answer = (await ask({ command: 'separateCopy', projectId: proposed })) ?? {};
+        const named = projectIdSchema.safeParse(
+          typeof answer === 'object' ? Reflect.get(answer, 'projectId') : undefined,
+        );
+        return named.success ? named.data : proposed;
+      },
+      reconnectCheckouts: async () => reconnectedOf(await ask({ command: 'reconnectCheckouts' })),
       recordEditorConflict: async (conflict) =>
         (await ask({ command: 'recordEditorConflict', ...conflict })) as unknown as EditorConflictOutcome,
       /* The host answers the verb with the checkout the registry made, or its refusal (B7: an answer, never a bound). */
@@ -1665,6 +1690,14 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       sessionChanged: async () => {
         await ask({ command: 'sessionChanged' });
       },
+      keepInSync: async () => {
+        await ask({ command: 'keepInSync' });
+      },
+      separateCopy: async (proposed) => {
+        const answer = await ask({ command: 'separateCopy', projectId: proposed });
+        return answer.kind === 'separated' ? answer.projectId : proposed;
+      },
+      reconnectCheckouts: async () => reconnectedOf(await ask({ command: 'reconnectCheckouts' })),
       /* On the selected checkout, which is the one the page's files are rooted at. */
       materialize: async (paths) => {
         const checkoutId = status?.checkoutId;

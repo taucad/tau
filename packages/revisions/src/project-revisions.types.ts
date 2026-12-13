@@ -16,6 +16,17 @@ import type { RevisionGitOperation } from '#revision-port.js';
  */
 export type RevisionStatusProjection = Readonly<{
   projectId: string;
+  /**
+   * The copy was made outside Tau and is held from the cloud until the person chooses **Keep in sync** or **Make a
+   * separate project** (project identity OQ1, OQ19, W9). Like `largeObjects`, the root does not set it: the host that
+   * hears the copy's open (`onOpened`) merges it. Absent reads as not held.
+   */
+  held?: true;
+  /**
+   * How many linked-checkout records the copy keeps unavailable (OQ6, W9), which only the person's **Reconnect** takes
+   * back; the page offers it only while this is above 0. Merged by the host as `held` is; absent reads as none.
+   */
+  unavailableCheckouts?: number;
   checkoutId: string | undefined;
   /**
    * The live checkout — the project directory — whichever checkout the

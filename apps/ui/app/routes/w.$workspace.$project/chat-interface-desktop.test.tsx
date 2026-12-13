@@ -62,6 +62,7 @@ vi.mock('#routes/w.$workspace.$project/chat-history.js', async () => {
     },
   };
 });
+vi.mock('#routes/w.$workspace.$project/project-held-copy-banner.js', () => ({ ProjectHeldCopyBanner: () => null }));
 vi.mock('#routes/w.$workspace.$project/focused-chat-gate.js', () => ({
   ChatHistoryGate: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   ChatInterfaceSessionGate: ({ children }: React.PropsWithChildren) => <div data-testid='session-gate'>{children}</div>,

@@ -85,6 +85,7 @@ import {
   ensureProjectLibraryState,
   planDiscovery,
   readLocatorEvidence,
+  releaseWorkingCopyState,
   resolveRouteKeys,
   routeDiscoveryView,
   presentWorkspaceRows,
@@ -129,6 +130,11 @@ export type ProjectLibraryServices<
     startObjectStore: () => StartedObjectStore & Readonly<{ wrappedWorker: ObjectStore }>;
     /** Report a machine's first fault once (D23). */
     reportFault: (error: unknown) => void;
+    /**
+     * What the app keeps by a working-copy key outside the worker (its route-keyed stores and evidence queues), released
+     * whenever the library releases the key: a permanent delete, a dropped row, a separated row's old key (W9).
+     */
+    deviceStores?: Readonly<{ release: (workingCopyId: WorkingCopyId) => void }>;
     /** Report that the library's worker failed to start (D5). */
     reportWorkerFailed: (error: unknown) => void;
     /** DF20: whether a newer build stops durable writes now, and the notice when that starts or ends. */
@@ -335,18 +341,27 @@ export const selectMetadataObservationErrors = (snapshot: ProjectLibrarySnapshot
 const until = async <Ref extends AnyActorRef>(
   actor: Ref,
   predicate: (snapshot: SnapshotFrom<Ref>) => boolean,
+  signal?: AbortSignal,
 ): Promise<SnapshotFrom<Ref>> => {
+  signal?.throwIfAborted();
   const current = actor.getSnapshot() as SnapshotFrom<Ref>;
   if (predicate(current)) {
     return current;
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    /* With a signal, its abort stops the wait: the subscription goes and the wait rejects with the signal's reason. */
+    const aborted = (): void => {
+      subscription.unsubscribe();
+      reject(asError(signal!.reason));
+    };
     const subscription = actor.subscribe((snapshot: SnapshotFrom<Ref>) => {
       if (predicate(snapshot)) {
         subscription.unsubscribe();
+        signal?.removeEventListener('abort', aborted);
         resolve(snapshot);
       }
     });
+    signal?.addEventListener('abort', aborted, { once: true });
   });
 };
 
@@ -431,6 +446,8 @@ export class ProjectLibrary<
   #fileManager: Facade | undefined;
   #unfollowRootFiles: (() => void) | undefined;
   #stopped = false;
+  /** Aborted when the library stops, ending a wait that would otherwise outlive it (W9 review). */
+  readonly #lifetime = new AbortController();
   readonly #bound = Promise.withResolvers<void>();
   /** Counts record replacements, so a read can tell the records it ran on were replaced while it ran. */
   #replacements = 0;
@@ -570,7 +587,9 @@ export class ProjectLibrary<
                 this.#syncWriteStop();
                 return services.buildSkew.isSuperseded();
               },
-              releaseIntent: services.cloudIntent.clear,
+              releaseIntent: (key) => {
+                this.#releaseKeyed(key);
+              },
             });
           }),
         discoveryObservation: createDiscoveryObservation(host),
@@ -722,6 +741,20 @@ export class ProjectLibrary<
         this.forgetProject(projectId);
       },
       failedDeletes: () => this.#failedDeletes(),
+      releaseCopyState: async (key) => {
+        const [fileManager, worker] = await Promise.all([this.#facade(), this.getReadiedWorker()]);
+        await releaseWorkingCopyState(
+          {
+            fileManager,
+            worker,
+            queryClient: this.queryClient,
+            releaseIntent: (released) => {
+              this.#releaseKeyed(released);
+            },
+          },
+          key,
+        );
+      },
     });
     this.workspaceCommands = new WorkspaceCommands({
       workspaceConnection: this.workspaceConnection,
@@ -789,6 +822,7 @@ export class ProjectLibrary<
       unsubscribe();
     }
     this.#stopped = true;
+    this.#lifetime.abort();
     this.#unfollowRootFiles?.();
     this.#unfollowRootFiles = undefined;
     this.access.stop();
@@ -1456,6 +1490,25 @@ export class ProjectLibrary<
       this.#bootstrapped = true;
       this.recovery.send({ type: 'discoveryReady' });
       this.access.send({ type: 'discoveryReady' });
+      /* A separation a crash cut short is finished, and what a separated row's old key holds released (W9). Those are
+       * durable writes: while a newer build's stop is in force they wait, the rows still marked, for the stop to end
+       * (DF20, W9 review). */
+      const resume = async (): Promise<void> => {
+        try {
+          this.#syncWriteStop();
+          /* A library stopped while it waits ends the wait: nothing is resumed in it. */
+          await until(this.discovery, (snapshot) => snapshot.matches({ stop: 'running' }), this.#lifetime.signal);
+          if (this.#stopped) {
+            return;
+          }
+          await this.commands.resumeSeparations();
+        } catch (error) {
+          if (!this.#stopped) {
+            this.#services.reportFault(asError(error));
+          }
+        }
+      };
+      void resume();
     })();
     this.#bootstrap = bootstrap;
     try {
@@ -1519,6 +1572,15 @@ export class ProjectLibrary<
       this.#passError = { epoch, error: asError(error) };
       throw error;
     }
+  }
+
+  /**
+   * What the app keeps by a working-copy key outside the worker, released with the key: its cloud intent, and the
+   * route-keyed stores and evidence queues the app binds (`deviceStores`, W9).
+   */
+  #releaseKeyed(key: WorkingCopyId): void {
+    this.#services.cloudIntent.clear(key);
+    this.#services.deviceStores?.release(key);
   }
 
   /** Settles once no discovery pass is in flight. */
@@ -1625,7 +1687,9 @@ export class ProjectLibrary<
         chatStore,
         queryClient: this.queryClient,
         failedOperationIds: this.#failedDeletes(),
-        releaseIntent: this.#services.cloudIntent.clear,
+        releaseIntent: (key) => {
+          this.#releaseKeyed(key);
+        },
       },
       operation,
     );

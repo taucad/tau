@@ -113,6 +113,7 @@ vi.mock('@taucad/ui/components/sonner', () => ({
     ),
     success: vi.fn(),
     warning: vi.fn(),
+    error: vi.fn(),
   },
 }));
 
@@ -202,6 +203,8 @@ describe('ProjectCommandPaletteItems', () => {
     getZippedDirectory.mockReset();
     toastFailures.length = 0;
     vi.mocked(toast.warning).mockClear();
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.error).mockClear();
     revisionStatusHarness.reset();
   });
 
@@ -568,5 +571,57 @@ describe('ProjectCommandPaletteItems', () => {
     cameraPresented = true;
     view.rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
     expect(registeredItems.find((item) => item.id === 'download-png')?.disabled).toBe(false);
+  });
+
+  /* Project identity W9 (OQ6): Reconnect asks for the linked checkouts this copy keeps unlisted, and a viewer has none. */
+  it('offers Reconnect linked checkouts to a writer, asking the revision client for them', async () => {
+    revisionStatusHarness.role = 'write';
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, unavailableCheckouts: 1 };
+    const { rerender } = render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
+    const reconnect = registeredItems.find((item) => item.id === 'reconnect-checkouts');
+    expect(reconnect?.visible).toBe(true);
+    expect(reconnect?.group).toBe('History');
+
+    reconnect?.action?.();
+
+    await waitFor(() => {
+      expect(revisionStatusHarness.choices.reconnectCheckouts).toHaveBeenCalledOnce();
+    });
+    revisionStatusHarness.role = 'read';
+    rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(false);
+  });
+
+  /* W9 review: the toast says what the Reconnect came to, never success for one that took nothing back. */
+  it.each([
+    { name: 'all', outcome: { reconnected: 2, remaining: 0 }, kind: 'success', title: 'Branches reconnected' },
+    { name: 'none', outcome: { reconnected: 0, remaining: 2 }, kind: 'warning', title: 'No branches reconnected' },
+    { name: 'some', outcome: { reconnected: 1, remaining: 1 }, kind: 'warning', title: '1 of 2 branches reconnected' },
+  ] as const)('reports a Reconnect that restored $name of the branches as it did', async ({ outcome, kind, title }) => {
+    revisionStatusHarness.role = 'write';
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, unavailableCheckouts: 2 };
+    revisionStatusHarness.choices.reconnectCheckouts.mockResolvedValueOnce(outcome);
+    render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
+
+    registeredItems.find((item) => item.id === 'reconnect-checkouts')?.action?.();
+
+    await waitFor(() => {
+      expect(vi.mocked(toast[kind]).mock.calls.at(0)?.[0]).toBe(title);
+    });
+    expect(toast[kind === 'success' ? 'warning' : 'success']).not.toHaveBeenCalled();
+  });
+
+  it('hides Reconnect linked checkouts while no record is unavailable, and while the copy is held (W9)', () => {
+    revisionStatusHarness.role = 'write';
+    const { rerender } = render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(false);
+
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, unavailableCheckouts: 2, held: true };
+    rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(false);
+
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, held: undefined };
+    rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(true);
   });
 });

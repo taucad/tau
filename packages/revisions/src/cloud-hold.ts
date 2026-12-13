@@ -18,11 +18,16 @@
  *
  * A crash anywhere after 1 leaves a `completing` record, and the next open in any client finishes the step: a repeated
  * retirement only adds ids this copy already owns. The record is unversioned control plane, beside `ops-devices.json`,
- * and only the step that releases the hold (W9) deletes it.
+ * and only the person's choice deletes it: **Keep in sync** restores the remote it names, when that remote is the
+ * project's own cloud repository, and **Make a separate project** first rewrites it naming the project the copy becomes
+ * (`separated`), so the first open under that project deletes it (W9).
  *
- * Two profiles on one shared folder can both take the step at once: each holds its own lock, and `ops-devices.json` is
- * last-writer-wins, so one rotation can be lost and the copy rotates again at a later open. W7, which detects copies,
- * owns that case.
+ * **Two clients of one shared folder** (two browser profiles, or a browser beside a native host) each hold their own
+ * lock, and the browser has no exclusive create or compare-and-set to exclude the other. The step is therefore made
+ * convergent instead of exclusive: every write only adds a hold (none but the choice removes one), a client re-reads the
+ * record before it writes one and keeps the remote any record names, and the device file keeps every device any client
+ * recorded (`#ops-ref.js`). Whatever the interleaving, the copy ends held, its inherited devices retired and every
+ * device a client wrote under its own (I9, I13).
  *
  * @module
  */
@@ -51,6 +56,16 @@ export type CloudHoldRecord = Readonly<{
   remote?: Readonly<{ name: string; url: string }>;
   /** The first-open step that wrote it has not finished: the next open finishes it. */
   completing?: true;
+  /**
+   * **Make a separate project** is under way and names the project the copy becomes: the first open under that
+   * project deletes the record, and an open under any other keeps the copy held, with no remote to restore.
+   */
+  separated?: string;
+  /**
+   * Set by {@link readCloudHold}, never written: a record is there and this host cannot parse it. It is still a hold,
+   * and **Keep in sync** restores only this project's own cloud address in its place (W9).
+   */
+  unreadable?: true;
 }>;
 
 /**
@@ -82,8 +97,11 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
   }
   const remote: unknown = Reflect.get(value, 'remote');
   const completing: unknown = Reflect.get(value, 'completing');
+  const separated: unknown = Reflect.get(value, 'separated');
   return (
     (completing === undefined || completing === true) &&
+    /* A separation names a project id, which a retry writes as the copy's identity (W9 review). */
+    (separated === undefined || (typeof separated === 'string' && /^proj_[\dA-Za-z]{21}$/u.test(separated))) &&
     (remote === undefined ||
       (typeof remote === 'object' &&
         remote !== null &&
@@ -93,26 +111,36 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
 };
 
 /**
+ * Parse a hold record's text, as every reader of it does: the revisions' own reads, and a library resuming a separation
+ * from the record a crash left (W9 review), so neither takes a record the other refuses.
+ *
+ * @param text - The record's bytes as text.
+ * @returns The record, or `{ version: 1, unreadable: true }` for one this host cannot parse.
+ * @public
+ */
+export const parseCloudHold = (text: string): CloudHoldRecord => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isHoldRecord(parsed) ? parsed : { version: 1, unreadable: true };
+  } catch {
+    return { version: 1, unreadable: true };
+  }
+};
+
+/**
  * Read a copy's hold record.
  *
  * A record this host cannot parse is still a hold: reading it as none would let the copy join the cloud, which a
  * wrong hold costs one click to undo and a wrong join cannot (OQ1).
  *
  * @param files - The copy's control-plane files.
- * @returns The record; `{ version: 1 }` for one that is there but unreadable; `undefined` when there is none.
+ * @returns The record; `{ version: 1, unreadable: true }` for one that is there but unreadable; `undefined` when
+ *   there is none.
  * @public
  */
 export const readCloudHold = async (files: ControlPlaneFiles): Promise<CloudHoldRecord | undefined> => {
   const text = await readControlRecord(files, cloudHoldPath, { accepts: jsonRecord(() => true) });
-  if (text === undefined) {
-    return undefined;
-  }
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return isHoldRecord(parsed) ? parsed : { version: 1 };
-  } catch {
-    return { version: 1 };
-  }
+  return text === undefined ? undefined : parseCloudHold(text);
 };
 
 /**
@@ -124,6 +152,28 @@ export const readCloudHold = async (files: ControlPlaneFiles): Promise<CloudHold
  */
 export const writeCloudHold = async (files: ControlPlaneFiles, record: CloudHoldRecord): Promise<void> => {
   await writeControlRecord(files, cloudHoldPath, `${JSON.stringify(record, undefined, 2)}\n`);
+};
+
+/**
+ * Delete a copy's hold record, and any whole `.writing` sibling a reader would answer from in its place: the person
+ * chose (W9). The siblings go first, so a failure leaves the record itself, and every reader still sees a hold.
+ *
+ * @param files - The copy's control-plane files.
+ * @public
+ */
+export const deleteCloudHold = async (files: ControlPlaneFiles): Promise<void> => {
+  const name = cloudHoldPath.slice(cloudHoldPath.lastIndexOf('/') + 1);
+  const entries = await files.readdir('.git');
+  const siblings = entries.filter((entry) => entry.startsWith(`${name}.`) && entry.endsWith('.writing'));
+  for (const path of [...siblings.map((entry) => `.git/${entry}`), cloudHoldPath]) {
+    // oxlint-disable-next-line no-await-in-loop -- the few siblings, then the record.
+    await files.unlink(path).catch((error: unknown) => {
+      const { code, name: errorName } = (error ?? {}) as { code?: unknown; name?: unknown };
+      if (code !== 'ENOENT' && errorName !== 'NotFoundError') {
+        throw error;
+      }
+    });
+  }
 };
 
 /**
@@ -181,12 +231,27 @@ const comparableUrl = (url: string): string => {
  */
 export const sameRemoteUrl = (left: string, right: string): boolean => comparableUrl(left) === comparableUrl(right);
 
+/**
+ * The project a Tau Cloud repository address names (`/v1/git/<projectId>`, with or without the `.git` the Git API
+ * also accepts), at any API address and under any remote name; `undefined` for an address that names none (W9).
+ *
+ * @param url - A remote's address.
+ * @returns The project id it names.
+ */
+export const cloudProjectOf = (url: string | undefined): string | undefined =>
+  url === undefined ? undefined : /\/v1\/git\/(proj_[\dA-Za-z]{21})(?:\.git)?\/?$/u.exec(url)?.[1];
+
 /** What {@link guardCloudHold} asks of its host. @public */
 export type CloudHoldGuard = Readonly<{
   /** Whether the copy is held now: its hold record, or a first-open step still owed. */
   held: () => Promise<boolean>;
   /** The project's cloud repository address, where the host knows it. */
   cloudUrl: () => string | undefined;
+  /**
+   * Whether an address is the copy's own project's cloud repository at any API address (`cloudProjectOf`), so a host
+   * that cannot name the cloud's address now (safe mode) still knows its remote (W9 review).
+   */
+  ownCloudRepository?: (url: string) => boolean;
 }>;
 
 /* The one check: whether a remote is the cloud's, and the copy is held. */
@@ -202,7 +267,10 @@ const cloudRefusal = (
       /* A host that cannot name the project's cloud address names no call to it either. */
       cloud = undefined;
     }
-    return url !== undefined && cloud !== undefined && sameRemoteUrl(url, cloud);
+    return (
+      url !== undefined &&
+      (guard.ownCloudRepository?.(url) === true || (cloud !== undefined && sameRemoteUrl(url, cloud)))
+    );
   };
   const refusal = (): RevisionPortError =>
     new RevisionPortError(
@@ -252,8 +320,8 @@ const transferRefusal = (port: RevisionPort, guard: CloudHoldGuard): (() => Prom
 /**
  * A port that refuses every call to the cloud while its copy is held (OQ1, OQ19, I13): a listing, a fetch, a push and
  * a write that records the cloud remote are refused `CLOUD_HELD` before any request. A remote is the cloud's when it
- * carries the reserved name, or its address is the project's cloud repository's, a named remote resolved through the
- * store's own list. A large-object fetch, and a tree read that may fetch one (any but `largeObjects: 'local'`), are
+ * carries the reserved name, or its address is the project's cloud repository's (the host's address for it, or one
+ * the guard's `ownCloudRepository` recognises), a named remote resolved through the store's own list. A large-object fetch, and a tree read that may fetch one (any but `largeObjects: 'local'`), are
  * refused while the store names the cloud remote.
  *
  * @param port - The copy's port.

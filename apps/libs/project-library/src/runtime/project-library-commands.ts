@@ -41,6 +41,7 @@ import {
   setProjectCreationLocation,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { isOrphanedProjectRoute } from '@taucad/files-ui/filesystem/orphaned-project-route';
+import type { HeldChoice } from '@taucad/files-ui/filesystem/working-copy-row';
 import { directoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { fitProjectName, maxProjectNameLength, projectNameFromReply } from '@taucad/files-ui/utils/project-name.utils';
 import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project-url.utils';
@@ -69,6 +70,8 @@ import {
   routeLocatorOf,
   writeProjectLibraryFile,
 } from '#runtime/project-library-storage.js';
+import type * as HeldCopyCommands from '#runtime/held-copy-commands.js';
+import type { HeldCopyContext } from '#runtime/held-copy-commands.js';
 import type { CommitOutcome, PersistentStorageRoot, ProjectOccurrence } from '#runtime/project-library-storage.js';
 import type {
   InitialEditorState,
@@ -396,6 +399,30 @@ export type ProjectCommandsHost<
   forgetProject: (projectId: string) => void;
   /** The journal rows this tab saw fail, which a delete does not leave out of its proof (review N2). */
   failedDeletes: () => ReadonlySet<string>;
+  /**
+   * Release everything a working-copy key names on this device, as a permanent delete releases its copy's key
+   * (`releaseWorkingCopyState`): **Make a separate project** releases the key a migrated row leaves (W9, OQ22).
+   */
+  releaseCopyState: (workingCopyId: WorkingCopyId) => Promise<void>;
+}>;
+
+/**
+ * What a held copy's line offers beyond its own two choices (project identity W9): the choice recorded for it, and its
+ * copied folder's name, held copies and their number of distinct projects when the folder holds at least two.
+ */
+export type HeldCopyChoice = Readonly<{
+  choice?: HeldChoice;
+  /** The folder's held copies, this copy first, and how many distinct projects they are copies of. */
+  folder?: Readonly<{
+    name: string;
+    copies: readonly WorkingCopyId[];
+    projects: number;
+    /**
+     * Each copy's hold token (`holdsEnded`, absent as 0) as offered: recording the choice skips a copy whose hold ended
+     * since, so the choice never applies to a later hold (W9 review).
+     */
+    observed: Readonly<Record<string, number>>;
+  }>;
 }>;
 
 /** The operation field naming where a created chat's attachments are copied from, when not Home. */
@@ -767,6 +794,73 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   };
 
   /**
+   * **Make a separate project** of one working copy, in place (project identity W9, OQ1, OQ22): the copy becomes a new
+   * project under a fresh id and keeps its directory, history, files and chats; see `held-copy-commands.ts`.
+   *
+   * @param routeKey - The copy's route key.
+   * @param holdRevisions - The revisions half (`RevisionClient.separateCopy`): given the project to propose, it answers
+   *   the project the copy becomes.
+   * @returns The copy's keys afterwards.
+   */
+  public readonly makeSeparateProject = async (
+    routeKey: string,
+    holdRevisions: (proposed: ProjectId) => Promise<ProjectId | void>,
+  ): Promise<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>> => {
+    const held = await this.#heldCopyCommands();
+    return held.makeSeparateProject(this.#heldCopyContext(), routeKey, holdRevisions);
+  };
+
+  /** Finish what a crash left of **Make a separate project** (W9), at the library's start; see `held-copy-commands.ts`. */
+  public readonly resumeSeparations = async (): Promise<void> => {
+    const held = await this.#heldCopyCommands();
+    await held.resumeSeparations(this.#heldCopyContext());
+  };
+
+  /**
+   * What the line of a held copy offers beyond its own two choices (project identity W9, OQ1 option B): the choice
+   * recorded for it, and its copied folder when that folder holds at least two held copies; see `held-copy-commands.ts`.
+   *
+   * @param routeKey - The held copy's route key; the caller has read that the copy is held.
+   * @returns The recorded choice, and the folder's name with its held copies' keys, this copy first.
+   */
+  public readonly heldCopyChoice = async (routeKey: string): Promise<HeldCopyChoice> => {
+    const held = await this.#heldCopyCommands();
+    return held.heldCopyChoice(this.#heldCopyContext(), routeKey);
+  };
+
+  /**
+   * Record the person's choice on every held copy of a copied folder, in one transaction (W9): each applies it at its
+   * next open, under its own revision lock, and only while that open finds it held.
+   *
+   * @param copies - The held copies' keys, as `heldCopyChoice` answered them.
+   * @param choice - **Keep in sync** or **Make a separate project**.
+   * @param observed - The copies' hold tokens, as `heldCopyChoice` answered them: a copy whose hold ended since is
+   *   skipped.
+   * @returns The keys it was recorded on.
+   */
+  public readonly recordHeldChoice = async (
+    copies: readonly WorkingCopyId[],
+    choice: HeldChoice,
+    observed?: Readonly<Record<string, number>>,
+  ): Promise<WorkingCopyId[]> => {
+    const held = await this.#heldCopyCommands();
+    return held.recordHeldChoice(copies, choice, observed);
+  };
+
+  /**
+   * **Keep in sync** for a held copy (project identity W9, OQ1, OQ19): the row drops any separation mark, `releaseHold`
+   * restores the copy's cloud remote and deletes its hold record, and the row drops any recorded choice; see
+   * `held-copy-commands.ts`.
+   *
+   * @param routeKey - The copy's route key.
+   * @param releaseHold - The revisions half (`RevisionClient.keepInSync`).
+   */
+  public readonly keepInSync = async (routeKey: string, releaseHold: () => Promise<void>): Promise<void> => {
+    const held = await this.#heldCopyCommands();
+    await held.keepInSync(this.#heldCopyContext(), routeKey, releaseHold);
+  };
+
+  /**
    * Move a project to the Trash.
    *
    * @param projectId - The project.
@@ -1030,6 +1124,21 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     this.#host.invalidateProject(projectId);
   }
 
+  /** The held-copy commands (W9), read when one runs, so they are not in the interactive tier of Home. */
+  async #heldCopyCommands(): Promise<typeof HeldCopyCommands> {
+    return loadCode(async () => import('#runtime/held-copy-commands.js'));
+  }
+
+  /** What the held-copy commands, read when one runs, take from these (W9). */
+  #heldCopyContext(): HeldCopyContext {
+    return {
+      host: this.#host,
+      rowChanged: (projectId) => {
+        this.#rowChanged(projectId);
+      },
+    };
+  }
+
   async #importStagingOwners(): Promise<string[]> {
     const worker = await this.#host.readiedWorker();
     const operations = await worker.getPendingProjectOperations();
@@ -1042,8 +1151,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * Find the one directory a permanent delete removes, and whether another copy proves that it need not be in the
    * Trash (fast-path FW3, steps 2 and 3): target, probe, then a root-status check.
    *
-   * - Target: the copy at `locator`, or with none the copy the route binds, or the only copy, from the current pass
-   *   (`discover` with `reuse`, no scan). The authority checks once more, under the project and physical locks, that it
+   * - Target: the copy at `locator`, or with none the copy the route binds, from the current pass (`discover` with
+   *   `reuse`, no scan); a route that binds no copy found deletes nothing, and the person refreshes the library and
+   *   tries again. The authority checks once more, under the project and physical locks, that it
    *   still carries the id before it removes anything.
    * - Probe: every other known location of the id, the pass's copies and the route's directory together with the
    *   authority's own (`known`), each read now under the project's locks. `survives` is true only when one of them
@@ -1114,8 +1224,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   }
 
   /**
-   * The occurrence a permanent delete targets in `discovery`, once its root is observed: the copy at `locator`, the
-   * copy the route binds, or the only copy.
+   * The occurrence a permanent delete targets in `discovery`, once its root is observed: the copy at `locator`, or the
+   * copy the route binds. A route whose copy is not found deletes nothing: the person refreshes the library, whose
+   * next pass re-points the route, and tries again.
    */
   #permanentDeleteTarget(
     {
@@ -1137,10 +1248,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       throw new Error(`Project storage is not completely observable: ${projectId}`);
     }
     const occurrences = projectOccurrences(discovery, projectId);
+    /* With no locator, the route deletes only the copy it binds (the caller refused a delete with neither): when that
+     * copy is not in the pass, the only other copy is another working copy, never a stand-in for it (W7 review). */
     const target =
       locator === undefined
-        ? (occurrences.find((occurrence) => routeBindsLocator(configured, occurrence.locator)) ??
-          (occurrences.length === 1 ? occurrences[0] : undefined))
+        ? occurrences.find(
+            (occurrence) => configured !== undefined && routeBindsLocator(configured, occurrence.locator),
+          )
         : occurrences.find(
             (occurrence) =>
               occurrence.locator.storageRootKey === locator.storageRootKey &&
@@ -1149,7 +1263,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (target === undefined) {
       throw new Error(
         locator === undefined
-          ? `Choose which copy of the project to delete: ${projectId}`
+          ? `This copy of the project was not found; refresh the library and try again: ${projectId}`
           : `This folder no longer holds the project: ${projectId}`,
       );
     }

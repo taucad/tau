@@ -44,6 +44,7 @@
     "./filesystem/desktop-quick-look": "./src/filesystem/desktop-quick-look.ts",
     "./filesystem/file-operation-participants": "./src/filesystem/file-operation-participants.ts",
     "./filesystem/handle-store": "./src/filesystem/handle-store.ts",
+    "./filesystem/held-copy-rows": "./src/filesystem/held-copy-rows.ts",
     "./filesystem/home-opfs-probe": "./src/filesystem/home-opfs-probe.ts",
     "./filesystem/node-host": "./src/filesystem/node-host.ts",
     "./filesystem/node-host-port": "./src/filesystem/node-host-port.ts",

@@ -38,6 +38,7 @@ import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
+import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -261,10 +262,10 @@ const checkpointRows = (events: readonly AgentLogEvent[]): ProviderMessage[] =>
 const start = async (host: AgentLauncher): ReturnType<AgentLauncher['execute']> =>
   host.execute({
     type: 'start',
-    commandId: 'cmd-live-resume',
+    commandId: testCommandId('cmd-live-resume'),
     payload: {
       chatId,
-      runId: 'run-live-resume',
+      runId: testRunId('run-live-resume'),
       trigger: 'submit',
       message: { id: 'user-1', role: 'user', content: 'hello' },
     },

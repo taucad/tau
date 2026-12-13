@@ -4,6 +4,7 @@ import { createTauAgentHost } from '@taucad/agent-host';
 import { ScriptedParityModelTransport, scriptedParityResponses } from '#host/scripted-model.fixture.js';
 import { fakePlacement } from '#host/tau-agent-host.fixture.js';
 import type { ToolRegistry } from '#waist/ports.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
 
 type TestSyncAccessHandle = {
   truncate(size: number): void;
@@ -66,7 +67,7 @@ globalThis.addEventListener('message', async (event: MessageEvent<'run' | 'attac
     });
     const messages = await host.admit({
       chatId,
-      runId: 'worker-run',
+      runId: testRunId('worker-run'),
       trigger: 'submit',
       message: {
         id: 'worker-turn',

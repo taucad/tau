@@ -33,6 +33,8 @@ import { setup, types } from 'xstate';
 import type { LeadershipMessage } from '#launchers/leadership/frames.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { ReadAnswer, ReadRequest } from '#wire/frames.schema.js';
+import { commandIdSchema, generateCommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
 
 /** The spec actions M2's transitions refine (`LogLeadership.tla`; the bridge table in its header). */
 export type LogLeadershipAction =
@@ -112,7 +114,7 @@ type Write = Readonly<{
 }>;
 
 /** A command running in this process, and where its answer goes. */
-type Running = Readonly<{ corr: string; to?: Readonly<{ sender: string; corr: string }> }>;
+type Running = Readonly<{ corr: string; commandId: CommandId; to?: Readonly<{ sender: string; corr: string }> }>;
 
 /** A read forwarded to the holder (`es`). */
 type Read = Readonly<{ corr: string; request: ReadRequest; sent: number }>;
@@ -419,7 +421,10 @@ const runHeld = (context: LeadingContext, enq: unknown, actions: Effects): Leadi
   }
   return {
     ...context,
-    running: [...context.running, ...context.writes.map((write) => ({ corr: write.corr }))],
+    running: [
+      ...context.running,
+      ...context.writes.map((write) => ({ corr: write.corr, commandId: write.command.commandId })),
+    ],
     writes: [],
     reads: [],
   };
@@ -488,7 +493,8 @@ const serveFrame = (
         message.sender,
         message.corr,
         refused(
-          { commandId: message.commandId ?? message.corr },
+          /* The sender correlates the answer by `corr`: a command whose key is no command id is refused under a fresh one. */
+          { commandId: commandIdSchema.safeParse(message.commandId).data ?? generateCommandId() },
           'COMMAND_UNREADABLE',
           `The leader of chat ${context.chatId} could not read that command.`,
           context.epoch,
@@ -526,7 +532,13 @@ const serveFrame = (
     }
     const corr = `remote:${message.sender}:${message.corr}`;
     run(enq, actions, 'runLocal', { corr, command: message.command, epoch: context.epoch });
-    return { ...context, running: [...context.running, { corr, to: { sender: message.sender, corr: message.corr } }] };
+    return {
+      ...context,
+      running: [
+        ...context.running,
+        { corr, commandId: message.command.commandId, to: { sender: message.sender, corr: message.corr } },
+      ],
+    };
   }
   if (message.kind === 'es' && !message.foreign && message.epoch === context.epoch) {
     run(enq, actions, 'serveRead', {
@@ -754,7 +766,7 @@ export const leadershipMachine = machineDefinition.createMachine({
             body: {
               ...running.to,
               corr: running.to.corr,
-              answer: refused({ commandId: running.corr }, 'LEADERSHIP_LOST', 'The leader closed.', 0, 'unknown'),
+              answer: refused({ commandId: running.commandId }, 'LEADERSHIP_LOST', 'The leader closed.', 0, 'unknown'),
             },
           });
         }
@@ -960,7 +972,12 @@ export const leadershipMachine = machineDefinition.createMachine({
       on: {
         command: refines('Send', ({ context, event, actions }, enq) => {
           run(enq, actions, 'runLocal', { corr: event.corr, command: event.command, epoch: context.epoch });
-          return { context: { ...context, running: [...context.running, { corr: event.corr }] } };
+          return {
+            context: {
+              ...context,
+              running: [...context.running, { corr: event.corr, commandId: event.command.commandId }],
+            },
+          };
         }),
         read: refines('Unmodelled', ({ event, actions }, enq) => {
           run(enq, actions, 'readLocal', { corr: event.corr, request: event.request });

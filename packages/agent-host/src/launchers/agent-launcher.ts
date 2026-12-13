@@ -44,6 +44,7 @@ import { createLiveTail, liveTailProcessBytes, processLiveTailPool } from '#laun
 import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
+import type { CommandId } from '#wire/ids.js';
 
 /**
  * Whether this host may admit a Tau run (RH-R13): only `unpaired` refuses, with `HOST_NOT_PAIRED`. `principal` is the
@@ -422,7 +423,7 @@ export const driverlessRetryMilliseconds = 1000;
 /** The longest wait between two such asks, as a multiple of {@link driverlessRetryMilliseconds}. @internal */
 export const driverlessRetryCeiling = 32;
 
-const refused = (commandId: string, code: RefusalCode | string, message: string): CommandAnswer => ({
+const refused = (commandId: CommandId, code: RefusalCode | string, message: string): CommandAnswer => ({
   commandId,
   generation: 0,
   status: 'refused',
@@ -915,7 +916,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
    * was already applied, or the chat's current run is admitted or running. The host answers either as it would
    * otherwise; this reads the ledger only and does not say which answer that is.
    */
-  const answeredAsEver = async (chatId: string, commandId: string): Promise<boolean> => {
+  const answeredAsEver = async (chatId: string, commandId: CommandId): Promise<boolean> => {
     const ledger = await host.ledger(chatId);
     const lifecycle = ledger.currentRunId === undefined ? undefined : ledger.runs[ledger.currentRunId]?.lifecycle;
     return ledger.applied[commandId] !== undefined || lifecycle === 'admitted' || lifecycle === 'running';
@@ -1027,10 +1028,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
         reportedRefusals.delete(chatId);
         return undefined;
       }
-      const { refused: answered } = claim;
-      return answered.status === 'refused'
-        ? refusedWith(answered.code, answered.message)
-        : refusedWith('HOST_FAULT', 'The claim was refused without a code.');
+      return refusedWith(claim.refused.code, claim.refused.message);
     },
     claimEnded: (chatId) => {
       reportedRefusals.delete(chatId);
@@ -1181,7 +1179,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
    * `takeover` is that claim's own answer, and none is reported while the chat's last claim here was refused, so a
    * second process refused by the writer that drives the run never reports a takeover of it.
    */
-  const attach = async (commandId: string, chatId: string): Promise<CommandAnswer> => {
+  const attach = async (commandId: CommandId, chatId: string): Promise<CommandAnswer> => {
     const chat = await view(chatId);
     const asked = checkDriver(chatId, chat.ledger, true);
     const claim = asked ? claiming.get(chatId) : undefined;

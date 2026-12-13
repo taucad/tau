@@ -40,6 +40,9 @@ import { leadershipIgnoredEvents, leadershipMachine } from '#launchers/leadershi
 import type { LeadershipEffectArgs, LeadershipInput } from '#launchers/leadership/leadership.machine.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { commandIdSchema, runIdSchema } from '#wire/ids.js';
 
 /** The export's workers. */
 export const workers = ['w1', 'w2'] as const;
@@ -114,10 +117,10 @@ const effectNames = [
 
 const startOf = (worker: Worker): HostCommand => ({
   type: 'start',
-  commandId: `start-${worker}`,
+  commandId: commandIdSchema.parse(examplePrefixedId(idPrefix.command, `start${worker}`)),
   payload: {
     chatId: 'chat-1',
-    runId: `run-${worker}`,
+    runId: runIdSchema.parse(examplePrefixedId(idPrefix.run, worker)),
     trigger: 'submit',
     message: { id: `user-${worker}`, role: 'user', content: 'hello' },
   },

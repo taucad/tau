@@ -17,6 +17,8 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import type { DeploymentModeAnswer, ModelTransport } from '#waist/ports.js';
 import { refusalOf } from '#wire/refusals.js';
+import type { RunId } from '#wire/ids.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -98,13 +100,13 @@ const hostOver = (
     ...extra,
   });
 
-const rowsOf = (events: readonly AgentLogEvent[], type: AgentLogEvent['type'], runId?: string): AgentLogEvent[] =>
+const rowsOf = (events: readonly AgentLogEvent[], type: AgentLogEvent['type'], runId?: RunId): AgentLogEvent[] =>
   events.filter((event) => event.type === type && (runId === undefined || event.runId === runId));
 
-const lifecycleOf = (events: readonly AgentLogEvent[], runId: string): Array<Record<string, unknown>> =>
+const lifecycleOf = (events: readonly AgentLogEvent[], runId: RunId): Array<Record<string, unknown>> =>
   rowsOf(events, 'run.lifecycle', runId).map((event) => event as unknown as Record<string, unknown>);
 
-const admit = async (host: ReturnType<typeof createTauAgentHost>, chatId: string, runId: string): Promise<void> => {
+const admit = async (host: ReturnType<typeof createTauAgentHost>, chatId: string, runId: RunId): Promise<void> => {
   await host.admit({
     chatId,
     runId,
@@ -120,25 +122,25 @@ describe('per-run billing mode from the deployment answer', () => {
     const deployment = vi.fn(async (): Promise<DeploymentModeAnswer> => 'funded');
     const host = hostOver({ file, transport: unifiedTransport(gateway, deployment), idPrefix: 'funded' });
     try {
-      await admit(host, 'chat-funded', 'run-funded');
+      await admit(host, 'chat-funded', testRunId('run-funded'));
       await expect(host.snapshot('chat-funded')).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }
     const events = await readLog(file);
-    const prepared = rowsOf(events, 'model.invocation-prepared', 'run-funded');
+    const prepared = rowsOf(events, 'model.invocation-prepared', testRunId('run-funded'));
     expect(prepared.map((event) => (event.type === 'model.invocation-prepared' ? event.attemptId : ''))).toEqual([
-      'run-funded:1:0',
-      'run-funded:1:1',
+      `${testRunId('run-funded')}:1:0`,
+      `${testRunId('run-funded')}:1:1`,
     ]);
     expect(rowsOf(events, 'model.invocation-bound')).toHaveLength(1);
     /* The dropped call's attempt was asked about and settled before the next one was prepared (EQ1). */
-    expect(gateway.lookups).toEqual(['run-funded:1:0']);
+    expect(gateway.lookups).toEqual([`${testRunId('run-funded')}:1:0`]);
     expect(rowsOf(events, 'model.invocation-settled')).toMatchObject([
-      { attemptId: 'run-funded:1:0', outcome: 'voided' },
+      { attemptId: `${testRunId('run-funded')}:1:0`, outcome: 'voided' },
     ]);
-    expect(gateway.attempts).toEqual(['run-funded:1:0', 'run-funded:1:1']);
-    expect(lifecycleOf(events, 'run-funded')[0]).toMatchObject({ state: 'admitted', deployment: 'funded' });
+    expect(gateway.attempts).toEqual([`${testRunId('run-funded')}:1:0`, `${testRunId('run-funded')}:1:1`]);
+    expect(lifecycleOf(events, testRunId('run-funded'))[0]).toMatchObject({ state: 'admitted', deployment: 'funded' });
     expect(deployment).toHaveBeenCalledTimes(1);
   });
 
@@ -147,7 +149,7 @@ describe('per-run billing mode from the deployment answer', () => {
     const gateway = fakeGateway(['plain']);
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => 'unfunded'), idPrefix: 'plain' });
     try {
-      await admit(host, 'chat-plain', 'run-plain');
+      await admit(host, 'chat-plain', testRunId('run-plain'));
       await expect(host.snapshot('chat-plain')).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
@@ -158,8 +160,8 @@ describe('per-run billing mode from the deployment answer', () => {
     expect(rowsOf(events, 'model.invocation-settled')).toEqual([]);
     expect(gateway.lookups).toEqual([]);
     expect(gateway.attempts).toHaveLength(1);
-    expect(gateway.attempts[0]).toMatch(/^run-plain:1:\d+$/u);
-    expect(lifecycleOf(events, 'run-plain')[0]).toMatchObject({ state: 'admitted', deployment: 'unfunded' });
+    expect(gateway.attempts[0]).toMatch(new RegExp(`^${testRunId('run-plain')}:1:\\d+$`, 'u'));
+    expect(lifecycleOf(events, testRunId('run-plain'))[0]).toMatchObject({ state: 'admitted', deployment: 'unfunded' });
   });
 
   it.each([
@@ -175,7 +177,7 @@ describe('per-run billing mode from the deployment answer', () => {
     const gateway = fakeGateway([]);
     const host = hostOver({ file, transport: unifiedTransport(gateway, answer), idPrefix: 'unknown' });
     try {
-      await admit(host, 'chat-unknown', 'run-unknown');
+      await admit(host, 'chat-unknown', testRunId('run-unknown'));
       const snapshot = await host.snapshot('chat-unknown');
       expect(snapshot).toMatchObject({ state: 'failed', failure: { code: 'DEPLOYMENT_UNKNOWN' } });
       expect(snapshot.failure && isResumableRunFailure(snapshot.failure)).toBe(true);
@@ -185,7 +187,7 @@ describe('per-run billing mode from the deployment answer', () => {
     expect(gateway.fetch).not.toHaveBeenCalled();
     const events = await readLog(file);
     expect(rowsOf(events, 'model.invocation-prepared')).toEqual([]);
-    expect(lifecycleOf(events, 'run-unknown').some((row) => row['deployment'] !== undefined)).toBe(false);
+    expect(lifecycleOf(events, testRunId('run-unknown')).some((row) => row['deployment'] !== undefined)).toBe(false);
     expect(refusalOf('DEPLOYMENT_UNKNOWN')).toEqual({ owner: 'host', retry: 'resume' });
   });
 
@@ -195,7 +197,7 @@ describe('per-run billing mode from the deployment answer', () => {
     let answer: DeploymentModeAnswer = 'unknown';
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => answer), idPrefix: 'retry-known' });
     try {
-      await admit(host, 'chat-retry', 'run-retry');
+      await admit(host, 'chat-retry', testRunId('run-retry'));
       await expect(host.snapshot('chat-retry')).resolves.toMatchObject({ state: 'failed' });
       answer = 'funded';
       await host.resume('chat-retry');
@@ -204,10 +206,10 @@ describe('per-run billing mode from the deployment answer', () => {
       await host.close();
     }
     const events = await readLog(file);
-    expect(lifecycleOf(events, 'run-retry').filter((row) => row['deployment'] !== undefined)).toMatchObject([
+    expect(lifecycleOf(events, testRunId('run-retry')).filter((row) => row['deployment'] !== undefined)).toMatchObject([
       { state: 'running', deployment: 'funded' },
     ]);
-    expect(rowsOf(events, 'model.invocation-prepared')).toMatchObject([{ attemptId: 'run-retry:2:0' }]);
+    expect(rowsOf(events, 'model.invocation-prepared')).toMatchObject([{ attemptId: `${testRunId('run-retry')}:2:0` }]);
   });
 
   it('keeps a resumed run on its recorded mode whatever the port answers now (I3)', async () => {
@@ -220,7 +222,7 @@ describe('per-run billing mode from the deployment answer', () => {
       { lostReplyRetries: 0 },
     );
     try {
-      await admit(host, 'chat-recorded', 'run-recorded');
+      await admit(host, 'chat-recorded', testRunId('run-recorded'));
       await expect(host.snapshot('chat-recorded')).resolves.toMatchObject({
         state: 'failed',
         failure: { code: 'NETWORK_ERROR' },
@@ -235,13 +237,15 @@ describe('per-run billing mode from the deployment answer', () => {
     const events = await readLog(file);
     expect(
       rowsOf(events, 'model.invocation-prepared').map((event) => (event as { attemptId: string }).attemptId),
-    ).toEqual(['run-recorded:1:0', 'run-recorded:2:0']);
-    expect(rowsOf(events, 'model.invocation-bound')).toMatchObject([{ attemptId: 'run-recorded:2:0' }]);
-    expect(rowsOf(events, 'model.invocation-settled')).toMatchObject([{ attemptId: 'run-recorded:1:0' }]);
-    /* Recorded once, on admission: the resume neither asked again nor recorded another mode. */
-    expect(lifecycleOf(events, 'run-recorded').filter((row) => row['deployment'] !== undefined)).toMatchObject([
-      { state: 'admitted', deployment: 'funded' },
+    ).toEqual([`${testRunId('run-recorded')}:1:0`, `${testRunId('run-recorded')}:2:0`]);
+    expect(rowsOf(events, 'model.invocation-bound')).toMatchObject([{ attemptId: `${testRunId('run-recorded')}:2:0` }]);
+    expect(rowsOf(events, 'model.invocation-settled')).toMatchObject([
+      { attemptId: `${testRunId('run-recorded')}:1:0` },
     ]);
+    /* Recorded once, on admission: the resume neither asked again nor recorded another mode. */
+    expect(
+      lifecycleOf(events, testRunId('run-recorded')).filter((row) => row['deployment'] !== undefined),
+    ).toMatchObject([{ state: 'admitted', deployment: 'funded' }]);
   });
 
   it('continues funded a chat whose earlier run was unfunded', async () => {
@@ -250,18 +254,20 @@ describe('per-run billing mode from the deployment answer', () => {
     let answer: DeploymentModeAnswer = 'unfunded';
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => answer), idPrefix: 'switch' });
     try {
-      await admit(host, 'chat-switch', 'run-a');
+      await admit(host, 'chat-switch', testRunId('run-a'));
       await expect(host.snapshot('chat-switch')).resolves.toMatchObject({ state: 'completed' });
       answer = 'funded';
-      await admit(host, 'chat-switch', 'run-b');
+      await admit(host, 'chat-switch', testRunId('run-b'));
       await expect(host.snapshot('chat-switch')).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }
     const events = await readLog(file);
-    expect(rowsOf(events, 'model.invocation-prepared', 'run-a')).toEqual([]);
-    expect(rowsOf(events, 'model.invocation-prepared', 'run-b')).toMatchObject([{ attemptId: 'run-b:1:0' }]);
-    expect(rowsOf(events, 'model.invocation-bound', 'run-b')).toHaveLength(1);
+    expect(rowsOf(events, 'model.invocation-prepared', testRunId('run-a'))).toEqual([]);
+    expect(rowsOf(events, 'model.invocation-prepared', testRunId('run-b'))).toMatchObject([
+      { attemptId: `${testRunId('run-b')}:1:0` },
+    ]);
+    expect(rowsOf(events, 'model.invocation-bound', testRunId('run-b'))).toHaveLength(1);
   });
 
   it('replays a chat today’s funded host wrote unchanged, and records a mode only for runs it admits (I4)', async () => {
@@ -282,8 +288,8 @@ describe('per-run billing mode from the deployment answer', () => {
       lostReplyRetries: 0,
     });
     try {
-      await admit(before, 'chat-legacy', 'run-old');
-      await admit(before, 'chat-legacy', 'run-cut');
+      await admit(before, 'chat-legacy', testRunId('run-old'));
+      await admit(before, 'chat-legacy', testRunId('run-cut'));
       await expect(before.snapshot('chat-legacy')).resolves.toMatchObject({ state: 'failed' });
     } finally {
       await before.close();
@@ -292,7 +298,7 @@ describe('per-run billing mode from the deployment answer', () => {
     expect(written.some((event) => (event as { deployment?: unknown }).deployment !== undefined)).toBe(false);
     expect(
       rowsOf(written, 'model.invocation-prepared').map((event) => (event as { attemptId: string }).attemptId),
-    ).toEqual(['run-old:1:0', 'run-cut:1:0']);
+    ).toEqual([`${testRunId('run-old')}:1:0`, `${testRunId('run-cut')}:1:0`]);
 
     /* The unified host opens it: the cut run, admitted with no recorded mode, takes the answer at its resume. */
     const gateway = fakeGateway(['funded', 'funded']);
@@ -301,7 +307,7 @@ describe('per-run billing mode from the deployment answer', () => {
     try {
       await after.resume('chat-legacy');
       await expect(after.snapshot('chat-legacy')).resolves.toMatchObject({ state: 'completed' });
-      await admit(after, 'chat-legacy', 'run-new');
+      await admit(after, 'chat-legacy', testRunId('run-new'));
       await expect(after.snapshot('chat-legacy')).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await after.close();
@@ -309,14 +315,19 @@ describe('per-run billing mode from the deployment answer', () => {
     const events = await readLog(file);
     /* Every row the old host wrote reads back byte for byte the same. */
     expect(events.slice(0, written.length)).toEqual(written);
-    expect(gateway.lookups).toEqual(['run-cut:1:0']);
+    expect(gateway.lookups).toEqual([`${testRunId('run-cut')}:1:0`]);
     expect(
       rowsOf(events, 'model.invocation-prepared').map((event) => (event as { attemptId: string }).attemptId),
-    ).toEqual(['run-old:1:0', 'run-cut:1:0', 'run-cut:2:0', 'run-new:1:0']);
-    expect(lifecycleOf(events, 'run-cut').filter((row) => row['deployment'] !== undefined)).toMatchObject([
+    ).toEqual([
+      `${testRunId('run-old')}:1:0`,
+      `${testRunId('run-cut')}:1:0`,
+      `${testRunId('run-cut')}:2:0`,
+      `${testRunId('run-new')}:1:0`,
+    ]);
+    expect(lifecycleOf(events, testRunId('run-cut')).filter((row) => row['deployment'] !== undefined)).toMatchObject([
       { state: 'running', deployment: 'funded' },
     ]);
-    expect(lifecycleOf(events, 'run-new')[0]).toMatchObject({ state: 'admitted', deployment: 'funded' });
+    expect(lifecycleOf(events, testRunId('run-new'))[0]).toMatchObject({ state: 'admitted', deployment: 'funded' });
     expect(unresolvedInvocations(foldChatLedger(emptyChatLedger, events))).toEqual([]);
   });
 
@@ -327,7 +338,7 @@ describe('per-run billing mode from the deployment answer', () => {
    * @param runId - The run.
    * @param modes - The `deployment` of its admitted row, then of its running row (`undefined` records none).
    */
-  const shownRun = (runId: string, modes: readonly [string | undefined, string | undefined]): SeededLogEvent[] => [
+  const shownRun = (runId: RunId, modes: readonly [string | undefined, string | undefined]): SeededLogEvent[] => [
     { type: 'message.appended', runId, message: { id: `turn-${runId}`, role: 'user', content: 'Say hello.' } },
     {
       type: 'run.lifecycle',
@@ -351,7 +362,7 @@ describe('per-run billing mode from the deployment answer', () => {
 
   it('refuses to resume a funded run on a transport that cannot fund it, with no call made (I1, I3)', async () => {
     const file = createMemoryLogFile();
-    await seedLog(file, shownRun('run-shown', ['funded', undefined]));
+    await seedLog(file, shownRun(testRunId('run-shown'), ['funded', undefined]));
     const gateway = fakeGateway(['plain']);
     const plain = createGatewayModelTransport({ baseUrl: 'https://api.example/', fetch: gateway.fetch });
     const host = hostOver({ file, transport: plain, idPrefix: 'mismatch' });
@@ -368,7 +379,7 @@ describe('per-run billing mode from the deployment answer', () => {
 
   it('refuses every Resume of a run recorded under a mode this build cannot read', async () => {
     const file = createMemoryLogFile();
-    await seedLog(file, shownRun('run-future', ['metered', undefined]));
+    await seedLog(file, shownRun(testRunId('run-future'), ['metered', undefined]));
     const gateway = fakeGateway([]);
     const deployment = vi.fn(async (): Promise<DeploymentModeAnswer> => 'funded');
     const host = hostOver({ file, transport: unifiedTransport(gateway, deployment), idPrefix: 'future' });
@@ -390,7 +401,7 @@ describe('per-run billing mode from the deployment answer', () => {
 
   it('keeps the first mode a run recorded when a later row names another (I3)', async () => {
     const file = createMemoryLogFile();
-    await seedLog(file, shownRun('run-first', ['funded', 'unfunded']));
+    await seedLog(file, shownRun(testRunId('run-first'), ['funded', 'unfunded']));
     const gateway = fakeGateway(['funded']);
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => 'unfunded'), idPrefix: 'first' });
     try {
@@ -400,7 +411,9 @@ describe('per-run billing mode from the deployment answer', () => {
       await host.close();
     }
     const events = await readLog(file);
-    expect(rowsOf(events, 'model.invocation-prepared', 'run-first')).toMatchObject([{ attemptId: 'run-first:2:0' }]);
-    expect(rowsOf(events, 'model.invocation-bound', 'run-first')).toHaveLength(1);
+    expect(rowsOf(events, 'model.invocation-prepared', testRunId('run-first'))).toMatchObject([
+      { attemptId: `${testRunId('run-first')}:2:0` },
+    ]);
+    expect(rowsOf(events, 'model.invocation-bound', testRunId('run-first'))).toHaveLength(1);
   });
 });

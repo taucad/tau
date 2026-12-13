@@ -7,6 +7,7 @@
 import { z } from 'zod';
 
 import { commandAnswerSchema } from '#wire/commands.schema.js';
+import { commandIdSchema } from '#wire/ids.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { sourceLiveEventSchema, readAnswerSchema, readRequestSchema } from '#wire/frames.schema.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
@@ -36,7 +37,7 @@ const corr = z.string().min(1);
 const bodies = {
   hb: z.looseObject({ state: z.enum(['leading', 'released']) }),
   /* The command is the holder's own to read: an unreadable one is answered `COMMAND_UNREADABLE` (SC-R4). */
-  cmd: z.looseObject({ corr, commandId: z.string().min(1), type: z.string().min(1), payload: z.unknown() }),
+  cmd: z.looseObject({ corr, commandId: commandIdSchema, type: z.string().min(1), payload: z.unknown() }),
   ans: z.looseObject({ to: z.string().min(1), corr, answer: commandAnswerSchema }),
   es: z.looseObject({ corr, request: readRequestSchema }),
   en: z.looseObject({ to: z.string().min(1), corr, answer: readAnswerSchema }),

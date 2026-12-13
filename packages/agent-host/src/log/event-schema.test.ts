@@ -6,6 +6,7 @@ import type { EventLogAppender } from '#log/event-log-appender.js';
 import { fakePlacement } from '#host/tau-agent-host.fixture.js';
 import { memoryEventLogStorage } from '#log/event-log-storage.fixture.js';
 import { classifyLogRow, fileRefBlockSchema, parseLogEvent, userProviderMessageSchema } from '#log/event-schema.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
 
 const hash = 'a'.repeat(64);
 
@@ -95,7 +96,7 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
     epoch: 1,
     sequence,
     recordedAt: '2026-09-26T00:00:00.000Z',
-    runId: 'run-1',
+    runId: testRunId('run-1'),
   });
   const line = (row: Record<string, unknown>) => `${JSON.stringify(row)}\n`;
   const logOf = async (lines: readonly string[]) => {
@@ -122,7 +123,7 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
     expect(classifyLogRow(suspended).class).toBe('opaque');
     const rows = await log.read();
     expect(rows[1]).toEqual(suspended);
-    expect(ledger.runs['run-1']).toMatchObject({ lifecycle: 'admitted', opaque: true });
+    expect(ledger.runs[testRunId('run-1')]).toMatchObject({ lifecycle: 'admitted', opaque: true });
   });
 
   it('should refuse commands on a run that holds an opaque row', async () => {
@@ -198,7 +199,7 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
     {
       name: 'an opaque message.appended row',
       middle: (sequence: number) =>
-        line({ ...envelope(sequence), runId: 'run-0', type: 'message.appended', message: { id: 'turn-2' } }),
+        line({ ...envelope(sequence), runId: testRunId('run-0'), type: 'message.appended', message: { id: 'turn-2' } }),
       counted: true,
       code: 'RUN_UNREADABLE',
     },
@@ -211,7 +212,7 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
     await expect(
       host.admit({
         chatId: 'chat-1',
-        runId: 'run-2',
+        runId: testRunId('run-2'),
         trigger: 'submit',
         message: { id: 'turn-3', role: 'user', content: 'Go.' },
       }),
@@ -245,7 +246,7 @@ describe('generic classifier observable inputs', () => {
       leaderEpoch: 'e',
       sequence: 0,
       recordedAt: 'now',
-      runId: 'r',
+      runId: testRunId('r'),
       state: 'running',
     };
     const readType = () => {
@@ -275,7 +276,7 @@ describe('parseLogEvent failure report', () => {
     leaderEpoch: 'epoch',
     sequence: 0,
     recordedAt: 'now',
-    runId: 'run',
+    runId: testRunId('run'),
   };
   const messageOf = (value: unknown): string => {
     try {

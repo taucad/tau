@@ -20,6 +20,7 @@ import type { CatchUpFrame } from '#wire/frames.schema.js';
 import type * as ReplayViewModule from '#launchers/replay-view.js';
 import type * as SerializationModule from '#log/serialization.js';
 import type * as LedgerModule from '#log/chat-ledger.js';
+import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
 
 vi.mock('#log/serialization.js', async (original) => {
   const actual = await original<typeof SerializationModule>();
@@ -114,7 +115,7 @@ describe('launcher replay source ownership', () => {
       leaderEpoch: 'cost',
       sequence,
       recordedAt: '2026-10-08T00:00:00.000Z',
-      runId: 'r',
+      runId: testRunId('r'),
       type: 'future.row',
     }));
     await writeFile(join(directory, 'events.jsonl'), rows.map((row) => JSON.stringify(row) + '\n').join(''));
@@ -153,7 +154,7 @@ describe('launcher replay source ownership', () => {
       leaderEpoch: 'catch-up',
       sequence,
       recordedAt: '2026-10-08T00:00:00.000Z',
-      runId: 'r',
+      runId: testRunId('r'),
       type: 'future.row',
       text: `row-${sequence}`,
     }));
@@ -187,7 +188,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'continuous-append',
         sequence,
         recordedAt: '2026-10-09T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n';
     let path = '';
@@ -231,7 +232,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'proof-linearization',
         sequence: 0,
         recordedAt: '2026-10-09T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
         text,
       }) + '\n';
@@ -282,7 +283,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'ordinary-progress',
         sequence,
         recordedAt: '2026-10-09T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n';
     const reader = await makeLauncher(
@@ -334,7 +335,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'ordinary-overlap',
         sequence,
         recordedAt: '2026-10-09T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n';
     await writeFile(path, line(0));
@@ -391,7 +392,7 @@ describe('launcher replay source ownership', () => {
       leaderEpoch: 'held-capture',
       sequence,
       recordedAt: '2026-10-08T00:00:00.000Z',
-      runId: 'r',
+      runId: testRunId('r'),
       type: 'future.row',
       text: `row-${sequence}`,
     });
@@ -450,10 +451,10 @@ describe('launcher replay source ownership', () => {
       await captured.promise;
       const answer = await reader.execute({
         type: 'start',
-        commandId: 'empty-writer-start',
+        commandId: testCommandId('empty-writer-start'),
         payload: {
           chatId: 'empty-writer-reroute',
-          runId: 'empty-writer-run',
+          runId: testRunId('empty-writer-run'),
           trigger: 'submit',
           message: { id: 'empty-writer-user', role: 'user', content: 'Open a writer while old empty bytes are held.' },
         },
@@ -477,7 +478,7 @@ describe('launcher replay source ownership', () => {
             'type' in event &&
             event.type === 'run.lifecycle' &&
             'runId' in event &&
-            event.runId === 'empty-writer-run',
+            event.runId === testRunId('empty-writer-run'),
         ),
       ).toBe(true);
       expect(batch.nextCursor).toBeGreaterThan(0);
@@ -500,7 +501,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'same',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
         text,
       }) + '\n';
@@ -525,7 +526,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'append',
         sequence,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n';
     await writeFile(path, row(0) + row(1));
@@ -552,7 +553,7 @@ describe('launcher replay source ownership', () => {
       leaderEpoch: 'tail',
       sequence: 0,
       recordedAt: '2026-10-08T00:00:00.000Z',
-      runId: 'r',
+      runId: testRunId('r'),
       type: 'future.row',
     });
     await writeFile(path, row);
@@ -584,7 +585,7 @@ describe('launcher replay source ownership', () => {
             leaderEpoch: 'capacity',
             sequence: 0,
             recordedAt: '2026-10-08T00:00:00.000Z',
-            runId: 'r',
+            runId: testRunId('r'),
             type: 'future.row',
           }) + '\n',
         );
@@ -690,7 +691,7 @@ describe('launcher replay source ownership', () => {
               leaderEpoch: 'flow',
               sequence,
               recordedAt: '2026-10-08T00:00:00.000Z',
-              runId: 'r',
+              runId: testRunId('r'),
               type: 'future.row',
             }) + '\n',
         ).join('');
@@ -759,7 +760,7 @@ describe('launcher replay source ownership', () => {
             leaderEpoch: 'repeat',
             sequence,
             recordedAt: '2026-10-08T00:00:00.000Z',
-            runId: 'repeat-run',
+            runId: testRunId('repeat-run'),
             type: 'future.row',
             payload,
           }) + '\n',
@@ -852,7 +853,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'delete',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -888,7 +889,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'writer',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -920,7 +921,7 @@ describe('launcher replay source ownership', () => {
             leaderEpoch: 'normal-follow',
             sequence,
             recordedAt: '2026-10-08T00:00:00.000Z',
-            runId: 'r',
+            runId: testRunId('r'),
             type: 'future.row',
           }) + '\n',
         );
@@ -1055,7 +1056,7 @@ describe('launcher replay source ownership', () => {
           leaderEpoch: 'live-retention',
           sequence: 0,
           recordedAt: '2026-10-08T00:00:00.000Z',
-          runId: 'r',
+          runId: testRunId('r'),
           type: 'future.row',
         }) + '\n',
       );
@@ -1118,7 +1119,7 @@ describe('launcher replay source ownership', () => {
       const event: SourceLiveEvent = {
         type: 'text-start',
         chatId: 'owned',
-        runId: 'r',
+        runId: testRunId('r'),
         messageId: 'm',
         contentIndex: 0,
         sourceGeneration: 'live-source',
@@ -1210,7 +1211,7 @@ describe('launcher replay source ownership', () => {
           leaderEpoch: 'oversized-follow',
           sequence,
           recordedAt: '2026-10-08T00:00:00.000Z',
-          runId: 'r',
+          runId: testRunId('r'),
           type: 'future.row',
         }) + '\n',
       );
@@ -1297,7 +1298,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'pins',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -1387,7 +1388,7 @@ describe('launcher replay source ownership', () => {
             acquired.resolve();
             return held.promise;
           }
-          return bytes('current');
+          return bytes(testRunId('current'));
         },
         observeBytes: async () => release,
       }),
@@ -1418,7 +1419,10 @@ describe('launcher replay source ownership', () => {
     try {
       await vi.waitFor(() => {
         expect(current).toMatchObject({
-          value: { type: 'page', answer: { facts: [{ classification: 'opaque', row: { runId: 'current' } }] } },
+          value: {
+            type: 'page',
+            answer: { facts: [{ classification: 'opaque', row: { runId: testRunId('current') } }] },
+          },
         });
       });
       held.resolve(bytes('retired'));
@@ -1443,7 +1447,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'budget',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -1497,7 +1501,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'failure-lifetime',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -1644,7 +1648,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'shared',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -1704,7 +1708,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'shared',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -1749,7 +1753,10 @@ describe('launcher replay source ownership', () => {
     await expect(old).resolves.toMatchObject({ status: 'refused', reason: 'unreadable' });
     const replacement = launcher.read(input);
     try {
-      await expect(replacement).resolves.toMatchObject({ status: 'batch', events: [{ sequence: 0, runId: 'r' }] });
+      await expect(replacement).resolves.toMatchObject({
+        status: 'batch',
+        events: [{ sequence: 0, runId: testRunId('r') }],
+      });
     } finally {
       held.resolve();
     }
@@ -1761,13 +1768,15 @@ describe('launcher replay source ownership', () => {
       setImmediate(resolve);
     });
     expect(readBytes).toHaveBeenCalledTimes(2);
-    currentBytes = new TextEncoder().encode(text + suffix.replace('"runId":"r"', '"runId":"current"'));
+    currentBytes = new TextEncoder().encode(
+      text + suffix.replace(`"runId":"${testRunId('r')}"`, `"runId":"${testRunId('current')}"`),
+    );
     await expect(launcher.read(input)).resolves.toMatchObject({
       status: 'batch',
       sourceGeneration: current.sourceGeneration,
       events: [
-        { sequence: 0, runId: 'r' },
-        { sequence: 1, runId: 'current' },
+        { sequence: 0, runId: testRunId('r') },
+        { sequence: 1, runId: testRunId('current') },
       ],
     });
     expect(observeBytes).toHaveBeenCalledTimes(2);
@@ -1784,7 +1793,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'large',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -1886,7 +1895,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'owner',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -1988,7 +1997,7 @@ describe('launcher replay source ownership', () => {
               leaderEpoch: 'external',
               sequence,
               recordedAt: '2026-10-08T00:00:00.000Z',
-              runId: 'r',
+              runId: testRunId('r'),
               type: 'future.row',
               text: sequence === 0 ? text : 'boundary',
             }) + '\n',
@@ -2033,7 +2042,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'external',
         sequence,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'run',
+        runId: testRunId('run'),
         type: 'future.row',
       }) + '\n';
     await writeFile(path, line(0));
@@ -2074,7 +2083,7 @@ describe('launcher replay source ownership', () => {
           leaderEpoch: 'evict',
           sequence: 0,
           recordedAt: '2026-10-08T00:00:00.000Z',
-          runId: 'r',
+          runId: testRunId('r'),
           type: 'future.row',
         }) + '\n',
       );
@@ -2122,7 +2131,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'reuse',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'r',
+        runId: testRunId('r'),
         type: 'future.row',
       }) + '\n',
     );
@@ -2234,7 +2243,7 @@ describe('launcher replay source ownership', () => {
         leaderEpoch: 'external',
         sequence: 0,
         recordedAt: '2026-10-08T00:00:00.000Z',
-        runId: 'run',
+        runId: testRunId('run'),
         type: 'future.row',
       }) + '\n',
     );
@@ -2255,7 +2264,7 @@ describe('launcher replay source ownership', () => {
       leaderEpoch: 'source',
       sequence,
       recordedAt: '2026-10-08T00:00:00.000Z',
-      runId: 'run-source',
+      runId: testRunId('run-source'),
       type: 'future.row',
       text,
     });

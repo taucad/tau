@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { createCommandOwner } from '#channel/command-owner.js';
 import { emptyChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
+import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 
 type Status = 'applied' | 'replayed' | 'refused';
 type Decide = (log: readonly string[], key: string) => boolean;
@@ -38,22 +39,28 @@ const ownerRun = async (decide: Decide, deliveries: readonly string[]): Promise<
   const log: string[] = [];
   const ledger = (): ChatLedger => ({
     ...emptyChatLedger,
-    applied: Object.fromEntries(log.map((key, cursor) => [key, { cursor }])),
+    applied: Object.fromEntries(log.map((key, cursor) => [testCommandId(key), { cursor }])),
   });
   const execute = createCommandOwner({
     ledger: async () => ledger(),
     effect: async (command) => {
-      if (!decide(log, command.commandId)) {
+      /* The model names a command by its key; the owner sees that key's command id. */
+      const key = keys.find((name) => testCommandId(name) === command.commandId)!;
+      if (!decide(log, key)) {
         throw Object.assign(new Error('refused by decision'), { code: 'CHAT_RUN_LIVE' });
       }
-      log.push(command.commandId);
+      log.push(key);
       return undefined;
     },
   });
   const statuses: Status[] = [];
   for (const key of deliveries) {
     // oxlint-disable-next-line no-await-in-loop -- deliveries are sequential by definition.
-    const answer = await execute({ type: 'cancel', commandId: key, payload: { chatId: 'c', runId: 'r' } });
+    const answer = await execute({
+      type: 'cancel',
+      commandId: testCommandId(key),
+      payload: { chatId: 'c', runId: testRunId('r') },
+    });
     statuses.push(answer.status);
   }
   return [log, statuses];

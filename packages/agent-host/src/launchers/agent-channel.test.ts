@@ -26,6 +26,7 @@ import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { agentLiveEventSchema, agentWireProtocolSchemas } from '#wire/frames.schema.js';
 import type { AgentWireProtocol } from '#wire/frames.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
+import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
 
 const answerFor = (command: HostCommand): CommandAnswer => ({
   commandId: command.commandId,
@@ -79,7 +80,7 @@ const client = (port: Parameters<typeof createChannelClient>[0]['port']): Channe
     protocolSchemas: agentWireProtocolSchemas as WireProtocolSchemas<AgentWireProtocol>,
   });
 
-const cancel = { commandId: 'cmd-1', payload: { chatId: 'chat-1', runId: 'run-1' } } as const;
+const cancel = { commandId: testCommandId('cmd-1'), payload: { chatId: 'chat-1', runId: testRunId('run-1') } } as const;
 
 describe('serveAgentChannel', () => {
   it('should type the wire validators against the protocol', () => {
@@ -91,7 +92,7 @@ describe('serveAgentChannel', () => {
     const event = {
       type: 'text-delta',
       chatId: self.chatId,
-      runId: 'run-source',
+      runId: testRunId('run-source'),
       messageId: 'message-source',
       contentIndex: 0,
       delta: 'current',
@@ -118,7 +119,7 @@ describe('serveAgentChannel', () => {
     const event = {
       type: 'text-delta',
       chatId: 'chat-source',
-      runId: 'run-source',
+      runId: testRunId('run-source'),
       messageId: 'message-source',
       contentIndex: 0,
       delta: 'current',
@@ -135,7 +136,7 @@ describe('serveAgentChannel', () => {
     const event = {
       type: 'text-delta',
       chatId: 'chat-1',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       messageId: 'message-1',
       contentIndex: 0,
       delta: 'tail',
@@ -150,7 +151,7 @@ describe('serveAgentChannel', () => {
   it('validates the complete live tool-input lifecycle for every channel transport', () => {
     const base = {
       chatId: 'chat-1',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       messageId: 'assistant-1',
       contentIndex: 0,
       toolCallId: 'call-1',

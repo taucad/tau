@@ -10,6 +10,8 @@ import type { LeadershipHost, LeadershipPort } from '#launchers/chat-store.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
+import type { CommandId } from '#wire/ids.js';
 
 export const bindingDelays = {
   heartbeatInterval: 100,
@@ -51,7 +53,7 @@ export const uniqueProject = (): string => {
   return `project-binding-${String(projects)}-${String(Date.now())}`;
 };
 
-export const applied = (commandId: string, generation: number): CommandAnswer => ({
+export const applied = (commandId: CommandId, generation: number): CommandAnswer => ({
   commandId,
   generation,
   status: 'applied',
@@ -59,20 +61,25 @@ export const applied = (commandId: string, generation: number): CommandAnswer =>
   cursor: 0,
 });
 
-export const cancelCommand = (commandId: string, chatId: string): HostCommand => ({
+export const cancelCommand = (commandId: CommandId, chatId: string): HostCommand => ({
   type: 'cancel',
   commandId,
-  payload: { chatId, runId: 'run-1' },
+  payload: { chatId, runId: testRunId('run-1') },
 });
 
-export const startCommand = (commandId: string, chatId: string): HostCommand => ({
+export const startCommand = (commandId: CommandId, chatId: string): HostCommand => ({
   type: 'start',
   commandId,
-  payload: { trigger: 'submit', chatId, runId: 'run-1', message: { id: 'user-1', role: 'user', content: 'Go.' } },
+  payload: {
+    trigger: 'submit',
+    chatId,
+    runId: testRunId('run-1'),
+    message: { id: 'user-1', role: 'user', content: 'Go.' },
+  },
 });
 
 /** What a leader draining its project answers a new run (T3). */
-export const closedAnswer = (commandId: string): CommandAnswer => ({
+export const closedAnswer = (commandId: CommandId): CommandAnswer => ({
   commandId,
   generation: 0,
   status: 'refused',
@@ -148,7 +155,7 @@ export const closePorts = async (): Promise<void> => {
 
 export type PlayedLeader = Readonly<{
   names: ReturnType<typeof chatLeadershipNames>;
-  commands: ReadonlyArray<Readonly<{ corr: string; commandId: string }>>;
+  commands: ReadonlyArray<Readonly<{ corr: string; commandId: CommandId }>>;
   stolen: () => boolean;
   heartbeat: () => void;
   answer: (corr: string, answer: CommandAnswer) => void;
@@ -181,10 +188,10 @@ export const playLeader = async (project: string, chatId: string, epoch = 1): Pr
     return locks.includes(names.lock);
   });
   const channel = new BroadcastChannel(names.channel);
-  const commands: Array<Readonly<{ corr: string; commandId: string }>> = [];
+  const commands: Array<Readonly<{ corr: string; commandId: CommandId }>> = [];
   channel.addEventListener(
     'message',
-    (message: MessageEvent<{ readonly kind: string; readonly body: { corr: string; commandId: string } }>) => {
+    (message: MessageEvent<{ readonly kind: string; readonly body: { corr: string; commandId: CommandId } }>) => {
       if (message.data.kind === 'cmd') {
         commands.push(message.data.body);
       }

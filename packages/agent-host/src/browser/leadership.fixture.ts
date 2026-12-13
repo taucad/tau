@@ -16,6 +16,8 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { CommandId, RunId } from '#wire/ids.js';
 
 export const model = {
   id: 'fixture-model',
@@ -112,19 +114,19 @@ export const launch = (
 };
 
 let keys = 0;
-const key = (): string => {
+const key = (): CommandId => {
   keys += 1;
-  return `cmd-${String(keys)}`;
+  return testCommandId(`cmd-${String(keys)}`);
 };
 
-export const start = async (launcher: AgentLauncher, chatId: string, runId: string): Promise<CommandAnswer> =>
+export const start = async (launcher: AgentLauncher, chatId: string, runId: RunId): Promise<CommandAnswer> =>
   launcher.execute({
     type: 'start',
     commandId: key(),
     payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
   });
 
-export const cancel = async (launcher: AgentLauncher, chatId: string, runId: string): Promise<CommandAnswer> =>
+export const cancel = async (launcher: AgentLauncher, chatId: string, runId: RunId): Promise<CommandAnswer> =>
   launcher.execute({ type: 'cancel', commandId: key(), payload: { chatId, runId } });
 
 export const logPath = (chatId: string): string => `.tau/chats/${chatId}/events.jsonl`;
@@ -159,7 +161,7 @@ export const seedRunningChat = (fileSystem: MemoryFileSystem, chatId: string): v
     version: 1,
     leaderEpoch: '1:previous',
     recordedAt: new Date().toISOString(),
-    runId: 'run-1',
+    runId: testRunId('run-1'),
     epoch: 1,
   };
   const rows = [

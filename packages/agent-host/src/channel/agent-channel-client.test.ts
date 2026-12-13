@@ -26,6 +26,7 @@ import { serveAgentChannel } from '#launchers/agent-channel.js';
 import type { AgentLiveEvent } from '#waist/ports.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
+import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
 
 type RecordingLauncher = AgentLauncher & {
   readonly seen: HostCommand[];
@@ -143,7 +144,11 @@ const serveOverWebSocket = async (launcher: AgentLauncher): Promise<ServedSocket
   };
 };
 
-const cancel: HostCommand = { type: 'cancel', commandId: 'cmd-1', payload: { chatId: 'chat-1', runId: 'run-1' } };
+const cancel: HostCommand = {
+  type: 'cancel',
+  commandId: testCommandId('cmd-1'),
+  payload: { chatId: 'chat-1', runId: testRunId('run-1') },
+};
 
 describe('createAgentChannelClient', () => {
   it('answers one command identically over a socket, a WHATWG port and an emitter port', async () => {
@@ -258,14 +263,14 @@ describe('createAgentChannelClient', () => {
       {
         type: 'thinking-start',
         chatId: 'chat-current',
-        runId: 'run-current',
+        runId: testRunId('run-current'),
         messageId: 'assistant-current',
         contentIndex: 0,
       },
       {
         type: 'thinking-delta',
         chatId: 'chat-current',
-        runId: 'run-current',
+        runId: testRunId('run-current'),
         messageId: 'assistant-current',
         contentIndex: 0,
         delta: 'held reasoning',
@@ -319,7 +324,13 @@ describe('createAgentChannelClient', () => {
           facts: [
             {
               classification: 'opaque',
-              row: { version: 1, leaderEpoch: 'wire', sequence: 0, recordedAt: '2026-10-09T00:00:00.000Z', runId: 'r' },
+              row: {
+                version: 1,
+                leaderEpoch: 'wire',
+                sequence: 0,
+                recordedAt: '2026-10-09T00:00:00.000Z',
+                runId: testRunId('r'),
+              },
               eventType: 'future.row',
               affectsHistory: false,
             },
@@ -371,7 +382,7 @@ describe('createAgentChannelClient', () => {
   it('should send a v1 owner a withdrawing cancel as a plain cancel its strict schema reads', () => {
     const request = v1RequestFor({ ...cancel, payload: { ...cancel.payload, withdraw: true } });
 
-    expect(request).toEqual({ type: 'cancel', chatId: 'chat-1', runId: 'run-1' });
+    expect(request).toEqual({ type: 'cancel', chatId: 'chat-1', runId: testRunId('run-1') });
     expect(v1RequestSchema.safeParse(request).success).toBe(true);
   });
 
@@ -403,7 +414,7 @@ describe('createAgentChannelClient', () => {
                 event: {
                   type: 'text-delta',
                   chatId: 'chat-legacy',
-                  runId: 'run-legacy',
+                  runId: testRunId('run-legacy'),
                   messageId: 'assistant-legacy',
                   contentIndex: 0,
                   delta: 'untagged legacy content',

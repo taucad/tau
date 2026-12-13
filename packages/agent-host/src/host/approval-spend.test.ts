@@ -19,6 +19,8 @@ import { ScriptedParityModelTransport } from '#host/scripted-model.fixture.js';
 import type { ScriptedParityResponse } from '#host/scripted-model.fixture.js';
 import { hostOptions, tools } from '#host/tau-agent-host.fixture.js';
 import type { HostToolInvocation, HostToolResult } from '#waist/ports.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
+import type { RunId } from '#wire/ids.js';
 
 /** An in-memory log whose appends can be held, so a test can stop a host while a row is being persisted. */
 const holdableLogFile = () => {
@@ -129,7 +131,7 @@ const spendingTool = (
     return { content: { ran: state.ran }, isError: false };
   });
 
-const promptsOf = async (host: TauAgentHost, runId: string): Promise<string[]> => {
+const promptsOf = async (host: TauAgentHost, runId: RunId): Promise<string[]> => {
   const pending = await host.pendingInterrupts(runId);
   return pending.map((request) => request.prompt);
 };
@@ -155,7 +157,7 @@ describe('durable approval spend before the effect (D23, A21)', () => {
           }),
         );
       const chatId = `chat-${fault}`;
-      const runId = `run-${fault}`;
+      const runId = testRunId(`run-${fault}`);
       /* Leader epochs order by label: the next incarnation's must sort after the first's. */
       const first = hostOver(
         'first',
@@ -236,12 +238,16 @@ describe('durable approval spend before the effect (D23, A21)', () => {
     );
     await host.admit({
       chatId: 'chat-released',
-      runId: 'run-released',
+      runId: testRunId('run-released'),
       trigger: 'submit',
       message: { id: 'turn-released', role: 'user', content: 'Run it.' },
     });
-    const [asked] = await host.pendingInterrupts('run-released');
-    await host.resolveInterrupt({ runId: 'run-released', interruptId: asked!.interruptId, outcome: 'approved' });
+    const [asked] = await host.pendingInterrupts(testRunId('run-released'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-released'),
+      interruptId: asked!.interruptId,
+      outcome: 'approved',
+    });
     await host.resume('chat-released');
 
     expect(outcomes).toEqual(['approved']);

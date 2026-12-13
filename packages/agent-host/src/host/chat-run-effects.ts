@@ -27,10 +27,11 @@ import type { JsonValue, RunFailureDetail } from '#log/event-types.js';
 import { codedFailureDetail } from '#harness/coded-failure.js';
 import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import type { CommandId } from '#wire/ids.js';
 
 /** One running attempt, as M1 reaches it (D18 condition 9: a plain handle, not a child). */
 export type DriverHandle = Readonly<{
-  steer: (commandId: string, message: string) => void;
+  steer: (commandId: CommandId, message: string) => void;
   abort: (reason: string) => void;
   decide: (resolution: ApprovalResolution) => void;
 }>;
@@ -67,10 +68,10 @@ export type ChatRunServices = Readonly<{
     input: Readonly<{ chatId: string; leaderEpoch: string; rows: readonly ChatRunRow[]; ends?: TurnAttemptKey }>,
   ) => Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly string[] }>>;
   prepareAdmission: (
-    input: Readonly<{ chatId: string; commandId: string; payload: JsonValue }>,
+    input: Readonly<{ chatId: string; commandId: CommandId; payload: JsonValue }>,
   ) => Promise<PreparedAdmission>;
   prepareResume: (
-    input: Readonly<{ chatId: string; commandId: string; runId: string; payload: JsonValue }>,
+    input: Readonly<{ chatId: string; commandId: CommandId; runId: string; payload: JsonValue }>,
   ) => Promise<PreparedResume>;
   startDriver: (
     input: StartDriverArgs &

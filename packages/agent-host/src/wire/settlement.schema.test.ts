@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { classifyLogRow } from '#log/event-schema.js';
 import { commandPayloads, turnPlacementSchema, turnSettlementSchema } from '#wire/index.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
 
 const envelope = { version: 1, leaderEpoch: 'epoch-1', sequence: 3, recordedAt: '2026-09-26T00:00:00.000Z' } as const;
 const finalized = {
@@ -43,7 +44,7 @@ describe('the settlement rows (TS-S9, D11, D16)', () => {
   it('should refuse a start that carries baseRevisionId', () => {
     const start = {
       chatId: 'chat-1',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       message: { id: 'm', role: 'user', content: 'hi' },
       trigger: 'submit',
       checkoutId: 'checkout-1',

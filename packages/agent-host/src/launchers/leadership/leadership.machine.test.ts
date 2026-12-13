@@ -39,6 +39,8 @@ import type { LeadershipEffectArgs, LeadershipInput } from '#launchers/leadershi
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadRequest } from '#wire/frames.schema.js';
+import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { CommandId } from '#wire/ids.js';
 
 const chatId = 'chat-1';
 const input: LeadershipInput = {
@@ -72,10 +74,10 @@ const effectNames = [
   'checkHolder',
 ] as const satisfies ReadonlyArray<keyof LeadershipEffectArgs>;
 
-const command = (commandId: string): HostCommand => ({
+const command = (commandId: CommandId): HostCommand => ({
   type: 'cancel',
   commandId,
-  payload: { chatId, runId: 'run-1' },
+  payload: { chatId, runId: testRunId('run-1') },
 });
 const request = (cursor: number): ReadRequest => ({ chatId, cursor, limit: 16, maxBytes: 1_048_576 });
 // oxlint-disable-next-line eslint/max-params -- a heartbeat frame's four fields, positional as the frame reads.
@@ -91,7 +93,7 @@ const hb = (
   state,
   foreign,
 });
-const refusal = (commandId: string, code: string, generation: number): CommandAnswer => ({
+const refusal = (commandId: CommandId, code: string, generation: number): CommandAnswer => ({
   commandId,
   generation,
   status: 'refused',
@@ -99,7 +101,7 @@ const refusal = (commandId: string, code: string, generation: number): CommandAn
   code,
   message: code,
 });
-const applied = (commandId: string, generation: number): CommandAnswer => ({
+const applied = (commandId: CommandId, generation: number): CommandAnswer => ({
   commandId,
   generation,
   status: 'applied',
@@ -170,7 +172,14 @@ describe('leadership (M2)', () => {
   it('should refuse a command from another build with LEADER_VERSION_MISMATCH', () => {
     const leader = harness();
     leader.lead(2);
-    leader.frame({ kind: 'cmd', sender: 'tab-old', epoch: 2, corr: 'c1', command: command('cmd-1'), foreign: true });
+    leader.frame({
+      kind: 'cmd',
+      sender: 'tab-old',
+      epoch: 2,
+      corr: 'c1',
+      command: command(testCommandId('cmd-1')),
+      foreign: true,
+    });
     expect(leader.of('runLocal')).toEqual([]);
     expect(leader.take('broadcast')).toEqual([
       {
@@ -187,7 +196,7 @@ describe('leadership (M2)', () => {
     /* And a follower never forwards to a holder of another build. */
     const follower = harness({ sender: 'tab-b' });
     follower.frame(hb('tab-old', 2, 'leading', true));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-2') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-2')) });
     expect(follower.of('broadcast')).toEqual([]);
     expect(follower.take('answer')).toEqual([
       { corr: 'w1', answer: expect.objectContaining({ code: 'LEADER_VERSION_MISMATCH' }) as unknown },
@@ -198,9 +207,9 @@ describe('leadership (M2)', () => {
   it('should release the chat lock when M1 becomes quiescent after acknowledge', () => {
     const leader = harness();
     leader.lead(2);
-    leader.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    leader.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     leader.actor.send({ type: 'quiescent', quiescent: false });
-    leader.actor.send({ type: 'executed', corr: 'w1', answer: applied('cmd-1', 2) });
+    leader.actor.send({ type: 'executed', corr: 'w1', answer: applied(testCommandId('cmd-1'), 2) });
     /* The run is under way (or its settlement awaits `acknowledge`): the lock stays. */
     expect(leader.actor.getSnapshot().hasTag('holdsLock')).toBe(true);
     expect(leader.of('releaseLock')).toEqual([]);
@@ -220,9 +229,9 @@ describe('leadership (M2)', () => {
     const [grant] = leader.of('requestLock');
     leader.actor.send({ type: 'lockGranted', corr: grant!.corr });
     leader.actor.send({ type: 'viewRead', corr: grant!.corr, epoch: 2 });
-    leader.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    leader.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     leader.actor.send({ type: 'quiescent', quiescent: false });
-    leader.actor.send({ type: 'executed', corr: 'w1', answer: applied('cmd-1', 2) });
+    leader.actor.send({ type: 'executed', corr: 'w1', answer: applied(testCommandId('cmd-1'), 2) });
     leader.actor.send({ type: 'quiescent', quiescent: true });
 
     /* The grant itself is let go, after the writer (the binding's Web Lock: `browser/leadership.test.ts`). */
@@ -239,7 +248,7 @@ describe('leadership (M2)', () => {
   it('should re-send a pending command when its addressed epoch goes silent', async () => {
     const follower = harness({ sender: 'tab-b', canSteal: false });
     follower.frame(hb('tab-a', 3));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     expect(follower.take('broadcast').map((sent) => [sent.kind, sent.epoch])).toEqual([['cmd', 3]]);
 
     await follower.clock.advanceAsync(heartbeatTimeout);
@@ -258,7 +267,7 @@ describe('leadership (M2)', () => {
   it('should never address an epoch that answered LEADER_GENERATION_STALE', () => {
     const follower = harness({ sender: 'tab-b' });
     follower.frame(hb('tab-a', 3));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     follower.take('broadcast');
 
     follower.frame({
@@ -267,7 +276,7 @@ describe('leadership (M2)', () => {
       epoch: 3,
       to: 'tab-b',
       corr: 'w1',
-      answer: refusal('cmd-1', 'LEADER_GENERATION_STALE', 3),
+      answer: refusal(testCommandId('cmd-1'), 'LEADER_GENERATION_STALE', 3),
     });
     expect(follower.of('answer')).toEqual([]);
     follower.frame(hb('tab-a', 3));
@@ -275,23 +284,37 @@ describe('leadership (M2)', () => {
 
     follower.frame(hb('tab-c', 4));
     expect(follower.take('broadcast').map((sent) => [sent.kind, sent.epoch])).toEqual([['cmd', 4]]);
-    follower.frame({ kind: 'ans', sender: 'tab-c', epoch: 4, to: 'tab-b', corr: 'w1', answer: applied('cmd-1', 4) });
-    expect(follower.take('answer')).toEqual([{ corr: 'w1', answer: applied('cmd-1', 4) }]);
+    follower.frame({
+      kind: 'ans',
+      sender: 'tab-c',
+      epoch: 4,
+      to: 'tab-b',
+      corr: 'w1',
+      answer: applied(testCommandId('cmd-1'), 4),
+    });
+    expect(follower.take('answer')).toEqual([{ corr: 'w1', answer: applied(testCommandId('cmd-1'), 4) }]);
   });
 
   /* I15 (W10 finding 3): every command the leader declines is answered, so no follower waits on silence. */
   it('should answer a stale-epoch command and a command it cannot read', () => {
     const leader = harness();
     leader.lead(2);
-    leader.frame({ kind: 'cmd', sender: 'tab-b', epoch: 1, corr: 'c1', command: command('cmd-1'), foreign: false });
-    leader.frame({ kind: 'unreadable', sender: 'tab-b', epoch: 2, corr: 'c2', commandId: 'cmd-2' });
+    leader.frame({
+      kind: 'cmd',
+      sender: 'tab-b',
+      epoch: 1,
+      corr: 'c1',
+      command: command(testCommandId('cmd-1')),
+      foreign: false,
+    });
+    leader.frame({ kind: 'unreadable', sender: 'tab-b', epoch: 2, corr: 'c2', commandId: testCommandId('cmd-2') });
     expect(leader.of('runLocal')).toEqual([]);
     expect(leader.take('broadcast').map((sent) => sent.body)).toEqual([
       { to: 'tab-b', corr: 'c1', answer: expect.objectContaining({ code: 'LEADER_GENERATION_STALE' }) as unknown },
       {
         to: 'tab-b',
         corr: 'c2',
-        answer: expect.objectContaining({ commandId: 'cmd-2', code: 'COMMAND_UNREADABLE' }) as unknown,
+        answer: expect.objectContaining({ commandId: testCommandId('cmd-2'), code: 'COMMAND_UNREADABLE' }) as unknown,
       },
     ]);
   });
@@ -336,7 +359,7 @@ describe('leadership (M2)', () => {
 
     const rows = rowsOf(fileSystem, 'chat-2');
     const firstOfTerm = rows.find((row) => row.epoch === 2);
-    expect(firstOfTerm).toMatchObject({ type: 'run.lifecycle', state: 'failed', runId: 'run-1' });
+    expect(firstOfTerm).toMatchObject({ type: 'run.lifecycle', state: 'failed', runId: testRunId('run-1') });
     expect(rows.indexOf(firstOfTerm!)).toBe(3);
     /* RH-A10 (EQ4): once the reconciled chat is quiescent, its lock is let go. */
     await until(async () => {
@@ -366,7 +389,7 @@ describe('leadership (M2)', () => {
     const tabB = launch(fileSystem, 'tab-b', { fetch: offline });
     /* Tab B is listening before tab A claims, so it hears A's claim heartbeat. */
     await tabB.read({ chatId: 'chat-4', cursor: 0, limit: 16, maxBytes: 1_048_576, signal: AbortSignal.timeout(20) });
-    expect(await start(tabA, 'chat-4', 'run-1')).toMatchObject({ status: 'applied', generation: 1 });
+    expect(await start(tabA, 'chat-4', testRunId('run-1'))).toMatchObject({ status: 'applied', generation: 1 });
     await until(() =>
       rowsOf(fileSystem, 'chat-4').some((row) => row.type === 'run.lifecycle' && row.state === 'running'),
     );
@@ -386,7 +409,7 @@ describe('leadership (M2)', () => {
     await new Promise((resolve) => {
       setTimeout(resolve, delays.heartbeatTimeout + 100);
     });
-    const answer = await cancel(tabB, 'chat-4', 'run-1');
+    const answer = await cancel(tabB, 'chat-4', testRunId('run-1'));
     expect(answer).not.toMatchObject({ code: 'PEER_UNRESPONSIVE' });
 
     /* Tab B claimed above tab A's epoch and abandoned the run tab A no longer drives. */
@@ -394,7 +417,7 @@ describe('leadership (M2)', () => {
     expect(rows.find((row) => row.epoch === 2)).toMatchObject({
       type: 'run.lifecycle',
       state: 'failed',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
     });
     const lastOfA = rows.findLast((row) => row.leaderEpoch === rows[0]!.leaderEpoch)!;
     const stored = fileSystem.files.get(logPath('chat-4'));
@@ -403,7 +426,7 @@ describe('leadership (M2)', () => {
       thawed.append({
         ...lastOfA,
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'completed',
         sequence: lastOfA.sequence + 1,
       } as AgentLogEvent),
@@ -487,13 +510,13 @@ describe('leadership (M2)', () => {
       const corr = leading(leader);
       leader.actor.send({ type: 'quiescent', quiescent: false });
       leader.actor.send({ type: 'claimRefused', corr, epoch: 2, code: 'WRITER_LOCKED' });
-      leader.actor.send({ type: 'command', corr: 'c1', command: command('c1') });
+      leader.actor.send({ type: 'command', corr: 'c1', command: command(testCommandId('c1')) });
       const [running] = leader.take('runLocal');
       expect(running?.corr).toBe('c1');
       await leader.clock.advanceAsync(3000);
       expect(leader.of('relinquish')).toEqual([]);
       expect(leader.of('releaseLock')).toEqual([]);
-      leader.actor.send({ type: 'executed', corr: 'c1', answer: applied('c1', 2) });
+      leader.actor.send({ type: 'executed', corr: 'c1', answer: applied(testCommandId('c1'), 2) });
       leader.effects.length = 0;
       leader.actor.send({ type: 'claimRefused', corr, epoch: 2, code: 'WRITER_LOCKED' });
       leader.actor.send({ type: 'claimed', corr, epoch: 2 });
@@ -506,10 +529,10 @@ describe('leadership (M2)', () => {
       const leader = harness({ claimRefusalRetry: 3000 });
       const corr = leading(leader);
       leader.actor.send({ type: 'quiescent', quiescent: false });
-      leader.actor.send({ type: 'command', corr: 'c1', command: command('c1') });
+      leader.actor.send({ type: 'command', corr: 'c1', command: command(testCommandId('c1')) });
       leader.actor.send({ type: 'claimRefused', corr, epoch: 2, code: 'LOG_POISONED' });
       expect(leader.of('relinquish')).toEqual([]);
-      leader.actor.send({ type: 'executed', corr: 'c1', answer: refusal('c1', 'LOG_POISONED', 2) });
+      leader.actor.send({ type: 'executed', corr: 'c1', answer: refusal(testCommandId('c1'), 'LOG_POISONED', 2) });
       expect(leader.of('answer')).toHaveLength(1);
       expect(leader.of('relinquish')).toHaveLength(1);
       expect(leader.actor.getSnapshot().value).toEqual({ idle: 'ready' });
@@ -528,7 +551,7 @@ describe('leadership (M2)', () => {
         leader.actor.send({ type: 'quiescent', quiescent: false });
         leader.actor.send({ type: 'claimRefused', corr, epoch: 2, code: 'WRITER_LOCKED' });
         for (const id of ids) {
-          leader.actor.send({ type: 'command', corr: id, command: command(id) });
+          leader.actor.send({ type: 'command', corr: id, command: command(testCommandId(id)) });
         }
         if (bound) {
           await leader.clock.advanceAsync(3000);
@@ -541,8 +564,8 @@ describe('leadership (M2)', () => {
         'should answer the one running command, and keep leading on a durable answer (bound: %s)',
         async (bound) => {
           const leader = await refusedRunning(['c1'], bound);
-          leader.actor.send({ type: 'executed', corr: 'c1', answer: applied('c1', 2) });
-          expect(leader.of('answer')).toEqual([{ corr: 'c1', answer: applied('c1', 2) }]);
+          leader.actor.send({ type: 'executed', corr: 'c1', answer: applied(testCommandId('c1'), 2) });
+          expect(leader.of('answer')).toEqual([{ corr: 'c1', answer: applied(testCommandId('c1'), 2) }]);
           expect(runningCorrs(leader)).toEqual([]);
           await leader.clock.advanceAsync(10_000);
           expect(leader.of('relinquish')).toEqual([]);
@@ -552,11 +575,11 @@ describe('leadership (M2)', () => {
 
       it.each([false, true])('should answer both running commands as each ends (bound: %s)', async (bound) => {
         const leader = await refusedRunning(['c1', 'c2'], bound);
-        leader.actor.send({ type: 'executed', corr: 'c1', answer: refusal('c1', 'RUN_NOT_FOUND', 2) });
-        expect(leader.of('answer')).toEqual([{ corr: 'c1', answer: refusal('c1', 'RUN_NOT_FOUND', 2) }]);
+        leader.actor.send({ type: 'executed', corr: 'c1', answer: refusal(testCommandId('c1'), 'RUN_NOT_FOUND', 2) });
+        expect(leader.of('answer')).toEqual([{ corr: 'c1', answer: refusal(testCommandId('c1'), 'RUN_NOT_FOUND', 2) }]);
         expect(runningCorrs(leader)).toEqual(['c2']);
         expect(leader.of('relinquish')).toEqual([]);
-        leader.actor.send({ type: 'executed', corr: 'c2', answer: refusal('c2', 'RUN_NOT_FOUND', 2) });
+        leader.actor.send({ type: 'executed', corr: 'c2', answer: refusal(testCommandId('c2'), 'RUN_NOT_FOUND', 2) });
         expect(leader.of('answer')).toHaveLength(2);
         if (bound) {
           /* Past the bound, the last answer it waited on releases the refused term. */
@@ -571,10 +594,10 @@ describe('leadership (M2)', () => {
         'should answer both running commands when the first proves the writer open (bound: %s)',
         async (bound) => {
           const leader = await refusedRunning(['c1', 'c2'], bound);
-          leader.actor.send({ type: 'executed', corr: 'c1', answer: applied('c1', 2) });
-          expect(leader.of('answer')).toEqual([{ corr: 'c1', answer: applied('c1', 2) }]);
+          leader.actor.send({ type: 'executed', corr: 'c1', answer: applied(testCommandId('c1'), 2) });
+          expect(leader.of('answer')).toEqual([{ corr: 'c1', answer: applied(testCommandId('c1'), 2) }]);
           expect(runningCorrs(leader)).toEqual(['c2']);
-          leader.actor.send({ type: 'executed', corr: 'c2', answer: refusal('c2', 'RUN_NOT_FOUND', 2) });
+          leader.actor.send({ type: 'executed', corr: 'c2', answer: refusal(testCommandId('c2'), 'RUN_NOT_FOUND', 2) });
           expect(leader.of('answer')).toHaveLength(2);
           expect(runningCorrs(leader)).toEqual([]);
           await leader.clock.advanceAsync(10_000);
@@ -613,7 +636,7 @@ describe('leadership under the page lifecycle', () => {
   it('should keep a granted lock when the page is hidden while leading', () => {
     const leader = harness();
     leadQueued(leader, 2);
-    leader.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    leader.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     leader.actor.send({ type: 'quiescent', quiescent: false });
     leader.effects.length = 0;
 
@@ -643,7 +666,7 @@ describe('leadership under the page lifecycle', () => {
     const leader = harness();
     leader.lead(2);
     leader.actor.send({ type: 'fenced' });
-    leader.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    leader.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     leader.effects.length = 0;
 
     await leader.clock.advanceAsync(10_000);
@@ -659,7 +682,7 @@ describe('leadership under the page lifecycle', () => {
   it('should queue again for a pending write when the page is shown behind a silent OPFS holder', async () => {
     const follower = harness({ sender: 'tab-b', canSteal: false });
     follower.frame(hb('tab-a', 3));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     await follower.clock.advanceAsync(heartbeatTimeout);
     const [queued] = follower.take('requestLock');
     expect(queued).toMatchObject({ mode: 'queued' });
@@ -675,7 +698,7 @@ describe('leadership under the page lifecycle', () => {
   it('should answer a write queued behind a silent OPFS holder within the bound', async () => {
     const follower = harness({ sender: 'tab-b', canSteal: false });
     follower.frame(hb('tab-a', 3));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     await follower.clock.advanceAsync(heartbeatTimeout);
     follower.effects.length = 0;
 
@@ -692,7 +715,7 @@ describe('leadership under the page lifecycle', () => {
   it('should re-arm once, not steal, when its heartbeat bound fired late after a freeze', () => {
     const follower = harness({ sender: 'tab-b' });
     follower.frame(hb('tab-a', 3));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     expect(follower.of('watchHolder')).toHaveLength(1);
     follower.effects.length = 0;
 
@@ -704,15 +727,22 @@ describe('leadership under the page lifecycle', () => {
 
     /* The leader's queued heartbeat arrives after the thaw and its answer follows: nothing was stolen. */
     follower.frame(hb('tab-a', 3));
-    follower.frame({ kind: 'ans', sender: 'tab-a', epoch: 3, to: 'tab-b', corr: 'w1', answer: applied('cmd-1', 3) });
-    expect(follower.take('answer')).toEqual([{ corr: 'w1', answer: applied('cmd-1', 3) }]);
+    follower.frame({
+      kind: 'ans',
+      sender: 'tab-a',
+      epoch: 3,
+      to: 'tab-b',
+      corr: 'w1',
+      answer: applied(testCommandId('cmd-1'), 3),
+    });
+    expect(follower.take('answer')).toEqual([{ corr: 'w1', answer: applied(testCommandId('cmd-1'), 3) }]);
     expect(follower.of('requestLock')).toEqual([]);
   });
 
   it('should steal when the re-armed bound fires late again', () => {
     const follower = harness({ sender: 'tab-b' });
     follower.frame(hb('tab-a', 3));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     follower.clock.set(follower.clock.now() + 10_000);
     expect(follower.actor.getSnapshot().value).toEqual({ following: 'alive' });
     follower.clock.set(follower.clock.now() + 10_000);
@@ -725,7 +755,7 @@ describe('leadership under the page lifecycle', () => {
   it('should re-arm the heartbeat bound when the page resumes', async () => {
     const follower = harness({ sender: 'tab-b' });
     follower.frame(hb('tab-a', 3));
-    follower.actor.send({ type: 'command', corr: 'w1', command: command('cmd-1') });
+    follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     await follower.clock.advanceAsync(heartbeatTimeout - 500);
     follower.actor.send({ type: 'resume' });
     await follower.clock.advanceAsync(heartbeatTimeout - 500);
@@ -740,7 +770,7 @@ const sample = (snapshot: AnyMachineSnapshot): readonly AnyEventObject[] => {
   const context = snapshot.context as { readonly lock?: { readonly corr: string } | undefined };
   const corr = context.lock?.corr ?? 'lock:9';
   return [
-    { type: 'command', corr: 'w1', command: command('cmd-1') },
+    { type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) },
     { type: 'read', corr: 'r1', request: request(0) },
     { type: 'reconcile', wait: true },
     { type: 'reconcile', wait: false },
@@ -752,7 +782,7 @@ const sample = (snapshot: AnyMachineSnapshot): readonly AnyEventObject[] => {
     { type: 'viewRead', corr, epoch: 2 },
     { type: 'viewRefused', corr, code: 'WRITER_LOCKED' },
     { type: 'viewFailed', corr, message: 'Unreadable.' },
-    { type: 'executed', corr: 'w1', answer: applied('cmd-1', 2) },
+    { type: 'executed', corr: 'w1', answer: applied(testCommandId('cmd-1'), 2) },
     { type: 'appended', endCursor: 3 },
     { type: 'fenced' },
     { type: 'quiescent', quiescent: true },
@@ -761,11 +791,25 @@ const sample = (snapshot: AnyMachineSnapshot): readonly AnyEventObject[] => {
     { type: 'frame', message: hb('tab-b', 2, 'released') },
     {
       type: 'frame',
-      message: { kind: 'cmd', sender: 'tab-b', epoch: 2, corr: 'c1', command: command('cmd-2'), foreign: false },
+      message: {
+        kind: 'cmd',
+        sender: 'tab-b',
+        epoch: 2,
+        corr: 'c1',
+        command: command(testCommandId('cmd-2')),
+        foreign: false,
+      },
     },
     {
       type: 'frame',
-      message: { kind: 'ans', sender: 'tab-b', epoch: 2, to: 'tab-a', corr: 'w1', answer: applied('cmd-1', 2) },
+      message: {
+        kind: 'ans',
+        sender: 'tab-b',
+        epoch: 2,
+        to: 'tab-a',
+        corr: 'w1',
+        answer: applied(testCommandId('cmd-1'), 2),
+      },
     },
     { type: 'holderSilent', late: true },
     { type: 'holderSilent', late: false },

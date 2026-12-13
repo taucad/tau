@@ -75,7 +75,7 @@ describe('the cloud hold guard', () => {
       cloudUrl: () => {
         throw new Error('safe mode');
       },
-      projectId: 'proj_GuardProjectAAAAAAAAA',
+      ownCloudRepository: (url) => url.includes('/v1/git/proj_GuardProjectAAAAAAAAA.git'),
     });
 
     await expect(guard.fetch({ remote: 'origin' })).rejects.toMatchObject({ code: 'CLOUD_HELD' });

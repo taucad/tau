@@ -99,6 +99,7 @@ import type {
   WorkspaceFileService,
 } from '@taucad/filesystem';
 import { workerTimings } from '@taucad/filesystem';
+import { isCloudGitRemoteOf } from '@taucad/project-core/cloud-path';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
@@ -651,7 +652,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         ? undefined
         : tauRemoteUrl(apiBaseUrl, cloudProjectId);
     },
-    projectId,
+    ownCloudRepository: (url) => cloudProjectId !== undefined && isCloudGitRemoteOf(url, cloudProjectId),
   };
   /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
   const candidatePortOf =

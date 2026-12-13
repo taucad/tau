@@ -239,10 +239,10 @@ export type CloudHoldGuard = Readonly<{
   /** The project's cloud repository address, where the host knows it. */
   cloudUrl: () => string | undefined;
   /**
-   * The project the copy is. A remote whose address is this project's cloud repository at any API address is the
-   * cloud's, so a host that cannot name its address now (safe mode) still knows it (W9 review).
+   * Whether an address is the copy's own project's cloud repository at any API address (`cloudProjectOf`), so a host
+   * that cannot name the cloud's address now (safe mode) still knows its remote (W9 review).
    */
-  projectId?: string;
+  ownCloudRepository?: (url: string) => boolean;
 }>;
 
 /* The one check: whether a remote is the cloud's, and the copy is held. */
@@ -260,8 +260,7 @@ const cloudRefusal = (
     }
     return (
       url !== undefined &&
-      ((guard.projectId !== undefined && cloudProjectOf(url) === guard.projectId) ||
-        (cloud !== undefined && sameRemoteUrl(url, cloud)))
+      (guard.ownCloudRepository?.(url) === true || (cloud !== undefined && sameRemoteUrl(url, cloud)))
     );
   };
   const refusal = (): RevisionPortError =>
@@ -312,8 +311,8 @@ const transferRefusal = (port: RevisionPort, guard: CloudHoldGuard): (() => Prom
 /**
  * A port that refuses every call to the cloud while its copy is held (OQ1, OQ19, I13): a listing, a fetch, a push and
  * a write that records the cloud remote are refused `CLOUD_HELD` before any request. A remote is the cloud's when it
- * carries the reserved name, or its address is the project's cloud repository's (the host's address for it, or any
- * address naming the guard's project), a named remote resolved through the store's own list. A large-object fetch, and a tree read that may fetch one (any but `largeObjects: 'local'`), are
+ * carries the reserved name, or its address is the project's cloud repository's (the host's address for it, or one
+ * the guard's `ownCloudRepository` recognises), a named remote resolved through the store's own list. A large-object fetch, and a tree read that may fetch one (any but `largeObjects: 'local'`), are
  * refused while the store names the cloud remote.
  *
  * @param port - The copy's port.

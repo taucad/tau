@@ -1090,7 +1090,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const guarded = guardCloudHold(options.port, {
     held: async () => held(),
     cloudUrl: () => cloudUrl(),
-    projectId,
+    ownCloudRepository: (url) => cloudProjectOf(url) === projectId,
   });
   /* A refusal says the copy is held now, whatever its last open reported: another client held it since (W9). */
   const heard = async <Result>(call: () => Promise<Result>): Promise<Result> => {
@@ -3996,7 +3996,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const held = async (): Promise<boolean> =>
     (options.cloudHeld !== undefined && !openConcluded) || hasCloudHold(await liveFiles());
   let openConcluded = false;
-  const holdGuard: CloudHoldGuard = { held, cloudUrl, projectId };
+  const holdGuard: CloudHoldGuard = {
+    held,
+    cloudUrl,
+    ownCloudRepository: (url) => cloudProjectOf(url) === projectId,
+  };
 
   /**
    * The project the directory's identity record names now: `undefined` with no record, `''` when it names none.

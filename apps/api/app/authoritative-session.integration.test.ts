@@ -10,6 +10,7 @@ import { HostsService } from '@taucad/api-hosts';
 import { ObjectStorageService } from '@taucad/api-object-storage';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { repositoryStoreKey } from '@taucad/api-git-core/git.constants';
+import { generateProjectId } from '@taucad/project-core/project-id';
 import { createSessionCacheHarness } from '@taucad/api-auth/testing/session-cache';
 import type { CookieJar, SessionCacheHarness } from '@taucad/api-auth/testing/session-cache';
 import { GitCatalogueController } from '#api/git/catalogue.controller.js';
@@ -70,7 +71,8 @@ describe('authoritative GET routes with the session cookie cache', () => {
     },
     {
       name: 'git catalogue',
-      url: '/v1/projects/project_1/git/catalogue?refs=heads',
+      /* The route parses its project id, so the catalogue is asked for a real one. */
+      url: `/v1/projects/${generateProjectId()}/git/catalogue?refs=heads`,
       control: 429,
       stubCalled: (): boolean => rateLimiter.consumeWindowBudget.mock.calls.length > 0,
     },

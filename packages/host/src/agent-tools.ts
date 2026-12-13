@@ -86,7 +86,6 @@ import type { HostShell } from '@taucad/shell-service';
 
 import type { ProjectRevisions } from '#revisions.js';
 import { prepareKernelDescription, prepareKernelInputSchema, prepareKernelToolName } from '#prepare-kernel-tool.js';
-import { generateProjectId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 
 type ParameterActor = ActorRefFrom<typeof parameterSetMachine>;
@@ -941,6 +940,8 @@ const withProjectRoot = (
  * ```
  */
 export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRegistry => {
+  /** The project of the registry that only lists the print tools: none, so it refuses every print. */
+  const listedOnly = Symbol('listed-only');
   const acquisition = options.acquisition ?? hostAcquisition(process.env);
   /* Each root's registry, with the project id its print tools name. */
   const rooted = new Map<string, Readonly<{ registry: ToolRegistry; projectId: ProjectId | undefined }>>();
@@ -976,11 +977,12 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
    *
    * @param workspaceRoot - The tree this registry's tools read and write.
    * @param projectId - The durable project identity every print artifact sliced there names; without one nothing is printed.
+   *   `listedOnly` lists the print tools and refuses every print.
    * @returns The registry for that tree, and the machine settings owner it reads through.
    */
   const registryFor = (
     workspaceRoot: string,
-    projectId: ProjectId | undefined,
+    projectId: ProjectId | typeof listedOnly | undefined,
   ): Readonly<{ registry: ToolRegistry; settingsOwner: MachineSettingsOwner }> => {
     /* The fence and the skill overlay are one function on every host (charter
      * D1): this provider is the checkout, and what the agent sees over it is
@@ -1224,7 +1226,7 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
         ? {}
         : {
             print: {
-              projectId,
+              projectId: projectId === listedOnly ? undefined : projectId,
               readArtifact: async ({ path, signal }) => {
                 signal.throwIfAborted();
                 const bytes = await recordView.readFile(assertRootedPath(path));
@@ -1279,12 +1281,12 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
 
   const { projectIdOf } = options;
   /* A host whose calls name their own project lists the print tools whatever its own root holds; this registry only
-   * lists and settles answers, and the fresh id it names is never sliced under, since every call goes to its root's
-   * own. */
+   * lists and settles answers, since every call goes to its root's own. It names no project, so a print misrouted to
+   * it is refused before anything is read or sliced. */
   const live =
     projectIdOf === undefined
       ? rootedRegistry(options.workspaceRoot, options.projectId)
-      : registryFor(options.workspaceRoot, generateProjectId()).registry;
+      : registryFor(options.workspaceRoot, listedOnly).registry;
   const { prepareKernel } = options;
   const preparable = (): readonly HostPreparableKernel[] =>
     typeof options.preparableKernels === 'function' ? options.preparableKernels() : (options.preparableKernels ?? []);

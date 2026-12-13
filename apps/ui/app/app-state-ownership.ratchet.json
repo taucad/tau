@@ -120,6 +120,7 @@
       "apps/ui/app/runtime/ui-runtime.schema.ts",
       "apps/ui/app/runtime/usdz-runtime.definition.ts",
       "apps/ui/app/runtime/usdz-runtime.worker.ts",
+      "apps/ui/app/runtime/working-copies-migration.fixture.ts",
       "apps/ui/app/services/focused-project.fixture.ts",
       "apps/ui/app/services/project-sessions.fixture.ts",
       "apps/ui/app/services/sessions-store.ts",

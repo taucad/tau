@@ -5743,6 +5743,32 @@ describe('useProjectManager.createProject', () => {
     });
   });
 
+  /* W7 review: a sole copy's directory already gone, and the authority could not tell whether the id is anywhere else. */
+  it('retains local state and the journal when an absent result cannot prove the id gone', async () => {
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: fakeProjectId,
+      backend: 'opfs',
+      providerBasePath: fakeLocator.relativeDirectory,
+    });
+    mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
+    mockPermanentlyDeleteProjectDirectory.mockResolvedValueOnce({
+      status: 'absent',
+      remaining: [],
+      absence: 'unknown',
+    });
+    mockGetPendingProjectOperations
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([pendingPermanentDelete])
+      .mockResolvedValueOnce([pendingPermanentDelete]);
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow('identity-conflict');
+    expect(mockDeleteProjectResources).not.toHaveBeenCalled();
+    expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
+    expect(mockCompletePending).not.toHaveBeenCalled();
+  });
+
   it('retains local state and the journal when an absent result reveals a moved occurrence', async () => {
     const movedLocator: ProjectLocator = {
       ...fakeLocator,

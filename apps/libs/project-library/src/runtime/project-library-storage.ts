@@ -605,21 +605,26 @@ const namesDeleted = (locator: DirectoryKey, deleted: DirectoryKey): boolean =>
 
 /**
  * Check a permanent delete's outcome against what the authority found still holding the id (fast-path FW3): the id back
- * at the deleted place, in any spelling, is a conflict, and so is the id found only elsewhere after a delete that found
- * its directory already gone, unless another copy carried the id when the delete was journaled: a sole copy's delete
- * must not finish over a project that moved, whose row a pass re-points. No proof that the id is absent is asked for:
+ * at the deleted place, in any spelling, is a conflict, and so is a sole copy's delete that found its directory already
+ * gone unless the authority proved the id absent everywhere (`absence: 'absent'`): the id found elsewhere, or a read
+ * that could not tell (`unknown`, W7 review), may be the project moved, whose row a pass re-points, and the delete must
+ * not finish over it. No proof that the id is absent is asked for:
  * device state belongs to the copy now (W7), so a delete drops its own row's state and no other (fast-path W7 slot).
  */
 const checkDeleteOutcome = (
   operation: Extract<PendingProjectOperation, { kind: 'permanent-delete' }>,
-  result: Readonly<{ status: 'deleted' | 'absent'; remaining?: readonly ProjectLocator[] }>,
+  result: Readonly<{
+    status: 'deleted' | 'absent';
+    remaining?: readonly ProjectLocator[];
+    absence?: 'absent' | 'unknown';
+  }>,
 ): void => {
   const { storage } = operation;
   const deleted = { storageRootKey: persistentStorageRootKey(storage), relativeDirectory: storage.providerBasePath };
   const remaining = result.remaining ?? [];
   if (
     remaining.some((locator) => namesDeleted(locator, deleted)) ||
-    (result.status === 'absent' && remaining.length > 0 && operation.copy !== true)
+    (result.status === 'absent' && operation.copy !== true && result.absence !== 'absent')
   ) {
     throw new PendingProjectRecoveryError('identity-conflict');
   }

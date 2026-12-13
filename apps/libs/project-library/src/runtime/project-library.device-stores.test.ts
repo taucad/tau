@@ -48,6 +48,8 @@ vi.mock('#machines/library-discovery.machine.js', async (importOriginal) => {
 /* Each storage step that lets a key go, standing in: it names the key it released, as the real step does. */
 vi.mock('#runtime/project-library-storage.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  /* A start's pass finds no copy: the rows below are about what it releases, not what it lists. */
+  scanDiscovery: async () => ({ result: { entries: [], roots: [] }, rows: [], quarantinedLocators: new Map() }),
   applyDiscovery: async (
     _fileManager: unknown,
     _worker: unknown,
@@ -98,16 +100,17 @@ const worker = {
 const chatStore = mock<ChatStorage>();
 
 const release = vi.fn<(key: WorkingCopyId) => void>();
+const noSkew: ProjectLibraryServices['buildSkew'] = { isSuperseded: () => false, subscribe: () => () => undefined };
 const clearIntent = vi.fn<(key: WorkingCopyId) => void>();
 
-const services = (): ProjectLibraryServices => ({
+const services = (buildSkew: ProjectLibraryServices['buildSkew'] = noSkew): ProjectLibraryServices => ({
   startObjectStore: () => ({
     worker: { terminate: vi.fn() } as unknown as Worker,
     wrappedWorker: worker,
   }),
   reportFault: vi.fn(),
   reportWorkerFailed: vi.fn(),
-  buildSkew: { isSuperseded: () => false, subscribe: () => () => undefined },
+  buildSkew,
   createChatStore: () => chatStore,
   clearLegacyListing: vi.fn(),
   projectTemplates: {
@@ -124,7 +127,7 @@ const services = (): ProjectLibraryServices => ({
 });
 
 const libraries: ProjectLibrary[] = [];
-const startedLibrary = async (): Promise<ProjectLibrary> => {
+const startedLibrary = async (buildSkew?: ProjectLibraryServices['buildSkew']): Promise<ProjectLibrary> => {
   const facade = {
     recordFiles: {},
     workspace: { syncProjectRoots: async () => undefined },
@@ -133,7 +136,7 @@ const startedLibrary = async (): Promise<ProjectLibrary> => {
   const library = new ProjectLibrary({
     queryClient: new QueryClient(),
     rootFiles: () => root,
-    services: services(),
+    services: services(buildSkew),
   });
   libraries.push(library);
   library.start();
@@ -188,5 +191,30 @@ describe('ProjectLibrary device stores (project identity W9)', () => {
 
     expect(release).toHaveBeenCalledWith(separated);
     expect(release).not.toHaveBeenCalledWith(successor);
+  });
+
+  /* W9 review: a tab a newer build superseded writes nothing durable; its start's separations wait for the stop's end. */
+  it('should resume separations at the start only once the build-skew stop ends', async () => {
+    const skew = { superseded: true, listeners: new Set<() => void>() };
+    await startedLibrary({
+      isSuperseded: () => skew.superseded,
+      subscribe: (listener) => {
+        skew.listeners.add(listener);
+        return () => skew.listeners.delete(listener);
+      },
+    });
+    const library = libraries.at(-1)!;
+    await library.whenDiscoveryReady();
+    await flush();
+    expect(release).not.toHaveBeenCalledWith(separated);
+
+    skew.superseded = false;
+    for (const listener of skew.listeners) {
+      listener();
+    }
+
+    await vi.waitFor(() => {
+      expect(release).toHaveBeenCalledWith(separated);
+    });
   });
 });

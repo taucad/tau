@@ -1478,9 +1478,16 @@ export class ProjectLibrary<
       this.#bootstrapped = true;
       this.recovery.send({ type: 'discoveryReady' });
       this.access.send({ type: 'discoveryReady' });
-      /* A separation a crash cut short is finished, and what a separated row's old key holds released (W9). */
+      /* A separation a crash cut short is finished, and what a separated row's old key holds released (W9). Those are
+       * durable writes: while a newer build's stop is in force they wait, the rows still marked, for the stop to end
+       * (DF20, W9 review). */
       const resume = async (): Promise<void> => {
         try {
+          this.#syncWriteStop();
+          await until(this.discovery, (snapshot) => snapshot.matches({ stop: 'running' }));
+          if (this.#stopped) {
+            return;
+          }
           await this.commands.resumeSeparations();
         } catch (error) {
           this.#services.reportFault(asError(error));

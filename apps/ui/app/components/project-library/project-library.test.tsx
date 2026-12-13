@@ -31,7 +31,7 @@ import type {
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const listedCloudProject = projectIdSchema.parse('proj_cloud1000000000000000');
-const recoveryProject = projectIdSchema.parse('proj_recovery000000000000');
+const recoveryProject = projectIdSchema.parse('proj_recovery0000000000000');
 
 const routerContent = createContext<React.ReactNode>(null);
 

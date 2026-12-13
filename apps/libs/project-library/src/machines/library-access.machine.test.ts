@@ -286,6 +286,18 @@ describe('libraryAccess', () => {
       expect(harness.discovery.calls).toHaveLength(1);
     });
 
+    it('should not hold the migrated copy back for a minted copy of its project that recovers', async () => {
+      const harness = start();
+      settledLibrary(harness);
+      /* The minted copy's row holds the project id whose migrated key is the asked route: still another route. */
+      harness.send({ type: 'recoveriesChanged', recoveries: [mintedRecovery('m1', 'recovering', 'o1')] });
+      ask(harness, 'q1', key('m1'));
+      await flush();
+      /* Not held: with a row in the recovery set, the question reads the pass. */
+      expect(harness.answers('q1')).toEqual([]);
+      expect(harness.discovery.calls).toHaveLength(1);
+    });
+
     it('should answer recovery-failed for a failed row', () => {
       const harness = start();
       settledLibrary(harness);

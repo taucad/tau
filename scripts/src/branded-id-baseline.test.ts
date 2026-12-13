@@ -210,30 +210,83 @@ const selfPath = relative(root, import.meta.filename);
 const disablesPath = resolve(import.meta.dirname, 'branded-id-disables.json');
 /** The rules whose one-off disables the inventory lists: the three branded-id rules and the two project-id rules. */
 const disabledRules =
-  /tau-lint\/(?:branded-id-field|branded-id-signature|id-declaration|project-id-signature|project-id-parse-owner)\b/u;
+  /tau-lint\/(?:branded-id-field|branded-id-signature|id-declaration|project-id-signature|project-id-parse-owner)(?![\w-])/u;
 /**
- * A disable directive: a line or block comment that opens with `oxlint-disable` or `eslint-disable` (oxlint honours
- * both), with what follows it on the line. The comment may follow code with no space (`foo();// eslint-disable-line`)
- * or open a JSX expression container (`{/*`), but not a word, quote, backtick or backslash, so a directive quoted in
- * prose or written inside a string is not one.
+ * A disable directive: the body of a line or block comment that opens with `oxlint-disable` or `eslint-disable` (oxlint
+ * honours both), and what follows it. A doc comment (`/**`), a preserved one (`/*!`) and a `///` line open with
+ * another character, and oxlint does not honour them.
  */
-const disableComment =
-  /(?<![\w'"`\\])(?:\/\/|\/\*)\s*(?:es|ox)lint-disable(?:-next-line|-line)?(?=\s|\*\/|$)([^\n]*)/gmu;
+const disableDirective = /^\s*(?:es|ox)lint-disable(?:-next-line|-line)?(?=\s|$)([\s\S]*)$/u;
+/** Text that may open a bare directive, the rest of whose line names no rule. */
+const bareCandidate = /(?:es|ox)lint-disable(?:-next-line|-line)?[^\S\n]*(?:\*\/[^\S\n]*)?(?:$|--)/mu;
 /** The projects whose bare disables count: the ones the ratchet lints. */
 const lintedRoots = /^(?:apps|libs|packages)\//u;
 
-/** The rule list of a directive: what follows it, short of its `-- reason` and the block comment's end. */
-const ruleListOf = (rest: string): string => (rest.split('*/')[0] ?? '').split(/\s--\s|^--\s|\s--$/u)[0]?.trim() ?? '';
+/** The rule list of a directive: what follows it, short of its `-- reason`. */
+const ruleListOf = (rest: string): string => rest.split(/\s--\s|^--\s|\s--$/u)[0]?.trim() ?? '';
+
+/**
+ * The bodies of the comments in `text`: the trivia before each token of its syntax tree, on the token's line and after, so a directive written in a
+ * string, a template literal, a regular expression or JSX text is not one. JSX text has no trivia and is skipped, as are
+ * JSDoc nodes, which re-scan a doc comment's own text.
+ */
+const commentsIn = (file: string, text: string): string[] => {
+  const kind = /\.[cm]?tsx$/u.test(file)
+    ? ts.ScriptKind.TSX
+    : /\.[cm]?jsx?$/u.test(file)
+      ? ts.ScriptKind.JSX
+      : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind);
+  const bodies: string[] = [];
+  const seen = new Set<number>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isJSDoc(node) || (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode)) {
+      return;
+    }
+    const children = node.getChildren(source);
+    if (children.length > 0) {
+      for (const child of children) {
+        visit(child);
+      }
+      return;
+    }
+    if (node.kind === ts.SyntaxKind.JsxText || node.kind === ts.SyntaxKind.JsxTextAllWhiteSpaces) {
+      return;
+    }
+    // The trailing ranges are the comments on the line the trivia opens on, the leading ones those after it.
+    for (const range of [
+      ...(ts.getTrailingCommentRanges(text, node.pos) ?? []),
+      ...(ts.getLeadingCommentRanges(text, node.pos) ?? []),
+    ]) {
+      if (!seen.has(range.pos)) {
+        seen.add(range.pos);
+        bodies.push(
+          text.slice(range.pos + 2, range.kind === ts.SyntaxKind.SingleLineCommentTrivia ? range.end : range.end - 2),
+        );
+      }
+    }
+  };
+  visit(source);
+  return bodies;
+};
 
 /**
  * How many listed disables `text` holds: each directive that names one of the rules, and in `apps`, `libs` and
  * `packages` each bare one, which names no rule and so turns these rules off too.
  */
 const disablesIn = (file: string, text: string): number =>
-  [...text.matchAll(disableComment)].filter((match) => {
-    const ruleList = ruleListOf(match[1] ?? '');
-    return ruleList === '' ? lintedRoots.test(file) : disabledRules.test(ruleList);
-  }).length;
+  // Parsing every file that disables some rule takes tens of seconds: parse only a file that names one of these rules
+  // or holds a directive with nothing after it on its line.
+  disabledRules.test(text) || bareCandidate.test(text)
+    ? commentsIn(file, text).filter((body) => {
+        const match = disableDirective.exec(body);
+        if (match === null) {
+          return false;
+        }
+        const ruleList = ruleListOf(match[1] ?? '');
+        return ruleList === '' ? lintedRoots.test(file) : disabledRules.test(ruleList);
+      }).length
+    : 0;
 
 /** The files whose count in `next` is above `previous`, one line each. */
 const disableRaisesOf = (previous: Record<string, number>, next: Record<string, number>): string[] =>
@@ -310,6 +363,45 @@ describe('branded-id disables inventory', () => {
       '// a comment that mentions `// eslint-disable` in prose',
       "const header = '/* eslint-disable -- generated */';",
       '// eslint-disable-next-line tau-lint/id-declarations',
+    ].join('\n');
+    expect(disablesIn('packages/a/src/a.ts', text)).toBe(0);
+  });
+
+  it('should count a directive that follows a quote, a word or an identifier with no space', () => {
+    const text = [
+      'const id = raw as ProjectId// eslint-disable-line tau-lint/id-declaration',
+      "const q = 'a'// eslint-disable-line tau-lint/branded-id-field",
+      'q// eslint-disable-line tau-lint/branded-id-signature',
+      "'a'/* eslint-disable-line */",
+    ].join('\n');
+    expect(disablesIn('packages/a/src/a.ts', text)).toBe(4);
+  });
+
+  it('should not count a directive written inside a string, JSX text or a template literal', () => {
+    expect(disablesIn('packages/a/src/a.ts', 'const s = "see // eslint-disable-line tau-lint/id-declaration";')).toBe(
+      0,
+    );
+    expect(disablesIn('packages/a/src/a.tsx', 'const p = <p>// eslint-disable tau-lint/id-declaration</p>;')).toBe(0);
+    expect(disablesIn('packages/a/src/a.tsx', 'const p = <p>/* eslint-disable */</p>;')).toBe(0);
+    expect(
+      disablesIn('packages/a/src/a.ts', `const t = \`\${a} // eslint-disable-line tau-lint/branded-id-field \${b}\`;`),
+    ).toBe(0);
+    expect(disablesIn('packages/a/src/a.ts', 'const t = `/* eslint-disable */`;')).toBe(0);
+  });
+
+  it('should not count a doc comment, a preserved comment or a triple-slash line, which oxlint does not honour', () => {
+    const text = [
+      '/** eslint-disable-next-line tau-lint/id-declaration */',
+      '/*! eslint-disable tau-lint/id-declaration */',
+      '/// eslint-disable-next-line tau-lint/id-declaration',
+    ].join('\n');
+    expect(disablesIn('packages/a/src/a.ts', text)).toBe(0);
+  });
+
+  it('should not count a rule whose name only starts with a listed one', () => {
+    const text = [
+      '// eslint-disable-next-line tau-lint/branded-id-field-x',
+      '// eslint-disable-next-line tau-lint/id-declaration_x',
     ].join('\n');
     expect(disablesIn('packages/a/src/a.ts', text)).toBe(0);
   });

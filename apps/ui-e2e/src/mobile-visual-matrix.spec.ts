@@ -35,9 +35,10 @@ import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
  * least 24px, wholly inside the viewport and its clip, and is what a tap at its centre reaches; the top bar's and the
  * nav's controls are 40px, the viewer's are 36px (28px from 768px) and centred, the grabber's target is 40px, nothing
  * blank sits under the nav, and the composer and Send clear it. The same holds in all four themes, at 200% text, with a 34px
- * home-indicator inset and with reduced motion, which also stills the status glyph and the sheet's slide. 767px is the
- * last phone width and 768px the first desktop one; a coarse-pointer tablet and a landscape phone keep the desktop
- * composition with the coarse rules (D12). Screenshots are saved for the record beside the boxes.
+ * home-indicator inset and with reduced motion, which also stills the status glyph and the sheet's slide. Under a coarse
+ * pointer 743px is the last phone width and 744px the first desktop one (Mobile UI Policy, Rule 10); a coarse-pointer
+ * tablet keeps the desktop composition with the coarse rules (D12), and a phone held sideways (844×390) is a phone.
+ * Screenshots are saved for the record beside the boxes.
  */
 
 const seedRoute = '/__e2e/chat-attachments';
@@ -1225,23 +1226,23 @@ describe.each(themes)('the phone shell in %s', (theme) => {
   });
 });
 
-describe('the 767/768 breakpoint', () => {
-  test('keeps the phone composition at 767px and the desktop one at 768px', async () => {
-    const phone = { width: 767, height: 1024 };
+describe('the 743/744 touch breakpoint', () => {
+  test('keeps the phone composition at 743px and the desktop one at 744px, an iPad mini held upright', async () => {
+    const phone = { width: 743, height: 1024 };
     await openPhoneProject(phone);
     await expectStage(phone);
     await expectChatAtHalf(phone);
-    await target.screenshot(undefined, 'mobile-matrix-breakpoint-767.png');
+    await target.screenshot(undefined, 'mobile-matrix-breakpoint-743.png');
 
-    await target.setViewport({ width: 768, height: 1024 });
+    await target.setViewport({ width: 744, height: 1024 });
     await target.expectCount(navigation(), 0, 30_000);
     await target.expectCount(topBar(), 0, 30_000);
     await target.expectVisible(chatLaneToggle(), 60_000);
     await waitForModelReady();
     await motionSettled();
     await expect.poll(measureHorizontalOverflow).toEqual({ document: 0, scroller: 0, offenders: [] });
-    await expectWholeLayer('desktop at 768');
-    await target.screenshot(undefined, 'mobile-matrix-breakpoint-768.png');
+    await expectWholeLayer('desktop at 744');
+    await target.screenshot(undefined, 'mobile-matrix-breakpoint-744.png');
   });
 });
 
@@ -1282,9 +1283,10 @@ const expectCoarseDesktop = async (state: string): Promise<void> => {
 };
 
 describe('the desktop composition under a coarse pointer', () => {
+  /* 844×500 is the first height a coarse pointer 844 wide is a desktop: 390 tall is a phone held sideways (Rule 10). */
   test.each([
     { width: 768, height: 1024 },
-    { width: 844, height: 390 },
+    { width: 844, height: 500 },
   ])('keeps active tools reachable in a narrow desktop viewer at $width×$height', async (viewport) => {
     await target.commands.uiOpenTarget({ hasTouch: true });
     await prepareComposerPage();
@@ -1357,16 +1359,17 @@ describe('the desktop composition under a coarse pointer', () => {
     await target.screenshot(undefined, 'mobile-matrix-tablet-1024x1366.png');
   });
 
-  test('keeps a landscape phone at 844×390 on the desktop layout with the composer and Send whole', async () => {
-    await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
-    await prepareComposerPage();
-    await target.setViewport({ width: 844, height: 390 });
-    await target.navigate(seedRoute);
-    await target.expectUrl(/\/w\/[^/]+\/[^/?]+/u, 120_000);
+  test('draws a phone held sideways at 844×390 as the phone shell, with the composer and Send whole', async () => {
+    const landscape = { width: 844, height: 390 };
+    await openPhoneProject(landscape);
     await waitForModelReady();
     await motionSettled();
-    await expectCoarseDesktop('landscape 844×390');
+    /* Rule 10 (2026-12-13): a coarse pointer under 500px tall is a phone, so the docks, tabs and splits stay away. */
+    await target.expectCount(chatLaneToggle(), 0);
+    await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
+    await tapDestination('Chat');
     await target.expectVisible(composer(), 60_000);
+    await sheetSettled();
     for (const [what, locator] of [
       ['The composer', composer()],
       ['Send', send()],

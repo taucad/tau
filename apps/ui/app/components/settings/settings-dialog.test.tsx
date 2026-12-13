@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SidebarProvider } from '@taucad/ui/components/sidebar';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
+import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -175,10 +176,10 @@ function SettingsTestSurface({ url = '/home/project?settings=general' }: { reado
   );
 }
 
-/** Report a viewport below the 768px breakpoint, as a phone does. */
+/** Report a phone viewport (`useIsMobile`'s query). */
 function emulatePhone(): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === '(max-width: 767px)',
+    matches: query === phoneMediaQuery,
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,

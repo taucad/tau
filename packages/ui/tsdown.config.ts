@@ -104,6 +104,7 @@ const baseConfig: UserConfig = {
     'src/utils/keys.ts',
     'src/utils/label.ts',
     'src/utils/number.ts',
+    'src/utils/phone-viewport.ts',
     'src/utils/platform.ts',
     'src/utils/pointer-capture.ts',
     'src/utils/wait-timing.ts',

@@ -4,6 +4,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveSurfaceProvider, useIsMobile } from '#hooks/use-mobile.js';
+import { phoneMediaQuery } from '#utils/phone-viewport.js';
 
 import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 
@@ -51,6 +52,15 @@ describe('useIsMobile', () => {
 
     expect(seen[0]).toBe(true);
     expect(seen.every(Boolean)).toBe(true);
+  });
+
+  it('should match the shared phone condition, the one `max-md:` and `md:` draw from (Mobile UI Policy, Rule 10)', () => {
+    stubViewport(false);
+    renderHook(() => useIsMobile());
+
+    const queries = vi.mocked(globalThis.matchMedia).mock.calls.map(([query]) => query);
+    expect(queries.length).toBeGreaterThan(0);
+    expect(new Set(queries)).toEqual(new Set([phoneMediaQuery]));
   });
 
   it('follows the viewport across the breakpoint', () => {

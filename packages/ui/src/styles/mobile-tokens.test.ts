@@ -78,7 +78,7 @@ describe('phone sizes', () => {
   it('sets the sheet row text to 17/24 at phone width and leaves it at 14/20 from md up', () => {
     expect(light['--text-row']).toBe('0.875rem');
     expect(light['--text-row--line-height']).toBe('1.25rem');
-    expect(block('@media (width < 48rem) {\n  :root {')).toEqual({
+    expect(block(':root {\n  @variant max-md {')).toEqual({
       '--text-row': '1.0625rem',
       '--text-row--line-height': '1.5rem',
     });

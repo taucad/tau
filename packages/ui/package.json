@@ -146,6 +146,7 @@
     "./utils/keys": "./src/utils/keys.ts",
     "./utils/label": "./src/utils/label.ts",
     "./utils/number": "./src/utils/number.ts",
+    "./utils/phone-viewport": "./src/utils/phone-viewport.ts",
     "./utils/platform": "./src/utils/platform.ts",
     "./utils/pointer-capture": "./src/utils/pointer-capture.ts",
     "./utils/wait-timing": "./src/utils/wait-timing.ts",
@@ -656,6 +657,11 @@
         "types": "./dist/utils/number.d.mts",
         "import": "./dist/utils/number.mjs",
         "default": "./dist/utils/number.mjs"
+      },
+      "./utils/phone-viewport": {
+        "types": "./dist/utils/phone-viewport.d.mts",
+        "import": "./dist/utils/phone-viewport.mjs",
+        "default": "./dist/utils/phone-viewport.mjs"
       },
       "./utils/platform": {
         "types": "./dist/utils/platform.d.mts",

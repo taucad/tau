@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
 import { localDatabaseName } from '@taucad/utils/worktree-database';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { gitE2EApiUrl, gitE2EFrontendUrl } from '#git/config.js';
 
 /**
@@ -276,8 +277,8 @@ export const resetOwnerStorage = async (owner: TauCloudOwner): Promise<void> => 
   );
 };
 
-/** A fresh project id in the shape `isProjectRepositoryId` accepts. */
-export const gitE2EProjectId = (): string => generatePrefixedId('proj');
+/** A fresh project id, minted by the project id's own owner. */
+export const gitE2EProjectId = (): ProjectId => generateProjectId();
 
 /**
  * Remove everything one owner left behind that may be removed.

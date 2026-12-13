@@ -72,7 +72,7 @@ import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
 import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProjA = routeKeyFixture('proj_a');
 const keyProjB = routeKeyFixture('proj_b');
@@ -111,7 +111,7 @@ vi.mock('#machines/inspector.js', () => ({
 }));
 
 const { queuedSendOutcome } = await import('#lib/queued-send-outcome.js');
-const { ChatSessionStore, outboxWaitLineMilliseconds, presentMessages, reconnectingCueMilliseconds } =
+const { ChatSessionStore, outboxWaitLineMilliseconds, presentMessages, reconnectingCueMilliseconds, startupRunIdOf } =
   await import('#services/chat-session-store.js');
 const { selectVisibleChatError } = await import('#routes/w.$workspace.$project/chat-error.js');
 const { attachmentSendBlockReason, buildUserMessage } = await import('#utils/chat.utils.js');
@@ -332,6 +332,20 @@ function publishAdmission(
     request: await request(gesture),
   }));
 }
+
+describe('startupRunIdOf', () => {
+  /* A reload re-sends the seed's start under the run its startup request names, so no request may mint a fresh run. */
+  it('should derive the same run from the same startup request, whatever its shape', () => {
+    expect(startupRunIdOf('req_0123456789ABCDEFGHijk')).toBe('run_0123456789ABCDEFGHijk');
+    for (const requestId of ['0f8fad5b-d9cb-469f-a165-70867728950e', 'req_stale_seed_read', 'x']) {
+      expect(runIdSchema.safeParse(startupRunIdOf(requestId)).success, requestId).toBe(true);
+      expect(startupRunIdOf(requestId), requestId).toBe(startupRunIdOf(requestId));
+    }
+    expect(startupRunIdOf('0f8fad5b-d9cb-469f-a165-70867728950e')).not.toBe(
+      startupRunIdOf('7c9e6679-7425-40de-944b-e07fc1f90ae7'),
+    );
+  });
+});
 
 describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   // An SDK watch requires a visible admitted input; lifecycle-only logs cannot

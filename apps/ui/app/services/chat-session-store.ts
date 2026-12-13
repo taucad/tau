@@ -1017,13 +1017,20 @@ const commandableRunId = (runId: string): RunId | undefined => runIdSchema.safeP
 
 /**
  * The run a chat's startup request starts: the request id's body under the run prefix, so a reload re-sends the same
- * start for the same request. A startup request that holds no such body starts a fresh run.
+ * start for the same request. A startup request of another shape (one an earlier version wrote, such as a UUID) starts
+ * the run its last 21 letters and digits name, padded with zeros, so a reload derives the same run from it too.
  *
  * @param requestId - The chat's startup request id (`req_` and 21 letters or digits).
- * @returns The run it starts.
+ * @returns The run it starts, the same for the same request id.
  */
-const startupRunIdOf = (requestId: string): RunId =>
-  runIdSchema.safeParse(`${idPrefix.run}_${requestId.slice(requestId.indexOf('_') + 1)}`).data ?? generateRunId();
+export const startupRunIdOf = (requestId: string): RunId =>
+  runIdSchema.safeParse(`${idPrefix.run}_${requestId.slice(requestId.indexOf('_') + 1)}`).data ??
+  runIdSchema.parse(
+    `${idPrefix.run}_${requestId
+      .replaceAll(/[^\dA-Za-z]/gu, '')
+      .slice(-21)
+      .padStart(21, '0')}`,
+  );
 
 const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
   answer.status === 'refused' &&

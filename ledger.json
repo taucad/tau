@@ -1,72 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-13T21:26:38.285Z",
+  "updatedAt": "2026-12-13T21:33:03.373Z",
   "ingested": [
-    {
-      "run": 46310155968,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3023",
-      "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-      "at": "2026-11-29T21:27:36Z",
-      "conclusion": "success",
-      "artifacts": 54,
-      "counted": 18426,
-      "replayed": 37103,
-      "rejected": 0
-    },
-    {
-      "run": 46311113220,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3030",
-      "sha": "829b2496ac62e2e7249c5f55cc7a9cddd2e8e23a",
-      "at": "2026-11-29T21:28:46Z",
-      "conclusion": "cancelled",
-      "artifacts": 30,
-      "counted": 15237,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46311194449,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3031",
-      "sha": "9f691f9253c2154879ac30202d51e6de07706054",
-      "at": "2026-11-29T21:28:40Z",
-      "conclusion": "cancelled",
-      "artifacts": 4,
-      "counted": 1164,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46311321179,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3029",
-      "sha": "988bef54a45ab09f27ab77d2ae7d71c5c003be3c",
-      "at": "2026-11-29T21:28:47Z",
-      "conclusion": "cancelled",
-      "artifacts": 23,
-      "counted": 15147,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46311632898,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3033",
-      "sha": "311413947794ea8ea22b04d5fc3c9712c4a3f2c7",
-      "at": "2026-11-29T21:28:46Z",
-      "conclusion": "cancelled",
-      "artifacts": 2,
-      "counted": 1144,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 46312290875,
       "attempt": 1,
@@ -22610,6 +22545,19 @@
       "counted": 19694,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49166073050,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "530bb308445da9df22e630d7919dfd49d270f901",
+      "at": "2026-12-13T21:32:54Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -22956,14 +22904,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 593,
-      "tests": 593,
+      "executions": 594,
+      "tests": 594,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-13T16:39:51Z",
+      "lastSeen": "2026-12-13T21:32:54Z",
       "targets": {
-        "vitest linux-x64 project=suites": 560
+        "vitest linux-x64 project=suites": 561
       }
     },
     "archive-core:test": {
@@ -40826,34 +40774,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "13467563037215211921",
-          "variant": "linux-x64",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 105,
-          "variantExecution": 105,
-          "error": "TimeoutError: locator.waitFor: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 46311194449,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:40Z",
-          "hash": "10582356773385984955",
-          "variant": "linux-x64",
-          "sha": "9f691f9253c2154879ac30202d51e6de07706054",
-          "lineage": "pr-3031",
-          "base": "829b2496ac62e2e7249c5f55cc7a9cddd2e8e23a",
-          "execution": 106,
-          "variantExecution": 106,
-          "error": "TimeoutError: locator.waitFor: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46312298445,
           "attempt": 1,
@@ -74889,20 +74809,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "14001453571484363861",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 159,
-          "variantExecution": 159,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46312294489,
           "attempt": 1,
           "at": "2026-11-29T21:44:49Z",
@@ -80528,48 +80434,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "13925888031573575573",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 177,
-          "variantExecution": 177,
-          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 46311113220,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:46Z",
-          "hash": "5049231772442314640",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "829b2496ac62e2e7249c5f55cc7a9cddd2e8e23a",
-          "lineage": "pr-3030",
-          "base": "f4014f5dc281c7c8b6772772fd35f19423eaf354",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 46311321179,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:47Z",
-          "hash": "15442306818925758037",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "988bef54a45ab09f27ab77d2ae7d71c5c003be3c",
-          "lineage": "pr-3029",
-          "base": "9f691f9253c2154879ac30202d51e6de07706054",
-          "execution": 179,
-          "variantExecution": 179,
-          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 46312294489,
           "attempt": 1,
@@ -89253,34 +89117,6 @@
       ],
       "openFailures": [
         {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "5725299041960034687",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 168,
-          "variantExecution": 168,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 46311113220,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:46Z",
-          "hash": "15923483312687745489",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "829b2496ac62e2e7249c5f55cc7a9cddd2e8e23a",
-          "lineage": "pr-3030",
-          "base": "f4014f5dc281c7c8b6772772fd35f19423eaf354",
-          "execution": 169,
-          "variantExecution": 169,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46312294489,
           "attempt": 1,
           "at": "2026-11-29T21:44:49Z",
@@ -91772,48 +91608,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "772758590213305470",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 156,
-          "variantExecution": 156,
-          "error": "AssertionError: expected 'This model is paused' to match /Switch to another model to continue\\./u",
-          "shadow": true
-        },
-        {
-          "run": 46311113220,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:46Z",
-          "hash": "9588037505213438393",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "829b2496ac62e2e7249c5f55cc7a9cddd2e8e23a",
-          "lineage": "pr-3030",
-          "base": "f4014f5dc281c7c8b6772772fd35f19423eaf354",
-          "execution": 157,
-          "variantExecution": 157,
-          "error": "AssertionError: expected 'This model is paused' to match /Switch to another model to continue\\./u",
-          "shadow": true
-        },
-        {
-          "run": 46311321179,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:47Z",
-          "hash": "17865169854480802179",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "988bef54a45ab09f27ab77d2ae7d71c5c003be3c",
-          "lineage": "pr-3029",
-          "base": "9f691f9253c2154879ac30202d51e6de07706054",
-          "execution": 158,
-          "variantExecution": 158,
-          "error": "AssertionError: expected 'This model is paused' to match /Switch to another model to continue\\./u",
-          "shadow": true
-        },
         {
           "run": 46312294489,
           "attempt": 1,
@@ -167896,34 +167690,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "13063628638735091600",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 93,
-          "variantExecution": 93,
-          "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
-          "shadow": true
-        },
-        {
-          "run": 46311113220,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:46Z",
-          "hash": "6095557399696483432",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "829b2496ac62e2e7249c5f55cc7a9cddd2e8e23a",
-          "lineage": "pr-3030",
-          "base": "f4014f5dc281c7c8b6772772fd35f19423eaf354",
-          "execution": 94,
-          "variantExecution": 94,
-          "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
-          "shadow": true
-        },
-        {
           "run": 46312294489,
           "attempt": 1,
           "at": "2026-11-29T21:44:49Z",
@@ -172997,34 +172763,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "13063628638735091600",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 93,
-          "variantExecution": 93,
-          "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
-          "shadow": true
-        },
-        {
-          "run": 46311113220,
-          "attempt": 1,
-          "at": "2026-11-29T21:28:46Z",
-          "hash": "6095557399696483432",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "829b2496ac62e2e7249c5f55cc7a9cddd2e8e23a",
-          "lineage": "pr-3030",
-          "base": "f4014f5dc281c7c8b6772772fd35f19423eaf354",
-          "execution": 94,
-          "variantExecution": 94,
-          "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
-          "shadow": true
-        },
         {
           "run": 46312294489,
           "attempt": 1,
@@ -184808,20 +184546,6 @@
       ],
       "openFailures": [
         {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "15945878494475976844",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 92,
-          "variantExecution": 92,
-          "error": "AssertionError: expected 4 to be 2 // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46312294489,
           "attempt": 1,
           "at": "2026-11-29T21:44:49Z",
@@ -190260,20 +189984,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "12917040507238758197",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 136,
-          "variantExecution": 136,
-          "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46312294489,
           "attempt": 1,
           "at": "2026-11-29T21:44:49Z",
@@ -191918,20 +191628,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "12917040507238758197",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 136,
-          "variantExecution": 136,
-          "error": "AssertionError: expected 'No saved usage for this viewRetry' to be 'Sign in to see your Tau usage.' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46312294489,
           "attempt": 1,
           "at": "2026-11-29T21:44:49Z",
@@ -192598,20 +192294,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "12917040507238758197",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 136,
-          "variantExecution": 136,
-          "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 46312294489,
           "attempt": 1,
@@ -193371,20 +193053,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "12021314730436624747",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 151,
-          "variantExecution": 151,
-          "error": "AssertionError: one pair should land in the snap window, or this row proves nothing: [{\"requestedGapMilliseconds\":400,\"timeline\":{\"firstDragMilliseconds\":5520,\"secondDragMilliseconds\":4796,\"gapMilliseconds\":1025,\"longestPauseMilliseconds\":398}},{\"requestedGapMilliseconds\":0,\"timeline\":{\"firstDragMi…",
-          "shadow": true
-        },
         {
           "run": 46312294489,
           "attempt": 1,
@@ -201549,20 +201217,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46310155968,
-          "attempt": 1,
-          "at": "2026-11-29T21:27:36Z",
-          "hash": "5725299041960034687",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
-          "lineage": "pr-3023",
-          "base": "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
-          "execution": 167,
-          "variantExecution": 167,
-          "error": "Error: page.evaluate: NotFoundError: A requested file or directory could not be found at the time an operation was processed.",
-          "shadow": true
-        },
         {
           "run": 46317451544,
           "attempt": 1,

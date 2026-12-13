@@ -6115,7 +6115,15 @@ describe('useProjectManager.createProject', () => {
 
   /* Branded ids ID2 (R6, OQ-B5): an operation journaled before operations had their own prefix holds a request id. Its
    * row is refused, not migrated: it lists as failed and discardable, its replay touches nothing, and the journal read
-   * and the other rows go on. */
+   * and the other rows go on: another project's row journaled beside it still commits. */
+  const besideProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
+  const rowBesideLegacy: PendingProjectOperation = {
+    ...pendingCreate,
+    operationId: testOperationId('beside'),
+    projectId: besideProjectId,
+    providerBasePath: 'other-project',
+    library: migratedLibraryState(besideProjectId, { lastActivityAt: 10 }),
+  };
   it.each([
     ['a create', { ...pendingCreate, operationId: 'req_aaaaaaaaaaaaaaaaaaaaa' }],
     ['a staged import', { ...pendingCreate, files: {}, staging: { operationId: 'req_staged' } }],
@@ -6123,17 +6131,24 @@ describe('useProjectManager.createProject', () => {
   ] satisfies ReadonlyArray<readonly [string, PendingProjectOperation]>)(
     'refuses %s journaled under the request prefix, lists it as failed and discards it',
     async (_name, legacy) => {
-      mockGetPendingProjectOperations.mockResolvedValue([legacy]);
+      mockGetPendingProjectOperations.mockResolvedValue([legacy, rowBesideLegacy]);
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
+      await result.current.getProjectListing();
+      await vi.waitFor(() => {
+        expect(mockCompletePending).toHaveBeenCalledWith(rowBesideLegacy.operationId);
+      });
       await vi.waitFor(async () => {
         await expect(result.current.getProjectListing()).resolves.toMatchObject({
           recoveries: [{ operationId: legacy.operationId, status: 'failed', reason: 'local-state-error' }],
         });
       });
-      expect(mockCommitPendingProjectDirectory).not.toHaveBeenCalled();
+      expect(mockCommitPendingProjectDirectory).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ projectId: besideProjectId }),
+      );
       expect(mockPermanentlyDeleteProjectDirectory).not.toHaveBeenCalled();
-      expect(mockCompletePending).not.toHaveBeenCalled();
+      expect(mockCompletePending).toHaveBeenCalledExactlyOnceWith(rowBesideLegacy.operationId);
+      mockCompletePending.mockClear();
 
       mockGetPendingProjectOperations.mockResolvedValue([]);
       await act(async () => result.current.discardRecovery(legacy.operationId));

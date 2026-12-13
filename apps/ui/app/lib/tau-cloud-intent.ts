@@ -5,9 +5,10 @@
 import { z } from 'zod';
 import { Topic } from '@taucad/events';
 import { getRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
-import { projectIdSchema } from '@taucad/project-core/project-id';
-import type { ProjectId } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { cloudProjectOf, knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
+import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 
 export const deletionReceiptSchema = z.discriminatedUnion('state', [
   z.object({ id: projectIdSchema, name: z.string(), state: z.enum(['checking', 'deleting']) }),
@@ -34,8 +35,8 @@ export const readDeletionReceipts = (account: string | undefined): DeletionRecei
     return [];
   }
 };
-/** Known intent fences stale cards and default/open connection gestures. @public */
-export const getCloudDeletionState = (projectId: string): DeletionReceipt['state'] | undefined =>
+/** Known intent fences stale cards and default/open connection gestures. A receipt names a project, never a copy. @public */
+export const getCloudDeletionState = (projectId: ProjectId): DeletionReceipt['state'] | undefined =>
   readDeletionReceipts(getRevisionSessionUser()?.id).find((entry) => entry.id === projectId)?.state;
 
 /**
@@ -63,9 +64,9 @@ const intentKey = (routeKey: string): string => `${intentKeyPrefix}${routeKey}`;
 type TransientIntent = {
   intent: TauCloudIntent | undefined;
   account: string | undefined;
-  projectId: string | undefined;
+  projectId: ProjectId | undefined;
 };
-const transientIntents = new Map<string, TransientIntent>();
+const transientIntents = new Map<WorkingCopyId, TransientIntent>();
 const intentOwnerKey = (routeKey: string): string => `${intentKey(routeKey)}:account`;
 /*
  * The project a key's intent belongs to, kept beside it only when the key is not that project's own id: a migrated key
@@ -90,7 +91,7 @@ const isIntent = (value: unknown): value is TauCloudIntent =>
  * @returns Its project id, or `undefined` while none is known.
  * @public
  */
-export const intentProjectOf = (routeKey: string): ProjectId | undefined => {
+export const intentProjectOf = (routeKey: WorkingCopyId): ProjectId | undefined => {
   const row = knownWorkingCopy(routeKey);
   if (row !== undefined) {
     return row.projectId;
@@ -112,8 +113,8 @@ export const intentProjectOf = (routeKey: string): ProjectId | undefined => {
 };
 
 /** The keys whose intent belongs to a project: its migrated key, and every other working copy recorded as its. */
-const intentKeysOf = (projectId: string): Set<string> => {
-  const keys = new Set([projectId]);
+const intentKeysOf = (projectId: ProjectId): Set<WorkingCopyId> => {
+  const keys = new Set([migratedWorkingCopyId(projectId)]);
   for (const [key, pending] of transientIntents) {
     if (pending.projectId === projectId) {
       keys.add(key);
@@ -127,7 +128,11 @@ const intentKeysOf = (projectId: string): Set<string> => {
         name.endsWith(projectSuffix) &&
         globalThis.localStorage.getItem(name) === projectId
       ) {
-        keys.add(name.slice(intentKeyPrefix.length, -projectSuffix.length));
+        /* A stored name that is not a route key names no copy this can clear. */
+        const routeKey = routeIdOrUndefined(name.slice(intentKeyPrefix.length, -projectSuffix.length));
+        if (routeKey !== undefined) {
+          keys.add(routeKey);
+        }
       }
     }
   } catch {
@@ -143,7 +148,7 @@ const intentKeysOf = (projectId: string): Set<string> => {
  * @public
  */
 export const tauCloudIntent = Object.freeze({
-  get(routeKey: string): TauCloudIntent | undefined {
+  get(routeKey: WorkingCopyId): TauCloudIntent | undefined {
     const pending = transientIntents.get(routeKey);
     if (pending !== undefined) {
       return pending.intent;
@@ -164,9 +169,9 @@ export const tauCloudIntent = Object.freeze({
    * so a caller holding only a minted key is still fenced by its project's deletion (W7).
    */
   set(
-    routeKey: string,
+    routeKey: WorkingCopyId,
     intent: TauCloudIntent | undefined,
-    projectId: string | undefined = intentProjectOf(routeKey),
+    projectId: ProjectId | undefined = intentProjectOf(routeKey),
   ): void {
     /*
      * W7, from the W5 review: the guard checks the copy's project, never its key; the `:project` record is written
@@ -183,7 +188,7 @@ export const tauCloudIntent = Object.freeze({
         globalThis.localStorage.removeItem(intentKey(routeKey));
         globalThis.localStorage.removeItem(intentProjectKey(routeKey));
       } else {
-        if (projectId !== undefined && projectId !== routeKey) {
+        if (projectId !== undefined && migratedWorkingCopyId(projectId) !== routeKey) {
           globalThis.localStorage.setItem(intentProjectKey(routeKey), projectId);
         }
         globalThis.localStorage.setItem(intentKey(routeKey), intent);
@@ -206,7 +211,7 @@ export const tauCloudIntent = Object.freeze({
    *
    * @param projectId - The deleted project.
    */
-  clearProject(projectId: string): void {
+  clearProject(projectId: ProjectId): void {
     for (const routeKey of intentKeysOf(projectId)) {
       tauCloudIntent.set(routeKey, undefined, projectId);
     }
@@ -214,28 +219,31 @@ export const tauCloudIntent = Object.freeze({
   subscribe: (listener: () => void): (() => void) => intentTopic.subscribe(listener),
 });
 
-/** Whether a cloud project still awaits its first authored download. */
-export const isCloudProjectPending = (projectId: string): boolean => tauCloudIntent.get(projectId) === 'open';
+/**
+ * Whether a working copy of a cloud project still awaits its first authored download. The intent is per copy, so this
+ * takes the copy's route key: a minted copy's key is not its project id.
+ */
+export const isCloudProjectPending = (routeKey: WorkingCopyId): boolean => tauCloudIntent.get(routeKey) === 'open';
 
 /** Why a pending open goes no further under this account: the one account that may continue it is the opener's. */
 export const cloudOpenAccountReason = 'Sign in with the account you used to open this project.';
 
 /** Prevent a pending gesture from connecting under a different signed-in account. */
-export const canOpenCloudProject = (projectId: string): boolean => {
+export const canOpenCloudProject = (routeKey: WorkingCopyId): boolean => {
   /* The argument is the copy's route key: its project is what a deletion receipt names (W7); none known, none fenced. */
-  const cloudProjectId = intentProjectOf(projectId);
+  const cloudProjectId = intentProjectOf(routeKey);
   if (cloudProjectId !== undefined && getCloudDeletionState(cloudProjectId) !== undefined) {
     return false;
   }
-  const pending = transientIntents.get(projectId);
+  const pending = transientIntents.get(routeKey);
   if (pending !== undefined) {
     return pending.account === getRevisionSessionUser()?.id;
   }
   try {
-    const owner = globalThis.localStorage.getItem(intentOwnerKey(projectId));
+    const owner = globalThis.localStorage.getItem(intentOwnerKey(routeKey));
     return owner === null || owner === getRevisionSessionUser()?.id;
   } catch {
-    const pending = transientIntents.get(projectId);
+    const pending = transientIntents.get(routeKey);
     return pending === undefined || pending.account === getRevisionSessionUser()?.id;
   }
 };

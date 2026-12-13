@@ -559,7 +559,7 @@ export const useOpenCloudProject = (
         }
         /* `open` is set by the create, on the created row's minted key, once it is journaled and before its directory
          * is committed (audit row 19): a commit that fails part way leaves it with the stub its replay commits. */
-        let createdKey: string | undefined;
+        let createdKey: WorkingCopyId | undefined;
         try {
           const created = await createProject(
             besides === undefined

@@ -136,9 +136,9 @@ export type SessionRevisionsCloseDebtPort = Readonly<{
   clear: (key: SessionRevisionsCloseDebtKey, token: string) => void;
 }>;
 
-/** What a gesture's continued Tau Cloud open is: the project, its account and client, and when it ends. */
+/** What a gesture's continued Tau Cloud open is: the working copy's route key, its account and client, and when it ends. */
 export type SessionRevisionsCloudOpenContinuation = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   account: string;
   client: RevisionClient;
   /** The gesture asserted the project active itself, just before. */
@@ -147,12 +147,15 @@ export type SessionRevisionsCloudOpenContinuation = Readonly<{
   signal: AbortSignal;
 }>;
 
-/** Whether a Tau Cloud open is still owed for a project (its intent is `open`): its value, and its changes. */
+/**
+ * Whether a Tau Cloud open is still owed for a working copy (its intent is `open`): its value, and its changes. The
+ * intent is per copy, so each read takes the copy's route key, never its project id.
+ */
 export type SessionRevisionsCloudOpenPort = Readonly<{
-  get: (projectId: string) => boolean;
+  get: (routeKey: WorkingCopyId) => boolean;
   subscribe: (listener: () => void) => () => void;
-  /** Whether this account may continue the project's open (SP2h); absent, it may. */
-  canOpen?: (projectId: string) => boolean;
+  /** Whether this account may continue the copy's open (SP2h); absent, it may. */
+  canOpen?: (routeKey: WorkingCopyId) => boolean;
   /**
    * Connect the project's Tau remote and hold its open (`continueCloudOpen`), for an open the *Open* gesture starts
    * before its session (STO-25 SP6); absent, a gesture opens the client and leaves the remote to the session's route.
@@ -379,16 +382,16 @@ export const createSessionRevisionsAheadPorts = (
   anonymity: { get: getAnonymousRevisions, subscribe: subscribeAnonymousRevisions },
   salt: { get: getRevisionSalt, subscribe: subscribeRevisionSalt, request: requestRevisionSalt },
   cloudOpen: {
-    get: (projectId) => tauCloudIntent.get(projectId) === 'open',
+    get: (routeKey) => tauCloudIntent.get(routeKey) === 'open',
     subscribe: tauCloudIntent.subscribe,
     canOpen: canOpenCloudProject,
-    continueOpen: async ({ projectId, account, client, asserted, signal }) => {
+    continueOpen: async ({ routeKey, account, client, asserted, signal }) => {
       await continueCloudOpen({
-        routeKey: projectId,
+        routeKey,
         account,
         asserted,
         signal,
-        connect: async () => revisionCommandsFor(client, projectId).connectRemote('tau'),
+        connect: async () => revisionCommandsFor(client, routeKey).connectRemote('tau'),
       });
     },
   },
@@ -533,7 +536,8 @@ const holdSessionClient = (projectId: string, client: RevisionClient, account: s
 
 /** What an *Open* gesture opens ahead of its project's session (STO-25 SP6). @public */
 export type SessionRevisionsAheadInput = Readonly<{
-  projectId: string;
+  /** The working copy's route key: its revision client, its session and its cloud-open intent are filed under it. */
+  routeKey: WorkingCopyId;
   /** The workspace slug the project's route opens it in (B7). */
   workspace: string;
   /** The shared file-manager worker the project's session will use. */
@@ -600,14 +604,14 @@ const firstStatus = async (
 export const openRevisionsAheadOfSession =
   (ports: SessionRevisionsAheadPorts) =>
   (input: SessionRevisionsAheadInput): (() => void) => {
-    const { projectId, workspace, worker } = input;
+    const { routeKey, workspace, worker } = input;
     const user = ports.sessionUser.get();
-    if (user === undefined || (sessionHolds.get(projectId) ?? 0) > 0) {
+    if (user === undefined || (sessionHolds.get(routeKey) ?? 0) > 0) {
       return () => undefined;
     }
     /* A newer gesture for the same project starts again from its own state. */
-    aheadOfSession.get(projectId)?.release();
-    const client = getRevisionClient({ projectId, worker });
+    aheadOfSession.get(routeKey)?.release();
+    const client = getRevisionClient({ projectId: routeKey, worker });
     if (client.status() !== undefined) {
       /* Open, and no session holds it: not this gesture's to own. */
       return () => undefined;
@@ -635,35 +639,35 @@ export const openRevisionsAheadOfSession =
         return;
       }
       sentFor = { anonymous, salt };
-      client.send(actorFrame({ projectId, workspace, user, anonymous, salt }).frame);
+      client.send(actorFrame({ projectId: routeKey, workspace, user, anonymous, salt }).frame);
     };
     const record: AheadOfSession = {
       client,
       account,
       release: () => {
-        if (aheadOfSession.get(projectId) !== record) {
+        if (aheadOfSession.get(routeKey) !== record) {
           return;
         }
-        aheadOfSession.delete(projectId);
+        aheadOfSession.delete(routeKey);
         ended.abort();
         released.abort();
         stopFollowing();
-        if ((sessionHolds.get(projectId) ?? 0) === 0 && peekRevisionClient(projectId) === client) {
+        if ((sessionHolds.get(routeKey) ?? 0) === 0 && peekRevisionClient(routeKey) === client) {
           // async-iife: bootstrap -- a withdrawal sends its frame before it returns.
           void client.setCredential(withdrawnCredential);
           client.close();
         }
       },
       handOver: () => {
-        if (aheadOfSession.get(projectId) === record) {
-          aheadOfSession.delete(projectId);
+        if (aheadOfSession.get(routeKey) === record) {
+          aheadOfSession.delete(routeKey);
           /* From here the session owns the connection; an open continued, or still waiting to, runs on under it. */
           custody.handedOver = true;
           stopFollowing();
         }
       },
     };
-    aheadOfSession.set(projectId, record);
+    aheadOfSession.set(routeKey, record);
     try {
       /* A different account, or none, cannot inherit this connection: it is closed at the change. */
       unsubscribes.push(
@@ -693,21 +697,21 @@ export const openRevisionsAheadOfSession =
         /* The session's own `setUser` says it again. */
       }
       /* Taken by a session meanwhile: its own connect opens the client; released: nothing opens. */
-      if (aheadOfSession.get(projectId) !== record) {
+      if (aheadOfSession.get(routeKey) !== record) {
         return;
       }
       client.open();
       const { continueOpen } = ports.cloudOpen;
-      if (continueOpen === undefined || !ports.cloudOpen.get(projectId)) {
+      if (continueOpen === undefined || !ports.cloudOpen.get(routeKey)) {
         return;
       }
       /* After a hand-over only the client's first publish, or its close, ends this wait: a release no longer can. */
       const status = await firstStatus(client, released.signal);
-      const canOpen = ports.cloudOpen.canOpen?.(projectId) ?? true;
+      const canOpen = ports.cloudOpen.canOpen?.(routeKey) ?? true;
       /* Still the gesture's, or a session's that holds this very client: never a released or replaced connection. */
       const continues =
-        aheadOfSession.get(projectId) === record ||
-        (custody.handedOver && (sessionHolds.get(projectId) ?? 0) > 0 && peekRevisionClient(projectId) === client);
+        aheadOfSession.get(routeKey) === record ||
+        (custody.handedOver && (sessionHolds.get(routeKey) ?? 0) > 0 && peekRevisionClient(routeKey) === client);
       if (
         status === undefined ||
         !continues ||
@@ -718,7 +722,7 @@ export const openRevisionsAheadOfSession =
         return;
       }
       try {
-        await continueOpen({ projectId, account, client, asserted: input.asserted === true, signal: ended.signal });
+        await continueOpen({ routeKey, account, client, asserted: input.asserted === true, signal: ended.signal });
       } catch (error) {
         ports.reportFault(error);
       }
@@ -968,7 +972,7 @@ export const sessionRevisionsCallback =
       const mounted = mountCheckoutRoutes(routeKey, linked, syncProjectRoots);
       if (mounted === undefined) {
         /* The file manager's own guard drops a `setRoot` that moves nothing, so following is idempotent. */
-        fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId: routeKey });
+        fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, routeKey });
         return;
       }
       const live = { current: true };
@@ -985,7 +989,7 @@ export const sessionRevisionsCallback =
           return;
         }
         if (live.current) {
-          fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId: routeKey });
+          fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, routeKey });
         }
       })();
     };

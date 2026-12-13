@@ -46,7 +46,7 @@ const createProjectActor = () =>
     }),
     {
       input: {
-        projectId: 'test-project',
+        routeKey: 'test-project',
         shouldLoadModelOnStart: false,
         fileManagerRef: mock<ProjectContext['fileManagerRef']>({ send: vi.fn() }),
         fileSystemRoot: '/previews/test-project',

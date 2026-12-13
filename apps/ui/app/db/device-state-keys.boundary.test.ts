@@ -147,7 +147,6 @@ const projectNamedKeys: Readonly<Record<string, ProjectNamedKeying>> = {
   'apps/libs/editor-ui/src/lib/editor-document-session.ts `${editorTextDebtStorageKeyPrefix}${JSON.stringify([scope.workspace, projectId, scope.actorId, path, token])}`':
     { by: 'working-copy', auditRow: 13 },
   'apps/ui/app/hooks/use-machines-selection.ts storageKey(projectId)': { by: 'working-copy', auditRow: 19 },
-  'apps/ui/app/lib/tau-cloud-intent.ts intentOwnerKey(projectId)': { by: 'working-copy', auditRow: 19 },
   /* Owed close cuts: the project session's revisions, one per copy, under the route's key. */
   // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
   'apps/ui/app/runtime/session-revisions.ts `${closeDebtStorageKeyPrefix}${JSON.stringify([workspace, projectId, actorId])}`':

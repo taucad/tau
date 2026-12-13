@@ -77,7 +77,7 @@ function startProject() {
     }),
     {
       input: {
-        projectId,
+        routeKey: projectId,
         shouldLoadModelOnStart: false,
         fileManagerRef: mock<ProjectContext['fileManagerRef']>({ send: vi.fn() }),
         fileSystemRoot: `/projects/${projectId}`,

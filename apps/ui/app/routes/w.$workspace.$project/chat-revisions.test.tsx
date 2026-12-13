@@ -28,6 +28,7 @@ import { refuseCreateBranch, revisionStatusHarness } from '#hooks/use-revision-s
 import type { TurnOutcomeNotice } from '#routes/w.$workspace.$project/revision-outcomes.js';
 import { consumeRevisionReveal, requestRevisionReveal } from '@taucad/project-workspace/utils/revision-reveal';
 import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { EditorDocument } from '@taucad/editor-ui/lib/editor-document';
 import type * as UseFeatureModule from '#flags/use-feature.js';
 
@@ -40,7 +41,9 @@ const editorRef = {
   getSnapshot: () => ({ context: { focusedChatId: undefined } }),
   subscribe: () => ({ unsubscribe: () => undefined }),
 };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', projectRef, editorRef }) }));
+/* The route this pane serves: a minted copy's key. */
+const routeKey = routeKeyFixture('p');
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey, projectRef, editorRef }) }));
 /* Tau's debug setting, off unless a row turns it on (B5). */
 const flags = vi.hoisted(() => ({ tauDebug: false }));
 vi.mock('#flags/use-feature.js', async (importOriginal) => {
@@ -585,7 +588,9 @@ describe('Revisions pane', () => {
   /* P4, W4 §D: the inline card is the toast's second surface, so it reads the
      same table. `turn.machine`'s own sentence names a checkout (Rule 1). */
   it('phrases a turn that saved nothing from its code, never from the machine', () => {
-    turnOutcomes = [{ projectId: 'p', kind: 'failed', turnId: 'turn-1', chatId: 'chat-1', code: 'BASE_CUT_FAILED' }];
+    turnOutcomes = [
+      { projectId: routeKey, kind: 'failed', turnId: 'turn-1', chatId: 'chat-1', code: 'BASE_CUT_FAILED' },
+    ];
     renderPane();
 
     const alert = screen.getByRole('alert', { name: 'Turn outcome' });
@@ -1016,7 +1021,7 @@ describe('History over a long line (B2)', () => {
     /* The test DOM lays nothing out; the revealed row scrolls itself into view. */
     Element.prototype.scrollIntoView = vi.fn();
     onTestFinished(() => {
-      consumeRevisionReveal('p', 'fillet-2');
+      consumeRevisionReveal(routeKey, 'fillet-2');
     });
     onLongLine();
     revisionStatusHarness.rowsByBranch.set('fillet', [
@@ -1024,7 +1029,7 @@ describe('History over a long line (B2)', () => {
       row({ revisionId: 'fillet-1', revisionNumber: 1, summary: 'Fillet start' }),
     ]);
     act(() => {
-      requestRevisionReveal('p', 'rev-7');
+      requestRevisionReveal(routeKey, 'rev-7');
     });
     renderStablePane();
 
@@ -1038,7 +1043,7 @@ describe('History over a long line (B2)', () => {
     expect(names.findIndex((name) => name.startsWith('Change 7 · '))).toBeGreaterThan(names.indexOf('Show older'));
 
     act(() => {
-      requestRevisionReveal('p', 'fillet-2');
+      requestRevisionReveal(routeKey, 'fillet-2');
     });
     await waitFor(() => {
       expect(revisionStatusHarness.rowRequests).toContain('fillet-2');
@@ -1594,7 +1599,7 @@ describe('Backup by default (D19)', () => {
   });
 
   it.each(['default', 'noticed'] as const)('shows no backup line before the first revision (%s)', async (intent) => {
-    tauCloudIntent.set('p', intent);
+    tauCloudIntent.set(routeKey, intent);
 
     renderPane();
 
@@ -1604,7 +1609,7 @@ describe('Backup by default (D19)', () => {
   });
 
   it('reads Saved · Backed up after the default connection, with no Connect step and no line', async () => {
-    tauCloudIntent.set('p', 'connected');
+    tauCloudIntent.set(routeKey, 'connected');
     revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -1821,12 +1826,12 @@ describe('History header (C2)', () => {
     renderPane();
     await screen.findByRole('button', { name: 'Branch: main. Switch branch' });
     act(() => {
-      requestBranchControl('p', 'switch-branch');
+      requestBranchControl(routeKey, 'switch-branch');
     });
     expect(await screen.findByRole('menu')).toHaveTextContent('Switch branch');
     await user.keyboard('{Escape}');
     act(() => {
-      requestBranchControl('p', 'new-branch');
+      requestBranchControl(routeKey, 'new-branch');
     });
     expect(await screen.findByRole('textbox', { name: 'Branch name' })).toBeInTheDocument();
   });

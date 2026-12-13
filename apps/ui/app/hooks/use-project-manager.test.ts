@@ -2235,13 +2235,13 @@ describe('useProjectManager.createProject', () => {
     it("should clear a dropped row's cloud intent with its device state", async () => {
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([orphanConfig(fakeProject.id)]);
       mockListProjectManifests.mockResolvedValue(emptyDiscovery);
-      tauCloudIntent.set(fakeProject.id, 'noticed', fakeProjectId);
+      tauCloudIntent.set(routeIdOf(fakeProject.id), 'noticed', fakeProjectId);
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await result.current.getProjectListing();
 
       expect(mockDeleteProjectResources).toHaveBeenCalledWith(fakeProject.id);
-      expect(tauCloudIntent.get(fakeProject.id)).toBeUndefined();
+      expect(tauCloudIntent.get(routeIdOf(fakeProject.id))).toBeUndefined();
     });
 
     it('should probe one project id at a time', async () => {
@@ -3799,7 +3799,7 @@ describe('useProjectManager.createProject', () => {
   /* A failed answer can come after the worker journaled (a transport failure once it wrote the journal), and a
    * replayed stub that lost its intent never opens or backs up; an intent under a key nothing journaled is harmless. */
   it('keeps the cloud intent when the worker’s answer to the create fails', async () => {
-    let key: string | undefined;
+    let key: WorkingCopyId | undefined;
     mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
       key = input.workingCopyId;
       throw new Error('quota');
@@ -4787,7 +4787,7 @@ describe('useProjectManager.createProject', () => {
 
     /* The intent is the copy's, on its row key (W5, W7): never on the project id another copy shares. */
     expect(tauCloudIntent.get(created.id)).toBe('default');
-    expect(tauCloudIntent.get(created.projectId)).toBeUndefined();
+    expect(tauCloudIntent.get(migratedWorkingCopyId(created.projectId))).toBeUndefined();
   });
 
   it('should not mark a project whose id the caller supplies (Tau Cloud open, linked GitHub import)', async () => {
@@ -4803,7 +4803,7 @@ describe('useProjectManager.createProject', () => {
       }),
     );
 
-    expect(tauCloudIntent.get('proj_ccccccccccccccccccccc')).toBeUndefined();
+    expect(tauCloudIntent.get(routeIdOf('proj_ccccccccccccccccccccc'))).toBeUndefined();
   });
 
   /* Review R4: *Open* is offered from a 30 s cache against an asynchronous
@@ -5689,12 +5689,12 @@ describe('useProjectManager.createProject', () => {
       const { result } = await renderTwoCopies(copyPending(duplicateStorage));
       const copy = duplicateKey();
       tauCloudIntent.set(copy, 'default', fakeProjectId);
-      tauCloudIntent.set(fakeProject.id, 'default', fakeProjectId);
+      tauCloudIntent.set(routeIdOf(fakeProject.id), 'default', fakeProjectId);
 
       await act(async () => result.current.permanentlyDeleteProject(copy, duplicateLocator));
 
       expect(tauCloudIntent.get(copy)).toBeUndefined();
-      expect(tauCloudIntent.get(fakeProject.id)).toBe('default');
+      expect(tauCloudIntent.get(routeIdOf(fakeProject.id))).toBe('default');
     });
 
     it('finishes a copy whose directory is already gone while another copy holds the id', async () => {

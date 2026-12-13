@@ -89,7 +89,7 @@ function createTestActor(options?: {
 
   return createActor(machine, {
     input: {
-      projectId: options?.projectId ?? 'test-project',
+      routeKey: options?.projectId ?? 'test-project',
       shouldLoadModelOnStart: options?.shouldLoadModelOnStart ?? false,
       fileManagerRef,
       fileSystemRoot: '/previews/test-project',
@@ -361,7 +361,7 @@ describe('projectMachine', () => {
       const kernelOptionsFactory = createKernelOptionsFactory();
       const actor = createActor(machine, {
         input: {
-          projectId: 'b',
+          routeKey: 'b',
           fileManagerRef,
           fileSystemRoot: '/projects/b',
           kernelOptionsFactory,
@@ -1302,7 +1302,7 @@ describe('projectMachine', () => {
       actor.send({ type: 'reloadProject' });
       await waitFor(actor, (s) => s.matches({ ready: {} }));
 
-      expect(actor.getSnapshot().context.projectId).toBe('test-project');
+      expect(actor.getSnapshot().context.routeKey).toBe('test-project');
       expect(actor.getSnapshot().context.project?.name).toBe('Reloaded');
       expect(actor.getSnapshot().context.geometryUnits.get('old.ts')).toBe(geometryUnit);
       expect(actor.getSnapshot().context.viewGraphics.get('old-view')).toBe(viewGraphics);
@@ -1360,7 +1360,7 @@ describe('projectMachine', () => {
       const actor = createTestActor({ projectId: 'init-test' });
       actor.start();
       const { context } = actor.getSnapshot();
-      expect(context.projectId).toBe('init-test');
+      expect(context.routeKey).toBe('init-test');
       expect(context.project).toBeUndefined();
       expect(context.error).toBeUndefined();
       expect(context.isLoading).toBe(true);

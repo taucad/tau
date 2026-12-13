@@ -100,7 +100,12 @@ describe('the root onError of the composed machines', () => {
       {
         clock: new StepClock(),
         inspect: guard.inspect,
-        input: { projectId, fileManagerRef: createFileManager(), fileSystemRoot: '/', kernelOptionsFactory: vi.fn() },
+        input: {
+          routeKey: projectId,
+          fileManagerRef: createFileManager(),
+          fileSystemRoot: '/',
+          kernelOptionsFactory: vi.fn(),
+        },
       },
     );
     actor.start();
@@ -124,7 +129,12 @@ describe('the root onError of the composed machines', () => {
       {
         clock: new StepClock(),
         inspect: guard.inspect,
-        input: { projectId, fileManagerRef: createFileManager(), fileSystemRoot: '/', kernelOptionsFactory: vi.fn() },
+        input: {
+          routeKey: projectId,
+          fileManagerRef: createFileManager(),
+          fileSystemRoot: '/',
+          kernelOptionsFactory: vi.fn(),
+        },
       },
     );
     actor.start();
@@ -159,7 +169,7 @@ describe('the project runtime root', () => {
           projectId,
           profile: 'shared',
           project: {
-            projectId,
+            routeKey: projectId,
             fileManagerRef: createFileManager(),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),
@@ -195,7 +205,7 @@ describe('the project runtime root', () => {
           projectId,
           profile: 'editor',
           project: {
-            projectId,
+            routeKey: projectId,
             fileManagerRef: createFileManager(),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),
@@ -256,7 +266,7 @@ describe('the single D23 fault hook (A6b)', () => {
           projectId,
           profile: 'shared',
           project: {
-            projectId,
+            routeKey: projectId,
             fileManagerRef: createFileManager(),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),

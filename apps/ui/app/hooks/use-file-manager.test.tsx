@@ -34,6 +34,14 @@ import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-teleme
 import type { WorkspaceEntry } from '@taucad/files-ui/filesystem/handle-store';
 import type { AppRuntimeFiles } from '#runtime/app-runtime.js';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+/* Route keys for the providers' working copies, by readable seeds. */
+const keyP = routeKeyFixture('p');
+const keyP1 = routeKeyFixture('p1');
+const keyOther = routeKeyFixture('other');
 
 const workerTestState = vi.hoisted(() => {
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- recursive type cannot be expressed inline
@@ -581,7 +589,7 @@ describe('HomeFileManagerProvider', () => {
     const serverRuntime = newTestRuntime();
     const page = (
       <RootFileManagerProvider>
-        <HomeFileManagerProvider rootDirectory='/projects/p1' projectId='p1'>
+        <HomeFileManagerProvider rootDirectory='/projects/p1' routeKey={keyP1}>
           <input aria-label='Project name' />
         </HomeFileManagerProvider>
       </RootFileManagerProvider>
@@ -603,7 +611,7 @@ describe('HomeFileManagerProvider', () => {
       <StrictMode>
         <AppRuntimeProvider runtime={testRuntime}>
           <RootFileManagerProvider>
-            <HomeFileManagerProvider rootDirectory='/projects/p1' projectId='p1'>
+            <HomeFileManagerProvider rootDirectory='/projects/p1' routeKey={keyP1}>
               <LeaseProbe />
               <input aria-label='Project name' />
             </HomeFileManagerProvider>
@@ -616,7 +624,7 @@ describe('HomeFileManagerProvider', () => {
     container.innerHTML = renderToString(
       <AppRuntimeProvider runtime={serverRuntime}>
         <RootFileManagerProvider>
-          <HomeFileManagerProvider rootDirectory='/projects/p1' projectId='p1'>
+          <HomeFileManagerProvider rootDirectory='/projects/p1' routeKey={keyP1}>
             <LeaseProbe />
             <input aria-label='Project name' />
           </HomeFileManagerProvider>
@@ -701,7 +709,7 @@ describe('HomeFileManagerProvider', () => {
     testRuntime.stop();
     testRuntime = inspected;
     render(
-      <HomeFileManagerProvider rootDirectory='/projects/p1' projectId='p1'>
+      <HomeFileManagerProvider rootDirectory='/projects/p1' routeKey={keyP1}>
         <Probe />
       </HomeFileManagerProvider>,
     );
@@ -759,7 +767,7 @@ describe('HomeFileManagerProvider', () => {
     mockGetHomeStorageBackend.mockReturnValueOnce(selection.promise);
     const before = workerTestState.instances.length;
     const view = render(
-      <HomeFileManagerProvider rootDirectory='/projects/p1' projectId='p1'>
+      <HomeFileManagerProvider rootDirectory='/projects/p1' routeKey={keyP1}>
         <input aria-label='Draft' />
       </HomeFileManagerProvider>,
     );
@@ -839,7 +847,7 @@ describe('HomeFileManagerProvider', () => {
     const view = render(
       <StrictMode>
         <RootFileManagerProvider>
-          <HomeFileManagerProvider rootDirectory='/projects/p1' projectId='p1'>
+          <HomeFileManagerProvider rootDirectory='/projects/p1' routeKey={keyP1}>
             <Probe />
           </HomeFileManagerProvider>
         </RootFileManagerProvider>
@@ -1208,7 +1216,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
     });
   };
 
-  const renderProvider = (projectId: string | undefined) => {
+  const renderProvider = (projectId: WorkingCopyId | undefined) => {
     // Audit R4 / R15: `FileManagerProvider` requires an explicit
     // `initialBackend`. The discriminated-union props compile-time-reject
     // `webaccess` without `projectId`, so we mirror the production default
@@ -1219,7 +1227,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
           {children}
         </FileManagerProvider>
       ) : (
-        <FileManagerProvider initialBackend='indexeddb' projectId={projectId} rootDirectory={`/projects/${projectId}`}>
+        <FileManagerProvider initialBackend='indexeddb' routeKey={projectId} rootDirectory={`/projects/${projectId}`}>
           {children}
         </FileManagerProvider>
       );
@@ -1229,7 +1237,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
   /* Finding 7: a provider's first worker replaced no host's bridges, so mounting one (the share page's among them)
    * never re-brokers the agent host. */
   it('should not re-broker agent project hosts when a provider mounts its first worker', async () => {
-    const { result } = renderProvider('proj-first');
+    const { result } = renderProvider(routeKeyFixture('proj-first'));
 
     await vi.waitFor(() => {
       expect(result.current.contentService).toBeDefined();
@@ -1278,7 +1286,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       workspaceId: 'wsp_prev',
       providerBasePath: '/proj-bind',
     });
-    const { result } = renderProvider('wc_bindcopy0000000000000');
+    const { result } = renderProvider(workingCopyIdSchema.parse('wc_bindcopy0000000000000'));
     setDiscoveredProject('proj-bind', 'wsp_target');
 
     await vi.waitFor(() => {
@@ -1311,7 +1319,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       workspaceId: 'wsp_initial',
     }));
 
-    const { result } = renderProvider('proj-reload');
+    const { result } = renderProvider(routeKeyFixture('proj-reload'));
     setDiscoveredProject('proj-reload', 'wsp_next');
 
     await vi.waitFor(() => {
@@ -1344,7 +1352,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       workspaceId: 'wsp_prev',
     });
 
-    const { result } = renderProvider('proj-tele');
+    const { result } = renderProvider(routeKeyFixture('proj-tele'));
     setDiscoveredProject('proj-tele', 'wsp_new');
 
     // Wait for the initial init so `activeWorkspaceId` is populated.
@@ -1376,7 +1384,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
         workspaceId: 'wsp_prev',
         providerBasePath: '/proj-copied',
       });
-      const { result } = renderProvider('proj-copied');
+      const { result } = renderProvider(routeKeyFixture('proj-copied'));
       const entryAt = (locator: Record<string, string>) => ({
         status,
         projectId: 'proj-copied',
@@ -1401,14 +1409,14 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       });
 
       await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
-        /exactly one valid manifest for project proj-copied/u,
+        /exactly one valid manifest for project wc_projcopied/u,
       );
       expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
     },
   );
 
   it('should refuse a route with no working-copy row on this device', async () => {
-    const { result } = renderProvider('proj-unknown');
+    const { result } = renderProvider(routeKeyFixture('proj-unknown'));
     setDiscoveredProject('proj-unknown', 'wsp_target');
     await vi.waitFor(() => {
       expect(result.current.contentService).toBeDefined();
@@ -1451,7 +1459,7 @@ describe('FileManagerProvider — client + workspace facades', () => {
   it('watches live workbench records through their own root while the selected code root is a checkout', async () => {
     const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
       <StrictMode>
-        <FileManagerProvider initialBackend='indexeddb' projectId='p' rootDirectory='/checkouts/c'>
+        <FileManagerProvider initialBackend='indexeddb' routeKey={keyP} rootDirectory='/checkouts/c'>
           {children}
         </FileManagerProvider>
       </StrictMode>
@@ -1497,7 +1505,7 @@ describe('FileManagerProvider — client + workspace facades', () => {
     expect(changed).toHaveBeenCalledTimes(3);
     const firstService = result.current.contentService;
     act(() => {
-      result.current.fileManagerRef.send({ type: 'setRoot', path: '/checkouts/other', projectId: 'p' });
+      result.current.fileManagerRef.send({ type: 'setRoot', path: '/checkouts/other', routeKey: keyP });
     });
     await vi.waitFor(() => {
       expect(result.current.contentService).not.toBe(firstService);
@@ -1574,7 +1582,7 @@ describe('FileManagerProvider — client + workspace facades', () => {
     const firstService = result.current.contentService;
 
     act(() => {
-      result.current.fileManagerRef.send({ type: 'setRoot', path: '/projects/root', projectId: 'other' });
+      result.current.fileManagerRef.send({ type: 'setRoot', path: '/projects/root', routeKey: keyOther });
     });
     await vi.waitFor(() => {
       expect(result.current.contentService).not.toBe(firstService);
@@ -1610,7 +1618,7 @@ describe('FileManagerProvider — client + workspace facades', () => {
       expect(mockReadMachineSettings).toHaveBeenCalledOnce();
     });
     act(() => {
-      result.current.fileManagerRef.send({ type: 'setRoot', path: '/checkouts/next', projectId: 'p' });
+      result.current.fileManagerRef.send({ type: 'setRoot', path: '/checkouts/next', routeKey: keyP });
     });
     await vi.waitFor(() => {
       expect(result.current.machineSettings).not.toBe(oldSettings);
@@ -1646,7 +1654,7 @@ describe('FileManagerProvider — client + workspace facades', () => {
     const Child = (): React.JSX.Element => {
       const { contentService, fileManagerRef, recordFiles } = useFileManager();
       replaceWorker = () => {
-        fileManagerRef.send({ type: 'setRoot', path: '/projects/root', projectId: 'other' });
+        fileManagerRef.send({ type: 'setRoot', path: '/projects/root', routeKey: keyOther });
       };
       useEffect(() => {
         const bytes = (async (): Promise<Uint8Array<ArrayBuffer> | Error> => {
@@ -2304,12 +2312,12 @@ describe('SessionFileManagerProvider — a view of the session child (A6c)', () 
 
   /* What the session's `fileManager` child opens and records for the provider: the real module, over a file manager
    * built for the project. The returned `close` untracks it first, as the child does. */
-  const openForSession = (projectId = 'p') => {
+  const openForSession = (projectId: WorkingCopyId = keyP) => {
     const opened = openSessionFileManager(projectId, {
       build: (spec) => ({
         actor: createActor(fileManagerMachine, {
           clock: testClock,
-          input: { rootDirectory: spec.rootDirectory, projectId, initialBackend: 'indexeddb' },
+          input: { rootDirectory: spec.rootDirectory, routeKey: projectId, initialBackend: 'indexeddb' },
         }),
         dispose: () => undefined,
       }),
@@ -2377,7 +2385,7 @@ describe('SessionFileManagerProvider — a view of the session child (A6c)', () 
       },
     });
     const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
-      <SessionFileManagerProvider fileManagerRef={opened.fileManagerRef} projectId='p' rootDirectory='/projects/p'>
+      <SessionFileManagerProvider fileManagerRef={opened.fileManagerRef} routeKey={keyP} rootDirectory='/projects/p'>
         {children}
       </SessionFileManagerProvider>
     );
@@ -2406,8 +2414,8 @@ describe('SessionFileManagerProvider — a view of the session child (A6c)', () 
       // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a started actor over only the context fields the scope reads stands in for the file manager machine
     ).start() as unknown as FileManagerRef;
     const view = render(
-      <SessionFileManagerProvider fileManagerRef={fileManagerRef} projectId='p' rootDirectory='/projects/p'>
-        <SessionFileManagerProvider fileManagerRef={fileManagerRef} projectId='p' rootDirectory='/projects/p' isView>
+      <SessionFileManagerProvider fileManagerRef={fileManagerRef} routeKey={keyP} rootDirectory='/projects/p'>
+        <SessionFileManagerProvider fileManagerRef={fileManagerRef} routeKey={keyP} rootDirectory='/projects/p' isView>
           <span>view</span>
         </SessionFileManagerProvider>
       </SessionFileManagerProvider>,
@@ -2420,7 +2428,7 @@ describe('SessionFileManagerProvider — a view of the session child (A6c)', () 
 
   it('renders nothing before the session reports its file manager', () => {
     const view = render(
-      <SessionFileManagerProvider fileManagerRef={undefined} projectId='p' rootDirectory='/projects/p'>
+      <SessionFileManagerProvider fileManagerRef={undefined} routeKey={keyP} rootDirectory='/projects/p'>
         <span>workbench</span>
       </SessionFileManagerProvider>,
     );
@@ -2431,7 +2439,7 @@ describe('SessionFileManagerProvider — a view of the session child (A6c)', () 
   it("hands the subtree the session's file manager and the child's working copy, and stops nothing when it unmounts", async () => {
     const opened = openForSession();
     const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
-      <SessionFileManagerProvider fileManagerRef={opened.fileManagerRef} projectId='p' rootDirectory='/projects/p'>
+      <SessionFileManagerProvider fileManagerRef={opened.fileManagerRef} routeKey={keyP} rootDirectory='/projects/p'>
         {children}
       </SessionFileManagerProvider>
     );
@@ -2459,7 +2467,7 @@ describe('SessionFileManagerProvider — a view of the session child (A6c)', () 
     const heard = vi.fn();
     opened.owner.workingCopyFiles.subscribe(heard);
     const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
-      <SessionFileManagerProvider fileManagerRef={opened.fileManagerRef} projectId='p' rootDirectory='/projects/p'>
+      <SessionFileManagerProvider fileManagerRef={opened.fileManagerRef} routeKey={keyP} rootDirectory='/projects/p'>
         {children}
       </SessionFileManagerProvider>
     );
@@ -2473,7 +2481,7 @@ describe('SessionFileManagerProvider — a view of the session child (A6c)', () 
     const heardBefore = heard.mock.calls.length;
 
     act(() => {
-      opened.fileManagerRef.send({ type: 'setRoot', path: '/projects/p', projectId: 'other' });
+      opened.fileManagerRef.send({ type: 'setRoot', path: '/projects/p', routeKey: keyOther });
     });
     await vi.waitFor(() => {
       expect(result.current.contentService).not.toBe(firstService);

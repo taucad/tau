@@ -1059,7 +1059,7 @@ export const createSessionsOpenAhead = (
         releaseOpen = module.openRevisionsAheadOfSession(
           module.createSessionRevisionsAheadPorts(reportAppRuntimeFault),
         )({
-          projectId: routeKey,
+          routeKey,
           workspace: slugs.workspaceSlug,
           worker,
           ...(gesture.asserted === true ? { asserted: true } : {}),

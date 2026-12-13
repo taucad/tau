@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { ChatExecutionTarget } from '@taucad/chat/schemas';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { awaitAgentHostAvailability } from '#hooks/use-cad-agent-config.js';
 import { useCreditPreflight } from '#hooks/use-credit-preflight.js';
 import { useActiveChatSession } from '#hooks/active-chat-provider.js';
@@ -46,12 +47,12 @@ const placementRefusal = (message: string): Error =>
  * arrives later or replaces it included), at once when this account may not continue the open, and with the stop's
  * reason when its dispatch stops. No timer: the open's own bounds end it.
  *
- * @param projectId - The project.
+ * @param routeKey - The working copy's route key, which keys its open's intent and its revision client.
  * @param signal - The dispatch's stop: Stop, the chat's disposal, or its turn host's unmount.
  * @returns Once the open's intent has cleared.
  */
-const awaitCloudOpenWritten = async (projectId: string, signal?: AbortSignal): Promise<void> => {
-  if (!isCloudProjectPending(projectId)) {
+const awaitCloudOpenWritten = async (routeKey: WorkingCopyId, signal?: AbortSignal): Promise<void> => {
+  if (!isCloudProjectPending(routeKey)) {
     return;
   }
   const { promise, resolve, reject } = Promise.withResolvers<void>();
@@ -62,15 +63,15 @@ const awaitCloudOpenWritten = async (projectId: string, signal?: AbortSignal): P
       reject(signal.reason instanceof Error ? signal.reason : new Error('This turn was stopped before it started.'));
       return;
     }
-    if (!isCloudProjectPending(projectId)) {
+    if (!isCloudProjectPending(routeKey)) {
       resolve();
       return;
     }
-    if (!canOpenCloudProject(projectId)) {
+    if (!canOpenCloudProject(routeKey)) {
       reject(placementRefusal(cloudOpenAccountReason));
       return;
     }
-    const current = peekRevisionClient(projectId);
+    const current = peekRevisionClient(routeKey);
     if (current !== client) {
       stopStatus?.();
       client = current;

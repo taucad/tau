@@ -153,7 +153,7 @@ describe('the manifest observation, as the provider drove it', () => {
           projectId,
           profile: 'shared',
           project: {
-            projectId,
+            routeKey: projectId,
             fileManagerRef: fileManagerOver(content),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),

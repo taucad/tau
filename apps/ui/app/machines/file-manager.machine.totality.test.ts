@@ -23,6 +23,7 @@
  * 5. `ready`: from row 3, the init step's done event
  * 6. `webAccessUnavailable`: from row 3, `webAccessUnavailable`, then the init step's done event
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { describe, expect, it, vi } from 'vitest';
@@ -57,8 +58,8 @@ const samples: Samples = {
   resolveInitialBackend: [{ type: 'resolveInitialBackend', backend: 'indexeddb' }],
   /* The current root, which a live state does not answer, and a new one, which it does. */
   setRoot: [
-    { type: 'setRoot', path: '/projects/a', projectId: 'a' },
-    { type: 'setRoot', path: '/projects/b', projectId: 'b' },
+    { type: 'setRoot', path: '/projects/a', routeKey: routeKeyFixture('a') },
+    { type: 'setRoot', path: '/projects/b', routeKey: routeKeyFixture('b') },
   ],
   setBackendType: [{ type: 'setBackendType', backendType: 'indexeddb' }],
   reloadWorkspace: [{ type: 'reloadWorkspace' }],
@@ -191,7 +192,7 @@ describe('file manager machine totality baseline', () => {
     const refused = snapshots.filter((snapshot) => {
       const { rootDirectory } = snapshot.context as { rootDirectory: string };
       const elsewhere = `${rootDirectory}-elsewhere`;
-      return !snapshot.can({ type: 'setRoot', path: elsewhere, projectId: elsewhere });
+      return !snapshot.can({ type: 'setRoot', path: elsewhere, routeKey: routeKeyFixture('elsewhere') });
     });
     expect(refused.map((snapshot) => snapshot.value)).toEqual([]);
   });

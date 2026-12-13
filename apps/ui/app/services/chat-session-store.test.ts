@@ -2063,7 +2063,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     async ({ outcome, successor }) => {
       const store = createStore();
       const chatId = `chat_dispatch_${outcome}_${successor}`;
-      const projectId = routeKeyFixture(`project_dispatch_${outcome}_${successor}`);
+      const projectId = routeKeyFixture(`dispatch_${successor}_${outcome}`);
       const firstReply = Promise.withResolvers<CommandAnswer>();
       const secondReply = Promise.withResolvers<CommandAnswer>();
       const command = (id: string): Extract<HostCommand, { type: 'start' }> => ({
@@ -10537,7 +10537,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     const unobserve = store.observe(chatId, projectId);
     await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model });
 
-    await writeChatPlacement({ client: deps.client, projectId, chatId, placement: 'origin' });
+    await writeChatPlacement({ client: deps.client, routeKey: projectId, chatId, placement: 'origin' });
 
     await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model, hostId: 'origin' });
     unobserve();

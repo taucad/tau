@@ -671,11 +671,11 @@ function RouteNotice({
 }): React.JSX.Element | undefined {
   const sessions = useSessions();
   const isMobile = useIsMobile();
-  const projectId = 'routeKey' in state ? state.routeKey : undefined;
-  const runAction = useProjectRouteNoticeActions(projectId, openAddressed);
+  const routeKey = 'routeKey' in state ? state.routeKey : undefined;
+  const runAction = useProjectRouteNoticeActions(routeKey, openAddressed);
   const isOnline = useNetworkConnectivity();
   /* The files are still owed to this device: the same signal the status control reads (`project-navigation.tsx`). */
-  const isCloudPending = useTauCloudIntent(projectId ?? '') === 'open';
+  const isCloudPending = useTauCloudIntent(routeKey) === 'open';
   const spec = describeProjectRouteNotice(state, sessions.getSnapshot().context.idleWindowMilliseconds, {
     isOffline: !isOnline,
     isCloudPending,

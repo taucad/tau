@@ -1,4 +1,5 @@
 import { createActor, waitFor } from 'xstate';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { Actor } from 'xstate';
 import { expect, it, vi } from 'vitest';
 import { parseProjectManifestBytes, projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/types';
@@ -127,7 +128,7 @@ it.each([10, 1000])(
       try {
         actor = createActor(fileManagerMachine, {
           input: {
-            projectId,
+            routeKey: routeIdOf(projectId),
             rootDirectory,
             shouldInitializeOnStart: true,
             openPerformance: {

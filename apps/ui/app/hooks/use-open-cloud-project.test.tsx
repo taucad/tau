@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { projectIdSchema } from '@taucad/types';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -155,7 +154,7 @@ const renderOpen = () =>
   renderHook(() => ({ open: useOpenCloudProject(mockAskAwayCopy), location: useLocation() }), { wrapper });
 const shared: CloudProject = { id: migratedProjectListItem.projectId, name: 'Shared bracket', role: 'write' };
 /* The key a create mints for the copy it makes (W7, OQ3): never the project id. */
-const createdKey = 'wc_bbbbbbbbbbbbbbbbbbbbb';
+const createdKey = workingCopyIdSchema.parse('wc_bbbbbbbbbbbbbbbbbbbbb');
 const createdSlugs = (projectSlug: string) => ({ workspaceSlug: 'home', projectSlug });
 /**
  * The create as the library runs it: the stub's `open` intent is set on the minted key once the create is journaled,
@@ -163,7 +162,7 @@ const createdSlugs = (projectSlug: string) => ({ workspaceSlug: 'home', projectS
  */
 const journalCreate = (options: { readonly id: string; readonly cloudIntent?: 'open' }): void => {
   if (options.cloudIntent !== undefined) {
-    tauCloudIntent.set(createdKey, options.cloudIntent, options.id);
+    tauCloudIntent.set(createdKey, options.cloudIntent, projectIdSchema.parse(options.id));
   }
 };
 const fetchMock = vi.fn<typeof fetch>();
@@ -204,7 +203,7 @@ describe('useOpenCloudProject', () => {
 
   afterEach(() => {
     cleanup();
-    tauCloudIntent.set(createdKey, undefined, 'proj_bbbbbbbbbbbbbbbbbbbbb');
+    tauCloudIntent.set(createdKey, undefined, projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'));
     setRevisionSessionUser(undefined);
     vi.unstubAllGlobals();
   });
@@ -701,7 +700,7 @@ describe('useOpenCloudProject', () => {
     expect(result.current.location.search).toBe('');
     /* The intent is the copy's own, on the key the create minted, and names the project it opens. */
     expect(tauCloudIntent.get(createdKey)).toBe('open');
-    expect(tauCloudIntent.get(entry.id)).toBeUndefined();
+    expect(tauCloudIntent.get(migratedWorkingCopyId(entry.id))).toBeUndefined();
     expect(localStorage.getItem(`tau:tau-cloud-intent:${createdKey}:project`)).toBe(entry.id);
     expect(result.current.location.state).toBeNull();
   });
@@ -771,7 +770,7 @@ describe('useOpenCloudProject', () => {
     });
     /* Its replay commits the stub: the next open must never treat that partial copy as a usable checkout. */
     expect(tauCloudIntent.get(createdKey)).toBe('open');
-    expect(tauCloudIntent.get(entry.id)).toBeUndefined();
+    expect(tauCloudIntent.get(migratedWorkingCopyId(entry.id))).toBeUndefined();
     expect(result.current.location.pathname).toBe('/projects');
   });
 
@@ -787,7 +786,7 @@ describe('useOpenCloudProject', () => {
       await expect(result.current.open(entry)).rejects.toThrow('quota');
     });
     expect(tauCloudIntent.get(createdKey)).toBeUndefined();
-    expect(tauCloudIntent.get(entry.id)).toBeUndefined();
+    expect(tauCloudIntent.get(migratedWorkingCopyId(entry.id))).toBeUndefined();
   });
 
   it('should refuse a stale invitation before creating a local shell', async () => {
@@ -797,7 +796,7 @@ describe('useOpenCloudProject', () => {
       await expect(view.result.current.open(shared)).rejects.toThrow(CloudProjectUnavailableError);
     });
     expect(mockCreateProject).not.toHaveBeenCalled();
-    expect(tauCloudIntent.get(shared.id)).toBeUndefined();
+    expect(tauCloudIntent.get(migratedWorkingCopyId(shared.id))).toBeUndefined();
     expect(view.result.current.location.pathname).toBe('/projects');
   });
 

@@ -118,7 +118,7 @@ const runtimeFor = ({
         projectId,
         profile: 'shared',
         project: {
-          projectId,
+          routeKey: projectId,
           fileManagerRef: fileManagerOver(projectId, content),
           fileSystemRoot: '/',
           kernelOptionsFactory: vi.fn(),

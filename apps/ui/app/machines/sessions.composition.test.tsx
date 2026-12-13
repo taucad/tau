@@ -333,7 +333,7 @@ vi.mock('#hooks/use-publish-cloud-project-preview.js', () => ({ usePublishCloudP
 vi.mock('#hooks/use-file-manager.js', () => ({
   SharedWorkerGate: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   /* This subtree *is* the project's resources: mounted means they exist. */
-  SessionFileManagerProvider: ({ children, projectId: routeKey }: React.PropsWithChildren<{ projectId: string }>) => {
+  SessionFileManagerProvider: ({ children, routeKey }: React.PropsWithChildren<{ routeKey: string }>) => {
     const projectId = seedOf(routeKey);
     useEffect(() => {
       mounted.push(`mount:${projectId}`);
@@ -345,8 +345,8 @@ vi.mock('#hooks/use-file-manager.js', () => ({
   },
   useFileManager: () => ({
     fileManagerRef: {
-      send: (event: { type: string; path?: string; projectId?: string }) => {
-        rootCalls.push(event.projectId === undefined ? event : { ...event, projectId: seedOf(event.projectId) });
+      send: (event: { type: string; path?: string; routeKey?: string }) => {
+        rootCalls.push(event.routeKey === undefined ? event : { ...event, routeKey: seedOf(event.routeKey) });
       },
       getSnapshot: () => ({ context: {}, matches: (value: string) => value === 'ready' }),
       subscribe: () => ({ unsubscribe: () => undefined }),
@@ -1801,8 +1801,8 @@ describe('sessions composition — the workbench follows the selection (S48(14))
   /** The file manager as the child reads it: its worker, and every event it is sent. */
   const recordingFileManager = () =>
     ({
-      send: (event: { type: string; path?: string; projectId?: string }) => {
-        rootCalls.push(event.projectId === undefined ? event : { ...event, projectId: seedOf(event.projectId) });
+      send: (event: { type: string; path?: string; routeKey?: string }) => {
+        rootCalls.push(event.routeKey === undefined ? event : { ...event, routeKey: seedOf(event.routeKey) });
       },
       getSnapshot: () => ({ context: { worker: workerRef.current, rootDirectory: '/projects/unused' } }),
       subscribe: () => ({ unsubscribe: () => undefined }),
@@ -1829,7 +1829,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
       expect(rootCalls).toEqual([
         { type: 'checkoutRoutes', path: 'checkout-fillet' },
         { type: 'syncProjectRoots' },
-        { type: 'setRoot', path: '/projects/unused', projectId: 'unused' },
+        { type: 'setRoot', path: '/projects/unused', routeKey: 'unused' },
       ]);
     });
 
@@ -1844,8 +1844,8 @@ describe('sessions composition — the workbench follows the selection (S48(14))
       expect(rootCalls).toEqual([
         { type: 'checkoutRoutes', path: 'checkout-fillet' },
         { type: 'syncProjectRoots' },
-        { type: 'setRoot', path: '/projects/unused', projectId: 'unused' },
-        { type: 'setRoot', path: `/checkouts/${unused}/checkout-fillet`, projectId: 'unused' },
+        { type: 'setRoot', path: '/projects/unused', routeKey: 'unused' },
+        { type: 'setRoot', path: `/checkouts/${unused}/checkout-fillet`, routeKey: 'unused' },
       ]);
     });
     stop();

@@ -181,7 +181,7 @@ function ProjectSession({
   return (
     <SessionFileManagerProvider
       fileManagerRef={fileManagerRef}
-      projectId={routeKey}
+      routeKey={routeKey}
       rootDirectory={`/projects/${routeKey}`}
     >
       <WebglContextTrackerProvider>

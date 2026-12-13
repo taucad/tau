@@ -121,7 +121,7 @@ type ProjectProviderProps = {
   readonly provide?: { readonly actors: Pick<MachineActors<typeof projectMachine>, 'loadProjectActor'> };
   readonly input?: Omit<
     NonNullable<InputFrom<typeof projectMachine>>,
-    'projectId' | 'fileManagerRef' | 'fileSystemRoot' | 'kernelOptionsFactory'
+    'routeKey' | 'fileManagerRef' | 'fileSystemRoot' | 'kernelOptionsFactory'
   >;
   readonly kernelOptionsFactory?: LazyKernelOptionsFactory;
   readonly profile?: 'editor' | 'shared';

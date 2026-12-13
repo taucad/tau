@@ -184,7 +184,7 @@ const builtInsAt = (snapshot: AnyMachineSnapshot): readonly ProjectEvent[] => {
   ]);
 };
 const input = {
-  projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  routeKey: 'proj_aaaaaaaaaaaaaaaaaaaaa',
   shouldLoadModelOnStart: false,
   fileManagerRef: mock<ProjectContext['fileManagerRef']>(),
   fileSystemRoot: '/projects/proj_aaaaaaaaaaaaaaaaaaaaa',

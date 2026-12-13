@@ -36,6 +36,7 @@ import { buildDraftMessage } from '@taucad/chat-ui/hooks/draft.machine';
 import type { ComposerRecord } from '@taucad/chat-ui/db/composer-record-store';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import type { CadAgentExecution } from '@taucad/chat';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { daemonPlacementOf } from '#lib/agent-host-placement.js';
 import { useHeadlessImageService } from '#providers/headless-image-provider.js';
 import { useChatSessionSnapshot } from '#hooks/use-chat-session.js';
@@ -103,12 +104,12 @@ const paintedSendVerdictOf = (
  * Whether a turn this composer sends would run in a checkout a Tau Cloud open is still writing (SP2h): the chats open
  * before the files land, and such a turn waits for them, as its admission refuses it. A daemon runs on its own tree.
  *
- * @param projectId - The composer's project, if any.
+ * @param routeKey - The composer's working copy's route key, if any.
  * @param execution - The execution the send would run.
  * @returns `true` while the send must wait.
  */
-const useTurnFilesArriving = (projectId: string | undefined, execution: CadAgentExecution): boolean =>
-  useTauCloudIntent(projectId ?? '') === 'open' && daemonPlacementOf(execution) === undefined;
+const useTurnFilesArriving = (routeKey: WorkingCopyId | undefined, execution: CadAgentExecution): boolean =>
+  useTauCloudIntent(routeKey) === 'open' && daemonPlacementOf(execution) === undefined;
 
 /* Loaded when mark up first opens: most drafts are never marked up. */
 const DraftImageMarkup = lazyCode(async () => {

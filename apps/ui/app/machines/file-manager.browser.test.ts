@@ -1,4 +1,5 @@
 import { createActor, waitFor } from 'xstate';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { afterEach, expect, it } from 'vitest';
 import {
   deleteProjectFileSystemConfig,
@@ -332,7 +333,7 @@ it('registers a project persisted after worker boot before opening its rooted br
   activeProjectId = projectId;
   const rootDirectory = `/projects/${projectId}`;
   const actor = createActor(fileManagerMachine, {
-    input: { projectId, rootDirectory, shouldInitializeOnStart: true },
+    input: { routeKey: routeIdOf(projectId), rootDirectory, shouldInitializeOnStart: true },
   });
   actor.start();
 
@@ -393,7 +394,7 @@ it('owns durable compute by admitted project and preserves generation across aut
   const start = async () => {
     const actor = createActor(fileManagerMachine, {
       input: {
-        projectId,
+        routeKey: routeIdOf(projectId),
         rootDirectory: `/projects/${projectId}`,
         shouldInitializeOnStart: true,
       },

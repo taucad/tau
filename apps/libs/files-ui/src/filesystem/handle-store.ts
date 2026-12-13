@@ -3386,8 +3386,20 @@ let checkoutRoutes: readonly CheckoutRootConfig[] = [];
  * @returns Whether the set changed, so a caller can skip a needless re-issue.
  */
 export function setCheckoutRootConfigs(routes: readonly CheckoutRootConfig[]): boolean {
+  /* Every field that places a route: its working copy, project and checkout, and the root its directory is under, so
+   * a copy whose checkout moved to another root or another copy's key is re-issued (W7 review). */
+  const rootOf = (row: CheckoutRootConfig): string =>
+    row.backend === 'webaccess'
+      ? row.workspaceId
+      : row.backend === 'node'
+        ? row.path
+        : row.backend === 'memory'
+          ? row.storageRootKey
+          : '';
   const key = (rows: readonly CheckoutRootConfig[]): string =>
-    rows.map((row) => `${row.projectId}/${row.checkoutId}/${row.providerBasePath}`).join('\u0000');
+    JSON.stringify(
+      rows.map((row) => [row.routeId, row.projectId, row.checkoutId, row.backend, rootOf(row), row.providerBasePath]),
+    );
   if (key(routes) === key(checkoutRoutes)) {
     return false;
   }

@@ -2321,10 +2321,14 @@ const movedRow = (stored: unknown, row: WorkingCopyRow): Record<string, unknown>
 /**
  * Write rows that may exchange directories, in one transaction: each key's value is read first and every row's key
  * is cleared before any is put, so two rows that swap directories never meet the unique `locator` index mid-write.
+ * A stale write keeps its stored row in its directory (`movedRow`); a row of the batch that would move into a
+ * directory a kept row still names is left out as well, keeping its stored value (a new row is not written), and so
+ * on along the exchange, so one stale write never aborts the whole batch on the unique index (W9 review).
  *
  * @param store - The `workingCopies` store of a readwrite transaction.
  * @param rows - The rows to write, one per key.
- * @returns The values put, in the order of `rows`: a moved row's hold and facts are the stored row's, not the writer's.
+ * @returns The values put, in the order of `rows`: a moved row's hold and facts are the stored row's, not the writer's,
+ *   and a new row left out is not among them.
  */
 const putMovedRows = async (
   store: IDBObjectStore,
@@ -2336,11 +2340,24 @@ const putMovedRows = async (
       store.delete(row.workingCopyId);
     }
   }
-  const values = rows.map((row, index) => movedRow(stored[index], row));
-  for (const value of values) {
+  const values: Array<Record<string, unknown> | undefined> = rows.map((row, index) => movedRow(stored[index], row));
+  const kept = new Set(values.flatMap((value, index) => (value === stored[index] ? [index] : [])));
+  for (let grew = kept.size > 0; grew; ) {
+    grew = false;
+    const held = new Set([...kept].map((index) => Reflect.get(values[index] ?? {}, 'locator')));
+    for (const [index, value] of values.entries()) {
+      if (value !== undefined && !kept.has(index) && held.has(value['locator'])) {
+        kept.add(index);
+        values[index] = stored[index] === undefined ? undefined : (stored[index] as Record<string, unknown>);
+        grew = true;
+      }
+    }
+  }
+  const put = values.filter((value) => value !== undefined);
+  for (const value of put) {
     store.put(value);
   }
-  return values;
+  return put;
 };
 
 /** A write that names a row by its fields, or a config the upgrade would have carried over as a migrated row. */

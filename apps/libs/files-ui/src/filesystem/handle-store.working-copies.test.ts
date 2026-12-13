@@ -785,6 +785,7 @@ describe('fs-handles v5: the working-copies store', () => {
   /* W9, OQ1 option B: one choice for a whole copied folder, recorded on each held copy and applied at its next open. */
   describe('the choice recorded for a copied folder', () => {
     const projectC = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'c'));
+    const projectD = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'd'));
     const opened = { current: ['d1'], retired: ['d0'] };
 
     /** A row's recorded choice, read back. */
@@ -1110,6 +1111,48 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
         projectId: projectC,
         providerBasePath: 'copy-renamed',
+      });
+    });
+
+    /* W9 review: the stale repoint keeps its row in its directory, and the same batch moves another row into it. */
+    it('should leave out a row the batch moves into a directory a stale repoint keeps, and write the rest', async () => {
+      const store = await loadStore();
+      const rows = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectB, 'two'), origin: 'discovered' },
+        { location: home(projectC, 'three'), origin: 'discovered' },
+      ]);
+      const [one, two, three] = rows.map((row) => row!.workingCopyId);
+      const captured = await store.getProjectFileSystemConfig(one!);
+      await store.markWorkingCopySeparating(one!, projectD);
+      const separating = await store.getProjectFileSystemConfig(one!);
+      await store.separateWorkingCopy(one!, separating!.separating!);
+      const [second, third] = await Promise.all([
+        store.getProjectFileSystemConfig(two!),
+        store.getProjectFileSystemConfig(three!),
+      ]);
+
+      /* The two exchange directories, read before the separation; an unrelated rename rides in the same batch. */
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [
+          { ...captured!, providerBasePath: 'two' },
+          { ...second!, providerBasePath: 'one' },
+          { ...third!, providerBasePath: 'three-renamed' },
+        ],
+        deletes: [],
+      });
+
+      expect(await store.getProjectFileSystemConfig(one!)).toMatchObject({
+        projectId: projectD,
+        providerBasePath: 'one',
+      });
+      expect(await store.getProjectFileSystemConfig(two!)).toMatchObject({
+        projectId: projectB,
+        providerBasePath: 'two',
+      });
+      expect(await store.getProjectFileSystemConfig(three!)).toMatchObject({
+        projectId: projectC,
+        providerBasePath: 'three-renamed',
       });
     });
 

@@ -75,6 +75,7 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@taucad/project-core": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
     "@taucad/slicer": "workspace:*",

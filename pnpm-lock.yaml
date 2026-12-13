@@ -7167,6 +7167,9 @@ importers:
         specifier: 'catalog:'
         version: 5.15.2(supports-color@11.0.0)
     devDependencies:
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime

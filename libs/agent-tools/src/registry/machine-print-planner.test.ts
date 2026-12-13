@@ -226,6 +226,21 @@ const sliced = (deps: Pick<ReturnType<typeof dependencies>, 'exportModel'>): Jso
   deps.exportModel.mock.calls[0]![0].options;
 
 describe('machine print planner', () => {
+  it('refuses every print, reading and slicing nothing, when it names no project (a registry that only lists)', async () => {
+    const deps = { ...dependencies(), projectId: undefined };
+    await expect(plan(deps)).rejects.toThrow(/names no project/u);
+    await expect(
+      createMachinePrintPlanner(deps)({
+        toolCallId: 'call-2',
+        artifact: artifactPath,
+        machine: machine(loaded),
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow(/names no project/u);
+    expect(deps.exportModel).not.toHaveBeenCalled();
+    expect(deps.readArtifact).not.toHaveBeenCalled();
+  });
+
   it('slices through the export route and qualifies the artifact, the expected setup and the summary', async () => {
     const deps = dependencies();
     const result = await plan(deps);

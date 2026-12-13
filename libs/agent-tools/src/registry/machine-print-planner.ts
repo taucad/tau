@@ -156,9 +156,11 @@ export type MachinePrintPlannerDependencies = Readonly<{
    * The `tau.json` id of the project the agent works in. Every artifact
    * reference the planner builds names it, and the machine host reads the
    * slice from that project only. A host that cannot name its project passes
-   * no print context at all, so nothing guesses one.
+   * no print context at all, so nothing guesses one. `undefined` is a registry
+   * that only lists the print tools (a host whose calls each name their own
+   * project): it refuses every print before it reads or slices anything.
    */
-  projectId: ProjectId;
+  projectId: ProjectId | undefined;
   /** Supplies the provider manifest the expected setup is composed from. */
   machines: Pick<MachineClient, 'listProviders'>;
   /**
@@ -419,7 +421,7 @@ const isProgramOf = (
  * @throws When the machine takes no jobs, accepts no container of this format, or names no plate to run.
  */
 const artifactReference = async (
-  deps: Pick<MachinePrintPlannerDependencies, 'projectId'>,
+  deps: Readonly<{ projectId: ProjectId }>,
   machine: MachineDirectoryEntry,
   file: Readonly<{ path: string; bytes: Uint8Array<ArrayBuffer>; mediaType?: string }>,
 ): Promise<MachineArtifactReference> => {
@@ -493,7 +495,7 @@ const statedPlateConfiguration = async (
  * @returns The plan.
  */
 const planProgram = async (
-  deps: MachinePrintPlannerDependencies,
+  deps: NamedPrintDependencies,
   input: PlanInput,
   path: string,
 ): ReturnType<MachinePrintPlanner> => {
@@ -573,7 +575,10 @@ const sliceOptions = (
 type PlanInput = Parameters<MachinePrintPlanner>[0];
 
 /** The planner's seams on a host that can slice. */
-type SlicingDependencies = MachinePrintPlannerDependencies &
+/** The planner's dependencies once a print has a project to name. */
+type NamedPrintDependencies = MachinePrintPlannerDependencies & Readonly<{ projectId: ProjectId }>;
+
+type SlicingDependencies = NamedPrintDependencies &
   Readonly<{ exportModel: NonNullable<MachinePrintPlannerDependencies['exportModel']> }>;
 
 /** One slice through the export route, as the project recorded it, with what the export warned about it. */
@@ -811,13 +816,18 @@ const filamentPresets = async (
  * filament prints with its slot's preset, so the model is sliced again when
  * one differs from the preset the first slice used for all of them.
  *
- * @param deps - The host seams the planner borrows.
+ * @param dependencies - The host seams the planner borrows; with no project it refuses every print.
  * @returns The planner to pass as `planPrint`.
  * @public
  */
 export const createMachinePrintPlanner =
-  (deps: MachinePrintPlannerDependencies): MachinePrintPlanner =>
+  (dependencies: MachinePrintPlannerDependencies): MachinePrintPlanner =>
   async (input) => {
+    const { projectId } = dependencies;
+    if (projectId === undefined) {
+      throw new Error('This registry names no project, so it runs no print. Request jobs from a Tau project folder.');
+    }
+    const deps: NamedPrintDependencies = { ...dependencies, projectId };
     if (input.artifact !== undefined) {
       return planProgram(deps, input, input.artifact);
     }

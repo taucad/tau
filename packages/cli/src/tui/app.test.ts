@@ -24,13 +24,20 @@ import { fileURLToPath } from 'node:url';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import type { CommandAnswer, ReadAnswer } from '@taucad/agent-host/wire';
+import { generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
+import type { CommandAnswer, ReadAnswer, RunId } from '@taucad/agent-host/wire';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import { runTui } from '#tui/app.js';
 import * as agentClient from '#commands/agent/client.js';
+
+/* Run ids as a host mints them: a command names only these. */
+const retryRun = generateRunId();
+const abandonedRun = generateRunId();
+const oldRunId = generateRunId();
+const newRunId = generateRunId();
 
 /*
  * Ink reads `is-in-ci` once, when it is first imported, and under `CI` or
@@ -290,7 +297,7 @@ const startServe = async (options: {
 const raiseInterrupt = async (input: {
   readonly origin: URL;
   readonly chatId: string;
-  readonly runId: string;
+  readonly runId: RunId;
   readonly interruptId: string;
 }): Promise<void> => {
   const client = createAgentChannelClient({
@@ -302,7 +309,7 @@ const raiseInterrupt = async (input: {
   try {
     await client.execute({
       type: 'interrupt',
-      commandId: `raise-${input.interruptId}`,
+      commandId: generateCommandId(),
       payload: {
         chatId: input.chatId,
         runId: input.runId,
@@ -361,10 +368,11 @@ const chatLog = async (chatId: string): Promise<string> => {
 };
 
 /** The run id the daemon minted for a chat's first turn. */
-const firstRunId = async (chatId: string): Promise<string> =>
+const firstRunId = async (chatId: string): Promise<RunId> =>
   until(async () => {
     const log = await chatLog(chatId);
-    return /"runId":"([^"]+)"/u.exec(log)?.[1];
+    const found = /"runId":"([^"]+)"/u.exec(log)?.[1];
+    return found === undefined ? undefined : runIdSchema.parse(found);
   }, 'run id');
 
 const mounted: Array<{ readonly terminal: Terminal; readonly finished: Promise<void> }> = [];
@@ -738,7 +746,7 @@ describe('tau tui', () => {
       leaderEpoch: 'epoch-1',
       sequence: 0,
       recordedAt: new Date(0).toISOString(),
-      runId: 'old-run',
+      runId: oldRunId,
       type: 'run.lifecycle',
       state: 'completed',
     };
@@ -797,7 +805,7 @@ describe('tau tui', () => {
         throw new TypeError('Expected a cancel command.');
       }
       expect(cancelled.payload.runId).toBe(start.payload.runId);
-      expect(cancelled.payload.runId).not.toBe('old-run');
+      expect(cancelled.payload.runId).not.toBe(oldRunId);
       expect(client.execute.mock.calls.filter(([command]) => command.type === 'cancel')).toHaveLength(1);
       await untilPainted(terminal, /cancel: applied at 2/u);
       terminal.stdin.write('q');
@@ -823,16 +831,16 @@ describe('tau tui', () => {
       {
         ...base,
         sequence: 0,
-        runId: 'old-run',
+        runId: oldRunId,
         type: 'run.lifecycle',
         state: 'completed',
       },
       /* The host's order: a start's admission, then the external run's marker message. */
-      { ...base, sequence: 1, runId: 'new-run', type: 'run.lifecycle', state: 'admitted' },
+      { ...base, sequence: 1, runId: newRunId, type: 'run.lifecycle', state: 'admitted' },
       {
         ...base,
         sequence: 2,
-        runId: 'new-run',
+        runId: newRunId,
         type: 'message.appended',
         message: {
           id: 'new-user',
@@ -841,23 +849,23 @@ describe('tau tui', () => {
           metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex', model: 'gpt-5.3-codex' } },
         },
       },
-      { ...base, sequence: 3, runId: 'new-run', type: 'run.lifecycle', state: 'running' },
+      { ...base, sequence: 3, runId: newRunId, type: 'run.lifecycle', state: 'running' },
       {
         ...base,
         sequence: 4,
-        runId: 'old-run',
+        runId: oldRunId,
         type: 'turn.finalized',
         turnId: 'old-user',
         chatId,
         projectId: 'project-1',
         changedPaths: [],
         trigger: 'turn',
-        runIds: ['old-run'],
+        runIds: [oldRunId],
       },
       {
         ...base,
         sequence: 5,
-        runId: 'old-run',
+        runId: oldRunId,
         type: 'message.envelope-replaced',
         messageId: 'old-assistant',
         replacement: { id: 'old-assistant', role: 'assistant', content: 'late old envelope' },
@@ -865,7 +873,7 @@ describe('tau tui', () => {
       {
         ...base,
         sequence: 6,
-        runId: 'new-run',
+        runId: newRunId,
         type: 'message.appended',
         message: { id: 'new-assistant', role: 'assistant', content: 'new turn is active' },
       },
@@ -944,15 +952,15 @@ describe('tau tui', () => {
     } as const;
     const events = [
       /* Another device's external run R, abandoned while running. */
-      { ...base, sequence: 0, runId: 'abandoned-run', type: 'run.lifecycle', state: 'admitted' },
-      { ...base, sequence: 1, runId: 'abandoned-run', type: 'message.appended', message: externalTurn },
-      { ...base, sequence: 2, runId: 'abandoned-run', type: 'run.lifecycle', state: 'running' },
+      { ...base, sequence: 0, runId: abandonedRun, type: 'run.lifecycle', state: 'admitted' },
+      { ...base, sequence: 1, runId: abandonedRun, type: 'message.appended', message: externalTurn },
+      { ...base, sequence: 2, runId: abandonedRun, type: 'run.lifecycle', state: 'running' },
       /* This device's Retry B goes on past it: its admission batch carries R's turn, under R's id, after the rewind. */
-      { ...base, sequence: 3, runId: 'retry-run', type: 'run.lifecycle', state: 'admitted' },
+      { ...base, sequence: 3, runId: retryRun, type: 'run.lifecycle', state: 'admitted' },
       {
         ...base,
         sequence: 4,
-        runId: 'retry-run',
+        runId: retryRun,
         type: 'history.rewound',
         trigger: 'retry',
         retainedMessageIds: [],
@@ -960,25 +968,25 @@ describe('tau tui', () => {
       {
         ...base,
         sequence: 5,
-        runId: 'abandoned-run',
+        runId: abandonedRun,
         type: 'message.appended',
         message: {
           ...externalTurn,
           metadata: { tauInternal: { ...externalTurn.metadata.tauInternal, abandoned: true } },
         },
       },
-      { ...base, sequence: 6, runId: 'retry-run', type: 'run.lifecycle', state: 'running' },
+      { ...base, sequence: 6, runId: retryRun, type: 'run.lifecycle', state: 'running' },
       {
         ...base,
         sequence: 7,
-        runId: 'retry-run',
+        runId: retryRun,
         type: 'interrupt.recorded',
         interruptId: 'retry-interrupt',
         phase: 'requested',
         reason: 'May I write the retried plate?',
         payload: { context: { options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }] } },
       },
-      { ...base, sequence: 8, runId: 'retry-run', type: 'run.lifecycle', state: 'paused' },
+      { ...base, sequence: 8, runId: retryRun, type: 'run.lifecycle', state: 'paused' },
     ] satisfies AgentLogEvent[];
     const opened = vi.spyOn(agentClient, 'openAgentChannel').mockResolvedValue({
       client,
@@ -1025,7 +1033,7 @@ describe('tau tui', () => {
           type: 'resolve-interrupt',
           payload: {
             chatId,
-            runId: 'retry-run',
+            runId: retryRun,
             interruptId: 'retry-interrupt',
             outcome: 'approved',
             optionId: 'allow-once',

@@ -8,13 +8,13 @@
  * starts. Anything less is refused rather than guessed at.
  */
 
-import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { text as readStream } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { AgentLogEvent, ChatLedger, ProjectionSourceHealth, ProviderMessage } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
+import { generateCommandId } from '@taucad/agent-host/wire';
 import type { CommandAnswer, ExternalAgentLogin, HostCommand, RetryClass } from '@taucad/agent-host/wire';
 
 import { cliError, exitCodes, sanitize } from '#output.js';
@@ -252,7 +252,7 @@ export const answerLine = (answer: Exclude<CommandAnswer, { status: 'refused' }>
  * @returns The chat's end cursor at attach time.
  */
 export const attachChat = async (client: AgentChannelClient, chatId: string): Promise<number> => {
-  const answer = await sendCommand(client, { type: 'attach', commandId: randomUUID(), payload: { chatId } });
+  const answer = await sendCommand(client, { type: 'attach', commandId: generateCommandId(), payload: { chatId } });
   const end = answer.effect === 'not-applied' ? answer.details['endCursor'] : undefined;
   return typeof end === 'number' ? end : 0;
 };

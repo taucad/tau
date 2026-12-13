@@ -4125,7 +4125,18 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
   const reportOpened = async (log: OpsLog, held: boolean): Promise<void> => {
     if (options.onOpened !== undefined) {
-      const [own, current] = await Promise.all([log.ownDevices(), log.currentDevices()]);
+      let own: ReadonlySet<string>;
+      let current: ReadonlySet<string>;
+      try {
+        [own, current] = await Promise.all([log.ownDevices(), log.currentDevices()]);
+      } catch (error) {
+        /* The hold stands whatever the device file says: the host's status learns it here, and the read's failure
+         * goes on to the open's own diagnostic (W10 review). */
+        if (held) {
+          options.onCloudHeld?.();
+        }
+        throw error;
+      }
       options.onOpened({
         recordDevices: {
           current: [...current].toSorted(),

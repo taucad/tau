@@ -279,7 +279,7 @@ test('runs a model that uses framework APIs the host itself never calls', async 
     'Library.Go(0.7f, () =>',
     '{',
     '    var count = Regex.Matches("24 20", "[0-9]+").Count;',
-    '    var radius = (float)XDocument.Parse("<sphere radius=\\"10\\" />").Root!.Attribute("radius")!;',
+    '    var radius = (float)XDocument.Parse(new XElement("sphere", new XAttribute("radius", 10)).ToString()).Root!.Attribute("radius")!;',
     '    var total = ImmutableList.Create(1, 2, 3).AsParallel().Sum();',
     '    using var buffer = new MemoryStream();',
     '    using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true)) zip.CreateEntry("part.txt");',

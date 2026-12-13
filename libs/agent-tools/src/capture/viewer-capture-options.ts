@@ -86,22 +86,20 @@ export type ViewerCaptureBackdrop = {
 /** One stop of {@link ViewerCaptureBackdrop}. @public */
 export type ViewerCaptureBackdropStop = { offset: number; color: ViewerCaptureColor };
 
-/** The viewer's environment as nanoraster's: the neutral room by name, or the analytic softbox studio. @public */
-export type ViewerCaptureEnvironment =
-  | { preset: 'room'; intensity: number }
-  | {
-      surround: { zenith: number; horizon: number; nadir: number };
-      cards: Array<{
-        direction: [number, number, number];
-        size: [number, number];
-        radiance: number;
-        roundness: number;
-        featherDegrees: number;
-        rollDegrees: number;
-      }>;
-      intensity: number;
-      space: 'view';
-    };
+/** The viewer's softbox studio as nanoraster's analytic environment. @public */
+export type ViewerCaptureEnvironment = {
+  surround: { zenith: number; horizon: number; nadir: number };
+  cards: Array<{
+    direction: [number, number, number];
+    size: [number, number];
+    radiance: number;
+    roundness: number;
+    featherDegrees: number;
+    rollDegrees: number;
+  }>;
+  intensity: number;
+  space: 'view';
+};
 
 /** The viewer's ground under the part, as nanoraster's `ground`. @public */
 export type ViewerCaptureGround = {
@@ -166,31 +164,25 @@ const backdropAngleDegrees = 180;
 const toSrgbHex = (color: number): ViewerCaptureColor => `#${color.toString(16).padStart(6, '0')}`;
 
 /**
- * The viewer environment as nanoraster's at an intensity: the room by name (nanoraster's `'studio'` follows its own
- * idea of the viewer's default, so captures never send it), or the profile's analytic softbox, card for card.
+ * The viewer's softbox studio as nanoraster's analytic environment at an intensity, card for card. Captures never send
+ * nanoraster's `'studio'` preset, which follows nanoraster's own idea of the viewer's default.
  */
 const toCaptureEnvironment = (
-  lighting: ViewerRenderProfile['lighting'],
+  { surround, cards, space }: ViewerRenderProfile['lighting']['softbox'],
   intensity: number,
-): ViewerCaptureEnvironment => {
-  if (lighting.environment === 'softbox') {
-    const { surround, cards, space } = lighting.softbox;
-    return {
-      surround: { zenith: surround.zenith, horizon: surround.horizon, nadir: surround.nadir },
-      cards: cards.map((card: ViewerEnvironmentCard) => ({
-        direction: [card.direction[0], card.direction[1], card.direction[2]],
-        size: [card.size[0], card.size[1]],
-        radiance: card.radiance,
-        roundness: card.roundness,
-        featherDegrees: card.featherDegrees,
-        rollDegrees: card.rollDegrees ?? 0,
-      })),
-      intensity,
-      space,
-    };
-  }
-  return { preset: lighting.environment, intensity };
-};
+): ViewerCaptureEnvironment => ({
+  surround: { zenith: surround.zenith, horizon: surround.horizon, nadir: surround.nadir },
+  cards: cards.map((card: ViewerEnvironmentCard) => ({
+    direction: [card.direction[0], card.direction[1], card.direction[2]],
+    size: [card.size[0], card.size[1]],
+    radiance: card.radiance,
+    roundness: card.roundness,
+    featherDegrees: card.featherDegrees,
+    rollDegrees: card.rollDegrees ?? 0,
+  })),
+  intensity,
+  space,
+});
 
 /** A scheme's backdrop stops as gradient stops, `position` 0 at the top. */
 const toCaptureBackdropStops = (
@@ -263,7 +255,7 @@ export const resolveViewerCapturePixelRatio = (size: Readonly<{ width: number; h
  * Lighting maps the viewer's Three.js rig onto nanoraster's, every value explicit: the headlamp keeps its intensity
  * and its view direction (its offset from its target, rescaled to nanoraster's fixed two-radius aim); no other
  * directional light; the ambient intensity is divided by π (nanoraster multiplies the diffuse colour directly,
- * Three.js through the Lambert BRDF); the viewer's environment at the viewer's environment intensity. "Lights on"
+ * Three.js through the Lambert BRDF); the softbox studio at the viewer's environment intensity. "Lights on"
  * replaces the three intensities with the presentation's and pools the derived lights on the floor, as the viewer
  * does. The viewer derives lights from light sources in every presentation, so captures always send them.
  *
@@ -351,7 +343,10 @@ export const buildViewerCaptureImageOptions = (
       },
       lights: [],
       ambient: (presentation.ambientIntensity * scheme.lightIntensityScale * scheme.ambientBoost) / Math.PI,
-      environment: toCaptureEnvironment(lighting, presentation.environmentIntensity * scheme.lightIntensityScale),
+      environment: toCaptureEnvironment(
+        lighting.softbox,
+        presentation.environmentIntensity * scheme.lightIntensityScale,
+      ),
       space: 'view',
       exposure,
     },

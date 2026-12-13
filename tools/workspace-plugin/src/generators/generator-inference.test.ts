@@ -59,6 +59,7 @@ const fixture = (): string => {
     'formal.plugin.ts',
     'tsgo.plugin.ts',
     'copy-files-from-to.plugin.ts',
+    'bundled-libraries-target.ts',
   ]) {
     copy(`tools/${file}`, join(root, 'tools', file));
   }

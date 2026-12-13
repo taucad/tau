@@ -13,6 +13,7 @@ import type { Geometry } from '@taucad/types';
 import { ModelComponentMaterialSummary } from '@taucad/workbench-panes/component-menu/component-action-menu';
 import { buildGltfComponentManifest } from '@taucad/viewer/graphics/metadata/gltf-component-manifest';
 import { GltfMesh } from '@taucad/viewer/graphics/three/react/gltf-mesh';
+import { CalibrationRoomEnvironment } from '@taucad/viewer/graphics/three/react/calibration-room-environment';
 import { ThreeProvider } from '@taucad/viewer/graphics/three/three-context';
 import { defaultStudioLighting } from '@taucad/viewer/graphics/three/utils/lights.utils';
 import type { StudioLightingSettings } from '@taucad/viewer/graphics/three/utils/lights.utils';
@@ -778,6 +779,14 @@ function CalibrationProbe({
   return undefined;
 }
 
+/**
+ * The page's lighting: the viewer's studio controls, or Three.js's neutral room, which only this page draws
+ * (`CalibrationRoomEnvironment`) because Onshape lights its viewer with one.
+ */
+type CalibrationLighting = Omit<StudioLightingSettings, 'environment'> & {
+  readonly environment: StudioLightingSettings['environment'] | 'room';
+};
+
 const CalibrationCanvas = memo(function CalibrationCanvas({
   geometry,
   fixture,
@@ -800,7 +809,7 @@ const CalibrationCanvas = memo(function CalibrationCanvas({
   readonly graphicsRef: ActorRefFrom<typeof graphicsMachine>;
   readonly cameraSettings: CameraSettings;
   readonly pixelRatio: number;
-  readonly lighting: StudioLightingSettings;
+  readonly lighting: CalibrationLighting;
   readonly post: Partial<PostProcessingSettings>;
   readonly edges: boolean;
   readonly matcap: boolean;
@@ -812,7 +821,11 @@ const CalibrationCanvas = memo(function CalibrationCanvas({
   readonly onReport: (report: Record<string, unknown>) => void;
 }): React.JSX.Element {
   const backend = useSelector(graphicsRef, (snapshot) => snapshot.context.resolvedGraphicsBackend);
-  const stageOptions = useMemo(() => ({ lighting }), [lighting]);
+  // The viewer draws no room: the stage lights without an environment and the page mounts the room itself.
+  const stageOptions = useMemo(
+    () => ({ lighting: { ...lighting, environment: lighting.environment === 'room' ? 'none' : lighting.environment } }),
+    [lighting],
+  );
   const metadata = useMemo(
     () => ({ lighting, post, edges, matcap, overlay, backend }),
     [lighting, post, edges, matcap, overlay, backend],
@@ -841,6 +854,7 @@ const CalibrationCanvas = memo(function CalibrationCanvas({
         stageOptions={stageOptions}
         postProcessingSettings={post}
       >
+        {lighting.environment === 'room' && !matcap ? <CalibrationRoomEnvironment /> : null}
         {geometry.format === 'gltf' ? (
           <GltfMesh geometryHash={geometry.hash} enableLines={edges} enableMatcap={matcap} enableSurfaces />
         ) : null}
@@ -880,7 +894,7 @@ export function RenderingProfile(): React.JSX.Element {
     fov: 0,
     revision: 0,
   });
-  const [lighting, setLighting] = useState(defaultStudioLighting);
+  const [lighting, setLighting] = useState<CalibrationLighting>(defaultStudioLighting);
   const [post, setPost] = useState<Partial<PostProcessingSettings>>(defaultPostProcessingSettings);
   const [pixelRatio, setPixelRatio] = useState(Math.min(Number(globalThis.devicePixelRatio) || 1, 2));
   const [edges, setEdges] = useState(true);
@@ -1224,7 +1238,7 @@ export function RenderingProfile(): React.JSX.Element {
                   onChange={(event) => {
                     setLighting((previous) => ({
                       ...previous,
-                      environment: event.target.value as StudioLightingSettings['environment'],
+                      environment: event.target.value as CalibrationLighting['environment'],
                     }));
                   }}
                 >

@@ -8,7 +8,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { revisionId } from '#algorithms/index.js';
-import { cloudHoldPath, deleteCloudHold, guardCloudHold, readCloudHold, sameRemoteUrl } from '#cloud-hold.js';
+import {
+  cloudHoldPath,
+  cloudProjectOf,
+  deleteCloudHold,
+  guardCloudHold,
+  readCloudHold,
+  sameRemoteUrl,
+} from '#cloud-hold.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 
@@ -50,6 +57,18 @@ describe('the cloud hold guard', () => {
     expect(sameRemoteUrl(cloud, cloud.replace('api.tau.new', 'API.TAU.NEW'))).toBe(true);
     expect(sameRemoteUrl(cloud, cloud.replace(/\.git$/u, ''))).toBe(true);
     expect(sameRemoteUrl(cloud, 'https://api.tau.new/v1/git/proj_OtherProjectAAAAAAAAAA.git')).toBe(false);
+  });
+
+  it('should name the project of a cloud address with or without its .git, and none for another address (W9 review)', () => {
+    expect(cloudProjectOf(cloud)).toBe('proj_GuardProjectAAAAAAAAA');
+    expect(cloudProjectOf(`${cloud}/`)).toBe('proj_GuardProjectAAAAAAAAA');
+    expect(cloudProjectOf(cloud.replace(/\.git$/u, ''))).toBe('proj_GuardProjectAAAAAAAAA');
+    expect(cloudProjectOf('http://127.0.0.1:4100/v1/git/proj_GuardProjectAAAAAAAAA/')).toBe(
+      'proj_GuardProjectAAAAAAAAA',
+    );
+    expect(cloudProjectOf('https://github.com/o/r.git')).toBeUndefined();
+    expect(cloudProjectOf('https://api.tau.new/v1/git/proj_GuardProjectAAAAAAAAA.gitx')).toBeUndefined();
+    expect(cloudProjectOf(undefined)).toBeUndefined();
   });
 
   it('should refuse every call to the cloud while held, by name, by address or by a named remote’s address', async () => {

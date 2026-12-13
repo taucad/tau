@@ -57,6 +57,7 @@ describe('native project identity', () => {
   it.each([
     ['origin', [`https://api.tau.new/v1/git/${preservedId}.git`], preservedId],
     ['tau', [`http://127.0.0.1:4100/v1/git/${preservedId}.git/`], preservedId],
+    ['no .git suffix', [`https://api.tau.new/v1/git/${preservedId}`], preservedId],
     [
       'two projects',
       [`https://api.tau.new/v1/git/${preservedId}.git`, 'https://api.tau.new/v1/git/proj_BBBBBBBBBBBBBBBBBBBBB.git'],

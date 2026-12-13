@@ -234,11 +234,11 @@ const sharedGitDirectory = async (root: string): Promise<string> => {
 
 /**
  * The project a directory's repository's own remotes name (project identity OQ11): the id in a Tau Cloud repository
- * address (`/v1/git/<projectId>.git`, at any API address, under any remote name; a stock `git clone` names it
- * `origin`). A directory with no identity record takes it back, so a cloud host's clone is the project it was cloned
- * from and its remote is its own (W9). A linked worktree's remotes are read from the shared config its `.git` pointer
- * file names ({@link sharedGitDirectory}). Nothing when no remote names one, when two name different ids, or when there
- * is no config.
+ * address (`/v1/git/<projectId>`, with or without `.git`, at any API address, under any remote name; a stock
+ * `git clone` names it `origin`). A directory with no identity record takes it back, so a cloud host's clone is the
+ * project it was cloned from and its remote is its own (W9). A linked worktree's remotes are read from the shared
+ * config its `.git` pointer file names ({@link sharedGitDirectory}). Nothing when no remote names one, when two name
+ * different ids, or when there is no config.
  *
  * @param root - The canonical project directory.
  * @returns The id, or nothing.
@@ -256,7 +256,7 @@ const remoteProjectId = async (root: string): Promise<string | undefined> => {
   );
   const named = new Set(
     remoteUrlsOf(config === undefined ? '' : new TextDecoder().decode(config)).flatMap((url) => {
-      const id = /\/v1\/git\/([^/]+)\.git\/?$/u.exec(url)?.[1];
+      const id = /\/v1\/git\/([^/]+?)(?:\.git)?\/?$/u.exec(url)?.[1];
       return id !== undefined && projectIdSchema.safeParse(id).success ? [id] : [];
     }),
   );

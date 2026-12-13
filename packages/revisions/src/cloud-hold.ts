@@ -223,14 +223,14 @@ const comparableUrl = (url: string): string => {
 export const sameRemoteUrl = (left: string, right: string): boolean => comparableUrl(left) === comparableUrl(right);
 
 /**
- * The project a Tau Cloud repository address names (`/v1/git/<projectId>.git`), at any API address and under any
- * remote name; `undefined` for an address that names none (W9).
+ * The project a Tau Cloud repository address names (`/v1/git/<projectId>`, with or without the `.git` the Git API
+ * also accepts), at any API address and under any remote name; `undefined` for an address that names none (W9).
  *
  * @param url - A remote's address.
  * @returns The project id it names.
  */
 export const cloudProjectOf = (url: string | undefined): string | undefined =>
-  url === undefined ? undefined : /\/v1\/git\/(proj_[\dA-Za-z]{21})\.git\/?$/u.exec(url)?.[1];
+  url === undefined ? undefined : /\/v1\/git\/(proj_[\dA-Za-z]{21})(?:\.git)?\/?$/u.exec(url)?.[1];
 
 /** What {@link guardCloudHold} asks of its host. @public */
 export type CloudHoldGuard = Readonly<{

@@ -14,6 +14,7 @@ import {
   browserLiveProjectBudget,
   constrainedLiveProjectBudget,
   liveProjectBudgetFor,
+  routeKeysIn,
   sessionsCloseSuggestions,
   sessionsIgnoredEvents,
   sessionsMachine,
@@ -1339,6 +1340,15 @@ describe('sessionsMachine — the stale-epoch resume (A5c, spec-pf RegistryCheck
     expect(started).toEqual([keyProjA, keyProjB]);
     expect(sessionRequest(actor, keyProjB)).toEqual(requestFor(keyProjB, { epoch: 2 }));
     actor.stop();
+  });
+});
+
+describe('routeKeysIn', () => {
+  it('should read a record back by its route keys, dropping a key that is none rather than throwing', () => {
+    const minted = routeKeyFixture('a');
+    const record = { [minted]: 1, 'not-a-route-key': 2 };
+    expect(() => routeKeysIn(record)).not.toThrow();
+    expect(routeKeysIn(record)).toEqual([minted]);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { setup, types } from 'xstate';
-import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 import type { ActorRefFrom, EnqueueObject, SystemRegistry } from 'xstate';
 
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
@@ -304,13 +304,17 @@ type SessionsEnqueue = EnqueueObject<
 
 /**
  * The route keys a record of the registry is filed under. Its keys come back as strings, so each is read again as the
- * route key it was filed under (a minted key, or a migrated row's project id).
+ * route key it was filed under (a minted key, or a migrated row's project id). It runs in the registry's actions and in
+ * render, so it never throws: a key that is neither shape, which only a route key ever files, is dropped.
  *
  * @param record - A record keyed by route key: the live sessions or their statuses.
  * @returns Its keys, as route keys.
  */
 export const routeKeysIn = (record: Readonly<Record<string, unknown>>): WorkingCopyId[] =>
-  Object.keys(record).map((key) => routeIdOf(key));
+  Object.keys(record).flatMap((key) => {
+    const routeKey = routeIdOrUndefined(key);
+    return routeKey === undefined ? [] : [routeKey];
+  });
 
 const announceLiveSet = (liveSessions: SessionsMachineContext['refs'], enq: SessionsEnqueue): void => {
   enq.emit({ type: 'liveSetChanged', routeKeys: routeKeysIn(liveSessions) });

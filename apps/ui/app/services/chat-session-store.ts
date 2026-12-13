@@ -39,7 +39,13 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { ChatError } from '@taucad/types';
-import type { CadAgentExecution, Chat as ChatEntity, MyUIMessage, TauAgentHostId } from '@taucad/chat';
+import type {
+  CadAgentExecution,
+  Chat as ChatEntity,
+  ChatStartupRequest,
+  MyUIMessage,
+  TauAgentHostId,
+} from '@taucad/chat';
 import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartUnreadableContext } from '#lib/chat-part-reporting.js';
@@ -1020,13 +1026,13 @@ const commandableRunId = (runId: string): RunId | undefined => runIdSchema.safeP
  * start for the same request. A startup request of another shape (one an earlier version wrote, such as a UUID) starts
  * the run its last 21 letters and digits name, padded with zeros, so a reload derives the same run from it too.
  *
- * @param requestId - The chat's startup request id (`req_` and 21 letters or digits).
- * @returns The run it starts, the same for the same request id.
+ * @param request - The chat's startup request, whose id is `req_` and 21 letters or digits.
+ * @returns The run it starts, the same for the same request.
  */
-export const startupRunIdOf = (requestId: string): RunId =>
-  runIdSchema.safeParse(`${idPrefix.run}_${requestId.slice(requestId.indexOf('_') + 1)}`).data ??
+export const startupRunIdOf = ({ id }: Pick<ChatStartupRequest, 'id'>): RunId =>
+  runIdSchema.safeParse(`${idPrefix.run}_${id.slice(id.indexOf('_') + 1)}`).data ??
   runIdSchema.parse(
-    `${idPrefix.run}_${requestId
+    `${idPrefix.run}_${id
       .replaceAll(/[^\dA-Za-z]/gu, '')
       .slice(-21)
       .padStart(21, '0')}`,
@@ -7633,7 +7639,7 @@ export class ChatSessionStore {
                 const seedGesture: ChatTurnGesture = {
                   kind: 'regenerate',
                   execution: loadedChat.activeExecution,
-                  requestId: startupRunIdOf(startupRequest.id),
+                  requestId: startupRunIdOf(startupRequest),
                 };
                 session.pendingSeedGesture = seedGesture;
                 session.seedRequestId = startupRequest.id;

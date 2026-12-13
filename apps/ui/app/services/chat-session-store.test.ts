@@ -336,13 +336,13 @@ function publishAdmission(
 describe('startupRunIdOf', () => {
   /* A reload re-sends the seed's start under the run its startup request names, so no request may mint a fresh run. */
   it('should derive the same run from the same startup request, whatever its shape', () => {
-    expect(startupRunIdOf('req_0123456789ABCDEFGHijk')).toBe('run_0123456789ABCDEFGHijk');
-    for (const requestId of ['0f8fad5b-d9cb-469f-a165-70867728950e', 'req_stale_seed_read', 'x']) {
-      expect(runIdSchema.safeParse(startupRunIdOf(requestId)).success, requestId).toBe(true);
-      expect(startupRunIdOf(requestId), requestId).toBe(startupRunIdOf(requestId));
+    expect(startupRunIdOf({ id: 'req_0123456789ABCDEFGHijk' })).toBe('run_0123456789ABCDEFGHijk');
+    for (const id of ['0f8fad5b-d9cb-469f-a165-70867728950e', 'req_stale_seed_read', 'x']) {
+      expect(runIdSchema.safeParse(startupRunIdOf({ id })).success, id).toBe(true);
+      expect(startupRunIdOf({ id }), id).toBe(startupRunIdOf({ id }));
     }
-    expect(startupRunIdOf('0f8fad5b-d9cb-469f-a165-70867728950e')).not.toBe(
-      startupRunIdOf('7c9e6679-7425-40de-944b-e07fc1f90ae7'),
+    expect(startupRunIdOf({ id: '0f8fad5b-d9cb-469f-a165-70867728950e' })).not.toBe(
+      startupRunIdOf({ id: '7c9e6679-7425-40de-944b-e07fc1f90ae7' }),
     );
   });
 });

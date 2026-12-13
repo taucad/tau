@@ -134,6 +134,23 @@ export const isUnknownWorkingCopy = (error: unknown): error is UnknownWorkingCop
   error instanceof UnknownWorkingCopyError;
 
 /**
+ * {@link routeIdOf} without the throw, for a key read back from where routes were filed (a record's keys come back as
+ * strings): a hot path, such as a state machine's action or a render, drops a key that is neither shape.
+ *
+ * @param routeKey - A route's key.
+ * @returns The working copy's key, or `undefined` when the key is neither shape.
+ * @public
+ */
+export const routeIdOrUndefined = (routeKey: string): WorkingCopyId | undefined => {
+  const minted = workingCopyIdSchema.safeParse(routeKey);
+  if (minted.success) {
+    return minted.data;
+  }
+  const migrated = projectIdSchema.safeParse(routeKey);
+  return migrated.success ? migratedWorkingCopyId(migrated.data) : undefined;
+};
+
+/**
  * The working-copy key a route's key is, with no store read: a minted key is its own row's key, and a project id is
  * its migrated row's (OQ3). A surface that keeps device state by the copy's key needs nothing else.
  *
@@ -143,15 +160,11 @@ export const isUnknownWorkingCopy = (error: unknown): error is UnknownWorkingCop
  * @public
  */
 export const routeIdOf = (routeKey: string): WorkingCopyId => {
-  const minted = workingCopyIdSchema.safeParse(routeKey);
-  if (minted.success) {
-    return minted.data;
+  const routeId = routeIdOrUndefined(routeKey);
+  if (routeId === undefined) {
+    throw new UnknownWorkingCopyError(routeKey);
   }
-  const migrated = projectIdSchema.safeParse(routeKey);
-  if (migrated.success) {
-    return migratedWorkingCopyId(migrated.data);
-  }
-  throw new UnknownWorkingCopyError(routeKey);
+  return routeId;
 };
 
 /**

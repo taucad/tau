@@ -4,8 +4,8 @@ import { DirectIdbProvider, OPFSProvider } from '@taucad/filesystem/backend';
 import type { AgentLogEvent, HostRunSnapshot } from '@taucad/agent-host';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { agentWireLimits } from '@taucad/agent-host/wire';
-import type { CommandAnswer, CommandVerb } from '@taucad/agent-host/wire';
+import { agentWireLimits, startCommandIdOf } from '@taucad/agent-host/wire';
+import type { CommandAnswer, CommandVerb, RunId } from '@taucad/agent-host/wire';
 import { createBrowserAgentHostClient } from '#services/agent-host-client.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { AgentHostProjectProvide } from '#workers/agent-host.contract.js';
@@ -23,6 +23,7 @@ import type { BrowserProjectHost, ResidentWorkerContext } from '#workers/agent-h
 import type { FileSystemProvider } from '@taucad/filesystem';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- The browser vitest config reads this same composed source fixture until FIX-PROJ adds the UI package dependency.
 import { authoritativeGatewayWireFixtures } from '../../../../packages/agent-host/src/transport/gateway-wire.fixture.js';
+import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
 
 let provider: FileSystemProvider | undefined;
 
@@ -35,19 +36,19 @@ afterEach(() => {
 let keys = 0;
 
 const attachBrowserChat = async (client: AgentHostClient, chatId: string) =>
-  client.hostCommand({ type: 'attach', commandId: `attach-browser-${++keys}`, payload: { chatId } });
+  client.hostCommand({ type: 'attach', commandId: testCommandId(`attach-browser-${++keys}`), payload: { chatId } });
 
 // oxlint-disable-next-line eslint/max-params -- Test helper names the exact keyed Start fields.
 const startBrowserRun = async (
   client: AgentHostClient,
   chatId: string,
-  runId: string,
+  runId: RunId,
   message: { readonly id: string; readonly role: 'user'; readonly content: string },
   trigger: 'submit' | 'regenerate' = 'submit',
 ) =>
   client.hostCommand({
     type: 'start',
-    commandId: runId,
+    commandId: startCommandIdOf(runId),
     payload: { chatId, runId, trigger, message, ...(trigger === 'regenerate' ? { retainedMessageIds: [] } : {}) },
   });
 
@@ -240,16 +241,16 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
 
   try {
     await expect(
-      startBrowserRun(client, 'chat-browser-fixture', 'run-browser-fixture', {
+      startBrowserRun(client, 'chat-browser-fixture', testRunId('run-browser-fixture'), {
         id: 'user-browser-fixture',
         role: 'user',
         content: 'Confirm the browser launcher.',
       }),
     ).resolves.toMatchObject({ status: 'applied' });
-    const snapshot = await completedBrowserSnapshot(client, 'chat-browser-fixture', 'run-browser-fixture');
+    const snapshot = await completedBrowserSnapshot(client, 'chat-browser-fixture', testRunId('run-browser-fixture'));
     expect(snapshot).toMatchObject({
       chatId: 'chat-browser-fixture',
-      runId: 'run-browser-fixture',
+      runId: testRunId('run-browser-fixture'),
       state: 'completed',
     });
     expect(snapshot.messages).toContainEqual(
@@ -278,7 +279,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
       );
     expect(events.length).toBeGreaterThan(0);
     expect(events.every((event) => typeof event.leaderEpoch === 'string')).toBe(true);
-    expect(events.every((event) => event.runId === 'run-browser-fixture')).toBe(true);
+    expect(events.every((event) => event.runId === testRunId('run-browser-fixture'))).toBe(true);
     expect(events.find((event) => event.state === 'admitted')?.storageDurability).toBe('exclusive-append');
 
     const retryMessage = snapshot.messages.findLast((message) => message.role === 'user');
@@ -297,7 +298,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
         startBrowserRun(
           retryClient,
           'chat-browser-fixture',
-          'run-browser-retry',
+          testRunId('run-browser-retry'),
           {
             id: retryMessage.id,
             role: 'user',
@@ -306,10 +307,14 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
           'regenerate',
         ),
       ).resolves.toMatchObject({ status: 'applied' });
-      const retried = await completedBrowserSnapshot(retryClient, 'chat-browser-fixture', 'run-browser-retry');
+      const retried = await completedBrowserSnapshot(
+        retryClient,
+        'chat-browser-fixture',
+        testRunId('run-browser-retry'),
+      );
       expect(retried).toMatchObject({
         chatId: 'chat-browser-fixture',
-        runId: 'run-browser-retry',
+        runId: testRunId('run-browser-retry'),
         state: 'completed',
       });
     } finally {
@@ -350,7 +355,7 @@ it('refuses initialization when the persisted project root is missing', async ()
   });
 
   await expect(
-    startBrowserRun(client, 'missing-chat', 'missing-run', {
+    startBrowserRun(client, 'missing-chat', testRunId('missing-run'), {
       id: 'user-missing',
       role: 'user',
       content: 'Do not create it.',
@@ -366,7 +371,7 @@ it('reclaims an abandoned transactional writer lock after winning attach takeove
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const providerBasePath = `agent-host-${crypto.randomUUID()}`;
   const chatId = 'chat-browser-recovery';
-  const runId = 'run-browser-recovery';
+  const runId = testRunId('run-browser-recovery');
   const eventPath = `${providerBasePath}/.tau/chats/${chatId}/events.jsonl`;
   const event = (sequence: number, value: Readonly<Record<string, unknown>>): string =>
     `${JSON.stringify({
@@ -440,7 +445,7 @@ it('records the run a dead leader left as abandoned, observed on the stream', as
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const providerBasePath = `agent-host-${crypto.randomUUID()}`;
   const chatId = 'chat-follower-recovery';
-  const runId = 'run-follower-recovery';
+  const runId = testRunId('run-follower-recovery');
   const eventPath = `${providerBasePath}/.tau/chats/${chatId}/events.jsonl`;
   const clientOptions = {
     openFileSystemBridge: () => createFileSystemBridgePort(fileSystemProvider),
@@ -596,7 +601,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
         type: 'start',
         payload: {
           chatId: 'chat-file-tools',
-          runId: 'run-file-tools',
+          runId: testRunId('run-file-tools'),
           trigger: 'submit',
           message: { id: 'user-file-tools', role: 'user', content: 'Exercise the file tools.' },
         },
@@ -614,7 +619,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
       },
       { timeout: 20_000, interval: 50 },
     );
-    expect(snapshot).toMatchObject({ runId: 'run-file-tools', state: 'completed' });
+    expect(snapshot).toMatchObject({ runId: testRunId('run-file-tools'), state: 'completed' });
     const outputFor = (toolName: string): string =>
       JSON.stringify(
         snapshot.messages.find((message) => message.role === 'tool-output' && message.toolName === toolName),
@@ -673,7 +678,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
         type: 'start',
         payload: {
           chatId: 'chat-external-agent',
-          runId: 'run-external-agent',
+          runId: testRunId('run-external-agent'),
           trigger: 'submit',
           message: { id: 'user-external-agent', role: 'user', content: 'Run this on Codex.' },
           config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
@@ -779,7 +784,7 @@ it('records an attached run whose driver is gone as abandoned instead of resumin
   await fileSystemProvider.initialize();
   const providerBasePath = `agent-host-abandoned-${crypto.randomUUID()}`;
   const chatId = 'chat-abandoned';
-  const runId = 'run-abandoned';
+  const runId = testRunId('run-abandoned');
   const sessionId = `session-${crypto.randomUUID()}`;
   // A partial stream is never durable, so the orphan carries its user turn and
   // no assistant content — exactly what a resume would have re-asked for.
@@ -842,7 +847,7 @@ it('leaves an attached paused run paused and republishes its pending interrupt',
   await fileSystemProvider.initialize();
   const providerBasePath = `agent-host-paused-${crypto.randomUUID()}`;
   const chatId = 'chat-paused';
-  const runId = 'run-paused';
+  const runId = testRunId('run-paused');
   const sessionId = `session-${crypto.randomUUID()}`;
   await seedChatLog(fileSystemProvider, {
     providerBasePath,
@@ -901,7 +906,7 @@ it('attaches to a chat whose log holds records but no admitted run', async () =>
   await fileSystemProvider.initialize();
   const providerBasePath = `agent-host-runless-${crypto.randomUUID()}`;
   const chatId = 'chat-runless';
-  const runId = 'run-runless';
+  const runId = testRunId('run-runless');
   const sessionId = `session-${crypto.randomUUID()}`;
   await seedChatLog(fileSystemProvider, {
     providerBasePath,
@@ -1036,13 +1041,15 @@ it('should serve two chats of one project over two connections in one worker', a
 
   try {
     const [a, b] = await Promise.all([
-      startBrowserRun(first, 'chat-a', 'run-a', { id: 'user-a', role: 'user', content: 'A.' }),
-      startBrowserRun(second, 'chat-b', 'run-b', { id: 'user-b', role: 'user', content: 'B.' }),
+      startBrowserRun(first, 'chat-a', testRunId('run-a'), { id: 'user-a', role: 'user', content: 'A.' }),
+      startBrowserRun(second, 'chat-b', testRunId('run-b'), { id: 'user-b', role: 'user', content: 'B.' }),
     ]);
     expect(a).toMatchObject({ status: 'applied' });
     expect(b).toMatchObject({ status: 'applied' });
     await expect(completedBrowserSnapshot(first, 'chat-a', 'run-a')).resolves.toMatchObject({ state: 'completed' });
-    await expect(completedBrowserSnapshot(second, 'chat-b', 'run-b')).resolves.toMatchObject({ state: 'completed' });
+    await expect(completedBrowserSnapshot(second, 'chat-b', testRunId('run-b'))).resolves.toMatchObject({
+      state: 'completed',
+    });
     expect(createWorker).toHaveBeenCalledOnce();
   } finally {
     await Promise.allSettled([first.close(), second.close()]);
@@ -1058,7 +1065,7 @@ it('should keep executing a run after its connection closes and replay it on rea
   try {
     const host = await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
     await expect(
-      command(sessionId, { type: 'start', payload: startPayload('chat-detach', 'run-detach') }),
+      command(sessionId, { type: 'start', payload: startPayload('chat-detach', testRunId('run-detach')) }),
     ).resolves.toMatchObject({ status: 'applied' });
     sessionOf(sessionId).close();
     sessions.set(sessionId, {
@@ -1074,7 +1081,7 @@ it('should keep executing a run after its connection closes and replay it on rea
     model.release();
 
     const snapshot = await settled(sessionId, 'chat-detach', 'completed');
-    expect(snapshot).toMatchObject({ runId: 'run-detach' });
+    expect(snapshot).toMatchObject({ runId: testRunId('run-detach') });
   } finally {
     model.restore();
     await closeSession(sessionId);
@@ -1191,7 +1198,7 @@ it("should stop an idle chat's actors and hold no lock", async () => {
   const writerLock = `${providerBasePath}/.tau/chats/chat-idle/events.jsonl.lock`;
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId, delays: { idleEviction: 250 } });
-    await command(sessionId, { type: 'start', payload: startPayload('chat-idle', 'run-idle') });
+    await command(sessionId, { type: 'start', payload: startPayload('chat-idle', testRunId('run-idle')) });
     await settled(sessionId, 'chat-idle', 'completed');
 
     await vi.waitFor(
@@ -1202,7 +1209,7 @@ it("should stop an idle chat's actors and hold no lock", async () => {
       { timeout: 5000, interval: 50 },
     );
     await expect(attach(sessionId, 'chat-idle')).resolves.toMatchObject({
-      snapshot: { runId: 'run-idle', state: 'completed' },
+      snapshot: { runId: testRunId('run-idle'), state: 'completed' },
     });
   } finally {
     await closeSession(sessionId);
@@ -1223,7 +1230,7 @@ it("should keep chat b streaming when chat a's actor fails", async () => {
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
     await expect(
-      command(sessionId, { type: 'start', payload: startPayload('chat-b', 'run-b') }),
+      command(sessionId, { type: 'start', payload: startPayload('chat-b', testRunId('run-b')) }),
     ).resolves.toMatchObject({ status: 'applied' });
     const faulted = await command(sessionId, { type: 'start', payload: startPayload('chat-a', 'run-a') }).then(
       (answer) => answer,
@@ -1232,15 +1239,15 @@ it("should keep chat b streaming when chat a's actor fails", async () => {
     expect(faulted).not.toMatchObject({ status: 'applied' });
 
     /* Chat b is still streaming: its gated turn is running, and it completes once the model answers. */
-    await expect(settled(sessionId, 'chat-b', 'running')).resolves.toMatchObject({ runId: 'run-b' });
+    await expect(settled(sessionId, 'chat-b', 'running')).resolves.toMatchObject({ runId: testRunId('run-b') });
     model.release();
-    await expect(settled(sessionId, 'chat-b', 'completed')).resolves.toMatchObject({ runId: 'run-b' });
+    await expect(settled(sessionId, 'chat-b', 'completed')).resolves.toMatchObject({ runId: testRunId('run-b') });
 
     await fileSystemProvider.rmdir(faultedLog);
     await expect(
-      command(sessionId, { type: 'start', payload: startPayload('chat-a', 'run-a-again') }),
+      command(sessionId, { type: 'start', payload: startPayload('chat-a', testRunId('run-a-again')) }),
     ).resolves.toMatchObject({ status: 'applied' });
-    await expect(settled(sessionId, 'chat-a', 'completed')).resolves.toMatchObject({ runId: 'run-a-again' });
+    await expect(settled(sessionId, 'chat-a', 'completed')).resolves.toMatchObject({ runId: testRunId('run-a-again') });
   } finally {
     model.restore();
     await closeSession(sessionId);
@@ -1302,7 +1309,7 @@ it('should finish a live run after its project host is released, then close', as
     const hosts = createProjectHosts(async () => host);
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the registry reads only these two.
     await hosts.provide({ projectId: providerBasePath, hostId: host.hostId } as AgentHostProjectProvide);
-    await command(sessionId, { type: 'start', payload: startPayload('chat-drain', 'run-drain') });
+    await command(sessionId, { type: 'start', payload: startPayload('chat-drain', testRunId('run-drain')) });
     await settled(sessionId, 'chat-drain', 'running');
 
     let released = false;
@@ -1320,7 +1327,7 @@ it('should finish a live run after its project host is released, then close', as
 
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: reader });
     await expect(attach(reader, 'chat-drain')).resolves.toMatchObject({
-      snapshot: { runId: 'run-drain', state: 'completed' },
+      snapshot: { runId: testRunId('run-drain'), state: 'completed' },
     });
     expect(await chatLocks(providerBasePath)).toEqual({ held: [], pending: [] });
   } finally {
@@ -1337,7 +1344,12 @@ it.todo("should queue for a chat's lock on a leaseHeld fact");
 it('should drop a queued reconcile request when the page is hidden and queue it again when visible', async () => {
   const { fileSystemProvider, providerBasePath } = await seededProject('hidden');
   const chatId = 'chat-hidden';
-  await seedChatLog(fileSystemProvider, { providerBasePath, chatId, runId: 'run-hidden', rows: runningRows('x') });
+  await seedChatLog(fileSystemProvider, {
+    providerBasePath,
+    chatId,
+    runId: testRunId('run-hidden'),
+    rows: runningRows('x'),
+  });
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const workspace = rootedProvider(fileSystemProvider, providerBasePath);
   let visible = true;
@@ -1393,7 +1405,7 @@ it('should drop a queued reconcile request when the page is hidden and queue it 
   };
   try {
     /* The silent holder is past its heartbeat bound, so the chat queues for its lock. */
-    void client.execute({ type: 'attach', commandId: 'req_hidden', payload: { chatId } } as Parameters<
+    void client.execute({ type: 'attach', commandId: testCommandId('req_hidden'), payload: { chatId } } as Parameters<
       AgentChannelClient['execute']
     >[0]);
     await vi.waitFor(
@@ -1480,12 +1492,14 @@ it("should forward a follower's cancel to the tab that leads the run", async () 
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: follower });
-    await command(leader, { type: 'start', payload: startPayload('chat-cancel', 'run-cancel') });
+    await command(leader, { type: 'start', payload: startPayload('chat-cancel', testRunId('run-cancel')) });
 
     await expect(
-      command(follower, { type: 'cancel', payload: { chatId: 'chat-cancel', runId: 'run-cancel' } }),
+      command(follower, { type: 'cancel', payload: { chatId: 'chat-cancel', runId: testRunId('run-cancel') } }),
     ).resolves.toMatchObject({ status: 'applied' });
-    await expect(settled(leader, 'chat-cancel', 'cancelled')).resolves.toMatchObject({ runId: 'run-cancel' });
+    await expect(settled(leader, 'chat-cancel', 'cancelled')).resolves.toMatchObject({
+      runId: testRunId('run-cancel'),
+    });
   } finally {
     model.restore();
     await closeSession(follower);
@@ -1542,7 +1556,7 @@ it('should observe fifty listed chats with no lock, writer, run actor or timer',
     await seedChatLog(fileSystemProvider, {
       providerBasePath,
       chatId,
-      runId: `run-${chatId}`,
+      runId: testRunId(`run-${chatId}`),
       rows: [{ type: 'run.lifecycle', state: 'completed' }],
     });
   }

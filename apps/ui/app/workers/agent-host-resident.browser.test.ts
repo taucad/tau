@@ -16,6 +16,9 @@ import {
   retireWorkers,
 } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
+import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { generateCommandId, startCommandIdOf } from '@taucad/agent-host/wire';
+import type { RunId } from '@taucad/agent-host/wire';
 
 afterEach(disposeOpfsProject);
 
@@ -24,7 +27,7 @@ it('should release settlement waits on abort and after a fact wakes them', async
   const facts: TurnPlacementFact[] = [
     {
       kind: 'leaseHeld',
-      key: { chatId: 'chat', turnId: 'turn', runId: 'run', attempt: 1 },
+      key: { chatId: 'chat', turnId: 'turn', runId: testRunId('run'), attempt: 1 },
       checkoutId: 'checkout',
     },
   ];
@@ -119,7 +122,7 @@ it("should keep a new project host's bridges when the previous host's project-cl
     await expect(
       stream.client.execute({
         type: 'attach',
-        commandId: 'req_late-release',
+        commandId: testCommandId('req_late-release'),
         payload: { chatId: 'chat-late' },
       } as Parameters<AgentChannelClient['execute']>[0]),
     ).resolves.toMatchObject({ status: 'applied' });
@@ -166,7 +169,7 @@ it('should answer needs to a rebridge that names a host that is no longer open',
     await expect(
       stream.client.execute({
         type: 'attach',
-        commandId: 'req_stale-host',
+        commandId: testCommandId('req_stale-host'),
         payload: { chatId: 'chat-stale' },
       } as Parameters<AgentChannelClient['execute']>[0]),
     ).resolves.toMatchObject({ status: 'applied' });
@@ -246,7 +249,7 @@ it('should rebridge an open project host without replacing it', async () => {
   try {
     await client.hostCommand({
       type: 'attach',
-      commandId: 'attach-before-rebridge',
+      commandId: testCommandId('attach-before-rebridge'),
       payload: { chatId: 'chat-rebridge' },
     });
 
@@ -256,7 +259,7 @@ it('should rebridge an open project host without replacing it', async () => {
     await expect(
       client.hostCommand({
         type: 'attach',
-        commandId: 'attach-after-rebridge',
+        commandId: testCommandId('attach-after-rebridge'),
         payload: { chatId: 'chat-rebridge' },
       }),
     ).resolves.toMatchObject({ status: 'applied' });
@@ -358,11 +361,11 @@ it('should use registered durable compute before and after a project-host rebrid
     const openClient = createAgentChannelClient({ connect: () => channel.port2, sessionKey: 'durable-compute' });
     client = openClient;
     let priorRunId: string | undefined;
-    const runKernelTurn = async (runId: string, toolCallId: string) => {
+    const runKernelTurn = async (runId: RunId, toolCallId: string) => {
       const deadline = Date.now() + 20_000;
       const command: Parameters<AgentChannelClient['execute']>[0] = {
         type: 'start',
-        commandId: runId,
+        commandId: startCommandIdOf(runId),
         payload: {
           chatId: 'chat-durable-compute',
           runId,
@@ -391,7 +394,7 @@ it('should use registered durable compute before and after a project-host rebrid
         async () => {
           const answer = await openClient.execute({
             type: 'attach',
-            commandId: `attach-${runId}-${crypto.randomUUID()}`,
+            commandId: testCommandId(`attach-${runId}-${crypto.randomUUID()}`),
             payload: { chatId: 'chat-durable-compute' },
           } as Parameters<AgentChannelClient['execute']>[0]);
           expect(answer).toMatchObject({
@@ -414,7 +417,7 @@ it('should use registered durable compute before and after a project-host rebrid
       expect(output, JSON.stringify(output)).toMatchObject({ content: { success: true, status: 'ready' } });
       priorRunId = runId;
     };
-    await runKernelTurn('run-durable-before', 'call-durable-compute-0');
+    await runKernelTurn(testRunId('run-durable-before'), 'call-durable-compute-0');
 
     reboundPorts = new MessageChannel();
     let reboundOpens = 0;
@@ -440,7 +443,7 @@ it('should use registered durable compute before and after a project-host rebrid
       placementPort: options.openPlacementPort(),
     });
     await opfsProvider().writeFile(`${options.projectStorage.providerBasePath}/main.scad`, 'cube(20);\n');
-    await runKernelTurn('run-durable-after', 'call-durable-compute-2');
+    await runKernelTurn(testRunId('run-durable-after'), 'call-durable-compute-2');
     expect(reboundOpens).toBe(1);
   } finally {
     globalThis.fetch = realFetch;
@@ -519,17 +522,21 @@ it.each(['rebridge', 'isolated'] as const)(
     const createWorker = (): Worker => worker;
     const client = createBrowserAgentHostClient({ ...options, openPlacementPort, createWorker });
     try {
-      await client.hostCommand({ type: 'attach', commandId: 'attach-recovery', payload: { chatId: 'chat-recovery' } });
+      await client.hostCommand({
+        type: 'attach',
+        commandId: testCommandId('attach-recovery'),
+        payload: { chatId: 'chat-recovery' },
+      });
       servers[0]!.close();
       if (recovery === 'rebridge') {
         await residentAgentWorker(createWorker).reprovide();
       }
       const command = {
         type: 'start',
-        commandId: 'start-recovery',
+        commandId: testCommandId('start-recovery'),
         payload: {
           chatId: 'chat-recovery',
-          runId: 'run-recovery',
+          runId: testRunId('run-recovery'),
           trigger: 'submit',
           message: { id: 'user-recovery', role: 'user', content: 'Hello.' },
         },
@@ -539,12 +546,12 @@ it.each(['rebridge', 'isolated'] as const)(
         async () => {
           const answer = await client.hostCommand({
             type: 'attach',
-            commandId: crypto.randomUUID(),
+            commandId: generateCommandId(),
             payload: { chatId: 'chat-recovery' },
           });
           expect(answer).toMatchObject({
             status: 'applied',
-            details: { snapshot: { runId: 'run-recovery', state: 'completed' } },
+            details: { snapshot: { runId: testRunId('run-recovery'), state: 'completed' } },
           });
           expect(completed).toEqual(['complete:run-recovery:1']);
         },

@@ -14,8 +14,7 @@ import { useModels } from '#hooks/use-models.js';
 import { useTurnAdmission } from '#chat-clients/_internal/use-turn-admission.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import type { ChatRequest, ChatTurn, ChatTurnGesture } from '#machines/chat-session.machine.js';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
+import { generateCommandId, generateRunId, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { hostAdmission } from '#chat-clients/_internal/turn-body.js';
 import { commandOf, turnIntentOf, turnReferencesOf, turnTriggerOf } from '@taucad/chat-ui/chat-clients/turn-intent';
 import { externalAdmissionConfig, wireAdmissionConfig } from '#services/agent-host-client.js';
@@ -169,6 +168,13 @@ export function ChatTurnHost(): ReactNode {
         }
         if (intent.trigger === 'resume') {
           const { runId, attempt } = projectedRun!;
+          const resumedRunId = runIdSchema.safeParse(runId).data;
+          if (resumedRunId === undefined) {
+            /* A run an earlier version of Tau recorded carries a request id no command accepts (OQ-B5). */
+            throw new Error(
+              'This turn was recorded by an earlier version of Tau and cannot continue. Send the message again as a new turn.',
+            );
+          }
           return track({
             runId,
             /* Charter D8: a `continue` waits above the attempt its own caught-up read holds. */
@@ -178,8 +184,8 @@ export function ChatTurnHost(): ReactNode {
               kind: 'continue',
               command: commandOf({ kind: 'continue' }, admittedMessages, {
                 chatId: activeChatId,
-                commandId: generatePrefixedId(idPrefix.request),
-                runId,
+                commandId: generateCommandId(),
+                runId: resumedRunId,
               }),
             },
           });
@@ -187,7 +193,7 @@ export function ChatTurnHost(): ReactNode {
         const runId =
           (gesture.kind === 'regenerate' || gesture.kind === 'send') && gesture.requestId !== undefined
             ? gesture.requestId
-            : generatePrefixedId(idPrefix.request);
+            : generateRunId();
         const transcript =
           gesture.kind === 'send'
             ? [...admittedMessages, gesture.message]
@@ -225,7 +231,8 @@ export function ChatTurnHost(): ReactNode {
           transcript,
           {
             chatId: activeChatId,
-            commandId: runId,
+            commandId: startCommandIdOf(runId),
+            runId,
             config:
               'config' in browserHost
                 ? wireAdmissionConfig(browserHost.config)

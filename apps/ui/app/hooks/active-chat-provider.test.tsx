@@ -22,6 +22,10 @@ import {
 } from '#machines/chat-projection.fixture.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
+import { testRunId } from '#services/agent-ids.fixture.js';
+
+/** A run a Stop can name: one the log recorded under a well-formed run id. */
+const stoppableRunId = testRunId('run_1');
 
 // ---------------------------------------------------------------------------
 // Hoisted harness — mocks the project-manager surface (chat row persistence),
@@ -1102,8 +1106,14 @@ describe('ActiveChatProvider', () => {
 
     act(() => {
       publishLogRows(result.current.store, 'chat_activity', [
-        ...runningRows(),
-        logRow(2, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'requested', reason: 'approval' }),
+        ...runningRows(stoppableRunId),
+        logRow(2, {
+          runId: stoppableRunId,
+          type: 'interrupt.recorded',
+          interruptId: 'i1',
+          phase: 'requested',
+          reason: 'approval',
+        }),
       ]);
     });
     expect(result.current.composer.agentActivity).toBe('approval-required');
@@ -1112,7 +1122,15 @@ describe('ActiveChatProvider', () => {
       publishLogRows(
         result.current.store,
         'chat_activity',
-        [logRow(3, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'resolved', reason: 'approval' })],
+        [
+          logRow(3, {
+            runId: stoppableRunId,
+            type: 'interrupt.recorded',
+            interruptId: 'i1',
+            phase: 'resolved',
+            reason: 'approval',
+          }),
+        ],
         3,
       );
       result.current.composer.stop('stop-button');
@@ -1145,7 +1163,7 @@ describe('ActiveChatProvider', () => {
       wrapper: createSessionWrapper('chat_stop'),
     });
     act(() => {
-      publishLogRows(result.current.store, 'chat_stop', runningRows());
+      publishLogRows(result.current.store, 'chat_stop', runningRows(stoppableRunId));
       result.current.composer.stop('stop-button');
     });
     expect(result.current.store.isStopping('chat_stop')).toBe(true);

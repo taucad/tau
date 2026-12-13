@@ -38,6 +38,10 @@ import {
   writerLocked,
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Device, Log, Respond, Tab } from '#services/chat-session-store.turn-release.fixture.js';
+import { testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
 
 vi.mock('#machines/inspector.js', () => ({ inspect: undefined }));
 
@@ -107,7 +111,7 @@ const seeded = (chatId: string): Device => {
     createdAt: 0,
     updatedAt: 0,
     startupRequest: {
-      id: 'req_seed',
+      id: examplePrefixedId(idPrefix.request, 'seed'),
       kind: 'regenerate-tail',
       messageId: seedMessage.id,
       message: seedMessage,
@@ -128,17 +132,17 @@ describe('difference 6: the sidebar Stop over a held seed', () => {
     const tab = await openTab(seeded(chatId), chatId);
     try {
       const log = createLog(tab.store, chatId);
-      log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
+      log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
       await vi.waitFor(() => {
         expect(runState(tab)).toBe('holding.log.asked');
-        expect(cancels(tab)).toEqual(['run_b']);
+        expect(cancels(tab)).toEqual([testRunId('run_b')]);
       }, bound);
       sidebarStop(tab);
       await settle();
-      expect(cancels(tab)).toEqual(['run_b']);
+      expect(cancels(tab)).toEqual([testRunId('run_b')]);
       expect(turnsSent(tab)).toEqual([]);
       expect(runState(tab)).toBe('holding.log.asked');
-      log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+      log.read([lifecycleRow(2, 'cancelled', testRunId('run_b'))]);
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toHaveLength(1);
       }, bound);
@@ -158,9 +162,9 @@ describe('difference 6: the sidebar Stop over a held seed', () => {
 describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
   /* S waits for its host; a cancel of S's run is refused while another run is live. */
   const answer: Respond = (command, call): Answer | Promise<Answer> =>
-    command.type === 'cancel' && command.payload.runId === 'req_s'
+    command.type === 'cancel' && command.payload.runId === testRunId('s')
       ? chatRunLive(command)
-      : command.commandId === 'req_s'
+      : command.commandId === startCommandIdOf(testRunId('s'))
         ? call === 1
           ? writerLocked(command)
           : unanswered()
@@ -169,12 +173,12 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
   /** S waits for its host, another run B is live, and `gesture` is held over S's turn. */
   const heldOver = async (tab: Tab, log: Log, gesture: ChatTurnGesture): Promise<void> => {
     await keptOnWait(tab, 's');
-    log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
+    log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
     await settle();
     await tab.store.requestTurn(tab.chatId, gesture);
     await vi.waitFor(() => {
       expect(runState(tab)).toBe('holding.turn');
-      expect(cancels(tab)).toEqual(['req_s']);
+      expect(cancels(tab)).toEqual([testRunId('s')]);
       expect(tab.store.isStopping(tab.chatId)).toBe(false);
     });
   };
@@ -185,13 +189,13 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
       const events = machineEvents(tab);
       tab.store.stopRun(tab.chatId, 'stop-button');
       await vi.waitFor(() => {
-        expect(cancels(tab)).toEqual(['req_s', 'run_b']);
+        expect(cancels(tab)).toEqual([testRunId('s'), testRunId('run_b')]);
       }, bound);
       expect(events()).toContain('turnReleased:gone');
       expect(events().indexOf('turnReleased:gone')).toBeLessThan(events().indexOf('logLive'));
-      log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+      log.read([lifecycleRow(2, 'cancelled', testRunId('run_b'))]);
       await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual(['req_s', 'req_e']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('s')), startCommandIdOf(testRunId('e'))]);
       }, bound);
     });
   });
@@ -207,20 +211,27 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
         expect(events()).toContain('withdrawTurn');
       }, bound);
       expect(events()).not.toContain('turnReleased:gone');
-      publishLogPage(tab.store, tab.chatId, [lifecycleRow(2, 'running', 'run_b')], { cursor: 2, endCursor: 3 });
+      publishLogPage(tab.store, tab.chatId, [lifecycleRow(2, 'running', testRunId('run_b'))], {
+        cursor: 2,
+        endCursor: 3,
+      });
       await vi.waitFor(() => {
-        expect(cancels(tab)).toEqual(['req_s', 'run_b']);
+        expect(cancels(tab)).toEqual([testRunId('s'), testRunId('run_b')]);
       }, bound);
-      publishLogRows(tab.store, tab.chatId, [lifecycleRow(3, 'cancelled', 'run_b')], 3);
+      publishLogRows(tab.store, tab.chatId, [lifecycleRow(3, 'cancelled', testRunId('run_b'))], 3);
       await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual(['req_s', 'req_e']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('s')), startCommandIdOf(testRunId('e'))]);
       }, bound);
     });
   });
 
   it.each([
-    { name: 'an edit', second: undefined, delivered: 'req_edit' },
-    { name: 'an edit, then a regenerate made inside the take-back', second: regenerate('f'), delivered: 'req_f' },
+    { name: 'an edit', second: undefined, delivered: startCommandIdOf(testRunId('edit')) },
+    {
+      name: 'an edit, then a regenerate made inside the take-back',
+      second: regenerate('f'),
+      delivered: startCommandIdOf(testRunId('f')),
+    },
   ] as const)(
     'a gesture held unread before the first read, whose read lands while the take-back is written ($name): one cancel',
     async ({ second, delivered }) => {
@@ -246,21 +257,21 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
           expect(fields()).toEqual(['unknown']);
           expect(runState(tab)).toBe('holding.log.unread');
         }
-        log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
+        log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
         await settle();
         expect(stops).not.toHaveBeenCalled();
         expect(cancels(tab)).toEqual([]);
         gate.open();
         await vi.waitFor(() => {
-          expect(cancels(tab)).toEqual(['run_b']);
+          expect(cancels(tab)).toEqual([testRunId('run_b')]);
         }, bound);
-        log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+        log.read([lifecycleRow(2, 'cancelled', testRunId('run_b'))]);
         await vi.waitFor(() => {
           expect(turnsSent(tab).at(-1)).toBe(delivered);
         }, bound);
         await settle();
-        expect(turnsSent(tab)).toEqual(['req_s', delivered]);
-        expect(cancels(tab)).toEqual(['run_b']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('s')), delivered]);
+        expect(cancels(tab)).toEqual([testRunId('run_b')]);
         /* The one stop request is the held gesture's, once the take-back has let go and the read shows `run_b` live. */
         expect(stops).toHaveBeenCalledTimes(1);
       } finally {
@@ -287,7 +298,10 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
           }, bound);
           tab.readmit();
         }
-        log.read([admitted(log.next, 'run_b', 'b'), lifecycleRow(log.next + 1, 'running', 'run_b')]);
+        log.read([
+          admitted(log.next, testRunId('run_b'), 'b'),
+          lifecycleRow(log.next + 1, 'running', testRunId('run_b')),
+        ]);
         await settle();
         expect(runState(tab)).toBe(from);
         const gate = gateNextWrite(tab);
@@ -303,13 +317,13 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
         expect(cancels(tab)).toEqual([]);
         gate.open();
         await vi.waitFor(() => {
-          expect(cancels(tab)).toEqual(['run_b']);
+          expect(cancels(tab)).toEqual([testRunId('run_b')]);
         }, bound);
-        log.read([lifecycleRow(log.next, 'cancelled', 'run_b')]);
+        log.read([lifecycleRow(log.next, 'cancelled', testRunId('run_b'))]);
         await vi.waitFor(() => {
-          expect(turnsSent(tab).at(-1)).toBe('req_f');
+          expect(turnsSent(tab).at(-1)).toBe(startCommandIdOf(testRunId('f')));
         }, bound);
-        expect(cancels(tab)).toEqual(['run_b']);
+        expect(cancels(tab)).toEqual([testRunId('run_b')]);
       } finally {
         tab.close();
       }
@@ -331,29 +345,33 @@ describe('the host wait with no turn: another tab’s entry replayed here', () =
       const device = createDevice();
       const chatId = `chat_wait_other_tab_${name.replaceAll(' ', '_')}`;
       /* The owner's own re-sends keep waiting, so it never holds the delivery lock for good. */
-      const owner = await openTab(device, chatId, { answer: answering('req_s', writerLocked, writerLocked) });
+      const owner = await openTab(device, chatId, {
+        answer: answering(startCommandIdOf(testRunId('s')), writerLocked, writerLocked),
+      });
       try {
         createLog(owner.store, chatId).read([]);
         await keptOnWait(owner, 's');
-        const other = await openTab(device, chatId, { answer: answering('req_s', writerLocked, reply) });
+        const other = await openTab(device, chatId, {
+          answer: answering(startCommandIdOf(testRunId('s')), writerLocked, reply),
+        });
         try {
           createLog(other.store, chatId).read([]);
           other.store.retryMessageQueue(chatId);
           /* The replay here is answered with a wait: the chat is submitted, and this page holds no turn. */
           await vi.waitFor(() => {
-            expect(sent(other)).toEqual(['req_s']);
+            expect(sent(other)).toEqual([startCommandIdOf(testRunId('s'))]);
             expect(other.store.getChatStatus(chatId)).toBe('submitted');
           }, bound);
           expect(runState(other)).toBe('idle');
           other.store.retryMessageQueue(chatId);
           await vi.waitFor(() => {
-            expect(sent(other).filter((id) => id === 'req_s')).toHaveLength(2);
+            expect(sent(other).filter((id) => id === startCommandIdOf(testRunId('s')))).toHaveLength(2);
             expect(other.store.hostWaitOf(chatId)).toBeUndefined();
             expect(other.store.getChatStatus(chatId)).not.toBe('submitted');
           }, bound);
           expect(runState(other)).toBe('idle');
           await pastBackoff();
-          expect(sent(other).filter((id) => id === 'req_s')).toHaveLength(2);
+          expect(sent(other).filter((id) => id === startCommandIdOf(testRunId('s')))).toHaveLength(2);
           expect(runState(other)).toBe('idle');
         } finally {
           other.close();
@@ -384,18 +402,18 @@ describe('difference 8: the remaining legs', () => {
       const log = createLog(tab.store, tab.chatId);
       log.read([]);
       await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual(['req_edit']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('edit'))]);
       }, bound);
       log.read([
-        admitted(0, 'req_edit', 'e'),
-        lifecycleRow(1, 'running', 'req_edit'),
-        lifecycleRow(2, 'completed', 'req_edit'),
+        admitted(0, testRunId('edit'), 'e'),
+        lifecycleRow(1, 'running', testRunId('edit')),
+        lifecycleRow(2, 'completed', testRunId('edit')),
       ]);
       await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual(['req_edit', 'req_s']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('edit')), startCommandIdOf(testRunId('s'))]);
       }, bound);
       await settle();
-      expect(turnsSent(tab)).toEqual(['req_edit', 'req_s']);
+      expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('edit')), startCommandIdOf(testRunId('s'))]);
       expect(returned).not.toHaveBeenCalled();
     } finally {
       tab.close();
@@ -415,22 +433,28 @@ describe('difference 8: the remaining legs', () => {
       const refused = { code: 'INVALID_REQUEST', message: 'Refused.', status: 400 };
       const log = createLog(tab.store, tab.chatId);
       log.read([
-        admitted(0, 'run_continued', 'c'),
-        lifecycleRow(1, 'running', 'run_continued'),
-        logRow(2, { runId: 'run_continued', type: 'run.lifecycle', state: 'failed', attempt: 1, detail: refused }),
+        admitted(0, testRunId('continued'), 'c'),
+        lifecycleRow(1, 'running', testRunId('continued')),
+        logRow(2, {
+          runId: testRunId('continued'),
+          type: 'run.lifecycle',
+          state: 'failed',
+          attempt: 1,
+          detail: refused,
+        }),
       ]);
       await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual(['req_continue']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('continue'))]);
       }, bound);
       log.read([
-        attemptRow(3, 'running', { runId: 'run_continued', attempt: 2 }),
-        attemptRow(4, 'completed', { runId: 'run_continued', attempt: 2 }),
+        attemptRow(3, 'running', { runId: testRunId('continued'), attempt: 2 }),
+        attemptRow(4, 'completed', { runId: testRunId('continued'), attempt: 2 }),
       ]);
       await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual(['req_continue', 'req_s']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('continue')), startCommandIdOf(testRunId('s'))]);
       }, bound);
       await settle();
-      expect(turnsSent(tab)).toEqual(['req_continue', 'req_s']);
+      expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('continue')), startCommandIdOf(testRunId('s'))]);
       expect(returned).not.toHaveBeenCalled();
     } finally {
       tab.close();
@@ -440,7 +464,7 @@ describe('difference 8: the remaining legs', () => {
   it('a gesture made while the read is lost over a live run asks it once, and across a projection reset is admitted when the read shows that run ended', async () => {
     const tab = await openTab(createDevice(), 'chat_d8_lost_reset');
     try {
-      const rows = [admitted(0, 'run_z', 'z'), lifecycleRow(1, 'running', 'run_z')];
+      const rows = [admitted(0, testRunId('run_z'), 'z'), lifecycleRow(1, 'running', testRunId('run_z'))];
       publishLogRows(tab.store, tab.chatId, rows);
       tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'identity-mismatch' });
       const stops = vi.fn();
@@ -453,12 +477,12 @@ describe('difference 8: the remaining legs', () => {
       publishLogPage(tab.store, tab.chatId, rows.slice(0, 1), { cursor: 0, endCursor: 3 });
       await settle();
       expect(turnsSent(tab)).toEqual([]);
-      publishLogPage(tab.store, tab.chatId, [rows[1], lifecycleRow(2, 'cancelled', 'run_z')], {
+      publishLogPage(tab.store, tab.chatId, [rows[1], lifecycleRow(2, 'cancelled', testRunId('run_z'))], {
         cursor: 1,
         endCursor: 3,
       });
       await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual(['req_r']);
+        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
       }, bound);
       expect(stops).toHaveBeenCalledOnce();
     } finally {

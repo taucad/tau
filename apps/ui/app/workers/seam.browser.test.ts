@@ -30,6 +30,7 @@ import { openBrowserProjectHost } from '#workers/agent-host.impl.js';
 import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { livePlacementPort } from '#workers/test/agent-host-resident.fixture.js';
+import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
 
 /** Which fault the owner suffers on its next `start`. */
 type Fault = 'none' | 'die-before-effect' | 'die-after-effect' | 'hang' | 'slow';
@@ -316,15 +317,22 @@ const harness = async (): Promise<Harness> => {
       });
       await client.execute({
         type: 'start',
-        commandId: 'req_seam-leader',
-        payload: { chatId, runId: 'run-0', trigger: 'submit', message: { id: 'user-0', role: 'user', content: 'hi' } },
+        commandId: testCommandId('req_seam-leader'),
+        payload: {
+          chatId,
+          runId: testRunId('run-0'),
+          trigger: 'submit',
+          message: { id: 'user-0', role: 'user', content: 'hi' },
+        },
       } as Parameters<AgentChannelClient['execute']>[0]);
       /* The start answers once the run is admitted; it is running only once that row follows (W6.r1 round 4). */
       await vi.waitFor(
         async () => {
           const rows = await state.rows();
           expect(
-            rows.some((row) => row.type === 'run.lifecycle' && row.state === 'running' && row.runId === 'run-0'),
+            rows.some(
+              (row) => row.type === 'run.lifecycle' && row.state === 'running' && row.runId === testRunId('run-0'),
+            ),
           ).toBe(true);
         },
         { timeout: 10_000, interval: 25 },
@@ -354,8 +362,13 @@ const harness = async (): Promise<Harness> => {
 const start = async (seam: Harness): Promise<CommandAnswer> => {
   const answer = await seam.client.hostCommand({
     type: 'start',
-    commandId: 'req_seam-first',
-    payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'hello' } },
+    commandId: testCommandId('req_seam-first'),
+    payload: {
+      chatId,
+      runId: testRunId('run-1'),
+      trigger: 'submit',
+      message: { id: 'user-1', role: 'user', content: 'hello' },
+    },
   });
   if (answer.status === 'refused') {
     throw Object.assign(new Error(answer.message), { code: answer.code, details: answer.details });
@@ -364,7 +377,7 @@ const start = async (seam: Harness): Promise<CommandAnswer> => {
 };
 
 const admittedRows = (rows: readonly AgentLogEvent[]): readonly AgentLogEvent[] =>
-  rows.filter((row) => row.type === 'run.lifecycle' && row.state === 'admitted' && row.runId === 'run-1');
+  rows.filter((row) => row.type === 'run.lifecycle' && row.state === 'admitted' && row.runId === testRunId('run-1'));
 
 /** The chat's rows once run-1's settlement row, which the host appends after the terminal one, is durable (W8 TS-S6). */
 const settledRows = async (seam: Harness): Promise<readonly AgentLogEvent[]> => {
@@ -372,7 +385,7 @@ const settledRows = async (seam: Harness): Promise<readonly AgentLogEvent[]> => 
   await vi.waitFor(
     async () => {
       rows = await seam.rows();
-      expect(rows.some((row) => row.type === 'turn.finalized' && row.runId === 'run-1')).toBe(true);
+      expect(rows.some((row) => row.type === 'turn.finalized' && row.runId === testRunId('run-1'))).toBe(true);
     },
     { timeout: 10_000, interval: 50 },
   );
@@ -384,7 +397,7 @@ const expectCompletedTurn = (rows: readonly AgentLogEvent[]): void => {
   expect(rows).toContainEqual(
     expect.objectContaining({
       type: 'message.appended',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Vitest's asymmetric matcher is typed any.
       message: expect.objectContaining({ role: 'assistant', content: [{ type: 'text', text: 'Worker ready.' }] }),
     }),
@@ -618,8 +631,8 @@ describe('the seam on the browser leg', () => {
     await expect(
       client.execute({
         type: 'start',
-        commandId: 'req_seam-bad',
-        payload: { chatId, runId: 'run-2', mode: 'direct' },
+        commandId: testCommandId('req_seam-bad'),
+        payload: { chatId, runId: testRunId('run-2'), mode: 'direct' },
       } as unknown as Parameters<AgentChannelClient['execute']>[0]),
     ).resolves.toMatchObject({ status: 'refused', effect: 'not-applied', code: 'COMMAND_UNREADABLE' });
 
@@ -674,8 +687,13 @@ describe('the seam on the browser leg', () => {
     await vi.waitFor(async () => {
       again = await currentClient(seam).execute({
         type: 'start',
-        commandId: 'req_seam-second',
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-2', role: 'user', content: 'hi' } },
+        commandId: testCommandId('req_seam-second'),
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-2', role: 'user', content: 'hi' },
+        },
       } as Parameters<AgentChannelClient['execute']>[0]);
       expect(again).toMatchObject({ status: 'refused', code: 'RUN_ID_TAKEN' });
     });
@@ -693,19 +711,19 @@ describe('the seam on the browser leg', () => {
     await expect(
       seam.client.hostCommand({
         type: 'attach',
-        commandId: 'attach-seam-leader',
+        commandId: testCommandId('attach-seam-leader'),
         payload: { chatId },
       }),
     ).resolves.toMatchObject({
-      details: { snapshot: { runId: 'run-0', state: 'running' } },
+      details: { snapshot: { runId: testRunId('run-0'), state: 'running' } },
     });
     seam.fault = 'die-after-effect';
 
     await expect(
       seam.client.hostCommand({
         type: 'cancel',
-        commandId: 'cancel-seam-leader',
-        payload: { chatId, runId: 'run-0' },
+        commandId: testCommandId('cancel-seam-leader'),
+        payload: { chatId, runId: testRunId('run-0') },
       }),
     ).resolves.toMatchObject({ status: 'replayed', effect: 'durable' });
 

@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Chat as ChatEntity, MyUIMessage } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
 import type { WatchEvent } from '@taucad/filesystem';
-import type { HostCommand } from '@taucad/agent-host/wire';
+import type { CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import type { ChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
@@ -40,6 +40,10 @@ import {
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { selectVisibleChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { refusalOfGesture } from '#utils/run-auto-resume-plan.js';
+import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { idPrefix } from '@taucad/ids';
 
 const keyWcA = routeKeyFixture('wc_a');
 const keyWcB = routeKeyFixture('wc_b');
@@ -253,7 +257,7 @@ type TabOptions = Readonly<{
   /** Observe the chat before acquiring it, as its listed row does: its projection exists before any read answer. */
   observes?: boolean;
   /** The run a `continue` resumes, as the turn host admits it from the log's current run. */
-  resumes?: string;
+  resumes?: RunId;
   /** The admission refuses every gesture after saving a stamped refusal itself, as the turn host does. */
   stampsRefusal?: string;
   /** Told of each gesture the admission is asked to admit, before it answers. */
@@ -288,10 +292,10 @@ const connectHost = (
   );
 
 /** A regenerate's start command, as the turn host builds it. */
-const regenerateCommand = (chatId: string, runId: string): HostCommand =>
+const regenerateCommand = (chatId: string, runId: RunId): HostCommand =>
   ({
     type: 'start',
-    commandId: runId,
+    commandId: startCommandIdOf(runId),
     payload: { chatId, runId, trigger: 'regenerate' },
   }) as unknown as HostCommand;
 
@@ -339,7 +343,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
       if (gesture.kind === 'continue' && resumes !== undefined) {
         const command: HostCommand = {
           type: 'resume',
-          commandId: `req_resume_${String(commandSequence)}`,
+          commandId: testCommandId(`req_resume_${String(commandSequence)}`),
           payload: { chatId, runId: resumes },
         };
         return { runId: resumes, attempt: 1, leaseTurnId: resumes, request: { kind: 'continue', command } };
@@ -347,11 +351,11 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
       const runId =
         (gesture.kind === 'send' || gesture.kind === 'regenerate') && gesture.requestId !== undefined
           ? gesture.requestId
-          : `req_${String(commandSequence)}`;
+          : testRunId(`req_${String(commandSequence)}`);
       if (gesture.kind === 'send') {
         const command = gesture.command ?? {
           type: 'start',
-          commandId: runId,
+          commandId: startCommandIdOf(runId),
           payload: {
             chatId,
             runId,
@@ -409,7 +413,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
 
 const send = (id: string): Extract<ChatTurnGesture, { kind: 'send' }> => ({
   kind: 'send',
-  requestId: `req_${id}`,
+  requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
 });
 
@@ -480,7 +484,11 @@ const approvalRequested = (sequence: number, runId: string) =>
   });
 
 /** The ids of the commands a tab sent, in order. */
-const sent = (tab: Tab): string[] => tab.hostCommand.mock.calls.map(([command]) => command.commandId);
+const sent = (tab: Tab): CommandId[] => tab.hostCommand.mock.calls.map(([command]) => command.commandId);
+
+/** The runs a tab's starts named, in order. */
+const startedRuns = (tab: Tab): RunId[] =>
+  tab.hostCommand.mock.calls.flatMap(([command]) => (command.type === 'start' ? [command.payload.runId] : []));
 
 /** What a row says: its words (`chatStatusLabel`) and the mark it draws. */
 const said = (status: ChatSidebarStatus | undefined): string =>
@@ -608,17 +616,17 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
         await tab.store.requestTurn(chatId, send('x'));
       });
       await vi.waitFor(() => {
-        expect(sent(tab)).toEqual(['req_x']);
+        expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
       });
-      log.read([admitted(0, 'req_x', 'x'), lifecycleRow(1, 'running', 'req_x')]);
+      log.read([admitted(0, testRunId('x'), 'x'), lifecycleRow(1, 'running', testRunId('x'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Working… [running]');
       });
-      log.read([lifecycleRow(2, 'completed', 'req_x'), admitted(3, 'run_z')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, testRunId('run_z'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Queued [running]');
       }, bound);
-      log.read([lifecycleRow(4, 'running', 'run_z'), lifecycleRow(5, 'completed', 'run_z')]);
+      log.read([lifecycleRow(4, 'running', testRunId('run_z')), lifecycleRow(5, 'completed', testRunId('run_z'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Done [none]');
       }, bound);
@@ -651,9 +659,9 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
   it('(a) a failed last run keeps its red mark and reason until the next turn is requested', async () => {
     const chatId = 'chat_tq1_failed';
     const { tab } = await reloadAfter(chatId, [
-      admitted(0, 'run_a'),
-      lifecycleRow(1, 'running', 'run_a'),
-      failedRow(2, 'run_a'),
+      admitted(0, testRunId('run_a')),
+      lifecycleRow(1, 'running', testRunId('run_a')),
+      failedRow(2, testRunId('run_a')),
     ]);
     const row = renderRow(tab, chatId);
     try {
@@ -674,9 +682,9 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
   it('(b) a cancelled last run says Stopped until the next turn', async () => {
     const chatId = 'chat_tq1_cancelled';
     const { tab } = await reloadAfter(chatId, [
-      admitted(0, 'run_a'),
-      lifecycleRow(1, 'running', 'run_a'),
-      lifecycleRow(2, 'cancelled', 'run_a'),
+      admitted(0, testRunId('run_a')),
+      lifecycleRow(1, 'running', testRunId('run_a')),
+      lifecycleRow(2, 'cancelled', testRunId('run_a')),
     ]);
     const row = renderRow(tab, chatId);
     try {
@@ -691,9 +699,9 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
   it('(d) a finished turn draws what it drew before: no mark once seen', async () => {
     const chatId = 'chat_tq1_done';
     const { tab } = await reloadAfter(chatId, [
-      admitted(0, 'run_a'),
-      lifecycleRow(1, 'running', 'run_a'),
-      lifecycleRow(2, 'completed', 'run_a'),
+      admitted(0, testRunId('run_a')),
+      lifecycleRow(1, 'running', testRunId('run_a')),
+      lifecycleRow(2, 'completed', testRunId('run_a')),
     ]);
     const row = renderRow(tab, chatId);
     try {
@@ -712,7 +720,11 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
   it('(e) a project’s row is red for a failed run in a chat nobody opened, after a reload too, as built', async () => {
     const chatId = 'chat_tq1_unopened';
     const device = createDevice();
-    const rows = [admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a'), failedRow(2, 'run_a')];
+    const rows = [
+      admitted(0, testRunId('run_a')),
+      lifecycleRow(1, 'running', testRunId('run_a')),
+      failedRow(2, testRunId('run_a')),
+    ];
     for (const _page of ['first', 'reloaded']) {
       const store = createStore(device);
       const stopObserving = store.observe(chatId, projectId);
@@ -753,7 +765,11 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
       }, bound);
       /* Difference 10: the project row's red mark counts failed runs nobody saw; a refusal marks its chat's row only. */
       expect(projectRowState(tab, chatId)).toBe('idle');
-      log.read([admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b'), lifecycleRow(2, 'completed', 'run_b')]);
+      log.read([
+        admitted(0, testRunId('run_b')),
+        lifecycleRow(1, 'running', testRunId('run_b')),
+        lifecycleRow(2, 'completed', testRunId('run_b')),
+      ]);
       await waitFor(() => {
         expect(reloaded.text()).toBe('Done [none]');
       }, bound);
@@ -837,7 +853,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
           : applied(command),
     });
     const log = createLog(chatId, tab.store);
-    log.read([admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a')]);
+    log.read([admitted(0, testRunId('run_a')), lifecycleRow(1, 'running', testRunId('run_a'))]);
     const row = renderRow(tab, chatId);
     try {
       act(() => {
@@ -851,7 +867,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
       await waitFor(() => {
         expect(row.text()).toBe('Working… [running]');
       }, bound);
-      log.read([lifecycleRow(2, 'completed', 'run_a')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('run_a'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Done [none]');
       }, bound);
@@ -905,9 +921,9 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
     const first = await openTab(device, chatId);
     const log = createLog(chatId, first.store);
     log.read([
-      admitted(0, 'run_a'),
-      lifecycleRow(1, 'running', 'run_a'),
-      ended === 'failed' ? failedRow(2, 'run_a') : lifecycleRow(2, 'completed', 'run_a'),
+      admitted(0, testRunId('run_a')),
+      lifecycleRow(1, 'running', testRunId('run_a')),
+      ended === 'failed' ? failedRow(2, testRunId('run_a')) : lifecycleRow(2, 'completed', testRunId('run_a')),
     ]);
     first.close();
     /* A Resume of run A answered `HOST_CLOSED`, a quiet code, saved as a refusal over A. */
@@ -919,7 +935,12 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
         message: 'The host closed.',
         code: 'HOST_CLOSED',
         requestId: 'req_resume_quiet',
-        details: { runId: 'run_a', commandType: 'resume', refusedAt: 'run_a:1', refusedGesture: 'continue' },
+        details: {
+          runId: testRunId('run_a'),
+          commandType: 'resume',
+          refusedAt: `${testRunId('run_a')}:1`,
+          refusedGesture: 'continue',
+        },
       },
     } as ChatEntity);
     const tab = await openTab(device, chatId);
@@ -954,12 +975,16 @@ const reloadOverWaitingSend = async (chatId: string, answer: TabOptions['answer'
   const device = createDevice();
   const first = await openTab(device, chatId, { answer: writerLocked });
   const log = createLog(chatId, first.store);
-  log.read([admitted(0, 'run_z'), lifecycleRow(1, 'running', 'run_z'), lifecycleRow(2, 'completed', 'run_z')]);
+  log.read([
+    admitted(0, testRunId('run_z')),
+    lifecycleRow(1, 'running', testRunId('run_z')),
+    lifecycleRow(2, 'completed', testRunId('run_z')),
+  ]);
   await act(async () => {
     await first.store.requestTurn(chatId, send('s'));
   });
   await vi.waitFor(() => {
-    expect(sent(first)).toEqual(['req_s']);
+    expect(sent(first)).toEqual([startCommandIdOf(testRunId('s'))]);
   }, bound);
   first.close();
   const tab = await openTab(device, chatId, { answer });
@@ -967,7 +992,7 @@ const reloadOverWaitingSend = async (chatId: string, answer: TabOptions['answer'
   /* The new page replays the prepared send by its key, and its host answers with a wait. */
   await vi.waitFor(
     () => {
-      expect(sent(tab)).toContain('req_s');
+      expect(sent(tab)).toContain(startCommandIdOf(testRunId('s')));
       expect(tab.store.getChatStatus(chatId)).toBe('submitted');
     },
     { timeout: 5000 },
@@ -990,10 +1015,16 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
       await waitFor(() => {
         expect(row.text()).toBe('Queued [running]');
       }, bound);
-      answer.resolve({ commandId: 'req_x', generation: 1, status: 'applied', effect: 'durable', cursor: 0 });
+      answer.resolve({
+        commandId: startCommandIdOf(testRunId('x')),
+        generation: 1,
+        status: 'applied',
+        effect: 'durable',
+        cursor: 0,
+      });
       await settle();
       expect(row.text()).toBe('Queued [running]');
-      log.read([admitted(0, 'req_x', 'x'), lifecycleRow(1, 'running', 'req_x')]);
+      log.read([admitted(0, testRunId('x'), 'x'), lifecycleRow(1, 'running', testRunId('x'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Working… [running]');
       }, bound);
@@ -1014,14 +1045,20 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
         await tab.store.requestTurn(chatId, send('x'));
       });
       await vi.waitFor(() => {
-        expect(sent(tab)).toEqual(['req_x']);
+        expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
       });
-      log.read([admitted(0, 'req_x', 'x'), lifecycleRow(1, 'running', 'req_x')]);
+      log.read([admitted(0, testRunId('x'), 'x'), lifecycleRow(1, 'running', testRunId('x'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Queued [running]');
       }, bound);
       await act(async () => {
-        answer.resolve({ commandId: 'req_x', generation: 1, status: 'applied', effect: 'durable', cursor: 2 });
+        answer.resolve({
+          commandId: startCommandIdOf(testRunId('x')),
+          generation: 1,
+          status: 'applied',
+          effect: 'durable',
+          cursor: 2,
+        });
         await answer.promise;
       });
       await waitFor(() => {
@@ -1043,18 +1080,18 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
         await tab.store.requestTurn(chatId, send('x'));
       });
       await vi.waitFor(() => {
-        expect(sent(tab)).toEqual(['req_x']);
+        expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
         expect(tab.store.get(chatId)?.messageQueueRef.getSnapshot().context.items).toHaveLength(1);
       }, bound);
       await waitFor(() => {
         expect(row.text()).toBe('Queued [running]');
       }, bound);
       /* The command was applied after all (its answer lost past its bound): the ledger holds its run. */
-      log.read([admitted(0, 'req_x', 'x'), lifecycleRow(1, 'running', 'req_x')]);
+      log.read([admitted(0, testRunId('x'), 'x'), lifecycleRow(1, 'running', testRunId('x'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Working… [running]');
       }, bound);
-      log.read([lifecycleRow(2, 'completed', 'req_x')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Done [none]');
       }, bound);
@@ -1083,19 +1120,19 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
     const { tab, log } = await reloadOverWaitingSend(chatId, chatRunLive);
     const row = renderRow(tab, chatId);
     try {
-      log.read([admitted(3, 'run_b')]);
+      log.read([admitted(3, testRunId('run_b'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Queued [running]');
       }, bound);
-      log.read([lifecycleRow(4, 'running', 'run_b')]);
+      log.read([lifecycleRow(4, 'running', testRunId('run_b'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Working… [running]');
       }, bound);
-      log.read([approvalRequested(5, 'run_b')]);
+      log.read([approvalRequested(5, testRunId('run_b'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Needs your approval · 1 [attention]');
       }, bound);
-      log.read([lifecycleRow(6, 'completed', 'run_b')]);
+      log.read([lifecycleRow(6, 'completed', testRunId('run_b'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Done [none]');
       }, bound);
@@ -1120,20 +1157,22 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
     try {
       const mark = row.history.length;
       /* The command was applied though its answer was lost: S's own run R is in the log, while re-sends keep failing. */
-      log.read([admitted(3, 'req_s', 's'), lifecycleRow(4, 'running', 'req_s')]);
+      log.read([admitted(3, testRunId('s'), 's'), lifecycleRow(4, 'running', testRunId('s'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Working… [running]');
       }, bound);
-      log.read([approvalRequested(5, 'req_s')]);
+      log.read([approvalRequested(5, testRunId('s'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Needs your approval · 1 [attention]');
       }, bound);
-      log.read([lifecycleRow(6, 'completed', 'req_s')]);
+      log.read([lifecycleRow(6, 'completed', testRunId('s'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Done [none]');
       }, bound);
       expect(row.since(mark)).not.toContain('Queued [running]');
-      expect(tab.hostCommand.mock.calls.filter(([command]) => command.commandId === 'req_s').length).toBeGreaterThan(0);
+      expect(
+        tab.hostCommand.mock.calls.filter(([command]) => command.commandId === startCommandIdOf(testRunId('s'))).length,
+      ).toBeGreaterThan(0);
     } finally {
       tab.close();
     }
@@ -1152,7 +1191,7 @@ describe('a parked queue: the selector has no rule for it, so the row reads the 
         await tab.store.requestTurn(chatId, send('s'));
       });
       await vi.waitFor(() => {
-        expect(sent(tab)).toEqual(['req_s']);
+        expect(sent(tab)).toEqual([startCommandIdOf(testRunId('s'))]);
         expect(tab.store.getChatStatus(chatId)).toBe('submitted');
       }, bound);
       /* A second send queues behind the one that waits for its host. */
@@ -1170,7 +1209,7 @@ describe('a parked queue: the selector has no rule for it, so the row reads the 
       }, bound);
       await settle();
       expect(row.text()).toBe('plain [none]');
-      expect(sent(tab)).toEqual(['req_s']);
+      expect(sent(tab)).toEqual([startCommandIdOf(testRunId('s'))]);
     } finally {
       tab.close();
     }
@@ -1186,7 +1225,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     const chatId = 'chat_stop_observed';
     const tab = await openTab(createDevice(), chatId);
     const log = createLog(chatId, tab.store);
-    log.read([admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]);
+    log.read([admitted(0, testRunId('run_b')), lifecycleRow(1, 'running', testRunId('run_b'))]);
     const row = renderRow(tab, chatId);
     try {
       await waitFor(() => {
@@ -1199,7 +1238,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       await vi.waitFor(() => {
         expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(true);
       });
-      log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+      log.read([lifecycleRow(2, 'cancelled', testRunId('run_b'))]);
       await waitFor(() => {
         expect(tab.store.isStopping(chatId)).toBe(false);
       });
@@ -1216,7 +1255,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
         command.type === 'cancel' ? Promise.withResolvers<Answer>().promise : applied(command),
     });
     const log = createLog(chatId, tab.store);
-    log.read([admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]);
+    log.read([admitted(0, testRunId('run_b')), lifecycleRow(1, 'running', testRunId('run_b'))]);
     const row = renderRow(tab, chatId);
     try {
       await waitFor(() => {
@@ -1235,7 +1274,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       await waitFor(() => {
         expect(row.text()).toBe('Working… [running]');
       });
-      log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+      log.read([lifecycleRow(2, 'cancelled', testRunId('run_b'))]);
       await waitFor(() => {
         expect(tab.store.isStopping(chatId)).toBe(false);
       }, bound);
@@ -1251,7 +1290,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     const device = createDevice();
     const tab = await openTab(device, chatId, {
       answer: async (command, call) =>
-        command.commandId === 'req_s'
+        command.commandId === startCommandIdOf(testRunId('s'))
           ? call === 1
             ? writerLocked(command)
             : Promise.withResolvers<Answer>().promise
@@ -1263,7 +1302,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       await tab.store.requestTurn(chatId, send('s'));
     });
     await vi.waitFor(() => {
-      expect(sent(tab)).toEqual(['req_s']);
+      expect(sent(tab)).toEqual([startCommandIdOf(testRunId('s'))]);
       expect(tab.store.getChatStatus(chatId)).toBe('submitted');
     }, bound);
     const row = renderRow(tab, chatId);
@@ -1273,7 +1312,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       log.join(other.store);
       const handedOver = vi.waitFor(
         () => {
-          expect(sent(other)).toContain('req_s');
+          expect(sent(other)).toContain(startCommandIdOf(testRunId('s')));
           expect(other.store.get(chatId)?.messageQueueRef.getSnapshot().context.items).toEqual([]);
         },
         { timeout: 5000 },
@@ -1296,26 +1335,26 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       row.pressStop();
       await settle();
       expect(row.text()).toBe('Stopped [none]');
-      log.read([admitted(log.next, 'run_a'), lifecycleRow(log.next + 1, 'running', 'run_a')]);
+      log.read([admitted(log.next, testRunId('run_a')), lifecycleRow(log.next + 1, 'running', testRunId('run_a'))]);
       await settle();
       const mark = row.history.length;
       /* A third press computes no target of its own and only inherits S's: it keeps the second press's stamp. */
       row.pressStop();
       await settle();
-      log.read([approvalRequested(log.next, 'run_a')]);
+      log.read([approvalRequested(log.next, testRunId('run_a'))]);
       await settle();
-      log.read([lifecycleRow(log.next, 'completed', 'run_a')]);
+      log.read([lifecycleRow(log.next, 'completed', testRunId('run_a'))]);
       await settle();
       /* Through A the row says the page's own handed-over send awaits its run (rule 2), never Stopped. */
       const duringA = row.since(mark);
       expect(duringA.length).toBeGreaterThan(0);
       expect(duringA.every((value) => value === 'Queued [running]')).toBe(true);
       expect(row.text()).toBe('Queued [running]');
-      log.read([admitted(log.next, 'req_s', 's'), lifecycleRow(log.next + 1, 'running', 'req_s')]);
+      log.read([admitted(log.next, testRunId('s'), 's'), lifecycleRow(log.next + 1, 'running', testRunId('s'))]);
       await vi.waitFor(() => {
         expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(true);
       }, bound);
-      log.read([lifecycleRow(log.next, 'cancelled', 'req_s')]);
+      log.read([lifecycleRow(log.next, 'cancelled', testRunId('s'))]);
       await waitFor(() => {
         expect(tab.store.isStopping(chatId)).toBe(false);
       }, bound);
@@ -1336,7 +1375,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       const tab = await openTab(createDevice(), chatId);
       const log = createLog(chatId, tab.store);
       log.read([]);
-      let runId = 'run_b';
+      let runId = testRunId('run_b');
       if (whose === 'own') {
         await act(async () => {
           await tab.store.requestTurn(chatId, regenerate);
@@ -1344,7 +1383,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
         await vi.waitFor(() => {
           expect(sent(tab)).toHaveLength(1);
         });
-        runId = sent(tab)[0]!;
+        runId = startedRuns(tab)[0]!;
       }
       log.read([admitted(0, runId), lifecycleRow(1, 'running', runId)]);
       const row = renderRow(tab, chatId);
@@ -1360,7 +1399,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
           expect(row.text()).toBe('Stopped [none]');
         });
         const painted = row.history.length;
-        log.read([lifecycleRow(2, 'cancelled', runId), admitted(3, 'run_c')]);
+        log.read([lifecycleRow(2, 'cancelled', runId), admitted(3, testRunId('run_c'))]);
         /* The Stop is still pending (`#syncProjection` keeps an untargeted Stop while a run is live). */
         expect(tab.store.isStopping(chatId)).toBe(true);
         await waitFor(() => {
@@ -1368,7 +1407,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
         });
         /* That read alone repainted the row. */
         expect(row.history.length).toBeGreaterThan(painted);
-        log.read([lifecycleRow(4, 'running', 'run_c'), approvalRequested(5, 'run_c')]);
+        log.read([lifecycleRow(4, 'running', testRunId('run_c')), approvalRequested(5, testRunId('run_c'))]);
         await waitFor(() => {
           expect(row.text()).toBe('Needs your approval · 1 [attention]');
         });
@@ -1388,9 +1427,9 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       const tab = await openTab(createDevice(), chatId);
       const log = createLog(chatId, tab.store);
       log.read([]);
-      const turns = (): string[] =>
-        tab.hostCommand.mock.calls.flatMap(([command]) => (command.type === 'cancel' ? [] : [command.commandId]));
-      let runId = 'run_b';
+      const turns = (): RunId[] =>
+        tab.hostCommand.mock.calls.flatMap(([command]) => (command.type === 'start' ? [command.payload.runId] : []));
+      let runId = testRunId('run_b');
       if (whose === 'own') {
         await act(async () => {
           await tab.store.requestTurn(chatId, regenerate);
@@ -1475,7 +1514,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     try {
       expect(row.since(mark)).toContain('Stopped [none]');
       /* Nothing was sent again: the taken-back send never started a run. */
-      expect(sent(tab).filter((id) => id === 'req_s')).toHaveLength(1);
+      expect(sent(tab).filter((id) => id === startCommandIdOf(testRunId('s')))).toHaveLength(1);
     } finally {
       tab.close();
     }
@@ -1485,15 +1524,15 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     const chatId = 'chat_taken_back_follows';
     const { tab, log, row } = await takenBack(chatId, pressSidebarStop);
     try {
-      log.read([admitted(3, 'run_a')]);
+      log.read([admitted(3, testRunId('run_a'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Queued [running]');
       });
-      log.read([lifecycleRow(4, 'running', 'run_a'), approvalRequested(5, 'run_a')]);
+      log.read([lifecycleRow(4, 'running', testRunId('run_a')), approvalRequested(5, testRunId('run_a'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Needs your approval · 1 [attention]');
       });
-      log.read([lifecycleRow(6, 'completed', 'run_a')]);
+      log.read([lifecycleRow(6, 'completed', testRunId('run_a'))]);
       await waitFor(() => {
         expect(row.text()).toBe('Done [none]');
       });
@@ -1545,12 +1584,16 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       const device = createDevice();
       const first = await openTab(device, chatId, { answer: writerLocked });
       const reads = createLog(chatId, first.store);
-      reads.read([admitted(0, 'run_z'), lifecycleRow(1, 'running', 'run_z'), lifecycleRow(2, 'completed', 'run_z')]);
+      reads.read([
+        admitted(0, testRunId('run_z')),
+        lifecycleRow(1, 'running', testRunId('run_z')),
+        lifecycleRow(2, 'completed', testRunId('run_z')),
+      ]);
       await act(async () => {
         await first.store.requestTurn(chatId, send('s'));
       });
       await vi.waitFor(() => {
-        expect(sent(first)).toEqual(['req_s']);
+        expect(sent(first)).toEqual([startCommandIdOf(testRunId('s'))]);
       }, bound);
       first.close();
       /* The reload: the listed row's projection reads as caught up before its first answer, so the replay of S goes out
@@ -1558,7 +1601,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       const tab = await openTab(device, chatId, { answer: writerLocked, observes: true });
       await vi.waitFor(
         () => {
-          expect(sent(tab)).toContain('req_s');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('s')));
         },
         { timeout: 5000 },
       );
@@ -1579,17 +1622,17 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
           });
           return;
         }
-        reads.rows.push(admitted(3, 'run_a'), lifecycleRow(4, 'running', 'run_a'));
+        reads.rows.push(admitted(3, testRunId('run_a')), lifecycleRow(4, 'running', testRunId('run_a')));
         const mark = row.history.length;
         reads.join(tab.store);
         await waitFor(() => {
           expect(row.text()).toBe('Working… [running]');
         });
-        reads.read([approvalRequested(5, 'run_a')]);
+        reads.read([approvalRequested(5, testRunId('run_a'))]);
         await waitFor(() => {
           expect(row.text()).toBe('Needs your approval · 1 [attention]');
         });
-        reads.read([lifecycleRow(6, 'completed', 'run_a')]);
+        reads.read([lifecycleRow(6, 'completed', testRunId('run_a'))]);
         await waitFor(() => {
           expect(row.text()).toBe('Done [none]');
         });
@@ -1606,19 +1649,23 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     const device = createDevice();
     const first = await openTab(device, chatId, { answer: writerLocked });
     const reads = createLog(chatId, first.store);
-    reads.read([admitted(0, 'run_z'), lifecycleRow(1, 'running', 'run_z'), lifecycleRow(2, 'completed', 'run_z')]);
+    reads.read([
+      admitted(0, testRunId('run_z')),
+      lifecycleRow(1, 'running', testRunId('run_z')),
+      lifecycleRow(2, 'completed', testRunId('run_z')),
+    ]);
     await act(async () => {
       await first.store.requestTurn(chatId, send('s'));
     });
     await vi.waitFor(() => {
-      expect(sent(first)).toEqual(['req_s']);
+      expect(sent(first)).toEqual([startCommandIdOf(testRunId('s'))]);
     }, bound);
     first.close();
     /* The reload: the replay of S goes out before this page reads the log, and is applied, so S is handed over. */
     const tab = await openTab(device, chatId, { answer: applied, observes: true });
     await vi.waitFor(
       () => {
-        expect(sent(tab)).toContain('req_s');
+        expect(sent(tab)).toContain(startCommandIdOf(testRunId('s')));
       },
       { timeout: 5000 },
     );
@@ -1653,18 +1700,22 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       expect(drawn.indexOf('Queued [running]')).toBeLessThan(
         drawn.indexOf('Failed · This chat is not ready to run a turn yet. [failed]'),
       );
-      expect(sent(tab)).toEqual(['req_s']);
+      expect(sent(tab)).toEqual([startCommandIdOf(testRunId('s'))]);
     } finally {
       tab.close();
     }
   });
 
   it.each([
-    ['live', 'live', [admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]],
+    ['live', 'live', [admitted(0, testRunId('run_b')), lifecycleRow(1, 'running', testRunId('run_b'))]],
     [
       'paused on an approval',
       'paused',
-      [admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b'), approvalRequested(2, 'run_b')],
+      [
+        admitted(0, testRunId('run_b')),
+        lifecycleRow(1, 'running', testRunId('run_b')),
+        approvalRequested(2, testRunId('run_b')),
+      ],
     ],
   ] as const)(
     'over a handed-over send the log does not show yet, another run %s: Stopped, still Stopped when one read folds that run’s end and the send’s admission, then the send’s cancelled run',
@@ -1680,7 +1731,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
           await tab.store.requestTurn(chatId, send('s'));
         });
         await vi.waitFor(() => {
-          expect(sent(tab)).toEqual(['req_s']);
+          expect(sent(tab)).toEqual([startCommandIdOf(testRunId('s'))]);
         }, bound);
         await settle();
         await settle();
@@ -1697,14 +1748,14 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
         /* Owed: the send's run is not in the log, so no cancel goes out yet. */
         expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(false);
         const { next } = log;
-        log.read([lifecycleRow(next, 'completed', 'run_b'), admitted(next + 1, 'req_s', 's')]);
+        log.read([lifecycleRow(next, 'completed', testRunId('run_b')), admitted(next + 1, testRunId('s'), 's')]);
         await vi.waitFor(() => {
           expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(true);
         }, bound);
         await settle();
         expect(row.text()).toBe('Stopped [none]');
         expect(tab.store.isStopping(chatId)).toBe(true);
-        log.read([lifecycleRow(next + 2, 'cancelled', 'req_s')]);
+        log.read([lifecycleRow(next + 2, 'cancelled', testRunId('s'))]);
         await waitFor(() => {
           expect(tab.store.isStopping(chatId)).toBe(false);
         }, bound);
@@ -1721,13 +1772,13 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   /** A run R whose first attempt failed resumably, and a `continue` of it admitted: its command is out until `answer`
    * settles. */
   const continueOut = async (chatId: string, answer: TabOptions['answer']) => {
-    const tab = await openTab(createDevice(), chatId, { resumes: 'run_r', answer });
+    const tab = await openTab(createDevice(), chatId, { resumes: testRunId('run_r'), answer });
     const log = createLog(chatId, tab.store);
     log.read([
-      admitted(0, 'run_r'),
-      lifecycleRow(1, 'running', 'run_r'),
+      admitted(0, testRunId('run_r')),
+      lifecycleRow(1, 'running', testRunId('run_r')),
       logRow(2, {
-        runId: 'run_r',
+        runId: testRunId('run_r'),
         type: 'run.lifecycle',
         state: 'failed',
         attempt: 1,
@@ -1749,9 +1800,9 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
 
   /** The resumed attempt's rows: R running again on attempt 2, and that attempt cancelled. */
   const reopened = (sequence: number) =>
-    logRow(sequence, { runId: 'run_r', type: 'run.lifecycle', state: 'running', attempt: 2 });
+    logRow(sequence, { runId: testRunId('run_r'), type: 'run.lifecycle', state: 'running', attempt: 2 });
   const reopenedCancelled = (sequence: number) =>
-    logRow(sequence, { runId: 'run_r', type: 'run.lifecycle', state: 'cancelled', attempt: 2 });
+    logRow(sequence, { runId: testRunId('run_r'), type: 'run.lifecycle', state: 'cancelled', attempt: 2 });
 
   it('pressed while a `continue`’s command is out, accepted before the reopening folds: Stopped throughout, never Queued', async () => {
     const chatId = 'chat_stop_continue';
@@ -1849,7 +1900,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       await vi.waitFor(() => {
         expect(sent(tab)).toHaveLength(1);
       }, bound);
-      const runId = sent(tab)[0]!;
+      const runId = startedRuns(tab)[0]!;
       row.pressStop();
       await waitFor(() => {
         expect(row.text()).toBe('Stopped [none]');
@@ -1858,7 +1909,13 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       await settle();
       expect(row.text()).toBe('Stopped [none]');
       await act(async () => {
-        started.resolve({ commandId: runId, generation: 1, status: 'applied', effect: 'durable', cursor: 3 });
+        started.resolve({
+          commandId: startCommandIdOf(runId),
+          generation: 1,
+          status: 'applied',
+          effect: 'durable',
+          cursor: 3,
+        });
         await started.promise;
       });
       /* Accepted, so the cancel goes out though this log shows the run ended. */
@@ -2065,7 +2122,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
       ...device.record(chatId),
       messages: [seed],
       startupRequest: {
-        id: 'req_seed',
+        id: examplePrefixedId(idPrefix.request, 'seed'),
         kind: 'regenerate-tail',
         messageId: seed.id,
         message: seed,
@@ -2112,7 +2169,7 @@ describe('the log as last read (TD1): a catch-up in pages changes nothing on the
     const chatId = 'chat_pages';
     const tab = await openTab(createDevice(), chatId);
     const log = createLog(chatId, tab.store);
-    log.read([admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a')]);
+    log.read([admitted(0, testRunId('run_a')), lifecycleRow(1, 'running', testRunId('run_a'))]);
     const row = renderRow(tab, chatId);
     try {
       await waitFor(() => {
@@ -2125,7 +2182,7 @@ describe('the log as last read (TD1): a catch-up in pages changes nothing on the
           cursor: 2,
           nextCursor: 3,
           endCursor: 5,
-          events: [lifecycleRow(2, 'completed', 'run_a')],
+          events: [lifecycleRow(2, 'completed', testRunId('run_a'))],
         });
       });
       await settle();
@@ -2148,7 +2205,7 @@ describe('TD4’s wake table: the row repaints on each fact alone', () => {
       answer: async (command) => (command.type === 'cancel' ? cancelled.promise : applied(command)),
     });
     const log = createLog(chatId, tab.store);
-    log.read([admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]);
+    log.read([admitted(0, testRunId('run_b')), lifecycleRow(1, 'running', testRunId('run_b'))]);
     const row = renderRow(tab, chatId);
     try {
       row.pressStop();
@@ -2184,7 +2241,7 @@ describe('TD4’s wake table: the row repaints on each fact alone', () => {
     const chatId = 'chat_wake_sent';
     const tab = await openTab(createDevice(), chatId);
     const log = createLog(chatId, tab.store);
-    log.read([admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]);
+    log.read([admitted(0, testRunId('run_b')), lifecycleRow(1, 'running', testRunId('run_b'))]);
     const row = renderRow(tab, chatId);
     let emits = 0;
     const unsubscribe = tab.store.subscribeChat(chatId, () => {
@@ -2224,16 +2281,16 @@ describe('TD4’s wake table: the row repaints on each fact alone', () => {
     const other = createStore(device);
     const stopObserving = other.observe(chatId, projectId);
     createLog(chatId, other).read([
-      admitted(0, 'run_a'),
-      lifecycleRow(1, 'running', 'run_a'),
-      lifecycleRow(2, 'completed', 'run_a'),
+      admitted(0, testRunId('run_a')),
+      lifecycleRow(1, 'running', testRunId('run_a')),
+      lifecycleRow(2, 'completed', testRunId('run_a')),
     ]);
     const refusal: ChatError = {
       category: 'generic',
       title: 'Error',
       message: 'This chat is not ready to run a turn yet.',
       requestId: 'gesture:listed',
-      details: { refusedAt: 'run_a:1', refusedGesture: 'send' },
+      details: { refusedAt: `${testRunId('run_a')}:1`, refusedGesture: 'send' },
     };
     const history: string[] = [];
     const view = render(
@@ -2273,10 +2330,15 @@ describe('review round 1: the edge cases', () => {
     const chatId = 'chat_review_own_start';
     const device = createDevice();
     const tab = await openTab(device, chatId, {
-      answer: (command) => (command.commandId === 'req_s' ? chatRunLive(command) : applied(command)),
+      answer: (command) =>
+        command.commandId === startCommandIdOf(testRunId('s')) ? chatRunLive(command) : applied(command),
     });
     const log = createLog(chatId, tab.store);
-    log.read([admitted(0, 'run_z'), lifecycleRow(1, 'running', 'run_z'), lifecycleRow(2, 'completed', 'run_z')]);
+    log.read([
+      admitted(0, testRunId('run_z')),
+      lifecycleRow(1, 'running', testRunId('run_z')),
+      lifecycleRow(2, 'completed', testRunId('run_z')),
+    ]);
     const row = renderRow(tab, chatId);
     try {
       /* This page's own turn: its start is accepted and its run is not folded yet. */
@@ -2297,7 +2359,7 @@ describe('review round 1: the edge cases', () => {
         await other.store.requestTurn(chatId, send('s'));
       });
       await vi.waitFor(() => {
-        expect(sent(other)).toEqual(['req_s']);
+        expect(sent(other)).toEqual([startCommandIdOf(testRunId('s'))]);
       }, bound);
       other.close();
       tab.readmit();
@@ -2307,7 +2369,7 @@ describe('review round 1: the edge cases', () => {
       });
       await vi.waitFor(
         () => {
-          expect(sent(tab)).toContain('req_s');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('s')));
         },
         { timeout: 5000 },
       );
@@ -2328,13 +2390,17 @@ describe('review round 1: the edge cases', () => {
       title: 'Error',
       message: 'This chat is not ready to run a turn yet.',
       requestId: 'gesture:paged',
-      details: { refusedAt: 'run_a:1', refusedGesture: 'send' },
+      details: { refusedAt: `${testRunId('run_a')}:1`, refusedGesture: 'send' },
     };
     act(() => {
       publishLogPage(
         store,
         chatId,
-        [admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a'), lifecycleRow(2, 'completed', 'run_a')],
+        [
+          admitted(0, testRunId('run_a')),
+          lifecycleRow(1, 'running', testRunId('run_a')),
+          lifecycleRow(2, 'completed', testRunId('run_a')),
+        ],
         { cursor: 0, endCursor: 6 },
       );
     });
@@ -2372,7 +2438,7 @@ describe('review round 1: the edge cases', () => {
       ...device.record(chatId),
       messages: [seed],
       startupRequest: {
-        id: 'req_seed',
+        id: examplePrefixedId(idPrefix.request, 'seed'),
         kind: 'regenerate-tail',
         messageId: seed.id,
         message: seed,
@@ -2451,7 +2517,10 @@ describe('review round 2: two working copies hold one chat id', () => {
       expect(second.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
     act(() => {
-      publishLogRows(store, { routeKey: keyWcA, chatId }, [admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a')]);
+      publishLogRows(store, { routeKey: keyWcA, chatId }, [
+        admitted(0, testRunId('run_a')),
+        lifecycleRow(1, 'running', testRunId('run_a')),
+      ]);
       publishLogRows(store, { routeKey: keyWcB, chatId }, []);
     });
     const read = (copy: WorkingCopyId): string => {
@@ -2492,10 +2561,10 @@ describe('review round 2: two working copies hold one chat id', () => {
     const copies = [keyWcA, keyWcB].map((copy) => [
       connectHost(store, copy, hostCommand),
       publishChatTurnAdmission({ routeKey: copy, chatId }, async () => ({
-        runId: `req_edit_${copy}`,
+        runId: testRunId(`req_edit_${copy}`),
         attempt: 0,
         leaseTurnId: undefined,
-        request: { kind: 'regenerate', command: regenerateCommand(chatId, `req_edit_${copy}`) },
+        request: { kind: 'regenerate', command: regenerateCommand(chatId, testRunId(`req_edit_${copy}`)) },
       })),
     ]);
     act(() => {
@@ -2527,7 +2596,9 @@ describe('review round 2: two working copies hold one chat id', () => {
       await settle();
       await settle();
       expect(first.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
-      expect(hostCommand.mock.calls.map(([command]) => command.commandId)).not.toContain('req_edit_wc_a');
+      expect(hostCommand.mock.calls.map(([command]) => command.commandId)).not.toContain(
+        startCommandIdOf(testRunId('edit_wc_a')),
+      );
     } finally {
       releaseChatTurnHold('admission');
       view.unmount();

@@ -8,6 +8,9 @@ import { compactRow, lifecycleRow, writerOwnedCatchUp } from '#machines/chat-pro
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { testRunId } from '#services/agent-ids.fixture.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 
 const keyProject2 = routeKeyFixture('project_2');
 
@@ -234,16 +237,16 @@ describe('ChatSessionStore.observe', () => {
             nextCursor: 4,
             endCursor: 4,
             events: [
-              lifecycleRow(0, 'admitted', 'run-reloaded'),
-              lifecycleRow(1, 'running', 'run-reloaded'),
+              lifecycleRow(0, 'admitted', testRunId('run-reloaded')),
+              lifecycleRow(1, 'running', testRunId('run-reloaded')),
               {
-                ...lifecycleRow(2, 'paused', 'run-reloaded'),
+                ...lifecycleRow(2, 'paused', testRunId('run-reloaded')),
                 type: 'interrupt.recorded',
                 interruptId: 'interrupt-1',
                 phase: 'requested',
                 reason: 'ask',
               },
-              lifecycleRow(3, 'paused', 'run-reloaded'),
+              lifecycleRow(3, 'paused', testRunId('run-reloaded')),
             ],
           });
         });
@@ -263,14 +266,14 @@ describe('ChatSessionStore.observe', () => {
     expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
       payload: {
         chatId: 'chat_approval',
-        runId: 'run-reloaded',
+        runId: testRunId('run-reloaded'),
         interruptId: 'interrupt-1',
         outcome: 'approved',
         optionId: 'once',
       },
     });
     expect(hostCommand.mock.calls[1]?.[0]).toMatchObject({
-      payload: { chatId: 'chat_approval', runId: 'run-reloaded' },
+      payload: { chatId: 'chat_approval', runId: testRunId('run-reloaded') },
     });
     expect(store.get('chat_approval')).toBeUndefined();
     unpublish();
@@ -356,7 +359,10 @@ describe('ChatSessionStore.observe', () => {
             cursor: 0,
             nextCursor: 2,
             endCursor: 2,
-            events: [lifecycleRow(0, 'admitted', 'run-unseen'), lifecycleRow(1, 'running', 'run-unseen')],
+            events: [
+              lifecycleRow(0, 'admitted', testRunId('run-unseen')),
+              lifecycleRow(1, 'running', testRunId('run-unseen')),
+            ],
           });
         });
         return vi.fn();
@@ -372,9 +378,9 @@ describe('ChatSessionStore.observe', () => {
     expect(store.get('chat_unseen')).toBeUndefined();
     expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
       type: 'cancel',
-      payload: { chatId: 'chat_unseen', runId: 'run-unseen' },
+      payload: { chatId: 'chat_unseen', runId: testRunId('run-unseen') },
     });
-    expect(hostCommand.mock.calls[0]?.[0].commandId).toMatch(/^req_/u);
+    expect(hostCommand.mock.calls[0]?.[0].commandId).toMatch(/^cmd_/u);
     expect(hostCommand).toHaveBeenCalledOnce();
     unpublish();
     release();
@@ -392,8 +398,10 @@ describe('ChatSessionStore.observe', () => {
         placement: (chatId: string) => Promise<{ hostId: string | undefined } | undefined>;
         hostCommand: (command: HostCommand) => Promise<CommandAnswer>;
         chatId: string;
+        runId?: string;
       }>,
     ) => {
+      const runId = options.runId ?? testRunId('run-cmd');
       const store = new ChatSessionStore({ projectSessions: liveSessions });
       const release = store.observe(options.chatId, 'project_cmd');
       const close = vi.fn(async () => undefined);
@@ -410,7 +418,7 @@ describe('ChatSessionStore.observe', () => {
               cursor: 0,
               nextCursor: 2,
               endCursor: 2,
-              events: [lifecycleRow(0, 'admitted', 'run-cmd'), lifecycleRow(1, 'running', 'run-cmd')],
+              events: [lifecycleRow(0, 'admitted', runId), lifecycleRow(1, 'running', runId)],
             });
           });
           return vi.fn();
@@ -436,6 +444,19 @@ describe('ChatSessionStore.observe', () => {
         },
       };
     };
+
+    /* OQ-B5: a run the log recorded under a request id, before runs had their own kind, takes no command. */
+    it('sends no cancel to a run an earlier version recorded under a request id', async () => {
+      const { result, hostCommand, dispose } = await attachedCancel({
+        chatId: 'chat_old_run',
+        placement: async () => ({ hostId: undefined }),
+        hostCommand: applied,
+        runId: examplePrefixedId(idPrefix.request, 'oldrun'),
+      });
+      expect(result).toBe('absent');
+      expect(hostCommand).not.toHaveBeenCalled();
+      dispose();
+    });
 
     it('sends a command on the attached client when the connector would dial the same host', async () => {
       const { result, connect, close, hostCommand, dispose } = await attachedCancel({

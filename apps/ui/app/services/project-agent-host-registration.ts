@@ -5,8 +5,7 @@ import { probeBrowserAgentHostCapability } from '#services/agent-host-client.js'
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { AgentChannelClient, StorageDurabilityClass } from '@taucad/agent-host';
 import type { FileSystemBackend } from '@taucad/types';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
+import { generateCommandId } from '@taucad/agent-host/wire';
 
 export type ProjectAgentHostRegistration = Readonly<{ release: () => Promise<void> }>;
 
@@ -39,7 +38,7 @@ const projectDurability = async (projectId: string): Promise<StorageDurabilityCl
 const probeAttach = async (client: AgentChannelClient): Promise<void> => {
   const answer = await client.execute({
     type: 'attach',
-    commandId: generatePrefixedId(idPrefix.request),
+    commandId: generateCommandId(),
     payload: { chatId: registrationProbeChatId },
   });
   if (answer.status === 'refused') {

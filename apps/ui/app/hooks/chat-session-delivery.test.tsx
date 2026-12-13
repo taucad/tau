@@ -11,6 +11,8 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProject = routeKeyFixture('project');
 
@@ -134,16 +136,16 @@ it('should deliver a reply through the retained active session without a sidebar
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
     rows = [
       {
-        ...lifecycleRow(0, 'admitted', 'run'),
+        ...lifecycleRow(0, 'admitted', testRunId('run')),
         admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'hi' } },
       },
-      lifecycleRow(1, 'running', 'run'),
+      lifecycleRow(1, 'running', testRunId('run')),
       logRow(2, {
-        runId: 'run',
+        runId: testRunId('run'),
         type: 'message.appended',
         message: { id: 'a', role: 'assistant', content: [{ type: 'text', text: 'Unique mounted reply' }] },
       }),
-      lifecycleRow(3, 'completed', 'run'),
+      lifecycleRow(3, 'completed', testRunId('run')),
     ];
     queueMicrotask(() => deliver?.());
     return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 2 };
@@ -157,7 +159,7 @@ it('should deliver a reply through the retained active session without a sidebar
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
   const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
-    runId: 'run',
+    runId: testRunId('run'),
     attempt: 0,
     leaseTurnId: undefined,
     request: {
@@ -166,10 +168,10 @@ it('should deliver a reply through the retained active session without a sidebar
       message: { ...message, parts: [...message.parts] },
       command: {
         type: 'start',
-        commandId: 'run',
+        commandId: startCommandIdOf(testRunId('run')),
         payload: {
           chatId: 'mounted',
-          runId: 'run',
+          runId: testRunId('run'),
           message: { id: 'u', role: 'user', content: 'hi' },
           trigger: 'submit',
         },
@@ -183,7 +185,7 @@ it('should deliver a reply through the retained active session without a sidebar
       });
       await current.requestTurn('mounted', {
         kind: 'send',
-        requestId: 'run',
+        requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
       });
     });
@@ -264,10 +266,10 @@ it('should publish the first held live reasoning chunk through the actual SDK be
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
     rows = [
       {
-        ...lifecycleRow(0, 'admitted', 'run'),
+        ...lifecycleRow(0, 'admitted', testRunId('run')),
         admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'hi' } },
       },
-      lifecycleRow(1, 'running', 'run'),
+      lifecycleRow(1, 'running', testRunId('run')),
     ];
     queueMicrotask(() => deliver?.());
     return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 2 };
@@ -285,7 +287,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
   const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
-    runId: 'run',
+    runId: testRunId('run'),
     attempt: 0,
     leaseTurnId: undefined,
     request: {
@@ -294,10 +296,10 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       message: { ...message, parts: [...message.parts] },
       command: {
         type: 'start',
-        commandId: 'run',
+        commandId: startCommandIdOf(testRunId('run')),
         payload: {
           chatId: 'mounted',
-          runId: 'run',
+          runId: testRunId('run'),
           message: { id: 'u', role: 'user', content: 'hi' },
           trigger: 'submit',
         },
@@ -311,7 +313,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       });
       await current.requestTurn('mounted', {
         kind: 'send',
-        requestId: 'run',
+        requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
       });
     });
@@ -323,7 +325,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       rows = [
         ...rows,
         logRow(2, {
-          runId: 'run',
+          runId: testRunId('run'),
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
           message: { id: 'u', role: 'user', content: 'hi' },
@@ -337,7 +339,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
         sourceGeneration: 'writer-mounted',
         type: 'thinking-start',
         chatId: 'mounted',
-        runId: 'run',
+        runId: testRunId('run'),
         messageId: 'live-a',
         contentIndex: 0,
       });
@@ -345,7 +347,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
         sourceGeneration: 'writer-mounted',
         type: 'thinking-delta',
         chatId: 'mounted',
-        runId: 'run',
+        runId: testRunId('run'),
         messageId: 'live-a',
         contentIndex: 0,
         delta: 'Unique mounted held reasoning',

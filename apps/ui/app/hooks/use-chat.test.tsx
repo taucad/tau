@@ -27,6 +27,8 @@ import { presentMessages } from '#services/chat-session-store.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -231,7 +233,7 @@ const testProjectId = routeKeyFixture('proj_test');
 
 /** The admission the route publishes for the provider's gesture tests. */
 const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
-  runId: gesture.kind === 'send' ? (gesture.requestId ?? 'run_send') : `run_${gesture.kind}`,
+  runId: gesture.kind === 'send' ? (gesture.requestId ?? testRunId('send')) : testRunId(gesture.kind),
   attempt: 0,
   leaseTurnId: undefined,
   request:
@@ -242,7 +244,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
           queueId: gesture.queueId,
           command: {
             type: 'start',
-            commandId: gesture.requestId!,
+            commandId: startCommandIdOf(gesture.requestId!),
             payload: {
               chatId: defaultTestChatId,
               runId: gesture.requestId!,
@@ -680,13 +682,17 @@ describe('hooks resolution rules', () => {
         logRow(2, { type: 'message.appended', message: { id: 'first', role: 'user', content: 'first' } }),
         logRow(3, { type: 'message.appended', message: assistant('old') }),
         lifecycleRow(4, 'completed'),
-        lifecycleRow(5, 'admitted', 'run_2'),
-        lifecycleRow(6, 'running', 'run_2'),
-        logRow(7, { runId: 'run_2', type: 'message.appended', message: { id: 'last', role: 'user', content: 'last' } }),
+        lifecycleRow(5, 'admitted', testRunId('run_2')),
+        lifecycleRow(6, 'running', testRunId('run_2')),
+        logRow(7, {
+          runId: testRunId('run_2'),
+          type: 'message.appended',
+          message: { id: 'last', role: 'user', content: 'last' },
+        }),
       ]);
     });
     await waitFor(() => {
-      expect(result.current.order).toEqual(['first', 'run_1', 'last', 'run_2']);
+      expect(result.current.order).toEqual(['first', 'run_1', 'last', testRunId('run_2')]);
     });
     expect(result.current.messagesById.get('run_1')?.parts.at(-1)).toMatchObject({ text: 'old' });
 
@@ -702,7 +708,7 @@ describe('hooks resolution rules', () => {
     await waitFor(() => {
       expect(result.current.messagesById.get('run_1')?.parts.at(-1)).toMatchObject({ text: 'new' });
     });
-    expect(result.current.order).toEqual(['first', 'run_1', 'last', 'run_2']);
+    expect(result.current.order).toEqual(['first', 'run_1', 'last', testRunId('run_2')]);
   });
 
   // =========================================================================

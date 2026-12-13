@@ -19,6 +19,7 @@ import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { requestRevisionReveal } from '@taucad/project-workspace/utils/revision-reveal';
 import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
+import { testRunId } from '#services/agent-ids.fixture.js';
 
 const chatState = vi.hoisted(() => ({
   messagesById: new Map<string, { role: string }>([
@@ -300,7 +301,7 @@ describe('ChatRevisionMarker', () => {
       try {
         await host.admit({
           chatId: 'chat-1',
-          runId: 'run_1',
+          runId: testRunId('run_1'),
           trigger: 'submit',
           message: { id: 'u1', role: 'user', content: 'Change the file' },
           config: { systemPrompt: '', toolChoice: 'none', agent: { kind: 'acp', id: 'stub' } },

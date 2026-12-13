@@ -43,6 +43,7 @@ import * as projectHosts from '#project-host.js';
 import type { HostJobWorkerFactory } from '#job-worker.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
+import { testRunId, testCommandId } from '#wire-ids.fixture.js';
 
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
@@ -624,7 +625,7 @@ describe('startHostDaemon', () => {
       void filesystem(candidate);
     }).toThrow(/unadmitted/u);
 
-    checkouts.set('run-candidate', {
+    checkouts.set(testRunId('run-candidate'), {
       cwd: candidateRoot,
       mode: 'candidate',
       baseRevisionId: '',
@@ -638,12 +639,12 @@ describe('startHostDaemon', () => {
       toolCallId: 'candidate-write',
       toolName: 'create_file',
       input: { targetFile: 'agent.txt', content: 'candidate\n' },
-      runId: 'run-candidate',
+      runId: testRunId('run-candidate'),
       signal: new AbortController().signal,
     });
     expect(candidateWrite.isError).toBe(false);
     expect(await readFile(join(candidateRoot, 'agent.txt'), 'utf8')).toBe('candidate\n');
-    checkouts.delete('run-candidate');
+    checkouts.delete(testRunId('run-candidate'));
     expect(await Promise.resolve(filesystem(candidate))).toBeDefined();
     checkouts.delete('run-candidate-2');
     expect(() => {
@@ -1498,11 +1499,11 @@ describe('startHostDaemon', () => {
         if (event.type === 'agent' && event.state === 'ready') {
           started = agentServerSpy.mock.calls.at(-1)?.[0].launcher.execute({
             type: 'start',
-            commandId: 'start-on-channel-ready',
+            commandId: testCommandId('start-on-channel-ready'),
             payload: {
               trigger: 'submit',
               chatId: 'chat-channel-ready',
-              runId: 'run-channel-ready',
+              runId: testRunId('run-channel-ready'),
               message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
             },
           });
@@ -1588,11 +1589,11 @@ describe('startHostDaemon', () => {
     await expect(
       launcher.execute({
         type: 'start',
-        commandId: 'start-while-repairing',
+        commandId: testCommandId('start-while-repairing'),
         payload: {
           trigger: 'submit',
           chatId: 'chat-repair',
-          runId: 'run-repair',
+          runId: testRunId('run-repair'),
           message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         },
       }),
@@ -2069,11 +2070,11 @@ describe('startHostDaemon', () => {
       expect(first.options.credential()).toEqual({ mode: 'session', principal: 'user_a' });
       await first.launcher.execute({
         type: 'start',
-        commandId: 'cmd-local-account',
+        commandId: testCommandId('cmd-local-account'),
         payload: {
           trigger: 'submit',
           chatId: 'chat-account',
-          runId: 'run-account',
+          runId: testRunId('run-account'),
           message: { id: 'user-1', role: 'user', content: 'hello' },
         },
       });
@@ -2098,7 +2099,7 @@ describe('startHostDaemon', () => {
         async () => {
           const answer = await second!.launcher.execute({
             type: 'attach',
-            commandId: `attach-${String(Date.now())}`,
+            commandId: testCommandId(`attach-${String(Date.now())}`),
             payload: { chatId: 'chat-account' },
           });
           expect(answer).toMatchObject({ details: { snapshot: { state: 'failed' } } });
@@ -2109,8 +2110,8 @@ describe('startHostDaemon', () => {
       await expect(
         second.launcher.execute({
           type: 'resume',
-          commandId: 'cmd-local-account-resume',
-          payload: { chatId: 'chat-account', runId: 'run-account' },
+          commandId: testCommandId('cmd-local-account-resume'),
+          payload: { chatId: 'chat-account', runId: testRunId('run-account') },
         }),
       ).resolves.toMatchObject({ status: 'refused', code: 'MODEL_ATTEMPT_OTHER_ACCOUNT' });
     } finally {
@@ -2189,11 +2190,11 @@ describe('startHostDaemon', () => {
       try {
         await launcher.execute({
           type: 'start',
-          commandId: 'cmd-lazy',
+          commandId: testCommandId('cmd-lazy'),
           payload: {
             trigger: 'submit',
             chatId: 'chat-lazy',
-            runId: 'run-lazy',
+            runId: testRunId('run-lazy'),
             message: { id: 'user-1', role: 'user', content: 'hello' },
           },
         });

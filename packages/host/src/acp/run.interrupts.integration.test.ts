@@ -26,6 +26,7 @@ import type { AgentLogEvent, ToolRegistry } from '@taucad/agent-host';
 
 import { createAcpExternalAgentPort } from '#acp/run.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { testRunId, testCommandId } from '#wire-ids.fixture.js';
 
 const fakeAgent: AcpAdapter = {
   id: 'codex',
@@ -131,11 +132,11 @@ describe('an approval nobody answers', () => {
   it('settles the interrupt an external run left outstanding when it died', async () => {
     const { launcher, workspaceRoot } = await startHarness();
     const chatId = 'chat-abandoned-approval';
-    const runId = 'run-abandoned-approval';
+    const runId = testRunId('run-abandoned-approval');
 
     await launcher.execute({
       type: 'start',
-      commandId: 'cmd-1',
+      commandId: testCommandId('cmd-1'),
       payload: {
         trigger: 'submit',
         chatId,
@@ -181,11 +182,11 @@ describe('an approval nobody answers', () => {
   it('reaches a terminal state when a cancel arrives with a permission outstanding', async () => {
     const { launcher, workspaceRoot } = await startHarness();
     const chatId = 'chat-cancel-with-approval';
-    const runId = 'run-cancel-with-approval';
+    const runId = testRunId('run-cancel-with-approval');
 
     await launcher.execute({
       type: 'start',
-      commandId: 'cmd-1',
+      commandId: testCommandId('cmd-1'),
       payload: {
         trigger: 'submit',
         chatId,
@@ -208,7 +209,9 @@ describe('an approval nobody answers', () => {
      * observes settlement (D12) — never returns at all. */
     await expect(
       Promise.race([
-        launcher.execute({ type: 'cancel', commandId: 'cmd-2', payload: { chatId, runId } }).then(() => 'settled'),
+        launcher
+          .execute({ type: 'cancel', commandId: testCommandId('cmd-2'), payload: { chatId, runId } })
+          .then(() => 'settled'),
         delay(15_000, 'hung'),
       ]),
     ).resolves.toBe('settled');
@@ -230,10 +233,10 @@ describe('an approval nobody answers', () => {
   const orphan = async (samePath = false) => {
     const first = await startHarness();
     const chatId = 'chat-orphaned-approval';
-    const runId = 'run-orphaned-approval';
+    const runId = testRunId('run-orphaned-approval');
     await first.launcher.execute({
       type: 'start',
-      commandId: 'cmd-1',
+      commandId: testCommandId('cmd-1'),
       payload: {
         trigger: 'submit',
         chatId,
@@ -259,7 +262,7 @@ describe('an approval nobody answers', () => {
     /* `attach` is a read (RH-R1), but a paused external run with no driver is an orphan (M1's `isOrphaned`): the
      * attach asks leadership to claim, and the claim's rehydration settles it (W7 RA-S14, RH-R9). */
     await expect(
-      restarted.launcher.execute({ type: 'attach', commandId: 'cmd-2', payload: { chatId } }),
+      restarted.launcher.execute({ type: 'attach', commandId: testCommandId('cmd-2'), payload: { chatId } }),
     ).resolves.toMatchObject({ details: { takeover: true } });
     await until(
       async () => lifecycleOf(await readLog(restarted.workspaceRoot, chatId)).includes('failed'),
@@ -278,7 +281,7 @@ describe('an approval nobody answers', () => {
     await expect(
       launcher.execute({
         type: 'resolve-interrupt',
-        commandId: 'cmd-3',
+        commandId: testCommandId('cmd-3'),
         payload: { chatId, runId, interruptId: interruptId ?? '', outcome: 'approved' },
       }),
     ).resolves.toMatchObject({ status: 'refused', code: 'INTERRUPT_NOT_PENDING', effect: 'not-applied' });
@@ -311,7 +314,7 @@ describe('an approval nobody answers', () => {
     const { launcher, workspaceRoot, chatId, runId } = await orphan(true);
 
     await expect(
-      launcher.execute({ type: 'resume', commandId: 'cmd-resume', payload: { chatId, runId } }),
+      launcher.execute({ type: 'resume', commandId: testCommandId('cmd-resume'), payload: { chatId, runId } }),
     ).resolves.toMatchObject({ status: 'applied' });
     /* The vendor session is reattached and told to continue; the agent's next step is the gated write it was
      * waiting on, so it asks again. The ask lands as `[requested, paused]`, one durable append per row (W1), so wait
@@ -335,6 +338,6 @@ describe('an approval nobody answers', () => {
     );
     const events = await readLog(workspaceRoot, chatId);
     expect(lifecycleOf(events).slice(-2)).toEqual(['running', 'paused']);
-    await launcher.execute({ type: 'cancel', commandId: 'cmd-cancel', payload: { chatId, runId } });
+    await launcher.execute({ type: 'cancel', commandId: testCommandId('cmd-cancel'), payload: { chatId, runId } });
   }, 90_000);
 });

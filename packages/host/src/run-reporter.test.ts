@@ -5,6 +5,7 @@ import type { ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 import { chatToReport, startRunReporter } from '#run-reporter.js';
 import type { RunReporter } from '#run-reporter.js';
 import type { HostControlOutbound } from '#host.schemas.js';
+import { testRunId, testCommandId } from '#wire-ids.fixture.js';
 
 type Row = Readonly<{ chatId: string; event: AgentLogEvent }>;
 
@@ -90,12 +91,12 @@ const drain = async (sent: HostControlOutbound[], expected: number): Promise<voi
 describe('startRunReporter', () => {
   it('reports one frame per lifecycle transition and nothing else', async () => {
     const queue: Row[] = [
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'admitted', sequence: 1 }),
-      message('chat-1', 'run-1', 2),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'running', sequence: 3 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'paused', sequence: 4 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'running', sequence: 5 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'completed', sequence: 6 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'admitted', sequence: 1 }),
+      message('chat-1', testRunId('run-1'), 2),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'running', sequence: 3 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'paused', sequence: 4 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'running', sequence: 5 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'completed', sequence: 6 }),
     ];
     const sent: HostControlOutbound[] = [];
     const reporter = reportOn(queue, (frame) => sent.push(frame));
@@ -104,21 +105,42 @@ describe('startRunReporter', () => {
     reporter.close();
 
     expect(sent).toEqual([
-      { v: 1, type: 'run', runId: 'run-1', chatId: 'chat-1', state: 'admitted', updatedAt: '1970-01-01T00:00:01.000Z' },
-      { v: 1, type: 'run', runId: 'run-1', chatId: 'chat-1', state: 'running', updatedAt: '1970-01-01T00:00:03.000Z' },
       {
         v: 1,
         type: 'run',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
+        chatId: 'chat-1',
+        state: 'admitted',
+        updatedAt: '1970-01-01T00:00:01.000Z',
+      },
+      {
+        v: 1,
+        type: 'run',
+        runId: testRunId('run-1'),
+        chatId: 'chat-1',
+        state: 'running',
+        updatedAt: '1970-01-01T00:00:03.000Z',
+      },
+      {
+        v: 1,
+        type: 'run',
+        runId: testRunId('run-1'),
         chatId: 'chat-1',
         state: 'awaiting-approval',
         updatedAt: '1970-01-01T00:00:04.000Z',
       },
-      { v: 1, type: 'run', runId: 'run-1', chatId: 'chat-1', state: 'running', updatedAt: '1970-01-01T00:00:05.000Z' },
       {
         v: 1,
         type: 'run',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
+        chatId: 'chat-1',
+        state: 'running',
+        updatedAt: '1970-01-01T00:00:05.000Z',
+      },
+      {
+        v: 1,
+        type: 'run',
+        runId: testRunId('run-1'),
         chatId: 'chat-1',
         state: 'completed',
         updatedAt: '1970-01-01T00:00:06.000Z',
@@ -130,10 +152,10 @@ describe('startRunReporter', () => {
 
   it('reports nothing for a replayed prefix, and keeps runs apart', async () => {
     const queue: Row[] = [
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'admitted', sequence: 1 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'admitted', sequence: 1 }),
-      lifecycle({ chatId: 'chat-2', runId: 'run-2', state: 'admitted', sequence: 1 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'completed', sequence: 2 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'admitted', sequence: 1 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'admitted', sequence: 1 }),
+      lifecycle({ chatId: 'chat-2', runId: testRunId('run-2'), state: 'admitted', sequence: 1 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'completed', sequence: 2 }),
     ];
     const sent: HostControlOutbound[] = [];
     const reporter = reportOn(queue, (frame) => sent.push(frame));
@@ -144,14 +166,18 @@ describe('startRunReporter', () => {
     expect(sent).toHaveLength(3);
     // Each chat is pulled on its own, so only the order within a run is fixed.
     expect(sent.map((frame) => (frame.type === 'run' ? `${frame.runId}:${frame.state}` : frame.type))).toEqual(
-      expect.arrayContaining(['run-1:admitted', 'run-2:admitted', 'run-1:completed']),
+      expect.arrayContaining([
+        `${testRunId('run-1')}:admitted`,
+        `${testRunId('run-2')}:admitted`,
+        `${testRunId('run-1')}:completed`,
+      ]),
     );
   });
 
   it('survives a send that throws, so a dropped control socket never stops a run', async () => {
     const queue: Row[] = [
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'admitted', sequence: 1 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'completed', sequence: 2 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'admitted', sequence: 1 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'completed', sequence: 2 }),
     ];
     const sent: HostControlOutbound[] = [];
     let first = true;
@@ -177,8 +203,8 @@ describe('startRunReporter', () => {
    */
   it('re-sends the last state of a run that finished while the relay was down', async () => {
     const queue: Row[] = [
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'admitted', sequence: 1 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'completed', sequence: 2 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'admitted', sequence: 1 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'completed', sequence: 2 }),
     ];
     const sent: HostControlOutbound[] = [];
     let connected = false;
@@ -204,7 +230,7 @@ describe('startRunReporter', () => {
       {
         v: 1,
         type: 'run',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         chatId: 'chat-1',
         state: 'completed',
         updatedAt: '1970-01-01T00:00:02.000Z',
@@ -215,8 +241,8 @@ describe('startRunReporter', () => {
   // W4.r1: a pull ends with its run, and the next command that names the chat follows it again.
   it('follows a chat again after its run ended', async () => {
     const rows: Row[] = [
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'admitted', sequence: 1 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'completed', sequence: 2 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'admitted', sequence: 1 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'completed', sequence: 2 }),
     ];
     const sent: HostControlOutbound[] = [];
     const reporter = startRunReporter({ read: readOf(rows), send: (frame) => sent.push(frame) });
@@ -224,24 +250,24 @@ describe('startRunReporter', () => {
     await drain(sent, 2);
 
     rows.push(
-      lifecycle({ chatId: 'chat-1', runId: 'run-2', state: 'admitted', sequence: 3 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-2', state: 'completed', sequence: 4 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-2'), state: 'admitted', sequence: 3 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-2'), state: 'completed', sequence: 4 }),
     );
     reporter.watch('chat-1');
     await drain(sent, 4);
     reporter.close();
 
     expect(sent.map((frame) => (frame.type === 'run' ? `${frame.runId}:${frame.state}` : frame.type))).toEqual([
-      'run-1:admitted',
-      'run-1:completed',
-      'run-2:admitted',
-      'run-2:completed',
+      `${testRunId('run-1')}:admitted`,
+      `${testRunId('run-1')}:completed`,
+      `${testRunId('run-2')}:admitted`,
+      `${testRunId('run-2')}:completed`,
     ]);
   });
 
   // W4.r2: a follow of a chat with no run ends once caught up, instead of parking until the daemon closes.
   it('ends a follow once caught up on a chat with no run', async () => {
-    const rows: Row[] = [message('chat-1', 'run-1', 1)];
+    const rows: Row[] = [message('chat-1', testRunId('run-1'), 1)];
     const answered = readOf(rows);
     let parked = 0;
     const reporter = startRunReporter({
@@ -273,8 +299,8 @@ describe('startRunReporter', () => {
   // W4.r2: a run admitted while the last run's follow is in its final read is followed, not dropped.
   it("follows a run whose watch landed during the previous follow's final read", async () => {
     const rows: Row[] = [
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'admitted', sequence: 1 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-1', state: 'completed', sequence: 2 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'admitted', sequence: 1 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-1'), state: 'completed', sequence: 2 }),
     ];
     const finalRead = Promise.withResolvers<void>();
     const inFinalRead = Promise.withResolvers<void>();
@@ -304,8 +330,8 @@ describe('startRunReporter', () => {
     reporter.watch('chat-1');
     await inFinalRead.promise;
     rows.push(
-      lifecycle({ chatId: 'chat-1', runId: 'run-2', state: 'admitted', sequence: 3 }),
-      lifecycle({ chatId: 'chat-1', runId: 'run-2', state: 'completed', sequence: 4 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-2'), state: 'admitted', sequence: 3 }),
+      lifecycle({ chatId: 'chat-1', runId: testRunId('run-2'), state: 'completed', sequence: 4 }),
     );
     reporter.watch('chat-1');
     finalRead.resolve();
@@ -313,15 +339,15 @@ describe('startRunReporter', () => {
     reporter.close();
 
     expect(sent.map((frame) => (frame.type === 'run' ? `${frame.runId}:${frame.state}` : frame.type))).toEqual([
-      'run-1:admitted',
-      'run-1:completed',
-      'run-2:admitted',
-      'run-2:completed',
+      `${testRunId('run-1')}:admitted`,
+      `${testRunId('run-1')}:completed`,
+      `${testRunId('run-2')}:admitted`,
+      `${testRunId('run-2')}:completed`,
     ]);
   });
 
   it('names the chat of an answered command, and none for a refusal, a plain attach or an unreadable payload', () => {
-    const key = { commandId: 'cmd-1', generation: 1 } as const;
+    const key = { commandId: testCommandId('cmd-1'), generation: 1 } as const;
     const applied = { ...key, status: 'applied', effect: 'durable', cursor: 0 } as const;
     const refused = {
       ...key,
@@ -332,8 +358,8 @@ describe('startRunReporter', () => {
     } as const;
     const read = { ...key, status: 'applied', effect: 'not-applied', details: { takeover: false } } as const;
     expect([
-      chatToReport({ type: 'cancel', payload: { chatId: 'chat-1', runId: 'run-1' } }, applied),
-      chatToReport({ type: 'cancel', payload: { chatId: 'chat-1', runId: 'run-1' } }, refused),
+      chatToReport({ type: 'cancel', payload: { chatId: 'chat-1', runId: testRunId('run-1') } }, applied),
+      chatToReport({ type: 'cancel', payload: { chatId: 'chat-1', runId: testRunId('run-1') } }, refused),
       chatToReport({ type: 'attach', payload: { chatId: 'chat-1' } }, read),
       chatToReport({ type: 'start' }, applied),
       chatToReport({ type: 'no-such-verb', payload: { chatId: 'chat-1' } }, applied),
@@ -345,7 +371,13 @@ describe('startRunReporter', () => {
     expect(
       chatToReport(
         { type: 'attach', payload: { chatId: 'chat-1' } },
-        { commandId: 'cmd-1', generation: 1, status: 'applied', effect: 'not-applied', details: { takeover: true } },
+        {
+          commandId: testCommandId('cmd-1'),
+          generation: 1,
+          status: 'applied',
+          effect: 'not-applied',
+          details: { takeover: true },
+        },
       ),
     ).toBe('chat-1');
   });

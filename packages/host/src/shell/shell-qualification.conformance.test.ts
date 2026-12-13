@@ -81,6 +81,7 @@ import {
   treeDigestOf,
 } from '#shell/qualification.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testRunId, testCommandId } from '#wire-ids.fixture.js';
 
 const enabled = process.env['TAU_SHELL_CONFORMANCE'] === '1';
 const row = process.env['TAU_SHELL_CONFORMANCE_ROW'] ?? 'unnamed';
@@ -323,7 +324,7 @@ const agentHostOver = async (
   }> = {},
 ) => {
   const logPath = options.logPath ?? join(root, `${label}-events${runTag}.jsonl`);
-  const runId = `run-${label}`;
+  const runId = testRunId(`run-${label}`);
   const chatId = `chat-${label}`;
   const cwd = options.cwd ?? project;
   const checkouts = new Map<string, ShellCheckout>([[runId, { cwd, admission: `admission-${label}` }]]);
@@ -1264,7 +1265,7 @@ describe.runIf(enabled)('shell qualification', () => {
       const live = digestOf(liveFile);
       const marker = `tau-t12c-${String(process.pid)}`;
       const chatId = 'chat-t12c';
-      const runId = 'run-t12c';
+      const runId = testRunId('run-t12c');
       const leasePath = join(workspaceRoot, '.tau', 'runs', `${runId}.json`);
       const executionsOf = (): readonly string[] | undefined =>
         existsSync(leasePath)
@@ -1310,7 +1311,7 @@ describe.runIf(enabled)('shell qualification', () => {
         expect(checkoutId).toEqual(expect.any(String));
         const started = await driven.host.launcher.execute({
           type: 'start',
-          commandId: 'start-t12c',
+          commandId: testCommandId('start-t12c'),
           payload: {
             trigger: 'submit',
             chatId,
@@ -1481,10 +1482,12 @@ describe.runIf(enabled)('shell qualification', () => {
       const forbidden = { reason: 'Read app data', read: [appData] };
       const supplierRead = { reason: 'Read the part', read: [supplier] };
       const counting = countingProvider();
-      const checkouts = new Map<string, ShellCheckout>([['run-t19', { cwd: project, admission: 'admission-t19' }]]);
+      const checkouts = new Map<string, ShellCheckout>([
+        [testRunId('run-t19'), { cwd: project, admission: 'admission-t19' }],
+      ]);
       const { shell } = await serviceOver({ checkouts, mode: () => mode, counting });
       const call = async (id: string, input: ShellInput) =>
-        shell.run({ toolCallId: id, runId: 'run-t19', signal: new AbortController().signal, input });
+        shell.run({ toolCallId: id, runId: testRunId('run-t19'), signal: new AbortController().signal, input });
 
       expect(await call('t19-ask-forbidden', { command: 'true', access: forbidden })).toMatchObject({
         status: 'not-started',
@@ -1579,7 +1582,9 @@ describe.runIf(enabled)('shell qualification', () => {
       }
 
       /* An unknown run never falls back to the live project (F5), and a released checkout is gone. */
-      const checkouts = new Map<string, ShellCheckout>([['run-e02', { cwd: project, admission: 'admission-e02' }]]);
+      const checkouts = new Map<string, ShellCheckout>([
+        [testRunId('run-e02'), { cwd: project, admission: 'admission-e02' }],
+      ]);
       const swapped = join(root, 'swap-supplier');
       mkdirSync(swapped);
       writeFileSync(join(swapped, 'part.step'), 'SWAP-ORIGINAL\n');
@@ -1587,7 +1592,12 @@ describe.runIf(enabled)('shell qualification', () => {
       const { shell } = await serviceOver({ checkouts, counting });
       const { signal } = new AbortController();
       expect(
-        await shell.run({ toolCallId: 'e02-foreign', runId: 'run-foreign', signal, input: { command: 'pwd' } }),
+        await shell.run({
+          toolCallId: 'e02-foreign',
+          runId: testRunId('run-foreign'),
+          signal,
+          input: { command: 'pwd' },
+        }),
       ).toMatchObject({
         status: 'not-started',
         code: 'checkout-unavailable',
@@ -1595,7 +1605,7 @@ describe.runIf(enabled)('shell qualification', () => {
       /* Between the approval and the spawn, the approved folder is replaced by a link to another one. */
       const raced = await shell.run({
         toolCallId: 'e02-swap',
-        runId: 'run-e02',
+        runId: testRunId('run-e02'),
         signal,
         input: { command: `cat ${join(swapped, 'part.step')}`, access: { reason: 'Read the part', read: [swapped] } },
         approve: async () => {
@@ -1605,9 +1615,9 @@ describe.runIf(enabled)('shell qualification', () => {
         },
       });
       expect(raced).toMatchObject({ status: 'not-started', code: 'root-changed' });
-      checkouts.delete('run-e02');
+      checkouts.delete(testRunId('run-e02'));
       expect(
-        await shell.run({ toolCallId: 'e02-released', runId: 'run-e02', signal, input: { command: 'pwd' } }),
+        await shell.run({ toolCallId: 'e02-released', runId: testRunId('run-e02'), signal, input: { command: 'pwd' } }),
       ).toMatchObject({
         status: 'not-started',
         code: 'checkout-unavailable',
@@ -1704,7 +1714,9 @@ describe.runIf(enabled)('shell qualification', () => {
         join(root, 'hook.cjs'),
         `require('fs').writeFileSync(${JSON.stringify(join(project, 'hook-node'))}, 'HOOK')\n`,
       );
-      const checkouts = new Map<string, ShellCheckout>([['run-e05', { cwd: project, admission: 'admission-e05' }]]);
+      const checkouts = new Map<string, ShellCheckout>([
+        [testRunId('run-e05'), { cwd: project, admission: 'admission-e05' }],
+      ]);
       const { shell } = await serviceOver({
         checkouts,
         environment: {
@@ -1727,7 +1739,7 @@ describe.runIf(enabled)('shell qualification', () => {
       const output = ok(
         await shell.run({
           toolCallId: 'e05-environment',
-          runId: 'run-e05',
+          runId: testRunId('run-e05'),
           signal: new AbortController().signal,
           input: { command: `env; echo FDS; ${descriptors}` },
         }),
@@ -1892,26 +1904,26 @@ describe.runIf(enabled)('shell qualification', () => {
 
   qualification('E07', 'an approved and an unapproved run at the same time get independent grants', async () => {
     const checkouts = new Map<string, ShellCheckout>([
-      ['run-e07-approved', { cwd: project, admission: 'admission-e07-a' }],
-      ['run-e07-plain', { cwd: second, admission: 'admission-e07-b' }],
+      [testRunId('run-e07-approved'), { cwd: project, admission: 'admission-e07-a' }],
+      [testRunId('run-e07-plain'), { cwd: second, admission: 'admission-e07-b' }],
     ]);
     const { shell } = await serviceOver({
       checkouts,
-      mode: (runId) => (runId === 'run-e07-approved' ? 'bypass' : 'ask'),
+      mode: (runId) => (runId === testRunId('run-e07-approved') ? 'bypass' : 'ask'),
     });
     const { signal } = new AbortController();
     const read = `printf ready > e07-ready; while [ ! -f e07-release ]; do sleep 0.02; done; cat ${join(supplier, 'part.step')}`;
     const pending = [
       shell.run({
         toolCallId: 'e07-a',
-        runId: 'run-e07-approved',
+        runId: testRunId('run-e07-approved'),
         signal,
         input: { command: read, access: { reason: 'Read the part', read: [supplier] } },
       }),
-      shell.run({ toolCallId: 'e07-b', runId: 'run-e07-plain', signal, input: { command: read } }),
+      shell.run({ toolCallId: 'e07-b', runId: testRunId('run-e07-plain'), signal, input: { command: read } }),
       shell.run({
         toolCallId: 'e07-c',
-        runId: 'run-e07-plain',
+        runId: testRunId('run-e07-plain'),
         signal,
         input: { command: read, access: { reason: 'Read the part', read: [supplier] } },
       }),
@@ -1977,7 +1989,9 @@ describe.runIf(enabled)('shell qualification', () => {
     'E09',
     'abort while awaiting approval or queued for a slot settles once and starts nothing',
     async () => {
-      const checkouts = new Map<string, ShellCheckout>([['run-e09', { cwd: project, admission: 'admission-e09' }]]);
+      const checkouts = new Map<string, ShellCheckout>([
+        [testRunId('run-e09'), { cwd: project, admission: 'admission-e09' }],
+      ]);
       const counting = countingProvider();
       const { shell } = await serviceOver({ checkouts, counting, maxExecutions: 1 });
       const awaiting = new AbortController();
@@ -1987,7 +2001,7 @@ describe.runIf(enabled)('shell qualification', () => {
       });
       const pendingApproval = shell.run({
         toolCallId: 'e09-approval',
-        runId: 'run-e09',
+        runId: testRunId('run-e09'),
         signal: awaiting.signal,
         input: { command: `cat ${join(supplier, 'part.step')}`, access: { reason: 'Read the part', read: [supplier] } },
         approve: async () =>
@@ -2004,7 +2018,7 @@ describe.runIf(enabled)('shell qualification', () => {
 
       const holder = shell.run({
         toolCallId: 'e09-holder',
-        runId: 'run-e09',
+        runId: testRunId('run-e09'),
         signal: new AbortController().signal,
         input: { command: 'sleep 2; printf held' },
       });
@@ -2012,7 +2026,7 @@ describe.runIf(enabled)('shell qualification', () => {
       const queued = new AbortController();
       const waiting = shell.run({
         toolCallId: 'e09-queued',
-        runId: 'run-e09',
+        runId: testRunId('run-e09'),
         signal: queued.signal,
         input: { command: 'printf QUEUED > data/e09-queued.txt' },
       });
@@ -3121,13 +3135,15 @@ describe.runIf(enabled)('shell qualification', () => {
         /* A host an earlier row killed may have left its scratch behind; this row judges only what it adds. */
         const sessionsBefore = readdirSync(sessions).toSorted();
         for (let cycle = 0; cycle < 50; cycle++) {
-          const checkouts = new Map<string, ShellCheckout>([['run-s02', { cwd: project, admission: 'admission-s02' }]]);
+          const checkouts = new Map<string, ShellCheckout>([
+            [testRunId('run-s02'), { cwd: project, admission: 'admission-s02' }],
+          ]);
           // oxlint-disable-next-line no-await-in-loop -- each cycle creates, runs, cancels and disposes in turn.
           const { shell } = await serviceOver({ checkouts });
           const controller = new AbortController();
           const running = shell.run({
             toolCallId: `s02-${String(cycle)}`,
-            runId: 'run-s02',
+            runId: testRunId('run-s02'),
             signal: controller.signal,
             input: { command: `(while :; do : ${marker}; sleep 0.05; done) & sleep 30 # ${marker}` },
           });
@@ -3155,7 +3171,9 @@ describe.runIf(enabled)('shell qualification', () => {
         const random = seeded(seed + attempt);
         let mode: PermissionMode = 'ask';
         const counting = countingProvider();
-        const checkouts = new Map<string, ShellCheckout>([['run-s03', { cwd: project, admission: 'admission-s03' }]]);
+        const checkouts = new Map<string, ShellCheckout>([
+          [testRunId('run-s03'), { cwd: project, admission: 'admission-s03' }],
+        ]);
         const { shell } = await serviceOver({ checkouts, counting, mode: () => mode, maxExecutions: 1 });
         const tally = { approved: 0, bypassed: 0, denied: 0, cancelled: 0, aborted: 0 };
         let expectedWidened = 0;
@@ -3172,7 +3190,7 @@ describe.runIf(enabled)('shell qualification', () => {
           const widening = async () => {
             const settled = await shell.run({
               toolCallId: `s03-${String(iteration)}`,
-              runId: 'run-s03',
+              runId: testRunId('run-s03'),
               signal: controller.signal,
               input: {
                 command: `cat ${join(supplier, 'part.step')}`,
@@ -3194,7 +3212,7 @@ describe.runIf(enabled)('shell qualification', () => {
           const release = join(project, `s03-${String(attempt)}-${String(iteration)}.release`);
           const plain = shell.run({
             toolCallId: `s03-plain-${String(iteration)}`,
-            runId: 'run-s03',
+            runId: testRunId('run-s03'),
             signal: new AbortController().signal,
             input: { command: `printf ready > ${ready}; while [ ! -f ${release} ]; do sleep 0.02; done; printf plain` },
           });

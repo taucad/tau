@@ -20,7 +20,7 @@ import type { AgentLauncher } from '@taucad/agent-host/launcher';
 
 import { createNodeLauncher } from '#node-launcher.fixture.js';
 import type { ToolRegistry, TurnPlacementPort } from '@taucad/agent-host';
-import type { CommandAnswer } from '@taucad/agent-host/wire';
+import type { CommandAnswer, RunId } from '@taucad/agent-host/wire';
 import { RevisionPortError, createIsomorphicGitRevisionPort, readRevisionLog } from '@taucad/revisions';
 import { createNativeGitRevisionPort } from '@taucad/revisions/node';
 import type { RevisionPort, RevisionStatusProjection, TurnAttemptKey } from '@taucad/revisions';
@@ -37,6 +37,8 @@ import {
 import type { HostRevisionEvent, ProjectRevisions, TurnCheckout, TurnFinalizedEvent } from '#revisions.js';
 import type { RevisionOpenOutcome } from '#index.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testRunId, testCommandId } from '#wire-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const model = {
   id: 'fixture-model',
@@ -304,7 +306,7 @@ const harness = async (
  * @param runId - The run.
  * @returns The run's entry, if the log has one.
  */
-const runOf = async (launcher: AgentLauncher, runId = 'run-1') => {
+const runOf = async (launcher: AgentLauncher, runId = testRunId('run-1')) => {
   const ledger = await launcher.host.ledger('chat-1');
   return ledger.runs[runId];
 };
@@ -316,7 +318,7 @@ const runOf = async (launcher: AgentLauncher, runId = 'run-1') => {
  * @param runId - The run.
  * @returns The run's settlements, if the log has the run.
  */
-const settlementsOf = async (launcher: AgentLauncher, runId = 'run-1') => {
+const settlementsOf = async (launcher: AgentLauncher, runId = testRunId('run-1')) => {
   const run = await runOf(launcher, runId);
   return run?.settlements;
 };
@@ -329,11 +331,11 @@ const settlementsOf = async (launcher: AgentLauncher, runId = 'run-1') => {
  */
 const startTurn = async (
   launcher: AgentLauncher,
-  turn: { readonly chatId: string; readonly runId: string; readonly checkoutId?: string },
+  turn: { readonly chatId: string; readonly runId: RunId; readonly checkoutId?: string },
 ): Promise<CommandAnswer> =>
   launcher.execute({
     type: 'start',
-    commandId: `start-${turn.runId}`,
+    commandId: startCommandIdOf(turn.runId),
     payload: {
       trigger: 'submit',
       chatId: turn.chatId,
@@ -541,20 +543,20 @@ for (const row of ports) {
         duringTurn: async (workspaceRoot) => {
           const runs = await readdir(join(workspaceRoot, '.tau', 'runs'));
           leasesDuringTurn = runs.toSorted();
-          leaseRecord = await readFile(join(workspaceRoot, '.tau', 'runs', 'run-1.json'), 'utf8');
+          leaseRecord = await readFile(join(workspaceRoot, '.tau', 'runs', `${testRunId('run-1')}.json`), 'utf8');
         },
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
 
       /* S6: the lease is the record that a run is attached to a checkout, and
        * it lives for exactly as long as the turn does. */
-      expect(leasesDuringTurn).toEqual(['run-1.json']);
+      expect(leasesDuringTurn).toEqual([`${testRunId('run-1')}.json`]);
       const lease: unknown = JSON.parse(leaseRecord);
       expect(lease).toMatchObject({
-        runId: 'run-1',
-        turnId: 'message-run-1',
+        runId: testRunId('run-1'),
+        turnId: `message-${testRunId('run-1')}`,
         chatId: 'chat-1',
         checkoutId: 'live',
       });
@@ -575,7 +577,7 @@ for (const row of ports) {
       expect(revision?.parents).toHaveLength(1);
       expect(revision?.provenance).toMatchObject({
         source: 'agent',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
       });
       const base = revision?.parents[0];
       const baseTree = base === undefined ? undefined : await held.port.readTree(base);
@@ -585,11 +587,11 @@ for (const row of ports) {
     // W4.r1: a start re-sent under its key after the turn settled is `replayed`; the lease this call took is retired.
     it('retires the lease a replayed start admitted', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await held.settlementFor(testRunId('run-1'));
       await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toEqual([]);
 
-      const replay = await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      const replay = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
 
       expect(replay.status).toBe('replayed');
       await expect.poll(async () => held.leaseIds(), { timeout: 5000 }).toEqual([]);
@@ -603,8 +605,8 @@ for (const row of ports) {
           readTree: async (id) => (id === unavailableHead ? undefined : port.readTree(id)),
         }),
       });
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
       if (settlement.revisionId === undefined) {
         throw new Error('The fixture turn did not record a revision.');
       }
@@ -750,8 +752,8 @@ for (const row of ports) {
 
     it('reads the files a revision holds for agent observability, never the live checkout (LW6)', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
       await writeFile(join(held.workspaceRoot, 'main.ts'), 'export const size = 99;\n');
 
       expect(await held.revisions.history.files(String(settlement.revisionId), ['main.ts', 'missing.ts'])).toEqual([
@@ -762,8 +764,8 @@ for (const row of ports) {
 
     it('serves the same revision graph and branch verbs over the host channel', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
 
       const history = await held.revisions.channel.request({
         command: 'log',
@@ -839,12 +841,12 @@ for (const row of ports) {
       /* The page sends the person's checkout with the start; the switch alone places nothing (TS-R12). */
       await startTurn(held.launcher, {
         chatId: 'chat-2',
-        runId: 'run-2',
+        runId: testRunId('run-2'),
         ...(held.revisions.status().checkoutId === undefined ? {} : { checkoutId: held.revisions.status().checkoutId }),
       });
-      await expect.poll(() => held.checkouts.get('run-2'), { timeout: 10_000 }).toBeDefined();
-      const candidatePlacement = held.checkouts.get('run-2');
-      await held.settlementFor('run-2');
+      await expect.poll(() => held.checkouts.get(testRunId('run-2')), { timeout: 10_000 }).toBeDefined();
+      const candidatePlacement = held.checkouts.get(testRunId('run-2'));
+      await held.settlementFor(testRunId('run-2'));
       expect(candidatePlacement?.mode).toBe('candidate');
       const selectedRoot = held.revisions.status().checkoutRoot ?? '';
       expect(
@@ -870,8 +872,8 @@ for (const row of ports) {
     /* F3 on every host (I11): the Merged toast's Undo the page sends is the restore child's, as in the browser worker. */
     it('undoes a merge over the host channel, writing the files from before it as a new entry', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
       const before = String(settlement.revisionId);
       const tree = await held.port.readTree(revisionId(before));
       const feature = await held.port.writeRevision({
@@ -953,8 +955,8 @@ for (const row of ports) {
       'raises a write under a linked checkout against that checkout (L2-F4)',
       async () => {
         const held = await harness(row.create);
-        await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-        await held.settlementFor('run-1');
+        await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+        await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
           .poll(() => held.revisions.status().branches.some((branch) => branch.name === 'isolated-run'), {
@@ -983,8 +985,8 @@ for (const row of ports) {
       'records a dirty linked checkout when the host lets the project go (close ruling)',
       async () => {
         const held = await harness(row.create);
-        await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-        await held.settlementFor('run-1');
+        await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+        await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
           .poll(() => held.revisions.status().branches.some((branch) => branch.name === 'isolated-run'), {
@@ -1027,8 +1029,8 @@ for (const row of ports) {
               : port.updateRef(input),
         }),
       });
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await held.settlementFor(testRunId('run-1'));
       const abort = new AbortController();
       const frames: Array<Readonly<{ kind: string; value: unknown }>> = [];
       const reading = (async (): Promise<void> => {
@@ -1088,8 +1090,8 @@ for (const row of ports) {
         },
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
       expect(settlement.revisionId).toMatch(/^[\da-f]{40}$/u);
 
       /* Whatever the store puts in the tree, a reader gets the bytes back. */
@@ -1101,23 +1103,23 @@ for (const row of ports) {
     it('emits one turn.finalized per turn, with the schema every host publishes', async () => {
       const held = await harness(row.create);
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
 
       /* The two ids are the store's own; everything else is exactly the schema
        * a host publishes. */
       const { revisionId, treeId, ...schema } = settlement;
       expect(schema).toEqual({
         type: 'turn.finalized',
-        turnId: 'message-run-1',
-        runId: 'run-1',
+        turnId: `message-${testRunId('run-1')}`,
+        runId: testRunId('run-1'),
         chatId: 'chat-1',
         projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         checkoutId: 'live',
         branch: 'main',
         changedPaths: ['main.ts'],
         trigger: 'turn',
-        runIds: ['run-1'],
+        runIds: [testRunId('run-1')],
       });
       expect(revisionId).toMatch(/^[\da-f]{40}$/u);
       /* The tree id, not the revision id: two turns whose bytes are identical
@@ -1144,20 +1146,20 @@ for (const row of ports) {
 
       const first = startTurn(held.launcher, {
         chatId: 'chat-1',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
       });
       await admitted.promise;
-      await startTurn(held.launcher, { chatId: 'chat-2', runId: 'run-2' });
+      await startTurn(held.launcher, { chatId: 'chat-2', runId: testRunId('run-2') });
       /* The start is answered at its intent row; its placement follows (TS-R8). */
-      await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toContain('run-2.json');
+      await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toContain(`${testRunId('run-2')}.json`);
       second.resolve();
       await first;
-      const firstSettlement = await held.settlementFor('run-1');
-      const secondSettlement = await held.settlementFor('run-2');
+      const firstSettlement = await held.settlementFor(testRunId('run-1'));
+      const secondSettlement = await held.settlementFor(testRunId('run-2'));
 
       /* Leases are plural: both chats hold the live checkout, and neither
        * placement created a branch of its own (D7/I18). */
-      expect(leasesDuringTurns).toEqual(['run-1.json', 'run-2.json']);
+      expect(leasesDuringTurns).toEqual([`${testRunId('run-1')}.json`, `${testRunId('run-2')}.json`]);
       expect(firstSettlement.checkoutId).toBe('live');
       expect(secondSettlement.checkoutId).toBe('live');
       await expect(held.refs()).resolves.toEqual(['main']);
@@ -1168,8 +1170,8 @@ for (const row of ports) {
        * the revision itself still carries the run that minted it — the case
        * where a naive "one lease, one run" rule would drop attribution. */
       // The settlement lists its lease run ids sorted (revision-effects), not in lease order.
-      expect(secondSettlement.runIds).toEqual(['run-1', 'run-2']);
-      expect(firstSettlement.runIds).toContain('run-1');
+      expect(secondSettlement.runIds).toEqual([testRunId('run-1'), testRunId('run-2')]);
+      expect(firstSettlement.runIds).toContain(testRunId('run-1'));
       /* Which of the two mints the shared content is not fixed — the later
        * chat's *base* mint records whatever the earlier one has already written,
        * and the earlier turn then has nothing of its own to save. What the
@@ -1187,11 +1189,13 @@ for (const row of ports) {
     it('descends a chat’s next turn from the revision its last turn recorded', async () => {
       const held = await harness(row.create, { toolTurns: 'every' });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const first = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const first = await held.settlementFor(testRunId('run-1'));
       /* Asserted: refused here, the wait below would only time out, naming no cause. */
-      expect(await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-2' })).toMatchObject({ status: 'applied' });
-      const second = await held.settlementFor('run-2');
+      expect(await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-2') })).toMatchObject({
+        status: 'applied',
+      });
+      const second = await held.settlementFor(testRunId('run-2'));
 
       /* The claim the deleted `turn-revision` suite held as "descends the next
        * turn in a lane from the previous turn": one chat, two turns, one line. */
@@ -1224,17 +1228,17 @@ for (const row of ports) {
         })(),
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
 
       await expect
         .poll(async () => runOf(held.launcher).then((run) => run?.lifecycle), { timeout: 10_000 })
         .toBe('completed');
       /* The cut is refused and retried: no settlement row, and the lease holds the checkout. */
       expect(await settlementsOf(held.launcher)).toEqual([]);
-      expect(await held.leaseIds()).toEqual(['run-1.json']);
+      expect(await held.leaseIds()).toEqual([`${testRunId('run-1')}.json`]);
 
       refusing = false;
-      const settlement = await held.settlementFor('run-1');
+      const settlement = await held.settlementFor(testRunId('run-1'));
 
       expect(settlement.revisionId).toMatch(/^[\da-f]{40}$/u);
       expect(await settlementsOf(held.launcher)).toHaveLength(1);
@@ -1266,10 +1270,10 @@ for (const row of ports) {
         },
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      const settlement = await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const settlement = await held.settlementFor(testRunId('run-1'));
 
-      expect(leasesAfterSecondOpen).toEqual(['run-1.json']);
+      expect(leasesAfterSecondOpen).toEqual([`${testRunId('run-1')}.json`]);
       expect(settlement.checkoutId).toBe('live');
       expect(settlement.revisionId).toMatch(/^[\da-f]{40}$/u);
     }, 30_000);
@@ -1290,7 +1294,7 @@ for (const row of ports) {
           },
         }),
       });
-      await startTurn(holder.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      await startTurn(holder.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
       await cut.promise;
       await holder.launcher.close();
       const refusals: string[] = [];
@@ -1316,7 +1320,7 @@ for (const row of ports) {
 
       await expect.poll(() => refusals, { timeout: 20_000 }).toContain('LEASE_HELD_ELSEWHERE');
       expect(await settlementsOf(next.launcher)).toEqual([]);
-      expect(await next.leaseIds()).toEqual(['run-1.json']);
+      expect(await next.leaseIds()).toEqual([`${testRunId('run-1')}.json`]);
 
       /* The holder's tab closes: its mark is free, the queued wait reports the lease, and the next leader settles it. */
       await holder.revisions.release();
@@ -1339,7 +1343,7 @@ for (const row of ports) {
 
       /* The refused save and the opening both reconcile, and the live holder's lease refuses both. */
       await expect.poll(() => refusals, { timeout: 20_000 }).toContain('LEASE_HELD_ELSEWHERE');
-      expect(await next.leaseIds()).toEqual(['run-1.json']);
+      expect(await next.leaseIds()).toEqual([`${testRunId('run-1')}.json`]);
 
       await holder.revisions.release();
 
@@ -1361,12 +1365,12 @@ for (const row of ports) {
           },
         }),
       });
-      await startTurn(crashed.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      await startTurn(crashed.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
       await cut.promise;
       await crashed.launcher.close();
       await crashed.revisions.release();
       expect(await settlementsOf(crashed.launcher)).toEqual([]);
-      expect(await crashed.leaseIds()).toEqual(['run-1.json']);
+      expect(await crashed.leaseIds()).toEqual([`${testRunId('run-1')}.json`]);
 
       const next = await harness(row.create, {
         reopen: { workspaceRoot: crashed.workspaceRoot, checkoutsDirectory: crashed.checkoutsDirectory },
@@ -1395,7 +1399,7 @@ for (const row of ports) {
         }),
       });
 
-      const answer = await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      const answer = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
 
       expect(answer.status).toBe('applied');
       await expect
@@ -1408,7 +1412,7 @@ for (const row of ports) {
         })
         .toBe(1);
       const ledger = await held.launcher.host.ledger('chat-1');
-      expect(ledger.runs['run-1']?.settlements).toEqual([
+      expect(ledger.runs[testRunId('run-1')]?.settlements).toEqual([
         expect.objectContaining({
           attempt: 1,
           event: expect.objectContaining({ type: 'turn.failed', code: 'BASE_CUT_FAILED' }) as unknown,
@@ -1424,14 +1428,16 @@ for (const row of ports) {
     /* HD-4, TS-R8: a replayed start is answered from the ledger's applied set before any placement. */
     it('should answer a replayed start of a settled run without placing it', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await held.settlementFor(testRunId('run-1'));
       await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toEqual([]);
 
-      const replay = await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      const replay = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
 
       expect(replay.status).toBe('replayed');
-      expect(held.admitted.map(({ runId, attempt }) => `${runId}/${String(attempt)}`)).toEqual(['run-1/1']);
+      expect(held.admitted.map(({ runId, attempt }) => `${runId}/${String(attempt)}`)).toEqual([
+        `${testRunId('run-1')}/1`,
+      ]);
       expect(await held.leaseIds()).toEqual([]);
       expect(held.events.filter((event) => event.type === 'turn.finalized')).toHaveLength(1);
     }, 30_000);
@@ -1446,29 +1452,33 @@ for (const row of ports) {
           await release.promise;
         },
       });
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
       await busy.promise;
 
-      const second = await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-2' });
+      const second = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-2') });
 
       expect(second).toMatchObject({ status: 'refused', code: 'CHAT_RUN_LIVE' });
-      expect(await held.leaseIds()).toEqual(['run-1.json']);
-      expect(held.admitted.map(({ runId }) => runId)).toEqual(['run-1']);
+      expect(await held.leaseIds()).toEqual([`${testRunId('run-1')}.json`]);
+      expect(held.admitted.map(({ runId }) => runId)).toEqual([testRunId('run-1')]);
       release.resolve();
-      await held.settlementFor('run-1');
+      await held.settlementFor(testRunId('run-1'));
     }, 30_000);
 
     /* HD-6, TS-R9: M1's terminal transition calls `complete` itself; the host follows no chat to settle it. */
     it('should settle every turn without an event watch', async () => {
       const held = await harness(row.create, { toolTurns: 'every' });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
-      await held.settlementFor('run-1');
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await held.settlementFor(testRunId('run-1'));
       /* Asserted, as in the descends case: a refusal fails here with its code, not as a timeout. */
-      expect(await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-2' })).toMatchObject({ status: 'applied' });
-      await held.settlementFor('run-2');
-      expect(await startTurn(held.launcher, { chatId: 'chat-2', runId: 'run-3' })).toMatchObject({ status: 'applied' });
-      await held.settlementFor('run-3');
+      expect(await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-2') })).toMatchObject({
+        status: 'applied',
+      });
+      await held.settlementFor(testRunId('run-2'));
+      expect(await startTurn(held.launcher, { chatId: 'chat-2', runId: testRunId('run-3') })).toMatchObject({
+        status: 'applied',
+      });
+      await held.settlementFor(testRunId('run-3'));
 
       await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toEqual([]);
       const first = await held.launcher.host.ledger('chat-1');
@@ -1480,7 +1490,11 @@ for (const row of ports) {
             entry.settlements.map((settlement) => `${runId}/${String(settlement.attempt)}:${settlement.event.type}`),
           ),
         ),
-      ).toEqual(['run-1/1:turn.finalized', 'run-2/1:turn.finalized', 'run-3/1:turn.finalized']);
+      ).toEqual([
+        `${testRunId('run-1')}/1:turn.finalized`,
+        `${testRunId('run-2')}/1:turn.finalized`,
+        `${testRunId('run-3')}/1:turn.finalized`,
+      ]);
     }, 30_000);
 
     /* TS-A12, TS-R10: a resting attempt is settled; the resumed attempt is admitted again under a new lease. */
@@ -1490,23 +1504,23 @@ for (const row of ports) {
         respond: (turn) => (turn === 1 ? new Response('upstream unavailable', { status: 503 }) : undefined),
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: 'run-1' });
+      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
       /* Acknowledged, not merely settled: a resume sent while M1 is still settling is `CHAT_RUN_LIVE{settling}`. */
-      await held.settlementFor('run-1');
+      await held.settlementFor(testRunId('run-1'));
       const rested = await held.launcher.host.ledger('chat-1');
-      expect(rested.runs['run-1']).toMatchObject({ lifecycle: 'failed', attempt: 1 });
-      expect(rested.runs['run-1']?.settlements).toHaveLength(1);
+      expect(rested.runs[testRunId('run-1')]).toMatchObject({ lifecycle: 'failed', attempt: 1 });
+      expect(rested.runs[testRunId('run-1')]?.settlements).toHaveLength(1);
 
       const resumed = await held.launcher.execute({
         type: 'resume',
-        commandId: 'resume-run-1',
-        payload: { chatId: 'chat-1', runId: 'run-1' },
+        commandId: testCommandId('resume-run-1'),
+        payload: { chatId: 'chat-1', runId: testRunId('run-1') },
       });
 
       expect(resumed.status).toBe('applied');
-      await held.settlementFor('run-1', 2);
+      await held.settlementFor(testRunId('run-1'), 2);
       const settled = await held.launcher.host.ledger('chat-1');
-      expect(settled.runs['run-1']?.settlements.map(({ attempt, event }) => [attempt, event.type])).toEqual([
+      expect(settled.runs[testRunId('run-1')]?.settlements.map(({ attempt, event }) => [attempt, event.type])).toEqual([
         [1, 'turn.finalized'],
         [2, 'turn.finalized'],
       ]);

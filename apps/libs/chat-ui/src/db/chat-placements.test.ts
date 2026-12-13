@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { readChatPlacementsShared, writeChatPlacement } from '#db/chat-placements.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
+import { composerRecordPaths } from '#db/composer-record-store.js';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+/* Two copies of one project: its migrated copy, keyed by the project id, and a minted copy with its own key. */
+const projectId = projectIdSchema.parse('proj_placements00000000000');
+const migratedKey = migratedWorkingCopyId(projectId);
+const mintedKey = workingCopyIdSchema.parse('wc_placements00000000000');
 
 const notFound = (path: string): Error => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
 
@@ -48,7 +55,7 @@ describe('writeChatPlacement', () => {
     const { client, writes } = emptyClient();
 
     await expect(
-      writeChatPlacement({ client, projectId: 'project-1', chatId: 'chat-1', placement: undefined }),
+      writeChatPlacement({ client, routeKey: migratedKey, chatId: 'chat-1', placement: undefined }),
     ).resolves.toBe(true);
 
     expect(writes).toEqual([]);
@@ -73,25 +80,38 @@ describe('writeChatPlacement', () => {
         throw new Error('The rename after the write failed.');
       },
     });
-    const writing = writeChatPlacement({ client, projectId: 'project-1', chatId: 'chat-1', placement: 'origin' });
+    const writing = writeChatPlacement({ client, routeKey: migratedKey, chatId: 'chat-1', placement: 'origin' });
     await Promise.resolve();
-    const during = await readChatPlacementsShared(client, 'project-1');
+    const during = await readChatPlacementsShared(client, migratedKey);
     gate.resolve();
 
     await expect(writing).resolves.toBe(false);
 
     expect(during).toEqual({});
     /* The write landed before the failure: the next read sees it. */
-    await expect(readChatPlacementsShared(client, 'project-1')).resolves.toEqual({ 'chat-1': 'origin' });
+    await expect(readChatPlacementsShared(client, migratedKey)).resolves.toEqual({ 'chat-1': 'origin' });
   });
 
   it('should write a placement on a device with no placements record', async () => {
     const { client, writes } = emptyClient();
 
     await expect(
-      writeChatPlacement({ client, projectId: 'project-1', chatId: 'chat-1', placement: 'origin' }),
+      writeChatPlacement({ client, routeKey: migratedKey, chatId: 'chat-1', placement: 'origin' }),
     ).resolves.toBe(true);
 
     expect(writes.length).toBeGreaterThan(0);
+  });
+
+  it("should keep a minted copy's placements under its own route key, apart from its project's other copy", async () => {
+    const { client, writes } = emptyClient();
+
+    await expect(
+      writeChatPlacement({ client, routeKey: mintedKey, chatId: 'chat-1', placement: 'origin' }),
+    ).resolves.toBe(true);
+
+    expect(writes).toContain(composerRecordPaths.placements(mintedKey));
+    expect(writes.some((path) => path.includes(projectId))).toBe(false);
+    await expect(readChatPlacementsShared(client, mintedKey)).resolves.toEqual({ 'chat-1': 'origin' });
+    await expect(readChatPlacementsShared(client, migratedKey)).resolves.toEqual({});
   });
 });

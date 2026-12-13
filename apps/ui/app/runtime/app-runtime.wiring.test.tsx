@@ -3,6 +3,7 @@
  * The real runtime's wiring of focus, the unload sequencer and the library epoch (A5b review round 10): each row
  * composes `createAppRuntime`, so a port the root forgets to hand down fails here rather than only in the app.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
@@ -19,6 +20,8 @@ import {
 import { createFakeEnvironmentHost } from '#runtime/environment.fixture.js';
 import { SessionsProvider, useFocus } from '#hooks/use-sessions.js';
 import { UnloadProvider, useFlushOnClose } from '#hooks/use-flush-on-close.js';
+
+const keyProjA = routeKeyFixture('proj_a');
 
 vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
@@ -106,13 +109,13 @@ describe('the app runtime hands its focus, unload sequencer and library epoch do
       type: 'routeRequested',
       requestId: 'route:1',
       slugs: { workspaceSlug: 'w', projectSlug: 'a' },
-      projectId: 'proj_a',
+      routeKey: keyProjA,
     });
     releases.length = 0;
 
     host.setVisibility('hidden');
 
-    expect(releases.at(-1)).toEqual({ type: 'releaseMemory', keepProjectId: 'proj_a' });
+    expect(releases.at(-1)).toEqual({ type: 'releaseMemory', keepRouteKey: keyProjA });
     runtime.stop();
   });
 
@@ -137,7 +140,7 @@ describe('the app runtime hands its focus, unload sequencer and library epoch do
       type: 'routeRequested',
       requestId: 'route:1',
       slugs: { workspaceSlug: 'w', projectSlug: 'a' },
-      projectId: 'proj_a',
+      routeKey: keyProjA,
     });
 
     await vi.waitFor(() => {
@@ -164,10 +167,10 @@ describe('round 13: the runtime hands focus its route and flush ports', () => {
       type: 'routeRequested',
       requestId: 'route:1',
       slugs: { workspaceSlug: 'w', projectSlug: 'a' },
-      projectId: 'proj_a',
+      routeKey: keyProjA,
       cloudOpen: true,
     });
-    expect(commands).toEqual([{ type: 'cloudOpenTaken', projectId: 'proj_a' }]);
+    expect(commands).toEqual([{ type: 'cloudOpenTaken', routeKey: keyProjA }]);
     unbind();
     runtime.stop();
   });
@@ -177,13 +180,13 @@ describe('round 13: the runtime hands focus its route and flush ports', () => {
     const runtime = createAppRuntime({ environment: () => host, idleFileManagers: true }).start();
     const { focus } = selectRuntimeFocus(runtime);
     const { ports } = focus.getSnapshot().context;
-    ports.registry.send({ type: 'open', requestId: 'open:1', projectId: 'proj_a', request: { workspace: '' } });
-    const session = selectSessionsRegistry(runtime.getSnapshot()).getSnapshot().context.refs['proj_a'];
+    ports.registry.send({ type: 'open', requestId: 'open:1', routeKey: keyProjA, request: { workspace: '' } });
+    const session = selectSessionsRegistry(runtime.getSnapshot()).getSnapshot().context.refs[keyProjA];
     const settled: unknown[] = [];
     session?.on('flushSettled', (event) => settled.push(event));
-    ports.flush.send({ type: 'leaveFlushAsked', requestId: 'flush:1', projectId: 'proj_a' });
+    ports.flush.send({ type: 'leaveFlushAsked', requestId: 'flush:1', routeKey: keyProjA });
     await vi.waitFor(() => {
-      expect(settled).toEqual([{ type: 'flushSettled', projectId: 'proj_a', requestId: 'flush:1', ok: true }]);
+      expect(settled).toEqual([{ type: 'flushSettled', routeKey: keyProjA, requestId: 'flush:1', ok: true }]);
     });
     runtime.stop();
   });
@@ -193,11 +196,11 @@ describe('round 13: the runtime hands focus its route and flush ports', () => {
     const runtime = createAppRuntime({ environment: () => host, idleFileManagers: true }).start();
     const registry = selectSessionsRegistry(runtime.getSnapshot());
     const chatSessions = selectRuntimeChatSessions(runtime);
-    registry.send({ type: 'open', projectId: 'proj_a', request: { workspace: '' } });
-    expect(Object.keys(chatSessions.getLivenessSnapshot().projects)).toEqual(['proj_a']);
-    registry.send({ type: 'close', projectId: 'proj_a', reason: 'user' });
+    registry.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
+    expect(Object.keys(chatSessions.getLivenessSnapshot().projects)).toEqual([keyProjA]);
+    registry.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs['proj_a']).toBeUndefined();
+      expect(registry.getSnapshot().context.refs[keyProjA]).toBeUndefined();
     });
     expect(chatSessions.getLivenessSnapshot().projects).toEqual({});
     runtime.stop();
@@ -208,8 +211,8 @@ describe('round 13: the runtime hands focus its route and flush ports', () => {
     const runtime = createAppRuntime({ environment: () => host, idleFileManagers: true }).start();
     const { focus } = selectRuntimeFocus(runtime);
     const { ports } = focus.getSnapshot().context;
-    ports.registry.send({ type: 'open', requestId: 'open:1', projectId: 'proj_a', request: { workspace: '' } });
-    expect(selectSessionsRegistry(runtime.getSnapshot()).getSnapshot().context.refs['proj_a']).toBeDefined();
+    ports.registry.send({ type: 'open', requestId: 'open:1', routeKey: keyProjA, request: { workspace: '' } });
+    expect(selectSessionsRegistry(runtime.getSnapshot()).getSnapshot().context.refs[keyProjA]).toBeDefined();
     runtime.stop();
   });
 });

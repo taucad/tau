@@ -5,6 +5,7 @@ import {
   UnknownWorkingCopyError,
   projectLibraryEntryToListItem,
   routeIdOf,
+  routeIdOrUndefined,
   routeKeysOf,
 } from '#types/project-library.types.js';
 import type { ProjectLibraryEntry } from '#types/project-library.types.js';
@@ -56,5 +57,11 @@ describe('a route key this realm cannot resolve (W7)', () => {
     expect(routeIdOf(minted)).toBe(minted);
     expect(routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa')).toBe('proj_aaaaaaaaaaaaaaaaaaaaa');
     expect(() => routeIdOf('not a key')).toThrow(UnknownWorkingCopyError);
+  });
+
+  it('should read the working-copy key without a throw, naming none for a key that is neither shape', () => {
+    expect(routeIdOrUndefined(minted)).toBe(minted);
+    expect(routeIdOrUndefined('proj_aaaaaaaaaaaaaaaaaaaaa')).toBe('proj_aaaaaaaaaaaaaaaaaaaaa');
+    expect(routeIdOrUndefined('not a key')).toBeUndefined();
   });
 });

@@ -3595,6 +3595,9 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2
@@ -5962,6 +5965,9 @@ importers:
       '@taucad/esbuild':
         specifier: workspace:*
         version: link:../../packages/plugins/esbuild
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -7164,6 +7170,9 @@ importers:
         specifier: 'catalog:'
         version: 5.15.2(supports-color@11.0.0)
     devDependencies:
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -7279,6 +7288,9 @@ importers:
         specifier: workspace:*
         version: link:../../units
     devDependencies:
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime

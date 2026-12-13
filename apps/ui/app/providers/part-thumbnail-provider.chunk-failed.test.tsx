@@ -9,7 +9,7 @@ import { setCodeLoadFailureSink } from '@taucad/ui-core/lib/code-loading';
  * failing degrades them to none, as a page with no image service already shows.
  */
 const service = vi.hoisted(() => ({ loads: 0 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project-a' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project-a' }) }));
 vi.mock('#providers/headless-image-provider.js', () => ({
   useOptionalHeadlessImageService: () => ({ export: vi.fn() }),
 }));

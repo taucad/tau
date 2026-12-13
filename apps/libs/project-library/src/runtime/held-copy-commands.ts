@@ -59,7 +59,7 @@ export type HeldCopyContext = Readonly<{
     | 'sessions'
     | 'whenDiscoveryReady'
   >;
-  rowChanged: (key: string) => void;
+  rowChanged: (key: WorkingCopyId) => void;
 }>;
 
 /**
@@ -362,7 +362,7 @@ const releaseSeparatedKey = async (context: HeldCopyContext, from: WorkingCopyId
  */
 export const makeSeparateProject = async (
   context: HeldCopyContext,
-  routeKey: string,
+  routeKey: WorkingCopyId,
   holdRevisions: (proposed: ProjectId) => Promise<ProjectId | void>,
 ): Promise<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>> => {
   await context.host.whenDiscoveryReady();
@@ -393,7 +393,7 @@ export const makeSeparateProject = async (
   if (row === undefined) {
     throw new Error(`This copy is no longer being separated: ${routeKey}`);
   }
-  context.host.sessions()?.send({ type: 'close', projectId: routeKey, reason: 'user' });
+  context.host.sessions()?.send({ type: 'close', routeKey, reason: 'user' });
   const fileManager = await context.host.facade();
   /* The separation is committed: a root pass that fails now (its provider changed under it) never turns it into a
    * failed choice that withholds the key the copy moved to. A new provider configures its roots from the rows, the
@@ -524,7 +524,7 @@ export const heldCopyChoice = async (context: HeldCopyContext, routeKey: string)
  */
 export const keepInSync = async (
   context: HeldCopyContext,
-  routeKey: string,
+  routeKey: WorkingCopyId,
   releaseHold: () => Promise<void>,
 ): Promise<void> => {
   const { routeId } = await resolveRouteKeys(routeKey);

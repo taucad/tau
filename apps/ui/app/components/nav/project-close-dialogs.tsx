@@ -13,6 +13,7 @@
  * never enters the dialog at all (R6).
  */
 
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useEffect, useState } from 'react';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import {
@@ -26,7 +27,7 @@ import {
   AlertDialogTitle,
 } from '@taucad/ui/components/alert-dialog';
 import { useProjects } from '#hooks/use-projects.js';
-import { useLiveProjectIds, useSessions } from '#hooks/use-sessions.js';
+import { useLiveRouteKeys, useSessions } from '#hooks/use-sessions.js';
 import { pluralize, useProjectSidebarRow, useSidebarCommands } from '#hooks/use-sidebar-status.js';
 import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 
@@ -113,7 +114,7 @@ export function CloseProjectDialog({
           <AlertDialogAction
             onClick={() => {
               if (onConfirm === undefined) {
-                closeProject(row.projectId);
+                closeProject(row.routeKey);
               } else {
                 onConfirm();
               }
@@ -129,15 +130,15 @@ export function CloseProjectDialog({
 
 /** One candidate the budget dialog offers, with what it is doing. */
 function BudgetCandidate({
-  projectId,
+  routeKey,
   name,
   onChoose,
 }: {
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly name: string;
-  readonly onChoose: (projectId: string) => void;
+  readonly onChoose: (routeKey: WorkingCopyId) => void;
 }): React.JSX.Element {
-  const row = useProjectSidebarRow(projectId);
+  const row = useProjectSidebarRow(routeKey);
   /* Only the two things a person weighs: somebody is waiting on them, or
    * runs are working. A live project with neither is idle. */
   const doing = row.attention > 0 ? 'needs you' : row.runs > 0 ? pluralize(row.runs, 'run') : 'idle';
@@ -145,7 +146,7 @@ function BudgetCandidate({
     <ButtonBase
       className='flex w-full items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-left text-sm hover:bg-accent'
       onClick={() => {
-        onChoose(projectId);
+        onChoose(routeKey);
       }}
     >
       <span className='truncate'>{`Close ${name} and open`}</span>
@@ -156,32 +157,32 @@ function BudgetCandidate({
 
 /** The dialog's body, mounted only while a refusal is outstanding. */
 function BudgetRefusedBody({
-  refusedProjectId,
+  refusedRouteKey,
   candidates,
   onChosen,
 }: {
-  readonly refusedProjectId: string;
-  readonly candidates: readonly string[];
+  readonly refusedRouteKey: WorkingCopyId;
+  readonly candidates: readonly WorkingCopyId[];
   readonly onChosen: () => void;
 }): React.JSX.Element {
   const { projects } = useProjects();
-  const liveProjectIds = useLiveProjectIds();
+  const liveRouteKeys = useLiveRouteKeys();
   const { closeProject } = useSidebarCommands();
-  const nameOf = (projectId: string): string =>
-    projects.find((entry) => entry.id === projectId)?.name ?? 'that project';
+  const nameOf = (routeKey: WorkingCopyId): string =>
+    projects.find((entry) => entry.id === routeKey)?.name ?? 'that project';
   return (
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>{`Close a project to open ${nameOf(refusedProjectId)}`}</AlertDialogTitle>
+        <AlertDialogTitle>{`Close a project to open ${nameOf(refusedRouteKey)}`}</AlertDialogTitle>
         <AlertDialogDescription>
-          {`${pluralize(liveProjectIds.length, 'project')} are live and none is idle. Pick one to close:`}
+          {`${pluralize(liveRouteKeys.length, 'project')} are live and none is idle. Pick one to close:`}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <div className='flex flex-col gap-1.5'>
         {candidates.map((candidate) => (
           <BudgetCandidate
             key={candidate}
-            projectId={candidate}
+            routeKey={candidate}
             name={nameOf(candidate)}
             onChoose={(chosen) => {
               /* One event, not two (R8): the registry remembered the refused
@@ -200,6 +201,9 @@ function BudgetRefusedBody({
   );
 }
 
+/** A refused open the dialog shows: the route it was refused for and the registry's candidates to close. */
+type BudgetRefusal = Readonly<{ routeKey: WorkingCopyId; suggestions: readonly WorkingCopyId[] }>;
+
 /**
  * *Close a project to open X* — the visible half of the live-project budget.
  *
@@ -214,11 +218,11 @@ function BudgetRefusedBody({
  */
 export function BudgetRefusedDialog(): React.JSX.Element | undefined {
   const sessions = useSessions();
-  const [refusal, setRefusal] = useState<{ projectId: string; suggestions: readonly string[] } | undefined>();
+  const [refusal, setRefusal] = useState<BudgetRefusal | undefined>();
 
   useEffect(() => {
     const subscription = sessions.on('budgetRefused', (event) => {
-      setRefusal({ projectId: event.projectId, suggestions: event.suggestions });
+      setRefusal({ routeKey: event.routeKey, suggestions: event.suggestions });
     });
     return () => {
       subscription.unsubscribe();
@@ -241,7 +245,7 @@ export function BudgetRefusedDialog(): React.JSX.Element | undefined {
       }}
     >
       <BudgetRefusedBody
-        refusedProjectId={refusal.projectId}
+        refusedRouteKey={refusal.routeKey}
         candidates={refusal.suggestions}
         onChosen={() => {
           setRefusal(undefined);

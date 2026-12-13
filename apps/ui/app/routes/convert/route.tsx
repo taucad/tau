@@ -1,3 +1,4 @@
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { Heading } from '@taucad/ui/components/heading';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { MetaFunction } from 'react-router';
@@ -635,6 +636,9 @@ function ConverterContentInner(): React.JSX.Element {
   );
 }
 
+/** The converter page's transient project is no library row: its route is keyed by a fixed key of its own. */
+const converterRouteKey = workingCopyIdSchema.parse('wc_converter000000000000');
+
 export default function ConverterRoute(): React.JSX.Element {
   // Provide a minimal project context so downstream components can use graphics/cad state
   const converterProject = {
@@ -644,12 +648,12 @@ export default function ConverterRoute(): React.JSX.Element {
       tags: [],
       assets: { main: { entryPath: 'converter.glb' } },
     }),
-    id: 'converter',
+    id: converterRouteKey,
   };
 
   return (
     <ProjectProvider
-      projectId={converterProject.id}
+      routeKey={converterRouteKey}
       input={{ shouldLoadModelOnStart: false }}
       provide={{
         actors: {

@@ -38,6 +38,7 @@ import type { SystemSkillBundle } from '@taucad/agent-tools/registry';
 import { createHostRootMutationQueues, createHostToolRegistry } from '#agent-tools.js';
 import type { HostImageClient, HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
 import { fakeDocument, fakeRuntime, webpFile } from '#agent-tools-runtime.fixture.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const roots: string[] = [];
 
@@ -141,7 +142,7 @@ const printFixture = () => {
     issues: [],
   }));
   const runtimeClient = async () => fakeRuntime({ open: vi.fn(() => fakeDocument({ export: slice })) });
-  const projectId = 'proj_000000000000000000001';
+  const projectId = projectIdSchema.parse('proj_000000000000000000001');
   const toolhead = {
     id: 'tool-0',
     label: 'Toolhead',
@@ -785,7 +786,7 @@ describe('createHostToolRegistry', () => {
     const project = await makeWorkspace();
     const unnamed = await makeWorkspace();
     const { runtimeClient, requestJob, machines } = printFixture();
-    const projectId = 'proj_000000000000000000002';
+    const projectId = projectIdSchema.parse('proj_000000000000000000002');
     const projectIdOf = vi.fn(async (root: string) => (root === project ? projectId : undefined));
     const checkouts = new Map([
       ['mcp:project', { cwd: project }],
@@ -834,6 +835,29 @@ describe('createHostToolRegistry', () => {
       signal: new AbortController().signal,
     });
     expect(projectIdOf.mock.calls.map(([root]) => root)).toEqual([project, unnamed]);
+  });
+
+  it('names no project a print could run under in the registry that only lists, when projects resolve per call', async () => {
+    /* That registry only lists the tools and settles answers; a print misrouted to it must be refused, not sliced
+       under a real-looking id. */
+    const { runtimeClient, machines } = printFixture();
+    const built = vi.spyOn(agentToolsRegistry, 'createChatToolRegistry');
+    try {
+      const registry = createHostToolRegistry({
+        workspaceRoot: await makeWorkspace(),
+        runtimeClient,
+        machines,
+        projectIdOf: async () => undefined,
+      });
+      expect(registry.list().map((tool) => tool.name)).toContain('request_job');
+      expect(built).toHaveBeenCalledOnce();
+      /* It lists the print tools with a print context that names no project, which refuses every print. */
+      const { print } = built.mock.calls[0]![0];
+      expect(print).toBeDefined();
+      expect(print?.projectId).toBeUndefined();
+    } finally {
+      built.mockRestore();
+    }
   });
 
   it("reads the project's print intent through the filesystem authority a project host opens its roots with", async () => {

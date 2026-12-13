@@ -353,7 +353,7 @@ const mockViewGraphics = new Map([['view-1', mockGraphicsActor]]);
 
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'project-1',
+    routeKey: 'project-1',
     projectRef: {
       getSnapshot: vi.fn(() => ({ context: {} })),
       subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })),

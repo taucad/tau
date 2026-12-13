@@ -6,11 +6,12 @@ import userEvent from '@testing-library/user-event';
 import { OpenRenderButton } from '#components/files/open-render-button.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
 
 const projectSend = vi.fn();
 const project: ProjectContextValue = {
-  projectId: 'project-1',
+  routeKey: workingCopyIdSchema.parse('wc_project10000000000000'),
   cloudProjectId: undefined,
   projectRef: { send: projectSend },
   editorRef: { send: vi.fn() },

@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createProjectRevisions, requireRevisionToolchain } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const roots: string[] = [];
 
@@ -61,7 +62,7 @@ describe.runIf(gitToolchainOnPath)('close revision of an adopted repository', ()
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot: project,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     });
     try {
       await vi.waitFor(() => {
@@ -108,7 +109,7 @@ describe.runIf(gitToolchainOnPath)('close revision of an adopted repository', ()
     const revisions = createProjectRevisions({
       via: 'desktop',
       workspaceRoot: project,
-      projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     });
     try {
       await vi.waitFor(() => {

@@ -8,6 +8,7 @@
  * Slugs are resolved in render by the library's slug selector, and a renamed project keeps its path's project until
  * the listing names it again (the retained route). Everything else about the route belongs to focus.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   /* The one private router context Tau reads, and the lint ban's single exception: the sink checks the router's live
@@ -22,7 +23,7 @@ import {
   useNavigation,
 } from 'react-router';
 import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
-import { useCanonicalProjectUrlCorrection, useProjectIdBySlugs } from '#hooks/use-project-slug-route.js';
+import { useCanonicalProjectUrlCorrection, useRouteKeyBySlugs } from '#hooks/use-project-slug-route.js';
 import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { useFocus } from '#hooks/use-sessions.js';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
@@ -49,6 +50,9 @@ export type ProjectRouteIntentRoute = Readonly<{
   cloudOpen: boolean;
 }>;
 
+/** The route key a path last resolved to, kept while a rename is listed. */
+type RetainedRoute = Readonly<{ path: string; routeKey: WorkingCopyId }>;
+
 /**
  * Read the committed route in render: the `/w/:workspace/:project` match, its slugs resolved by the library's slug
  * selector (or the project its path last resolved to while a rename is listed), and the chat.
@@ -61,33 +65,33 @@ export function useCommittedProjectRoute(): ProjectRouteIntentRoute {
   const location = useLocation();
   const workspace = match?.params.workspace ?? '';
   const project = match?.params.project ?? '';
-  const resolution = useProjectIdBySlugs(workspace, project);
+  const resolution = useRouteKeyBySlugs(workspace, project);
   const routePath = match === null ? undefined : location.pathname;
-  const resolvedProjectId = resolution.status === 'resolved' ? resolution.value : undefined;
-  const [retainedRoute, setRetainedRoute] = useState<Readonly<{ path: string; projectId: string }> | undefined>();
+  const resolvedRouteKey = resolution.status === 'resolved' ? resolution.value : undefined;
+  const [retainedRoute, setRetainedRoute] = useState<RetainedRoute | undefined>();
   useEffect(() => {
     if (routePath === undefined) {
       // oxlint-disable-next-line react/set-state-in-effect -- Leaving the route invalidates its external-rename cache before a later visit.
       setRetainedRoute(undefined);
-    } else if (resolvedProjectId !== undefined) {
+    } else if (resolvedRouteKey !== undefined) {
       // oxlint-disable-next-line react/set-state-in-effect -- Discovery is the external source; cache its durable id for a same-path rename correction.
       setRetainedRoute((current) =>
-        current?.path === routePath && current.projectId === resolvedProjectId
+        current?.path === routePath && current.routeKey === resolvedRouteKey
           ? current
-          : { path: routePath, projectId: resolvedProjectId },
+          : { path: routePath, routeKey: resolvedRouteKey },
       );
     }
-  }, [resolvedProjectId, routePath]);
-  const projectId = resolvedProjectId ?? (retainedRoute?.path === routePath ? retainedRoute?.projectId : undefined);
+  }, [resolvedRouteKey, routePath]);
+  const routeKey = resolvedRouteKey ?? (retainedRoute?.path === routePath ? retainedRoute?.routeKey : undefined);
   const [cloudOpen] = useSearchParameter(searchParameterName.cloudOpen, cloudOpenParameter);
   if (match === null) {
     return { committed: undefined, createdChatId: undefined, slugsMissing: false, cloudOpen: false };
   }
-  const chatId = projectId === undefined ? undefined : projectChatIdFromSearch(location.search);
+  const chatId = routeKey === undefined ? undefined : projectChatIdFromSearch(location.search);
   return {
-    committed: { slugs: { workspaceSlug: workspace, projectSlug: project }, projectId, chatId },
+    committed: { slugs: { workspaceSlug: workspace, projectSlug: project }, routeKey, chatId },
     createdChatId: location.state?.focusChatComposer === true ? chatId : undefined,
-    slugsMissing: projectId === undefined && resolution.status === 'not-found',
+    slugsMissing: routeKey === undefined && resolution.status === 'not-found',
     cloudOpen: cloudOpen === 'tau',
   };
 }
@@ -112,7 +116,7 @@ export function ProjectRouteIntent({
   const { committed, createdChatId, slugsMissing, cloudOpen } = route;
   const workspaceSlug = committed?.slugs.workspaceSlug;
   const projectSlug = committed?.slugs.projectSlug;
-  const projectId = committed?.projectId;
+  const routeKey = committed?.routeKey;
   const chatId = committed?.chatId;
 
   /* Bound before the first report below (effects run in order): focus answers a request with its route commands in the
@@ -131,13 +135,13 @@ export function ProjectRouteIntent({
       type: 'routeRequested',
       requestId,
       slugs: { workspaceSlug, projectSlug },
-      ...(projectId === undefined ? {} : { projectId }),
+      ...(routeKey === undefined ? {} : { routeKey }),
       ...(chatId === undefined ? {} : { chatId }),
       ...(createdChatId === undefined ? {} : { createdChatId }),
       ...(slugsMissing ? { slugsMissing } : {}),
       ...(cloudOpen ? { cloudOpen } : {}),
     });
-  }, [focus, workspaceSlug, projectSlug, projectId, chatId, createdChatId, slugsMissing, cloudOpen]);
+  }, [focus, workspaceSlug, projectSlug, routeKey, chatId, createdChatId, slugsMissing, cloudOpen]);
 
   return undefined;
 }
@@ -156,13 +160,13 @@ export function useRouterRouteSink(route: ProjectRouteIntentRoute): (command: Fo
   const location = useLocation();
   const navigate = useNavigate();
   const [, setCloudOpen] = useSearchParameter(searchParameterName.cloudOpen, cloudOpenParameter);
-  const projectId = route.committed?.projectId;
+  const routeKey = route.committed?.routeKey;
   /* The app's data router, read live when a command arrives. */
   const router = useContext(UNSAFE_DataRouterContext)?.router;
   /* Under the app's router, which drives the address bar, the canonical correction writes only while the bar still
    * shows this commit's path (I2). */
   const canonicalSlugs = useCanonicalProjectUrlCorrection(
-    projectId,
+    routeKey,
     '',
     router === undefined ? undefined : location.pathname,
   );
@@ -174,7 +178,7 @@ export function useRouterRouteSink(route: ProjectRouteIntentRoute): (command: Fo
     currentUrl,
     navigate,
     pathname: location.pathname,
-    projectId,
+    routeKey,
     setCloudOpen,
     slugs,
   });
@@ -196,14 +200,14 @@ export function useRouterRouteSink(route: ProjectRouteIntentRoute): (command: Fo
       currentUrl,
       navigate,
       pathname: location.pathname,
-      projectId,
+      routeKey,
       setCloudOpen,
       slugs,
     };
-  }, [canonicalSlugs, currentUrl, navigate, location.pathname, projectId, setCloudOpen, slugs]);
+  }, [canonicalSlugs, currentUrl, navigate, location.pathname, routeKey, setCloudOpen, slugs]);
   const [sink] = useState(() => (command: FocusRouteCommand): void => {
     const { current } = latest;
-    if (command.projectId !== current.projectId) {
+    if (command.routeKey !== current.routeKey) {
       // MC-R18: a command about a project the route has left.
       return;
     }
@@ -224,7 +228,7 @@ export function useRouterRouteSink(route: ProjectRouteIntentRoute): (command: Fo
     if (command.type === 'cloudOpenTaken') {
       /* W7 tier 3: `cloudOpen` is a consume-once marker; the intent is latched because the connection it triggers
        * needs a revision client that does not exist yet. */
-      tauCloudIntent.set(command.projectId, 'open');
+      tauCloudIntent.set(command.routeKey, 'open');
       current.setCloudOpen(cloudOpenParameter.fallback);
       return;
     }

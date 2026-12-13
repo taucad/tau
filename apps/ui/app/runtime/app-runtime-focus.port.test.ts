@@ -4,6 +4,8 @@
  * waiting is answered once resumed, the budget dialog's Not now answers start-failed, and a return refused by a close
  * that came back live answers refused (rule 12).
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { AnyActorRef, AnyEventObject } from 'xstate';
@@ -13,6 +15,13 @@ import { createFocusComposition } from '#runtime/app-runtime-focus.js';
 import { createSessionsRegistryLogic } from '#services/sessions-store.js';
 import { sessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
+
+const keyP1 = routeKeyFixture('p1');
+const keyP2 = routeKeyFixture('p2');
+const keyP3 = routeKeyFixture('p3');
+
+const keyPx = routeKeyFixture('px');
+const keyPy = routeKeyFixture('py');
 
 vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
@@ -25,11 +34,16 @@ afterEach(() => {
   }
 });
 /** Focus's `open` command, as focus's own `sendTo` hands it to the port. */
-type OpenCommand = Readonly<{ type: 'open'; requestId: string; projectId: string; request: { workspace: string } }>;
-const open = (requestId: string, projectId: string): OpenCommand => ({
+type OpenCommand = Readonly<{
+  type: 'open';
+  requestId: string;
+  routeKey: WorkingCopyId;
+  request: { workspace: string };
+}>;
+const open = (requestId: string, routeKey: WorkingCopyId): OpenCommand => ({
   type: 'open',
   requestId,
-  projectId,
+  routeKey,
   request: { workspace: '' },
 });
 const flushTasks = async (): Promise<void> => {
@@ -63,14 +77,14 @@ it('should an open that displaces the waiting one answers only itself (one slot,
     port.stop();
     registry.stop();
   });
-  port.send(open('r1', 'p1'));
+  port.send(open('r1', keyP1));
   await flushTasks();
-  registry.getSnapshot().context.refs['p1']?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
   await flushTasks();
-  port.send(open('r2', 'p2'));
+  port.send(open('r2', keyP2));
   await flushTasks();
-  expect(registry.getSnapshot().context.pendingOpen?.projectId).toBe('p2');
-  port.send(open('r3', 'p3'));
+  expect(registry.getSnapshot().context.pendingOpen?.routeKey).toBe(keyP2);
+  port.send(open('r3', keyP3));
   await flushTasks();
   const settled = told
     .filter((event) => event.type === 'openSettled')
@@ -103,27 +117,27 @@ it('should a queued open that lands waiting is answered when the registry resume
     port.stop();
     registry.stop();
   });
-  port.send(open('r1', 'p1'));
+  port.send(open('r1', keyP1));
   await flushTasks();
-  registry.getSnapshot().context.refs['p1']?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
   await flushTasks();
   /* Focus answers the registry's notification of an earlier event with its next open: the registry queues it. */
   let armed = true;
   const inside = registry.subscribe(() => {
     if (armed) {
       armed = false;
-      port.send(open('r2', 'p2'));
+      port.send(open('r2', keyP2));
     }
   });
-  registry.send({ type: 'touch', projectId: 'p1' });
+  registry.send({ type: 'touch', routeKey: keyP1 });
   inside.unsubscribe();
   await flushTasks();
-  expect(registry.getSnapshot().context.pendingOpen?.projectId).toBe('p2');
-  registry.getSnapshot().context.refs['p1']?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
-  registry.send({ type: 'close', projectId: 'p1', reason: 'user' });
-  registry.getSnapshot().context.refs['p1']?.send({ type: 'confirmClose' });
+  expect(registry.getSnapshot().context.pendingOpen?.routeKey).toBe(keyP2);
+  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
+  registry.send({ type: 'close', routeKey: keyP1, reason: 'user' });
+  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'confirmClose' });
   await vi.waitFor(() => {
-    expect(registry.getSnapshot().context.refs['p2']).toBeDefined();
+    expect(registry.getSnapshot().context.refs[keyP2]).toBeDefined();
   });
   await flushTasks();
   const settled = told
@@ -157,13 +171,13 @@ it("should the person's Not now on the budget dialog answers focus's waiting ope
     port.stop();
     registry.stop();
   });
-  port.send(open('r1', 'p1'));
+  port.send(open('r1', keyP1));
   await flushTasks();
-  registry.getSnapshot().context.refs['p1']?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
   await flushTasks();
-  port.send(open('r2', 'p2'));
+  port.send(open('r2', keyP2));
   await flushTasks();
-  expect(registry.getSnapshot().context.pendingOpen?.projectId).toBe('p2');
+  expect(registry.getSnapshot().context.pendingOpen?.routeKey).toBe(keyP2);
   /* `BudgetRefusedDialog`'s Not now: straight to the registry, not through focus. */
   registry.send({ type: 'cancelPendingOpen' });
   await flushTasks();
@@ -207,27 +221,27 @@ it('should a return to a closing project refused by another close that came back
     registry.stop();
   });
   /* Project px's close never settles, so px stays closing; py's is held until the row refuses it. */
-  opener.onBuilt('px', (standIn) => {
+  opener.onBuilt(keyPx, (standIn) => {
     standIn.hold();
   });
   let refuse: () => void = () => undefined;
-  opener.onBuilt('py', (standIn) => {
+  opener.onBuilt(keyPy, (standIn) => {
     const release = standIn.hold();
     refuse = () => {
       standIn.refuse('producer refused');
       release();
     };
   });
-  port.send(open('r1', 'px'));
-  port.send(open('r2', 'py'));
+  port.send(open('r1', keyPx));
+  port.send(open('r2', keyPy));
   await flushTasks();
   await flushTasks();
-  for (const id of ['px', 'py']) {
-    registry.send({ type: 'close', projectId: id, reason: 'user' });
+  for (const id of [keyPx, keyPy]) {
+    registry.send({ type: 'close', routeKey: id, reason: 'user' });
     registry.getSnapshot().context.refs[id]?.send({ type: 'confirmClose' });
   }
   await flushTasks();
-  port.send(open('r3', 'px'));
+  port.send(open('r3', keyPx));
   await flushTasks();
   refuse();
   await flushTasks();

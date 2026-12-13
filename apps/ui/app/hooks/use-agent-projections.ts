@@ -229,13 +229,13 @@ const liveProjectionSnapshot = (store: ChatSessionStore, routeKey: string, chatI
  * when their React chat view is not mounted.
  */
 export const useAgentProjections = (options?: UseAgentProjectionsOptions): AgentProjectionsView => {
-  const { projectId, editorRef } = useProject();
-  const { chats, isLoading, error, retry } = useChatRecords(projectId, { enabled: options?.enabled });
+  const { routeKey, editorRef } = useProject();
+  const { chats, isLoading, error, retry } = useChatRecords(routeKey, { enabled: options?.enabled });
   const store = useChatSessionStore();
   const { selectedModel, resolveModel } = useModels();
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
   const chatIds = useMemo(() => chats.map((chat) => chat.id), [chats]);
-  const usage = useProjectChatUsage(projectId, chatIds, options?.enabled);
+  const usage = useProjectChatUsage(routeKey, chatIds, options?.enabled);
   const metadataByChatId = options?.metadataByChatId ?? emptyMetadataByChatId;
   const defaultWorkspace = options?.workspaceLabel ?? 'Current workspace';
 
@@ -249,7 +249,7 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
         }
         sessionCleanups = [];
         for (const chatId of chatIds) {
-          const session = store.get(chatOf(projectId, chatId));
+          const session = store.get(chatOf(routeKey, chatId));
           if (!session) {
             continue;
           }
@@ -281,7 +281,7 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
         }
       };
     },
-    [chatIds, projectId, store],
+    [chatIds, routeKey, store],
   );
 
   /*
@@ -301,8 +301,8 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
           buildAgentProjection({
             chat,
             history: usage.get(chat.id),
-            session: store.get(chatOf(projectId, chat.id)),
-            status: chatStatusOf(store, chatOf(projectId, chat.id)),
+            session: store.get(chatOf(routeKey, chat.id)),
+            status: chatStatusOf(store, chatOf(routeKey, chat.id)),
             focusedChatId,
             defaultModel: selectedModel,
             resolveModel,
@@ -311,19 +311,19 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
           }),
         ),
       ),
-    [chats, defaultWorkspace, focusedChatId, metadataByChatId, projectId, resolveModel, selectedModel, store, usage],
+    [chats, defaultWorkspace, focusedChatId, metadataByChatId, routeKey, resolveModel, selectedModel, store, usage],
   );
   const cache = useRef<{ build: typeof build; key: string; value: readonly AgentProjection[] } | undefined>(undefined);
   const getSnapshot = useCallback(() => {
     /* Stable while the store's settled key and React's own inputs are
      * unchanged — `build`'s identity is the second half, and it moves exactly
      * when what it reads does. */
-    const key = liveProjectionSnapshot(store, projectId, chatIds);
+    const key = liveProjectionSnapshot(store, routeKey, chatIds);
     if (cache.current?.key !== key || cache.current.build !== build) {
       cache.current = { build, key, value: build() };
     }
     return cache.current.value;
-  }, [build, chatIds, projectId, store]);
+  }, [build, chatIds, routeKey, store]);
   const agents = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return { agents, isLoading, error, retry };

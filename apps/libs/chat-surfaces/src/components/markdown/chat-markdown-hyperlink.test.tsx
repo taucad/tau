@@ -7,6 +7,7 @@ import { mock } from 'vitest-mock-extended';
 import type { FileTreeService } from '@taucad/fs-client/file-tree-service';
 import { ChatMarkdownHyperlink, chatFileHref } from '#components/markdown/chat-markdown-hyperlink.js';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
 import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-manager-context';
@@ -39,7 +40,7 @@ beforeEach(() => {
 });
 
 const project: ProjectContextValue = {
-  projectId: 'project-1',
+  routeKey: workingCopyIdSchema.parse('wc_project10000000000000'),
   cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: mocks.send },

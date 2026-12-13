@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { MachineSettingsProvenance } from '@taucad/runtime/machine/settings';
 import { Loader } from '@taucad/ui/components/loader';
 import { FileTooLargeError } from '@taucad/fs-client/file-content-errors';
@@ -155,9 +156,14 @@ const artifactFor = ({
   projectId,
   slice,
   provider,
-}: Readonly<{ projectId: string; slice: SlicedArtifact; provider: MachineProvider }>):
+}: Readonly<{ projectId: ProjectId | undefined; slice: SlicedArtifact; provider: MachineProvider }>):
   | Readonly<{ artifact: MachineArtifactReference }>
   | Readonly<{ refusal: string }> => {
+  /* A job names the project the copy holds, never the route's working-copy key; until the copy's row is read there is
+   * none to name. */
+  if (projectId === undefined) {
+    return { refusal: 'Tau has not read which project this copy holds yet. Try again in a moment.' };
+  }
   const accepts = provider.manifest.jobs.type === 'supported' ? provider.manifest.jobs.accepts : [];
   const accepted = accepts.find((container) => container.mediaType === slice.mimeType) ?? accepts[0];
   if (accepted === undefined) {
@@ -472,7 +478,15 @@ export const usePrintPrepare = ({
   readonly manifest: MachineManifest | undefined;
   readonly isShown?: boolean;
 }): PrintPrepare => {
-  const { projectId, projectRef, geometryUnits, mainEntryPath, editorRef, viewRecords, entriesRecord } = useProject();
+  const {
+    cloudProjectId: projectId,
+    projectRef,
+    geometryUnits,
+    mainEntryPath,
+    editorRef,
+    viewRecords,
+    entriesRecord,
+  } = useProject();
   const fileManager = useFileManager();
   const [chosenEntryPath, setEntryPath] = useState<string>();
   const entryPaths = useMemo(

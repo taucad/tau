@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createActor } from 'xstate';
@@ -13,6 +14,8 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+
+const keyProject = routeKeyFixture('project');
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -97,7 +100,7 @@ vi.mock('#chat-clients/_internal/use-turn-admission.js', () => ({
   useTurnAdmission: () => ({ surfaceDispatchFailure: vi.fn() }),
 }));
 vi.mock('#hooks/use-sessions.js', () => ({ useSessions: () => dependencies.sessions }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project' }) }));
 vi.mock('#hooks/use-telemetry-purposes.js', () => ({ useTelemetryPurposes: () => ({ isAllowed: () => false }) }));
 vi.mock('#hooks/use-privacy-preferences.js', () => ({ usePrivacyPreferences: () => ({ preferences: undefined }) }));
 vi.mock('#hooks/use-theme.js', async (importOriginal) => ({
@@ -152,9 +155,9 @@ it('should render first held reasoning through production ChatMessage before dur
   );
   const current = store!;
   const session = current.get('mounted')!;
-  const owner = createActor(projectSessionMachine, { input: { projectId: 'project' } });
+  const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
-  liveSessions.set('project', owner);
+  liveSessions.set(keyProject, owner);
   let rows: unknown[] = [];
   let deliver: (() => void) | undefined;
   const detach = vi.fn();

@@ -71,7 +71,7 @@ vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     editorRef,
     mainEntryPath: 'main.ts',
-    projectId: 'project-1',
+    routeKey: 'project-1',
     /* No layout record: the phone settles its panes through the active tab alone. */
     projectRuntime: { layout: undefined, shell: { set: () => undefined, release: () => undefined } },
   }),

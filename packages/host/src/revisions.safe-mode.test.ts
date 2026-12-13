@@ -14,9 +14,10 @@ import type { Remote, RevisionPort } from '@taucad/revisions';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 
 import { createProjectRevisions } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const apiBaseUrl = 'https://api.test';
-const projectId = 'proj_AAAAAAAAAAAAAAAAAAAAA';
+const projectId = projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA');
 const roots: string[] = [];
 const releases: Array<() => Promise<void>> = [];
 

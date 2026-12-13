@@ -68,6 +68,7 @@
   "devDependencies": {
     "@gltf-transform/core": "catalog:",
     "@taucad/esbuild": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@types/js-yaml": "catalog:",
     "geospec-engine": "catalog:",

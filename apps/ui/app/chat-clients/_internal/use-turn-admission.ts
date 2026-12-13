@@ -152,7 +152,7 @@ export type TurnAdmission = Readonly<{
 export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmission => {
   const { activeChatId } = useActiveChatSession();
   const store = useChatSessionStore();
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const { resolveModel, ensureModelCatalog } = useModels();
   const creditPreflight = useCreditPreflight();
   const admitExecution = useCallback(
@@ -168,18 +168,18 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
        * write files this page never shows (PERF-3), so it is refused here, before the host is waited for or dialled.
        * The daemon refuses the same mismatch at its end. */
       if (daemonHostId === 'origin') {
-        await assertOriginServesProject(projectId);
+        await assertOriginServesProject(routeKey);
       }
       /* SP2h: a turn this document hosts waits for a Tau Cloud open to write the checkout; a daemon runs on its own tree. */
       if (daemonHostId === undefined) {
-        await awaitCloudOpenWritten(projectId, signal);
+        await awaitCloudOpenWritten(routeKey, signal);
       }
       // Every host placement waits out its own probe: a turn dispatched before
       // one answers must WAIT for it (the seeded first turn fires at chat load,
       // ahead of the probe), and an answered "unavailable" must refuse with its
       // reason — never a silent downgrade, in either direction.
       const availability = await awaitAgentHostAvailability({
-        projectId,
+        projectId: routeKey,
         ...(daemonHostId === undefined ? {} : { hostId: daemonHostId }),
       });
       if (availability.status !== 'available') {
@@ -237,7 +237,7 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
        * worker's revision root (W8 TS-S5). */
       return { hostId: daemonHostId ?? browserHostId };
     },
-    [creditPreflight, ensureModelCatalog, liveExecution, projectId, resolveModel],
+    [creditPreflight, ensureModelCatalog, liveExecution, routeKey, resolveModel],
   );
 
   const surfaceDispatchFailure = useCallback(

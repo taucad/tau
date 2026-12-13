@@ -81,7 +81,7 @@ vi.doMock('#chat-clients/use-cad-chat-client.js', () => ({
 }));
 vi.doMock('#hooks/use-chat-records.js', () => ({ useChatRecords: () => ({ chats: [] }) }));
 vi.doMock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'project_tray', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
+  useProject: () => ({ routeKey: 'project_tray', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
 }));
 vi.doMock('#hooks/use-skills-catalog.js', () => ({
   useSkillsCatalog: () => [],

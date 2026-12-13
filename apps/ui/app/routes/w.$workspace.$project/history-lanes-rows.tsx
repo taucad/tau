@@ -132,12 +132,12 @@ function BranchChipMenu({
   readonly branch: string;
   readonly currentBranch: string | undefined;
 }): React.JSX.Element | undefined {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const status = useRevisionStatus();
   const { branchFacts } = useRevisions();
   const role = useProjectRole();
   const commands = useRevisionCommands();
-  const { chats } = useChatRecords(projectId);
+  const { chats } = useChatRecords(routeKey);
   const authority = useOptionalChatWorkspaceAuthority();
   const activeChatId = projectChatIdFromSearch(useLocation().search);
   const facet = status?.branches.find((entry) => entry.name === branch);

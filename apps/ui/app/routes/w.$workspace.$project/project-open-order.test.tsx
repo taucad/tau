@@ -14,6 +14,8 @@
  * the scripted status through the real derivation (`isFileCheckSettled`), as
  * `session-revisions.ts` does from its client's projections.
  */
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { act, render, screen } from '@testing-library/react';
@@ -47,7 +49,7 @@ import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { viewerAdapterLogic } from '#workbench-records/viewer-adapter.js';
 import type { ViewerDockReady } from '#workbench-records/viewer-adapter.js';
 
-const projectA = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+const projectA = routeKeyFixture('proj_aaaaaaaaaaaaaaaaaaaaa');
 const mainEntryPath = 'main.ts';
 
 // ── Scripted facts ─────────────────────────────────────────────────────────
@@ -608,7 +610,7 @@ const OpenRoute = (): React.JSX.Element => (
     <KeyboardProvider>
       <TooltipProvider>
         <SessionsProvider actor={sessionsActor} focus={focusHost}>
-          <routeModule.ProjectRouteProviders projectId={projectA}>
+          <routeModule.ProjectRouteProviders routeKey={projectA}>
             <sessionsModule.ProjectChatRoute />
           </routeModule.ProjectRouteProviders>
         </SessionsProvider>
@@ -752,7 +754,7 @@ afterEach(async () => {
   /* The registry is one app singleton: close what a row left live, as the route suite does. */
   await act(async () => {
     for (const projectId of Object.keys(sessionsActor.getSnapshot().context.refs)) {
-      sessionsActor.send({ type: 'close', projectId, reason: 'user' });
+      sessionsActor.send({ type: 'close', routeKey: routeIdOf(projectId), reason: 'user' });
     }
     await new Promise<void>((resolve) => {
       globalThis.setTimeout(resolve, 0);

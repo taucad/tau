@@ -7,6 +7,7 @@
  * kernel and stops the runtime with the session. On `main` the child was a relay that waited for the React subtree to
  * report the runtime region, and nothing was built: every row below fails there.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { createSessionsActor, selectProjectSessionRuntime } from '#services/sessions-store.js';
@@ -31,7 +32,7 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
 }));
 
-const projectId = 'proj_a6d_runtime';
+const routeKey = routeKeyFixture('proj_a6d_runtime');
 
 type Harness = Readonly<{
   registry: ReturnType<typeof createSessionsActor>;
@@ -91,10 +92,10 @@ const harness = (facts: Partial<SessionRuntimeFacts> = {}, clock?: StepClock, wi
   return current;
 };
 
-const sessionOf = (registry: Harness['registry']) => registry.getSnapshot().context.refs[projectId];
+const sessionOf = (registry: Harness['registry']) => registry.getSnapshot().context.refs[routeKey];
 
 const open = async (registry: Harness['registry'], request?: ProjectSessionOpenRequest): Promise<void> => {
-  registry.send({ type: 'open', projectId, request: request ?? { workspace: '' } });
+  registry.send({ type: 'open', routeKey, request: request ?? { workspace: '' } });
   await flush();
 };
 
@@ -111,7 +112,7 @@ describe('the session builds its project runtime as a child (A6d)', () => {
 
     expect(opener.built).toHaveLength(1);
     expect(opener.built[0]?.input).toMatchObject({
-      projectId,
+      routeKey,
       fileManagerRef: files[0]?.fileManagerRef,
       request: { nativeKernelId: 'build123d', chatId: 'chat-1' },
     });
@@ -148,9 +149,9 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     const { registry, opener } = harness();
     await open(registry, { workspace: 'ws', chatId: 'chat-1' });
 
-    registry.send({ type: 'chatRequested', projectId, chatId: 'chat-2' });
-    registry.send({ type: 'chatRequested', projectId, chatId: 'chat-2' });
-    registry.send({ type: 'chatRequested', projectId, chatId: 'chat-new', createdChatId: 'chat-new' });
+    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-2' });
+    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-2' });
+    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-new', createdChatId: 'chat-new' });
     await flush();
 
     expect(opener.built[0]?.chats).toEqual([
@@ -173,7 +174,7 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     opener.built[0]?.set({ focusedChat: { requestedChatId: 'chat-1', chatId: 'chat-1' } });
     await flush();
 
-    expect(focused).toEqual([{ type: 'chatFocused', projectId, requestedChatId: 'chat-1', chatId: 'chat-1' }]);
+    expect(focused).toEqual([{ type: 'chatFocused', routeKey, requestedChatId: 'chat-1', chatId: 'chat-1' }]);
   });
 
   it('should ask the editor for the chat it showed itself, so its next focus change is reported (D21 round 1)', async () => {
@@ -192,8 +193,8 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     await flush();
 
     expect(focused).toEqual([
-      { type: 'chatFocused', projectId, chatId: 'chat-y' },
-      { type: 'chatFocused', projectId, requestedChatId: 'chat-y', chatId: 'chat-n' },
+      { type: 'chatFocused', routeKey, chatId: 'chat-y' },
+      { type: 'chatFocused', routeKey, requestedChatId: 'chat-y', chatId: 'chat-n' },
     ]);
   });
 
@@ -208,12 +209,12 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     await flush();
 
     /* Focus opens the retained project again through a link with no chat. */
-    registry.send({ type: 'open', projectId, request: { workspace: 'ws' } });
+    registry.send({ type: 'open', routeKey, request: { workspace: 'ws' } });
     await flush();
 
     expect(focused).toEqual([
-      { type: 'chatFocused', projectId, chatId: 'chat-x' },
-      { type: 'chatFocused', projectId, chatId: 'chat-x' },
+      { type: 'chatFocused', routeKey, chatId: 'chat-x' },
+      { type: 'chatFocused', routeKey, chatId: 'chat-x' },
     ]);
   });
 
@@ -229,12 +230,12 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     await flush();
 
     /* The person comes back to the project through a link with no chat: the route must be told again. */
-    registry.send({ type: 'chatRequested', projectId });
+    registry.send({ type: 'chatRequested', routeKey });
     await flush();
 
     expect(focused).toEqual([
-      { type: 'chatFocused', projectId, chatId: 'chat-x' },
-      { type: 'chatFocused', projectId, chatId: 'chat-x' },
+      { type: 'chatFocused', routeKey, chatId: 'chat-x' },
+      { type: 'chatFocused', routeKey, chatId: 'chat-x' },
     ]);
   });
 
@@ -263,7 +264,7 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     const { registry, closes } = harness();
     await open(registry);
 
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     await flush();
 
@@ -381,7 +382,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.changeChoices();
     await flush();
     opener.changeChoices();
-    registry.send({ type: 'chatRequested', projectId, chatId: 'chat-2' });
+    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-2' });
     await flush();
     flushing.settle();
     await flush();
@@ -400,7 +401,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.built[0]?.supersede();
     opener.changeChoices();
     await flush();
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     await flush();
     flushing.settle();
@@ -421,7 +422,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.changeChoices();
     await flush();
     /* The shared worker is replaced: the child closes the runtime on the old file manager and builds on the new one. */
-    const next = openSessionFileManagerStandIn(projectId);
+    const next = openSessionFileManagerStandIn(routeKey);
     sessionOf(registry)?.send({ type: 'fileManagerChanged', fileManagerRef: next.fileManagerRef });
     await flush();
     flushing.settle();
@@ -443,7 +444,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.built[0]?.supersede();
     opener.changeChoices();
     await flush();
-    const next = openSessionFileManagerStandIn(projectId);
+    const next = openSessionFileManagerStandIn(routeKey);
     sessionOf(registry)?.send({ type: 'fileManagerChanged', fileManagerRef: next.fileManagerRef });
     await flush();
     /* The runtime built on the new file manager is superseded while runtime 0's flush is still under way. */
@@ -490,7 +491,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     await open(registry);
     const session = sessionOf(registry)!;
     session.send({ type: 'projectedRunsChanged', runs: ['run-1'], stoppableRuns: ['run-1'] });
-    registry.send({ type: 'close', projectId, reason: 'idle' });
+    registry.send({ type: 'close', routeKey, reason: 'idle' });
     session.send({ type: 'confirmClose' });
     await flush();
     expect(sessionOf(registry)?.getSnapshot().matches({ closing: 'cancellingRuns' })).toBe(true);
@@ -554,7 +555,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     const { registry, opener } = harness();
     await open(registry);
     const closing = heldClose(opener.built[0]);
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     expect(sessionOf(registry)?.getSnapshot().matches({ closing: 'flushingProducers' })).toBe(true);
 
@@ -590,7 +591,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     expect(opener.built[0]?.landed).toEqual(['editor state']);
     expect(closes).toEqual(['open:0', 'flush:0', 'open:1', 'runtime:0']);
 
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     await flush();
     expect(sessionOf(registry)).toBeUndefined();
@@ -608,7 +609,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     await flush();
     await flush();
     const before = [...closes];
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     expect(sessionOf(registry)?.getSnapshot().matches({ closing: 'flushingProducers' })).toBe(true);
 
@@ -638,7 +639,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.built[0]?.supersede();
     opener.changeChoices();
     await flush();
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     await flush();
     flushing.settle(new Error('Actor terminated without satisfying predicate'));
@@ -659,12 +660,12 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.built[0]?.supersede();
     opener.changeChoices();
     await flush();
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     session.send({ type: 'confirmClose' });
     await flush();
     expect(session.getSnapshot().matches({ closing: 'flushingProducers' })).toBe(true);
 
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     expect(session.getSnapshot().matches({ closing: 'asking' })).toBe(true);
     flushing.settle();
@@ -687,7 +688,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     heldClose(opener.built[0]);
     const session = sessionOf(registry)!;
     session.send({ type: 'projectedRunsChanged', runs: ['run-1'], stoppableRuns: ['run-1'] });
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     session.send({ type: 'confirmClose' });
     await flush();
     expect(session.getSnapshot().matches({ closing: 'flushingProducers' })).toBe(true);
@@ -696,7 +697,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.changeChoices();
     await flush();
     await flush();
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey, reason: 'user' });
     await flush();
     await flush();
 

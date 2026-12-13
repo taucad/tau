@@ -4,6 +4,7 @@
  * step clock, whose session's `revisions` child is a stand-in the row drives, under `SessionsProvider`: the row pins
  * the selector from the session's `availability` to the view, which the view's own rows mock.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { createActor } from 'xstate';
@@ -18,9 +19,9 @@ import type { SessionRevisionsCallback, SessionRevisionsPorts } from '#runtime/s
 import { createSessionsRegistryLogic } from '#services/sessions-store.js';
 import type { SessionWiring } from '#services/sessions-store.js';
 
-const projectId = 'p1';
+const projectId = routeKeyFixture('p1');
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: projectId }) }));
 vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
 }));
@@ -95,7 +96,7 @@ function SlowProbe(): ReactNode {
 describe('the "Preparing model" view reads slow from the session (A14)', () => {
   it('should be slow once the session reports its check slow, and not once the check settles', async () => {
     const { registry, clock, report } = compose();
-    registry.send({ type: 'open', projectId, request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
     await flushTasks();
     render(
       <SessionsProvider actor={registry}>

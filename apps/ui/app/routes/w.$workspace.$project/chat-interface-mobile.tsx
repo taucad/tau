@@ -422,8 +422,8 @@ function raisableDetent(point: number | string | null): 'half' | undefined {
 
 /** A decision or unseen failure waiting in this project's chats, for the Chat destination (I5). */
 function useChatCue(): MobileWorkbenchDestinationCue | undefined {
-  const { projectId } = useProject();
-  const row = useProjectSidebarRow(projectId);
+  const { routeKey } = useProject();
+  const row = useProjectSidebarRow(routeKey);
   // The row counts the checkout conflict and settings issues too; the status line owns those (I4).
   const chatsNeedingYou = row.attention - (row.conflicted ? 1 : 0) - row.settings;
   if (chatsNeedingYou > 0) {

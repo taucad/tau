@@ -165,19 +165,19 @@ export const createViewFieldCommands = (ports: ViewFieldCommandPorts): ViewField
  * @returns The commands, stable while the project and its file client are.
  */
 export const useViewFieldCommands = (): ViewFieldCommands => {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const { edit } = useWorkbenchViewCommands();
   return useMemo(
     () =>
       createViewFieldCommands({
-        projectId,
+        projectId: routeKey,
         edit,
         personDefaults: () => personRecordStores.viewer.read().viewDefaults,
         exceptionsOf: (project, viewId) => exceptionsForView(viewExceptionsStore.read(), project, viewId),
         addException: viewExceptions.add,
         removeException: viewExceptions.remove,
       }),
-    [edit, projectId],
+    [edit, routeKey],
   );
 };
 
@@ -194,12 +194,12 @@ export const useViewFieldCommands = (): ViewFieldCommands => {
  */
 export const useViewerViewFieldCommands = (view: ViewFieldTarget | undefined): ViewerViewFields | undefined => {
   const commands = useViewFieldCommands();
-  const { projectId, viewRecords } = useProject();
+  const { routeKey, viewRecords } = useProject();
   const viewerControls = useFeatureState('viewerControls') === 'on';
   const telemetry = useOnboardingTelemetry();
   const viewId = view?.viewId;
   const entryPath = view?.entryPath;
-  const levels = useViewLevels(projectId, viewId ?? '');
+  const levels = useViewLevels(routeKey, viewId ?? '');
   const record = viewId === undefined ? undefined : viewRecords.get(viewId);
   const sources = useMemo(() => {
     if (!viewerControls || entryPath === undefined) {

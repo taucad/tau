@@ -330,7 +330,8 @@ export type ChatToolRegistryOptions = {
    * an available `machines` facet; they slice a `targetFile` through the
    * registry's own `export_model` route, so without a `graphics` client they
    * run finished programs (`artifact`) only. A host that cannot name its
-   * project omits this, and neither is offered.
+   * project omits this, and neither is offered. A `projectId` of `undefined`
+   * offers both but refuses every print: a registry that only lists tools.
    */
   readonly print?: Pick<MachinePrintPlannerDependencies, 'projectId' | 'readArtifact'> | undefined;
   readonly machineSettings?: Pick<MachineSettingsService, 'readMachineSettings'> | undefined;

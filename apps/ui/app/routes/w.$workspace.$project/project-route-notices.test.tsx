@@ -1,3 +1,4 @@
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -92,7 +93,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
 const { ProjectRouteNotice, describeProjectRouteNotice } =
   await import('#routes/w.$workspace.$project/project-route-notices.js');
 
-const projectId = 'proj_0123456789ABCDEFGHIJK';
+const projectId = routeKeyFixture('proj_0123456789ABCDEFGHIJK');
 const project: Project = {
   $schema: projectManifestSchemaUrl,
   id: projectId,
@@ -118,13 +119,13 @@ type NoticeExpectation = {
 const expectations = {
   resolving: { state: { kind: 'resolving' }, title: undefined, primaryAction: undefined, live: 'status' },
   editor: {
-    state: { kind: 'editor', projectId, project },
+    state: { kind: 'editor', routeKey: projectId, project },
     title: undefined,
     primaryAction: undefined,
     live: undefined,
   },
   closed: {
-    state: { kind: 'closed', projectId, project, reason: 'user' },
+    state: { kind: 'closed', routeKey: projectId, project, reason: 'user' },
     title: 'Project closed',
     primaryAction: 'Reopen project',
     live: undefined,
@@ -132,13 +133,13 @@ const expectations = {
   /* A session that failed was not closed: its notice says the open failed, once, with one action. Offline is its own
    * row below. */
   'session-failed': {
-    state: { kind: 'session-failed', projectId, project },
+    state: { kind: 'session-failed', routeKey: projectId, project },
     title: 'Couldn’t open this project',
     primaryAction: 'Try again',
     live: 'alert',
   },
   trashed: {
-    state: { kind: 'trashed', projectId, project },
+    state: { kind: 'trashed', routeKey: projectId, project },
     title: 'Project is in Trash',
     primaryAction: 'Restore project',
     live: undefined,
@@ -150,37 +151,37 @@ const expectations = {
     live: undefined,
   },
   conflict: {
-    state: { kind: 'conflict', projectId },
+    state: { kind: 'conflict', routeKey: projectId },
     title: 'Two folders claim this project',
     primaryAction: 'Open project library',
     live: undefined,
   },
   unavailable: {
-    state: { kind: 'unavailable', projectId },
+    state: { kind: 'unavailable', routeKey: projectId },
     title: 'Storage unavailable',
     primaryAction: 'Try again',
     live: 'alert',
   },
   recovering: {
-    state: { kind: 'recovering', projectId },
+    state: { kind: 'recovering', routeKey: projectId },
     title: 'Finishing setup',
     primaryAction: undefined,
     live: 'status',
   },
   'recovery-failed': {
-    state: { kind: 'recovery-failed', projectId, reason: 'workspace-unavailable' },
+    state: { kind: 'recovery-failed', routeKey: projectId, reason: 'workspace-unavailable' },
     title: 'Setup paused',
     primaryAction: 'Try again',
     live: 'alert',
   },
   'native-kernel': {
-    state: { kind: 'native-kernel', projectId, project, kernelName: 'PicoGK' },
+    state: { kind: 'native-kernel', routeKey: projectId, project, kernelName: 'PicoGK' },
     title: 'PicoGK needs Tau Desktop',
     primaryAction: 'Get Tau Desktop',
     live: undefined,
   },
   'access-error': {
-    state: { kind: 'access-error', projectId, error: new Error('worker did not respond within 8000 ms') },
+    state: { kind: 'access-error', routeKey: projectId, error: new Error('worker did not respond within 8000 ms') },
     title: "Couldn't check this project",
     primaryAction: 'Try again',
     live: 'alert',
@@ -259,7 +260,7 @@ describe('ProjectRouteNotice', () => {
   });
 
   it('should return no notice for the editor state', () => {
-    expect(describeProjectRouteNotice({ kind: 'editor', projectId, project })).toBeUndefined();
+    expect(describeProjectRouteNotice({ kind: 'editor', routeKey: projectId, project })).toBeUndefined();
   });
 
   /* Nothing to say yet is the workspace arriving: the same skeleton the session gate shows next. */
@@ -273,13 +274,13 @@ describe('ProjectRouteNotice', () => {
   });
 
   it.each(closeReasons)('should describe a %s close', (reason, description) => {
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason }} />);
+    render(<ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason }} />);
 
     expect(screen.getByText(description)).toBeInTheDocument();
   });
 
   it("should state the registry's real idle window in the idle close", () => {
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason: 'idle' }} />);
+    render(<ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason: 'idle' }} />);
 
     expect(
       screen.getByText('Closed to save memory after 45 min idle. Its files and chats are saved.'),
@@ -287,7 +288,7 @@ describe('ProjectRouteNotice', () => {
   });
 
   it.each(recoveryFailures)('should describe the %s recovery failure', (reason, title, primaryAction) => {
-    render(<ProjectRouteNotice state={{ kind: 'recovery-failed', projectId, reason }} />);
+    render(<ProjectRouteNotice state={{ kind: 'recovery-failed', routeKey: projectId, reason }} />);
 
     expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     expect(screen.getAllByRole('button')[0]).toHaveAccessibleName(primaryAction);
@@ -305,7 +306,7 @@ describe('ProjectRouteNotice', () => {
     });
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
-    render(<ProjectRouteNotice state={{ kind: 'session-failed', projectId, project }} />);
+    render(<ProjectRouteNotice state={{ kind: 'session-failed', routeKey: projectId, project }} />);
 
     const alert = screen.getByRole('alert');
     expect(within(alert).getByRole('heading', { level: 3, name: 'You’re offline' })).toBeInTheDocument();
@@ -325,7 +326,7 @@ describe('ProjectRouteNotice', () => {
   it('should say a failed open failed once the page reads online, with the same one action', async () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
-    render(<ProjectRouteNotice state={{ kind: 'session-failed', projectId, project }} />);
+    render(<ProjectRouteNotice state={{ kind: 'session-failed', routeKey: projectId, project }} />);
 
     expect(screen.queryByText('Project closed')).toBeNull();
     /* Staging QA (2026-11-27 recheck 4): a local project whose session passed its start bound under main-thread load
@@ -344,7 +345,7 @@ describe('ProjectRouteNotice', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
-    render(<ProjectRouteNotice state={{ kind: 'session-failed', projectId, project }} />);
+    render(<ProjectRouteNotice state={{ kind: 'session-failed', routeKey: projectId, project }} />);
 
     const alert = screen.getByRole('alert');
     expect(within(alert).getByRole('heading', { level: 3, name: 'Couldn’t open this project' })).toBeInTheDocument();
@@ -382,10 +383,14 @@ describe('ProjectRouteNotice', () => {
       copy: 'Couldn’t open this project. Try again.',
     },
   ])('should describe a failed open $name', ({ isOffline, isCloudPending, copy }) => {
-    const spec = describeProjectRouteNotice({ kind: 'session-failed', projectId, project }, idleWindowMilliseconds, {
-      isOffline,
-      isCloudPending,
-    });
+    const spec = describeProjectRouteNotice(
+      { kind: 'session-failed', routeKey: projectId, project },
+      idleWindowMilliseconds,
+      {
+        isOffline,
+        isCloudPending,
+      },
+    );
     expect(announcementOf([spec!.title, spec!.description])).toBe(copy);
     expect(spec!.actions).toEqual([expect.objectContaining({ label: 'Try again', run: 'reload', isPrimary: true })]);
   });
@@ -399,13 +404,15 @@ describe('ProjectRouteNotice', () => {
 
   it('should keep a closed project closed while the page reads offline', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason: 'user' }} />);
+    render(<ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason: 'user' }} />);
 
     expect(screen.getByRole('heading', { level: 3, name: 'Project closed' })).toBeInTheDocument();
   });
 
   it('should name the project in the pane header, and the address when it is missing', () => {
-    const { rerender } = render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason: 'user' }} />);
+    const { rerender } = render(
+      <ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason: 'user' }} />,
+    );
     expect(screen.getByText('planetary-gear')).toBeInTheDocument();
 
     rerender(
@@ -419,16 +426,16 @@ describe('ProjectRouteNotice', () => {
   // ── Actions ────────────────────────────────────────────────────────────────
 
   it('should reopen a closed project through focus, and send the registry nothing itself', async () => {
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason: 'user' }} />);
+    render(<ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason: 'user' }} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Reopen project' }));
 
-    expect(focusSend.mock.calls).toEqual([[{ type: 'openRequested', projectId }]]);
+    expect(focusSend.mock.calls).toEqual([[{ type: 'openRequested', routeKey: projectId }]]);
     expect(send).not.toHaveBeenCalled();
   });
 
   it('should restore a trashed project and offer its Trash view', async () => {
-    render(<ProjectRouteNotice state={{ kind: 'trashed', projectId, project }} />);
+    render(<ProjectRouteNotice state={{ kind: 'trashed', routeKey: projectId, project }} />);
 
     /* Finding 2: deleting the open project closes its session too, so both
      * facts are true at once. Reopen must not be reachable here, or it would
@@ -446,7 +453,7 @@ describe('ProjectRouteNotice', () => {
     const retry = vi.fn();
     render(
       <ProjectRouteRetryContext.Provider value={retry}>
-        <ProjectRouteNotice state={{ kind: 'unavailable', projectId }} />
+        <ProjectRouteNotice state={{ kind: 'unavailable', routeKey: projectId }} />
       </ProjectRouteRetryContext.Provider>,
     );
 
@@ -467,7 +474,9 @@ describe('ProjectRouteNotice', () => {
 
   it('should offer only the projects for a native kernel while no non-prerelease desktop exists (DSK-7)', () => {
     vi.stubEnv('TAU_DESKTOP_RELEASED', 'false');
-    render(<ProjectRouteNotice state={{ kind: 'native-kernel', projectId, project, kernelName: 'PicoGK' }} />);
+    render(
+      <ProjectRouteNotice state={{ kind: 'native-kernel', routeKey: projectId, project, kernelName: 'PicoGK' }} />,
+    );
 
     expect(screen.queryByRole('button', { name: 'Get Tau Desktop' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to projects' })).toBeInTheDocument();
@@ -476,7 +485,9 @@ describe('ProjectRouteNotice', () => {
   it('should open Tau Desktop in a new tab for a native kernel', async () => {
     const open = vi.spyOn(globalThis, 'open').mockReturnValue(null);
     try {
-      render(<ProjectRouteNotice state={{ kind: 'native-kernel', projectId, project, kernelName: 'PicoGK' }} />);
+      render(
+        <ProjectRouteNotice state={{ kind: 'native-kernel', routeKey: projectId, project, kernelName: 'PicoGK' }} />,
+      );
 
       await userEvent.click(screen.getByRole('button', { name: 'Get Tau Desktop' }));
 
@@ -492,7 +503,7 @@ describe('ProjectRouteNotice', () => {
 
   it('should disclose the access error message', async () => {
     const error = new Error('worker did not respond within 8000 ms');
-    render(<ProjectRouteNotice state={{ kind: 'access-error', projectId, error }} />);
+    render(<ProjectRouteNotice state={{ kind: 'access-error', routeKey: projectId, error }} />);
 
     const details = screen.getByRole('button', { name: 'Details' });
     expect(details).toHaveAttribute('aria-expanded', 'false');
@@ -507,7 +518,7 @@ describe('ProjectRouteNotice', () => {
   it('should have no automated accessibility violations', async () => {
     const { baseElement: container } = render(
       <main>
-        <ProjectRouteNotice state={{ kind: 'unavailable', projectId }} />
+        <ProjectRouteNotice state={{ kind: 'unavailable', routeKey: projectId }} />
       </main>,
     );
 
@@ -565,7 +576,7 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
       type: 'routeRequested',
       requestId: 'route:1',
       slugs: { workspaceSlug: 'rifont', projectSlug: 'planetary-gear' },
-      projectId,
+      routeKey: projectId,
     });
     await vi.waitFor(() => {
       expect(registry.getSnapshot().context.refs[projectId]).toBeDefined();
@@ -579,7 +590,7 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
     state: 'failed' | undefined,
   ): Promise<void> => {
     const session = registry.getSnapshot().context.refs[projectId];
-    registry.send({ type: 'close', projectId, reason: 'user' });
+    registry.send({ type: 'close', routeKey: projectId, reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await vi.waitFor(() => {
       expect(registry.getSnapshot().context.status[projectId]?.state).toBe(state);
@@ -596,11 +607,13 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
   it('should spawn a session for the project it reopens and touch it', async () => {
     const { registry } = await compose(nativeProject);
     await closeTo(registry, undefined);
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project: nativeProject, reason: 'user' }} />);
+    render(
+      <ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project: nativeProject, reason: 'user' }} />,
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Reopen project' }));
 
     await vi.waitFor(() => {
-      expect(registry.getSnapshot().context.refs[projectId]?.getSnapshot().context.projectId).toBe(projectId);
+      expect(registry.getSnapshot().context.refs[projectId]?.getSnapshot().context.routeKey).toBe(projectId);
     });
     expect(registry.getSnapshot().context.touchOrder[projectId]).toBeGreaterThan(0);
   });
@@ -613,14 +626,14 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
     const { registry } = await compose();
     const closing = registry.getSnapshot().context.refs[projectId];
     const release = opener.latest(projectId)!.hold((signal) => signal === 'flush:close');
-    registry.send({ type: 'close', projectId, reason: 'memory' });
+    registry.send({ type: 'close', routeKey: projectId, reason: 'memory' });
     closing?.send({ type: 'confirmClose' });
     await vi.waitFor(() => {
       expect(closeFlushes()).toBe(1);
     });
     expect(registry.getSnapshot().context.status[projectId]?.state).toBe('closing');
 
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason: undefined }} />);
+    render(<ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason: undefined }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reopen project' }));
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 50);
@@ -645,7 +658,7 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
     await closeTo(registry, 'failed');
     opener.latest(projectId)!.refuse(undefined, 'closeRuntime');
 
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason: 'user' }} />);
+    render(<ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason: 'user' }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reopen project' }));
 
     await vi.waitFor(() => {
@@ -666,7 +679,7 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
     expect(failed?.getSnapshot().context.runs).toEqual(['run']);
     opener.latest(projectId)!.refuse(undefined, 'closeRuntime');
 
-    render(<ProjectRouteNotice state={{ kind: 'closed', projectId, project, reason: 'user' }} />);
+    render(<ProjectRouteNotice state={{ kind: 'closed', routeKey: projectId, project, reason: 'user' }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reopen project' }));
 
     await vi.waitFor(() => {

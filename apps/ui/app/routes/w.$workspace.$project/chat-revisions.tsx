@@ -151,9 +151,9 @@ export function ChatRevisions({
   readonly isExpanded?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
 }): React.JSX.Element {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   /* The toolbar chip reads as pressed while History is on screen (C2). */
-  useReportHistoryPaneShown(projectId, isExpanded);
+  useReportHistoryPaneShown(routeKey, isExpanded);
   return (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent>
@@ -180,9 +180,9 @@ const workingPhases: ReadonlySet<string> = new Set(['admitted', 'running', 'paus
  * @returns The working chat's name while such a turn runs (empty when it has none), else `undefined`.
  */
 const useAgentWorkHere = (status: RevisionStatusProjection | undefined): string | undefined => {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const store = useChatSessionStore();
-  const { chats } = useChatRecords(projectId);
+  const { chats } = useChatRecords(routeKey);
   const checkoutId = status?.checkoutId;
   const liveCheckoutId = status?.liveCheckoutId ?? status?.checkoutId;
   const subscribe = useCallback(
@@ -192,7 +192,7 @@ const useAgentWorkHere = (status: RevisionStatusProjection | undefined): string 
         for (const unsubscribe of unsubscribes) {
           unsubscribe();
         }
-        unsubscribes = store.observedChatIdsOf(projectId).map((chatId) => store.subscribeProjection(chatId, listener));
+        unsubscribes = store.observedChatIdsOf(routeKey).map((chatId) => store.subscribeProjection(chatId, listener));
       };
       const unsubscribeMembership = store.subscribeMembership(() => {
         bind();
@@ -206,16 +206,16 @@ const useAgentWorkHere = (status: RevisionStatusProjection | undefined): string 
         }
       };
     },
-    [projectId, store],
+    [routeKey, store],
   );
   const working = useSyncExternalStore(
     subscribe,
     () =>
       store
-        .observedChatIdsOf(projectId)
+        .observedChatIdsOf(routeKey)
         .filter((chatId) => {
           /* This working copy's chat (project identity W8). */
-          const projection = store.getProjection({ routeKey: projectId, chatId });
+          const projection = store.getProjection({ routeKey, chatId });
           return projection !== undefined && workingPhases.has(selectRunPhase(projection));
         })
         .join('|'),
@@ -238,7 +238,7 @@ const useAgentWorkHere = (status: RevisionStatusProjection | undefined): string 
  * @returns The header.
  */
 function WhereYouAre(): React.JSX.Element {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const { line } = useRevisions();
   const { where, facts, head, status } = useRevisionFacts();
   const role = useProjectRole();
@@ -333,7 +333,7 @@ function WhereYouAre(): React.JSX.Element {
             <Skeleton className='h-6 w-24 rounded-full' />
           </span>
         ) : (
-          <BranchChip projectId={projectId} branch={line.name} isBranchable={canBranch} />
+          <BranchChip projectId={routeKey} branch={line.name} isBranchable={canBranch} />
         )}
         {headVersion === undefined ? null : (
           <span data-slot='at-version' className='min-w-0 text-xs text-muted-foreground'>
@@ -1142,12 +1142,12 @@ function HistoryGraphFrame({
  * @returns The list.
  */
 function HistoryList(): React.JSX.Element {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const status = useRevisionStatus();
   const view = useRevisions();
   const { headRevisionId, line, isDirty } = view;
   const { restore, isBusy } = useRestoreToPoint();
-  const revealed = useRevisionReveal(projectId);
+  const revealed = useRevisionReveal(routeKey);
   const branch = line.kind === 'unknown' ? undefined : line.name;
   const {
     filter,
@@ -1533,9 +1533,9 @@ function useConflictTexts(): Readonly<Record<string, ConflictMaterialization>> {
  * @returns The alerts, or nothing.
  */
 function RevisionAlerts(): React.JSX.Element | undefined {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const status = useRevisionStatus();
-  const outcomes = useTurnOutcomes(projectId);
+  const outcomes = useTurnOutcomes(routeKey);
   /* `attention` counts conflicts too, and a conflicted merge saved everything it was asked to (review R5). */
   const unsaved = status === undefined ? 0 : status.attention - status.conflicts.length;
   if (outcomes.length === 0 && unsaved <= 0) {
@@ -1574,7 +1574,7 @@ function RevisionAlerts(): React.JSX.Element | undefined {
             variant='outline'
             className='ml-auto'
             onClick={() => {
-              clearTurnOutcome(projectId, outcome.turnId);
+              clearTurnOutcome(routeKey, outcome.turnId);
             }}
           >
             Dismiss
@@ -1600,7 +1600,7 @@ function RevisionAlerts(): React.JSX.Element | undefined {
  * @returns The pane body.
  */
 export function RevisionsPanelBody(): React.JSX.Element {
-  const { projectId, cloudProjectId, projectRef } = useProject();
+  const { routeKey, cloudProjectId, projectRef } = useProject();
   const project = useSelector(projectRef, (snapshot) => snapshot.context.project);
   const { updateProject } = useProjectManager();
   const { revisions, line, isLoading } = useRevisions();
@@ -1692,7 +1692,7 @@ export function RevisionsPanelBody(): React.JSX.Element {
             syncChats={project?.syncChats !== false}
             onSyncChatsChange={(enabled) => {
               // oxlint-disable-next-line promise/prefer-await-to-then, tau-lint/no-async-iife -- a refused manifest write is named, not left loose
-              void updateProject(projectId, { syncChats: enabled }).catch(reportSyncSettingError);
+              void updateProject(routeKey, { syncChats: enabled }).catch(reportSyncSettingError);
             }}
             {...(plan.isResolved
               ? {
@@ -1704,7 +1704,7 @@ export function RevisionsPanelBody(): React.JSX.Element {
             signInHref={signIn}
             role={projectRole}
             isSignedOut={isSignedOut}
-            projectId={projectId}
+            projectId={routeKey}
             cloudProjectId={cloudProjectId}
             isLineKnown={line.kind !== 'unknown'}
             /* Sync pushes every branch; an unborn one is not on GitHub yet (D92). */

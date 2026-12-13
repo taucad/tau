@@ -39,7 +39,7 @@ vi.mock('#hooks/active-chat-provider.js', async (importOriginal) => ({
 vi.mock('#hooks/use-privacy-preferences.js', () => ({
   usePrivacyPreferences: () => ({ preferences: { allowsAiTraining: true, allowsUsageMetrics: true } }),
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project_rating' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project_rating' }) }));
 vi.mock('#hooks/use-telemetry-purposes.js', () => ({
   useTelemetryPurposes: () => ({
     isAllowed: (purpose: string) => purpose === 'feedback',

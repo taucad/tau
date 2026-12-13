@@ -43,7 +43,7 @@ vi.mock('#hooks/use-chat.js', () => ({
     selector({ ...chatState, projection: chatLog.projection }),
   useChatActions: () => ({ continueChat }),
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 vi.mock('#hooks/use-revisions.js', () => ({
   useRevisionChangesSince: vi.fn(),
   useRevisionsOnLine: vi.fn(),

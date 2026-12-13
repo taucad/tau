@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useLiveProjectIds } from '#hooks/use-sessions.js';
+import { useLiveRouteKeys } from '#hooks/use-sessions.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { isMemoryConstrainedDevice } from '@taucad/ui-core/lib/device-memory-class';
 import { busyKillPhases, getDocumentMemoryKillSignal, killBusyHeartbeatMilliseconds } from '#lib/memory-kill-signal.js';
@@ -197,7 +197,7 @@ const noChats = (): number => 0;
  */
 export function DocumentMemoryKillReporter(): React.JSX.Element {
   const [signal] = useState(() => getDocumentMemoryKillSignal(deviceClass, readRouteId));
-  const liveProjectCount = useLiveProjectIds().length;
+  const liveProjectCount = useLiveRouteKeys().length;
   const chats = useChatSessionStore();
   const chatCount = useSyncExternalStore(
     useCallback((listener: () => void) => chats.subscribeMembership(listener), [chats]),

@@ -6,6 +6,7 @@
  * asks whether its kernel is current, flushes it before a replacement (A6e) and closes what it built. So a plain object a test moves stands in for the
  * runtime, and a no-op actor for its root.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { Topic } from '@taucad/events';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
@@ -22,7 +23,7 @@ export type SessionRuntimeStandIn = SessionRuntime &
   Readonly<{
     /** What the child built it for. */
     input: Readonly<{
-      projectId: string;
+      routeKey: WorkingCopyId;
       fileManagerRef: FileManagerRef;
       request: ProjectSessionOpenRequest | undefined;
     }>;
@@ -80,7 +81,7 @@ export function openSessionRuntimeStandIn(
 ): SessionRuntimeStandIn {
   const root = createActor(createCallbackLogic(() => undefined)).start();
   let current: SessionRuntimeFacts = { ...loadedSessionRuntimeFacts, ...facts };
-  const changes = new Topic<void>({ name: `test.sessionRuntime.${input.projectId}` });
+  const changes = new Topic<void>({ name: `test.sessionRuntime.${input.routeKey}` });
   const chats: SessionRuntimeChat[] = [];
   let kernelCurrent = true;
   let closed = false;
@@ -183,9 +184,9 @@ export type SessionRuntimeOpenerStandIn = SessionRuntimeOpener &
   Readonly<{
     built: readonly SessionRuntimeStandIn[];
     /** The latest stand-in built for a project, if any. */
-    latest: (projectId: string) => SessionRuntimeStandIn | undefined;
-    /** Run `prepare` on each stand-in as it is built for `projectId`, before the session hears of it. */
-    onBuilt: (projectId: string, prepare: (standIn: SessionRuntimeStandIn) => void) => void;
+    latest: (routeKey: WorkingCopyId) => SessionRuntimeStandIn | undefined;
+    /** Run `prepare` on each stand-in as it is built for `routeKey`, before the session hears of it. */
+    onBuilt: (routeKey: WorkingCopyId, prepare: (standIn: SessionRuntimeStandIn) => void) => void;
     /** Tell every child the device's choices changed. */
     changeChoices: () => void;
   }>;
@@ -203,13 +204,13 @@ export function sessionRuntimeOpenerStandIn(facts: Partial<SessionRuntimeFacts> 
   const choices = new Topic<void>({ name: 'test.sessionRuntime.choices' });
   return {
     built,
-    latest: (projectId) => built.findLast((standIn) => standIn.input.projectId === projectId),
-    onBuilt: (projectId, prepare) => {
-      preparers.set(projectId, prepare);
+    latest: (routeKey) => built.findLast((standIn) => standIn.input.routeKey === routeKey),
+    onBuilt: (routeKey, prepare) => {
+      preparers.set(routeKey, prepare);
     },
     open: async (input) => {
       const standIn = openSessionRuntimeStandIn(input, facts);
-      preparers.get(input.projectId)?.(standIn);
+      preparers.get(input.routeKey)?.(standIn);
       built.push(standIn);
       return standIn;
     },

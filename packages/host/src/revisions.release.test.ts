@@ -9,6 +9,7 @@ import { revisionId } from '@taucad/revisions/algorithms';
 import { expect, it, vi } from 'vitest';
 
 import { createProjectRevisions } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /* Whether each watcher the host opened is still open. */
 const watching = vi.hoisted((): Array<{ open: boolean }> => []);
@@ -35,7 +36,7 @@ it('should refuse release when the pending queue cannot be written and keep the 
   await filesystem.writeFile('main.ts', 'first');
   const port = createIsomorphicGitRevisionPort({
     filesystem,
-    checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => filesystem },
+    checkouts: { projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'), root: () => filesystem },
   });
   let refuseQueue = true;
   const write = filesystem.writeFile.bind(filesystem);
@@ -48,7 +49,7 @@ it('should refuse release when the pending queue cannot be written and keep the 
   const revisions = createProjectRevisions({
     via: 'desktop',
     workspaceRoot,
-    projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+    projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     watchWorkspace: false,
     filesystem: () => filesystem,
     port: {
@@ -93,7 +94,7 @@ it('should stop watching when a close cannot record, and read the whole checkout
   await filesystem.writeFile('main.ts', 'first');
   const port = createIsomorphicGitRevisionPort({
     filesystem,
-    checkouts: { projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', root: () => filesystem },
+    checkouts: { projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'), root: () => filesystem },
   });
   let refuseQueue = true;
   const write = filesystem.writeFile.bind(filesystem);
@@ -107,7 +108,7 @@ it('should stop watching when a close cannot record, and read the whole checkout
   const revisions = createProjectRevisions({
     via: 'desktop',
     workspaceRoot,
-    projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+    projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
     filesystem: () => filesystem,
     port: {
       ...port,

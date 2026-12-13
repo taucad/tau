@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID, X509Certificate } from 'node:crypto';
 import { createSocket } from 'node:dgram';
@@ -283,7 +284,7 @@ describe('createMachineSecretStore', () => {
 describe('createNodeMachineRuntime', () => {
   const bytes = new TextEncoder().encode('G28\n');
   const artifact: MachineArtifactReference = {
-    projectId: 'proj_000000000000000000001',
+    projectId: projectIdSchema.parse('proj_000000000000000000001'),
     path: 'part.gcode.3mf',
     digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}` as MachineArtifactReference['digest'],
     length: bytes.byteLength,

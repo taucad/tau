@@ -177,10 +177,10 @@ function useProjectStatus(): Readonly<{
   /** The desktop trigger's words for the records, announced as it announces them. */
   issuesName: string;
 }> {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const { where, facts, status } = useRevisionFacts();
   const followChat = useFollowChat(status, where.branch);
-  const issues = summarizeRecordIssues(useRecordIssues(projectId));
+  const issues = summarizeRecordIssues(useRecordIssues(routeKey));
   return {
     line: selectProjectStatusLine({ facts, branch: where.branch, issues, followBranch: followChat?.branch }),
     facts,

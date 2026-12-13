@@ -32,7 +32,7 @@ vi.mock('#hooks/use-cad-agent-config.js', () => ({
 vi.mock('#hooks/use-credit-preflight.js', () => ({ useCreditPreflight: () => harness.creditPreflight }));
 vi.mock('#hooks/active-chat-provider.js', () => ({ useActiveChatSession: () => ({ activeChatId: 'chat_1' }) }));
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: () => ({ get: () => undefined }) }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'proj_1' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'proj_1' }) }));
 vi.mock('#lib/tau-cloud-intent.js', () => ({
   isCloudProjectPending: () => harness.cloudOpenPending,
   canOpenCloudProject: () => harness.canOpen,

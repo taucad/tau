@@ -30,7 +30,7 @@ vi.mock('#lib/agent-host-placement.js', () => ({
   agentPlacementOf: (execution: { hostId?: string }) => (execution.hostId === 'desktop' ? 'desktop' : 'cloud'),
   desktopWorkspaceRoot: async (projectId: string) => `/home/me/Tau/${projectId}`,
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project-1' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project-1' }) }));
 vi.mock('#hooks/active-chat-provider.js', () => ({
   useChatComposer: () => ({
     execution: { execution: state.execution },

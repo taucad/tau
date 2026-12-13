@@ -25,6 +25,7 @@ import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 
 import { createProjectRevisions } from '#revisions.js';
 import type { ProjectRevisions } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 type WatchListener = nodeFs.WatchListener<string>;
 
@@ -100,12 +101,15 @@ const open = async () => {
   });
   const port = createIsomorphicGitRevisionPort({
     filesystem: new NodeFsProvider(workspaceRoot),
-    checkouts: { projectId: 'project-feed', root: () => new NodeFsProvider(workspaceRoot) },
+    checkouts: {
+      projectId: projectIdSchema.parse('proj_Feed00000000000000000'),
+      root: () => new NodeFsProvider(workspaceRoot),
+    },
   });
   const revisions = createProjectRevisions({
     via: 'desktop',
     workspaceRoot,
-    projectId: 'project-feed',
+    projectId: projectIdSchema.parse('proj_Feed00000000000000000'),
     port,
     filesystem: () => counted,
   });

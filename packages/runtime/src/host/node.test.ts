@@ -1,4 +1,6 @@
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MessageChannel } from 'node:worker_threads';
@@ -172,7 +174,7 @@ const candidateA = candidateFor('candidate-a', 'physical-1');
 const candidateB = candidateFor('candidate-b', 'physical-1');
 
 const artifact: MachineArtifactReference = {
-  projectId: 'proj_0123456789abcdefghijK',
+  projectId: projectIdSchema.parse('proj_0123456789abcdefghijK'),
   path: '.tau/artifacts/3333/part.gcode',
   digest: `sha256:${'3'.repeat(64)}` as ContentDigest,
   length: 128,
@@ -1952,7 +1954,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
 
   it('should list and watch jobs by project', async () => {
     const fixture = await boundPrinter(storedJobs().facet);
-    const otherProject = 'proj_ZYXWVUTSRQPONMLKJIHGF';
+    const otherProject = projectIdSchema.parse('proj_ZYXWVUTSRQPONMLKJIHGF');
     const watched = fixture.client.watchJobs({ projectId: otherProject })[Symbol.asyncIterator]();
     await request(fixture.client, 'job-1');
     currentTime.value += 1000;
@@ -1963,7 +1965,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       configuration: {},
       requestedBy: agent,
     });
-    const ids = async (projectId?: string): Promise<string[]> => {
+    const ids = async (projectId?: ProjectId): Promise<string[]> => {
       const listed = await fixture.client.listJobs(projectId === undefined ? {} : { projectId });
       return listed.map(({ jobId }) => jobId);
     };

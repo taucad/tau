@@ -8,8 +8,9 @@ import type { RevisionPort } from '@taucad/revisions';
 import { expect, it, vi } from 'vitest';
 
 import { createProjectRevisions, openProjectRevisions } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
-const projectId = 'proj_W9HostHeldAAAAAAAAAA';
+const projectId = projectIdSchema.parse('proj_W9Hostheldaaaaaaaaaa0');
 
 const openAt = (filesystem: NodeFsProvider, workspaceRoot: string) =>
   createProjectRevisions({
@@ -95,7 +96,7 @@ it('should unlink a held copy’s own cloud origin at open in safe mode', async 
   const filesystem = new NodeFsProvider(workspaceRoot);
   await filesystem.writeFile('main.ts', 'first');
   /* A project id as the cloud's addresses carry it, so the address alone names the project. */
-  const ownId = 'proj_W9HostSafeOriginAAAAA';
+  const ownId = projectIdSchema.parse('proj_W9HostSafeOriginAAAAA');
   const port = createIsomorphicGitRevisionPort({
     filesystem,
     checkouts: { projectId: ownId, root: () => filesystem },
@@ -137,14 +138,17 @@ it('should refuse a separateCopy whose id is not a project id, and answer the pr
     ).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' });
     await expect(filesystem.exists('.git/tau-cloud-hold.json')).resolves.toBe(false);
 
-    const first = await revisions.channel.request({ command: 'separateCopy', projectId: 'proj_W9HostFirstAAAAAAAAAA' });
+    const first = await revisions.channel.request({
+      command: 'separateCopy',
+      projectId: projectIdSchema.parse('proj_W9HostFirstAAAAAAAAAA'),
+    });
     const retried = await revisions.channel.request({
       command: 'separateCopy',
-      projectId: 'proj_W9HostRetryAAAAAAAAAA',
+      projectId: projectIdSchema.parse('proj_W9HostRetryAAAAAAAAAA'),
     });
 
-    expect(first.result).toStrictEqual({ projectId: 'proj_W9HostFirstAAAAAAAAAA' });
-    expect(retried.result).toStrictEqual({ projectId: 'proj_W9HostFirstAAAAAAAAAA' });
+    expect(first.result).toStrictEqual({ projectId: projectIdSchema.parse('proj_W9HostFirstAAAAAAAAAA') });
+    expect(retried.result).toStrictEqual({ projectId: projectIdSchema.parse('proj_W9HostFirstAAAAAAAAAA') });
   } finally {
     await revisions.release();
     await rm(workspaceRoot, { recursive: true, force: true });

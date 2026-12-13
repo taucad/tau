@@ -22,6 +22,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { createProviderRpcFileSystem } from '#registry/provider-file-system.js';
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import type { ChatToolRegistryOptions } from '#registry/tool-registry.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const emptyFileSystem = (): RpcFileSystem => ({
   readFile: async () => 'export const main = 1;\n',
@@ -217,7 +218,7 @@ describe('createChatToolRegistry listing', () => {
       revisions: { log: vi.fn(), diff: vi.fn(), describe: vi.fn(), conflict: vi.fn() },
       // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing never calls a client.
       machines: { available: true } as unknown as NonNullable<ChatToolRegistryOptions['machines']>,
-      print: { projectId: 'proj_listed', readArtifact: vi.fn() },
+      print: { projectId: projectIdSchema.parse('proj_listed000000000000000'), readArtifact: vi.fn() },
       // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing never calls a client.
       web: {} as unknown as NonNullable<ChatToolRegistryOptions['web']>,
       shell: { identity: { platform: 'linux', kind: 'bash', shellVersion: '5.2.21(1)-release' }, run: vi.fn() },

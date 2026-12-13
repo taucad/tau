@@ -24,7 +24,7 @@ const mocks = vi.hoisted((): { routeKey: string; cloudProjectId: ProjectId | und
 // eslint-disable-next-line @typescript-eslint/naming-convention -- ENV/TAU_API_URL mirror environment.config's exported contract.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.example' } }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: mocks.routeKey, cloudProjectId: mocks.cloudProjectId }),
+  useProject: () => ({ routeKey: mocks.routeKey, cloudProjectId: mocks.cloudProjectId }),
 }));
 
 const digest = `sha256:${'a'.repeat(64)}`;

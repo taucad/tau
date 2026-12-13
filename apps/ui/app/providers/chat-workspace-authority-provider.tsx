@@ -124,7 +124,7 @@ export const waitForRootedBridgeOpener = async (fileManagerRef: FileManagerRef):
 export function ChatWorkspaceAuthorityProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const { patchChat, invalidateProjectedChats } = useProjectManager();
   /* A placed chat is one of this project's: its record is in the working copy this route names. */
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const chatSessions = useChatSessionStore();
   /* This is a passive consumer of the retained project session's connection;
    * `ProjectSessionBinding` owns its lifecycle once for the whole subtree. */
@@ -144,9 +144,9 @@ export function ChatWorkspaceAuthorityProvider({ children }: { readonly children
   );
   const placeChat = useCallback(
     async (chatId: string, checkoutId: string): Promise<void> => {
-      await patchChat(chatWorkingCopyOf(projectId).workingCopyId, chatId, 'checkoutId', checkoutId);
+      await patchChat(chatWorkingCopyOf(routeKey).workingCopyId, chatId, 'checkoutId', checkoutId);
     },
-    [patchChat, projectId],
+    [patchChat, routeKey],
   );
 
   const value = useMemo<ChatWorkspaceAuthorityContextValue>(

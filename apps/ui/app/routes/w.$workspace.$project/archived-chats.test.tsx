@@ -24,7 +24,7 @@ const notify = (): void => {
     listener();
   }
 };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project_one' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project_one' }) }));
 vi.mock('#hooks/use-chat-records.js', () => ({
   useChatRecords: (projectId: string, options: unknown) => {
     fixture.reads(projectId, options);

@@ -2,6 +2,7 @@
  * The app's binding of the project library (`@taucad/project-library/runtime/project-library`): the rows that need the app's
  * runtime, worker, chat store and device storage. The service's own rows are project-library's suites.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import * as Cookies from 'es-cookie';
@@ -11,7 +12,10 @@ import { testRootFiles } from '#runtime/project-library.fixture.js';
 import { mock } from 'vitest-mock-extended';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ChatStorage } from '@taucad/project-library/types/chat-storage.types';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { ProjectLibraryFacade } from '#runtime/file-manager-facade.js';
+
+const keyP1 = routeKeyFixture('p1');
 
 /** The working copy whose layout is read. */
 const copy = workingCopyIdSchema.parse('wc_layout000000000000000');
@@ -94,12 +98,12 @@ describe('ProjectLibrary (app binding)', () => {
     const library = selectRuntimeProjectLibrary(runtime);
     /* Neither refuses for want of the registry or the chat store, which a library built without them would. */
     /* A project id, as discovery parses one: the quiescence read names its migrated working copy (W3). */
-    const projectId = 'proj_p1000000000000000000x';
+    const projectId = routeIdOf('proj_p1000000000000000000x');
     await expect(library.commands.closeProjectSession(projectId)).resolves.toBeUndefined();
     await expect(library.commands.verifyProjectQuiescent(projectId)).resolves.toBeUndefined();
     const root = testRootFiles(mock<ProjectLibraryFacade>());
     const unwired = new ProjectLibrary({ queryClient: new QueryClient(), rootFiles: () => root });
     libraries.push(unwired);
-    await expect(unwired.commands.closeProjectSession('p1')).rejects.toThrow('built without the sessions registry');
+    await expect(unwired.commands.closeProjectSession(keyP1)).rejects.toThrow('built without the sessions registry');
   });
 });

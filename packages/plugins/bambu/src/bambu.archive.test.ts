@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { createHash } from 'node:crypto';
 
 import type { MachineArtifactReference } from '@taucad/runtime/machine';
@@ -13,7 +14,7 @@ const artifact = (
   bytes: Uint8Array<ArrayBuffer>,
   overrides: Partial<MachineArtifactReference> = {},
 ): MachineArtifactReference => ({
-  projectId: 'proj_0123456789abcdefghijK',
+  projectId: projectIdSchema.parse('proj_0123456789abcdefghijK'),
   path: 'known-good.gcode.3mf',
   digest: digest(bytes),
   length: bytes.byteLength,

@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { createHash } from 'node:crypto';
 
 import type { MachineArtifactReference } from '@taucad/runtime/machine';
@@ -16,7 +17,7 @@ const digest = (bytes: Uint8Array<ArrayBuffer>): MachineArtifactReference['diges
 const prepare = async (bytes: Uint8Array<ArrayBuffer>) =>
   prepareBambuArtifact({
     artifact: {
-      projectId: 'proj_000000000000000000001',
+      projectId: projectIdSchema.parse('proj_000000000000000000001'),
       path: 'cube.gcode.3mf',
       digest: digest(bytes),
       length: bytes.byteLength,

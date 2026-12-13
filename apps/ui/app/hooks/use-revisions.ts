@@ -23,7 +23,7 @@ import { holdRevisionGraph, refreshPushRecords } from '#lib/revision-pushes.js';
 import { useRevisionClient, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 
-const useProjectId = (): string => useProject().projectId;
+const useProjectId = (): string => useProject().routeKey;
 
 /* The cloud project the route's copy holds: the push records are read under it, and keyed by the route (D8). */
 const useCloudProjectId = (): ProjectId | undefined => useProject().cloudProjectId;

@@ -5,6 +5,7 @@
  * runtime starts once, after hydration, in `AppRuntimeProvider`'s one effect. Under StrictMode nothing is created
  * and nothing is started twice: `SessionsProvider` reads the registry the runtime made instead of creating one.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, StrictMode, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
@@ -23,9 +24,11 @@ import type { BootStage } from '#lib/boot-signals.js';
 import { createFakeEnvironmentHost } from '#runtime/environment.fixture.js';
 import type { FakeEnvironmentHost } from '#runtime/environment.fixture.js';
 import type * as SessionsStore from '#services/sessions-store.js';
-import { SessionsProvider, useLiveProjectIds, useSessions } from '#hooks/use-sessions.js';
+import { SessionsProvider, useLiveRouteKeys, useSessions } from '#hooks/use-sessions.js';
 import { UnloadProvider } from '#hooks/use-flush-on-close.js';
 import type { SessionsMachineEvent } from '#machines/sessions.machine.js';
+
+const keyP1 = routeKeyFixture('p1');
 
 const sessionsStore = vi.hoisted(() => ({ created: 0 }));
 /* T-R12.11: a stand-in for `rootFiles` the test moves to `ready`; unset, the runtime's own is read. */
@@ -59,7 +62,7 @@ type RenderRecord = Readonly<{ listeners: number; liveProjects: number; visible:
 
 function Probe({ host, renders }: { readonly host: FakeEnvironmentHost; readonly renders: RenderRecord[] }): ReactNode {
   const runtime = useAppRuntime();
-  const liveProjects = useLiveProjectIds().length;
+  const liveProjects = useLiveRouteKeys().length;
   const { visible } = useSelector(runtime, selectAppEnvironment);
   renders.push({ listeners: host.listeners().length, liveProjects, visible });
   return (
@@ -187,7 +190,7 @@ describe('AppRuntimeProvider start boundary', () => {
     function DirectOpen(): undefined {
       const sessions = useSessions();
       useEffect(() => {
-        const event: SessionsMachineEvent = { type: 'releaseMemory', keepProjectId: 'p1' };
+        const event: SessionsMachineEvent = { type: 'releaseMemory', keepRouteKey: keyP1 };
         sessions.send(event);
         atSend.push([...processed]);
       }, [sessions]);

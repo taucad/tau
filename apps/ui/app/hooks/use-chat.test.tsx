@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { memo } from 'react';
@@ -226,7 +227,7 @@ function createComposerWrapper() {
   };
 }
 
-const testProjectId = 'proj_test';
+const testProjectId = routeKeyFixture('proj_test');
 
 /** The admission the route publishes for the provider's gesture tests. */
 const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
@@ -266,7 +267,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
  * admission published through the same seam production uses.
  */
 function startTurnOwner(store: ChatSessionStore, chatId: string, admit = testAdmission): () => void {
-  const session = createActor(projectSessionMachine, { input: { projectId: testProjectId } });
+  const session = createActor(projectSessionMachine, { input: { routeKey: testProjectId } });
   session.start();
   const unpublish = publishChatTurnAdmission({ routeKey: testProjectId, chatId }, admit);
   const disconnect = store.publishProjectHostConnector(testProjectId, async () =>

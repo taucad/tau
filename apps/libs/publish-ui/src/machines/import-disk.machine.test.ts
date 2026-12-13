@@ -1,3 +1,5 @@
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { createActor, waitFor } from 'xstate';
@@ -5,6 +7,8 @@ import { importDiskMachine } from '#machines/import-disk.machine.js';
 import type { ImportOrigin, ImportPlanner } from '#machines/import-disk.machine.js';
 import type { ImportListing, ImportSourceDescriptor } from '@taucad/ui-core/machines/import-staging';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
+
+const createdRouteKey = workingCopyIdSchema.parse('wc_created00000000000000');
 
 const pickMainFile = (): string => 'main.ts';
 
@@ -38,11 +42,11 @@ function createTestActor(options?: {
   const machine = importDiskMachine.provide({
     actors: {
       createProjectActor: fromSafeAsync<
-        { type: 'projectCreated'; projectId: string },
+        { type: 'projectCreated'; routeKey: WorkingCopyId },
         { listing: ImportListing; origin: ImportOrigin; onProgress: (processed: number, total: number) => void }
       >(async ({ input }) => {
         options?.onCreate?.(input);
-        return { type: 'projectCreated', projectId: 'proj_123' };
+        return { type: 'projectCreated', routeKey: createdRouteKey };
       }),
     },
   });
@@ -71,7 +75,7 @@ describe('importDiskMachine', () => {
       expect(context.importName).toBe('Uploaded Files');
       expect(context.selectedMainFile).toBeUndefined();
       expect(context.error).toBeUndefined();
-      expect(context.projectId).toBeUndefined();
+      expect(context.routeKey).toBeUndefined();
       actor.stop();
     });
   });
@@ -189,7 +193,7 @@ describe('importDiskMachine', () => {
       await waitFor(actor, (s) => s.value === 'selectingMainFile');
       actor.send({ type: 'confirmImport' });
       await waitFor(actor, (s) => s.value === 'success');
-      expect(actor.getSnapshot().context.projectId).toBe('proj_123');
+      expect(actor.getSnapshot().context.routeKey).toBe(createdRouteKey);
       expect(progress).toStrictEqual([{ processed: 1, total: 2 }]);
       actor.stop();
     });
@@ -299,7 +303,7 @@ describe('importDiskMachine', () => {
       const { context } = actor.getSnapshot();
       expect(context.listing.files).toHaveLength(0);
       expect(context.error).toBeUndefined();
-      expect(context.projectId).toBeUndefined();
+      expect(context.routeKey).toBeUndefined();
       actor.stop();
     });
   });

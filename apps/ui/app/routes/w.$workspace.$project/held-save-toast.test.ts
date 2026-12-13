@@ -14,7 +14,7 @@ const runs = vi.hoisted((): { value: Runs } => ({ value: {} }));
 
 vi.mock('@taucad/ui/components/sonner', () => ({ toast: { info: toastInfo } }));
 vi.mock('react-router', () => ({ useNavigate: () => navigate }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 vi.mock('#hooks/use-chats.js', () => ({ useChats: () => ({ chats: [{ id: 'chat-mount', name: 'Mount holes' }] }) }));
 vi.mock('#hooks/use-project-slug-route.js', () => ({
   useProjectSlugs: () => ({ status: 'resolved', value: { workspaceSlug: 'w', projectSlug: 'bracket' } }),

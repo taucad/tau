@@ -18,6 +18,7 @@
  * in `evidence/browser-check.md`.
  */
 
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -32,6 +33,8 @@ import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
 import { FileTreePanelBody } from '#routes/w.$workspace.$project/chat-file-tree.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+
+const keyProject1 = routeKeyFixture('project-1');
 
 type UseSkillInvocation = ToolInvocation<typeof toolName.useSkill>;
 
@@ -146,7 +149,7 @@ const composedRow = (path: string, type: 'dir' | 'file'): [string, FileEntry] =>
 
 /** The shared project context the skill's file links read, rather than `useProject`. */
 const project: ProjectContextValue = {
-  projectId: 'project-1',
+  routeKey: keyProject1,
   cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: editorSend },

@@ -72,10 +72,10 @@ export const heldSaveCopy = (
  * @public
  */
 export function useHeldSaveToast(): (heldBy: TurnAttemptKey) => void {
-  const { projectId } = useProject();
-  const { chats } = useChats(projectId);
+  const { routeKey } = useProject();
+  const { chats } = useChats(routeKey);
   const store = useChatSessionStore();
-  const slugs = useProjectSlugs(projectId);
+  const slugs = useProjectSlugs(routeKey);
   const navigate = useNavigate();
   return useCallback(
     (heldBy: TurnAttemptKey) => {

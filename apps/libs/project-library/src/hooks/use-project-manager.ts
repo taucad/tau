@@ -61,16 +61,16 @@ export type ProjectManagerContextType = {
   /** Whether a journal row owns an import staging, so a failed create must leave it for its recovery (W7). */
   ownsImportStaging: (operationId: string) => Promise<boolean>;
   /** Rejects while `tau.json` is degraded: the normalized view is lossy (blueprint R4). */
-  updateProject: (projectId: string, update: PartialDeep<ProjectManifest>) => Promise<Project | undefined>;
+  updateProject: (routeKey: WorkingCopyId, update: PartialDeep<ProjectManifest>) => Promise<Project | undefined>;
   /** Rewrite a degraded `tau.json` as its normalized strict manifest; refuses a JSON syntax error. */
-  repairProject: (projectId: string) => Promise<Project | undefined>;
+  repairProject: (routeKey: WorkingCopyId) => Promise<Project | undefined>;
   /** Mark a working copy active: its own library row (project identity blueprint, audit row 14). */
   touchProject: (workingCopyId: WorkingCopyId, activityAt?: number) => Promise<ProjectLibraryState | undefined>;
   setGeoSpecCandidateConsent: (
     workingCopyId: WorkingCopyId,
     enabled: boolean,
   ) => Promise<ProjectLibraryState | undefined>;
-  duplicateProject: (projectId: string) => Promise<CreatedProject>;
+  duplicateProject: (routeKey: WorkingCopyId) => Promise<CreatedProject>;
   /** **Make a separate project** of a copy made outside Tau (project identity W9); see `ProjectCommands`. */
   makeSeparateProject: ProjectLibrary['commands']['makeSeparateProject'];
   /** What a held copy's line offers for its copied folder, and the choice recorded for it (W9); see `ProjectCommands`. */
@@ -83,26 +83,26 @@ export type ProjectManagerContextType = {
   getProjectListing: (options?: { includeDeleted?: boolean }) => Promise<ProjectListing>;
   /** The listing's query: the one key and function that write `['projects']` (D9). Readers spread it into `useQuery`. */
   projectListingQuery: ProjectLibrary['listingQuery'];
-  getProject: (projectId: string) => Promise<Project | undefined>;
-  getProjectRouteAccess: (projectId: string) => Promise<ProjectRouteAccess>;
+  getProject: (routeKey: WorkingCopyId) => Promise<Project | undefined>;
+  getProjectRouteAccess: (routeKey: WorkingCopyId) => Promise<ProjectRouteAccess>;
   getProjectLibraryState: (workingCopyId: WorkingCopyId) => Promise<ProjectLibraryState | undefined>;
-  restoreProject: (projectId: string) => Promise<boolean>;
+  restoreProject: (routeKey: WorkingCopyId) => Promise<boolean>;
   /** @returns whether a library row was actually trashed — a vanished row is not a success (DF3). */
-  deleteProject: (projectId: string) => Promise<boolean>;
+  deleteProject: (routeKey: WorkingCopyId) => Promise<boolean>;
   /**
    * Delete one exact directory for good: `locator`'s copy, or else the one the route binds (blueprint W0). `cancelled`
    * when no other copy held the id once the journal had waived the Trash for one: nothing was removed (FW3).
    */
-  permanentlyDeleteProject: (projectId: string, locator?: ProjectLocator) => Promise<PermanentDeleteOutcome>;
+  permanentlyDeleteProject: (routeKey: WorkingCopyId, locator?: ProjectLocator) => Promise<PermanentDeleteOutcome>;
   /** Refuse a delete while a stored chat's history is not caught up or work is running (row L7). */
-  verifyProjectQuiescent: (projectId: string) => Promise<void>;
+  verifyProjectQuiescent: (routeKey: WorkingCopyId) => Promise<void>;
   /**
    * Hold a closed project quiescent for an irreversible step (W30): its chat logs leased and read headlessly. Refuses
    * a run that has not ended, or a chat another tab leads; the caller releases it.
    */
-  leaseQuiescentProject: (projectId: string) => Promise<Readonly<{ lost: () => boolean; release: () => void }>>;
+  leaseQuiescentProject: (routeKey: WorkingCopyId) => Promise<Readonly<{ lost: () => boolean; release: () => void }>>;
   /** Close the project's live session and wait for the registry to drop it; nothing when it holds none. */
-  closeProjectSession: (projectId: string) => Promise<void>;
+  closeProjectSession: (routeKey: WorkingCopyId) => Promise<void>;
   /**
    * Bumped whenever a project's library row moves in or out of the Trash.
    *

@@ -15,8 +15,9 @@ import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { createProjectRevisions } from '#revisions.js';
 import type { HostRevisionEvent } from '#revisions.js';
 import { revisionEngineMaxRetryMilliseconds } from '#revision-engine-failures.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
-const projectId = 'proj_AAAAAAAAAAAAAAAAAAAAA';
+const projectId = projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA');
 const roots: string[] = [];
 const releases: Array<() => Promise<void>> = [];
 

@@ -2,6 +2,7 @@
  * The focus harness the focus tests share: recording ports, a step clock, the actor guard and the runtime schemas
  * (MC-R23, MC-R30). Every port records what focus sends it; the test plays the port's answer back as focus's event.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { Actor, AnyActorRef, AnyEventObject, StateValue } from 'xstate';
 import { StepClock } from '@taucad/xstate-testing/clock';
@@ -31,10 +32,10 @@ export const projectFixture = (id: string, entryPath = 'main.ts'): Project =>
    * and rows compare answers with toEqual, which a mock<Project>() proxy's extra members would break. */
   ({ id, name: id, assets: { main: { entryPath } } }) as unknown as Project;
 
-/** The slugs a project id is addressed by in these tests. */
-export const slugsOf = (projectId: string): Readonly<{ workspaceSlug: string; projectSlug: string }> => ({
+/** The slugs a route key (or an unresolved route's name) is addressed by in these tests. */
+export const slugsOf = (routeKey: string): Readonly<{ workspaceSlug: string; projectSlug: string }> => ({
   workspaceSlug: 'w',
-  projectSlug: projectId,
+  projectSlug: routeKey,
 });
 
 type HarnessOptions = Readonly<{
@@ -62,21 +63,21 @@ export type FocusHarness = Readonly<{
   ofType: (name: PortName, type: string) => Sent[];
   opens: () => Open[];
   lastOpen: () => Open;
-  lastFlush: () => Readonly<{ requestId: string; projectId: string }>;
+  lastFlush: () => Readonly<{ requestId: string; routeKey: WorkingCopyId }>;
   lastAsked: () => Asked;
   state: () => StateValue;
   context: () => FocusContext;
   /** The route commits a project URL and focus hears it. */
-  route: (requestId: string, projectId: string | undefined, extra?: Partial<RouteRequested>) => void;
+  route: (requestId: string, routeKey: WorkingCopyId | undefined, extra?: Partial<RouteRequested>) => void;
   home: (requestId: string) => void;
   answer: (requestId: string, answer: FocusAccessAnswer, epoch?: number) => void;
-  ready: (requestId: string, projectId: string, epoch?: number) => void;
+  ready: (requestId: string, routeKey: WorkingCopyId, epoch?: number) => void;
   loaded: () => void;
-  facts: (projectId: string, status: FocusSessionStatus) => void;
+  facts: (routeKey: WorkingCopyId, status: FocusSessionStatus) => void;
   settleOpen: (result: FocusOpenResult, requestId?: string) => void;
   settleFlush: (ok: boolean, requestId?: string) => void;
-  /** Open and focus `projectId` from `requestId`: answer ready, load, go live with both facts settled. */
-  focusOn: (requestId: string, projectId: string) => void;
+  /** Open and focus `routeKey` from `requestId`: answer ready, load, go live with both facts settled. */
+  focusOn: (requestId: string, routeKey: WorkingCopyId) => void;
 }>;
 
 /**
@@ -118,7 +119,7 @@ export const createFocusHarness = (options: HarnessOptions = {}): FocusHarness =
   const reported = new Map<string, Extract<FocusEvent, { type: 'sessionFacts' }>>();
   const send = (event: FocusEvent): void => {
     if (event.type === 'sessionFacts') {
-      reported.set(event.projectId, event);
+      reported.set(event.routeKey, event);
     }
     focus.send(event);
   };
@@ -132,7 +133,7 @@ export const createFocusHarness = (options: HarnessOptions = {}): FocusHarness =
     }
     return open;
   };
-  const lastFlush = (): Readonly<{ requestId: string; projectId: string }> => {
+  const lastFlush = (): Readonly<{ requestId: string; routeKey: WorkingCopyId }> => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the flush port records only focus's commands.
     const flush = ofType('flush', 'leaveFlushAsked').at(-1) as FocusFlushCommand | undefined;
     if (flush === undefined) {
@@ -148,16 +149,16 @@ export const createFocusHarness = (options: HarnessOptions = {}): FocusHarness =
     }
     return asked;
   };
-  const ready = (requestId: string, projectId: string, epoch = 0): void => {
-    send({ type: 'accessAnswered', requestId, epoch, answer: { status: 'ready', project: projectFixture(projectId) } });
+  const ready = (requestId: string, routeKey: WorkingCopyId, epoch = 0): void => {
+    send({ type: 'accessAnswered', requestId, epoch, answer: { status: 'ready', project: projectFixture(routeKey) } });
   };
   const settleOpen = (result: FocusOpenResult, requestId?: string): void => {
     const id = requestId ?? lastOpen().requestId;
     send({ type: 'openSettled', requestId: id, result });
     /* The wiring contract: the registry's channel is ordered, and facts follow every live answer. A spawn's first
      * facts are the test's to report, so facts are echoed only for a session already in the live set. */
-    const projectId = opens().find((open) => open.requestId === id)?.projectId;
-    const last = projectId === undefined ? undefined : reported.get(projectId);
+    const routeKey = opens().find((open) => open.requestId === id)?.routeKey;
+    const last = routeKey === undefined ? undefined : reported.get(routeKey);
     if ((result === 'live' || result === 'on-failed') && last !== undefined && last.status !== 'absent') {
       send(last);
     }
@@ -177,12 +178,12 @@ export const createFocusHarness = (options: HarnessOptions = {}): FocusHarness =
     ofType,
     state: () => focus.getSnapshot().value,
     context: () => focus.getSnapshot().context,
-    route: (requestId, projectId, extra = {}) => {
+    route: (requestId, routeKey, extra = {}) => {
       send({
         type: 'routeRequested',
         requestId,
-        slugs: slugsOf(projectId ?? 'unresolved'),
-        ...(projectId === undefined ? {} : { projectId }),
+        slugs: slugsOf(routeKey ?? 'unresolved'),
+        ...(routeKey === undefined ? {} : { routeKey }),
         ...extra,
       });
     },
@@ -196,20 +197,20 @@ export const createFocusHarness = (options: HarnessOptions = {}): FocusHarness =
     loaded: () => {
       send({ type: 'moduleLoaded' });
     },
-    facts: (projectId, status) => {
-      send({ type: 'sessionFacts', projectId, status });
+    facts: (routeKey, status) => {
+      send({ type: 'sessionFacts', routeKey, status });
     },
     settleOpen,
     settleFlush: (ok, requestId) => {
       send({ type: 'leaveFlushSettled', requestId: requestId ?? lastFlush().requestId, ok });
     },
-    focusOn: (requestId, projectId) => {
-      send({ type: 'routeRequested', requestId, slugs: slugsOf(projectId), projectId });
-      ready(requestId, projectId);
+    focusOn: (requestId, routeKey) => {
+      send({ type: 'routeRequested', requestId, slugs: slugsOf(routeKey), routeKey });
+      ready(requestId, routeKey);
       send({ type: 'moduleLoaded' });
-      send({ type: 'sessionFacts', projectId, status: 'live' });
+      send({ type: 'sessionFacts', routeKey, status: 'live' });
       const open = opens().at(-1);
-      if (open?.projectId === projectId) {
+      if (open?.routeKey === routeKey) {
         settleOpen('live', open.requestId);
       }
     },

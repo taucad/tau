@@ -40,7 +40,7 @@ vi.mock('@xstate/react', () => ({
 }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: routeKey,
+    routeKey,
     projectRef: { getSnapshot: () => ({ context: { project: { name: 'HeatX' } } }) },
   }),
 }));
@@ -115,7 +115,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make a separate project' }));
 
     await waitFor(() => {
-      expect(focusSend).toHaveBeenCalledWith({ type: 'openRequested', projectId: separatedKey });
+      expect(focusSend).toHaveBeenCalledWith({ type: 'openRequested', routeKey: separatedKey });
     });
     expect(makeSeparateProject).toHaveBeenCalledWith(routeKey, expect.any(Function));
     expect(revisionStatusHarness.choices.separateCopy).toHaveBeenCalledWith('proj_SeparatedAAAAAAAAAAAA');
@@ -240,7 +240,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
       await waitFor(() => {
         expect(focusSend).toHaveBeenCalledWith({
           type: 'openRequested',
-          projectId: separatedKey,
+          routeKey: separatedKey,
         });
       });
       expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'separate', folder.observed);
@@ -275,7 +275,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
       await waitFor(() => {
         expect(focusSend).toHaveBeenCalledWith({
           type: 'openRequested',
-          projectId: separatedKey,
+          routeKey: separatedKey,
         });
       });
       expect(makeSeparateProject).toHaveBeenCalledWith(routeKey, expect.any(Function));

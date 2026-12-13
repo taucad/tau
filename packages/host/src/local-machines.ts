@@ -32,6 +32,7 @@ import {
 } from '#machine-host.js';
 import type { CreateNodeMachineRuntimeOptions } from '#machine-host.js';
 import { openSecretVault } from '#secret-vault.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /**
  * A machine host over the shared store, with the person's session its route uses and the admission authority that
@@ -208,7 +209,7 @@ export type LocalMachines = Readonly<{
    * @param folder - An absolute folder a call works in.
    * @returns The id, or `undefined` when the folder holds no project, which no job can then run from.
    */
-  projectOf(folder: string): Promise<string | undefined>;
+  projectOf(folder: string): Promise<ProjectId | undefined>;
   /** Retire the session and release the store. */
   close(): Promise<void>;
 }>;
@@ -269,7 +270,7 @@ const readProjectArtifact = async (
  * @param root - The folder, as `realpath` names it.
  * @returns The id, or `undefined` without a valid manifest.
  */
-const projectIdIn = async (root: string): Promise<string | undefined> =>
+const projectIdIn = async (root: string): Promise<ProjectId | undefined> =>
   resolveNodeProjectIdentity({ workspaceRoot: root });
 
 /**
@@ -294,7 +295,7 @@ export const openLocalMachines = async (
     }
   }
   /* Each folder a call named, by its real path, with the durable identity resolved then. */
-  const named = new Map<string, string>();
+  const named = new Map<string, ProjectId>();
   const host = await openSharedMachineHost({
     ...shared,
     readArtifact: async (artifact) => {

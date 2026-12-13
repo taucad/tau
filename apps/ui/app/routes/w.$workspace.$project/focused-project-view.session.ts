@@ -35,7 +35,7 @@ export type FocusedProjectSession = Readonly<{
  */
 export function useFocusedProjectSession(): FocusedProjectSession | undefined {
   const state = useProjectRouteState();
-  const projectId = state?.kind === 'editor' ? state.projectId : undefined;
+  const projectId = state?.kind === 'editor' ? state.routeKey : undefined;
   const session = useSelector(useSessions(), (snapshot) =>
     projectId === undefined ? undefined : selectProjectSession(snapshot.context, projectId),
   );

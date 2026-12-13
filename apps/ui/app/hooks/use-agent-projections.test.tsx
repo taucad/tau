@@ -162,7 +162,7 @@ const buildSession = ({
 
 const project = {
   editorRef: { getSnapshot: () => ({ context: { focusedChatId: 'chat-focused' } }) },
-  projectId: 'project-1',
+  routeKey: 'project-1',
 };
 
 beforeEach(() => {

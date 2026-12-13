@@ -152,7 +152,7 @@ const whenRunEnds = async ({
  */
 export function RevisionOutcomes(): undefined {
   const client = useRevisionClient();
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const queryClient = useQueryClient();
   const sessions = useOptionalChatSessionStore();
   const workspace = useProjectWorkspace({ enableNoContext: true });
@@ -169,12 +169,12 @@ export function RevisionOutcomes(): undefined {
     }
     let disposed = false;
     const report = (event: WorkerRevisionEvent): void => {
-      const notice = noticeOf(projectId, event);
+      const notice = noticeOf(routeKey, event);
       if (notice === undefined) {
         return;
       }
-      const current = outcomes.get(projectId) ?? [];
-      outcomes.set(projectId, [...current.filter((entry) => entry.turnId !== notice.turnId), notice]);
+      const current = outcomes.get(routeKey) ?? [];
+      outcomes.set(routeKey, [...current.filter((entry) => entry.turnId !== notice.turnId), notice]);
       topic.emit();
       if (notice.kind === 'conflicted') {
         toast.error('Needs your decision', {
@@ -215,10 +215,10 @@ export function RevisionOutcomes(): undefined {
     };
     const unsubscribe = client.subscribeEvents((event) => {
       if (event.type === 'chats.projected') {
-        if (event.projectId !== projectId) {
+        if (event.projectId !== routeKey) {
           return;
         }
-        void queryClient.invalidateQueries({ queryKey: ['chats', projectId] });
+        void queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
         void queryClient.invalidateQueries({ queryKey: ['all-chats'] });
         for (const chatId of event.chatIds) {
           void queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
@@ -237,7 +237,7 @@ export function RevisionOutcomes(): undefined {
       disposed = true;
       unsubscribe();
     };
-  }, [client, projectId, queryClient, sessions]);
+  }, [client, routeKey, queryClient, sessions]);
 
   return undefined;
 }

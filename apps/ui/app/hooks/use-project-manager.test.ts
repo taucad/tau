@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
+import { routeIdOf, routeKeysOf } from '@taucad/project-library/types/project-library.types';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { render, renderHook, act, waitFor } from '@testing-library/react';
@@ -43,7 +45,6 @@ import type {
   PendingProjectStorage,
 } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
-import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
@@ -58,6 +59,8 @@ import type { ProjectNameInput } from '#chat-clients/use-project-name-client.js'
 import { sha256Bytes } from '@taucad/utils/hash';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
+
+const keyWcRowgonefromstore00000 = routeKeyFixture('wc_rowgonefromstore00000');
 
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
@@ -1163,7 +1166,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     const route = await listedRoute(result.current);
     const scans = mockListProjectManifests.mock.calls.length;
-    await expect(result.current.getProjectRouteAccess(route)).resolves.toMatchObject({ status: 'ready' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(route))).resolves.toMatchObject({ status: 'ready' });
     expect(mockVerifyProjectRoute).not.toHaveBeenCalled();
     expect(mockListProjectManifests).toHaveBeenCalledTimes(scans);
   });
@@ -1174,7 +1177,9 @@ describe('useProjectManager.createProject', () => {
     await result.current.getProjectListing();
     mockVerifyProjectRoute.mockResolvedValue({ status: 'unavailable' });
     emitWorkerChange('fileDeleted', '/test-project/tau.json');
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+      status: 'unavailable',
+    });
     expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
       routeId: fakeProjectId,
       projectId: fakeProjectId,
@@ -1217,7 +1222,7 @@ describe('useProjectManager.createProject', () => {
       project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
       status: 'ready',
       project: { id: fakeProject.id },
     });
@@ -1253,7 +1258,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectRouteAccess('wc_rowgonefromstore00000')).resolves.toMatchObject({
+    await expect(result.current.getProjectRouteAccess(keyWcRowgonefromstore00000)).resolves.toMatchObject({
       status: 'missing',
     });
     expect(mockVerifyProjectRoute).not.toHaveBeenCalled();
@@ -1279,12 +1284,12 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     // The deletion's own discovery pass is over before the route asks for access.
-    const deleting = result.current.permanentlyDeleteProject(fakeProject.id);
+    const deleting = result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id));
     await vi.waitFor(() => {
       expect(mockBeginPermanentDeleteProject).toHaveBeenCalled();
     });
     mockGetProjectLibraryState.mockReturnValueOnce(libraryRead.promise);
-    const access = result.current.getProjectRouteAccess(fakeProject.id);
+    const access = result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
     await vi.waitFor(() => {
       expect(mockGetProjectLibraryState).toHaveBeenCalled();
     });
@@ -1306,7 +1311,9 @@ describe('useProjectManager.createProject', () => {
       project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+      status: 'ready',
+    });
     expect(mockVerifyProjectRoute).toHaveBeenCalledTimes(2);
     expect(mockListProjectManifests).not.toHaveBeenCalled();
   });
@@ -1318,7 +1325,7 @@ describe('useProjectManager.createProject', () => {
       project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await result.current.getProjectRouteAccess(fakeProject.id);
+    await result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
     expect(mockListProjectManifests).toHaveBeenCalled();
     expect(mockVerifyProjectRoute).not.toHaveBeenCalled();
   });
@@ -1326,7 +1333,9 @@ describe('useProjectManager.createProject', () => {
   it('preserves unavailable selected storage without using catalog fallback', async () => {
     mockVerifyProjectRoute.mockResolvedValue({ status: 'unavailable' });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+      status: 'unavailable',
+    });
     expect(mockListProjectManifests).not.toHaveBeenCalled();
   });
 
@@ -1735,16 +1744,20 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
       status: 'ready',
       project: fakeProject,
     });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+      status: 'ready',
+    });
     expect(mockListProjectManifests).toHaveBeenCalledOnce();
 
     mockListProjectManifests.mockResolvedValue({ roots: [], entries: [] });
     emitWorkerChange('fileDeleted', '/test-project/tau.json');
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'missing' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+      status: 'missing',
+    });
 
     expect(mockGetPendingProjectOperations).toHaveBeenCalledOnce();
     expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
@@ -1769,7 +1782,7 @@ describe('useProjectManager.createProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    const project = result.current.getProject(fakeProject.id);
+    const project = result.current.getProject(routeIdOf(fakeProject.id));
     await vi.waitFor(() => {
       expect(mockCommitPendingProjectDirectory).toHaveBeenCalledOnce();
     });
@@ -1803,7 +1816,7 @@ describe('useProjectManager.createProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
       status: 'ready',
       project: { id: fakeProject.id },
     });
@@ -1833,7 +1846,9 @@ describe('useProjectManager.createProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+      status: 'unavailable',
+    });
   });
 
   it('keeps the row on a known workspace omitted from discovery and registers another directory as a copy of its own (W7)', async () => {
@@ -2005,7 +2020,7 @@ describe('useProjectManager.createProject', () => {
       });
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'ready',
         project: { id: fakeProject.id },
       });
@@ -2116,13 +2131,13 @@ describe('useProjectManager.createProject', () => {
       manifestBytes = encode({ ...fakeProject, assets: { ...fakeProject.assets, second: { entryPath: 'second.cs' } } });
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-      await expect(result.current.getProject(fakeProject.id)).resolves.toEqual(fakeProject);
-      await expect(result.current.updateProject(fakeProject.id, { name: 'Renamed' })).rejects.toThrow(
+      await expect(result.current.getProject(routeIdOf(fakeProject.id))).resolves.toEqual(fakeProject);
+      await expect(result.current.updateProject(routeIdOf(fakeProject.id), { name: 'Renamed' })).rejects.toThrow(
         'tau.json needs repair',
       );
       expect(mockWriteFile).not.toHaveBeenCalled();
 
-      await expect(result.current.repairProject(fakeProject.id)).resolves.toEqual(fakeProject);
+      await expect(result.current.repairProject(routeIdOf(fakeProject.id))).resolves.toEqual(fakeProject);
       expect(mockWriteFile).toHaveBeenCalledExactlyOnceWith(
         `/projects/${fakeProject.id}/tau.json`,
         serializeProjectManifest(projectToManifest(fakeProject)),
@@ -2136,7 +2151,7 @@ describe('useProjectManager.createProject', () => {
       );
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-      await expect(result.current.repairProject(fakeProject.id)).rejects.toThrow('not valid JSON');
+      await expect(result.current.repairProject(routeIdOf(fakeProject.id))).rejects.toThrow('not valid JSON');
       expect(mockWriteFile).not.toHaveBeenCalled();
     });
   });
@@ -2158,7 +2173,9 @@ describe('useProjectManager.createProject', () => {
       ],
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'conflict' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+      status: 'conflict',
+    });
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
   });
 
@@ -3237,7 +3254,7 @@ describe('useProjectManager.createProject', () => {
       return validProjectDiscovery;
     });
     const listing = result.current.getProjectListing();
-    const access = result.current.getProjectRouteAccess(fakeProject.id);
+    const access = result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
     // Let both callers reach the discovery join point before the pass settles.
     for (let index = 0; index < 50; index++) {
       // oxlint-disable-next-line no-await-in-loop -- draining the microtask queue is inherently sequential
@@ -3276,8 +3293,10 @@ describe('useProjectManager.createProject', () => {
     });
     expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
     /* The superseded pass's row read, then the next pass's and its listing's (W7: a listing reads the rows it lists), and
-     * the library start's read for a separation a crash cut short (W9). */
-    expect(mockGetAllProjectFileSystemConfigs).toHaveBeenCalledTimes(4);
+     * the library start's read for a separation a crash cut short (W9), which runs once the start has settled. */
+    await vi.waitFor(() => {
+      expect(mockGetAllProjectFileSystemConfigs).toHaveBeenCalledTimes(4);
+    });
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
   });
@@ -3293,7 +3312,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
       status: 'trashed',
       project: fakeProject,
     });
@@ -3307,7 +3326,9 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({ projects: [], conflicts: [] });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'trashed' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+      status: 'trashed',
+    });
     expect(mockReadFile).toHaveBeenCalledWith(libraryFilePath, 'utf8');
     expect(mockCreateProjectLibraryState).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: fakeProjectId, deletedAt: 55 }),
@@ -3366,7 +3387,7 @@ describe('useProjectManager.createProject', () => {
   it('writes a disk tombstone when a project is trashed', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await result.current.deleteProject(fakeProject.id);
+    await result.current.deleteProject(routeIdOf(fakeProject.id));
 
     expect(mockTrashProject).toHaveBeenCalledWith(fakeProject.id);
     expect(mockWriteFile).toHaveBeenCalledWith(libraryFilePath, JSON.stringify({ deletedAt: 55 }));
@@ -3375,7 +3396,7 @@ describe('useProjectManager.createProject', () => {
   it('clears the disk tombstone when a project is restored', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await result.current.restoreProject(fakeProject.id);
+    await result.current.restoreProject(routeIdOf(fakeProject.id));
 
     expect(mockRestoreProject).toHaveBeenCalledWith(fakeProject.id);
     expect(mockWriteFile).toHaveBeenCalledWith(libraryFilePath, '{}');
@@ -3386,13 +3407,15 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     // The tombstone is best-effort; the library row is what the toast reports.
-    await expect(result.current.deleteProject(fakeProject.id)).resolves.toBe(true);
+    await expect(result.current.deleteProject(routeIdOf(fakeProject.id))).resolves.toBe(true);
   });
 
   it('classifies an undiscovered and unconfigured project as missing', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'missing' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+      status: 'missing',
+    });
   });
 
   it('uses one discovery authority for listings and route access', async () => {
@@ -3404,7 +3427,7 @@ describe('useProjectManager.createProject', () => {
       projects: [{ projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
       conflicts: [],
     });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
       status: 'ready',
       project: fakeProject,
     });
@@ -3414,11 +3437,15 @@ describe('useProjectManager.createProject', () => {
     keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+      status: 'ready',
+    });
 
     mockListProjectManifests.mockResolvedValue({ roots: [], entries: [] });
     await result.current.getProjectListing();
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'missing' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+      status: 'missing',
+    });
     expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
   });
 
@@ -3426,7 +3453,9 @@ describe('useProjectManager.createProject', () => {
     keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+      status: 'ready',
+    });
 
     const [first, second] = await Promise.all([result.current.getProjectListing(), result.current.getProjectListing()]);
     expect(first.projects).toHaveLength(1);
@@ -3459,7 +3488,9 @@ describe('useProjectManager.createProject', () => {
     keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+      status: 'ready',
+    });
 
     const staleScan = Promise.withResolvers<void>();
     const scanStarted = Promise.withResolvers<void>();
@@ -3475,7 +3506,7 @@ describe('useProjectManager.createProject', () => {
     act(() => {
       emitWorkerChange(change, path);
     });
-    const route = result.current.getProjectRouteAccess(fakeProject.id);
+    const route = result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 0);
     });
@@ -3488,13 +3519,13 @@ describe('useProjectManager.createProject', () => {
 
   it('does not replay bootstrap work after project root configuration changes', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await result.current.getProjectRouteAccess(fakeProject.id);
+    await result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
 
     await act(async () => {
       projectRootConfigurationListener?.();
       await Promise.resolve();
     });
-    await result.current.getProjectRouteAccess(fakeProject.id);
+    await result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
 
     expect(mockGetPendingProjectOperations).toHaveBeenCalledOnce();
     expect(mockSyncProjectRoots).toHaveBeenCalledOnce();
@@ -3544,7 +3575,7 @@ describe('useProjectManager.createProject', () => {
       status: 'ready',
       project: { ...unrelatedProject, id: unrelatedRoute },
     });
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+    await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
       status: 'recovering',
     });
     expect(mockCommitPendingProjectDirectory).toHaveBeenCalledWith(
@@ -3567,7 +3598,7 @@ describe('useProjectManager.createProject', () => {
       conflicts: [],
     });
     await vi.waitFor(async () => {
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'recovery-failed',
         recovery: { reason: 'filesystem-error' },
       });
@@ -3602,7 +3633,7 @@ describe('useProjectManager.createProject', () => {
       useEffect(() => {
         let cancelled = false;
         const loadAccess = async (): Promise<void> => {
-          const access = await projectManager.getProjectRouteAccess(fakeProject.id);
+          const access = await projectManager.getProjectRouteAccess(routeIdOf(fakeProject.id));
           if (!cancelled) {
             setStatus(access.status);
           }
@@ -5272,7 +5303,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
+    await act(async () => result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id)));
 
     expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, pendingPermanentDelete.storage, {
       routeId: fakeProjectId,
@@ -5369,7 +5400,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
+    await act(async () => result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id)));
 
     expect(mockRmdir).toHaveBeenCalledWith(`/.tau/composers/chats/${fakeProject.id}`, { recursive: true });
     expect([...composerFiles.keys()]).toEqual([
@@ -5399,7 +5430,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
+    await act(async () => result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id)));
 
     // An absent composer directory is not a failed deletion: the operation completes.
     expect(mockCompletePending).toHaveBeenCalledWith(pendingPermanentDelete.operationId);
@@ -5426,7 +5457,7 @@ describe('useProjectManager.createProject', () => {
     mockGetPendingProjectOperations.mockResolvedValue([]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
+    await expect(result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id))).rejects.toThrow(
       'refresh the library and try again',
     );
 
@@ -5446,7 +5477,7 @@ describe('useProjectManager.createProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
+    await expect(result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id))).rejects.toThrow(
       'Project storage is not completely observable',
     );
     expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
@@ -5487,7 +5518,7 @@ describe('useProjectManager.createProject', () => {
       .mockResolvedValueOnce([pendingPermanentDelete]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    const deleted = result.current.permanentlyDeleteProject(fakeProject.id);
+    const deleted = result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id));
 
     if (admitted) {
       await act(async () => deleted);
@@ -5616,7 +5647,7 @@ describe('useProjectManager.createProject', () => {
       );
       const copy = duplicateKey();
 
-      await act(async () => result.current.permanentlyDeleteProject(fakeProject.id, fakeLocator));
+      await act(async () => result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id), fakeLocator));
 
       expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
@@ -5643,7 +5674,7 @@ describe('useProjectManager.createProject', () => {
         'bound',
       );
 
-      await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
+      await act(async () => result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id)));
 
       expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(
         fakeProject.id,
@@ -5683,7 +5714,10 @@ describe('useProjectManager.createProject', () => {
       const { result } = await renderTwoCopies(copyPending(duplicateStorage));
 
       await expect(
-        result.current.permanentlyDeleteProject(fakeProject.id, { ...fakeLocator, relativeDirectory: 'elsewhere' }),
+        result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id), {
+          ...fakeLocator,
+          relativeDirectory: 'elsewhere',
+        }),
       ).rejects.toThrow('This folder no longer holds the project');
       expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
       expect(mockPermanentlyDeleteProjectDirectory).not.toHaveBeenCalled();
@@ -5693,7 +5727,7 @@ describe('useProjectManager.createProject', () => {
       const { result } = await renderTwoCopies(copyPending(duplicateStorage));
       mockGetProjectFileSystemConfig.mockResolvedValue({ ...boundConfig, providerBasePath: 'moved-away' });
 
-      await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
+      await expect(result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id))).rejects.toThrow(
         'refresh the library and try again',
       );
       expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
@@ -5713,7 +5747,7 @@ describe('useProjectManager.createProject', () => {
       /* The precheck reads the current pass (FW1): the pass that saw the root go is the one it reads. */
       await act(async () => result.current.getProjectListing());
 
-      await act(async () => result.current.permanentlyDeleteProject(fakeProject.id, duplicateLocator));
+      await act(async () => result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id), duplicateLocator));
 
       expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, duplicateStorage, {
         routeId: fakeProjectId,
@@ -5736,9 +5770,9 @@ describe('useProjectManager.createProject', () => {
         locations: [{ locator: fakeLocator, status: 'vacant' }],
       });
 
-      await expect(result.current.permanentlyDeleteProject(fakeProject.id, duplicateLocator)).rejects.toThrow(
-        'Project storage is not completely observable',
-      );
+      await expect(
+        result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id), duplicateLocator),
+      ).rejects.toThrow('Project storage is not completely observable');
       expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
     });
   });
@@ -5768,7 +5802,9 @@ describe('useProjectManager.createProject', () => {
       .mockResolvedValueOnce([pendingPermanentDelete]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow('workspace-unavailable');
+    await expect(result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id))).rejects.toThrow(
+      'workspace-unavailable',
+    );
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockCompletePending).not.toHaveBeenCalled();
@@ -5807,7 +5843,9 @@ describe('useProjectManager.createProject', () => {
       .mockResolvedValueOnce([pendingPermanentDelete]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow('identity-conflict');
+    await expect(result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id))).rejects.toThrow(
+      'identity-conflict',
+    );
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockCompletePending).not.toHaveBeenCalled();
@@ -5839,7 +5877,7 @@ describe('useProjectManager.createProject', () => {
     await result.current.getProjectListing();
     const passes = mockListProjectManifests.mock.calls.length;
 
-    await result.current.getProjectRouteAccess(fakeProject.id);
+    await result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
 
     expect(mockListProjectManifests).toHaveBeenCalledTimes(passes);
   });
@@ -5993,7 +6031,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectListing();
     await vi.waitFor(async () => {
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'recovery-failed',
       });
     });
@@ -6020,7 +6058,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectListing();
     await vi.waitFor(async () => {
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'recovery-failed',
         recovery: { reason: 'workspace-unavailable' },
       });
@@ -6047,7 +6085,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectListing();
     await vi.waitFor(async () => {
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
         status: 'recovery-failed',
       });
     });
@@ -6061,10 +6099,10 @@ describe('useProjectManager.createProject', () => {
   it('reports whether the trash mutation actually happened', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.deleteProject(fakeProject.id)).resolves.toBe(true);
+    await expect(result.current.deleteProject(routeIdOf(fakeProject.id))).resolves.toBe(true);
 
     mockTrashProject.mockResolvedValue(undefined);
-    await expect(result.current.deleteProject(fakeProject.id)).resolves.toBe(false);
+    await expect(result.current.deleteProject(routeIdOf(fakeProject.id))).resolves.toBe(false);
   });
 
   it('distinguishes a disconnected workspace from having none at all', async () => {
@@ -6186,7 +6224,7 @@ describe('useProjectManager.createProject', () => {
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
           status: 'recovering',
           recovery: {
             operationId,
@@ -6218,7 +6256,7 @@ describe('useProjectManager.createProject', () => {
           await vi.advanceTimersByTimeAsync(0);
         });
 
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
           status: 'recovery-failed',
           recovery: {
             operationId,
@@ -6239,7 +6277,9 @@ describe('useProjectManager.createProject', () => {
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+          status: 'unavailable',
+        });
       });
       expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
         routeId: fakeProjectId,
@@ -6254,7 +6294,7 @@ describe('useProjectManager.createProject', () => {
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
           status: 'ready',
           project: { ...projectToManifest(fakeProject), id: fakeProject.id },
         });
@@ -6270,7 +6310,7 @@ describe('useProjectManager.createProject', () => {
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
           status: 'trashed',
           project: { ...projectToManifest(fakeProject), id: fakeProject.id },
         });
@@ -6292,7 +6332,9 @@ describe('useProjectManager.createProject', () => {
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'missing' });
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+          status: 'missing',
+        });
       });
       expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
         routeId: fakeProjectId,
@@ -6310,7 +6352,9 @@ describe('useProjectManager.createProject', () => {
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'missing' });
+        await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toEqual({
+          status: 'missing',
+        });
       });
       expect(mockGetProjectFileSystemConfig).toHaveBeenCalledWith(fakeProject.id);
     });
@@ -6320,7 +6364,7 @@ describe('useProjectManager.createProject', () => {
       mockVerifyProjectRoute.mockImplementationOnce(stale.call).mockResolvedValueOnce({ status: 'unavailable' });
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-      const access = result.current.getProjectRouteAccess(fakeProject.id);
+      const access = result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
       await act(async () => stale.reached);
       act(() => {
         emitWorkerChange('fileDeleted', '/test-project/tau.json');
@@ -6363,11 +6407,11 @@ describe('useProjectManager.createProject', () => {
         mockPermanentlyDeleteProjectDirectory.mockImplementationOnce(deletion.call);
         const verifications = mockVerifyProjectRoute.mock.calls.length;
 
-        const access = result.current.getProjectRouteAccess(fakeProject.id);
+        const access = result.current.getProjectRouteAccess(routeIdOf(fakeProject.id));
         await act(async () => libraryRead.reached);
         expect(mockVerifyProjectRoute).toHaveBeenCalledTimes(route === 'verified' ? verifications + 1 : verifications);
         // The recovery starts while the route is still reading the library row.
-        const deleting = result.current.permanentlyDeleteProject(fakeProject.id);
+        const deleting = result.current.permanentlyDeleteProject(routeIdOf(fakeProject.id));
         await act(async () => deletion.reached);
         libraryRead.release();
 

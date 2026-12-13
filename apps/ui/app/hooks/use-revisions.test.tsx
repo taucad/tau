@@ -31,7 +31,7 @@ import { resetPushRecords } from '#lib/revision-pushes.js';
 
 /* The route key 'p', and the cloud project its copy holds: push records are read by the latter. */
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'p', cloudProjectId: 'proj_PushRecordsProject000' }),
+  useProject: () => ({ routeKey: 'p', cloudProjectId: 'proj_PushRecordsProject000' }),
 }));
 vi.mock('#hooks/use-revision-status.js', async () => {
   const harness = await import('#hooks/use-revision-status.test-harness.js');

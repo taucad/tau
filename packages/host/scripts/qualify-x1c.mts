@@ -46,6 +46,7 @@ import type { PeerCertificate } from 'node:tls';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MessageChannel } from 'node:worker_threads';
 
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { createHostAdmissionAuthority } from '@taucad/runtime/host';
 import { createNodeMachineHost } from '@taucad/runtime/host/node';
 import type {
@@ -770,7 +771,7 @@ const loadCubeArtifact = async (): Promise<
     throw new QualificationError('X1C_CUBE_ARTIFACT_MISMATCH');
   }
   const artifact: MachineArtifactReference = Object.freeze({
-    projectId: 'proj_x1cQualification00000',
+    projectId: projectIdSchema.parse('proj_x1cQualification00000'),
     path: cubeArtifactRelativePath,
     digest: cubeArtifactDigest as MachineArtifactReference['digest'],
     length: bytes.byteLength,

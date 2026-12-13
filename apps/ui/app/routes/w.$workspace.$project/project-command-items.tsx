@@ -105,7 +105,7 @@ export function ProjectCommandPaletteItems({
 }
 
 function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: string }): undefined {
-  const { projectId, projectRef, geometryUnits, mainEntryPath } = useProject();
+  const { routeKey, projectRef, geometryUnits, mainEntryPath } = useProject();
   const { openPanel } = useProjectWorkspace();
   const isTauDebugEnabled = useFeature('tauDebug');
   const mainGraphicsRef = useMainGraphics();
@@ -140,7 +140,7 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
     revisionStatus.sync.hasAppliedRemote === true &&
     (projectRole === 'owner' || projectRole === 'write');
   const publishCapture = usePublishCloudProjectPreview({
-    routeKey: projectId,
+    routeKey,
     captureEnabled: canPublishCapture,
     backfill: false,
     enabled: canPublishCapture && revisionStatus.sync.state === 'backedUp',
@@ -186,20 +186,20 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
   const handleCreateVersion = useCallback(() => {
     if (headRevisionId !== undefined) {
       /* The entry the files are at opens in History, where Create version… is its first action. */
-      requestRevisionReveal(projectId, headRevisionId);
+      requestRevisionReveal(routeKey, headRevisionId);
     }
     openPanel('revisions');
-  }, [headRevisionId, openPanel, projectId]);
+  }, [headRevisionId, openPanel, routeKey]);
   /* D3: a conflict line is a decision, never a branch to switch to. */
   const branchCount = listedBranchesOf(revisionStatus).length;
   const handleSwitchBranch = useCallback(() => {
-    requestBranchControl(projectId, 'switch-branch');
+    requestBranchControl(routeKey, 'switch-branch');
     openPanel('revisions');
-  }, [openPanel, projectId]);
+  }, [openPanel, routeKey]);
   const handleNewBranch = useCallback(() => {
-    requestBranchControl(projectId, 'new-branch');
+    requestBranchControl(routeKey, 'new-branch');
     openPanel('revisions');
-  }, [openPanel, projectId]);
+  }, [openPanel, routeKey]);
 
   const handleOpenExporter = useCallback(() => {
     openPanel('export');

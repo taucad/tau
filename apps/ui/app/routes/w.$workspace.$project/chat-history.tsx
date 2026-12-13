@@ -279,12 +279,12 @@ export const ChatHistory = memo(function ({
   }, [setIsExpanded]);
   const { formattedKeyCombination } = useKeybinding(toggleChatKeyCombination, toggleChatHistory);
   const [isArchiveOpen] = useSearchParameter(searchParameterName.archivedChats, flagParameter);
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
 
   return isExpanded && isArchiveOpen ? (
     <FloatingPanel isOpen side='right' className={props.className} onOpenChange={setIsExpanded}>
       <FloatingPanelContent className={cn('min-h-0 overflow-hidden', archiveClassName)}>
-        <ArchivedChats key={projectId} />
+        <ArchivedChats key={routeKey} />
       </FloatingPanelContent>
     </FloatingPanel>
   ) : isExpanded ? (
@@ -307,8 +307,8 @@ const ExpandedChatHistory = memo(function ({
   const messageIds = useChatSelector((state) => state.messageOrder);
   const cadChat = useCadChatClient();
   const { treeService } = useFileManager();
-  const { projectId } = useProject();
-  const { chats } = useChatRecords(projectId);
+  const { routeKey } = useProject();
+  const { chats } = useChatRecords(routeKey);
   const { activeChatId } = useChatContext();
   const skillsCatalog = useSkillsCatalog();
   const agentInvocations = useChatSelector((state) => state.agentInvocations);
@@ -318,8 +318,8 @@ const ExpandedChatHistory = memo(function ({
     [skillInvocations, agentInvocations],
   );
   const attachmentDirectories = useMemo(
-    () => chatAttachmentDirectories(projectId, activeChatId),
-    [activeChatId, projectId],
+    () => chatAttachmentDirectories(routeKey, activeChatId),
+    [activeChatId, routeKey],
   );
   // D14: only a phone's composer rests as one row; desktop and tablets keep the full bar (D12).
   const isMobile = useIsMobile();

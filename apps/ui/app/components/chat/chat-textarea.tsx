@@ -230,7 +230,7 @@ export const ChatTextarea = memo(function ({
     execution: { execution: composerExecution },
   } = useChatComposer();
   const projectContext = useProject({ enableNoContext: true });
-  const filesArriving = useTurnFilesArriving(projectContext?.projectId, composerExecution);
+  const filesArriving = useTurnFilesArriving(projectContext?.routeKey, composerExecution);
 
   /* P4: a placeholder served a native input for this composer; its edit enters the draft before the editor renders
    * it, so the draft's own text never overwrites what the person typed. A15d: a painted draft nobody edited is the
@@ -244,7 +244,7 @@ export const ChatTextarea = memo(function ({
   const handleFocus = useCallback((): void => {
     setIsFocused(true);
     /* WP-18: a focused composer naming an ACP agent may send next, so its host opens the chat's session now. */
-    const projectId = projectContext?.projectId;
+    const projectId = projectContext?.routeKey;
     if (composerSession !== undefined && projectId !== undefined) {
       void prewarmExternalAgent({
         projectId,
@@ -353,7 +353,7 @@ export const ChatTextarea = memo(function ({
 
   const { treeService } = useFileManager();
   const imageService = useHeadlessImageService();
-  const { chats } = useChatRecords(projectContext?.projectId ?? '');
+  const { chats } = useChatRecords(projectContext?.routeKey ?? '');
   const {
     session,
     execution: { execution },

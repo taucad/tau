@@ -34,6 +34,7 @@
  * 14. `closed`: from row 13, the agent-host release's done event
  * 15. `closing.asking`: from row 10, `close` for the person, and with a client after `fileManagerChanged`
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { describe, expect, it } from 'vitest';
@@ -47,6 +48,9 @@ import {
 } from '#machines/project-session.machine.js';
 import type { ProjectSessionMachineEvent, ProjectSessionRegion } from '#machines/project-session.machine.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyP = routeKeyFixture('p');
 
 const regions: readonly ProjectSessionRegion[] = ['views', 'runtime', 'agentHost', 'compute'];
 
@@ -144,7 +148,7 @@ const pending = fromSafeAsync(
       // Never settles: the traversal delivers the effect's answer as a built-in event.
     }),
 );
-const silent = createCallbackLogic<EventObject, { projectId: string }>(() => undefined);
+const silent = createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(() => undefined);
 const machine = projectSessionMachine.provide({
   actors: {
     cancelRuns: pending,
@@ -198,7 +202,7 @@ const builtInsAt = (snapshot: AnyMachineSnapshot): readonly ProjectSessionMachin
   ),
 ];
 const options = {
-  input: { projectId: 'p' },
+  input: { routeKey: keyP },
   events: (snapshot: AnyMachineSnapshot) => [...events, ...builtInsAt(snapshot)],
   limit: 8000,
   /* A closing session with a revision client waits in `closing.flushing` for its `quiesce`; one without passes through

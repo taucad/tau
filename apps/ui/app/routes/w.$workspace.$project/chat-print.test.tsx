@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { presentMachine } from '#components/machines/machine-presentation.js';
 /* eslint-disable @typescript-eslint/naming-convention -- Fixtures retain Bambu Studio wire setting names. */
 // @vitest-environment jsdom
@@ -73,6 +74,7 @@ import {
   printing,
   printingRun,
   projectId,
+  routeKey,
   provider,
   renderGeometry,
   setRestoredPrintEntryPath,
@@ -543,7 +545,7 @@ describe('Print pane orientation', () => {
       }),
     };
     globalThis.localStorage.setItem(
-      `tau:print:selected-machine:${JSON.stringify(['host-1', projectId])}`,
+      `tau:print:selected-machine:${JSON.stringify(['host-1', routeKey])}`,
       first.machineId,
     );
     renderPane(captureClient);
@@ -1018,7 +1020,7 @@ describe('Print pane prepare and send', () => {
     const mini = entry({ machineId: 'mini', name: 'Mini' });
     const fixture = createFixture({ entries: [first, mini] });
     globalThis.localStorage.setItem(
-      `tau:print:selected-machine:${JSON.stringify(['host-1', projectId])}`,
+      `tau:print:selected-machine:${JSON.stringify(['host-1', routeKey])}`,
       first.machineId,
     );
     const user = userEvent.setup();
@@ -3223,7 +3225,7 @@ describe('Saved machine profiles', () => {
     const second = entry({ machineId: 'second-x1c', name: 'Second X1C' });
     const fixture = createFixture({ entries: [first, second] });
     globalThis.localStorage.setItem(
-      `tau:print:selected-machine:${JSON.stringify(['host-1', projectId])}`,
+      `tau:print:selected-machine:${JSON.stringify(['host-1', routeKey])}`,
       first.machineId,
     );
     const pane = renderPane(fixture.client);
@@ -3333,7 +3335,7 @@ describe('Saved machine profiles', () => {
       ],
     };
     globalThis.localStorage.setItem(
-      `tau:print:selected-machine:${JSON.stringify(['host-1', projectId])}`,
+      `tau:print:selected-machine:${JSON.stringify(['host-1', routeKey])}`,
       first.machineId,
     );
     renderPane(client);
@@ -3363,7 +3365,7 @@ describe('Saved machine profiles', () => {
 
 describe('Print pane artifacts and history', () => {
   /** Another project's established project ID. */
-  const otherProjectId = 'proj_000000000000000000002';
+  const otherProjectId = projectIdSchema.parse('proj_000000000000000000002');
 
   it('writes a slice once under its digest, replacing only a file that does not hold it', async () => {
     projectFiles.write(slicePath, 'not the slice');
@@ -3637,7 +3639,9 @@ describe('Print pane presence, Stop and jobs across machines', () => {
   });
 
   it("shows another project's job on this machine, marked, without its preview", async () => {
-    const theirs = agentJob({ artifact: { ...artifact, projectId: 'proj_000000000000000000002' } });
+    const theirs = agentJob({
+      artifact: { ...artifact, projectId: projectIdSchema.parse('proj_000000000000000000002') },
+    });
     renderPane(createFixture({ jobs: [theirs] }).client);
     const region = await screen.findByRole('region', { name: jobRegionName });
     expect(within(region).getByText('From another project')).toBeInTheDocument();

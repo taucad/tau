@@ -16,7 +16,7 @@ vi.mock('#hooks/use-editor-document-session.js', () => ({
   useEditorDocument: () => heldDocument,
   useEditorLanguageEnvironment: () => runtime.environment,
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project' }) }));
 vi.mock('@taucad/editor-ui/components/code/code-editor.client', () => ({
   markCodeEditorMilestone: () => undefined,
   CodeEditor: ({ document, extensions, onApply }: CodeEditorProps) => (

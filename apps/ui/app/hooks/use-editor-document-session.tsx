@@ -32,7 +32,7 @@ const EditorSessionContext = createContext<EditorContextValue>({ session: undefi
 
 /** Owns one filesystem-backed document session for the mounted project. */
 export function EditorDocumentSessionProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
-  const { projectId, editorRef } = useProject();
+  const { routeKey, editorRef } = useProject();
   const { contentService, treeService, fileManagerRef, readFile, exists, readdir, getDirectoryStat } = useFileManager();
   const [session, setSession] = useState<EditorDocumentSession>();
 
@@ -42,14 +42,14 @@ export function EditorDocumentSessionProvider({ children }: { readonly children:
     }
     const next = new EditorDocumentSession({
       contentService,
-      projectId,
+      projectId: routeKey,
       textDebts: editorTextDebts,
       recordEditorConflict: async (input) => {
         const { worker } = fileManagerRef.getSnapshot().context;
         if (!worker) {
           throw new Error('History is still starting. Your edit is kept; type again to save it.');
         }
-        return getRevisionClient({ projectId, worker }).recordEditorConflict(input);
+        return getRevisionClient({ projectId: routeKey, worker }).recordEditorConflict(input);
       },
     });
     // oxlint-disable-next-line react/set-state-in-effect -- a session subscribes to the project filesystem only after mount.
@@ -87,10 +87,10 @@ export function EditorDocumentSessionProvider({ children }: { readonly children:
       document.removeEventListener('visibilitychange', flushWhenHidden);
       editorRef.send({ type: 'registerMaterialiseModel', materialiseModel: undefined });
       next.dispose();
-      clearEditorNavigation(projectId);
+      clearEditorNavigation(routeKey);
       setSession((current) => (current === next ? undefined : current));
     };
-  }, [contentService, editorRef, fileManagerRef, projectId]);
+  }, [contentService, editorRef, fileManagerRef, routeKey]);
 
   /* The close cut is a producer's: text in its debounce window, every save
    * already queued and every overlap being recorded beside its file is settled
@@ -111,16 +111,16 @@ export function EditorDocumentSessionProvider({ children }: { readonly children:
       await confirmFlush(async () => {
         await settle();
         /* A record that ends may save its rebased text, so the saves are settled again after it. */
-        while (isRecordingEditorConflict(projectId)) {
+        while (isRecordingEditorConflict(routeKey)) {
           // oxlint-disable-next-line no-await-in-loop -- one round per record that started meanwhile.
-          await editorConflictRecordsSettled(projectId);
+          await editorConflictRecordsSettled(routeKey);
           // oxlint-disable-next-line no-await-in-loop -- the record's own save, if it made one.
           await settle();
         }
         return true;
       }, 'Editor changes are not confirmed saved.');
     },
-    [contentService, projectId, session],
+    [contentService, routeKey, session],
   );
   useFlushOnClose(flushEditorAtClose, { stage: 'producer' });
 
@@ -129,7 +129,7 @@ export function EditorDocumentSessionProvider({ children }: { readonly children:
       /* The language services read through placeholders (D9, D10): a pointer is made its file first, never parsed. */
       readFile: async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
         const data = await readFile(path);
-        const client = peekRevisionClient(projectId);
+        const client = peekRevisionClient(routeKey);
         if (client?.materialize === undefined || readLfsPointer(data) === undefined) {
           return data;
         }
@@ -140,7 +140,7 @@ export function EditorDocumentSessionProvider({ children }: { readonly children:
       readdir,
       getDirectoryStat,
     }),
-    [projectId, readFile, exists, readdir, getDirectoryStat],
+    [routeKey, readFile, exists, readdir, getDirectoryStat],
   );
   const navigate = useCallback(
     async (target: EditorNavigationTarget): Promise<void> => {

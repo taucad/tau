@@ -443,7 +443,7 @@ export default function ImportRoute(): React.JSX.Element {
                 }),
             });
 
-            return { type: 'projectCreated', projectId: project.id };
+            return { type: 'projectCreated', routeKey: project.id };
           } catch (error) {
             presentLocationError(error);
             throw error;
@@ -509,7 +509,7 @@ export default function ImportRoute(): React.JSX.Element {
 
             /* Staged and committed: the host's copy is done with what was chosen. */
             holdHostGrants([]);
-            return { type: 'projectCreated', projectId: project.id };
+            return { type: 'projectCreated', routeKey: project.id };
           } catch (error) {
             presentLocationError(error);
             throw error;
@@ -540,7 +540,7 @@ export default function ImportRoute(): React.JSX.Element {
     (snapshot) => snapshot.context.extractProgress as { processed: number; total: number },
   );
   const gitHubError = useSelector(gitHubActorRef, (snapshot) => snapshot.context.error);
-  const gitHubProjectId = useSelector(gitHubActorRef, (snapshot) => snapshot.context.projectId);
+  const gitHubRouteKey = useSelector(gitHubActorRef, (snapshot) => snapshot.context.routeKey);
   const gitHubFiles = useSelector(gitHubActorRef, (snapshot) => snapshot.context.files);
   const gitHubListing = useMemo(
     () => [...gitHubFiles].map(([listed, file]) => ({ path: listed, size: file.size })),
@@ -658,7 +658,7 @@ export default function ImportRoute(): React.JSX.Element {
   const diskSelectedMainFile = useSelector(diskActorRef, (snapshot) => snapshot.context.selectedMainFile);
   const diskProgress = useSelector(diskActorRef, (snapshot) => snapshot.context.progress);
   const diskError = useSelector(diskActorRef, (snapshot) => snapshot.context.error);
-  const diskProjectId = useSelector(diskActorRef, (snapshot) => snapshot.context.projectId);
+  const diskRouteKey = useSelector(diskActorRef, (snapshot) => snapshot.context.routeKey);
 
   // Track if this is the initial mount to avoid syncing on first render
   const isInitialMount = useRef(true);
@@ -771,7 +771,7 @@ export default function ImportRoute(): React.JSX.Element {
   // Navigate when GitHub project is created. The import machines carry only the
   // `proj_` id, so the canonical URL comes from the listing once discovery has
   // published the new directory (L1) — there is no id-addressed URL to ride.
-  const gitHubSlugs = useProjectSlugs(gitHubProjectId);
+  const gitHubSlugs = useProjectSlugs(gitHubRouteKey);
   useEffect(() => {
     if (gitHubState.matches('success') && gitHubSlugs.status === 'resolved') {
       void navigate(projectUrl(gitHubSlugs.value));
@@ -779,7 +779,7 @@ export default function ImportRoute(): React.JSX.Element {
   }, [gitHubState, gitHubSlugs, navigate]);
 
   // Navigate when Disk project is created
-  const diskSlugs = useProjectSlugs(diskProjectId);
+  const diskSlugs = useProjectSlugs(diskRouteKey);
   useEffect(() => {
     if (diskState.matches('success') && diskSlugs.status === 'resolved') {
       void navigate(projectUrl(diskSlugs.value));

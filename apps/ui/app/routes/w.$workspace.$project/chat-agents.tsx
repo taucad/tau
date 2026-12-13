@@ -112,8 +112,8 @@ const AgentsPanelBodyContent = ({
   enableHistory = true,
 }: AgentsPanelBodyProps): React.JSX.Element => {
   useAgentsClock();
-  const { projectId } = useProject();
-  const projectSlugsResolution = useProjectSlugs(projectId);
+  const { routeKey } = useProject();
+  const projectSlugsResolution = useProjectSlugs(routeKey);
   const projectSlugs = projectSlugsResolution.status === 'resolved' ? projectSlugsResolution.value : undefined;
   const { agents, isLoading, error, retry } = useAgentProjections({
     workspaceLabel: projectSlugs?.workspaceSlug,

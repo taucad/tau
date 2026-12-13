@@ -45,7 +45,7 @@ vi.mock('#hooks/use-project-availability.js', () => ({
   useFileCheckSlow: () => mocks.isCheckSlow,
   useCloudOpenPending: () => false,
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 vi.mock('#hooks/use-sessions.js', () => ({
   useSessions: () => ({
     getSnapshot: () => ({ context: { status: { p: { availability: mocks.session } } } }),

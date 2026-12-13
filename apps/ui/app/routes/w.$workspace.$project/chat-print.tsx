@@ -125,13 +125,13 @@ function ConnectedPrintPanel({
   readonly bridge: MachineApprovalBridge;
   readonly isShown: boolean;
 }): React.JSX.Element {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const directory = useMachineDirectory(client);
   const entries = useMemo(
     () => directory.snapshot?.entries.toSorted((a, b) => a.name.localeCompare(b.name)) ?? [],
     [directory.snapshot],
   );
-  const stored = useMachinesSelection(projectId, entries, directory.snapshot?.cursor.hostId);
+  const stored = useMachinesSelection(routeKey, entries, directory.snapshot?.cursor.hostId);
   const [, setSearchParams] = useSearchParams();
   const [linkedMachine, setLinkedMachine] = useSearchParameter(searchParameterName.machine, machineParameter);
   const [linkedHost] = useSearchParameter(searchParameterName.machineHost, machineParameter);
@@ -193,7 +193,7 @@ function ConnectedPrintPanel({
     >
       {selected ? (
         <ProjectMachinePanel
-          key={`${projectId}:${directory.snapshot?.cursor.hostId}:${selected.machineId}`}
+          key={`${routeKey}:${directory.snapshot?.cursor.hostId}:${selected.machineId}`}
           client={client}
           bridge={bridge}
           isShown={isShown}
@@ -264,7 +264,8 @@ function ProjectPreparation(
   properties: React.ComponentProps<typeof MachineWorkbenchContent> & { readonly isShown: boolean },
 ): React.JSX.Element {
   const { client, entry, provider, openJob, control, isShown } = properties;
-  const { projectId, editorRef } = useProject();
+  /* A job names the project the copy holds; only this project's jobs are previewed from its files. */
+  const { cloudProjectId, editorRef } = useProject();
   const onPreview = useCallback(
     (job: MachineJob) => {
       editorRef.send({ type: 'openFile', path: job.artifact.path, source: 'user' });
@@ -294,7 +295,7 @@ function ProjectPreparation(
   return (
     <MachineWorkbenchContent
       {...properties}
-      projectId={projectId}
+      projectId={cloudProjectId}
       onPreview={onPreview}
       preparation={preparation}
       actions={actions}

@@ -6,13 +6,18 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { AnyActorRef } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import { createEnvironmentLogic, createUnloadSequencer } from '#runtime/environment.js';
 import type { OwedWritesPort } from '#runtime/environment.js';
 import { createFakeEnvironmentHost } from '#runtime/environment.fixture.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import type { FocusRequest as FocusRouteRequest } from '#machines/focus.machine.js';
 
-type FocusRequest = Readonly<{ projectId?: string; home?: boolean }> | undefined;
+type FocusRequest = Partial<Pick<FocusRouteRequest, 'routeKey' | 'home'>> | undefined;
+
+const keyA = routeKeyFixture('projA');
 
 /** A stand-in for focus: its snapshot's request, and the subscribers `environment` adds. */
 const createFakeFocus = (initial: FocusRequest) => {
@@ -56,12 +61,12 @@ afterEach(() => {
 
 const start = ({
   coarse,
-  projectId,
+  routeKey,
   sequencer,
   owedWrites,
 }: Readonly<{
   coarse: boolean;
-  projectId?: string;
+  routeKey?: WorkingCopyId;
   sequencer?: ReturnType<typeof createUnloadSequencer>;
   owedWrites?: OwedWritesPort;
 }>) => {
@@ -70,7 +75,7 @@ const start = ({
   /* The quit hold listens for `quiesced`; these rows never quit. */
   registry.on.mockReturnValue({ unsubscribe: () => undefined });
   const { send } = registry;
-  const focus = createFakeFocus(projectId === undefined ? undefined : { projectId });
+  const focus = createFakeFocus(routeKey === undefined ? undefined : { routeKey });
   const actor = createActor(
     createEnvironmentLogic(() => host, { sequencer, owedWrites }),
     { input: { registry, focus: focus.ref } },
@@ -83,23 +88,23 @@ const start = ({
 
 describe('environment: the memory release (B-08)', () => {
   it('should release every project but the focused one when a constrained page is hidden', () => {
-    const { host, send } = start({ coarse: true, projectId: 'projA' });
+    const { host, send } = start({ coarse: true, routeKey: keyA });
 
     host.setVisibility('hidden');
 
-    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepProjectId: 'projA' });
+    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepRouteKey: keyA });
   });
 
   it('should release on pagehide as well, since iOS may never fire visibilitychange before a kill', () => {
-    const { host, send } = start({ coarse: true, projectId: 'projA' });
+    const { host, send } = start({ coarse: true, routeKey: keyA });
 
     host.window.dispatchEvent(new Event('pagehide'));
 
-    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepProjectId: 'projA' });
+    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepRouteKey: keyA });
   });
 
   it('should release the project left behind when a constrained device leaves the editor (D-MEAS-05)', () => {
-    const { send, focus } = start({ coarse: true, projectId: 'projA' });
+    const { send, focus } = start({ coarse: true, routeKey: keyA });
 
     focus.route({ home: true });
 
@@ -107,15 +112,15 @@ describe('environment: the memory release (B-08)', () => {
   });
 
   it('should release once the device becomes constrained, keeping the focused project', () => {
-    const { host, send } = start({ coarse: false, projectId: 'projA' });
+    const { host, send } = start({ coarse: false, routeKey: keyA });
 
     host.setCoarsePointer(true);
 
-    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepProjectId: 'projA' });
+    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepRouteKey: keyA });
   });
 
   it('should leave desktop-class browsers alone: hiding, pagehide and navigation never close a project (I22)', () => {
-    const { host, send, focus } = start({ coarse: false, projectId: 'projA' });
+    const { host, send, focus } = start({ coarse: false, routeKey: keyA });
 
     focus.route({ home: true });
     host.setVisibility('hidden');
@@ -132,12 +137,12 @@ describe('environment: the memory release (B-08)', () => {
     });
     sequencer.register('session', later);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { host, send } = start({ coarse: true, projectId: 'projA', sequencer });
+    const { host, send } = start({ coarse: true, routeKey: keyA, sequencer });
 
     host.window.dispatchEvent(new Event('pagehide'));
 
     expect(later).toHaveBeenCalledWith('pagehide');
-    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepProjectId: 'projA' });
+    expect(send).toHaveBeenCalledWith({ type: 'releaseMemory', keepRouteKey: keyA });
     errors.mockRestore();
   });
 
@@ -165,7 +170,7 @@ describe('environment: the memory release (B-08)', () => {
     sequencer.register('session', async (phase) => {
       order.push(`flush:${phase}`);
     });
-    const { host, send } = start({ coarse: true, projectId: 'projA', sequencer });
+    const { host, send } = start({ coarse: true, routeKey: keyA, sequencer });
     send.mockImplementation((event: { type: string }) => {
       order.push(event.type);
     });

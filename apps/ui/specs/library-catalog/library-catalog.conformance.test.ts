@@ -36,6 +36,7 @@
  * the harness holds, each row waiting with no attempts. Route access hears the bootstrap pass at the start: the model
  * has no bootstrap pass, and today's wait for it (`ensureDiscoveryReady`) only delays a question.
  */
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -128,26 +129,45 @@ const noQuestion: QuestionView = {
   ans: 'none',
 };
 
+/*
+ * The model names a project once (`p1`). The harness hands the machines that name as a migrated row holds it: one
+ * project id that is also the row's route key (OQ3), so a journal row and a route question name the same copy, as
+ * they do in the model. The view reads the machines' ids back as the model's names.
+ */
+const modelNames = new Map<string, string>();
+const idOf = (name: string): ProjectId => {
+  const id = projectIdSchema.parse(`proj_${name.replaceAll(/[^\dA-Za-z]/g, '').padEnd(21, '0')}`);
+  modelNames.set(id, name);
+  return id;
+};
+const keyOf = (name: string): WorkingCopyId => migratedWorkingCopyId(idOf(name));
+const modelOf = (id: string | undefined): string | undefined =>
+  id === undefined ? undefined : (modelNames.get(id) ?? id);
+
 const listingOf = (roots: readonly string[]): ProjectDiscoveryResult =>
   ({
-    entries: roots.map((projectId) => ({
+    entries: roots.map((name) => ({
       status: 'valid',
-      projectId,
-      manifest: { name: projectId },
-      locator: { backend: 'indexeddb', storageRootKey: 'home', relativeDirectory: projectId },
+      projectId: idOf(name),
+      manifest: { name },
+      locator: { backend: 'indexeddb', storageRootKey: 'home', relativeDirectory: idOf(name) },
     })),
     roots: [],
   }) as unknown as ProjectDiscoveryResult;
 
 /** The model's `"create"` and `"delete"` rows, as the journal holds a create and a permanent delete. */
-const rowInput = (operationId: string, projectId: string, kind: string): RecoveryRowInput => ({
+const rowInput = (operationId: string, name: string, kind: string): RecoveryRowInput => ({
   operationId,
-  projectId,
+  /* The model's rows are migrated copies: a row's route is its project id's key. */
+  routeId: keyOf(name),
+  projectId: idOf(name),
   kind: kind === 'create' ? 'create' : 'permanent-delete',
-  storage: { backend: 'indexeddb', providerBasePath: projectId },
+  storage: { backend: 'indexeddb', providerBasePath: idOf(name) },
 });
 
 type Pending<O> = { resolve: (output: O) => void } | undefined;
+/** The question the access machine was last asked: the route it names. */
+type AccessAsk = Readonly<{ routeKey: WorkingCopyId }>;
 
 const start = (initial: SpecState) => {
   const guard = guardActors({
@@ -172,7 +192,7 @@ const start = (initial: SpecState) => {
     catalog: noListing,
     /** Passes the listing query asked for. */
     listings: 0,
-    ask: undefined as { projectId: string } | undefined,
+    ask: undefined as AccessAsk | undefined,
     answers: [] as AccessAnswer[],
     /** What the query's new top did after a reread, held back from the view (see the header). */
     continued: undefined as { answers: number; read: boolean } | undefined,
@@ -243,7 +263,9 @@ const start = (initial: SpecState) => {
     if (snapshot !== undefined) {
       held.catalog = {
         ok: true,
-        roots: snapshot.result.entries.flatMap((entry) => ('projectId' in entry ? [entry.projectId] : [])),
+        roots: snapshot.result.entries.flatMap((entry) =>
+          'projectId' in entry ? [modelOf(entry.projectId) ?? entry.projectId] : [],
+        ),
       };
     }
   });
@@ -257,7 +279,7 @@ const start = (initial: SpecState) => {
     access.send(event);
   });
   recovery.on('rowStarted', (event) => {
-    access.send({ type: 'recoveryStarted', projectId: event.projectId });
+    access.send({ type: 'recoveryStarted', routeId: event.routeId });
   });
   recovery.on('rowSettled', () => {
     discovery.send({ type: 'invalidated' });
@@ -348,7 +370,7 @@ const askHeld = (harness: Harness): void => {
     throw new Error('The model takes the top of the loop with no question asked.');
   }
   harness.held.ask = undefined;
-  harness.access.send({ type: 'accessAsked', requestId: question, projectId: ask.projectId });
+  harness.access.send({ type: 'accessAsked', requestId: question, routeKey: ask.routeKey });
 };
 
 const apply = async (harness: Harness, state: SpecState): Promise<void> => {
@@ -406,7 +428,7 @@ const apply = async (harness: Harness, state: SpecState): Promise<void> => {
       const subscription = recovery.on('mutationAdmitted', (event) => {
         admitted.push(event.requestId);
       });
-      recovery.send({ type: 'mutationAsked', requestId: 'm1', projectId });
+      recovery.send({ type: 'mutationAsked', requestId: 'm1', projectId: idOf(projectId) });
       subscription.unsubscribe();
       if (!admitted.includes('m1')) {
         throw new Error('MutationJournaled: the gate held a mutation the model admits.');
@@ -430,7 +452,7 @@ const apply = async (harness: Harness, state: SpecState): Promise<void> => {
       break;
     }
     case 'AccessAsked': {
-      held.ask = { projectId: state.acc[question]?.p ?? 'none' };
+      held.ask = { routeKey: keyOf(state.acc[question]?.p ?? 'none') };
       break;
     }
     case 'AccessRead':
@@ -510,7 +532,7 @@ const view = (harness: Harness): SpecView => {
         ? continued.answers
         : 0;
   const delivered = held.answers.length - heldBack;
-  const projectId = held.ask?.projectId ?? open?.projectId ?? 'p1';
+  const projectId = modelOf(held.ask?.routeKey ?? open?.routeKey) ?? 'p1';
   const gen = route.generations[question] ?? 0;
   const ask = (): QuestionView => {
     if (held.ask === undefined && open === undefined && held.answers.length === 0) {

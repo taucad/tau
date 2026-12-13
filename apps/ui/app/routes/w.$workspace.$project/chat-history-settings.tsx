@@ -30,8 +30,8 @@ import { flagParameter } from '@taucad/ui-core/utils/search-parameter.codecs';
 export function useExportTranscript(): { readonly canExport: boolean; readonly exportTranscript: () => void } {
   const { persistenceActorRef, activeChatId } = useChatContext();
   const messages = useChatSelector((state) => state.messages);
-  const { projectId } = useProject();
-  const { chats } = useChatRecords(projectId);
+  const { routeKey } = useProject();
+  const { chats } = useChatRecords(routeKey);
   const chatName = chats.find((c) => c.id === activeChatId)?.name ?? 'Chat Transcript';
 
   const exportTranscript = useCallback(() => {

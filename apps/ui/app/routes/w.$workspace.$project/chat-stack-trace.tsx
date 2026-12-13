@@ -167,10 +167,10 @@ type FixInChat = (issues: readonly KernelIssue[], createNewChat: boolean) => Pro
  * the issues beside it, so their content keeps its mount when the session arrives (STO-25 E2b).
  */
 function ChatFixInChat({ handlerRef }: { readonly handlerRef: React.RefObject<FixInChat | undefined> }): undefined {
-  const { getMainFilename, projectId, setFocusedChatId } = useProject();
+  const { getMainFilename, routeKey, setFocusedChatId } = useProject();
   const { setChatOpen } = useProjectWorkspace();
   const fileManager = useFileManager();
-  const { createChat } = useChats(projectId, { enabled: false });
+  const { createChat } = useChats(routeKey, { enabled: false });
   // The chat-client composes the per-request `agent` payload (model, kernel,
   // mode, toolChoice, testingEnabled, snapshot, contextPayload) from the
   // current chat's active values. Fix-in-chat no longer stamps any of those

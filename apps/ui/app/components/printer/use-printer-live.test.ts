@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { fffProcessOf } from '@taucad/runtime/machine';
@@ -70,7 +71,7 @@ const started = (runId: string): MachineJob => ({
   jobId: 'job-1',
   machineId: 'machine-1',
   artifact: {
-    projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+    projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
     path: 'plate.gcode.3mf',
     digest,
     length: 1,

@@ -793,9 +793,9 @@ export const openAheadPorts = (
       const { answer, request } = snapshot.context;
       return {
         ...(request === undefined ? {} : { request }),
-        ...(snapshot.hasTag('focused') && answer?.projectId !== undefined ? { focusedOn: answer.projectId } : {}),
-        ...(snapshot.hasTag('held') && answer?.projectId !== undefined && answer.answer.status !== 'ready'
-          ? { heldOn: answer.projectId }
+        ...(snapshot.hasTag('focused') && answer?.routeKey !== undefined ? { focusedOn: answer.routeKey } : {}),
+        ...(snapshot.hasTag('held') && answer?.routeKey !== undefined && answer.answer.status !== 'ready'
+          ? { heldOn: answer.routeKey }
           : {}),
       };
     },

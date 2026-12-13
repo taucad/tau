@@ -8,6 +8,7 @@
  * phase: `UnloadProvider` stays the one unload sequencer
  * until A5b (D26). The root keeps its first fault (D23).
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { flush, StepClock } from '@taucad/xstate-testing/clock';
 import { validated } from '@taucad/xstate-testing/inspect';
 import { recordEmitted } from '@taucad/xstate-testing/fakes';
@@ -47,6 +48,8 @@ import { store as preferences } from '#hooks/use-cookie.js';
 import { metaConfig } from '#constants/meta.constants.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { modelsQueryKey } from '#lib/model-catalog.js';
+
+const keyP1 = routeKeyFixture('p1');
 
 vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
@@ -108,8 +111,8 @@ describe('app runtime root', () => {
       'window:pagehide',
     ]);
     expect(selectSessionsRegistry(runtime.getSnapshot())).toBe(registry);
-    registry.send({ type: 'open', projectId: 'p1', request: { workspace: '' } });
-    expect(Object.keys(registry.getSnapshot().context.refs)).toEqual(['p1']);
+    registry.send({ type: 'open', routeKey: keyP1, request: { workspace: '' } });
+    expect(Object.keys(registry.getSnapshot().context.refs)).toEqual([keyP1]);
 
     runtime.stop();
 
@@ -221,14 +224,14 @@ describe('app runtime root', () => {
 
     /* The session's start bound is an `after` on the runtime's clock. */
     expect(clock.nextDue()).toBeUndefined();
-    registry.send({ type: 'open', projectId: 'p1', request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: keyP1, request: { workspace: '' } });
     expect(clock.nextDue()).toBeDefined();
     expect(inspected.some((event) => event.type === '@xstate.transition' && event.actorRef === registryRef)).toBe(true);
     runtime.stop();
 
     /* A send to the stopped registry is a dead letter the whole tree reports through the one hook. */
     expect(onRejectedEvent).not.toHaveBeenCalled();
-    registry.send({ type: 'touch', projectId: 'p1' });
+    registry.send({ type: 'touch', routeKey: keyP1 });
     expect(onRejectedEvent).toHaveBeenCalledWith(expect.objectContaining({ reason: 'stopped', targetId: 'sessions' }));
 
     /* The library's actors report through the same hook. */

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { mock } from 'vitest-mock-extended';
 import { flush } from '@taucad/xstate-testing/clock';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
@@ -173,9 +173,12 @@ describe('ProjectLibrary device stores (project identity W9)', () => {
 
   it('should release a key a permanent delete commits', async () => {
     const library = await startedLibrary();
-    const mutation = await library.beginMutation('proj_deleted', {
-      gated: false,
-    });
+    const mutation = await library.beginMutation(
+      projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'deleted')),
+      {
+        gated: false,
+      },
+    );
 
     await mutation.apply(
       {

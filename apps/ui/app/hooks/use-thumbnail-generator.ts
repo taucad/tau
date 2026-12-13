@@ -78,7 +78,7 @@ const locatorIdentity = (config: ProjectFileSystemConfig | undefined): string =>
 export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<ArrayBuffer>) => void }): {
   regenerate: () => Promise<ThumbnailResult>;
 } {
-  const { geometryUnits, mainEntryPath, projectId } = useProject();
+  const { geometryUnits, mainEntryPath, routeKey } = useProject();
   const { writeFile, deleteFile } = useFileManager();
   const imageService = useHeadlessImageService();
   const mainGraphics = useMainGraphics();
@@ -101,7 +101,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
     mainGraphicsRef.current = mainGraphics;
   }, [mainCadActor, writeFile, deleteFile, options?.onStored, mainGraphics]);
   const generationRef = useRef(0);
-  const identityRef = useRef(`${projectId}:unsettled`);
+  const identityRef = useRef(`${routeKey}:unsettled`);
   const manualResultResolversRef = useRef<Array<(result: ThumbnailResult) => void>>([]);
   const thumbnailActor = useActorRef(thumbnailMachine, {
     input: {
@@ -129,13 +129,13 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
             throw new DOMException('Thumbnail source was superseded.', 'AbortError');
           }
         }
-        const renderedLocatorIdentity = locatorIdentity(await getProjectFileSystemConfig(projectId));
+        const renderedLocatorIdentity = locatorIdentity(await getProjectFileSystemConfig(routeKey));
         const files = await imageService.export(
           artifact.mimeType === 'image/svg+xml'
             ? {
                 kind: request.kind,
                 identity,
-                projectId,
+                projectId: routeKey,
                 signal: request.signal,
                 sourceFormat: 'svg',
                 sourcePath: snapshot.context.entryPath,
@@ -146,7 +146,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
             : {
                 kind: request.kind,
                 identity,
-                projectId,
+                projectId: routeKey,
                 signal: request.signal,
                 sourceFormat: 'glb',
                 sourcePath: snapshot.context.entryPath,
@@ -179,7 +179,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
         if (artifact.generation !== generationRef.current || artifact.identity !== identityRef.current) {
           return { status: 'skipped', reason: 'superseded' };
         }
-        const currentLocatorIdentity = locatorIdentity(await getProjectFileSystemConfig(projectId));
+        const currentLocatorIdentity = locatorIdentity(await getProjectFileSystemConfig(routeKey));
         if (artifact.generation !== generationRef.current || artifact.identity !== identityRef.current) {
           return { status: 'skipped', reason: 'superseded' };
         }
@@ -190,7 +190,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
           await writeFileRef.current(thumbnailPath, artifact.bytes, { source: 'machine' });
         } catch (error) {
           console.warn('Thumbnail write failed', {
-            projectId,
+            projectId: routeKey,
             identity: artifact.identity,
             path: thumbnailPath,
             message: error instanceof Error ? error.message : String(error),
@@ -212,13 +212,13 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
   useEffect(
     () => () => {
       generationRef.current += 1;
-      identityRef.current = `${projectId}:disposed`;
+      identityRef.current = `${routeKey}:disposed`;
       const error = new DOMException('Thumbnail generator was disposed.', 'AbortError');
       for (const resolve of manualResultResolversRef.current.splice(0)) {
         resolve({ status: 'failed', kind: 'manual-thumbnail', error });
       }
     },
-    [projectId],
+    [routeKey],
   );
 
   useEffect(() => {
@@ -232,7 +232,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
       }
       clearedEvaluationId = evaluationId;
       generationRef.current += 1;
-      identityRef.current = `${projectId}:${mainEntryPath}:${evaluationId}:empty`;
+      identityRef.current = `${routeKey}:${mainEntryPath}:${evaluationId}:empty`;
       const remove = async (): Promise<void> => {
         try {
           await deleteFileRef.current(thumbnailPath, { source: 'machine' });
@@ -252,7 +252,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
         clearThumbnail(event.rendering.evaluationId);
         return;
       }
-      const identity = `${projectId}:${mainEntryPath}:${event.rendering.hash}:webp:q${thumbnailQuality}:${thumbnailWidth}x${thumbnailHeight}:m0.1:lw${thumbnailLook.lineWidth}:camera-bounds-v1:edges:viewer-profile-v3`;
+      const identity = `${routeKey}:${mainEntryPath}:${event.rendering.hash}:webp:q${thumbnailQuality}:${thumbnailWidth}x${thumbnailHeight}:m0.1:lw${thumbnailLook.lineWidth}:camera-bounds-v1:edges:viewer-profile-v3`;
       if (identityRef.current !== identity) {
         generationRef.current += 1;
         identityRef.current = identity;
@@ -280,7 +280,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
       subscription.unsubscribe();
       requests.unsubscribe();
     };
-  }, [mainCadActor, mainEntryPath, projectId, thumbnailActor]);
+  }, [mainCadActor, mainEntryPath, routeKey, thumbnailActor]);
 
   const regenerate = useCallback(async (): Promise<ThumbnailResult> => {
     const result = await new Promise<ThumbnailResult>((resolve) => {

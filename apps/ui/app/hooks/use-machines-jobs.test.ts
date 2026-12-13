@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MachineClient, MachineJob, MachineListJobsInput } from '@taucad/runtime/machine';
@@ -65,7 +66,11 @@ describe('useMachinesJobs', () => {
     const fixture = createFixture({
       jobs: [
         agentJob({ jobId: 'mine', createdAt: timestamp }),
-        agentJob({ jobId: 'theirs', createdAt: later, artifact: { ...artifact, projectId: 'proj_other' } }),
+        agentJob({
+          jobId: 'theirs',
+          createdAt: later,
+          artifact: { ...artifact, projectId: projectIdSchema.parse('proj_other0000000000000000') },
+        }),
         agentJob({ jobId: 'elsewhere', machineId: 'machine-2' }),
       ],
     });

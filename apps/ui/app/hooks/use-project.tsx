@@ -5,10 +5,10 @@
  * Home can read the project through it (progressive loading PL1).
  */
 /* oxlint-disable typescript/no-restricted-types -- Workbench record entry paths are nullable by schema. */
+import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import { useContext, useSyncExternalStore } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { ParameterManifest } from '@taucad/parameters';
-import type { ProjectId } from '@taucad/project-core/project-id';
 import type { WorkbenchEntries, WorkbenchView } from '@taucad/workbench';
 import { findEntryGraphics } from '@taucad/workbench-panes/units/geometry-units';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -32,7 +32,7 @@ export type ProjectContextType = {
    * The open project's route key: the `$project` route segment, a working copy's device-local key (`wc_…`), or a
    * migrated copy's own project id. It keys this device's stores, channels and routes, and is never sent to Tau Cloud.
    */
-  projectId: string;
+  routeKey: WorkingCopyId;
   /**
    * The Tau Cloud project the open copy holds (route-key cloud identity D3): every cloud call names it. `undefined` while
    * the copy's row is not read; a cloud query is then disabled and sends nothing.

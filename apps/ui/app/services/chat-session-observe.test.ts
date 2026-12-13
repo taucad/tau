@@ -1,3 +1,4 @@
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandAnswer, HostCommand, ReadAnswer } from '@taucad/agent-host/wire';
 import { ChatSessionStore } from '#services/chat-session-store.js';
@@ -7,6 +8,8 @@ import { compactRow, lifecycleRow, writerOwnedCatchUp } from '#machines/chat-pro
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+
+const keyProject2 = routeKeyFixture('project_2');
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -588,9 +591,9 @@ describe('ChatSessionStore.observe', () => {
   it('counts a projected run in an unopened chat before project Close', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
     const classification = Promise.withResolvers<'stoppable'>();
-    const release = store.observe('chat_unopened', 'project_2');
+    const release = store.observe('chat_unopened', keyProject2);
     const unpublish = store.publishProjectHostConnector(
-      'project_2',
+      keyProject2,
       async () => ({
         catchUp: writerOwnedCatchUp,
         read: async (): Promise<ReadAnswer> => ({
@@ -634,7 +637,7 @@ describe('ChatSessionStore.observe', () => {
         stoppableRuns = event.stoppableRuns;
       }
     });
-    liveSessions.set('project_2', {
+    liveSessions.set(keyProject2, {
       getSnapshot: () => ({ context: { runs, stoppableRuns } }),
       send,
     } as unknown as ProjectSessionActorRef);
@@ -648,7 +651,7 @@ describe('ChatSessionStore.observe', () => {
     await vi.waitFor(() => {
       expect(stoppableRuns).toEqual(['chat_unopened']);
     });
-    liveSessions.set('project_2', undefined);
+    liveSessions.set(keyProject2, undefined);
     unpublish();
     release();
   });

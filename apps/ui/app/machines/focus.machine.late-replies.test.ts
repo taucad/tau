@@ -4,18 +4,22 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createFocusHarness } from '#machines/focus.machine.test.fixture.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyA = routeKeyFixture('a');
+const keyB = routeKeyFixture('b');
 
 describe('focus: a person open whose wait reply follows a held answer', () => {
   it("should withdraw a person's open of a project whose wait reply arrives after a held answer for it (rule 9)", () => {
     const harness = createFocusHarness();
-    harness.focusOn('r1', 'a');
-    harness.route('r2', 'b');
-    harness.ready('r2', 'b');
+    harness.focusOn('r1', keyA);
+    harness.route('r2', keyB);
+    harness.ready('r2', keyB);
     harness.settleFlush(true);
-    harness.facts('b', 'live');
+    harness.facts(keyB, 'live');
     harness.settleOpen('live');
-    harness.route('r3', 'a');
-    harness.send({ type: 'openRequested', projectId: 'a' });
+    harness.route('r3', keyA);
+    harness.send({ type: 'openRequested', routeKey: keyA });
     const personOpen = harness.lastOpen();
     const before = harness.ofType('registry', 'cancelPendingOpen').length;
     harness.answer('r3', { status: 'unavailable' });

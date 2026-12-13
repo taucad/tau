@@ -35,6 +35,7 @@ import { createAsyncLogic, toPromise } from 'xstate';
 import { generatePrefixedId } from '@taucad/utils/id';
 
 import { defaultConfigDirectory } from '#credential-store.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 const identityLimit = 1024;
 const gitConfigLimit = 64 * 1024;
@@ -276,7 +277,7 @@ export type NodeProjectIdentityInput = Readonly<{
  * @param input - Admission intent, trusted identity and optional existing native authority.
  * @returns Stable identity, or absence during ordinary discovery.
  */
-export const resolveNodeProjectIdentity = async (input: NodeProjectIdentityInput): Promise<string | undefined> => {
+export const resolveNodeProjectIdentity = async (input: NodeProjectIdentityInput): Promise<ProjectId | undefined> => {
   const root = await realpath(input.workspaceRoot);
   const metadataDirectory = join(root, '.tau');
   const metadata = await lstat(metadataDirectory).catch((error: unknown) => {

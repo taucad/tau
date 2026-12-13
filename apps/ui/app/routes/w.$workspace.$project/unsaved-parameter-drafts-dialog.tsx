@@ -1,3 +1,4 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useEffect, useState } from 'react';
 import {
   AlertDialog,
@@ -26,7 +27,7 @@ import type { UnsavedParameterDraftsRefusal } from '@taucad/ui-core/services/par
  * @returns The dialog, while a refusal is outstanding.
  * @public
  */
-export function UnsavedParameterDraftsDialog({ projectId }: { readonly projectId: string }): React.JSX.Element {
+export function UnsavedParameterDraftsDialog({ routeKey }: { readonly routeKey: WorkingCopyId }): React.JSX.Element {
   const { parameterService } = useProject();
   const { closeProject } = useSidebarCommands();
   const [refusal, setRefusal] = useState<UnsavedParameterDraftsRefusal>();
@@ -69,7 +70,7 @@ export function UnsavedParameterDraftsDialog({ projectId }: { readonly projectId
             onClick={() => {
               parameterService.discardDrafts();
               if (refusal?.operation === 'close') {
-                closeProject(projectId);
+                closeProject(routeKey);
               } else {
                 toast.info('Parameter edits discarded. Rename or delete the file again.');
               }

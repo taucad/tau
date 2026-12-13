@@ -9,7 +9,7 @@ import { mock, mockDeep } from 'vitest-mock-extended';
 import { describe, expect, it } from 'vitest';
 import handleRequest from '#runtime/app-runtime-spa-entry.server.js';
 import { UnloadProvider } from '#hooks/use-flush-on-close.js';
-import { SessionsProvider, useLiveProjectIds } from '#hooks/use-sessions.js';
+import { SessionsProvider, useLiveRouteKeys } from '#hooks/use-sessions.js';
 import { useAppRuntime } from '#runtime/app-runtime-provider.js';
 import { selectAppEnvironment } from '#runtime/app-runtime.js';
 
@@ -29,7 +29,7 @@ function Layout({ children }: { readonly children: React.ReactNode }): React.JSX
 function Live({ visible }: { readonly visible: boolean | undefined }): React.JSX.Element {
   return (
     <p>
-      live {useLiveProjectIds().length}, visible {String(visible)}
+      live {useLiveRouteKeys().length}, visible {String(visible)}
     </p>
   );
 }

@@ -38,7 +38,7 @@ const projectSnapshot = { context: { project: { syncChats: true, name: 'Sensor e
 const editorSnapshot = { context: { focusedChatId: undefined } };
 const projectRef = { getSnapshot: () => projectSnapshot, subscribe: () => ({ unsubscribe: () => undefined }) };
 const editorRef = { getSnapshot: () => editorSnapshot, subscribe: () => ({ unsubscribe: () => undefined }) };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', projectRef, editorRef }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', projectRef, editorRef }) }));
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   useProjectWorkspace: () => ({ openPanel: () => undefined }),
 }));

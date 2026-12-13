@@ -10,6 +10,7 @@
  * `ChatSessionStore` over a chat row that carries both an `activeExecution`
  * and a pending startup request, and asserts on the one durable host command.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import type { CadAgentExecution, Chat as ChatEntity, MyUIMessage } from '@taucad/chat';
@@ -118,7 +119,7 @@ vi.mock('#hooks/use-context-payload.js', () => ({
   awaitContextPayload: async () => undefined,
 }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'proj_seeded', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
+  useProject: () => ({ routeKey: 'proj_seeded', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
 }));
 // Absent file manager: this scope publishes an explicit host-command stub.
 vi.mock('#hooks/use-file-manager.js', () => ({
@@ -231,10 +232,10 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
   /* The seeded turn is a turn like any other: its owner is the chat's session
    * actor under its project's, and the admission it invokes is the one
    * `ChatTurnHost` publishes below (C3). */
-  const projectSession = createActor(projectSessionMachine, { input: { projectId: row.resourceId } });
+  const projectSession = createActor(projectSessionMachine, { input: { routeKey: routeKeyFixture(row.resourceId) } });
   projectSession.start();
   harness.projectSession = projectSession;
-  liveSessions.set(row.resourceId, projectSession);
+  liveSessions.set(routeKeyFixture(row.resourceId), projectSession);
 
   function Client(): React.JSX.Element {
     useCadChatClient();

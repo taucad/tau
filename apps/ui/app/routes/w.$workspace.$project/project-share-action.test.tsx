@@ -61,7 +61,7 @@ const editorRef = {
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     parameterService,
-    projectId: project.id,
+    routeKey: project.id,
     cloudProjectId: project.id,
     projectRef,
     editorRef,

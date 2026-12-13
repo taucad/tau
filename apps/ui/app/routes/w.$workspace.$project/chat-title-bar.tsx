@@ -52,11 +52,11 @@ export function ChatTitleBar({
   // One toggle in the document at a time: the viewer's tab bar holds it while the lane is hidden.
   const { chat: isChatVisible } = useWorkspaceLanes();
   const { openNewChat } = useOpenNewChat();
-  const { editorRef, projectRef, projectId } = useProject();
+  const { editorRef, projectRef, routeKey } = useProject();
   const activeChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
   const isProjectLoading = useSelector(projectRef, (state) => state.context.isLoading);
-  const { chats, isLoading: isChatsLoading } = useChatRecords(projectId);
-  const { applyGeneratedChatName, updateChatName } = useChats(projectId, { enabled: false });
+  const { chats, isLoading: isChatsLoading } = useChatRecords(routeKey);
+  const { applyGeneratedChatName, updateChatName } = useChats(routeKey, { enabled: false });
   const firstMessage = useChatSelector((state) => state.messages[0]);
   const isAwaitingFirstStep = useChatSelector((state) => state.status === 'submitted');
   const activeChat = useMemo(() => chats.find((chat) => chat.id === activeChatId), [chats, activeChatId]);

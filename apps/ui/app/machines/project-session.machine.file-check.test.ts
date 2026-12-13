@@ -4,6 +4,7 @@
  * session runs alone here on a step clock, over scripted children; `focus.machine.file-check.test.ts` holds the rows
  * that compose it with focus.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { describe, expect, it } from 'vitest';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { AnyActorRef, EventObject } from 'xstate';
@@ -13,6 +14,9 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import type { ProjectSessionMachineEvent, ProjectSessionRegion } from '#machines/project-session.machine.js';
 import { modelCheckPatienceMilliseconds } from '#machines/session-file-check.machine.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyProjA = routeKeyFixture('proj_a');
 
 /** A started parent that records what the session reports to it. */
 const recordingParent = () => {
@@ -40,14 +44,14 @@ const harness = () => {
   const revisions: Array<(event: ProjectSessionMachineEvent) => void> = [];
   const fileManager: { report?: (event: ProjectSessionMachineEvent) => void } = {};
   const ready = (region: ProjectSessionRegion) =>
-    createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
+    createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack }) => {
       sendBack({ type: 'childReady', region });
       return undefined;
     });
   const actor = createActor(
     projectSessionMachine.provide({
       actors: {
-        fileManager: createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
+        fileManager: createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack }) => {
           fileManager.report = sendBack as (event: ProjectSessionMachineEvent) => void;
           sendBack({ type: 'fileManagerChanged', fileManagerRef: fileManagerStandIn() });
           sendBack({ type: 'childReady', region: 'views' });
@@ -62,7 +66,7 @@ const harness = () => {
         }),
       },
     }),
-    { clock, inspect: guard.inspect, input: { projectId: 'proj_a', parentRef: parent.ref as AnyActorRef } },
+    { clock, inspect: guard.inspect, input: { routeKey: keyProjA, parentRef: parent.ref as AnyActorRef } },
   ).start();
   const reports = () =>
     parent.received

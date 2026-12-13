@@ -43,9 +43,9 @@ export type ProjectManagerServices = Readonly<{
   /** Name a new project from its prompt (the app's project-name client). */
   generateProjectName: ProjectNaming['generate'];
   /** Copy the Settings permission default to a new chat. */
-  seedChatPermission: (projectId: string, chatId: string) => Promise<void>;
+  seedChatPermission: (routeKey: WorkingCopyId, chatId: string) => Promise<void>;
   /** Drop a deleted chat's permission mode. */
-  removeChatPermission: (projectId: string, chatId: string) => Promise<void>;
+  removeChatPermission: (routeKey: WorkingCopyId, chatId: string) => Promise<void>;
   /**
    * Decide, before a project is created, whether it is a newcomer's first; resolves to the call that asks for the
    * product tour once the project exists.
@@ -223,7 +223,7 @@ export function ProjectManagerProvider<
     ): Promise<Chat> => {
       const chat = await chatStoreOf().createChat(workingCopyId, projectId, chatData);
       await library.rememberChatPlacement({
-        projectId: workingCopyId,
+        routeKey: workingCopyId,
         chatId: chat.id,
         ...(chatData.activeExecution === undefined ? {} : { execution: chatData.activeExecution }),
       });

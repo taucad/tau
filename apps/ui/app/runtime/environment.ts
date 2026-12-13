@@ -29,6 +29,9 @@
 import { createCallbackLogic } from 'xstate';
 import type { AnyActorRef, CallbackActorLogic } from 'xstate';
 import { isMemoryConstrainedDevice } from '@taucad/ui-core/lib/device-memory-class';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { FocusRequest } from '#machines/focus.machine.js';
+import type { SessionsMachineEvent } from '#machines/sessions.machine.js';
 
 /** What `environment` reports. @public */
 export type EnvironmentEvent =
@@ -208,12 +211,12 @@ export const browserEnvironmentHost = (): EnvironmentHost | undefined =>
       };
 
 /** The project focus's route is on, read off its snapshot: the one a memory release keeps. */
-const focusKeepOf = (focus: AnyActorRef | undefined): string | undefined => {
+const focusKeepOf = (focus: AnyActorRef | undefined): WorkingCopyId | undefined => {
   const snapshot = focus?.getSnapshot() as
-    | { context?: { request?: { home?: boolean; projectId?: string } } }
+    | { context?: { request?: Partial<Pick<FocusRequest, 'home' | 'routeKey'>> } }
     | undefined;
   const request = snapshot?.context?.request;
-  return request === undefined || request.home === true ? undefined : request.projectId;
+  return request === undefined || request.home === true ? undefined : request.routeKey;
 };
 
 /**
@@ -323,10 +326,10 @@ export const createEnvironmentLogic = (
       if (!constrained) {
         return;
       }
-      const keepProjectId = focusKeepOf(focus());
-      registry()?.send(
-        keepProjectId === undefined ? { type: 'releaseMemory' } : { type: 'releaseMemory', keepProjectId },
-      );
+      const keepRouteKey = focusKeepOf(focus());
+      const release: SessionsMachineEvent =
+        keepRouteKey === undefined ? { type: 'releaseMemory' } : { type: 'releaseMemory', keepRouteKey };
+      registry()?.send(release);
     };
 
     const flushHidden = async (): Promise<void> => {

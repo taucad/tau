@@ -24,7 +24,7 @@ vi.mock('#flags/feature-flags.js', () => ({
 }));
 vi.mock('#hooks/use-analytics.js', () => ({ useAnalytics: () => ({ capture: state.capture }) }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'project-a', viewRecords: state.viewRecords }),
+  useProject: () => ({ routeKey: 'project-a', viewRecords: state.viewRecords }),
 }));
 vi.mock('#workbench-records/view-actions.js', () => ({ useWorkbenchViewCommands: () => ({ edit: state.edit }) }));
 

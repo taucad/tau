@@ -31,7 +31,7 @@ const publish = (event: WorkerRevisionEvent): void => {
   });
 };
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 
 type RunEntry = { lifecycle: string; failure?: { code: string }; changes?: Record<string, unknown> };
 /** The chat logs this page folds, when a test gives it some. */

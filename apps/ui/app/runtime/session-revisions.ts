@@ -36,6 +36,7 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createCallbackLogic } from 'xstate';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { randomUuid } from '@taucad/utils/id';
@@ -197,7 +198,7 @@ export type SessionRevisionsPorts = SessionRevisionsWiring &
 
 /** One session's identity. `workspace` is the slug of the session's own open request (B7), not the focused route's. */
 export type SessionRevisionsInput = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   workspace: string;
   fileManagerRef: ActorRefFrom<typeof fileManagerMachine>;
   /** Install the checkout routes this tab's file managers serve (the session file manager's root synchronisation). */
@@ -736,9 +737,9 @@ export const openRevisionsAheadOfSession =
 export const sessionRevisionsCallback =
   (ports: SessionRevisionsPorts): SessionRevisionsCallback =>
   ({ input, sendBack, receive }) => {
-    const { projectId, workspace, fileManagerRef, syncProjectRoots } = input;
+    const { routeKey, workspace, fileManagerRef, syncProjectRoots } = input;
     /* The session's own workspace (B7) and the person the client records as: a debt is owed and paid there only. */
-    const debtKeyOf = (actorId: string): SessionRevisionsCloseDebtKey => ({ workspace, projectId, actorId });
+    const debtKeyOf = (actorId: string): SessionRevisionsCloseDebtKey => ({ workspace, projectId: routeKey, actorId });
 
     /* What the hook reads in render, kept current by the subscriptions below. */
     let user = ports.sessionUser.get();
@@ -760,8 +761,8 @@ export const sessionRevisionsCallback =
     /* This child's hold on its client (STO-25 SP6): while it is held, no *Open* gesture can own or close it. */
     let releaseHeld: (() => void) | undefined;
     /* The project focus is on, as the route's focused session reads it; the client hears each change of `focused`. */
-    let focused = ports.focusedProject.get() === projectId;
-    let recording = ports.recording.get(projectId);
+    let focused = ports.focusedProject.get() === routeKey;
+    let recording = ports.recording.get(routeKey);
     /* The inputs the last `setActor` was sent for, compared as React compares effect dependencies. */
     let actorSentFor: Readonly<{ user: unknown; anonymous: boolean; salt: unknown }> | undefined;
 
@@ -791,7 +792,7 @@ export const sessionRevisionsCallback =
         return;
       }
       actorSentFor = { user, anonymous, salt };
-      const { actor, frame } = actorFrame({ projectId, workspace, user, anonymous, salt });
+      const { actor, frame } = actorFrame({ projectId: routeKey, workspace, user, anonymous, salt });
       recordsAs = actor.id;
       client.send(frame);
       /*
@@ -801,7 +802,7 @@ export const sessionRevisionsCallback =
       runIsolated(
         [
           () => {
-            ports.editorText.setScope(projectId, workspace === '' ? undefined : { workspace, actorId: actor.id });
+            ports.editorText.setScope(routeKey, workspace === '' ? undefined : { workspace, actorId: actor.id });
           },
         ],
         ports.reportFault,
@@ -857,7 +858,7 @@ export const sessionRevisionsCallback =
         closed.abort();
         connected = undefined;
         /* Another child still holds the project's client (this one's own hold is released after): it stays open. */
-        if ((sessionHolds.get(projectId) ?? 0) > 1) {
+        if ((sessionHolds.get(routeKey) ?? 0) > 1) {
           return;
         }
         // async-iife: bootstrap -- a withdrawal sends its frame before it returns.
@@ -884,7 +885,7 @@ export const sessionRevisionsCallback =
     let hasJudged = false;
     const relayFileCheck = (status: RevisionStatusProjection | undefined): void => {
       /* Read on each word, as the view's hook reads it on each render: another tab can end the open with no signal here. */
-      const isCloudOpen = ports.cloudOpen.get(projectId);
+      const isCloudOpen = ports.cloudOpen.get(routeKey);
       const settled = isFileCheckSettled(status, isCloudOpen);
       if (settled !== fileCheckSettled) {
         fileCheckSettled = settled;
@@ -899,7 +900,7 @@ export const sessionRevisionsCallback =
       relayFileCheck(status);
       /* S1: the session's `project` child retries a deferred focused chat once the chats arrive and may open: during a
        * Tau Cloud open they land beside the apply (SP2h), and a retry before their surface opens would defer again. */
-      const ready = chatsOpen(status, ports.cloudOpen.get(projectId), ports.cloudOpen.canOpen?.(projectId) ?? true);
+      const ready = chatsOpen(status, ports.cloudOpen.get(routeKey), ports.cloudOpen.canOpen?.(routeKey) ?? true);
       if (ready !== chatsReady) {
         chatsReady = ready;
         sendBack({ type: 'revisionChatsChanged', ready });
@@ -927,7 +928,7 @@ export const sessionRevisionsCallback =
       } satisfies ChatRevisionFacts);
       if (chatFacts !== relayedChatFacts) {
         relayedChatFacts = chatFacts;
-        ports.chatFacts(projectId, chatFacts);
+        ports.chatFacts(routeKey, chatFacts);
       }
     };
 
@@ -946,7 +947,7 @@ export const sessionRevisionsCallback =
        * names the copy's key, and the session's key is its route's, which is that working copy's key (project identity
        * W5), minted for every row added since W7. */
       const linked: LinkedCheckout[] = (status?.branches ?? []).flatMap((row) =>
-        row.checkoutId === undefined || row.checkoutRoot !== `/checkouts/${projectId}/${row.checkoutId}`
+        row.checkoutId === undefined || row.checkoutRoot !== `/checkouts/${routeKey}/${row.checkoutId}`
           ? []
           : [{ checkoutId: row.checkoutId, tree: row.checkoutTree }],
       );
@@ -964,10 +965,10 @@ export const sessionRevisionsCallback =
       if (key === undefined || checkoutRoot === undefined) {
         return;
       }
-      const mounted = mountCheckoutRoutes(projectId, linked, syncProjectRoots);
+      const mounted = mountCheckoutRoutes(routeKey, linked, syncProjectRoots);
       if (mounted === undefined) {
         /* The file manager's own guard drops a `setRoot` that moves nothing, so following is idempotent. */
-        fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId });
+        fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId: routeKey });
         return;
       }
       const live = { current: true };
@@ -984,7 +985,7 @@ export const sessionRevisionsCallback =
           return;
         }
         if (live.current) {
-          fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId });
+          fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId: routeKey });
         }
       })();
     };
@@ -1019,7 +1020,7 @@ export const sessionRevisionsCallback =
       }
       /* A7e (21:08Z condition 4): owed editor text is replayed first, and a conflict record ends first, so the close
        * cut holds them. Both signals ask again when they change. */
-      if (ports.editorText.owing(projectId) || ports.recording.get(projectId)) {
+      if (ports.editorText.owing(routeKey) || ports.recording.get(routeKey)) {
         return;
       }
       if (debtsLookedFor.has(actorId)) {
@@ -1085,7 +1086,7 @@ export const sessionRevisionsCallback =
       }
       worker = next;
       const previous = client;
-      client = next === undefined ? undefined : getRevisionClient({ projectId, worker: next });
+      client = next === undefined ? undefined : getRevisionClient({ projectId: routeKey, worker: next });
       if (client === previous) {
         followTree();
         return;
@@ -1098,7 +1099,7 @@ export const sessionRevisionsCallback =
       }
       const current = client;
       /* A connection the *Open* gesture opened ahead of this session is this child's from here (STO-25 SP6). */
-      releaseHeld = holdSessionClient(projectId, current, ports.sessionUser.get()?.id);
+      releaseHeld = holdSessionClient(routeKey, current, ports.sessionUser.get()?.id);
       followTree();
       /* Which device this document is (W13, W17): the id lives in `localStorage`, which the worker cannot read. */
       current.send({ command: 'setDeviceId', deviceId: deviceId() });
@@ -1204,7 +1205,7 @@ export const sessionRevisionsCallback =
           unregisterCut,
           releaseClient,
           () => {
-            ports.editorText.setScope(projectId, undefined);
+            ports.editorText.setScope(routeKey, undefined);
           },
         ],
         ports.reportFault,
@@ -1252,7 +1253,7 @@ export const sessionRevisionsCallback =
         sendActorIfChanged();
       });
       unsubscribeFocus = ports.focusedProject.subscribe(() => {
-        const next = ports.focusedProject.get() === projectId;
+        const next = ports.focusedProject.get() === routeKey;
         if (next === focused) {
           return;
         }
@@ -1261,7 +1262,7 @@ export const sessionRevisionsCallback =
         followCheckout();
       });
       unsubscribeRecording = ports.recording.subscribe(() => {
-        const next = ports.recording.get(projectId);
+        const next = ports.recording.get(routeKey);
         if (next === recording) {
           return;
         }

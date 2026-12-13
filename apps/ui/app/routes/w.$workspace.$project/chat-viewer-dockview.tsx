@@ -1063,7 +1063,7 @@ export const ViewerDockview = memo(function ({
   readonly onFileActionsChange?: (actions: ViewerFileActions | undefined) => void;
 } = {}): React.JSX.Element {
   const {
-    projectId,
+    routeKey,
     projectRef,
     editorRef,
     mainEntryPath,
@@ -1122,9 +1122,9 @@ export const ViewerDockview = memo(function ({
       if (profile !== 'editor') {
         return;
       }
-      void recordNewView({ projectId, viewId, entryPath, source, edit: viewCommands.edit });
+      void recordNewView({ projectId: routeKey, viewId, entryPath, source, edit: viewCommands.edit });
     },
-    [profile, projectId, viewCommands],
+    [profile, routeKey, viewCommands],
   );
 
   /* What the viewer adapter reads from this tree (A8d): fed as a value before any passive effect of the commit runs.
@@ -1159,7 +1159,7 @@ export const ViewerDockview = memo(function ({
   );
   const handover = useViewerHandover(api, adapterFacts, {
     profile,
-    projectId,
+    projectId: routeKey,
     project: projectRef,
     layout: adapterLayout,
   });

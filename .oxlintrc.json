@@ -1246,10 +1246,7 @@
     // Debt: branded-ids ID2
     { "files": ["apps/libs/agent-host-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids ID2
-    {
-      "files": ["apps/libs/api-agent-observability/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
+    { "files": ["apps/libs/api-agent-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids ID7
     { "files": ["apps/libs/api-auth/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids ID7

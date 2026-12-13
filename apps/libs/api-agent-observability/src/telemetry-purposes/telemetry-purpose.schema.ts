@@ -70,7 +70,9 @@ export const effectiveTelemetryPurposesSchema = z
       .string()
       .optional()
       .describe('The approved production notice in force. Absent while none is, which refuses every purpose.'),
-    projectId: z.string().optional().describe('The project the answer was scoped to, absent for the account alone.'),
+    projectId: projectIdSchema
+      .optional()
+      .describe('The project the answer was scoped to, absent for the account alone.'),
     purposes: z.array(telemetryPurposeStateSchema),
     answeredAt: z
       .number()

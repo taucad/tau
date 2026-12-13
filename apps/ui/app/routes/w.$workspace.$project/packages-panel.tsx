@@ -132,7 +132,7 @@ function InstallResult({ part }: { readonly part: InstallPackagesPart }): React.
 export function PackagesPanel(): React.JSX.Element {
   const fileManager = useFileManager();
   /* The working copy whose packages these are: its RPC ledger is that copy's (project identity W8). */
-  const { projectId: routeKey } = useProject();
+  const { routeKey } = useProject();
   const manifestFile = useFileContent('package.json');
   const lockFile = useFileContent('package-lock.json');
   const [result, setResult] = useState<InstallPackagesPart | undefined>();

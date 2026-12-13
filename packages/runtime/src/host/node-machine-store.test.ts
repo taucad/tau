@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,7 +78,7 @@ const bindingFor = (name: string, physicalId: string): NewMachineBindingRecord =
   last: { descriptor: descriptorFor(physicalId), snapshot, observedAt },
 });
 const artifact: MachineArtifactReference = {
-  projectId: 'proj_0123456789abcdefghijK',
+  projectId: projectIdSchema.parse('proj_0123456789abcdefghijK'),
   path: '.tau/artifacts/2222/part.gcode.3mf',
   digest: digest('2'),
   length: 128,

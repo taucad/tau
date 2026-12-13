@@ -8,6 +8,7 @@
  * registry remembers the refused open and resumes it itself (R8).
  */
 
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -44,24 +45,28 @@ vi.mock('@taucad/ui/components/alert-dialog', () => ({
   ),
 }));
 
+const keyProjOne = routeKeyFixture('proj_one');
+const keyProjTwo = routeKeyFixture('proj_two');
+const keyProjThree = routeKeyFixture('proj_three');
+
 const projects = [
-  { id: 'proj_one', name: 'Bracket v2' },
-  { id: 'proj_two', name: 'Quadcopter' },
-  { id: 'proj_three', name: 'Gearbox' },
+  { id: keyProjOne, name: 'Bracket v2' },
+  { id: keyProjTwo, name: 'Quadcopter' },
+  { id: keyProjThree, name: 'Gearbox' },
 ];
 vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => ({ projects }) }));
 
 const mockSend = vi.fn();
-const listeners: Array<(event: { projectId: string; suggestions: readonly string[] }) => void> = [];
+const listeners: Array<(event: { routeKey: string; suggestions: readonly string[] }) => void> = [];
 vi.mock('#hooks/use-sessions.js', () => ({
   useSessions: () => ({
     send: mockSend,
-    on: (_type: string, listener: (event: { projectId: string; suggestions: readonly string[] }) => void) => {
+    on: (_type: string, listener: (event: { routeKey: string; suggestions: readonly string[] }) => void) => {
       listeners.push(listener);
       return { unsubscribe: () => undefined };
     },
   }),
-  useLiveProjectIds: () => ['proj_one', 'proj_two'],
+  useLiveRouteKeys: () => [keyProjOne, keyProjTwo],
 }));
 
 const mockCloseProject = vi.fn();
@@ -71,10 +76,10 @@ vi.mock('#hooks/use-sidebar-status.js', async (importOriginal) => {
   return {
     ...original,
     useProjectSidebarRow: (projectId: string) => ({
-      projectId,
+      routeKey: projectId,
       glyph: 'busy',
-      attention: projectId === 'proj_one' ? 1 : 0,
-      runs: projectId === 'proj_one' ? 1 : 2,
+      attention: projectId === keyProjOne ? 1 : 0,
+      runs: projectId === keyProjOne ? 1 : 2,
       dirty: false,
       pending: 0,
     }),
@@ -85,7 +90,7 @@ vi.mock('#hooks/use-sidebar-status.js', async (importOriginal) => {
 const { BudgetRefusedDialog, CloseProjectDialog } = await import('#components/nav/project-close-dialogs.js');
 
 const runningRow: SidebarStatusModule.ProjectSidebarRow = {
-  projectId: 'proj_one',
+  routeKey: keyProjOne,
   glyph: 'busy',
   closing: false,
   attention: 0,
@@ -149,7 +154,7 @@ describe('CloseProjectDialog', () => {
     expect(screen.getByRole('heading', { name: 'Close Bracket?' })).toBeInTheDocument();
     expect(screen.getByText(/This one keeps running, because this window can’t stop it:/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(mockCloseProject).toHaveBeenCalledExactlyOnceWith('proj_one');
+    expect(mockCloseProject).toHaveBeenCalledExactlyOnceWith(keyProjOne);
   });
 
   it('does not infer stoppable runs from an aggregate row without a close plan', () => {
@@ -162,11 +167,11 @@ describe('CloseProjectDialog', () => {
 });
 
 /** Mount the listener-only dialog and let the registry refuse an open. */
-const refuse = (suggestions: readonly string[] = ['proj_one', 'proj_two']): void => {
+const refuse = (suggestions: readonly string[] = [keyProjOne, keyProjTwo]): void => {
   render(<BudgetRefusedDialog />);
   act(() => {
     for (const listener of listeners) {
-      listener({ projectId: 'proj_three', suggestions });
+      listener({ routeKey: keyProjThree, suggestions });
     }
   });
 };
@@ -196,7 +201,7 @@ describe('BudgetRefusedDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close Quadcopter and open 2 runs' }));
 
-    expect(mockCloseProject).toHaveBeenCalledExactlyOnceWith('proj_two');
+    expect(mockCloseProject).toHaveBeenCalledExactlyOnceWith(keyProjTwo);
     /* The registry resumes the refused open itself, so a second `open` here
      * would find the victim still live and close it twice (R8). */
     expect(mockOpenProject).not.toHaveBeenCalled();

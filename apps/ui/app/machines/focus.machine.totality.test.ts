@@ -22,26 +22,29 @@ import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { createFocusMachine, focusEventTypes, focusIgnoredEvents } from '#machines/focus.machine.js';
 import type { FocusContext, FocusEvent, FocusPorts } from '#machines/focus.machine.js';
 import { projectFixture, slugsOf } from '#machines/focus.machine.test.fixture.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyA = routeKeyFixture('a');
 
 /** One or more samples of every event type; the mapped type fails to compile when the union gains a type. */
 type Samples = { [T in FocusEvent['type']]: ReadonlyArray<Extract<FocusEvent, { type: T }>> };
 
 const samples: Samples = {
   routeRequested: [
-    { type: 'routeRequested', requestId: 'r1', slugs: slugsOf('a'), projectId: 'a' },
+    { type: 'routeRequested', requestId: 'r1', slugs: slugsOf(keyA), routeKey: keyA },
     { type: 'routeRequested', requestId: 'r2', slugs: slugsOf('nothing'), slugsMissing: true },
   ],
   routeLeft: [{ type: 'routeLeft', requestId: 'r3' }],
   accessAnswered: [
-    { type: 'accessAnswered', requestId: 'r1', epoch: 0, answer: { status: 'ready', project: projectFixture('a') } },
+    { type: 'accessAnswered', requestId: 'r1', epoch: 0, answer: { status: 'ready', project: projectFixture(keyA) } },
   ],
   libraryChanged: [{ type: 'libraryChanged', revision: 1 }],
   leaveFlushSettled: [{ type: 'leaveFlushSettled', requestId: 'flush:2', ok: false }],
   moduleLoaded: [{ type: 'moduleLoaded' }],
   openSettled: [{ type: 'openSettled', requestId: 'open:1', result: 'live' }],
-  sessionFacts: [{ type: 'sessionFacts', projectId: 'a', status: 'live' }],
-  focusedChatResolved: [{ type: 'focusedChatResolved', projectId: 'a', chatId: 'c' }],
-  openRequested: [{ type: 'openRequested', projectId: 'a' }],
+  sessionFacts: [{ type: 'sessionFacts', routeKey: keyA, status: 'live' }],
+  focusedChatResolved: [{ type: 'focusedChatResolved', routeKey: keyA, chatId: 'c' }],
+  openRequested: [{ type: 'openRequested', routeKey: keyA }],
   retry: [{ type: 'retry' }],
   windowFocused: [{ type: 'windowFocused' }],
 };
@@ -58,10 +61,10 @@ const options = {
     const context = snapshot.context as FocusContext;
     return JSON.stringify([
       snapshot.value,
-      context.request?.projectId,
+      context.request?.routeKey,
       context.open.openId !== undefined,
       context.open.live,
-      context.facts['a']?.status,
+      context.facts[keyA]?.status,
       context.module,
       context.leave?.flush,
     ]);

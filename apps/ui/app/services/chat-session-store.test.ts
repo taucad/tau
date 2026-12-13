@@ -1,5 +1,7 @@
 // @vitest-environment node
 /* eslint-disable @typescript-eslint/naming-convention -- mock for AI SDK's Chat / DefaultChatTransport classes uses the SDK's own PascalCase names and `~`-prefixed subscriber method names verbatim so the mock surface matches the real one. */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { writeChatPlacement } from '@taucad/chat-ui/db/chat-placements';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -69,6 +71,19 @@ import {
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
+
+const keyProjA = routeKeyFixture('proj_a');
+const keyProjB = routeKeyFixture('proj_b');
+const keyProjHistory = routeKeyFixture('proj_history');
+const keyProjLive = routeKeyFixture('proj_live');
+const keyProjPages = routeKeyFixture('proj_pages');
+const keyProjPane = routeKeyFixture('proj_pane');
+const keyProjReload = routeKeyFixture('proj_reload');
+const keyProjectRetention = routeKeyFixture('project_retention');
+const keyResourceDisposeAdmitting = routeKeyFixture('resource_dispose_admitting');
+const keyResourceSendThenEdit = routeKeyFixture('resource_send_then_edit');
+const keyResourceStoppedAdmitting = routeKeyFixture('resource_stopped_admitting');
+const keyResourceTwoSends = routeKeyFixture('resource_two_sends');
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -284,13 +299,13 @@ const turnOwners: Array<{ stop: () => void }> = [];
  * owner the app gives it.
  *
  * @param _store - The store under test.
- * @param projectId - The project whose session owns the chat.
+ * @param routeKey - The project whose session owns the chat.
  */
-function startTurnOwner(_store: StoreType, projectId: string): void {
-  const session = createActor(projectSessionMachine, { input: { projectId } });
+function startTurnOwner(_store: StoreType, routeKey: WorkingCopyId): void {
+  const session = createActor(projectSessionMachine, { input: { routeKey } });
   session.start();
   turnOwners.push(session);
-  liveSessions.set(projectId, session);
+  liveSessions.set(routeKey, session);
 }
 
 /**
@@ -1866,7 +1881,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   it('should show one admitted Start as submitted from dispatch until its run folds, arming no SDK stream (T3)', async () => {
     const store = createStore();
     const chatId = 'chat_live_command';
-    const projectId = 'project_live_command';
+    const projectId = routeKeyFixture('project_live_command');
     const command: HostCommand = {
       type: 'start',
       commandId: 'req_live_command',
@@ -1922,7 +1937,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   it('should stop showing an accepted Start as submitted once its log read is refused for good (T3 review)', async () => {
     const store = createStore();
     const chatId = 'chat_refused_command';
-    const projectId = 'project_refused_command';
+    const projectId = routeKeyFixture('project_refused_command');
     const command: HostCommand = {
       type: 'start',
       commandId: 'req_live_command',
@@ -1991,7 +2006,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   it('should neither send nor hold a Start requested after its log read was refused for good (T4 review)', async () => {
     const store = createStore();
     const chatId = 'chat_refused_before_command';
-    const projectId = 'project_refused_before_command';
+    const projectId = routeKeyFixture('project_refused_before_command');
     const command: HostCommand = {
       type: 'start',
       commandId: 'req_live_command',
@@ -2048,7 +2063,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     async ({ outcome, successor }) => {
       const store = createStore();
       const chatId = `chat_dispatch_${outcome}_${successor}`;
-      const projectId = `project_dispatch_${outcome}_${successor}`;
+      const projectId = routeKeyFixture(`project_dispatch_${outcome}_${successor}`);
       const firstReply = Promise.withResolvers<CommandAnswer>();
       const secondReply = Promise.withResolvers<CommandAnswer>();
       const command = (id: string): Extract<HostCommand, { type: 'start' }> => ({
@@ -2186,7 +2201,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     it(`should hold a resumed attempt submitted until its running row folds, then show it streaming (${runningBeforeAck ? 'already folded' : 'arrives later'})`, async () => {
       const store = createStore();
       const chatId = `chat_retry_watch_${runningBeforeAck}`;
-      const projectId = `project_retry_watch_${runningBeforeAck}`;
+      const projectId = routeKeyFixture(`project_retry_watch_${runningBeforeAck}`);
       const runId = `req_retry_watch_${runningBeforeAck}`;
       const command: HostCommand = {
         type: 'resume',
@@ -2244,7 +2259,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   /* HA5 (I1): a refused command keeps its code, so its card words it with its action, not "Host … refused". */
   it('should persist a Resume refused HOST_NOT_PAIRED with its code, so its card offers Pair', async () => {
     const chatId = 'chat_resume_unpaired';
-    const projectId = 'project_resume_unpaired';
+    const projectId = routeKeyFixture('project_resume_unpaired');
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
     const deps = createStubDeps();
     holdRecord(deps, chatRow(chatId, projectId));
@@ -2295,7 +2310,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   it('should cancel a resume the person stopped while the host answered, not mistake its last attempt for its end', async () => {
     const store = createStore();
     const chatId = 'chat_resume_stopped';
-    const projectId = 'project_resume_stopped';
+    const projectId = routeKeyFixture('project_resume_stopped');
     const runId = 'req_resume_stopped';
     const command: HostCommand = { type: 'resume', commandId: 'req_resume_stopped_cmd', payload: { chatId, runId } };
     const reply = Promise.withResolvers<CommandAnswer>();
@@ -2343,7 +2358,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   it('should end a resumed attempt whose running and failed rows fold in one read', async () => {
     const store = createStore();
     const chatId = 'chat_retry_folded_end';
-    const projectId = 'project_retry_folded_end';
+    const projectId = routeKeyFixture('project_retry_folded_end');
     const runId = 'req_retry_folded_end';
     const command: HostCommand = { type: 'resume', commandId: 'req_resume_folded_end', payload: { chatId, runId } };
     const hostCommand = vi.fn(
@@ -2685,34 +2700,34 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
   it('projects a run to the chat’s own project, not the focused one', async () => {
     const focus = focusedProjectStandIn();
     const store = createStore(focus);
-    const projectA = fakeSession('proj_a');
-    const projectB = fakeSession('proj_b');
+    const projectA = fakeSession(keyProjA);
+    const projectB = fakeSession(keyProjB);
 
-    liveSessions.set('proj_a', projectA.ref);
-    focus.set('proj_a');
-    store.acquire('chat-a', 'proj_a');
-    const stopObserving = store.observe('chat-a', 'proj_a');
+    liveSessions.set(keyProjA, projectA.ref);
+    focus.set(keyProjA);
+    store.acquire('chat-a', keyProjA);
+    const stopObserving = store.observe('chat-a', keyProjA);
     publishLogRows(store, 'chat-a', runningRows());
     expect(projectA.heard).toContainEqual({ type: 'projectedRunsChanged', runs: ['chat-a'], stoppableRuns: [] });
 
     /* The person navigates to B while A's run is still going. */
-    liveSessions.set('proj_b', projectB.ref);
-    focus.set('proj_b');
+    liveSessions.set(keyProjB, projectB.ref);
+    focus.set(keyProjB);
     publishLogRows(store, 'chat-a', [lifecycleRow(2, 'completed')], 2);
 
     expect(projectA.heard.at(-1)).toEqual({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
     expect(projectB.heard).toEqual([]);
     stopObserving();
     store.release('chat-a');
-    liveSessions.set('proj_a', undefined);
-    liveSessions.set('proj_b', undefined);
+    liveSessions.set(keyProjA, undefined);
+    liveSessions.set(keyProjB, undefined);
   });
 
   it('should bind the focused project to its live session each time focus arrives there, and only then (A7b)', () => {
     const focus = focusedProjectStandIn();
     createStore(focus);
-    const projectA = fakeSession('proj_a');
-    liveSessions.set('proj_a', projectA.ref);
+    const projectA = fakeSession(keyProjA);
+    liveSessions.set(keyProjA, projectA.ref);
     /* The session holds runs the store's projection no longer has: arriving there tells it again. */
     const drift = (): void => {
       projectA.ref.send({ type: 'projectedRunsChanged', runs: ['stale'], stoppableRuns: [] });
@@ -2720,35 +2735,35 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     };
     drift();
 
-    focus.set('proj_a');
+    focus.set(keyProjA);
     expect(projectA.heard).toEqual([{ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] }]);
 
     drift();
-    focus.set('proj_a');
+    focus.set(keyProjA);
     focus.set(undefined);
-    focus.set('proj_b');
+    focus.set(keyProjB);
     expect(projectA.heard).toEqual([]);
-    liveSessions.set('proj_a', undefined);
+    liveSessions.set(keyProjA, undefined);
   });
 
   it('binds a retained project chat to its known owner while another project is focused', () => {
     const focus = focusedProjectStandIn();
     const store = createStore(focus);
-    const projectA = fakeSession('proj_a');
-    const projectB = fakeSession('proj_b');
-    liveSessions.set('proj_a', projectA.ref);
-    liveSessions.set('proj_b', projectB.ref);
-    focus.set('proj_b');
+    const projectA = fakeSession(keyProjA);
+    const projectB = fakeSession(keyProjB);
+    liveSessions.set(keyProjA, projectA.ref);
+    liveSessions.set(keyProjB, projectB.ref);
+    focus.set(keyProjB);
 
-    store.acquire('chat-a', 'proj_a');
-    store.acquire('chat-a', 'proj_a');
+    store.acquire('chat-a', keyProjA);
+    store.acquire('chat-a', keyProjA);
     store.release('chat-a');
 
-    expect([...store.chatRootsOf('proj_a').keys()]).toEqual(['chat-a']);
-    expect(store.chatRootsOf('proj_b').size).toBe(0);
+    expect([...store.chatRootsOf(keyProjA).keys()]).toEqual(['chat-a']);
+    expect(store.chatRootsOf(keyProjB).size).toBe(0);
     store.release('chat-a');
-    liveSessions.set('proj_a', undefined);
-    liveSessions.set('proj_b', undefined);
+    liveSessions.set(keyProjA, undefined);
+    liveSessions.set(keyProjB, undefined);
   });
 
   it('binds a chat acquired during a focus switch to its caller’s project before its row loads', async () => {
@@ -2762,25 +2777,25 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     deps.getChat.mockImplementation(async () => loadedChat);
     store.setDependencies(deps);
 
-    const projectA = fakeSession('proj_a');
-    const projectB = fakeSession('proj_b');
-    liveSessions.set('proj_a', projectA.ref);
-    liveSessions.set('proj_b', projectB.ref);
-    focus.set('proj_b');
+    const projectA = fakeSession(keyProjA);
+    const projectB = fakeSession(keyProjB);
+    liveSessions.set(keyProjA, projectA.ref);
+    liveSessions.set(keyProjB, projectB.ref);
+    focus.set(keyProjB);
 
     /* React renders A's new chat before focus moves, so focus still says B.
      * The caller names A (PV-S4). */
-    const session = store.acquire('chat_a', 'proj_a');
-    const stopObserving = store.observe('chat_a', 'proj_a');
-    expect(store.chatRootsOf('proj_a').get('chat_a')).toBe(session.stateActorRef);
+    const session = store.acquire('chat_a', keyProjA);
+    const stopObserving = store.observe('chat_a', keyProjA);
+    expect(store.chatRootsOf(keyProjA).get('chat_a')).toBe(session.stateActorRef);
     expect(session.persistenceActorRef.getSnapshot().value).toMatchObject({ chatLoading: 'loading' });
     await vi.waitFor(() => {
-      expect(deps.getChat).toHaveBeenCalledWith('chat_a', 'proj_a');
+      expect(deps.getChat).toHaveBeenCalledWith('chat_a', keyProjA);
     });
-    focus.set('proj_a');
+    focus.set(keyProjA);
     resolveLoadedChat({
       id: 'chat_a',
-      resourceId: 'proj_a',
+      resourceId: keyProjA,
       name: 'A chat',
       messages: [],
       createdAt: 0,
@@ -2796,8 +2811,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     expect(projectA.heard).toContainEqual({ type: 'projectedRunsChanged', runs: ['chat_a'], stoppableRuns: [] });
     stopObserving();
     store.release('chat_a');
-    liveSessions.set('proj_a', undefined);
-    liveSessions.set('proj_b', undefined);
+    liveSessions.set(keyProjA, undefined);
+    liveSessions.set(keyProjB, undefined);
   });
 
   it('takes a gesture made before any route effect registered its project, rather than parking it (PV-S5)', () => {
@@ -2813,20 +2828,20 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
 
   it('keeps the agents pane’s chat machine across a project session re-registration (PV-S5)', () => {
     const store = createStore();
-    liveSessions.set('proj_pane', fakeSession('proj_pane').ref);
-    const session = store.acquire('chat_pane', 'proj_pane');
+    liveSessions.set(keyProjPane, fakeSession(keyProjPane).ref);
+    const session = store.acquire('chat_pane', keyProjPane);
     const machine = session.stateActorRef;
     expect(machine).toBeDefined();
 
     /* The project's route remounts: its binding unregisters and registers a new session. */
-    liveSessions.set('proj_pane', undefined);
-    liveSessions.set('proj_pane', fakeSession('proj_pane').ref);
+    liveSessions.set(keyProjPane, undefined);
+    liveSessions.set(keyProjPane, fakeSession(keyProjPane).ref);
 
     /* The pane subscribed to `machine` when the chat joined; it must still be the chat's machine. */
     expect(session.stateActorRef).toBe(machine);
     expect(machine.getSnapshot().status).toBe('active');
     store.release('chat_pane');
-    liveSessions.set('proj_pane', undefined);
+    liveSessions.set(keyProjPane, undefined);
   });
 
   it('forwards its project’s revision facts to a chat, whether it joined before or after them (PV-S5)', () => {
@@ -2883,21 +2898,21 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     });
     deps.getChat.mockImplementation(async () => loadedChat);
     store.setDependencies(deps);
-    const projectA = fakeSession('proj_a');
-    const projectB = fakeSession('proj_b');
-    liveSessions.set('proj_a', projectA.ref);
-    liveSessions.set('proj_b', projectB.ref);
-    focus.set('proj_b');
+    const projectA = fakeSession(keyProjA);
+    const projectB = fakeSession(keyProjB);
+    liveSessions.set(keyProjA, projectA.ref);
+    liveSessions.set(keyProjB, projectB.ref);
+    focus.set(keyProjB);
 
     try {
-      const root = store.acquire('chat_delayed_release', 'proj_b').stateActorRef;
+      const root = store.acquire('chat_delayed_release', keyProjB).stateActorRef;
       await vi.waitFor(() => {
-        expect(deps.getChat).toHaveBeenCalledWith('chat_delayed_release', 'proj_b');
+        expect(deps.getChat).toHaveBeenCalledWith('chat_delayed_release', keyProjB);
       });
       store.release('chat_delayed_release');
       resolveLoadedChat({
         id: 'chat_delayed_release',
-        resourceId: 'proj_b',
+        resourceId: keyProjB,
         name: 'Released chat',
         messages: [],
         createdAt: 0,
@@ -2909,12 +2924,12 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
 
       expect(store.get('chat_delayed_release')).toBeUndefined();
       expect(root.getSnapshot().status).toBe('stopped');
-      expect(store.chatRootsOf('proj_b').size).toBe(0);
+      expect(store.chatRootsOf(keyProjB).size).toBe(0);
       expect(projectA.heard).toEqual([]);
       expect(projectB.heard).toEqual([]);
     } finally {
-      liveSessions.set('proj_a', undefined);
-      liveSessions.set('proj_b', undefined);
+      liveSessions.set(keyProjA, undefined);
+      liveSessions.set(keyProjB, undefined);
     }
   });
 
@@ -2932,19 +2947,19 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     });
     deps.getChat.mockImplementationOnce(async () => firstLoad).mockImplementationOnce(async () => replacementLoad);
     store.setDependencies(deps);
-    const projectA = fakeSession('proj_a');
-    const projectB = fakeSession('proj_b');
-    liveSessions.set('proj_a', projectA.ref);
-    liveSessions.set('proj_b', projectB.ref);
-    focus.set('proj_b');
+    const projectA = fakeSession(keyProjA);
+    const projectB = fakeSession(keyProjB);
+    liveSessions.set(keyProjA, projectA.ref);
+    liveSessions.set(keyProjB, projectB.ref);
+    focus.set(keyProjB);
 
     try {
-      const released = store.acquire('chat_reacquired', 'proj_b');
+      const released = store.acquire('chat_reacquired', keyProjB);
       await vi.waitFor(() => {
         expect(deps.getChat).toHaveBeenCalledTimes(1);
       });
       store.release('chat_reacquired');
-      const replacement = store.acquire('chat_reacquired', 'proj_b');
+      const replacement = store.acquire('chat_reacquired', keyProjB);
       await vi.waitFor(() => {
         expect(deps.getChat).toHaveBeenCalledTimes(2);
       });
@@ -2952,7 +2967,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
 
       resolveFirstLoad({
         id: 'chat_reacquired',
-        resourceId: 'proj_b',
+        resourceId: keyProjB,
         name: 'Reacquired chat',
         messages: [],
         createdAt: 0,
@@ -2965,20 +2980,20 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       expect(store.get('chat_reacquired')).toBe(replacement);
       expect(released.stateActorRef.getSnapshot().status).toBe('stopped');
       expect(replacement.stateActorRef.getSnapshot().status).toBe('active');
-      expect(store.chatRootsOf('proj_b').get('chat_reacquired')).toBe(replacement.stateActorRef);
+      expect(store.chatRootsOf(keyProjB).get('chat_reacquired')).toBe(replacement.stateActorRef);
       expect(projectA.heard).toEqual([]);
     } finally {
       store.release('chat_reacquired');
       resolveReplacementLoad({
         id: 'chat_reacquired',
-        resourceId: 'proj_b',
+        resourceId: keyProjB,
         name: 'Replacement chat',
         messages: [],
         createdAt: 0,
         updatedAt: 0,
       });
-      liveSessions.set('proj_a', undefined);
-      liveSessions.set('proj_b', undefined);
+      liveSessions.set(keyProjA, undefined);
+      liveSessions.set(keyProjB, undefined);
     }
   });
 
@@ -3522,17 +3537,17 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     deps.getChat.mockImplementation(async () => loadedChat);
     store.setDependencies(deps);
 
-    const projectA = fakeSession('proj_a');
-    const projectB = fakeSession('proj_b');
-    liveSessions.set('proj_a', projectA.ref);
-    liveSessions.set('proj_b', projectB.ref);
-    focus.set('proj_b');
-    const stopObserving = store.observe('chat_early_settlement', 'proj_a');
+    const projectA = fakeSession(keyProjA);
+    const projectB = fakeSession(keyProjB);
+    liveSessions.set(keyProjA, projectA.ref);
+    liveSessions.set(keyProjB, projectB.ref);
+    focus.set(keyProjB);
+    const stopObserving = store.observe('chat_early_settlement', keyProjA);
 
     try {
-      const session = store.acquire('chat_early_settlement', 'proj_a');
+      const session = store.acquire('chat_early_settlement', keyProjA);
       await vi.waitFor(() => {
-        expect(deps.getChat).toHaveBeenCalledWith('chat_early_settlement', 'proj_a');
+        expect(deps.getChat).toHaveBeenCalledWith('chat_early_settlement', keyProjA);
       });
       const runId = 'req_early_settlement';
       publishLogRows(store, 'chat_early_settlement', runningRows(runId));
@@ -3544,7 +3559,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
 
       resolveLoadedChat({
         id: 'chat_early_settlement',
-        resourceId: 'proj_a',
+        resourceId: keyProjA,
         name: 'Early settlement chat',
         messages: [],
         createdAt: 0,
@@ -3563,8 +3578,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     } finally {
       stopObserving();
       store.release('chat_early_settlement');
-      liveSessions.set('proj_a', undefined);
-      liveSessions.set('proj_b', undefined);
+      liveSessions.set(keyProjA, undefined);
+      liveSessions.set(keyProjB, undefined);
     }
   });
 });
@@ -3594,23 +3609,23 @@ describe('ChatSessionStore — run phase from the log (PV-S7, G02)', () => {
   it('shows an idle chat none of the history its log replays, and counts no run (W0.2)', () => {
     const store = createStore();
     const project = countingProject();
-    liveSessions.set('proj_history', project.ref);
-    const actor = store.acquire('chat_history', 'proj_history').stateActorRef;
+    liveSessions.set(keyProjHistory, project.ref);
+    const actor = store.acquire('chat_history', keyProjHistory).stateActorRef;
 
     publishLogRows(store, 'chat_history', [...runningRows('run_old'), lifecycleRow(2, 'completed', 'run_old')]);
 
     expect(actor.getSnapshot().matches({ run: 'idle' })).toBe(true);
     expect(project.heard).toEqual([]);
     store.release('chat_history');
-    liveSessions.set('proj_history', undefined);
+    liveSessions.set(keyProjHistory, undefined);
   });
 
   it('reports a replayed run only once the replay holds the log to its end', () => {
     const store = createStore();
     const project = countingProject();
-    liveSessions.set('proj_pages', project.ref);
-    const actor = store.acquire('chat_pages', 'proj_pages').stateActorRef;
-    const stopObserving = store.observe('chat_pages', 'proj_pages');
+    liveSessions.set(keyProjPages, project.ref);
+    const actor = store.acquire('chat_pages', keyProjPages).stateActorRef;
+    const stopObserving = store.observe('chat_pages', keyProjPages);
 
     /* The first page of a three-row log: the run it shows running may have ended in the next. */
     publishLogPage(store, 'chat_pages', runningRows(), { cursor: 0, endCursor: 3 });
@@ -3628,7 +3643,7 @@ describe('ChatSessionStore — run phase from the log (PV-S7, G02)', () => {
     expect(project.heard).toEqual([{ type: 'projectedRunsChanged', runs: ['chat_pages'], stoppableRuns: [] }]);
     stopObserving();
     store.release('chat_pages');
-    liveSessions.set('proj_pages', undefined);
+    liveSessions.set(keyProjPages, undefined);
   });
 });
 
@@ -3672,9 +3687,9 @@ describe('ChatSessionStore — persisted failure diagnosis (P59)', () => {
       getSnapshot: () => ({ context: { runs: [] } }),
     } as unknown as LiveProjectSessions[string];
 
-    focus.set('proj_reload');
-    liveSessions.set('proj_reload', projectRef);
-    const session = store.acquire('chat_reloaded', 'proj_reload');
+    focus.set(keyProjReload);
+    liveSessions.set(keyProjReload, projectRef);
+    const session = store.acquire('chat_reloaded', keyProjReload);
     spyOnSend(session.stateActorRef, (event) => {
       heard.push(event);
     });
@@ -3688,7 +3703,7 @@ describe('ChatSessionStore — persisted failure diagnosis (P59)', () => {
     /* A refused command has no projected run for the project to count. */
     expect(projectHeard).toEqual([]);
     store.release('chat_reloaded');
-    liveSessions.set('proj_reload', undefined);
+    liveSessions.set(keyProjReload, undefined);
   });
 
   it('leaves a live run alone, replaying nothing over it', async () => {
@@ -3700,9 +3715,9 @@ describe('ChatSessionStore — persisted failure diagnosis (P59)', () => {
       getSnapshot: () => ({ context: { runs: [] } }),
     } as unknown as LiveProjectSessions[string];
 
-    focus.set('proj_live');
-    liveSessions.set('proj_live', projectRef);
-    const session = store.acquire('chat_streaming', 'proj_live');
+    focus.set(keyProjLive);
+    liveSessions.set(keyProjLive, projectRef);
+    const session = store.acquire('chat_streaming', keyProjLive);
     spyOnSend(session.stateActorRef, (event) => {
       heard.push(event);
     });
@@ -3714,7 +3729,7 @@ describe('ChatSessionStore — persisted failure diagnosis (P59)', () => {
 
     expect(heard.filter((event) => event['phase'] === 'failed')).toEqual([]);
     store.release('chat_streaming');
-    liveSessions.set('proj_live', undefined);
+    liveSessions.set(keyProjLive, undefined);
   });
 });
 
@@ -3739,7 +3754,7 @@ describe('ChatSessionStore', () => {
       lifecycleRow(3, 'completed'),
     ];
     const retire = (store: StoreType, chatId: string, options: { projectId?: string; text?: string } = {}) => {
-      const release = store.observe(chatId, options.projectId ?? 'project_retention');
+      const release = store.observe(chatId, options.projectId ?? keyProjectRetention);
       publishLogRows(store, chatId, completedRows(options.text));
       const projection = store.getProjection(chatId);
       expect(
@@ -3759,7 +3774,7 @@ describe('ChatSessionStore', () => {
       for (let index = 1; index < 5; index++) {
         expect(store.getProjection(`retired_${String(index)}`)).toBe(projections[index]);
       }
-      const release = store.observe('retired_1', 'project_retention');
+      const release = store.observe('retired_1', keyProjectRetention);
       expect(store.getProjection('retired_1')).toBe(projections[1]);
       release();
       retire(store, 'retired_5');
@@ -3778,7 +3793,7 @@ describe('ChatSessionStore', () => {
 
     it('immediately evicts one oversized projection after its final observation releases', () => {
       const store = createStore();
-      const release = store.observe('oversized', 'project_retention');
+      const release = store.observe('oversized', keyProjectRetention);
       publishLogRows(store, 'oversized', completedRows('x'.repeat(9 * 1024 * 1024)));
       expect(store.getProjection('oversized')).toBeDefined();
       release();
@@ -3787,10 +3802,10 @@ describe('ChatSessionStore', () => {
 
     it('preserves observed and mounted projections under pressure and retires after the final owner releases', () => {
       const store = createStore();
-      const release = store.observe('observed', 'project_retention');
+      const release = store.observe('observed', keyProjectRetention);
       publishLogRows(store, 'observed', completedRows());
       const observed = store.getProjection('observed');
-      store.acquire('mounted', 'project_retention');
+      store.acquire('mounted', keyProjectRetention);
       publishLogRows(store, 'mounted', completedRows());
       const mounted = store.getProjection('mounted');
       for (let index = 0; index < 8; index++) {
@@ -3811,11 +3826,11 @@ describe('ChatSessionStore', () => {
 
     it('keeps an admission-owned session and projection when its last view releases under pressure', async () => {
       const store = createStore();
-      const session = store.acquire('admitting_retention', 'project_retention');
+      const session = store.acquire('admitting_retention', keyProjectRetention);
       publishLogRows(store, 'admitting_retention', []);
-      startTurnOwner(store, 'project_retention');
+      startTurnOwner(store, keyProjectRetention);
       publishAdmission(
-        { routeKey: 'project_retention', chatId: 'admitting_retention' },
+        { routeKey: keyProjectRetention, chatId: 'admitting_retention' },
         async () => Promise.withResolvers<never>().promise,
       );
       void store.requestTurn('admitting_retention', { kind: 'regenerate' });
@@ -3833,7 +3848,7 @@ describe('ChatSessionStore', () => {
     it('pins an in-flight background command through deletion without implicit cancellation', async () => {
       const store = createStore();
       const chatId = 'background_retention';
-      const projectId = 'project_retention';
+      const projectId = routeKeyFixture(keyProjectRetention);
       const message: MyUIMessage = { id: 'background_message', role: 'user', parts: [{ type: 'text', text: 'Work' }] };
       const command: HostCommand = {
         type: 'start',
@@ -3879,11 +3894,11 @@ describe('ChatSessionStore', () => {
 
     it('does not retain unowned incomplete or paused runs indefinitely', () => {
       const store = createStore();
-      const releaseIncomplete = store.observe('incomplete', 'project_retention');
+      const releaseIncomplete = store.observe('incomplete', keyProjectRetention);
       publishLogPage(store, 'incomplete', runningRows(), { cursor: 0, endCursor: 3 });
       releaseIncomplete();
       expect(store.getProjection('incomplete')).toBeUndefined();
-      const releasePaused = store.observe('paused', 'project_retention');
+      const releasePaused = store.observe('paused', keyProjectRetention);
       publishLogRows(store, 'paused', [...runningRows(), lifecycleRow(2, 'paused')]);
       releasePaused();
       for (let index = 0; index < 5; index++) {
@@ -3902,9 +3917,9 @@ describe('ChatSessionStore', () => {
       }
       expect(store.getProjection('evicted')).toBeUndefined();
       notify.mockClear();
-      const release = store.observe('evicted', 'project_retention');
+      const release = store.observe('evicted', keyProjectRetention);
       expect(store.getProjection('evicted')?.ledger.position.cursor).toBe(0);
-      expect(store.historicalUsageReady('evicted', 'project_retention')).toBe(false);
+      expect(store.historicalUsageReady('evicted', keyProjectRetention)).toBe(false);
       publishLogRows(store, 'evicted', completedRows('Fresh answer'));
       expect(notify).toHaveBeenCalled();
       expect(store.getProjection('evicted')?.ledger.position.cursor).toBe(4);
@@ -4050,7 +4065,7 @@ describe('ChatSessionStore', () => {
     it('purges deleted inactive chats and projects without removing another project', async () => {
       const store = createStore();
       retire(store, 'deleted_chat');
-      await store.removeChat('project_retention', 'deleted_chat');
+      await store.removeChat(keyProjectRetention, 'deleted_chat');
       expect(store.getProjection('deleted_chat')).toBeUndefined();
       retire(store, 'deleted_project_chat', { projectId: 'deleted_project' });
       const kept = retire(store, 'kept_project_chat', { projectId: 'kept_project' });
@@ -4061,20 +4076,20 @@ describe('ChatSessionStore', () => {
 
     it('keeps deletion ineligible through delayed answers but permits a fresh same-id actor after release', async () => {
       const store = createStore();
-      const release = store.observe('deleted_owned', 'project_retention');
+      const release = store.observe('deleted_owned', keyProjectRetention);
       publishLogRows(store, 'deleted_owned', completedRows());
-      await store.refreshRemoteSegments('deleted_owned', 'project_retention');
-      expect(store.historicalUsageReady('deleted_owned', 'project_retention')).toBe(true);
-      await store.removeChat('project_retention', 'deleted_owned');
+      await store.refreshRemoteSegments('deleted_owned', keyProjectRetention);
+      expect(store.historicalUsageReady('deleted_owned', keyProjectRetention)).toBe(true);
+      await store.removeChat(keyProjectRetention, 'deleted_owned');
       publishLogRows(store, 'deleted_owned', [logRow(4, { type: 'unrecognized.future-event' })], 4);
-      expect(store.historicalUsageReady('deleted_owned', 'project_retention')).toBe(false);
+      expect(store.historicalUsageReady('deleted_owned', keyProjectRetention)).toBe(false);
       await expect(store.getHistoricalUsage('deleted_owned')).rejects.toThrow(/superseded/iu);
       release();
       expect(store.getProjection('deleted_owned')).toBeUndefined();
-      const releaseFresh = store.observe('deleted_owned', 'project_retention');
+      const releaseFresh = store.observe('deleted_owned', keyProjectRetention);
       publishLogRows(store, 'deleted_owned', completedRows('Newly created chat'));
-      await store.refreshRemoteSegments('deleted_owned', 'project_retention');
-      expect(store.historicalUsageReady('deleted_owned', 'project_retention')).toBe(true);
+      await store.refreshRemoteSegments('deleted_owned', keyProjectRetention);
+      expect(store.historicalUsageReady('deleted_owned', keyProjectRetention)).toBe(true);
       await expect(store.getHistoricalUsage('deleted_owned')).resolves.toBeDefined();
       releaseFresh();
       expect(store.getProjection('deleted_owned')).toBeDefined();
@@ -4113,23 +4128,23 @@ describe('ChatSessionStore', () => {
         };
       };
       const subscribe = vi.fn<AgentHostClient['subscribe']>(() => () => undefined);
-      const unpublish = store.publishProjectHostConnector('project_retention', async () => ({
+      const unpublish = store.publishProjectHostConnector(keyProjectRetention, async () => ({
         catchUp,
         subscribe,
         read: vi.fn<AgentHostClient['read']>(),
         hostCommand: vi.fn<AgentHostClient['hostCommand']>(),
         close: async () => undefined,
       }));
-      const release = store.observe(chatId, 'project_retention');
+      const release = store.observe(chatId, keyProjectRetention);
       try {
         await pageSent.promise;
-        await store.removeChat('project_retention', chatId);
+        await store.removeChat(keyProjectRetention, chatId);
         validation.resolve();
         await vi.waitFor(() => {
           expect(subscribe).toHaveBeenCalledOnce();
         });
         expect(store.getAttachmentStatus(chatId)).not.toBe('attached');
-        expect(store.historicalUsageReady(chatId, 'project_retention')).toBe(false);
+        expect(store.historicalUsageReady(chatId, keyProjectRetention)).toBe(false);
         await expect(store.getHistoricalUsage(chatId)).rejects.toThrow(/superseded/iu);
       } finally {
         validation.resolve();
@@ -4141,11 +4156,11 @@ describe('ChatSessionStore', () => {
 
     it('should answer usage from the fold as of its call, and a reacquired chat from its own log (T3)', async () => {
       const store = createStore();
-      const release = store.observe('usage_replaced', 'project_retention');
+      const release = store.observe('usage_replaced', keyProjectRetention);
       publishLogRows(store, 'usage_replaced', completedRows('Old answer'));
       const oldSummary = await store.getHistoricalUsage('usage_replaced');
       release();
-      const releaseCurrent = store.observe('usage_replaced', 'project_retention');
+      const releaseCurrent = store.observe('usage_replaced', keyProjectRetention);
       publishLogRows(store, 'usage_replaced', [logRow(4, { type: 'unrecognized.future-event' })], 4);
       const summary = await store.getHistoricalUsage('usage_replaced');
       expect(summary).toEqual(oldSummary);
@@ -4155,10 +4170,10 @@ describe('ChatSessionStore', () => {
 
     it('should refuse usage once its observed chat is deleted', async () => {
       const store = createStore();
-      const release = store.observe('usage_deleted', 'project_retention');
+      const release = store.observe('usage_deleted', keyProjectRetention);
       publishLogRows(store, 'usage_deleted', completedRows());
       await expect(store.getHistoricalUsage('usage_deleted')).resolves.toMatchObject({ parts: 0 });
-      await store.removeChat('project_retention', 'usage_deleted');
+      await store.removeChat(keyProjectRetention, 'usage_deleted');
       await expect(store.getHistoricalUsage('usage_deleted')).rejects.toThrow(/superseded/iu);
       release();
       expect(store.getProjection('usage_deleted')).toBeUndefined();
@@ -4773,11 +4788,11 @@ describe('ChatSessionStore', () => {
      */
     it('should not dispose a chat whose turn owner is still admitting', async () => {
       const store = createStore();
-      store.acquire('chat_dispose_admitting', 'resource_dispose_admitting');
+      store.acquire('chat_dispose_admitting', keyResourceDisposeAdmitting);
       publishLogRows(store, 'chat_dispose_admitting', []);
-      startTurnOwner(store, 'resource_dispose_admitting');
+      startTurnOwner(store, keyResourceDisposeAdmitting);
       publishChatTurnAdmission(
-        { routeKey: 'resource_dispose_admitting', chatId: 'chat_dispose_admitting' },
+        { routeKey: keyResourceDisposeAdmitting, chatId: 'chat_dispose_admitting' },
         async () =>
           new Promise<never>(() => {
             /* Never answers: the admission is in flight for the whole row. */
@@ -4803,13 +4818,13 @@ describe('ChatSessionStore', () => {
      */
     it('keeps a turn admitting when its project session stops, since the store owns the chat (PV-S5)', async () => {
       const store = createStore();
-      store.acquire('chat_stopped_admitting', 'resource_stopped_admitting');
+      store.acquire('chat_stopped_admitting', keyResourceStoppedAdmitting);
       publishLogRows(store, 'chat_stopped_admitting', []);
-      startTurnOwner(store, 'resource_stopped_admitting');
+      startTurnOwner(store, keyResourceStoppedAdmitting);
       const owner = turnOwners.at(-1)!;
       const admission = Promise.withResolvers<ChatRequest>();
       publishAdmission(
-        { routeKey: 'resource_stopped_admitting', chatId: 'chat_stopped_admitting' },
+        { routeKey: keyResourceStoppedAdmitting, chatId: 'chat_stopped_admitting' },
         async () => admission.promise,
       );
       const root = store.get('chat_stopped_admitting')!.stateActorRef;
@@ -8435,8 +8450,8 @@ describe('ChatSessionStore', () => {
 
     it('persists both concurrent submissions without displacing either into the composer', async () => {
       const store = createStore();
-      const session = store.acquire('chat_two_sends', 'resource_two_sends');
-      startTurnOwner(store, 'resource_two_sends');
+      const session = store.acquire('chat_two_sends', keyResourceTwoSends);
+      startTurnOwner(store, keyResourceTwoSends);
       const admitted = Promise.withResolvers<void>();
       const second = buildUserMessage({ text: 'second message' });
       publishChatTurnAdmission(session.key, async (gesture) => {
@@ -8476,8 +8491,8 @@ describe('ChatSessionStore', () => {
      * send's — and its own `requestTurn` resolves last, holding the clear. */
     it('keeps a queued send intact when a transcript edit is submitted', async () => {
       const store = createStore();
-      const session = store.acquire('chat_send_then_edit', 'resource_send_then_edit');
-      startTurnOwner(store, 'resource_send_then_edit');
+      const session = store.acquire('chat_send_then_edit', keyResourceSendThenEdit);
+      startTurnOwner(store, keyResourceSendThenEdit);
       const admitted = Promise.withResolvers<void>();
       publishChatTurnAdmission(session.key, async (gesture) => {
         await admitted.promise;
@@ -9788,7 +9803,7 @@ describe('ChatSessionStore — composer records (W7)', () => {
  * live composer (D11, W8).
  */
 describe('ChatSessionStore — unread restore and live-record deletion (W8)', () => {
-  const projectId = 'proj_w8';
+  const projectId = routeKeyFixture('proj_w8');
   const chatId = 'chat_w8';
   const unreadPath = `/.tau/composers/chats/${projectId}/unread.json`;
 

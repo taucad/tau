@@ -35,8 +35,8 @@ export function useFollowChat(
   branch: string | undefined,
 ): FollowChat | undefined {
   const commands = useRevisionCommands();
-  const { editorRef, projectId } = useProject();
-  const { chats } = useChatRecords(projectId);
+  const { editorRef, routeKey } = useProject();
+  const { chats } = useChatRecords(routeKey);
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
   /* While the workbench's own line is unknown there is no "elsewhere" to switch from. */
   if (status === undefined || branch === undefined || focusedChatId === undefined) {
@@ -73,9 +73,9 @@ export function RevisionStatusAction(): React.JSX.Element | undefined {
   const { where, facts, status } = useRevisionFacts();
   const { branch } = where;
   const { openPanel } = useProjectWorkspace();
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   /* Pressed while History is on screen, so the chip says the pane it opens is the one showing (C2). */
-  const isPaneShown = useIsHistoryPaneShown(projectId);
+  const isPaneShown = useIsHistoryPaneShown(routeKey);
   const switchTo = useFollowChat(status, branch);
 
   /* Before the root answers there is nothing to be on; an *unborn* branch is a

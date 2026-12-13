@@ -28,7 +28,7 @@ const editorRef = {
   subscribe: () => ({ unsubscribe: () => undefined }),
 };
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'p', editorRef }),
+  useProject: () => ({ routeKey: 'p', editorRef }),
 }));
 
 const openPanel = vi.fn();

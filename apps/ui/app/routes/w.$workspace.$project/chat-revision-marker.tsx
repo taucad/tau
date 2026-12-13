@@ -73,7 +73,7 @@ function useTurnRevisionState(
   userMessageId: string,
   isLatestTurn: boolean,
 ): Readonly<{ state: TurnRevisionState; lastConfirmedAt: number | undefined }> {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const { activeChatId } = useChatContext();
   const log = useTurnLog(activeChatId, userMessageId);
   const settled = useRevisionCard(log?.settlement?.revisionId);
@@ -82,7 +82,7 @@ function useTurnRevisionState(
   /* The base only names a working or unconfirmed turn, which only the latest turn can be. */
   const baseCard = useRevisionCard(isLatestTurn && log?.settlement === undefined ? baseRevisionId : undefined);
   const previousResult = useRevisionCard(log?.previousRevisionId);
-  const run = useChatSidebarStatus(projectId, activeChatId);
+  const run = useChatSidebarStatus(routeKey, activeChatId);
   const hasError = useChatSelector((state) => selectVisibleChatError(state) !== undefined);
 
   const base: TurnRevisionBase | undefined =
@@ -137,7 +137,7 @@ export const ChatRevisionMarker = memo(function ({
   readonly userMessageId: string;
   readonly isLatestTurn: boolean;
 }): React.JSX.Element | undefined {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const isUserMessage = useChatSelector((state) => state.messagesById.get(userMessageId)?.role === messageRole.user);
   const { state, lastConfirmedAt } = useTurnRevisionState(userMessageId, isLatestTurn);
   const savedRevision = state.kind === 'saved' ? state.revision : undefined;
@@ -164,7 +164,7 @@ export const ChatRevisionMarker = memo(function ({
       : undefined;
   const openHistory = (revisionId?: string): void => {
     if (revisionId !== undefined) {
-      requestRevisionReveal(projectId, revisionId);
+      requestRevisionReveal(routeKey, revisionId);
     }
     workspace?.openPanel('revisions');
   };

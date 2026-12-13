@@ -12,6 +12,7 @@
  * - The U13/U20 defect was the editor shown and then withdrawn for a first `filesChecking`. Nothing withdraws it now:
  *   the route state stays `editor` through the check's `pending`, `slow` and `settled`, and through a later check.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import { StepClock } from '@taucad/xstate-testing/clock';
@@ -25,12 +26,16 @@ import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fix
 import type { SessionRevisionsCallback, SessionRevisionsPorts } from '#runtime/session-revisions.js';
 import { createSessionsRegistryLogic } from '#services/sessions-store.js';
 import type { SessionWiring } from '#services/sessions-store.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const keyP1 = routeKeyFixture('p1');
+const keyP2 = routeKeyFixture('p2');
 
 vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
 }));
 
-const projectId = 'p1';
+const projectId = keyP1;
 
 const ready = (id: string): FocusAccessAnswer => ({
   status: 'ready',
@@ -50,7 +55,7 @@ const createRevisionsStandIn = () => {
   const byProject = new Map<string, (event: ProjectSessionMachineEvent) => void>();
   const callback: SessionRevisionsCallback = ({ input, sendBack }) => {
     children.push(sendBack as (event: ProjectSessionMachineEvent) => void);
-    byProject.set(input.projectId, sendBack as (event: ProjectSessionMachineEvent) => void);
+    byProject.set(input.routeKey, sendBack as (event: ProjectSessionMachineEvent) => void);
     return () => undefined;
   };
   return {
@@ -133,7 +138,7 @@ const compose = () => {
     host.stop();
     registry.stop();
   });
-  let committed = { slugs: { workspaceSlug: 'ws', projectSlug: projectId }, projectId, chatId: undefined };
+  let committed = { slugs: { workspaceSlug: 'ws', projectSlug: projectId }, routeKey: projectId, chatId: undefined };
   let requests = 0;
   return {
     registry,
@@ -141,14 +146,14 @@ const compose = () => {
     revisions,
     registryClock,
     focusClock,
-    route: (id: string = projectId) => {
+    route: (id: WorkingCopyId = projectId) => {
       requests += 1;
-      committed = { slugs: { workspaceSlug: 'ws', projectSlug: id }, projectId: id, chatId: undefined };
+      committed = { slugs: { workspaceSlug: 'ws', projectSlug: id }, routeKey: id, chatId: undefined };
       host.focus.send({
         type: 'routeRequested',
         requestId: `route:${requests}`,
         slugs: committed.slugs,
-        projectId: id,
+        routeKey: id,
       });
     },
     routeState: () =>
@@ -219,9 +224,9 @@ describe("the first file check is the viewer stage's, not focus's (T9)", () => {
     revisions.reportFor(projectId, true);
     await flushTasks();
     revisions.reportFor(projectId, false);
-    route('p2');
+    route(keyP2);
     await flushTasks();
-    revisions.reportFor('p2', true);
+    revisions.reportFor(keyP2, true);
     await flushTasks();
     expect(routeState()).toBe('editor');
     expect(composed.host.focus.getSnapshot().hasTag('focused')).toBe(true);
@@ -263,7 +268,7 @@ describe('a session with no revision client (A14)', () => {
     cleanups.push(() => {
       registry.stop();
     });
-    registry.send({ type: 'open', projectId, request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
     await flushTasks();
 
     expect(registry.getSnapshot().context.status[projectId]).toMatchObject({ state: 'live', availability: 'settled' });
@@ -280,7 +285,7 @@ describe('a session with no revision client (A14)', () => {
     cleanups.push(() => {
       registry.stop();
     });
-    registry.send({ type: 'open', projectId, request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: projectId, request: { workspace: '' } });
     await flushTasks();
 
     expect(registry.getSnapshot().context.status[projectId]).toMatchObject({ state: 'live', availability: 'settled' });

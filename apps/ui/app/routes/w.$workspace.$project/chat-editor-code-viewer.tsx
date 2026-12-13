@@ -22,7 +22,7 @@ export function ChatEditorCodeViewer({
   readOnly,
 }: ChatEditorViewerProps): React.JSX.Element {
   const document = useEditorDocument(filePath);
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const loadingLabel = `Loading ${filePath.split('/').pop() ?? filePath}`;
   return (
     <MountedCodeEditor
@@ -34,7 +34,7 @@ export function ChatEditorCodeViewer({
       readOnly={readOnly}
       loadingLabel={loadingLabel}
       loadingText={content}
-      projectId={projectId}
+      projectId={routeKey}
     />
   );
 }

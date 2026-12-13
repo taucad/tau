@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { compareRevisionFile } from '@taucad/revisions/algorithms';
 import { FileRows } from '#routes/w.$workspace.$project/revision-marker.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 vi.mock('#hooks/use-revision-status.js', async () => {
   const harness = await import('#hooks/use-revision-status.test-harness.js');
   return harness.revisionStatusMock();

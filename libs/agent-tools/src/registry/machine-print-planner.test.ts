@@ -17,6 +17,7 @@ import { observedSlots, readProjectMachinePreferences } from '#registry/print-pr
 import type { BambuStudioEngine, ResolvedMachinePreferences } from '#registry/print-profiles.js';
 import { fixtureEntry, fixtureManifest, fixtureProvider } from '#registry/machine.fixture.js';
 import type { FixtureTray } from '#registry/machine.fixture.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /* Three annotated layers; relative extrusion totals 5 mm. */
 const gcode = [
@@ -39,7 +40,7 @@ const artifactPath = '.tau/artifacts/call-1__main.ts-gcode.3mf/pyramid.gcode.3mf
 const mediaType = 'application/vnd.bambulab.gcode-3mf';
 const contract = { id: 'manufacturing.toolpath.bambu-gcode-3mf', version: 1 };
 const settingsPath = machineSettingsPath({ typeId: 'bambu.x1c' });
-const projectId = 'proj_000000000000000000001';
+const projectId = projectIdSchema.parse('proj_000000000000000000001');
 const loaded = {
   bedType: 'textured-pei',
   materials: [{ slot: 2, state: 'loaded', materialId: 'PETG', profileId: 'GFG00' }],
@@ -225,6 +226,21 @@ const sliced = (deps: Pick<ReturnType<typeof dependencies>, 'exportModel'>): Jso
   deps.exportModel.mock.calls[0]![0].options;
 
 describe('machine print planner', () => {
+  it('refuses every print, reading and slicing nothing, when it names no project (a registry that only lists)', async () => {
+    const deps = { ...dependencies(), projectId: undefined };
+    await expect(plan(deps)).rejects.toThrow(/names no project/u);
+    await expect(
+      createMachinePrintPlanner(deps)({
+        toolCallId: 'call-2',
+        artifact: artifactPath,
+        machine: machine(loaded),
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow(/names no project/u);
+    expect(deps.exportModel).not.toHaveBeenCalled();
+    expect(deps.readArtifact).not.toHaveBeenCalled();
+  });
+
   it('slices through the export route and qualifies the artifact, the expected setup and the summary', async () => {
     const deps = dependencies();
     const result = await plan(deps);

@@ -7,6 +7,7 @@
  * client's projection and reads the frames and verbs the page sent it.
  */
 
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { mock } from 'vitest-mock-extended';
@@ -30,7 +31,7 @@ import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import type { WorkerRevisionCommand } from '@taucad/revisions-ui/types/revision-worker-protocol';
 
-const projectId = 'alpha';
+const projectId = routeKeyFixture('alpha');
 const connectionId = '00000000-0000-4000-8000-000000000001';
 const repositoryUrl = 'https://github.com/o/r.git';
 
@@ -57,7 +58,7 @@ const fileManagerMachine = setup({
 const fileManagerRef = createActor(fileManagerMachine).start();
 const worker = mock<Worker>();
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: projectId }) }));
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ fileManagerRef }) }));
 
 const basic = (accessToken: string): string => `Basic ${globalThis.btoa(`x-access-token:${accessToken}`)}`;

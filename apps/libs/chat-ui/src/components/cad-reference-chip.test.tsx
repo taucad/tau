@@ -7,12 +7,13 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { GeometryComponentManifest } from '@taucad/types';
 import { modelInteractionMachine } from '@taucad/viewer/machines/model-interaction.machine';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
 import { CadReferenceChip } from '#components/cad-reference-chip.js';
 
 const modelInteraction = createActor(modelInteractionMachine, { input: {} }).start();
 const project: ProjectContextValue = {
-  projectId: 'project-1',
+  routeKey: workingCopyIdSchema.parse('wc_project10000000000000'),
   cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: vi.fn() },

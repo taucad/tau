@@ -51,7 +51,7 @@ vi.mock('@taucad/ui/components/keyboard', () => ({
 }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    projectId: 'project-1',
+    routeKey: 'project-1',
     projectRef: actorStub,
     editorRef: { ...actorStub, send: editorSend },
     viewRecords: new Map(),

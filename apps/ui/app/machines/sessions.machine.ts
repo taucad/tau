@@ -1,4 +1,6 @@
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { setup, types } from 'xstate';
+import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 import type { ActorRefFrom, EnqueueObject, SystemRegistry } from 'xstate';
 
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
@@ -71,7 +73,7 @@ export type SessionsProjectStatus = Readonly<{
  *
  * @public
  */
-export type SessionsPendingOpen = Readonly<{ projectId: string; request: ProjectSessionOpenRequest }>;
+export type SessionsPendingOpen = Readonly<{ routeKey: WorkingCopyId; request: ProjectSessionOpenRequest }>;
 
 /** Why a project is no longer live, for the row that shows the reason. @public */
 export type SessionsClosedRecord = Readonly<{ reason: ProjectSessionCloseReason; at: number }>;
@@ -131,16 +133,16 @@ export type SessionsMachineEvent =
   /** Every open carries its request: focus is the only outside sender (D7, A5b), and A10 made the field required. */
   | {
       readonly type: 'open';
-      readonly projectId: string;
+      readonly routeKey: WorkingCopyId;
       readonly request: ProjectSessionOpenRequest;
       readonly reason?: string;
     }
-  | { readonly type: 'close'; readonly projectId: string; readonly reason: ProjectSessionCloseReason }
-  | { readonly type: 'touch'; readonly projectId: string }
+  | { readonly type: 'close'; readonly routeKey: WorkingCopyId; readonly reason: ProjectSessionCloseReason }
+  | { readonly type: 'touch'; readonly routeKey: WorkingCopyId }
   /** Focus's request for a live project moved to another chat; forwarded to its session (R3-F1). */
   | {
       readonly type: 'chatRequested';
-      readonly projectId: string;
+      readonly routeKey: WorkingCopyId;
       readonly chatId?: string;
       readonly createdChatId?: string;
     }
@@ -149,12 +151,12 @@ export type SessionsMachineEvent =
    * sends an open whose request names it; a resumed open built at another epoch is dropped.
    */
   | { readonly type: 'libraryEpochChanged'; readonly epoch: number }
-  | { readonly type: 'idleExpired'; readonly projectId: string }
+  | { readonly type: 'idleExpired'; readonly routeKey: WorkingCopyId }
   /** Free memory: close every project a policy may close except the focused one (B-08). */
-  | { readonly type: 'releaseMemory'; readonly keepProjectId?: string }
+  | { readonly type: 'releaseMemory'; readonly keepRouteKey?: WorkingCopyId }
   | {
       readonly type: 'sessionState';
-      readonly projectId: string;
+      readonly routeKey: WorkingCopyId;
       readonly state: ProjectSessionState;
       readonly runs: number;
       readonly dirty: boolean;
@@ -162,11 +164,11 @@ export type SessionsMachineEvent =
       readonly pending?: number;
       readonly availability?: ProjectSessionAvailability;
     }
-  | { readonly type: 'sessionClosed'; readonly projectId: string; readonly reason: ProjectSessionCloseReason }
+  | { readonly type: 'sessionClosed'; readonly routeKey: WorkingCopyId; readonly reason: ProjectSessionCloseReason }
   /** A live session's editor focused `chatId` for the chat it was asked for (A6d); announced for focus. */
   | {
       readonly type: 'sessionChatFocused';
-      readonly projectId: string;
+      readonly routeKey: WorkingCopyId;
       readonly requestedChatId?: string;
       readonly chatId: string;
     }
@@ -198,18 +200,18 @@ export const sessionsEventTypes = [
 
 /** What the registry tells the app. @public */
 export type SessionsMachineEmitted =
-  | { readonly type: 'liveSetChanged'; readonly projectIds: readonly string[] }
-  | { readonly type: 'budgetRefused'; readonly projectId: string; readonly suggestions: readonly string[] }
+  | { readonly type: 'liveSetChanged'; readonly routeKeys: readonly WorkingCopyId[] }
+  | { readonly type: 'budgetRefused'; readonly routeKey: WorkingCopyId; readonly suggestions: readonly WorkingCopyId[] }
   | { readonly type: 'quiesced'; readonly forced: boolean }
   /**
    * The registry dropped a resumed open whose request's library epoch is stale, instead of spawning it. Focus
    * clears its open and sends it again from its fresh answer (spec-pf `PendingOpenDropped`).
    */
-  | { readonly type: 'pendingOpenDropped'; readonly projectId: string; readonly epoch: number }
+  | { readonly type: 'pendingOpenDropped'; readonly routeKey: WorkingCopyId; readonly epoch: number }
   /** A live session's editor focused a chat for the chat it was asked for (A6d): focus shows it (I18). */
   | {
       readonly type: 'chatFocused';
-      readonly projectId: string;
+      readonly routeKey: WorkingCopyId;
       readonly requestedChatId?: string;
       readonly chatId: string;
     };
@@ -300,8 +302,22 @@ type SessionsEnqueue = EnqueueObject<
   Readonly<{ projectSession: typeof projectSessionMachine }>
 >;
 
+/**
+ * The route keys a record of the registry is filed under. Its keys come back as strings, so each is read again as the
+ * route key it was filed under (a minted key, or a migrated row's project id). It runs in the registry's actions and in
+ * render, so it never throws: a key that is neither shape, which only a route key ever files, is dropped.
+ *
+ * @param record - A record keyed by route key: the live sessions or their statuses.
+ * @returns Its keys, as route keys.
+ */
+export const routeKeysIn = (record: Readonly<Record<string, unknown>>): WorkingCopyId[] =>
+  Object.keys(record).flatMap((key) => {
+    const routeKey = routeIdOrUndefined(key);
+    return routeKey === undefined ? [] : [routeKey];
+  });
+
 const announceLiveSet = (liveSessions: SessionsMachineContext['refs'], enq: SessionsEnqueue): void => {
-  enq.emit({ type: 'liveSetChanged', projectIds: Object.keys(liveSessions) });
+  enq.emit({ type: 'liveSetChanged', routeKeys: routeKeysIn(liveSessions) });
 };
 
 const touchProject = (context: SessionsMachineContext, projectId: string): Partial<SessionsMachineContext> => ({
@@ -355,9 +371,9 @@ export const sessionsMachine = setup({
   },
   actors: { projectSession: projectSessionMachine },
   guards: {
-    isLive: (context: SessionsMachineContext, projectId: string) => context.refs[projectId] !== undefined,
+    isLive: (context: SessionsMachineContext, routeKey: WorkingCopyId) => context.refs[routeKey] !== undefined,
     hasRoom: (context: SessionsMachineContext) => Object.keys(context.refs).length < context.budget,
-    canPolicyClose: (context: SessionsMachineContext, projectId: string) => isClosable(context, projectId),
+    canPolicyClose: (context: SessionsMachineContext, routeKey: WorkingCopyId) => isClosable(context, routeKey),
     isQuiet: (context: SessionsMachineContext) => Object.keys(context.refs).length === 0,
     /* P47: a ninth open makes room by closing the least recently touched idle
      * project. Only when none is idle does the person have to choose. */
@@ -393,14 +409,13 @@ export const sessionsMachine = setup({
        * refused, R4): the slot will not free, so the open the registry was
        * holding for it becomes the refusal the person answers (I28). */
       const closeRefused =
-        context.status[event.projectId]?.state === 'closing' && (event.state === 'live' || event.state === 'failed');
-      const reopenRetained =
-        closeRefused && event.state === 'live' && context.pendingOpen?.projectId === event.projectId;
+        context.status[event.routeKey]?.state === 'closing' && (event.state === 'live' || event.state === 'failed');
+      const reopenRetained = closeRefused && event.state === 'live' && context.pendingOpen?.routeKey === event.routeKey;
       if (context.pendingOpen !== undefined && closeRefused && !reopenRetained) {
         enq.emit({
           type: 'budgetRefused',
-          projectId: context.pendingOpen.projectId,
-          suggestions: Object.keys(context.refs),
+          routeKey: context.pendingOpen.routeKey,
+          suggestions: routeKeysIn(context.refs),
         });
       }
       const reported: SessionsProjectStatus = {
@@ -415,16 +430,16 @@ export const sessionsMachine = setup({
         context: {
           pendingOpen: reopenRetained ? undefined : context.pendingOpen,
           /* A report of the facts the entry already has keeps the entry and the map (U2): readers select by identity. */
-          status: sameProjectStatus(context.status[event.projectId], reported)
+          status: sameProjectStatus(context.status[event.routeKey], reported)
             ? context.status
-            : { ...context.status, [event.projectId]: reported },
+            : { ...context.status, [event.routeKey]: reported },
           /* R6: a refusal is about the facts at the time, not about the project.
            * The run settled, the tree was saved, the push landed — the reason is
            * gone, so the row stops saying it and the next `idleExpired` decides
            * again. */
           refusals:
-            context.refusals[event.projectId] !== undefined && event.runs === 0 && !event.dirty && event.pushed
-              ? withoutKey(context.refusals, event.projectId)
+            context.refusals[event.routeKey] !== undefined && event.runs === 0 && !event.dirty && event.pushed
+              ? withoutKey(context.refusals, event.routeKey)
               : context.refusals,
         },
       };
@@ -440,10 +455,10 @@ export const sessionsMachine = setup({
     }),
     /* Only a live session's report is announced; one from a session the registry let go is stale (MC-R18). */
     sessionChatFocused: ({ context, event }, enq) => {
-      if (context.refs[event.projectId] !== undefined) {
+      if (context.refs[event.routeKey] !== undefined) {
         enq.emit({
           type: 'chatFocused',
-          projectId: event.projectId,
+          routeKey: event.routeKey,
           chatId: event.chatId,
           ...(event.requestedChatId === undefined ? {} : { requestedChatId: event.requestedChatId }),
         });
@@ -452,15 +467,15 @@ export const sessionsMachine = setup({
     },
     /* The child finished its own `closing`; only now is the slot free. */
     sessionClosed: ({ context, event }, enq) => {
-      const ref = context.refs[event.projectId];
+      const ref = context.refs[event.routeKey];
       if (ref !== undefined) {
         enq.stop(ref);
       }
-      const liveSessions = withoutKey(context.refs, event.projectId);
+      const liveSessions = withoutKey(context.refs, event.routeKey);
       const patch = {
         refs: liveSessions,
-        status: withoutKey(context.status, event.projectId),
-        closed: { ...context.closed, [event.projectId]: { reason: event.reason, at: context.sequence } },
+        status: withoutKey(context.status, event.routeKey),
+        closed: { ...context.closed, [event.routeKey]: { reason: event.reason, at: context.sequence } },
       };
       /* The slot the budget close was making room for is free now (P47). The
        * open resumes with the request it came with (R3-F2), unless a library
@@ -470,9 +485,9 @@ export const sessionsMachine = setup({
         const pending = context.pendingOpen;
         const staleEpoch = staleEpochOf(context, pending);
         if (staleEpoch === undefined) {
-          enq.raise({ type: 'open', projectId: pending.projectId, request: pending.request });
+          enq.raise({ type: 'open', routeKey: pending.routeKey, request: pending.request });
         } else {
-          enq.emit({ type: 'pendingOpenDropped', projectId: pending.projectId, epoch: staleEpoch });
+          enq.emit({ type: 'pendingOpenDropped', routeKey: pending.routeKey, epoch: staleEpoch });
         }
         announceLiveSet(liveSessions, enq);
         return { context: { ...patch, pendingOpen: undefined } };
@@ -488,11 +503,11 @@ export const sessionsMachine = setup({
           /* A closing ref still owns its slot until flush and release finish.
            * Remember a return to it; any newer live destination supersedes that
            * intent. A live project itself only needs a touch (I22). */
-          const pendingOpen: SessionsPendingOpen = { projectId: event.projectId, request: event.request };
-          if (guards.isLive(context, event.projectId)) {
+          const pendingOpen: SessionsPendingOpen = { routeKey: event.routeKey, request: event.request };
+          if (guards.isLive(context, event.routeKey)) {
             /* A request's chat reaches the session beside the touch (R3-F1), a request with none too: the route then
              * names no chat, and the session answers with the one its editor shows (A6d, I2). */
-            const ref = context.refs[event.projectId];
+            const ref = context.refs[event.routeKey];
             if (ref !== undefined) {
               enq.sendTo(ref, {
                 type: 'chatRequested',
@@ -502,16 +517,16 @@ export const sessionsMachine = setup({
             }
             return {
               context: {
-                ...touchProject(context, event.projectId),
-                pendingOpen: context.status[event.projectId]?.state === 'closing' ? pendingOpen : undefined,
+                ...touchProject(context, event.routeKey),
+                pendingOpen: context.status[event.routeKey]?.state === 'closing' ? pendingOpen : undefined,
               },
             };
           }
           if (guards.hasRoom(context)) {
             const ref = enq.spawn(actors.projectSession, {
-              id: `session:${event.projectId}`,
+              id: `session:${event.routeKey}`,
               input: {
-                projectId: event.projectId,
+                routeKey: event.routeKey,
                 request: event.request,
                 parentRef: self,
                 idleWindowMilliseconds: context.idleWindowMilliseconds,
@@ -519,15 +534,15 @@ export const sessionsMachine = setup({
                 closeFlushMilliseconds: context.closeFlushMilliseconds,
               },
             });
-            const liveSessions = { ...context.refs, [event.projectId]: ref };
+            const liveSessions = { ...context.refs, [event.routeKey]: ref };
             announceLiveSet(liveSessions, enq);
             return {
               context: {
-                ...touchProject(context, event.projectId),
+                ...touchProject(context, event.routeKey),
                 refs: liveSessions,
                 pendingOpen: undefined,
-                closed: withoutKey(context.closed, event.projectId),
-                refusals: withoutKey(context.refusals, event.projectId),
+                closed: withoutKey(context.closed, event.routeKey),
+                refusals: withoutKey(context.refusals, event.routeKey),
               },
             };
           }
@@ -565,25 +580,25 @@ export const sessionsMachine = setup({
            * whichever project the person then closes resumes it, so the dialog
            * sends one close and not a close plus a second open that would take
            * the `hasIdleToClose` branch against the still-closing victim. */
-          enq.emit({ type: 'budgetRefused', projectId: event.projectId, suggestions: Object.keys(context.refs) });
+          enq.emit({ type: 'budgetRefused', routeKey: event.routeKey, suggestions: routeKeysIn(context.refs) });
           return { context: { pendingOpen } };
         },
         /* A touch or close for a project that is not live is stale (MC-R18). */
         touch: ({ context, event, guards }) =>
-          guards.isLive(context, event.projectId) ? { context: touchProject(context, event.projectId) } : {},
+          guards.isLive(context, event.routeKey) ? { context: touchProject(context, event.routeKey) } : {},
         /* Forwarded to the live session; for a project that is not live it is stale (MC-R18). */
         chatRequested: ({ context, event }, enq) => {
-          const ref = context.refs[event.projectId];
+          const ref = context.refs[event.routeKey];
           if (ref !== undefined) {
             enq.sendTo(ref, { type: 'chatRequested', chatId: event.chatId, createdChatId: event.createdChatId });
           }
           return {};
         },
         close: ({ context, event, guards }, enq) => {
-          if (!guards.isLive(context, event.projectId)) {
+          if (!guards.isLive(context, event.routeKey)) {
             return {};
           }
-          const ref = context.refs[event.projectId];
+          const ref = context.refs[event.routeKey];
           if (ref !== undefined) {
             enq.sendTo(ref, { type: 'close', reason: event.reason });
           }
@@ -592,17 +607,17 @@ export const sessionsMachine = setup({
         /* The idle window is a visible policy, and a visible policy never
          * touches a running, dirty or unpushed project (I24, I25). */
         idleExpired: ({ context, event, guards }, enq) => {
-          if (guards.canPolicyClose(context, event.projectId)) {
-            const ref = context.refs[event.projectId];
+          if (guards.canPolicyClose(context, event.routeKey)) {
+            const ref = context.refs[event.routeKey];
             if (ref !== undefined) {
               enq.sendTo(ref, { type: 'close', reason: 'idle' });
             }
             return {};
           }
-          const refusal = refusalFor(context, event.projectId);
+          const refusal = refusalFor(context, event.routeKey);
           return {
             context: {
-              refusals: refusal === undefined ? context.refusals : { ...context.refusals, [event.projectId]: refusal },
+              refusals: refusal === undefined ? context.refusals : { ...context.refusals, [event.routeKey]: refusal },
             },
           };
         },
@@ -612,7 +627,7 @@ export const sessionsMachine = setup({
         releaseMemory: ({ context, event }, enq) => {
           let { refusals } = context;
           for (const [projectId, ref] of Object.entries(context.refs)) {
-            if (projectId === event.keepProjectId) {
+            if (projectId === event.keepRouteKey) {
               continue;
             }
             if (isClosable(context, projectId)) {

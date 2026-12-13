@@ -58,12 +58,12 @@ const pinnedLinkedCheckout = (status: RevisionStatusProjection): string | undefi
  * so the pin returns whether or not the Revisions pane is open.
  */
 export function useRevisionPinMemory(): void {
-  const { projectId } = useProject();
+  const { routeKey } = useProject();
   const status = useRevisionStatus();
   const { pinTo } = useRevisionCommands();
   /* The project whose remembered pin was already offered, so it is offered once per load. */
   const restoredFor = useRef<string | undefined>(undefined);
-  const isCurrent = status !== undefined && status.projectId === projectId && status.registrySettled;
+  const isCurrent = status !== undefined && status.projectId === routeKey && status.registrySettled;
   const pinned = isCurrent ? pinnedLinkedCheckout(status) : undefined;
   const selected = isCurrent ? status.checkoutId : undefined;
   const listedIds = isCurrent
@@ -74,19 +74,19 @@ export function useRevisionPinMemory(): void {
     if (!isCurrent) {
       return;
     }
-    if (restoredFor.current !== projectId) {
-      restoredFor.current = projectId;
-      const remembered = readPin(projectId);
+    if (restoredFor.current !== routeKey) {
+      restoredFor.current = routeKey;
+      const remembered = readPin(routeKey);
       if (remembered !== undefined && remembered !== selected) {
         if (listedIds.split(' ').includes(remembered)) {
           pinTo(remembered);
         } else {
-          writePin(projectId, undefined);
+          writePin(routeKey, undefined);
         }
         /* The pin's own projection is recorded when it lands. */
         return;
       }
     }
-    writePin(projectId, pinned);
-  }, [isCurrent, listedIds, pinTo, pinned, projectId, selected]);
+    writePin(routeKey, pinned);
+  }, [isCurrent, listedIds, pinTo, pinned, routeKey, selected]);
 }

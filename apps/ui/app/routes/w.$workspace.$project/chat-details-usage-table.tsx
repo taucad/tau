@@ -40,10 +40,10 @@ export function ChatDetailsUsageTable({
   /** The charged total beneath the table, from the project's funded operations. */
   readonly credits: (operationIds: readonly string[]) => ReactNode;
 }): React.JSX.Element | undefined {
-  const { projectId } = useProject();
-  const { chats } = useChatRecords(projectId, { enabled: isEnabled });
+  const { routeKey } = useProject();
+  const { chats } = useChatRecords(routeKey, { enabled: isEnabled });
   const chatIds = useMemo(() => chats.map((chat) => chat.id), [chats]);
-  const history = useProjectChatUsage(projectId, chatIds, isEnabled);
+  const history = useProjectChatUsage(routeKey, chatIds, isEnabled);
 
   const { tokens, operationIds } = useMemo(() => {
     const usage: UsageTokens = {

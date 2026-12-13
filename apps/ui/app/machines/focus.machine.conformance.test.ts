@@ -30,7 +30,9 @@ import type { CoveringSuite, SpecView } from '@taucad/formal/graph';
 import { replaySuite } from '@taucad/formal/replay';
 import type { ConformanceAdapter } from '@taucad/formal/replay';
 import { flush } from '@taucad/xstate-testing/clock';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createFocusMachine } from '#machines/focus.machine.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { createFocusHarness, projectFixture, slugsOf } from '#machines/focus.machine.test.fixture.js';
 import { selectProjectRouteState } from '#machines/focus.route-state.js';
 import type { FocusRegistryView } from '#machines/focus.route-state.js';
@@ -168,6 +170,16 @@ type Harness = Readonly<{
 
 const requestId = (id: number): string => `r${id}`;
 
+/* The model names its projects; focus keys them by route key. Each model name stands for one parsed key. */
+const modelNames = new Map<string, string>();
+const keyOf = (project: string): WorkingCopyId => {
+  const key = routeKeyFixture(project);
+  modelNames.set(key, project);
+  return key;
+};
+const modelOf = (key: WorkingCopyId | undefined): string | undefined =>
+  key === undefined ? undefined : (modelNames.get(key) ?? key);
+
 /**
  * The registry stub answers each open focus sent as the model's `Outcomes` would. The spawn is one step in the model,
  * so the stub reports the new session's facts before or after the open's reply, as the replay asks.
@@ -177,17 +189,17 @@ const answerOpens = (harness: Harness): void => {
   for (let opens = focus.opens(); stub.handled < opens.length; opens = focus.opens()) {
     const open = opens[stub.handled]!;
     stub.handled += 1;
-    const spawned = stub.sess[open.projectId] === undefined && Object.keys(stub.sess).length < budget;
+    const spawned = stub.sess[open.routeKey] === undefined && Object.keys(stub.sess).length < budget;
     if (spawned) {
-      stub.sess[open.projectId] = 'live';
+      stub.sess[open.routeKey] = 'live';
     }
     // A spawn's facts may come before its answer too; the harness reports them again after it (the wiring contract).
     if (spawned && stub.factsFirst) {
-      focus.facts(open.projectId, 'live');
+      focus.facts(open.routeKey, 'live');
     }
-    focus.settleOpen(stub.sess[open.projectId] === undefined ? 'waiting' : 'live', open.requestId);
+    focus.settleOpen(stub.sess[open.routeKey] === undefined ? 'waiting' : 'live', open.requestId);
     if (spawned && !stub.factsFirst) {
-      focus.facts(open.projectId, 'live');
+      focus.facts(open.routeKey, 'live');
     }
   }
 };
@@ -206,7 +218,7 @@ const apply = async (harness: Harness, previous: SpecState, state: SpecState): P
       if (req.project === home) {
         focus.home(requestId(req.id));
       } else {
-        focus.route(requestId(req.id), req.project, req.chat === none ? {} : { chatId: req.chat });
+        focus.route(requestId(req.id), keyOf(req.project), req.chat === none ? {} : { chatId: req.chat });
       }
       break;
     }
@@ -220,7 +232,7 @@ const apply = async (harness: Harness, previous: SpecState, state: SpecState): P
       const ready = previous.lib.access[answered.project] === 'ready';
       focus.answer(
         requestId(answered.id),
-        ready ? { status: 'ready', project: projectFixture(answered.project) } : { status: 'unavailable' },
+        ready ? { status: 'ready', project: projectFixture(keyOf(answered.project)) } : { status: 'unavailable' },
         previous.lib.epoch,
       );
       break;
@@ -231,7 +243,7 @@ const apply = async (harness: Harness, previous: SpecState, state: SpecState): P
     }
     case 'LeaveFlushSettled': {
       if (previous.f.lf === 'running') {
-        const flushId = focus.context().flights[previous.f.lfp];
+        const flushId = focus.context().flights[keyOf(previous.f.lfp)];
         if (flushId === undefined) {
           throw new Error('LeaveFlushSettled: focus has no flush running for the session the model is leaving.');
         }
@@ -270,8 +282,8 @@ const view = (harness: Harness): SpecView => {
   const st = typeof snapshot.value === 'string' ? snapshot.value : (Object.keys(snapshot.value)[0] ?? '');
   const registry: FocusRegistryView = {
     status: Object.fromEntries(
-      Object.keys(harness.stub.sess).map((projectId) => [
-        projectId,
+      Object.keys(harness.stub.sess).map((routeKey) => [
+        routeKey,
         { state: 'live', runs: 0, dirty: false, pushed: true, pending: 0, availability: 'settled' },
       ]),
     ),
@@ -282,8 +294,8 @@ const view = (harness: Harness): SpecView => {
     route.id === 0 || route.project === home
       ? undefined
       : {
-          slugs: slugsOf(route.project),
-          projectId: route.project,
+          slugs: slugsOf(keyOf(route.project)),
+          routeKey: keyOf(route.project),
           chatId: route.chat === none ? undefined : route.chat,
         };
   const kind = selectProjectRouteState(snapshot, registry, committed)?.kind;
@@ -295,13 +307,13 @@ const view = (harness: Harness): SpecView => {
         ? { id: 0, project: none, chat: none }
         : {
             id: Number(request.requestId.slice(1)),
-            project: request.home ? home : (request.projectId ?? none),
+            project: request.home ? home : (modelOf(request.routeKey) ?? none),
             chat: request.chatId ?? none,
           },
     ans: status === undefined ? 'none' : status === 'ready' ? 'ready' : status === 'start-failed' ? 'failed' : 'held',
-    ansProj: answer?.projectId ?? none,
-    on: context.on ?? none,
-    from: leave?.projectId ?? none,
+    ansProj: modelOf(answer?.routeKey) ?? none,
+    on: modelOf(context.on) ?? none,
+    from: modelOf(leave?.routeKey) ?? none,
     lf: leave?.flush ?? 'none',
     opened: open.openId !== undefined,
     live: open.openId !== undefined && open.live,

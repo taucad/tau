@@ -75,7 +75,7 @@ vi.mock('#hooks/use-models.js', () => ({
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ editorRef: {}, projectRef: {}, projectId: 'project_test' }),
+  useProject: () => ({ editorRef: {}, projectRef: {}, routeKey: 'project_test' }),
 }));
 
 vi.mock('@xstate/react', () => ({

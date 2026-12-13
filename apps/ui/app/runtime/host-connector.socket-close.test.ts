@@ -3,6 +3,7 @@
  * (`openAgentHostChannel`), the real daemon client and the connector, into the host attachment. Only the API calls
  * and the WebSocket are faked.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
@@ -61,7 +62,7 @@ class RelaySocket extends EventTarget {
   }
 }
 
-const projectId = 'prj_socket_close';
+const projectId = routeKeyFixture('prj_socket_close');
 const chatId = 'chat-daemon';
 const daemonExecution: CadAgentExecution = { kind: 'tau', model: 'm', hostId: 'hst_daemon' };
 
@@ -89,7 +90,7 @@ const attachThroughConnector = () => {
     reportFault: (error) => {
       throw error;
     },
-  })({ input: { projectId, fileManagerRef, syncProjectRoots: async () => undefined } });
+  })({ input: { routeKey: projectId, fileManagerRef, syncProjectRoots: async () => undefined } });
   const projection = createActor(chatProjectionLogic).start();
   const statuses: HostAttachmentStatus[] = [];
   const attachment = createActor(hostAttachment, {

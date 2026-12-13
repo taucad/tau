@@ -40,7 +40,7 @@ const editorRef = {
   getSnapshot: () => ({ context: { focusedChatId: undefined } }),
   subscribe: () => ({ unsubscribe: () => undefined }),
 };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', projectRef, editorRef }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', projectRef, editorRef }) }));
 /* Tau's debug setting, off unless a row turns it on (B5). */
 const flags = vi.hoisted(() => ({ tauDebug: false }));
 vi.mock('#flags/use-feature.js', async (importOriginal) => {

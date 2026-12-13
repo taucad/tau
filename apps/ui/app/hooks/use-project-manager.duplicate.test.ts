@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
@@ -272,7 +273,7 @@ describe('useProjectManager.duplicateProject', () => {
 
   it('copies source files without tau.json and writes the fresh manifest last', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await act(async () => result.current.duplicateProject(sourceProject.id));
+    await act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)));
 
     const duplicateInput = mockDuplicate.mock.calls[0]?.[0];
     expect(duplicateInput?.sourceProjectId).toEqual(sourceProject.id);
@@ -303,7 +304,7 @@ describe('useProjectManager.duplicateProject', () => {
       library: { ...pendingDuplicate.library, workingCopyId: workingCopyIdSchema.parse(input.targetWorkingCopyId) },
     }));
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    const created = await act(async () => result.current.duplicateProject(sourceProject.id));
+    const created = await act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)));
 
     /* On the new copy's row key (W5, W7), never on the source's or on the project id. */
     expect(created.id).toBe(mockDuplicate.mock.calls[0]?.[0].targetWorkingCopyId);
@@ -323,7 +324,7 @@ describe('useProjectManager.duplicateProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.duplicateProject(sourceProject.id));
+    await act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)));
 
     expect(seen).toEqual(['default']);
   });
@@ -339,7 +340,7 @@ describe('useProjectManager.duplicateProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(act(async () => result.current.duplicateProject(sourceProject.id))).rejects.toThrow(
+    await expect(act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)))).rejects.toThrow(
       'transport closed',
     );
 
@@ -360,7 +361,7 @@ describe('useProjectManager.duplicateProject', () => {
     });
 
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await act(async () => result.current.duplicateProject(sourceProject.id));
+    await act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)));
 
     expect(mockDuplicate.mock.calls[0]?.[0].files).toEqual({
       'main.ts': { content: new Uint8Array([1]) },
@@ -383,7 +384,7 @@ describe('useProjectManager.duplicateProject', () => {
     });
 
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await act(async () => result.current.duplicateProject(sourceProject.id));
+    await act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)));
 
     const journalled = Object.keys(mockDuplicate.mock.calls[0]?.[0].files ?? {});
     expect(journalled).toEqual(['main.ts']);
@@ -407,7 +408,7 @@ describe('useProjectManager.duplicateProject', () => {
     });
 
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await act(async () => result.current.duplicateProject(sourceProject.id));
+    await act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)));
     const duplicateInput = mockDuplicate.mock.calls[0]?.[0];
     expect(duplicateInput?.sourceProjectId).toEqual(sourceProject.id);
     expect(duplicateInput?.targetManifest.name).toBe('Source (Copy)');
@@ -426,7 +427,9 @@ describe('useProjectManager.duplicateProject', () => {
     mockReadDuplicateProjectFiles.mockRejectedValueOnce(new Error('copy failed'));
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(act(async () => result.current.duplicateProject(sourceProject.id))).rejects.toThrow('copy failed');
+    await expect(act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)))).rejects.toThrow(
+      'copy failed',
+    );
     expect(phases).toEqual([]);
   });
 
@@ -438,7 +441,7 @@ describe('useProjectManager.duplicateProject', () => {
       providerBasePath: '/source',
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await expect(act(async () => result.current.duplicateProject(sourceProject.id))).rejects.toMatchObject({
+    await expect(act(async () => result.current.duplicateProject(routeIdOf(sourceProject.id)))).rejects.toMatchObject({
       name: 'WorkspaceDirectoryRequiredError',
       code: 'unsupported',
     });

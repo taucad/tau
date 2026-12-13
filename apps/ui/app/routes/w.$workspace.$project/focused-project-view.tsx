@@ -14,6 +14,7 @@
  * The command palette's project items register from in here (programme-control ruling, 2026-11-15): their registry
  * sits above the shell, so the palette stays in the shell while its items read the focused session's view.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ReactNode } from 'react';
 import { useSelector } from '@xstate/react';
 import { WebglContextTrackerProvider } from '@taucad/viewer/hooks/use-webgl-context-tracker';
@@ -51,12 +52,12 @@ const focusedProjectPaletteId = 'routes/w.$workspace.$project';
  */
 export function FocusedProjectView({
   children,
-  projectId,
+  routeKey,
 }: {
   readonly children: ReactNode;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
 }): ReactNode {
-  const session = useProjectSession(projectId);
+  const session = useProjectSession(routeKey);
   const fileManagerRef = useSelector(session, (snapshot) =>
     snapshot === undefined ? undefined : selectProjectSessionFileManager(snapshot),
   );
@@ -69,12 +70,12 @@ export function FocusedProjectView({
     <projectOpenStartContext.Provider value={openStart}>
       <SessionFileManagerProvider
         fileManagerRef={fileManagerRef}
-        projectId={projectId}
-        rootDirectory={`/projects/${projectId}`}
+        projectId={routeKey}
+        rootDirectory={`/projects/${routeKey}`}
         isView
       >
         <WebglContextTrackerProvider>
-          <SessionProjectProvider projectId={projectId} runtimeRef={runtimeRef}>
+          <SessionProjectProvider routeKey={routeKey} runtimeRef={runtimeRef}>
             <RevisionSaveShortcut />
             <EditorDocumentSessionProvider>
               <ChatWorkspaceAuthorityProvider>

@@ -31,7 +31,7 @@ import { useFocus } from '#hooks/use-sessions.js';
 export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
   const isHeld = useRevisionStatusFacet((status) => status?.held === true);
   const client = useRevisionClient();
-  const { projectId: routeKey, projectRef } = useProject();
+  const { routeKey, projectRef } = useProject();
   const name = useSelector(projectRef, (state) => state.context.project?.name) ?? 'the original';
   const { makeSeparateProject, heldCopyChoice, recordHeldChoice, keepInSync: keepCopyInSync } = useProjectManager();
   const { focus } = useFocus();
@@ -94,7 +94,7 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
     if (slugs.status === 'resolved') {
       void navigate(projectUrl(slugs.value), { replace: true });
     }
-    focus.send({ type: 'openRequested', projectId: keys.workingCopyId });
+    focus.send({ type: 'openRequested', routeKey: keys.workingCopyId });
   };
 
   const recorded = offer.choice;

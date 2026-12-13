@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { hostRevisionActor } from '#revision-actor.js';
 import { createProjectRevisions, hostDeviceId, openProjectRevisions, requireRevisionToolchain } from '#revisions.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const sentinel = vi.hoisted(() => ({
   login: 'sentinel-os-login-q7x',
@@ -65,7 +66,7 @@ afterAll(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { force: true, recursive: true })));
 });
 
-const projectId = 'proj_PPPPPPPPPPPPPPPPPPPPP';
+const projectId = projectIdSchema.parse('proj_PPPPPPPPPPPPPPPPPPPPP');
 
 /**
  * Record the files through one long-lived host's channel, as the renderer's *Save* does.

@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => (mocks.projectId ? { projectId: mocks.projectId } : undefined),
+  useProject: () => (mocks.projectId ? { routeKey: mocks.projectId } : undefined),
 }));
 vi.mock('#providers/headless-image-provider.js', () => ({
   useOptionalHeadlessImageService: () => mocks.imageService,

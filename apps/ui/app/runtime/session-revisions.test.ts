@@ -8,6 +8,7 @@
  * binding and `WorkbenchCheckoutRoot` did from React: the revision facts (S3), the chats' arrival (S1), the focused
  * project (F12) and the checkout the workbench follows (S23).
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor, setup, types } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
@@ -42,12 +43,12 @@ import type {
 import type { ChatRevisionFacts } from '#services/chat-session-store.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 
+/* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
+const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
 const handleStore = vi.hoisted(() => ({
   setCheckoutRootConfigs: vi.fn((_routes: unknown) => false),
   getProjectRootConfigs: vi.fn(async () => ({
-    projects: [
-      { routeId: 'prj_revisions', projectId: 'prj_revisions', backend: 'opfs', providerBasePath: 'prj_revisions' },
-    ],
+    projects: [{ routeId: tableKey, projectId: tableKey, backend: 'opfs', providerBasePath: tableKey }],
     roots: [{ backend: 'opfs' }],
   })),
 }));
@@ -56,7 +57,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   setCheckoutRootConfigs: (routes: unknown) => handleStore.setCheckoutRootConfigs(routes),
 }));
 
-const projectId = 'prj_revisions';
+const projectId = routeKeyFixture('prj_revisions');
 const workspace = 'acme';
 
 /** A listener set that counts what is still subscribed. */
@@ -399,7 +400,7 @@ const createSession = (
         invoke: {
           id: 'revisions',
           src: 'revisions',
-          input: { projectId, workspace: sessionWorkspace, fileManagerRef, syncProjectRoots },
+          input: { routeKey: projectId, workspace: sessionWorkspace, fileManagerRef, syncProjectRoots },
         },
       },
     },
@@ -1301,7 +1302,12 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
 
     expect(() =>
       sessionRevisionsCallback(ports)({
-        input: { projectId, workspace, fileManagerRef: fileManager.ref, syncProjectRoots: async () => undefined },
+        input: {
+          routeKey: projectId,
+          workspace,
+          fileManagerRef: fileManager.ref,
+          syncProjectRoots: async () => undefined,
+        },
         sendBack: () => undefined,
         receive: () => undefined,
       }),

@@ -6,6 +6,7 @@
  * the chunk a page that only lists projects evaluates. `project-route.tsx` loads it lazily the moment
  * a project is live, and the project route imports its own entry point from here directly.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { ProjectSyncAnnouncement } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 import { usePublishCloudProjectPreview } from '#hooks/use-publish-cloud-project-preview.js';
 import { useEffect } from 'react';
@@ -56,10 +57,10 @@ export function warmWorkspaceLayout(): void {
  * preview, and the foreign chat logs the mounted file manager's change channel reports.
  */
 function ProjectSessionBinding({
-  projectId,
+  routeKey,
   isFocused,
 }: {
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly isFocused: boolean;
 }): React.JSX.Element {
   const { workerChangeChannel } = useFileManager();
@@ -67,7 +68,7 @@ function ProjectSessionBinding({
   /* A passive reader: the session's `revisions` child owns the client's lifecycle (A7b). */
   const client = useRevisionClient();
   const revisionCommands = useRevisionCommands();
-  const cloudIntent = useTauCloudIntent(projectId);
+  const cloudIntent = useTauCloudIntent(routeKey);
   const chatSessions = useChatSessionStore();
   const status = useRevisionClientStatus(client);
   useEffect(() => {
@@ -84,7 +85,7 @@ function ProjectSessionBinding({
   }, [cloudIntent, retryManifestObservation, status?.entryManifest]);
   const role = useProjectRole();
   usePublishCloudProjectPreview({
-    routeKey: projectId,
+    routeKey,
     enabled:
       status?.remote.kind === 'tau' &&
       status.remote.phase === 'connected' &&
@@ -99,10 +100,10 @@ function ProjectSessionBinding({
     if (workerChangeChannel === undefined) {
       return;
     }
-    const prefix = `/projects/${projectId}/.tau/chats/`;
+    const prefix = `/projects/${routeKey}/.tau/chats/`;
     const refresh = async (chatId: string): Promise<void> => {
       try {
-        await chatSessions.refreshRemoteSegments(chatId, projectId);
+        await chatSessions.refreshRemoteSegments(chatId, routeKey);
       } catch (error) {
         console.warn('[ProjectSessionBinding] foreign chat log could not be read', chatId, error);
       }
@@ -111,25 +112,20 @@ function ProjectSessionBinding({
       interestedIn: (path) => path.startsWith(prefix) && /\/events\/[^/]+\.jsonl$/.test(path),
       handler: ({ path }) => {
         const chatId = path.slice(prefix.length).split('/')[0];
-        if (chatId === undefined || !chatSessions.observedChatIdsOf(projectId).includes(chatId)) {
+        if (chatId === undefined || !chatSessions.observedChatIdsOf(routeKey).includes(chatId)) {
           return;
         }
         void refresh(chatId);
       },
     });
-  }, [chatSessions, projectId, workerChangeChannel]);
+  }, [chatSessions, routeKey, workerChangeChannel]);
 
   return (
     <>
       {isFocused ? <ProjectSyncAnnouncement /> : null}
-      <UnsavedParameterDraftsDialog projectId={projectId} />
+      <UnsavedParameterDraftsDialog routeKey={routeKey} />
       {cloudIntent === undefined || cloudIntent === 'connected' || client === undefined ? null : (
-        <TauCloudIntentConnector
-          projectId={projectId}
-          intent={cloudIntent}
-          status={status}
-          commands={revisionCommands}
-        />
+        <TauCloudIntentConnector routeKey={routeKey} intent={cloudIntent} status={status} commands={revisionCommands} />
       )}
     </>
   );
@@ -144,18 +140,18 @@ function ProjectSessionBinding({
  * @returns Nothing; it only acts.
  */
 function TauCloudIntentConnector({
-  projectId,
+  routeKey,
   intent,
   status,
   commands,
 }: {
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly intent: TauCloudIntent;
   readonly status: RevisionStatusProjection | undefined;
   readonly commands: RevisionCommands;
 }): undefined {
   useTauCloudIntentConnection({
-    routeKey: projectId,
+    routeKey,
     intent,
     status,
     commands,
@@ -164,13 +160,13 @@ function TauCloudIntentConnector({
 }
 
 function ProjectSession({
-  projectId,
+  routeKey,
   isFocused,
 }: {
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly isFocused?: boolean;
 }): React.ReactNode {
-  const session = useProjectSession(projectId);
+  const session = useProjectSession(routeKey);
   /* A6c: the session's `fileManager` child built this project's file manager through the host; the provider is a view
    * of it and creates nothing. */
   const fileManagerRef = useSelector(session, (snapshot) =>
@@ -185,12 +181,12 @@ function ProjectSession({
   return (
     <SessionFileManagerProvider
       fileManagerRef={fileManagerRef}
-      projectId={projectId}
-      rootDirectory={`/projects/${projectId}`}
+      projectId={routeKey}
+      rootDirectory={`/projects/${routeKey}`}
     >
       <WebglContextTrackerProvider>
-        <SessionProjectProvider projectId={projectId} runtimeRef={runtimeRef}>
-          <ProjectSessionBinding projectId={projectId} isFocused={focused} />
+        <SessionProjectProvider routeKey={routeKey} runtimeRef={runtimeRef}>
+          <ProjectSessionBinding routeKey={routeKey} isFocused={focused} />
         </SessionProjectProvider>
       </WebglContextTrackerProvider>
     </SessionFileManagerProvider>
@@ -198,7 +194,7 @@ function ProjectSession({
 }
 
 type FocusedProjectSession = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
 }>;
 
 /**
@@ -207,16 +203,16 @@ type FocusedProjectSession = Readonly<{
  */
 export function LiveProjectSessions({
   focused,
-  liveProjectIds,
+  liveRouteKeys,
 }: {
   readonly focused?: FocusedProjectSession;
-  readonly liveProjectIds: readonly string[];
+  readonly liveRouteKeys: readonly WorkingCopyId[];
 }): React.JSX.Element {
   return (
     <>
-      {liveProjectIds.map((projectId) => {
-        const isFocused = focused?.projectId === projectId;
-        return <ProjectSession key={projectId} projectId={projectId} isFocused={isFocused} />;
+      {liveRouteKeys.map((routeKey) => {
+        const isFocused = focused?.routeKey === routeKey;
+        return <ProjectSession key={routeKey} routeKey={routeKey} isFocused={isFocused} />;
       })}
     </>
   );
@@ -273,7 +269,7 @@ export function ProjectChatRoute(): React.ReactNode {
   /* A11: the shell's outlet holds the focused project's view, keyed by project, so the project being left supplies
    * nothing to the next. */
   return state.kind === 'editor' ? (
-    <FocusedProjectView key={state.projectId} projectId={state.projectId}>
+    <FocusedProjectView key={state.routeKey} routeKey={state.routeKey}>
       <ChatWithProvider />
     </FocusedProjectView>
   ) : (

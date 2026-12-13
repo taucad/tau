@@ -27,6 +27,7 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic, setup } from 'xstate';
 import { Topic } from '@taucad/events';
 import type { ActorOptions, ActorRefFrom, AnyActorLogic, CallbackActorLogic } from 'xstate';
@@ -77,7 +78,7 @@ export type HostConnectorPorts = Readonly<{
 
 /** One session's connector. */
 export type HostConnectorInput = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   fileManagerRef: ActorRefFrom<typeof fileManagerMachine>;
   /** Synchronise this tab's project roots with the worker before a browser host attaches (the facade's own call). */
   syncProjectRoots: () => Promise<void>;
@@ -138,7 +139,7 @@ const liveSessionKernel = ({
 export const hostConnectorCallback =
   (ports: HostConnectorPorts): HostConnectorCallback =>
   ({ input }) => {
-    const { projectId, fileManagerRef, syncProjectRoots } = input;
+    const { routeKey, fileManagerRef, syncProjectRoots } = input;
     const { chatSessions } = ports;
     let browserHostRelease: (() => void) | undefined;
 
@@ -146,7 +147,7 @@ export const hostConnectorCallback =
       let connectorActive = true;
       /* This connector's copy's chat (audit row 22): another copy of the project may hold the same chat id. */
       const connect = async (chatId: string, route?: HostRoute) => {
-        const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId }, route);
+        const stored = await chatSessions.getChatHostSettings({ routeKey, chatId }, route);
         const choices = ports.choices();
         const execution = stored?.activeExecution ?? choices.defaultExecution;
         const daemonHostId = daemonPlacementOf(execution);
@@ -154,7 +155,7 @@ export const hostConnectorCallback =
           /* The daemon socket's own close codes, which the read loop maps to R6 (HA3). */
           const closes = new Topic<AgentHostSocketClose>({ name: 'hostConnector.daemonSocketCloses' });
           const dial = async () => {
-            const channel = await dialExecutionHost(execution, projectId);
+            const channel = await dialExecutionHost(execution, routeKey);
             onAgentHostSocketClose(channel, (info) => {
               closes.emit(info);
             });
@@ -170,9 +171,9 @@ export const hostConnectorCallback =
           throw new Error(`Chat ${chatId} has no readable host placement.`);
         }
         const kernel = liveSessionKernel({ stored, fallback: choices.defaultKernel });
-        const config = await getProjectFileSystemConfig(projectId);
+        const config = await getProjectFileSystemConfig(routeKey);
         if (config === undefined) {
-          throw new Error(`Project ${projectId} has no filesystem configuration.`);
+          throw new Error(`Project ${routeKey} has no filesystem configuration.`);
         }
         const projectStorage =
           config.backend === 'memory'
@@ -203,9 +204,9 @@ export const hostConnectorCallback =
           throw new Error('The project filesystem cannot hold a readable host log.');
         }
         const openRevisionSession = (kind: 'placement' | 'reader') => () =>
-          fileManagerRef.getSnapshot().context.openRevisionSessionPort?.(kind, projectId);
+          fileManagerRef.getSnapshot().context.openRevisionSessionPort?.(kind, routeKey);
         if (!connectorActive) {
-          throw new Error(`Project ${projectId}'s host connector closed before chat ${chatId} attached.`);
+          throw new Error(`Project ${routeKey}'s host connector closed before chat ${chatId} attached.`);
         }
         /* Resolved against the catalog as it is now, as `resolveModel` reads the query cache at call time. */
         const { modelCatalog } = ports.choices();
@@ -224,11 +225,11 @@ export const hostConnectorCallback =
             if (opener === undefined) {
               throw new Error('The project compute authority is unavailable.');
             }
-            return opener(projectId);
+            return opener(routeKey);
           },
           projectStorage,
           durability: capabilities.durability,
-          authority: { projectId, workspaceId: 'live' },
+          authority: { projectId: routeKey, workspaceId: 'live' },
           gatewayBaseUrl: ENV.TAU_API_URL,
           ...agentHostClientConfig({
             agent: {
@@ -248,36 +249,36 @@ export const hostConnectorCallback =
         browserHostRelease ??= retainBrowserAgentHostProject(options);
         return { ...hostClient, placement: { hostId: daemonHostId } };
       };
-      const unpublish = chatSessions.publishProjectHostConnector(projectId, connect, {
+      const unpublish = chatSessions.publishProjectHostConnector(routeKey, connect, {
         /* Where `connect` would dial now, read as `connect` reads it, so a command can ride the chat's attachment when
          * that attachment is on the same host (WP-12 step 6); `undefined` when `connect` would refuse. */
         placement: async (chatId) => {
-          const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId });
+          const stored = await chatSessions.getChatHostSettings({ routeKey, chatId });
           const execution = stored?.activeExecution ?? ports.choices().defaultExecution;
           const daemonHostId = daemonPlacementOf(execution);
           return daemonHostId === undefined && execution.kind !== 'tau' ? undefined : { hostId: daemonHostId };
         },
         stoppability: async (chatId) => {
-          const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId });
+          const stored = await chatSessions.getChatHostSettings({ routeKey, chatId });
           const execution = stored?.activeExecution ?? ports.choices().defaultExecution;
           const daemonHostId = daemonPlacementOf(execution);
           if (daemonHostId !== undefined) {
             try {
-              const channel = await dialExecutionHost(execution, projectId);
+              const channel = await dialExecutionHost(execution, routeKey);
               channel.close();
               return 'stoppable';
             } catch {
               return 'background-window';
             }
           }
-          return readBrowserRunStoppability(projectId, chatId);
+          return readBrowserRunStoppability(routeKey, chatId);
         },
         /* Only a browser host hears what this page showed (T10); a run on a daemon is not timed. */
         presented: async (chatId, runId, at) => {
           try {
-            const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId });
+            const stored = await chatSessions.getChatHostSettings({ routeKey, chatId });
             if (daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined) {
-              await noteBrowserRunPresented({ projectId, chatId, runId, at });
+              await noteBrowserRunPresented({ projectId: routeKey, chatId, runId, at });
             }
           } catch {
             /* A lost time is only a missing presentation fact. */
@@ -312,29 +313,29 @@ export const hostConnectorCallback =
         };
         const desktop = desktopBridge();
         return Promise.all([
-          answer(async () => noteBrowserRunRated({ projectId, ...rating })),
+          answer(async () => noteBrowserRunRated({ projectId: routeKey, ...rating })),
           ...(desktop === undefined
             ? []
             : [
                 answer(async () => {
                   /* The desktop host is addressed by the copy's route key; the rating's report names the project id
                    * the copy's row holds (project identity W8). */
-                  const config = await getProjectFileSystemConfig(projectId);
+                  const config = await getProjectFileSystemConfig(routeKey);
                   if (config === undefined) {
                     return 'pending';
                   }
-                  return desktop.agentHost.rated({ projectId: config.projectId, routeKey: projectId, ...rating });
+                  return desktop.agentHost.rated({ projectId: config.projectId, routeKey, ...rating });
                 }),
               ]),
         ]);
       };
-      const ratings = chatSessions.ratings?.publishDelivery(projectId, rated);
+      const ratings = chatSessions.ratings?.publishDelivery(routeKey, rated);
       /* A rating made while no host of the project was open is delivered when one opens. */
       const stopHostOpened =
         ratings === undefined
           ? undefined
           : onBrowserAgentHostOpened((opened) => {
-              if (opened.projectId === projectId) {
+              if (opened.projectId === routeKey) {
                 void ratings.redeliver();
               }
             });

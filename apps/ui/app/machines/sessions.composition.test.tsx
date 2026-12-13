@@ -24,6 +24,8 @@
 
 /* oxlint-disable eslint/no-await-in-loop, eslint/no-restricted-imports -- this composition suite is the boundary where ordered machine scripts meet their real hooks. */
 
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { createContext, useContext, useEffect } from 'react';
 import { act, render, screen } from '@testing-library/react';
@@ -56,6 +58,29 @@ import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import { chatProjectionLogic } from '#machines/chat-projection.logic.js';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
+
+/*
+ * The rows name their working copies by readable seeds (`pin-f`); the registry and the route take parsed keys. `key`
+ * makes and remembers a seed's key, and the stand-ins below record what they are handed by its seed again.
+ */
+const { key, seedOf } = vi.hoisted(() => {
+  const seeds = new Map<string, string>();
+  return {
+    key: (seed: string): WorkingCopyId => {
+      const made = `wc_${seed
+        .replaceAll(/[^\dA-Za-z]/g, 'x')
+        .slice(0, 21)
+        .padEnd(21, 'Z')}`;
+      const known = seeds.get(made);
+      if (known !== undefined && known !== seed) {
+        throw new Error(`Seeds ${known} and ${seed} make the same key`);
+      }
+      seeds.set(made, seed);
+      return routeIdOf(made);
+    },
+    seedOf: (routeKey: string): string => seeds.get(routeKey) ?? routeKey,
+  };
+});
 
 /** The build target `@taucad/*` libraries resolve; the app's own reads still follow `TAU_TARGET`. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -177,7 +202,7 @@ const {
             subscribe: () => ({ unsubscribe: () => undefined }),
           },
           /* The chat's root, whose `revision` region still carries the branch and dirty facets. */
-          stateActorRef: this.roots.get(routeKey)?.get(chatId),
+          stateActorRef: this.roots.get(seedOf(routeKey))?.get(chatId),
         };
       },
       stopRun: vi.fn(),
@@ -187,8 +212,8 @@ const {
       /* The store owns each chat's root (PV-S5); a row adds one with `openChatRoot`. */
       roots: new Map<string, Map<string, unknown>>(),
       membership: new Set<() => void>(),
-      chatRootsOf(projectId: string) {
-        return this.roots.get(projectId) ?? new Map();
+      chatRootsOf(routeKey: string) {
+        return this.roots.get(seedOf(routeKey)) ?? new Map();
       },
       observedChatIdsOf: () => [],
       getProjection: () => undefined,
@@ -297,7 +322,7 @@ vi.mock('@taucad/ui-core/lib/device-memory-class', async (importOriginal) => ({
 
 workerRef.current = mock<Worker>({
   postMessage: (frame: { type: string; projectId?: string }) => {
-    workerFrames.push(frame);
+    workerFrames.push(frame.projectId === undefined ? frame : { ...frame, projectId: seedOf(frame.projectId) });
   },
 });
 
@@ -308,7 +333,8 @@ vi.mock('#hooks/use-publish-cloud-project-preview.js', () => ({ usePublishCloudP
 vi.mock('#hooks/use-file-manager.js', () => ({
   SharedWorkerGate: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   /* This subtree *is* the project's resources: mounted means they exist. */
-  SessionFileManagerProvider: ({ children, projectId }: React.PropsWithChildren<{ projectId: string }>) => {
+  SessionFileManagerProvider: ({ children, projectId: routeKey }: React.PropsWithChildren<{ projectId: string }>) => {
+    const projectId = seedOf(routeKey);
     useEffect(() => {
       mounted.push(`mount:${projectId}`);
       return () => {
@@ -320,7 +346,7 @@ vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({
     fileManagerRef: {
       send: (event: { type: string; path?: string; projectId?: string }) => {
-        rootCalls.push(event);
+        rootCalls.push(event.projectId === undefined ? event : { ...event, projectId: seedOf(event.projectId) });
       },
       getSnapshot: () => ({ context: {}, matches: (value: string) => value === 'ready' }),
       subscribe: () => ({ unsubscribe: () => undefined }),
@@ -461,9 +487,10 @@ const projectContextOf = (projectId: string): unknown => {
   return created;
 };
 vi.mock('#hooks/project-provider.js', () => ({
-  SessionProjectProvider: ({ children, projectId }: React.PropsWithChildren<{ projectId: string }>) => {
+  SessionProjectProvider: ({ children, routeKey }: React.PropsWithChildren<{ routeKey: WorkingCopyId }>) => {
+    const seed = seedOf(routeKey);
     return (
-      <StubProjectContext.Provider value={projectId}>
+      <StubProjectContext.Provider value={seed}>
         <div>{children}</div>
       </StubProjectContext.Provider>
     );
@@ -485,12 +512,12 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
 const projectManager = { getProjectRouteAccess, restoreProject: vi.fn() };
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => projectManager }));
 vi.mock('#hooks/use-project-slug-route.js', () => ({
-  useProjectIdBySlugs: (_workspace: string, project: string) =>
+  useRouteKeyBySlugs: (_workspace: string, project: string) =>
     project === 'resolving'
       ? { status: 'resolving' }
       : project === '' || project === 'missing'
         ? { status: 'not-found' }
-        : { status: 'resolved', value: project },
+        : { status: 'resolved', value: key(project) },
   useCanonicalProjectUrlCorrection: () => undefined,
 }));
 vi.mock('@taucad/revisions-ui/services/revision-client-registry', () => ({ peekRevisionClient: () => revisionClient }));
@@ -507,7 +534,7 @@ vi.mock('#hooks/use-revision-status.js', async (importOriginal) => ({
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getProjectRootConfigs: async () => ({
-    projects: [{ routeId: 'unused', projectId: 'unused', providerBasePath: 'projects/unused' }],
+    projects: [{ routeId: key('unused'), projectId: key('unused'), providerBasePath: 'projects/unused' }],
     roots: [],
   }),
   /* The real one answers *whether the set changed*, and the workbench skips the
@@ -657,12 +684,12 @@ const startSessionsActor = () =>
     openRuntime: {
       open: async (input) => {
         const standIn = openSessionRuntimeStandIn(input);
-        const parts = projectContextOf(input.projectId) as StubProjectContextValue;
+        const parts = projectContextOf(seedOf(input.routeKey)) as StubProjectContextValue;
         return {
           ...standIn,
           /* A7c: the session's flushes and close run the real work over this project's stand-in stores and producers. */
           ...sessionRuntimeWork({
-            projectId: input.projectId,
+            projectId: seedOf(input.routeKey),
             producers: { flushAll: async () => parts.flushWorkbenchRecordProducers() },
             parameterService: () => parts.parameterService,
             projectRef: parts.projectRef,
@@ -670,7 +697,7 @@ const startSessionsActor = () =>
           }),
           requestChat: (chat) => {
             projectProviderInputs.push({
-              projectId: input.projectId,
+              projectId: seedOf(input.routeKey),
               requestedChatId: chat.chatId,
               createdChatId: chat.createdChatId,
             });
@@ -691,7 +718,7 @@ const focusOver = (registry: ActorRefFrom<typeof sessionsMachine>): FocusHostFix
   const host = startFocusHost({
     sessions: registry,
     library: {
-      routeAccess: async (projectId) => getProjectRouteAccess(projectId) as Promise<ProjectRouteAccess>,
+      routeAccess: async (routeKey) => getProjectRouteAccess(seedOf(routeKey)) as Promise<ProjectRouteAccess>,
       epoch: () => 0,
       onEpochChanged: () => () => undefined,
     },
@@ -747,8 +774,10 @@ const send = async (event: Parameters<typeof sessionsActor.send>[0]): Promise<vo
   });
 };
 
-const liveProjectIds = (): readonly string[] => Object.keys(sessionsActor.getSnapshot().context.refs);
-const sessionOf = (projectId: string) => sessionsActor.getSnapshot().context.refs[projectId];
+/** The live sessions, by their seeds. */
+const liveSeeds = (): readonly string[] =>
+  Object.keys(sessionsActor.getSnapshot().context.refs).map((routeKey) => seedOf(routeKey));
+const sessionOf = (seed: string) => sessionsActor.getSnapshot().context.refs[key(seed)];
 
 /** Render the real route at one project and let it open. */
 const renderRoute = async (
@@ -760,7 +789,7 @@ const renderRoute = async (
   const at = (id: string): React.JSX.Element => (
     <QueryClientProvider client={queryClient}>
       <SessionsProvider actor={sessionsActor} focus={focusHost}>
-        <routeModule.ProjectRouteProviders projectId={id} />
+        <routeModule.ProjectRouteProviders routeKey={key(id)} />
       </SessionsProvider>
     </QueryClientProvider>
   );
@@ -890,11 +919,11 @@ afterEach(async () => {
   if (sessionsActor.getSnapshot().status === 'active') {
     await send({ type: 'cancelPendingOpen' });
   }
-  for (const [projectId, ref] of Object.entries(sessionsActor.getSnapshot().context.refs)) {
+  for (const [routeKey, ref] of Object.entries(sessionsActor.getSnapshot().context.refs)) {
     if (ref.getSnapshot().status !== 'active') {
       continue;
     }
-    await send({ type: 'close', projectId, reason: 'user' });
+    await send({ type: 'close', routeKey: routeIdOf(routeKey), reason: 'user' });
     if (ref.getSnapshot().status === 'active' && !ref.getSnapshot().matches('closed')) {
       await act(async () => {
         ref.send({ type: 'confirmClose' });
@@ -943,12 +972,12 @@ afterEach(async () => {
 describe('sessions composition — the quit flush order (S48(12))', () => {
   it('should preserve runtimes when the person cancels the close question', async () => {
     const view = await renderRoute('runtime-close-cancel');
-    const session = sessionsActor.getSnapshot().context.refs['runtime-close-cancel'];
+    const session = sessionsActor.getSnapshot().context.refs[key('runtime-close-cancel')];
     try {
       await act(async () => {
         session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
       });
-      await send({ type: 'close', projectId: 'runtime-close-cancel', reason: 'user' });
+      await send({ type: 'close', routeKey: key('runtime-close-cancel'), reason: 'user' });
       expect(session?.getSnapshot().matches({ closing: 'asking' })).toBe(true);
       await act(async () => {
         session?.send({ type: 'cancelClose' });
@@ -969,7 +998,7 @@ describe('sessions composition — the quit flush order (S48(12))', () => {
     });
     const view = await renderRoute('runtime-close-order');
     try {
-      await send({ type: 'close', projectId: 'runtime-close-order', reason: 'user' });
+      await send({ type: 'close', routeKey: key('runtime-close-order'), reason: 'user' });
       await vi.waitFor(() => {
         expect(runtimeShutdown).toHaveBeenCalledWith('runtime-close-order');
       });
@@ -979,11 +1008,11 @@ describe('sessions composition — the quit flush order (S48(12))', () => {
         'quiesce',
         'runtime:runtime-close-order',
       ]);
-      expect(sessionsActor.getSnapshot().context.refs['runtime-close-order']).toBeDefined();
+      expect(sessionsActor.getSnapshot().context.refs[key('runtime-close-order')]).toBeDefined();
       expect(mounted).not.toContain('unmount:runtime-close-order');
       closed.resolve();
       await settle();
-      expect(sessionsActor.getSnapshot().context.refs['runtime-close-order']).toBeUndefined();
+      expect(sessionsActor.getSnapshot().context.refs[key('runtime-close-order')]).toBeUndefined();
       expect(mounted).toContain('unmount:runtime-close-order');
     } finally {
       closed.resolve();
@@ -996,14 +1025,14 @@ describe('sessions composition — the quit flush order (S48(12))', () => {
     runtimeShutdown.mockRejectedValueOnce(refusal);
     const view = await renderRoute('runtime-close-refusal');
     try {
-      await send({ type: 'close', projectId: 'runtime-close-refusal', reason: 'user' });
+      await send({ type: 'close', routeKey: key('runtime-close-refusal'), reason: 'user' });
       await vi.waitFor(() => {
-        const session = sessionsActor.getSnapshot().context.refs['runtime-close-refusal'];
+        const session = sessionsActor.getSnapshot().context.refs[key('runtime-close-refusal')];
         expect(session?.getSnapshot().matches('failed')).toBe(true);
         expect(session?.getSnapshot().context.failures['close']).toBe(refusal.message);
       });
       expect(serviceCalls).toContain('quiesce');
-      expect(sessionsActor.getSnapshot().context.closed['runtime-close-refusal']).toBeUndefined();
+      expect(sessionsActor.getSnapshot().context.closed[key('runtime-close-refusal')]).toBeUndefined();
       expect(mounted).not.toContain('unmount:runtime-close-refusal');
     } finally {
       runtimeRefusalResets.get('runtime-close-refusal')?.();
@@ -1033,7 +1062,7 @@ describe('sessions composition — the quit flush order (S48(12))', () => {
     expect(mounted).toContain('mount:flush-b');
     /* And only now may the project be let go, which is what takes the `close`
      * revision: the store resolves before the cut, never beside it. */
-    await send({ type: 'close', projectId: 'flush-a', reason: 'user' });
+    await send({ type: 'close', routeKey: key('flush-a'), reason: 'user' });
     await settle();
 
     expect(serviceCalls).toEqual([
@@ -1061,11 +1090,11 @@ describe('sessions composition — sidebar rows across eight live projects (S48(
   it('wakes the moving chat row and its own project row, and no sibling', async () => {
     const view = await renderRoute('row-0');
     for (let index = 1; index < browserLiveProjectBudget; index += 1) {
-      await send({ type: 'open', projectId: `row-${String(index)}`, request: { workspace: '' } });
+      await send({ type: 'open', routeKey: key(`row-${String(index)}`), request: { workspace: '' } });
     }
     await settle();
     const projectIds = Array.from({ length: browserLiveProjectBudget }, (_, index) => `row-${String(index)}`);
-    expect(liveProjectIds()).toEqual(projectIds);
+    expect(liveSeeds()).toEqual(projectIds);
 
     /* One chat per project, a root the way the store creates them. */
     for (const projectId of projectIds) {
@@ -1079,13 +1108,13 @@ describe('sessions composition — sidebar rows across eight live projects (S48(
 
     function ProjectRow({ projectId }: { readonly projectId: string }): React.JSX.Element {
       renders.push(`project:${projectId}`);
-      const row = useProjectSidebarRow(projectId);
+      const row = useProjectSidebarRow(key(projectId));
       return <span>{row.glyph}</span>;
     }
 
     function ChatRow({ projectId }: { readonly projectId: string }): React.JSX.Element {
       renders.push(`chat:${projectId}`);
-      const status = useChatSidebarStatus(projectId, `chat-${projectId}`);
+      const status = useChatSidebarStatus(key(projectId), `chat-${projectId}`);
       return <span>{status?.state ?? 'none'}</span>;
     }
 
@@ -1128,7 +1157,7 @@ describe('sessions composition — a finished run reads Done at its terminal row
     });
 
     function ChatRow(): React.JSX.Element {
-      const status = useChatSidebarStatus('finishing-project', 'finishing-chat');
+      const status = useChatSidebarStatus(key('finishing-project'), 'finishing-chat');
       return <span>{status?.state ?? 'none'}</span>;
     }
 
@@ -1177,7 +1206,7 @@ describe('sessions composition', () => {
     ]);
     /* And the subtree that holds its file manager never unmounted. */
     expect(mounted.filter((entry) => entry.endsWith('pin-a-1'))).toEqual(['mount:pin-a-1']);
-    expect(liveProjectIds()).toEqual(['pin-a-1', 'pin-a-2']);
+    expect(liveSeeds()).toEqual(['pin-a-1', 'pin-a-2']);
     view.unmount();
   });
 
@@ -1190,7 +1219,7 @@ describe('sessions composition', () => {
   it("flushes a live project's runtime producers on hidden while it is not focused", async () => {
     const view = await renderRoute('pin-hidden-1');
     await view.rerender('pin-hidden-2');
-    expect(liveProjectIds()).toEqual(['pin-hidden-1', 'pin-hidden-2']);
+    expect(liveSeeds()).toEqual(['pin-hidden-1', 'pin-hidden-2']);
     const unfocused = producerFlushOf('pin-hidden-1');
     vi.mocked(unfocused).mockClear();
     for (const flushAtClose of closeFlushes) {
@@ -1208,10 +1237,10 @@ describe('sessions composition', () => {
     expect(workerFrames).toEqual([{ type: 'computeStoreAdmission', projectId: 'pin-f' }]);
 
     /* The 30-minute idle policy, reachable with no W20 verb. */
-    await send({ type: 'idleExpired', projectId: 'pin-f' });
+    await send({ type: 'idleExpired', routeKey: key('pin-f') });
     await settle();
 
-    expect(liveProjectIds()).not.toContain('pin-f');
+    expect(liveSeeds()).not.toContain('pin-f');
     /* Its resources go with it, even though the person is looking at it. */
     expect(mounted).toEqual(['mount:pin-f', 'unmount:pin-f']);
     expect(workerFrames).toEqual([
@@ -1224,22 +1253,22 @@ describe('sessions composition', () => {
   it('closes the least recently touched idle project for a ninth open (pin b, P47)', async () => {
     const view = await renderRoute('pin-b-0');
     for (let index = 1; index < browserLiveProjectBudget; index += 1) {
-      await send({ type: 'open', projectId: `pin-b-${index}`, request: { workspace: '' } });
-      await send({ type: 'touch', projectId: `pin-b-${index}` });
+      await send({ type: 'open', routeKey: key(`pin-b-${index}`), request: { workspace: '' } });
+      await send({ type: 'touch', routeKey: key(`pin-b-${index}`) });
     }
     await settle();
-    expect(liveProjectIds()).toHaveLength(browserLiveProjectBudget);
+    expect(liveSeeds()).toHaveLength(browserLiveProjectBudget);
 
-    await send({ type: 'open', projectId: 'pin-b-ninth', request: { workspace: '' } });
+    await send({ type: 'open', routeKey: key('pin-b-ninth'), request: { workspace: '' } });
     await settle();
 
     /* Room was made, not refused: the least recently touched idle project
      * closed with `budget` on its row and the ninth is live. */
     expect(emitted.find((event) => event.type === 'budgetRefused')).toBeUndefined();
-    expect(liveProjectIds()).toContain('pin-b-ninth');
-    expect(liveProjectIds()).not.toContain('pin-b-0');
-    expect(liveProjectIds()).toHaveLength(browserLiveProjectBudget);
-    expect(sessionsActor.getSnapshot().context.closed['pin-b-0']?.reason).toBe('budget');
+    expect(liveSeeds()).toContain('pin-b-ninth');
+    expect(liveSeeds()).not.toContain('pin-b-0');
+    expect(liveSeeds()).toHaveLength(browserLiveProjectBudget);
+    expect(sessionsActor.getSnapshot().context.closed[key('pin-b-0')]?.reason).toBe('budget');
     expect(workerFrames.filter((frame) => frame.type === 'computeStoreRelease')).toEqual([
       { type: 'computeStoreRelease', projectId: 'pin-b-0' },
     ]);
@@ -1252,10 +1281,10 @@ describe('sessions composition', () => {
       await view.rerender(`route-budget-${String(index)}`);
     }
 
-    expect(liveProjectIds()).toHaveLength(browserLiveProjectBudget);
-    expect(liveProjectIds()).not.toContain('route-budget-0');
-    expect(liveProjectIds()).toContain(`route-budget-${String(browserLiveProjectBudget)}`);
-    expect(sessionsActor.getSnapshot().context.closed['route-budget-0']?.reason).toBe('budget');
+    expect(liveSeeds()).toHaveLength(browserLiveProjectBudget);
+    expect(liveSeeds()).not.toContain('route-budget-0');
+    expect(liveSeeds()).toContain(`route-budget-${String(browserLiveProjectBudget)}`);
+    expect(sessionsActor.getSnapshot().context.closed[key('route-budget-0')]?.reason).toBe('budget');
     expect(mounted.filter((entry) => entry === 'unmount:route-budget-0')).toHaveLength(1);
     expect(workerFrames.filter((frame) => frame.type === 'computeStoreRelease')).toContainEqual({
       type: 'computeStoreRelease',
@@ -1277,16 +1306,16 @@ describe('sessions composition', () => {
     expect(sessionOf('projection-a')?.getSnapshot().context.pushed).toBe(true);
 
     for (let index = 2; index < browserLiveProjectBudget; index += 1) {
-      await send({ type: 'open', projectId: `projection-${String(index)}`, request: { workspace: '' } });
-      await send({ type: 'touch', projectId: `projection-${String(index)}` });
+      await send({ type: 'open', routeKey: key(`projection-${String(index)}`), request: { workspace: '' } });
+      await send({ type: 'touch', routeKey: key(`projection-${String(index)}`) });
     }
-    await send({ type: 'open', projectId: 'projection-ninth', request: { workspace: '' } });
+    await send({ type: 'open', routeKey: key('projection-ninth'), request: { workspace: '' } });
     await settle();
 
-    expect(liveProjectIds()).toHaveLength(browserLiveProjectBudget);
-    expect(liveProjectIds()).not.toContain('projection-a');
-    expect(liveProjectIds()).toContain('projection-ninth');
-    expect(sessionsActor.getSnapshot().context.closed['projection-a']?.reason).toBe('budget');
+    expect(liveSeeds()).toHaveLength(browserLiveProjectBudget);
+    expect(liveSeeds()).not.toContain('projection-a');
+    expect(liveSeeds()).toContain('projection-ninth');
+    expect(sessionsActor.getSnapshot().context.closed[key('projection-a')]?.reason).toBe('budget');
     view.unmount();
   });
 
@@ -1298,7 +1327,7 @@ describe('sessions composition', () => {
     await view.navigate('/projects');
     await screen.findByText('Project library');
 
-    expect(liveProjectIds()).toContain('route-family-a');
+    expect(liveSeeds()).toContain('route-family-a');
     expect(screen.getByTestId('subtree-route-family-a')).toBe(subtree);
     expect(mounted.filter((entry) => entry === 'mount:route-family-a')).toHaveLength(1);
     expect(mounted).not.toContain('unmount:route-family-a');
@@ -1317,15 +1346,15 @@ describe('sessions composition', () => {
     expect(revisionClientLifecycle).toEqual(['mount']);
 
     for (let index = 1; index < browserLiveProjectBudget; index += 1) {
-      await send({ type: 'open', projectId: `route-family-${String(index)}`, request: { workspace: '' } });
-      await send({ type: 'touch', projectId: `route-family-${String(index)}` });
+      await send({ type: 'open', routeKey: key(`route-family-${String(index)}`), request: { workspace: '' } });
+      await send({ type: 'touch', routeKey: key(`route-family-${String(index)}`) });
     }
-    await send({ type: 'open', projectId: 'route-family-ninth', request: { workspace: '' } });
+    await send({ type: 'open', routeKey: key('route-family-ninth'), request: { workspace: '' } });
     await settle();
 
-    expect(liveProjectIds()).not.toContain('route-family-a');
-    expect(liveProjectIds()).toContain('route-family-ninth');
-    expect(sessionsActor.getSnapshot().context.closed['route-family-a']?.reason).toBe('budget');
+    expect(liveSeeds()).not.toContain('route-family-a');
+    expect(liveSeeds()).toContain('route-family-ninth');
+    expect(sessionsActor.getSnapshot().context.closed[key('route-family-a')]?.reason).toBe('budget');
     view.unmount();
   });
 
@@ -1336,7 +1365,7 @@ describe('sessions composition', () => {
     const view = await renderRouteFamily('cold-non-project', initialEntry);
 
     expect(screen.getByText(content)).toBeInTheDocument();
-    expect(liveProjectIds()).not.toContain('cold-non-project');
+    expect(liveSeeds()).not.toContain('cold-non-project');
     expect(getProjectRouteAccess).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -1405,7 +1434,7 @@ describe('sessions composition', () => {
     for (let index = 0; index < browserLiveProjectBudget; index += 1) {
       const projectId = index === 0 ? 'pin-b2-0' : `pin-b2-${index}`;
       if (index > 0) {
-        await send({ type: 'open', projectId, request: { workspace: '' } });
+        await send({ type: 'open', routeKey: key(projectId), request: { workspace: '' } });
       }
       await settle();
       sessionOf(projectId)?.send({
@@ -1416,23 +1445,23 @@ describe('sessions composition', () => {
     }
     await settle();
 
-    await send({ type: 'open', projectId: 'pin-b2-ninth', request: { workspace: '' } });
+    await send({ type: 'open', routeKey: key('pin-b2-ninth'), request: { workspace: '' } });
 
     const refusal = emitted.find((event) => event.type === 'budgetRefused');
-    expect(refusal?.projectId).toBe('pin-b2-ninth');
+    expect(refusal === undefined ? undefined : seedOf(refusal.routeKey)).toBe('pin-b2-ninth');
     expect(refusal?.suggestions).toHaveLength(browserLiveProjectBudget);
-    expect(liveProjectIds()).not.toContain('pin-b2-ninth');
+    expect(liveSeeds()).not.toContain('pin-b2-ninth');
 
     /* *Not now* drops the remembered open, so the next close — whatever its
      * reason — does not open a project nobody asked for any more. */
     await send({ type: 'cancelPendingOpen' });
-    await send({ type: 'close', projectId: 'pin-b2-1', reason: 'user' });
+    await send({ type: 'close', routeKey: key('pin-b2-1'), reason: 'user' });
     await act(async () => {
       sessionOf('pin-b2-1')?.send({ type: 'confirmClose' });
       await Promise.resolve();
     });
     await settle();
-    expect(liveProjectIds()).not.toContain('pin-b2-ninth');
+    expect(liveSeeds()).not.toContain('pin-b2-ninth');
     view.unmount();
   });
 
@@ -1453,12 +1482,12 @@ describe('sessions composition', () => {
       await Promise.resolve();
     });
 
-    await send({ type: 'idleExpired', projectId });
+    await send({ type: 'idleExpired', routeKey: key(projectId) });
     await settle();
 
-    expect(liveProjectIds()).toContain(projectId);
-    expect(sessionsActor.getSnapshot().context.refusals[projectId]).toBe(reason);
-    expect(sessionsActor.getSnapshot().context.closed[projectId]).toBeUndefined();
+    expect(liveSeeds()).toContain(projectId);
+    expect(sessionsActor.getSnapshot().context.refusals[key(projectId)]).toBe(reason);
+    expect(sessionsActor.getSnapshot().context.closed[key(projectId)]).toBeUndefined();
     expect(mounted).toEqual([`mount:${projectId}`]);
     view.unmount();
   });
@@ -1470,21 +1499,21 @@ describe('sessions composition', () => {
       session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
       await Promise.resolve();
     });
-    await send({ type: 'idleExpired', projectId: 'pin-g' });
-    expect(sessionsActor.getSnapshot().context.refusals['pin-g']).toBe('running');
+    await send({ type: 'idleExpired', routeKey: key('pin-g') });
+    expect(sessionsActor.getSnapshot().context.refusals[key('pin-g')]).toBe('running');
 
     /* The run settles: the reason is gone, so the row stops saying it. */
     await act(async () => {
       session?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
       await Promise.resolve();
     });
-    expect(sessionsActor.getSnapshot().context.refusals['pin-g']).toBeUndefined();
+    expect(sessionsActor.getSnapshot().context.refusals[key('pin-g')]).toBeUndefined();
 
     /* And the next window closes it, rather than never asking again. */
-    await send({ type: 'idleExpired', projectId: 'pin-g' });
+    await send({ type: 'idleExpired', routeKey: key('pin-g') });
     await settle();
-    expect(liveProjectIds()).not.toContain('pin-g');
-    expect(sessionsActor.getSnapshot().context.closed['pin-g']?.reason).toBe('idle');
+    expect(liveSeeds()).not.toContain('pin-g');
+    expect(sessionsActor.getSnapshot().context.closed[key('pin-g')]?.reason).toBe('idle');
     view.unmount();
   });
 
@@ -1498,11 +1527,11 @@ describe('sessions composition', () => {
     });
     expect(Object.keys(session?.getSnapshot().children ?? {}).length).toBeGreaterThan(0);
 
-    await send({ type: 'close', projectId: 'pin-d', reason: 'user' });
+    await send({ type: 'close', routeKey: key('pin-d'), reason: 'user' });
     await settle();
     /* A live run makes Close a question, not an action (A35). */
     expect(session?.getSnapshot().matches({ closing: 'asking' })).toBe(true);
-    expect(liveProjectIds()).toContain('pin-d');
+    expect(liveSeeds()).toContain('pin-d');
 
     await act(async () => {
       session?.send({ type: 'confirmClose' });
@@ -1513,7 +1542,7 @@ describe('sessions composition', () => {
     /* The flush is W13's seam, called through the route's own registration. */
     expect(serviceCalls).toContain('quiesce');
     expect(Object.keys(session?.getSnapshot().children ?? {})).toEqual([]);
-    expect(liveProjectIds()).not.toContain('pin-d');
+    expect(liveSeeds()).not.toContain('pin-d');
     expect(mounted).toEqual(['mount:pin-d', 'unmount:pin-d']);
     /* The worker count is back to baseline: every admission has its release. */
     expect(workerFrames).toEqual([
@@ -1525,9 +1554,9 @@ describe('sessions composition', () => {
 
   it('runs every session closing before it is quiesced (pin e, D31)', async () => {
     const view = await renderRoute('pin-e-1');
-    await send({ type: 'open', projectId: 'pin-e-2', request: { workspace: '' } });
+    await send({ type: 'open', routeKey: key('pin-e-2'), request: { workspace: '' } });
     await settle();
-    expect(liveProjectIds()).toEqual(['pin-e-1', 'pin-e-2']);
+    expect(liveSeeds()).toEqual(['pin-e-1', 'pin-e-2']);
 
     await send({ type: 'quit' });
     await settle();
@@ -1587,13 +1616,13 @@ describe('sessions composition — the idle window (S48(6))', () => {
    * up. Everything else — the timer, the policy, the close — is the real pair
    * of machines. */
   const readyChild = (region: string) =>
-    createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
+    createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack }) => {
       sendBack({ type: 'childReady', region });
       return undefined;
     });
 
   /* The runtime child reports its region up and answers the close's flush and runtime close at once (A7c). */
-  const runtimeChild = createCallbackLogic<EventObject, { projectId: string }>(({ sendBack, receive }) => {
+  const runtimeChild = createCallbackLogic<EventObject, { routeKey: WorkingCopyId }>(({ sendBack, receive }) => {
     sendBack({ type: 'childReady', region: 'runtime' });
     receive((event) => {
       const { requestId } = event as EventObject & Readonly<{ requestId: string }>;
@@ -1669,20 +1698,20 @@ describe('sessions composition — the idle window (S48(6))', () => {
   it('closes an idle project through its own child timer', async () => {
     const registry = startRegistry();
     registry.start();
-    registry.send({ type: 'open', projectId: 'timer-idle', request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: key('timer-idle'), request: { workspace: '' } });
     await drain(registry);
-    expect(registry.getSnapshot().context.refs['timer-idle']?.getSnapshot().value).toEqual({ live: 'idle' });
+    expect(registry.getSnapshot().context.refs[key('timer-idle')]?.getSnapshot().value).toEqual({ live: 'idle' });
 
     /* One minute short of the window: nothing has expired yet. */
     registry.clock.advance(projectSessionIdleWindowMilliseconds - 60_000);
     await drain(registry);
-    expect(registry.getSnapshot().context.closed['timer-idle']).toBeUndefined();
+    expect(registry.getSnapshot().context.closed[key('timer-idle')]).toBeUndefined();
 
     registry.clock.advance(60_000);
     await drain(registry);
 
-    expect(registry.getSnapshot().context.closed['timer-idle']?.reason).toBe('idle');
-    expect(registry.getSnapshot().context.refs['timer-idle']).toBeUndefined();
+    expect(registry.getSnapshot().context.closed[key('timer-idle')]?.reason).toBe('idle');
+    expect(registry.getSnapshot().context.refs[key('timer-idle')]).toBeUndefined();
     registry.stop();
   });
 
@@ -1695,24 +1724,24 @@ describe('sessions composition — the idle window (S48(6))', () => {
   it('never arms the window while a run is in flight, and arms it again when the run settles', async () => {
     const registry = startRegistry();
     registry.start();
-    registry.send({ type: 'open', projectId: 'timer-busy', request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: key('timer-busy'), request: { workspace: '' } });
     await drain(registry);
-    const session = registry.getSnapshot().context.refs['timer-busy'];
+    const session = registry.getSnapshot().context.refs[key('timer-busy')];
     session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
     await drain(registry);
     expect(session?.getSnapshot().value).toEqual({ live: 'busy' });
 
     registry.clock.advance(projectSessionIdleWindowMilliseconds * 2);
     await drain(registry);
-    expect(registry.getSnapshot().context.refs['timer-busy']).toBeDefined();
-    expect(registry.getSnapshot().context.closed['timer-busy']).toBeUndefined();
+    expect(registry.getSnapshot().context.refs[key('timer-busy')]).toBeDefined();
+    expect(registry.getSnapshot().context.closed[key('timer-busy')]).toBeUndefined();
 
     session?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
     await drain(registry);
     registry.clock.advance(projectSessionIdleWindowMilliseconds);
     await drain(registry);
 
-    expect(registry.getSnapshot().context.closed['timer-busy']?.reason).toBe('idle');
+    expect(registry.getSnapshot().context.closed[key('timer-busy')]?.reason).toBe('idle');
     registry.stop();
   });
 
@@ -1722,23 +1751,23 @@ describe('sessions composition — the idle window (S48(6))', () => {
   it('re-arms the window after a refusal rather than asking once (R6)', async () => {
     const registry = startRegistry();
     registry.start();
-    registry.send({ type: 'open', projectId: 'timer-rearm', request: { workspace: '' } });
+    registry.send({ type: 'open', routeKey: key('timer-rearm'), request: { workspace: '' } });
     await drain(registry);
-    const session = registry.getSnapshot().context.refs['timer-rearm'];
+    const session = registry.getSnapshot().context.refs[key('timer-rearm')];
     session?.send({ type: 'revisionState', dirty: true, pushed: true });
     await drain(registry);
 
     registry.clock.advance(projectSessionIdleWindowMilliseconds);
     await drain(registry);
-    expect(registry.getSnapshot().context.refusals['timer-rearm']).toBe('dirty');
-    expect(registry.getSnapshot().context.refs['timer-rearm']).toBeDefined();
+    expect(registry.getSnapshot().context.refusals[key('timer-rearm')]).toBe('dirty');
+    expect(registry.getSnapshot().context.refs[key('timer-rearm')]).toBeDefined();
 
     session?.send({ type: 'revisionState', dirty: false, pushed: true });
     await drain(registry);
     registry.clock.advance(projectSessionIdleWindowMilliseconds);
     await drain(registry);
 
-    expect(registry.getSnapshot().context.closed['timer-rearm']?.reason).toBe('idle');
+    expect(registry.getSnapshot().context.closed[key('timer-rearm')]?.reason).toBe('idle');
     registry.stop();
   });
 });
@@ -1752,6 +1781,7 @@ describe('sessions composition — the idle window (S48(6))', () => {
  * `setRoot` per move. Nothing is mounted, so nothing can remount.
  */
 describe('sessions composition — the workbench follows the selection (S48(14))', () => {
+  const unused = key('unused');
   const projection = (checkoutId: string, checkoutRoot: string): Record<string, unknown> => ({
     projectId: 'unused',
     checkoutId,
@@ -1762,7 +1792,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
       {
         name: 'bracket-fillet',
         checkoutId: 'checkout-fillet',
-        checkoutRoot: '/checkouts/unused/checkout-fillet',
+        checkoutRoot: `/checkouts/${unused}/checkout-fillet`,
         leaseChatIds: [],
       },
     ],
@@ -1772,7 +1802,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
   const recordingFileManager = () =>
     ({
       send: (event: { type: string; path?: string; projectId?: string }) => {
-        rootCalls.push(event);
+        rootCalls.push(event.projectId === undefined ? event : { ...event, projectId: seedOf(event.projectId) });
       },
       getSnapshot: () => ({ context: { worker: workerRef.current, rootDirectory: '/projects/unused' } }),
       subscribe: () => ({ unsubscribe: () => undefined }),
@@ -1785,7 +1815,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
   it('follows the selection to a new root without remounting the workbench', async () => {
     revisionProjection.current = projection('live', '/projects/unused');
     const stop = startSessionRevisionsStandIn({
-      projectId: 'unused',
+      projectId: unused,
       fileManagerRef: recordingFileManager(),
       focused: true,
       syncProjectRoots: async () => {
@@ -1804,7 +1834,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
     });
 
     /* The selection moves to the branch's own checkout. */
-    revisionProjection.current = projection('checkout-fillet', '/checkouts/unused/checkout-fillet');
+    revisionProjection.current = projection('checkout-fillet', `/checkouts/${unused}/checkout-fillet`);
     revision.publish();
     await settle();
 
@@ -1815,7 +1845,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
         { type: 'checkoutRoutes', path: 'checkout-fillet' },
         { type: 'syncProjectRoots' },
         { type: 'setRoot', path: '/projects/unused', projectId: 'unused' },
-        { type: 'setRoot', path: '/checkouts/unused/checkout-fillet', projectId: 'unused' },
+        { type: 'setRoot', path: `/checkouts/${unused}/checkout-fillet`, projectId: 'unused' },
       ]);
     });
     stop();
@@ -1851,7 +1881,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
       sharedWorker: () => workerRef.current,
       registry: { openFileManager: openFileManagerWithWorker, wiring: sessionWiring },
       library: {
-        routeAccess: async (projectId) => getProjectRouteAccess(projectId) as Promise<ProjectRouteAccess>,
+        routeAccess: async (routeKey) => getProjectRouteAccess(seedOf(routeKey)) as Promise<ProjectRouteAccess>,
         epoch: () => 0,
         onEpochChanged: () => () => undefined,
       },
@@ -1868,8 +1898,8 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
     });
     const actor = slice.sessions;
     root.current = actor;
-    actor.on('liveSetChanged', (event) => liveSets.push(event.projectIds));
-    actor.on('budgetRefused', (event) => budgetRefusals.push(event.projectId));
+    actor.on('liveSetChanged', (event) => liveSets.push(event.routeKeys.map((routeKey) => seedOf(routeKey))));
+    actor.on('budgetRefused', (event) => budgetRefusals.push(seedOf(event.routeKey)));
     started.push(slice);
     return { actor, slice, received, liveSets, budgetRefusals };
   };
@@ -1912,7 +1942,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
   };
 
   const liveOn = (registry: OneProjectRegistry): readonly string[] =>
-    Object.keys(registry.actor.getSnapshot().context.refs);
+    Object.keys(registry.actor.getSnapshot().context.refs).map((routeKey) => seedOf(routeKey));
 
   /* Torn down whether or not a row's assertions pass. */
   const started: RuntimeSliceFixture[] = [];
@@ -1944,7 +1974,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
     await view.navigate('/w/workspace/one-clean-b');
 
     expect(liveOn(registry)).toEqual(['one-clean-b']);
-    expect(registry.actor.getSnapshot().context.closed['one-clean-a']?.reason).toBe('memory');
+    expect(registry.actor.getSnapshot().context.closed[key('one-clean-a')]?.reason).toBe('memory');
     expect(registry.liveSets.every((projectIds) => projectIds.length <= 1)).toBe(true);
     expect(mounted).toEqual(['unmount:one-clean-a', 'mount:one-clean-b']);
     expect(registry.received).toEqual(expect.arrayContaining(['open', 'releaseMemory']));
@@ -1959,7 +1989,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
       revision.setSync('checking');
       await Promise.resolve();
     });
-    expect(registry.actor.getSnapshot().context.status['one-unpushed-a']?.pushed).toBe(false);
+    expect(registry.actor.getSnapshot().context.status[key('one-unpushed-a')]?.pushed).toBe(false);
     mounted.length = 0;
     serviceCalls.length = 0;
     /* What had mounted when the close took its cut. */
@@ -1981,7 +2011,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
     restoreSpies = undefined;
 
     /* The memory release refused the unpushed project; the open then took the switch close. */
-    expect(registry.actor.getSnapshot().context.closed['one-unpushed-a']?.reason).toBe('user');
+    expect(registry.actor.getSnapshot().context.closed[key('one-unpushed-a')]?.reason).toBe('user');
     expect(liveOn(registry)).toEqual(['one-unpushed-b']);
     expect(registry.actor.getSnapshot().context.pendingOpen).toBeUndefined();
     expect(registry.liveSets.every((projectIds) => projectIds.length <= 1)).toBe(true);
@@ -1997,7 +2027,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
     const registry = createOneProjectRegistry();
     const view = await renderOn(registry, '/w/workspace/one-running-a');
     await act(async () => {
-      registry.actor.getSnapshot().context.refs['one-running-a']?.send({
+      registry.actor.getSnapshot().context.refs[key('one-running-a')]?.send({
         type: 'projectedRunsChanged',
         runs: ['chat-run'],
         stoppableRuns: ['chat-run'],
@@ -2009,15 +2039,15 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
 
     expect(liveOn(registry)).toEqual(['one-running-a']);
     expect(registry.budgetRefusals).toEqual(['one-running-b']);
-    expect(registry.actor.getSnapshot().context.pendingOpen?.projectId).toBe('one-running-b');
-    expect(registry.actor.getSnapshot().context.refusals['one-running-a']).toBe('running');
+    expect(seedOf(registry.actor.getSnapshot().context.pendingOpen?.routeKey ?? '')).toBe('one-running-b');
+    expect(registry.actor.getSnapshot().context.refusals[key('one-running-a')]).toBe('running');
     expect(registry.received).not.toContain('close');
   });
   it("should show the project closed with Reopen, as on main, after the budget dialog's Not now (round 15, D14)", async () => {
     const registry = createOneProjectRegistry();
     const view = await renderOn(registry, '/w/workspace/one-running-a');
     await act(async () => {
-      registry.actor.getSnapshot().context.refs['one-running-a']?.send({
+      registry.actor.getSnapshot().context.refs[key('one-running-a')]?.send({
         type: 'projectedRunsChanged',
         runs: ['chat-run'],
         stoppableRuns: ['chat-run'],
@@ -2025,7 +2055,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
       await Promise.resolve();
     });
     await view.navigate('/w/workspace/one-running-b');
-    expect(registry.actor.getSnapshot().context.pendingOpen?.projectId).toBe('one-running-b');
+    expect(seedOf(registry.actor.getSnapshot().context.pendingOpen?.routeKey ?? '')).toBe('one-running-b');
     /* `BudgetRefusedDialog`'s Not now: straight to the registry. The person chose not to open, so nothing failed. */
     await act(async () => {
       registry.actor.send({ type: 'cancelPendingOpen' });
@@ -2035,7 +2065,7 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
     await settle();
     expect(screen.getByTestId('route-state').textContent).toMatch(/^closed/u);
     expect(document.body.textContent).not.toContain('could not open');
-    expect(registry.actor.getSnapshot().context.refs['one-running-b']).toBeUndefined();
+    expect(registry.actor.getSnapshot().context.refs[key('one-running-b')]).toBeUndefined();
   });
 });
 
@@ -2310,7 +2340,7 @@ describe('sessions composition — the desktop quit hold (S48(17))', () => {
         }),
     );
     await act(async () => {
-      freshActor.send({ type: 'open', projectId: 'quit-hold', request: { workspace: '' } });
+      freshActor.send({ type: 'open', routeKey: key('quit-hold'), request: { workspace: '' } });
       await Promise.resolve();
     });
     await settle();

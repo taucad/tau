@@ -1,5 +1,6 @@
 import { MessageChannel } from 'node:worker_threads';
 
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createHostAdmissionAuthority, hostAdmissionOperations } from '#host/host-admission.js';
@@ -21,7 +22,7 @@ const candidate: MachineCandidate = {
   observedAt: '2026-09-14T00:00:00Z',
   expiresAt: '2026-09-14T00:01:00Z',
 };
-const projectId = 'proj_0123456789abcdefghijK';
+const projectId = projectIdSchema.parse('proj_0123456789abcdefghijK');
 const digest = (digit: string) => `sha256:${digit.repeat(64)}` as MachinePreparedJob['preparedDigest'];
 const artifact: MachineArtifactReference = {
   projectId,
@@ -455,6 +456,7 @@ describe('machine channel', () => {
           fixture.client.requestJob({
             jobId: 'job-invalid',
             machineId: 'machine-1',
+            // @ts-expect-error -- the wire refuses a reference whose project id does not parse.
             artifact: invalid,
             configuration: {},
             requestedBy: requester,
@@ -462,6 +464,7 @@ describe('machine channel', () => {
         ).rejects.toThrow();
         // oxlint-disable-next-line eslint/no-await-in-loop -- each reference is refused on its own.
         await expect(
+          // @ts-expect-error -- as above.
           fixture.client.checkJob({ machineId: 'machine-1', artifact: invalid, configuration: {} }),
         ).rejects.toThrow();
       }
@@ -485,6 +488,7 @@ describe('machine channel', () => {
       await expect(watched.next()).resolves.toEqual({ done: false, value: job });
       expect(watchJobs).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ machineId: 'machine-1', projectId }));
       await watched.return?.();
+      // @ts-expect-error -- the wire refuses a filter whose project id does not parse.
       await expect(fixture.client.listJobs({ projectId: 'project-1' })).rejects.toThrow();
       expect(fixture.operations.listJobs).toHaveBeenCalledOnce();
     } finally {

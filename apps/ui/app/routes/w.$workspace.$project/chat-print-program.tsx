@@ -176,7 +176,8 @@ const useProgramCheck = ({
   accepts: readonly MachineAcceptedContainer[];
   program: ProgramFile | undefined;
 }>): Checked | undefined => {
-  const { projectId } = useProject();
+  /* A job names the project the copy holds, never the route's working-copy key. */
+  const { cloudProjectId: projectId } = useProject();
   const { readFile } = useFileManager();
   const { machineId } = entry;
   /* ponytail: the machine's own state stands for what its checks read (a homing changes it twice); the position,
@@ -196,6 +197,10 @@ const useProgramCheck = ({
     const timer = globalThis.setTimeout(() => {
       const ask = async (): Promise<void> => {
         try {
+          if (projectId === undefined) {
+            refuse('MACHINE_JOB_ARTIFACT_INVALID', 'Tau has not read which project this copy holds yet.');
+            return;
+          }
           const container = containerFor(program.path, accepts);
           if (container === undefined) {
             refuse('MACHINE_JOB_ARTIFACT_INVALID', `${entry.name} does not accept ${program.path}.`);

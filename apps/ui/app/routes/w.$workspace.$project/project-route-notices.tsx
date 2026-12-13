@@ -7,6 +7,7 @@
  * learns an effect and the wrapper never learns a state kind, so a future state
  * is a union member, a case in `describeProjectRouteNotice` and a test row.
  */
+import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -50,7 +51,6 @@ import { getWorkingCopiesOfProject } from '@taucad/files-ui/filesystem/handle-st
 import { useRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { useProjects } from '#hooks/use-projects.js';
 import { cloudProjectOf } from '@taucad/files-ui/filesystem/working-copy-row';
-import type { ProjectId } from '@taucad/project-core/project-id';
 import type { AwayCopyEntry } from '@taucad/project-library/runtime/project-library-storage';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
 import { projectSessionIdleWindowMilliseconds } from '#machines/project-session.machine.js';
@@ -440,10 +440,10 @@ export const describeProjectRouteNotice = (
  */
 const restoreFromTrash = async (
   projectManager: ReturnType<typeof useProjectManager>,
-  projectId: string,
+  routeKey: WorkingCopyId,
 ): Promise<void> => {
   try {
-    await projectManager.restoreProject(projectId);
+    await projectManager.restoreProject(routeKey);
   } catch (error) {
     toast.error('Could not restore this project');
     console.error('Error restoring project:', error);
@@ -459,12 +459,12 @@ const selectFailedSession = (sessions: SessionsActorRef, projectId: string): Pro
 /**
  * Bind the table's verbs to their effects.
  *
- * @param projectId - The project the notice is about, when it has one.
+ * @param routeKey - The project the notice is about, when it has one.
  * @returns A runner for any `NoticeActionRun`.
  * @public
  */
 export const useProjectRouteNoticeActions = (
-  projectId: string | undefined,
+  routeKey: WorkingCopyId | undefined,
   openAddressed?: (choice: Exclude<AwayCopyChoice, undefined>) => void,
 ): ((run: NoticeActionRun) => void) => {
   const navigate = useNavigate();
@@ -477,24 +477,24 @@ export const useProjectRouteNoticeActions = (
     (run: NoticeActionRun): void => {
       switch (run) {
         case 'reopen': {
-          if (projectId !== undefined) {
+          if (routeKey !== undefined) {
             /* A session whose close failed holds its slot, and an open of it is only a touch: the reopen closes it
              * and opens it again as one action (programme control's ruling on a failed child, a named change). */
-            const failed = selectFailedSession(sessions, projectId);
+            const failed = selectFailedSession(sessions, routeKey);
             if (failed !== undefined) {
-              sessions.send({ type: 'close', projectId, reason: 'user' });
+              sessions.send({ type: 'close', routeKey, reason: 'user' });
               /* The person already chose Reopen on a closed project: a failed child that still lists runs (its
                * cancellation was refused) would otherwise wait in `closing.asking` for a dialog nobody shows. */
               failed.send({ type: 'confirmClose' });
             }
             /* A person's open goes through focus, which re-sends the request it kept for the project (D7, S39). */
-            focus.send({ type: 'openRequested', projectId });
+            focus.send({ type: 'openRequested', routeKey });
           }
           return;
         }
         case 'restore': {
-          if (projectId !== undefined) {
-            void restoreFromTrash(projectManager, projectId);
+          if (routeKey !== undefined) {
+            void restoreFromTrash(projectManager, routeKey);
           }
           return;
         }
@@ -535,7 +535,7 @@ export const useProjectRouteNoticeActions = (
         }
       }
     },
-    [focus, navigate, openAddressed, projectId, projectManager, retry, sessions],
+    [focus, navigate, openAddressed, routeKey, projectManager, retry, sessions],
   );
 };
 
@@ -671,7 +671,7 @@ function RouteNotice({
 }): React.JSX.Element | undefined {
   const sessions = useSessions();
   const isMobile = useIsMobile();
-  const projectId = 'projectId' in state ? state.projectId : undefined;
+  const projectId = 'routeKey' in state ? state.routeKey : undefined;
   const runAction = useProjectRouteNoticeActions(projectId, openAddressed);
   const isOnline = useNetworkConnectivity();
   /* The files are still owed to this device: the same signal the status control reads (`project-navigation.tsx`). */

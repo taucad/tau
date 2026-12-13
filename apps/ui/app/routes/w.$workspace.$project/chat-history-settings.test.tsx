@@ -23,7 +23,7 @@ vi.mock('#hooks/use-chat.js', () => ({
     selector({ messages: chatState.messages }),
 }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'proj_one' }),
+  useProject: () => ({ routeKey: 'proj_one' }),
 }));
 vi.mock('#hooks/use-chats.js', () => ({
   useChats: () => ({ chats }),

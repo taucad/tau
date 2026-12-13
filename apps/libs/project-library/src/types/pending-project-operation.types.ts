@@ -126,7 +126,15 @@ export type SoleCopyCancellation = {
 
 type PendingProjectRecoveryBase = {
   readonly operationId: string;
-  readonly projectId: string;
+  /**
+   * The route the operation's row is keyed by (project identity W7): the copy a route access is held back for while
+   * the row recovers. A migrated copy's route is its project id's key; a minted copy's (`wc_…`) is its own, never the
+   * project id it holds. Absent on a row whose keys do not parse (a legacy or corrupt journal row): it holds no route
+   * back, still lists, and its replay fails on its own.
+   */
+  readonly routeId?: WorkingCopyId;
+  /** The project the operation's directory holds; absent on a row whose project id does not parse. */
+  readonly projectId?: ProjectId;
   readonly kind: PendingProjectOperation['kind'];
   readonly storage: PendingProjectStorage;
 };
@@ -154,8 +162,30 @@ export const permanentDeleteRouteKeys = (
 ): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
   /* The journal is stored data: its route id is read with its project id, never trusted for its brand. */
   const { workingCopyId, projectId } = workingCopyKeysSchema.parse({
+    // Assumes a pre-W2 row (no routeId) is its project's migrated copy: wrong only for a W7-minted copy deleted pre-W2.
     workingCopyId: operation.routeId ?? operation.projectId,
     projectId: operation.projectId,
   });
   return { routeId: workingCopyId, projectId };
+};
+
+/**
+ * A journal row's keys as recovery lists them, without the throw of {@link permanentDeleteRouteKeys}: a row whose keys
+ * do not parse (a legacy or corrupt row) holds no route, and names its project only when that id parses, so it still
+ * lists and the person can discard it, while its replay fails on its own and the other pending operations recover.
+ *
+ * @param keys - The row's stored route key (a delete's own, or its project id before it named one; a create's or
+ *   duplicate's library row key) and its stored project id.
+ * @returns The route id when both keys parse, and the project id when it parses.
+ */
+export const recoveryRouteKeys = (
+  keys: Readonly<{ routeId?: unknown; projectId?: unknown }>,
+): Readonly<{ routeId?: WorkingCopyId; projectId?: ProjectId }> => {
+  const parsed = workingCopyKeysSchema.safeParse({ workingCopyId: keys.routeId, projectId: keys.projectId });
+  if (parsed.success) {
+    return { routeId: parsed.data.workingCopyId, projectId: parsed.data.projectId };
+  }
+  /* The route did not parse: the project id alone, read as it would be on its migrated row. */
+  const project = workingCopyKeysSchema.safeParse({ workingCopyId: keys.projectId, projectId: keys.projectId });
+  return project.success ? { projectId: project.data.projectId } : {};
 };

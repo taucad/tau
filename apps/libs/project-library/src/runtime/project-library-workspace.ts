@@ -6,6 +6,7 @@
  * driven through the library's `workspaceConnection` actor, one at a time, with its telemetry, and settles from the
  * actor's snapshots. Nothing here is mounted, so a provider remount never cancels a connection in flight.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
@@ -230,7 +231,7 @@ export type WorkspaceCommandsHost = Readonly<{
   prepareCurrentWorkspaceCatalog: (selected?: Workspace, signal?: AbortSignal) => Promise<PreparedWorkspaceCatalog>;
   invalidateListing: () => void;
   /** One project's own queries changed. */
-  invalidateProject: (projectId: string) => void;
+  invalidateProject: (routeKey: WorkingCopyId) => void;
   /** The connection's telemetry; a library built without it reports none. */
   telemetry: Pick<WorkspaceTelemetry, 'workspaceConnection'> | undefined;
   /** The journal rows this tab saw fail, which are not left out of a probe (review N2). */

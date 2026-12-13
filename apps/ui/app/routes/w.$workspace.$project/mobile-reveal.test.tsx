@@ -116,7 +116,7 @@ vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     editorRef,
     mainEntryPath: 'main.ts',
-    projectId: 'project-1',
+    routeKey: 'project-1',
     viewRecords: new Map(),
     projectRuntime: editor.runtime,
   }),

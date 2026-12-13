@@ -30,6 +30,7 @@
  * row when that row moved, not when any of the five did.
  */
 
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import { selectChatBranch } from '#machines/chat-session.machine.js';
@@ -98,7 +99,7 @@ export type ProjectSidebarStatus = Readonly<{
 
 /** What a project row draws, aggregated from its chats and its session. @public */
 export type ProjectSidebarRow = Readonly<{
-  projectId: string;
+  routeKey: WorkingCopyId;
   /** Transient sync and recovery facts; healthy state draws no sidebar icon. */
   sync?: RevisionStatusProjection['sync'];
   /**
@@ -498,7 +499,7 @@ export const selectProjectRow = (status: ProjectSidebarStatus, idleWindowMillise
   const settings = summarizeRecordIssues(status.settings);
   const closing = session.live && session.status?.state === 'closing';
   return {
-    projectId: session.projectId,
+    routeKey: session.routeKey,
     ...(revisions ? { sync: revisions.sync } : {}),
     glyph: projectGlyph(session, running),
     closing,
@@ -615,8 +616,8 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
 // Reading the actors
 // ---------------------------------------------------------------------------
 
-const projectSessionOf = (sessions: SessionsActorRef, projectId: string): ProjectSessionActorRef | undefined =>
-  sessions.getSnapshot().context.refs[projectId];
+const projectSessionOf = (sessions: SessionsActorRef, routeKey: WorkingCopyId): ProjectSessionActorRef | undefined =>
+  sessions.getSnapshot().context.refs[routeKey];
 
 const noChatRoots: ReadonlyMap<string, ChatSessionActorRef> = new Map();
 
@@ -624,15 +625,15 @@ const noChatRoots: ReadonlyMap<string, ChatSessionActorRef> = new Map();
 const chatReferencesOf = (
   sessions: SessionsActorRef,
   chats: ChatSessionStore,
-  projectId: string,
+  routeKey: WorkingCopyId,
 ): ReadonlyMap<string, ChatSessionActorRef> =>
-  projectSessionOf(sessions, projectId) === undefined ? noChatRoots : chats.chatRootsOf(projectId);
+  projectSessionOf(sessions, routeKey) === undefined ? noChatRoots : chats.chatRootsOf(routeKey);
 
 type StatusSource = {
   chats: ChatSessionStore;
   chatId: string;
   ref: ChatSessionActorRef | undefined;
-  projectId: string;
+  routeKey: WorkingCopyId;
   /**
    * Rule 3's saved error for a chat with no session here: the listed record's. `false` leaves rule 3 out, as the
    * project row does (P57: its red mark counts failed runs nobody saw, and a refusal with no run marks its chat only).
@@ -646,17 +647,17 @@ const readStoredStatus = ({
   chats,
   chatId,
   ref,
-  projectId,
+  routeKey,
   listedError,
 }: StatusSource): ChatSidebarStatus | undefined => {
   if (ref !== undefined) {
     /* This working copy's chat (project identity W8): a bare chat id resolves to whichever copy was opened last. */
-    return selectSessionChatStatus(chats, { routeKey: projectId, chatId }, listedError !== false);
+    return selectSessionChatStatus(chats, { routeKey, chatId }, listedError !== false);
   }
   const projection = chats.getProjection(chatId);
   return projection === undefined
     ? undefined
-    : selectProjectedChatStatus(projection, chats.isUnread(chatId), peekRevisionClient(projectId)?.status(), {
+    : selectProjectedChatStatus(projection, chats.isUnread(chatId), peekRevisionClient(routeKey)?.status(), {
         error: listedError === false ? undefined : listedError,
       });
 };
@@ -673,21 +674,21 @@ const readChatStatus = (source: StatusSource): ChatSidebarStatus | undefined => 
  *
  * @param sessions - The registry actor.
  * @param chats - The chat store, whose roots are the chats' machines (PV-S5).
- * @param projectId - The project the row is about.
+ * @param routeKey - The project the row is about.
  * @returns That project's coalesced status.
  * @public
  */
 export const readProjectStatus = (
   sessions: SessionsActorRef,
   chats: ChatSessionStore,
-  projectId: string,
+  routeKey: WorkingCopyId,
 ): ProjectSidebarStatus => {
-  const references = chatReferencesOf(sessions, chats, projectId);
-  const chatIds = new Set([...chats.observedChatIdsOf(projectId), ...references.keys()]);
+  const references = chatReferencesOf(sessions, chats, routeKey);
+  const chatIds = new Set([...chats.observedChatIdsOf(routeKey), ...references.keys()]);
   return {
-    session: selectProjectLiveness(sessions.getSnapshot().context, projectId),
+    session: selectProjectLiveness(sessions.getSnapshot().context, routeKey),
     /* The session's own record of a region that did not come up (R4). */
-    runtimeFailure: projectSessionOf(sessions, projectId)?.getSnapshot().context.failures['runtime'],
+    runtimeFailure: projectSessionOf(sessions, routeKey)?.getSnapshot().context.failures['runtime'],
     chats:
       chatIds.size === 0
         ? emptyChats
@@ -697,14 +698,14 @@ export const readProjectStatus = (
                 chats,
                 chatId,
                 ref: references.get(chatId),
-                projectId,
+                routeKey,
                 listedError: false,
               });
               return status === undefined ? [] : [[chatId, status] as const];
             }),
           ),
-    revisions: peekRevisionClient(projectId)?.status(),
-    settings: readRecordIssues(projectId),
+    revisions: peekRevisionClient(routeKey)?.status(),
+    settings: readRecordIssues(routeKey),
   };
 };
 
@@ -748,13 +749,13 @@ const projectRowKey = (row: ProjectSidebarRow): string => {
 const bindProject = ({
   sessions,
   chats,
-  projectId,
+  routeKey,
   chatIds,
   listener,
 }: {
   readonly sessions: SessionsActorRef;
   readonly chats: ChatSessionStore;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   readonly chatIds?: () => readonly string[];
   readonly listener: () => void;
 }): (() => void) => {
@@ -763,10 +764,10 @@ const bindProject = ({
   let boundSession: ProjectSessionActorRef | undefined;
   let boundClient: ReturnType<typeof peekRevisionClient>;
   const rebind = (): void => {
-    const session = projectSessionOf(sessions, projectId);
-    const client = peekRevisionClient(projectId);
-    const references = chatReferencesOf(sessions, chats, projectId);
-    const ids = chatIds?.() ?? [...new Set([...chats.observedChatIdsOf(projectId), ...references.keys()])];
+    const session = projectSessionOf(sessions, routeKey);
+    const client = peekRevisionClient(routeKey);
+    const references = chatReferencesOf(sessions, chats, routeKey);
+    const ids = chatIds?.() ?? [...new Set([...chats.observedChatIdsOf(routeKey), ...references.keys()])];
     /* R3: the revision client is created by the project's route subtree, later
      * than this bind, so its presence has to be in the key or a project row
      * never subscribes to the projection it draws its branch and sync from. */
@@ -803,7 +804,7 @@ const bindProject = ({
         /* TD4's wakes: the pending Stop and the awaiting fact (rules 1 and 2), and the saved error the open chat's
          * persistence actor re-reads whenever any tab writes its `chat.json` (rule 3). */
         bound.push(chats.subscribeChat(id, listener));
-        const persistence = chats.get({ routeKey: projectId, chatId: id })?.persistenceActorRef.subscribe(listener);
+        const persistence = chats.get({ routeKey, chatId: id })?.persistenceActorRef.subscribe(listener);
         if (persistence !== undefined) {
           bound.push(() => {
             persistence.unsubscribe();
@@ -830,7 +831,7 @@ const bindProject = ({
     listener();
   });
   const unsubscribeUnread = chats.subscribeUnread(listener);
-  const unsubscribeSettings = subscribeRecordIssues(projectId, listener);
+  const unsubscribeSettings = subscribeRecordIssues(routeKey, listener);
   return () => {
     unsubscribeSettings();
     registry.unsubscribe();
@@ -849,37 +850,37 @@ const bindProject = ({
  * selector over it, and the subscription's key is the row, so four chats
  * changing tool names do not repaint the project.
  *
- * @param projectId - The project the row is about.
+ * @param routeKey - The project the row is about.
  * @returns What that row draws.
  * @public
  */
-export const useProjectSidebarRow = (projectId: string): ProjectSidebarRow => {
+export const useProjectSidebarRow = (routeKey: WorkingCopyId): ProjectSidebarRow => {
   const sessions = useSessions();
   const chats = useChatSessionStore();
   const idleWindow = sessions.getSnapshot().context.idleWindowMilliseconds;
   const subscribe = useCallback(
-    (listener: () => void) => bindProject({ sessions, chats, projectId, listener }),
-    [chats, projectId, sessions],
+    (listener: () => void) => bindProject({ sessions, chats, routeKey, listener }),
+    [chats, routeKey, sessions],
   );
   const cache = useRef<{ key: string; value: ProjectSidebarRow } | undefined>(undefined);
   const getSnapshot = useCallback(() => {
-    const row = selectProjectRow(readProjectStatus(sessions, chats, projectId), idleWindow);
-    return keep(cache, `${projectId}${keySeparator}${projectRowKey(row)}`, row);
-  }, [chats, idleWindow, projectId, sessions]);
+    const row = selectProjectRow(readProjectStatus(sessions, chats, routeKey), idleWindow);
+    return keep(cache, `${routeKey}${keySeparator}${projectRowKey(row)}`, row);
+  }, [chats, idleWindow, routeKey, sessions]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 };
 
 /**
  * One chat row, repainted only when that chat moved.
  *
- * @param projectId - The project that owns the chat.
+ * @param routeKey - The project that owns the chat.
  * @param chatId - The chat the row is about.
  * @param listedError - The listed record's saved error, which an unopened chat's row reads (TD4 rule 3, TQ2 C).
  * @returns What the row draws, or `undefined` when the chat has no machine.
  * @public
  */
 export const useChatSidebarStatus = (
-  projectId: string,
+  routeKey: WorkingCopyId,
   chatId: string,
   listedError?: ChatError,
 ): ChatSidebarStatus | undefined => {
@@ -887,26 +888,26 @@ export const useChatSidebarStatus = (
   const chats = useChatSessionStore();
   const chatIds = useCallback(() => [chatId], [chatId]);
   const subscribe = useCallback(
-    (listener: () => void) => bindProject({ sessions, chats, projectId, chatIds, listener }),
-    [chatIds, chats, projectId, sessions],
+    (listener: () => void) => bindProject({ sessions, chats, routeKey, chatIds, listener }),
+    [chatIds, chats, routeKey, sessions],
   );
   const cache = useRef<{ key: string; value: ChatSidebarStatus | undefined } | undefined>(undefined);
   const getSnapshot = useCallback((): ChatSidebarStatus | undefined => {
-    const ref = chatReferencesOf(sessions, chats, projectId).get(chatId);
-    const status = readChatStatus({ chats, chatId, ref, projectId, listedError });
-    return keep(cache, `${projectId}${keySeparator}${chatId}${keySeparator}${chatKey(status)}`, status);
-  }, [chatId, chats, listedError, projectId, sessions]);
+    const ref = chatReferencesOf(sessions, chats, routeKey).get(chatId);
+    const status = readChatStatus({ chats, chatId, ref, routeKey, listedError });
+    return keep(cache, `${routeKey}${keySeparator}${chatId}${keySeparator}${chatKey(status)}`, status);
+  }, [chatId, chats, listedError, routeKey, sessions]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 };
 
 /** The verbs a sidebar row's controls send. @public */
 export type SidebarCommands = Readonly<{
   /** *Close* on a chat: stop the run, keep the chat and its machine (P63). */
-  closeChat: (projectId: string, chatId: string) => void;
+  closeChat: (routeKey: WorkingCopyId, chatId: string) => void;
   /** *Close* on a project: the user's verb, with the registry's own reason. */
-  closeProject: (projectId: string) => void;
+  closeProject: (routeKey: WorkingCopyId) => void;
   /** Make room, then open what the budget refused. */
-  openProject: (projectId: string) => void;
+  openProject: (routeKey: WorkingCopyId) => void;
 }>;
 
 /**
@@ -926,20 +927,20 @@ export const useSidebarCommands = (): SidebarCommands => {
     () => ({
       /* One verb (P63): the store's Stop takes back a send not yet handed over, withdraws a gesture still being
        * admitted, or ends the run, and the row reads `Stopped` while it is pending (turn reduction TD4 rule 1). */
-      closeChat: (projectId, chatId) => {
+      closeChat: (routeKey, chatId) => {
         /* The row's own copy (project identity W8): a bare chat id resolves to the copy opened last. */
-        chatSessions.stopRun({ routeKey: projectId, chatId }, 'close-chat');
+        chatSessions.stopRun({ routeKey, chatId }, 'close-chat');
       },
-      closeProject: (projectId) => {
-        const session = projectSessionOf(sessions, projectId);
-        sessions.send({ type: 'close', projectId, reason: 'user' });
+      closeProject: (routeKey) => {
+        const session = projectSessionOf(sessions, routeKey);
+        sessions.send({ type: 'close', routeKey, reason: 'user' });
         /* This command is called only after the existing close dialog has
          * asked about running agents; idle sessions ignore the confirmation. */
         session?.send({ type: 'confirmClose' });
       },
       /* A person's open goes through focus, which sends the request it kept for the project (D7, S39). */
-      openProject: (projectId) => {
-        focus.send({ type: 'openRequested', projectId });
+      openProject: (routeKey) => {
+        focus.send({ type: 'openRequested', routeKey });
       },
     }),
     [chatSessions, focus, sessions],

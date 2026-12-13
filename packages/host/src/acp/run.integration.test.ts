@@ -63,6 +63,7 @@ import type { AcpAdapter } from '#acp/registry.js';
 import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { createNodeLauncher } from '#node-launcher.fixture.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /* The model is not decoration: the `codex` pin carries one (`registry.ts`), an
  * adapter override spreads the whole pin, and a fixture that offered no
@@ -205,7 +206,7 @@ const startHarness = async (
     ? createProjectRevisions({
         via: 'desktop',
         workspaceRoot,
-        projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA',
+        projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         checkouts,
         /* The test construction (W3a R7): `isomorphic-git` over the same root,
          * so this suite needs no `git` on PATH. A daemon takes the native port. */

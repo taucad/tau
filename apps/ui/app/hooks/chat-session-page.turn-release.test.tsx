@@ -4,6 +4,7 @@
  * folds this page's turn's end and another tab's run's admission; the queued message waits in the strip behind that run,
  * leaves it and starts its turn when that run ends, and the composer offers Send, not Stop, once the log is quiet.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { useSyncExternalStore } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { createActor } from 'xstate';
@@ -20,6 +21,8 @@ import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-bind
 import { lifecycleRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { admitted, applied, defaultAdmit, send } from '#services/chat-session-store.turn-release.fixture.js';
+
+const keyProject = routeKeyFixture('project');
 
 const liveSessions = projectSessionsStandIn();
 
@@ -149,9 +152,9 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
   );
   const current = store!;
   const session = current.get('mounted')!;
-  const owner = createActor(projectSessionMachine, { input: { projectId: 'project' } });
+  const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
-  liveSessions.set('project', owner);
+  liveSessions.set(keyProject, owner);
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => applied(command));
   const unconnect = current.publishProjectHostConnector('project', async () => ({
     hostCommand,

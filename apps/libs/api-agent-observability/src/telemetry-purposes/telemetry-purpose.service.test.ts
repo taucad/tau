@@ -12,8 +12,11 @@ import type {
 } from '@taucad/api-database/schema';
 import { TelemetryPurposeService, grantAt } from '#telemetry-purposes/telemetry-purpose.service.js';
 import type { TelemetryPurpose } from '@taucad/api-database/schema/telemetry-purpose.types';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 const notice = 'observability-notice-2026-10-29';
+const projectA = generateProjectId();
+const missingProject = generateProjectId();
 
 type DecisionRow = typeof telemetryPurposeDecision.$inferSelect;
 
@@ -185,9 +188,9 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
       const account = await service.getEffectivePurposes('user-a');
-      const scoped = await service.getEffectivePurposes('user-a', 'project-a');
+      const scoped = await service.getEffectivePurposes('user-a', projectA);
 
-      expect(scoped.projectId).toBe('project-a');
+      expect(scoped.projectId).toBe(projectA);
       expect(scoped.epoch).not.toBe(account.epoch);
     });
 
@@ -202,7 +205,7 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', 'project-a');
+      const effective = await service.getEffectivePurposes('user-a', projectA);
 
       expect(effective.purposes.every((state) => state.refusal === 'project-not-owned')).toBe(true);
     });
@@ -216,11 +219,11 @@ describe('TelemetryPurposeService', () => {
         mock<typeof project.$inferSelect>({ ownerId: 'user-a', forkedFrom: null }),
       );
       database.database.query.projectDeletion.findFirst.mockResolvedValue(
-        mock<typeof projectDeletion.$inferSelect>({ projectId: 'project-a' }),
+        mock<typeof projectDeletion.$inferSelect>({ projectId: projectA }),
       );
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', 'project-a');
+      const effective = await service.getEffectivePurposes('user-a', projectA);
 
       expect(effective.purposes.every((state) => state.refusal === 'project-fenced')).toBe(true);
     });
@@ -236,7 +239,7 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', 'project-a');
+      const effective = await service.getEffectivePurposes('user-a', projectA);
 
       expect(allowedPurposes(effective.purposes)).toEqual(['summary']);
       expect(effective.purposes.find((state) => state.purpose === 'content')?.refusal).toBe('project-mixed-source');
@@ -255,7 +258,7 @@ describe('TelemetryPurposeService', () => {
         mock<typeof projectInvitation.$inferSelect>({ email: 'other@example.com' }),
       );
 
-      const effective = await service.getEffectivePurposes('user-a', 'project-a');
+      const effective = await service.getEffectivePurposes('user-a', projectA);
 
       expect(allowedPurposes(effective.purposes)).toEqual(['summary']);
       expect(effective.purposes.find((state) => state.purpose === 'content')?.refusal).toBe('project-mixed-source');
@@ -270,7 +273,7 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', 'missing');
+      const effective = await service.getEffectivePurposes('user-a', missingProject);
 
       expect(allowedPurposes(effective.purposes)).toEqual([]);
     });

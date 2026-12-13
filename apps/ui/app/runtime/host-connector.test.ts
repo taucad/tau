@@ -7,6 +7,7 @@
  * The rows keep what the binding's connector effect (`project-live-sessions.tsx`) does today; the A0.2 rows in
  * `project-live-sessions.test.tsx` characterise the same behaviour through the binding.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor, setup, types } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
@@ -99,7 +100,7 @@ vi.mock('#providers/chat-workspace-authority-provider.js', () => ({
   readRootedBridgeCapabilities: async () => ({ writable: true, durability: 'exclusive-append' }),
 }));
 
-const projectId = 'prj_connector';
+const projectId = routeKeyFixture('prj_connector');
 
 type FileManagerContext = Readonly<Record<string, unknown> & { worker?: Worker; rootDirectory: string }>;
 
@@ -245,7 +246,7 @@ const createSession = (
           id: 'hostConnector',
           src: 'hostConnector',
           input: {
-            projectId,
+            routeKey: projectId,
             fileManagerRef: input.fileManagerRef,
             syncProjectRoots: input.syncProjectRoots ?? (async () => undefined),
           },

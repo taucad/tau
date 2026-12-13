@@ -4,6 +4,7 @@
  * is on waits while a navigation the person started is in flight, and is checked again once it commits. A replace
  * sent during the move would cancel it and land the person back on the project they left.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, render } from '@testing-library/react';
 import { useState } from 'react';
 import { RouterProvider, createMemoryRouter, useLocation, useNavigation, useParams } from 'react-router';
@@ -12,9 +13,14 @@ import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
 import type { FocusRouteCommand } from '#machines/focus.machine.js';
 import { useRouterRouteSink } from '#routes/w.$workspace.$project/project-route-intent.js';
 
+const keyB = routeKeyFixture('b');
+const keyC1 = routeKeyFixture('c1');
+const keyC2 = routeKeyFixture('c2');
+const keyC3 = routeKeyFixture('c3');
+
 vi.mock('#hooks/use-project-slug-route.js', () => ({
   useCanonicalProjectUrlCorrection: () => undefined,
-  useProjectIdBySlugs: () => undefined,
+  useRouteKeyBySlugs: () => undefined,
 }));
 
 /** The sink the project page's probe exposes, over the route's own project. */
@@ -28,7 +34,11 @@ function Probe(): React.JSX.Element {
   const { state } = useNavigation();
   shown.push(`${search}|${state}`);
   const sink = useRouterRouteSink({
-    committed: { slugs: { workspaceSlug: workspace, projectSlug: project }, projectId: project, chatId: undefined },
+    committed: {
+      slugs: { workspaceSlug: workspace, projectSlug: project },
+      routeKey: routeKeyFixture(project),
+      chatId: undefined,
+    },
     createdChatId: undefined,
     slugsMissing: false,
     cloudOpen: false,
@@ -98,7 +108,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     expect(router.state.navigation.state).toBe('loading');
     /* B's editor resolves its chat now, and focus, still on B, answers with B's correction. */
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-b' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-b' });
     });
     await act(async () => {
       loading.resolve();
@@ -138,7 +148,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       void router.navigate('/w/ws/b?panel=files');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-b' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-b' });
     });
     expect(router.state.location.search).toBe('');
     await act(async () => {
@@ -179,7 +189,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       void router.navigate('/w/ws/b?chat=chat-2');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
     });
     await act(async () => {
       loading.resolve();
@@ -215,12 +225,12 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     });
 
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
     });
     expect(router.state.navigation.state).toBe('loading');
     /* The person starts a new chat while the sink's own replace is loading. */
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-3' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-3' });
     });
     await act(async () => {
       loading.resolve();
@@ -249,7 +259,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       await Promise.resolve();
     }
     expect(router.state.navigation.state).toBe('idle');
-    sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-1' });
+    sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
     await act(async () => {
       await new Promise<void>((resolve) => {
         globalThis.setTimeout(resolve, 20);
@@ -285,7 +295,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       void router.navigate('/w/ws/b');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
     });
     await act(async () => {
       loading.resolve();
@@ -315,7 +325,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     /* Two moves React commits as one: away to `?x=1` and back to the same URL, a new entry with a new key. */
     void router.navigate('/w/ws/b?x=1');
     await settle('?x=1');
-    sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-1' });
+    sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
     void router.navigate('/w/ws/b');
     await settle('');
     await act(async () => {
@@ -352,11 +362,11 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     });
 
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
     });
     expect(router.state.navigation.state).toBe('loading');
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-3' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-3' });
     });
     /* The person follows a link to chat 2, which cancels the sink's replace before it lands. */
     await act(async () => {
@@ -395,7 +405,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       expect(sinks).toHaveLength(1);
     });
     await act(async () => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
       await Promise.resolve();
     });
     await vi.waitFor(() => {
@@ -413,7 +423,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       expect(router.state.navigation.state).toBe('loading');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-3' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-3' });
     });
     await act(async () => {
       loading.resolve();
@@ -459,11 +469,11 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     });
 
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-t' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-t' });
     });
     expect(router.state.navigation.state).toBe('loading');
     act(() => {
-      sinks[0]?.({ type: 'chatShown', projectId: 'b', chatId: 'chat-x' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-x' });
     });
     /* The replace lands in the router; the person picks chat A in the list before React commits it. */
     replaceLoading.resolve();
@@ -506,12 +516,12 @@ describe('the route sink takes the cloudOpen marker (round 9)', () => {
       expect(sinks).toHaveLength(1);
     });
     act(() => {
-      sinks[0]?.({ type: 'cloudOpenTaken', projectId: 'c1' });
+      sinks[0]?.({ type: 'cloudOpenTaken', routeKey: keyC1 });
     });
     await vi.waitFor(() => {
       expect(router.state.location.search).toBe('');
     });
-    expect(tauCloudIntent.get('c1')).toBe('open');
+    expect(tauCloudIntent.get(keyC1)).toBe('open');
   });
 
   it("should not cancel the person's move to another project with the marker's removal (I2)", async () => {
@@ -540,7 +550,7 @@ describe('the route sink takes the cloudOpen marker (round 9)', () => {
     });
     expect(router.state.navigation.state).toBe('loading');
     act(() => {
-      sinks[0]?.({ type: 'cloudOpenTaken', projectId: 'c2' });
+      sinks[0]?.({ type: 'cloudOpenTaken', routeKey: keyC2 });
     });
     await act(async () => {
       loading.resolve();
@@ -583,8 +593,8 @@ describe('the route sink takes the cloudOpen marker (round 9)', () => {
     });
     /* Focus emits both for one request: the marker first, then the chat it shows. */
     act(() => {
-      sinks[0]?.({ type: 'cloudOpenTaken', projectId: 'c3' });
-      sinks[0]?.({ type: 'chatShown', projectId: 'c3', chatId: 'chat-c' });
+      sinks[0]?.({ type: 'cloudOpenTaken', routeKey: keyC3 });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyC3, chatId: 'chat-c' });
     });
     await act(async () => {
       loading.resolve();
@@ -593,6 +603,6 @@ describe('the route sink takes the cloudOpen marker (round 9)', () => {
     await vi.waitFor(() => {
       expect(router.state.location.search).toBe('?panel=files&chat=chat-c');
     });
-    expect(tauCloudIntent.get('c3')).toBe('open');
+    expect(tauCloudIntent.get(keyC3)).toBe('open');
   });
 });

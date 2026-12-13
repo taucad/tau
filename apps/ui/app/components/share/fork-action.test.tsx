@@ -1,3 +1,4 @@
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -6,6 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { CreatedProject, CreateProjectOptions } from '@taucad/project-library/runtime/project-library-commands';
 import { ForkAction, remixProjectName } from '#components/share/fork-action.js';
 import { toast } from '@taucad/ui/components/sonner';
+
+const keyNewProj = routeKeyFixture('new_proj');
 
 const navigateMock = vi.fn();
 
@@ -40,7 +43,7 @@ describe('ForkAction', () => {
     presentLocationError.mockClear();
     presentLocationError.mockReturnValue(false);
     createProject.mockResolvedValue({
-      id: 'new_proj',
+      id: keyNewProj,
       slugs: { workspaceSlug: 'home', projectSlug: 'new-proj' },
     });
   });

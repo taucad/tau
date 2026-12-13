@@ -6042,13 +6042,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     reconnectCheckouts: async () =>
       tracked(
         (async (): Promise<CheckoutsReconnected> => {
-          /* Counted against a listing just before, so a Reconnect that took nothing back says so (W9 review). */
-          const linked = (checkouts: readonly Checkout[] | undefined): number =>
-            (checkouts ?? []).filter((checkout) => checkout.kind === 'linked').length;
-          const before = linked(await options.port.listCheckouts?.());
+          /* Counted against a listing just before, so a Reconnect that took nothing back says so (W9 review). A
+           * checkout counts when its id is new to the second listing, so one that went missing meanwhile does not
+           * cancel one that came back (W10). */
+          const linked = (checkouts: readonly Checkout[] | undefined): readonly string[] =>
+            (checkouts ?? []).filter((checkout) => checkout.kind === 'linked').map((checkout) => checkout.id);
+          const before = new Set(linked(await options.port.listCheckouts?.()));
           const after = linked(await options.port.reconnectCheckouts?.());
           return {
-            reconnected: Math.max(0, after - before),
+            reconnected: after.filter((id) => !before.has(id)).length,
             remaining: (await options.port.unavailableCheckouts?.()) ?? 0,
           };
         })(),

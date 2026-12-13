@@ -1568,6 +1568,13 @@ describe('Reconnect of unavailable linked checkouts (OQ6, W9)', () => {
       remaining: 0,
       expected: { reconnected: 1, remaining: 0 },
     },
+    {
+      name: 'one gone, one back',
+      before: [linked('a')],
+      after: [linked('b')],
+      remaining: 1,
+      expected: { reconnected: 1, remaining: 1 },
+    },
   ])(
     'should answer how many checkouts came back and how many stay unavailable ($name)',
     async ({ before, after, remaining, expected }) => {

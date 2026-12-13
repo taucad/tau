@@ -63,7 +63,7 @@ describe('browser leadership (RH-A3)', () => {
      * log's next epoch, whose claim fences tab A's view (RH-R9, RH-R12). */
     const answer = await answered;
 
-    expect(answer).toMatchObject({ status: 'applied', commandId: 'cmd-1', generation: 5 });
+    expect(answer).toMatchObject({ status: 'applied', commandId: testCommandId('cmd-1'), generation: 5 });
     expect(leader.stolen()).toBe(true);
     expect(calls).toEqual(expect.arrayContaining(['openView', 'assume', 'claim', 'execute']));
     leader.close();

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from '@testing-library/user-event';
 import { createActor, createAsyncLogic } from 'xstate';
@@ -11,6 +11,8 @@ import { graphicsMachine } from '#machines/graphics.machine.js';
 import { phoneLineToolCount, ViewerControls } from '#cad/viewer-controls.jsx';
 import type { ViewerControlsProps } from '#cad/viewer-controls.jsx';
 import { ViewerToolButton } from '#cad/section-view-control.jsx';
+import { CommentPinsProvider } from '#cad/comment-pins.jsx';
+import type { CommentPinsHost } from '#cad/comment-pins.jsx';
 
 const mocks = vi.hoisted(() => ({ isMobile: false }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => mocks.isMobile }));
@@ -26,7 +28,11 @@ afterEach(() => {
   mocks.isMobile = false;
 });
 
-function renderBar(mobileAction?: React.ReactNode, props?: Omit<ViewerControlsProps, 'mobileAction'>): void {
+function renderBar(
+  mobileAction?: React.ReactNode,
+  props?: Omit<ViewerControlsProps, 'mobileAction'>,
+  host?: CommentPinsHost,
+): void {
   actor = createActor(
     graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
     { input: {} },
@@ -35,7 +41,9 @@ function renderBar(mobileAction?: React.ReactNode, props?: Omit<ViewerControlsPr
     <KeyboardProvider>
       <TooltipProvider>
         <GraphicsProvider graphicsRef={actor}>
-          <ViewerControls mobileAction={mobileAction} {...props} />
+          <CommentPinsProvider host={host}>
+            <ViewerControls mobileAction={mobileAction} {...props} />
+          </CommentPinsProvider>
         </GraphicsProvider>
       </TooltipProvider>
     </KeyboardProvider>,
@@ -199,19 +207,19 @@ describe('ViewerControls phone overflow (WP8)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should keep seven tools from a 390 px frame, five from 360 px and four below', () => {
-    expect(phoneLineToolCount(390)).toBe(7);
+  it('should keep seven tools from a 414 px frame, five from 375 px and four below, beside the toggle', () => {
+    expect(phoneLineToolCount(414)).toBe(7);
+    expect(phoneLineToolCount(390)).toBe(5);
     expect(phoneLineToolCount(375)).toBe(5);
-    expect(phoneLineToolCount(360)).toBe(5);
+    expect(phoneLineToolCount(360)).toBe(4);
     expect(phoneLineToolCount(320)).toBe(4);
     expect(phoneLineToolCount(undefined)).toBe(7);
   });
 
-  it('should keep every tool in the line, with no More tools, in a 390 px frame', () => {
-    renderPhoneBar(390);
+  it('should keep every tool in the line, with no More tools and no Measure, in a 414 px frame', () => {
+    renderPhoneBar(414);
     expect(controlNames()).toEqual([
       'Section view',
-      'Measure',
       'Fit view',
       'View in your space',
       'Capture view to chat',
@@ -219,21 +227,46 @@ describe('ViewerControls phone overflow (WP8)', () => {
     ]);
   });
 
-  it('should move Capture view to chat into More tools first, at 360 px', () => {
-    renderPhoneBar(360);
+  it('should keep AR and Capture in the line at 390 px, where Measure no longer takes a place', () => {
+    renderPhoneBar(390);
     expect(controlNames()).toEqual([
       'Section view',
-      'Measure',
       'Fit view',
       'View in your space',
+      'Capture view to chat',
       'Viewer settings',
-      'More tools',
     ]);
   });
 
-  it('should list exactly the tools that left the line at 320 px, and run one chosen there', async () => {
+  it('should draw no More tools when the line holds every tool', () => {
+    renderPhoneBar(414);
+    expect(controlNames()).not.toContain('More tools');
+  });
+
+  it('should draw the one tool that left the line at 320 px in place of More tools, and run it from there', () => {
     renderPhoneBar(320);
-    expect(controlNames()).toEqual(['Section view', 'Measure', 'Fit view', 'Viewer settings', 'More tools']);
+    expect(controlNames()).toEqual([
+      'Section view',
+      'Fit view',
+      'View in your space',
+      'Viewer settings',
+      'Capture view to chat',
+    ]);
+    // A toolbar button like the rest of the line, named and tooltipped as the tool, not a menu of one.
+    const lone = screen.getByRole('button', { name: 'Capture view to chat' });
+    expect(lone).not.toHaveAttribute('aria-haspopup');
+    expect(lone).toHaveAttribute('data-size', 'icon-dense');
+
+    fireEvent.click(lone);
+    expect(capture).toHaveBeenCalledOnce();
+    expect(launchAr).not.toHaveBeenCalled();
+  });
+
+  it('should list two or more tools that left the line in the More tools drawer, and run one chosen there', async () => {
+    mocks.isMobile = true;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    renderBar(hostAr, { capture: hostCapture }, { pins: [], onPlace: vi.fn() });
+    expect(controlNames()).toEqual(['Section view', 'Comment', 'Fit view', 'Viewer settings', 'More tools']);
 
     // Vaul's drag handlers need pointer capture, which jsdom lacks: the drawer is driven by clicks.
     fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
@@ -246,5 +279,163 @@ describe('ViewerControls phone overflow (WP8)', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Capture view to chat' }));
     expect(capture).toHaveBeenCalledOnce();
     expect(launchAr).not.toHaveBeenCalled();
+  });
+});
+
+describe('ViewerControls show and hide toggle', () => {
+  const bar = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=viewer-controls]')!;
+
+  it('should keep the desktop bar always open, with no toggle', () => {
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    expect(screen.queryByRole('button', { name: /viewer tools/u })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot=viewer-controls-dock]')).toBeNull();
+  });
+
+  it('should start closed on a phone, open on a tap, and keep the choice for the next bar', () => {
+    mocks.isMobile = true;
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+    expect(bar()).toHaveClass('hidden');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show viewer tools' }));
+    expect(bar()).toHaveAttribute('data-state', 'open');
+
+    actor?.stop();
+    document.body.innerHTML = '';
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+  });
+
+  it('should open a closed bar when a tool starts from its key, so its row and Done are in view', () => {
+    mocks.isMobile = true;
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+    act(() => {
+      actor?.send({ type: 'setSectionViewActive', payload: true });
+    });
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    expect(screen.getByRole('button', { name: 'Hide viewer tools' })).toBeInTheDocument();
+
+    // Hidden again while Section runs, the bar opens for Measure too.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+    act(() => {
+      actor?.send({ type: 'setMeasureActive', payload: true });
+    });
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+  });
+
+  it('should name the bar the phone toggle hides, and put the toggle first in the tab order', () => {
+    mocks.isMobile = true;
+    renderBar();
+    fireEvent.click(screen.getByRole('button', { name: 'Show viewer tools' }));
+    const toggle = screen.getByRole('button', { name: 'Hide viewer tools' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', bar().id);
+    const tabbable = [...document.querySelectorAll<HTMLElement>('button')];
+    expect(tabbable.indexOf(toggle)).toBeLessThan(
+      tabbable.indexOf(screen.getByRole('button', { name: 'Section view' })),
+    );
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(toggle);
+  });
+});
+
+describe('ViewerControls desktop line fitted to its frame', () => {
+  const hostCapture = <ViewerToolButton name='Capture view to chat' icon={<span />} onSelect={vi.fn()} />;
+  const hostAr = <ViewerToolButton name='View in your space' icon={<span />} onSelect={vi.fn()} />;
+
+  /** Lays the desktop bar out in a frame of `width` CSS pixels, where each visible button takes 40 px. */
+  const renderDesktopBar = (width: number): void => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const group = this.querySelector<HTMLElement>('[role=group][aria-label="Viewer controls"]');
+      const buttons = group ? within(group).queryAllByRole('button').length : 0;
+      return new DOMRect(0, 0, buttons * 40, 36);
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(32);
+    renderBar(hostAr, { capture: hostCapture });
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should keep every tool in the line, with no More tools, when the frame holds them', () => {
+    renderDesktopBar(1200);
+    expect(controlNames()).not.toContain('More tools');
+    expect(controlNames()).toContain('Capture view to chat');
+  });
+
+  it('should move the lowest-priority tools into More tools, keeping Viewer settings, when the frame is narrow', () => {
+    renderDesktopBar(1200);
+    const wide = controlNames();
+    cleanup();
+    actor?.stop();
+    renderDesktopBar(wide.length * 40 - 40);
+    const narrow = controlNames();
+    expect(narrow).toContain('More tools');
+    expect(narrow).toContain('Viewer settings');
+    expect(narrow[0]).toBe('Section view');
+    expect(narrow.length * 40).toBeLessThanOrEqual(wide.length * 40 - 40 - 16);
+  });
+
+  it('should bring every tool back once the frame widens to hold the full line again', () => {
+    const resized: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        public constructor(callback: ResizeObserverCallback) {
+          resized.push(callback);
+        }
+
+        public observe(): void {
+          // The test fires the callback itself.
+        }
+
+        public disconnect(): void {
+          // Nothing to release.
+        }
+      },
+    );
+    renderDesktopBar(1200);
+    const full = controlNames().length * 40;
+    cleanup();
+    actor?.stop();
+    resized.length = 0;
+    renderDesktopBar(full - 40);
+    expect(controlNames()).toContain('More tools');
+
+    // Exactly the full line's width plus the bar's inset on each side.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(full + 16);
+    act(() => {
+      for (const callback of resized) {
+        callback([], {} as ResizeObserver);
+      }
+    });
+    expect(controlNames()).not.toContain('More tools');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('ViewerControls earlier comments', () => {
+  it("should say in the bar's row that an earlier message's comments are shown, and hide them from it", async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    renderBar(undefined, undefined, { pins: [], onPlace: vi.fn(), earlier: { count: 2, onHide } });
+    expect(screen.getByText('Showing 2 comments from an earlier message')).toHaveAttribute('role', 'status');
+    await user.click(screen.getByRole('button', { name: 'Hide earlier comments' }));
+    expect(onHide).toHaveBeenCalledOnce();
+  });
+
+  it("should add no row while the pins are the draft's", () => {
+    renderBar(undefined, undefined, { pins: [], onPlace: vi.fn() });
+    expect(screen.queryByRole('button', { name: 'Hide earlier comments' })).not.toBeInTheDocument();
   });
 });

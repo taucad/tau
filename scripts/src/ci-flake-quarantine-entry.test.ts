@@ -754,7 +754,7 @@ describe('planEntries', () => {
     expect(result.admitted[0]).toMatchObject({ linkedIssue: 2787, entry: { owner: 'octocat', issue: 2787 } });
   });
 
-  it('should never quarantine a flaky regression: a test stable for 300 executions before its burst', () => {
+  it('should quarantine a flaky regression like any flake: the refusal is retired (reset blueprint WP4)', () => {
     const state = replayWeek();
     const order = state.identities[id.order];
     expect(order).toBeDefined();
@@ -768,8 +768,8 @@ describe('planEntries', () => {
 
     const result = plan(state);
 
-    expect(result.admitted.map((planned) => planned.id)).toEqual([id.render]);
-    expect(result.refused.find((refusal) => refusal.id === id.order)?.kind).toBe('flaky-regression');
+    expect(result.admitted.map((planned) => planned.id)).toContain(id.order);
+    expect(result.refused.find((refusal) => refusal.id === id.order)).toBeUndefined();
   });
 
   it('should refuse a test whose project is not in the workspace', () => {

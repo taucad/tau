@@ -124,7 +124,7 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
       });
       await sendPrompt(
         page,
-        'Use the cad-build123d skill to create a simple 20 mm cube in main.py. Check it with Tau evaluate_model and a geometry assertion in main.geospec.ts using test_model. Capture all six views of main.py with screenshot mode multi_angle, then briefly report the results. Do not export anything.',
+        'Use the cad-build123d skill to create a simple 20 mm cube in main.py. Check it with Tau evaluate_model and a geometry assertion in main.geospec.ts using test_model. Capture all six views of main.py with screenshot angles front, back, right, left, top and bottom, then briefly report the results. Do not export anything.',
       );
       let approvals = 0;
       const observedToolLabels = new Set<string>();

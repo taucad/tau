@@ -514,6 +514,9 @@ export function SectionViewTestBridge({ isGeometryFramed }: { readonly isGeometr
             ? graphicsSettingsForView(project.viewRecords.get(viewId)!)
             : undefined;
       },
+      isGridVisible() {
+        return graphicsActor.getSnapshot().context.enableGrid;
+      },
       getGraphicsBackend() {
         const renderer = get().gl as unknown as {
           readonly backend?: { readonly isWebGPUBackend?: boolean };

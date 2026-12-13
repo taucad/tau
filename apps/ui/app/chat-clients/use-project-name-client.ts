@@ -1,9 +1,10 @@
 import { useCallback } from 'react';
 import type { MyUIMessage } from '@taucad/chat';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { useNameGeneratorPartsClient } from '#chat-clients/_internal/name-generator-client.js';
 
 export type ProjectNameInput = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   readonly text: string;
   /**
    * Image `data:` URLs. The naming profile is reached over HTTP, so the caller

@@ -46,8 +46,8 @@ export function ZooUpgradeBanner({ message, onRetry }: ZooUpgradeBannerPropertie
           {proRequired ? 'Upgrade to Pro' : 'Add credits'}
         </Button>
       )}
-      <Button size='sm' variant='ghost' onClick={onRetry}>
-        <RefreshCw aria-hidden className='size-3.5' />
+      <Button size='sm' glyph='sm' variant='ghost' onClick={onRetry}>
+        <RefreshCw aria-hidden />
         Try again
       </Button>
     </section>

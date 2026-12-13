@@ -171,35 +171,33 @@ vi.mock('@taucad/ui/components/tooltip', () => ({
 }));
 
 vi.mock('@taucad/ui/components/combobox-responsive', () => ({
-  /* The unit picker's options as buttons, so a test can choose one; every other list shows its trigger alone. */
+  /* The model picker's rows as buttons, so a test can choose one; every other list shows its trigger alone. */
   ComboBoxResponsive: ({
     children,
     title,
-    groupedItems,
-    getValue,
+    groups,
     onSelect,
   }: {
     children: React.ReactNode;
     title: string;
-    groupedItems: Array<{ items: unknown[] }>;
-    getValue: (item: unknown) => string;
+    groups?: Array<{ rows: Array<{ value: string }> }>;
     onSelect?: (value: string) => void;
   }): React.ReactNode => (
     <>
       {children}
-      {title === 'Compilation units'
-        ? groupedItems
-            .flatMap(({ items }) => items)
-            .map((item) => (
+      {title === 'Models'
+        ? (groups ?? [])
+            .flatMap(({ rows }) => rows)
+            .map(({ value }) => (
               <button
-                key={getValue(item)}
+                key={value}
                 type='button'
                 data-testid='unit-option'
                 onClick={() => {
-                  onSelect?.(getValue(item));
+                  onSelect?.(value);
                 }}
               >
-                {getValue(item)}
+                {value}
               </button>
             ))
         : null}
@@ -428,7 +426,11 @@ describe('ParametersPane', () => {
     expect(screen.getByRole('searchbox', { name: 'Filter parameters' })).toBeVisible();
     expect(screen.getByText('No parameters yet')).toBeVisible();
     expect(screen.getByText(/Ask the agent to expose a value as a parameter/u)).toBeVisible();
-    expect(container.querySelector('[data-slot="parameters-panel-body"]')?.className).toContain('bg-sidebar');
+    const body = container.querySelector('[data-slot="parameters-panel-body"]');
+    expect(body?.className).toContain('bg-sidebar');
+    // At phone width the pane takes its host drawer's surface, never a ground of its own (Mobile UI Policy, Rule 6a).
+    expect(body?.className).toContain('max-md:bg-(--drawer-surface,var(--sidebar-background))');
+    expect(body?.className).not.toContain('drawer-ground');
     expect(container.querySelector('[data-slot="parameters-filter"]')?.className).not.toContain('border-b');
   });
 
@@ -712,26 +714,32 @@ describe('ParametersPane section header', () => {
 });
 
 describe('ParametersPane under a host header', () => {
-  it('should draw no section header and put Reset and More in the host header', () => {
+  it('should draw no section header and put one More, holding Reset, in the host header', () => {
     renderHostedPane();
 
     const hostHeader = screen.getByTestId('host-header');
     expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot=paneview-header]')).toBeNull();
-    const actions = within(hostHeader).getByRole('group', { name: 'Parameter actions' });
-    expect(within(actions).getByRole('button', { name: 'Reset parameters' })).toBeEnabled();
-    expect(within(actions).getByRole('button', { name: 'More parameter actions' })).toBeInTheDocument();
+    // Rule 6a: the drawer bar's end keeps ⋯ (and the host's filter toggle), so the title stays centred.
+    const headerButtons = within(hostHeader)
+      .getAllByRole('button')
+      // The mocked menu renders its items in place; they are not header buttons.
+      .filter((button) => button.dataset['testid'] !== 'dropdown-menu-item');
+    expect(headerButtons.map((button) => button.getAttribute('aria-label'))).toEqual(['More parameter actions']);
+    const reset = within(hostHeader).getAllByTestId('dropdown-menu-item')[0]!;
+    expect(reset).toHaveTextContent('Reset parameters');
+    expect(reset).toBeEnabled();
     expect(within(hostHeader).getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
   });
 
-  it('should keep Reset rendered but disabled when the active group holds no values', () => {
+  it('should keep Reset listed but disabled when the active group holds no values', () => {
     entries.set('main.ts', { manifest, entry: entryOf('default', { default: {} }), failure: undefined });
     renderHostedPane();
 
     expect(screen.getByRole('button', { name: 'Reset parameters' })).toBeDisabled();
   });
 
-  it('should reset the entry to the model defaults from the header Reset', () => {
+  it('should reset the entry to the model defaults from Reset behind More', () => {
     const { source } = renderHostedPane();
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset parameters' }));
@@ -739,35 +747,35 @@ describe('ParametersPane under a host header', () => {
     expect(source.replaceValues).toHaveBeenCalledWith('main.ts', manifest, {});
   });
 
-  it('should offer collapse all, the group and the entry actions behind More', () => {
+  it('should offer reset, collapse all, the group and the entry actions behind More', () => {
     const openInViewer = vi.fn();
     renderHostedPane({ openInViewer, groups: groupOperations() });
 
     const items = screen.getAllByTestId('dropdown-menu-item').map((node) => node.textContent);
-    expect(items).toEqual(['Collapse all', 'Group: default', 'Open in viewer']);
-    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[0]!);
+    expect(items).toEqual(['Reset parameters', 'Collapse all', 'Group: default', 'Open in viewer']);
+    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[1]!);
     expect(screen.getByTestId('parameters-component')).toBeInTheDocument();
-    expect(screen.getAllByTestId('dropdown-menu-item')[0]).toHaveTextContent('Expand all');
+    expect(screen.getAllByTestId('dropdown-menu-item')[1]).toHaveTextContent('Expand all');
   });
 
   it('should keep the host title when the pane has one unit', () => {
     renderHostedPane();
 
     expect(screen.getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Compilation unit/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Model: /u })).not.toBeInTheDocument();
   });
 
-  it('should make the host title a unit picker that switches the shown entry when the pane has several units', () => {
+  it('should make the host title a model picker that switches the shown entry when the pane has several units', () => {
     const { source } = renderHostedPane({}, twoUnits);
 
     const hostHeader = screen.getByTestId('host-header');
     expect(within(hostHeader).queryByRole('heading', { name: 'Parameters' })).not.toBeInTheDocument();
-    expect(within(hostHeader).getByRole('button', { name: 'Compilation unit: main.ts' })).toBeInTheDocument();
+    expect(within(hostHeader).getByRole('button', { name: 'Model: main.ts' })).toBeInTheDocument();
     expect(screen.getAllByTestId('parameters-component')).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'helper.ts' }));
 
-    expect(within(hostHeader).getByRole('button', { name: 'Compilation unit: helper.ts' })).toBeInTheDocument();
+    expect(within(hostHeader).getByRole('button', { name: 'Model: helper.ts' })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('change-params'));
     expect(source.editValues).toHaveBeenCalledWith(
       'helper.ts',

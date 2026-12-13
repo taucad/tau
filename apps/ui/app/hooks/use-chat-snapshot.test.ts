@@ -350,28 +350,24 @@ describe('projectSnapshotKernel', () => {
     expect(kernel.unavailable.some(({ kernel: id }) => id === 'zoo')).toBe(true);
   });
 
-  /* Agent user-facing prose blueprint, C6: the text follows the chat's prose style; the facts do not. */
-  it('should render the kernel text for the chat prose style and keep the facts', () => {
-    const input = { preference: 'auto', owner: undefined, profile: { available: ['openscad', 'replicad'] } } as const;
-    const standard = projectSnapshotKernel(input);
-    const human = projectSnapshotKernel({ ...input, proseStyle: 'human' });
+  /* Agent user-facing prose blueprint, C6: the kernel text is written for the person. */
+  it('should render the person-facing kernel text', () => {
+    const kernel = projectSnapshotKernel({
+      preference: 'auto',
+      owner: undefined,
+      profile: { available: ['openscad', 'replicad'] },
+    });
 
-    expect(projectSnapshotKernel({ ...input, proseStyle: undefined })).toEqual(standard);
-    expect(projectSnapshotKernel({ ...input, proseStyle: 'standard' })).toEqual(standard);
-    expect(standard.guidance).toContain('say in one sentence which kernel you chose and why');
-    expect(standard.guidance).toContain('name the trade-off you weighed');
-    expect(human.guidance).toContain('Do not announce the kernel or why you chose it.');
-    expect(human.guidance).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
-    expect({ ...human, guidance: standard.guidance }).toEqual(standard);
-    expect(snapshotSchema.safeParse({ kernel: human }).success).toBe(true);
+    expect(kernel.guidance).toContain('Do not announce the kernel or why you chose it.');
+    expect(kernel.guidance).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
+    expect(snapshotSchema.safeParse({ kernel }).success).toBe(true);
   });
 
-  it('should tell a human chat what to say when the project kernel cannot meet the request', () => {
+  it('should tell the agent what to say when the project kernel cannot meet the request', () => {
     const kernel = projectSnapshotKernel({
       preference: 'auto',
       owner: { kernel: 'replicad', entryPath: 'main.ts' },
       profile: { available: ['openscad', 'replicad'] },
-      proseStyle: 'human',
     });
 
     expect(kernel.guidance.endsWith('tell the person what cannot be done in this project and what can.')).toBe(true);

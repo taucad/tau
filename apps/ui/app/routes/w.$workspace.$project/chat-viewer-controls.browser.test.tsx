@@ -8,7 +8,9 @@ import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { GraphicsProvider } from '@taucad/viewer/hooks/use-graphics';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
+import { ViewerHeaderActions } from '@taucad/workbench-panes/shell/viewer-header-actions';
 import { ViewerStage } from '@taucad/workbench-panes/shell/viewer-stage';
+import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 
 const editorRef = vi.hoisted(() => ({
   getSnapshot: () => ({ context: { focusedChatId: 'chat-browser' } }),
@@ -34,6 +36,15 @@ type GraphicsActor = Actor<typeof graphicsMachine>;
 type Box = Readonly<{ left: number; top: number; right: number; bottom: number; width: number; height: number }>;
 
 const actors: GraphicsActor[] = [];
+
+/** The stage's host publishes its width tier: at once, so the first assertion sees it, then from its observer. */
+// oxlint-disable-next-line no-restricted-types -- React's ref callback type admits null.
+const publishStageWidth = (element: HTMLElement | null): (() => void) | undefined => {
+  if (element !== null) {
+    publishViewerWidth(element, element.clientWidth);
+  }
+  return observeViewerWidth(element);
+};
 
 afterEach(() => {
   cleanup();
@@ -76,7 +87,8 @@ const renderStage = ({
     <KeyboardProvider>
       <TooltipProvider>
         <GraphicsProvider graphicsRef={actor}>
-          <div data-testid='stage' style={{ width: '100%', height }}>
+          {/* The host publishes the stage's width tier, as the project viewer's dock panel does. */}
+          <div ref={publishStageWidth} data-testid='stage' style={{ width: '100%', height }}>
             <ViewerStage
               graphicsRef={actor}
               regionId='browser-viewer-canvas'
@@ -100,6 +112,27 @@ const controlButtons = (): HTMLElement[] => within(controlsGroup()).getAllByRole
 const controlNames = (): string[] => controlButtons().map((button) => button.getAttribute('aria-label') ?? '');
 const frame = (): HTMLElement => screen.getByTestId('stage').querySelector<HTMLElement>('[data-viewer-frame]')!;
 const bar = (): HTMLElement => controlsGroup().closest<HTMLElement>('[data-slot="viewer-controls"]')!;
+const toggle = (): HTMLElement =>
+  screen.getByTestId('stage').querySelector<HTMLElement>('[data-slot="viewer-controls-toggle"]')!;
+/** A phone's bar starts closed behind its toggle in the stage's corner (a later bar keeps the last choice). */
+const openBar = async (): Promise<void> => {
+  const show = screen.queryByRole('button', { name: 'Show viewer tools' });
+  if (show) {
+    await userEvent.click(show);
+    await expect.poll(() => screen.queryByRole('button', { name: 'Hide viewer tools' })).not.toBeNull();
+  }
+};
+/**
+ * The bar opens out of the corner: it ends 4 px before the toggle (a drawer header's button gap), which sits 16 px in
+ * from the stage's right edge (12 px under 330 px), centred over a drawer header's Close.
+ */
+const expectDocked = (): void => {
+  const stage = box(frame());
+  const toggleBox = box(toggle());
+  expect(stage.right - toggleBox.right).toBeCloseTo(stage.width < 330 ? 12 : 16, 0);
+  expect(toggleBox.left - box(bar()).right).toBeCloseTo(4, 0);
+  expect(box(bar()).bottom).toBeCloseTo(toggleBox.bottom, 0);
+};
 /** The bar's sections as its visible hairlines divide them, each a list of button names. */
 const sections = (): string[][] => {
   const result: string[][] = [[]];
@@ -119,38 +152,35 @@ const phoneWidths = [
 ] as const;
 
 /**
- * The phone line at each frame width (WP8): every tool from 390 px, five from 360 px (375 too), four at 320 px, the
- * rest as rows of the trailing More tools drawer. The route has no Comment tool here, so six tools take part.
+ * The phone line at each frame width (WP8), beside the show and hide toggle: a phone has no Measure, so every tool from
+ * 375 px, four below with Capture, the one tool that left the line, drawn in the trailing place of More tools (a menu
+ * of one is no menu). The route has no Comment tool here, so five tools take part.
  */
 const phoneLines = [
   {
+    width: 414,
+    height: 896,
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
+  },
+  {
     width: 390,
     height: 844,
-    sections: [
-      ['Section view', 'Measure'],
-      ['Fit view', 'View in your space'],
-      ['Capture view to chat'],
-      ['Viewer settings'],
-    ],
-    overflow: [],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
   },
   {
     width: 375,
     height: 812,
-    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
-    overflow: ['Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
   },
   {
     width: 360,
     height: 800,
-    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
-    overflow: ['Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['Capture view to chat']],
   },
   {
     width: 320,
     height: 640,
-    sections: [['Section view', 'Measure'], ['Fit view'], ['Viewer settings'], ['More tools']],
-    overflow: ['View in your space', 'Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['Capture view to chat']],
   },
 ] as const;
 
@@ -160,10 +190,11 @@ const reachInline = (button: HTMLElement): number =>
 
 describe('Viewer controls on phones in Chromium', () => {
   it.each(phoneLines)(
-    'keeps one centred line of 36px toolbar tools at $width px, the rest in More tools',
-    async ({ width, height, sections: expected, overflow }) => {
+    'opens one line of 36px toolbar tools beside its toggle at $width px, with no More tools of one',
+    async ({ width, height, sections: expected }) => {
       await page.viewport(width, height);
       renderStage({ height: 360, mobileAction: <ArControl onActivate={() => undefined} /> });
+      await openBar();
 
       await expect.poll(() => sections()).toEqual(expected);
       expect(controlNames()).not.toContain('Enter fullscreen');
@@ -176,10 +207,10 @@ describe('Viewer controls on phones in Chromium', () => {
         ]);
       }
 
-      // One line, centred on the stage, inside it, with nothing scrolling sideways.
+      // One line beside the toggle, inside the stage, with nothing scrolling sideways.
       const group = box(controlsGroup());
       const stage = box(frame());
-      expect(Math.abs((group.left + group.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThanOrEqual(1);
+      expectDocked();
       expect(group.height).toBeLessThanOrEqual(40);
       expect(group.left).toBeGreaterThanOrEqual(stage.left);
       expect(group.right).toBeLessThanOrEqual(stage.right);
@@ -194,22 +225,13 @@ describe('Viewer controls on phones in Chromium', () => {
           expect(box(next).left - box(button).right).toBeGreaterThanOrEqual(8 - 0.5);
         }
       }
-
-      // Every tool not in the line is a row of the More tools drawer.
-      if (overflow.length > 0) {
-        await userEvent.click(screen.getByRole('button', { name: 'More tools' }));
-        const drawer = await screen.findByRole('dialog', { name: 'More tools' });
-        const rows = within(drawer.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-items]')!)
-          .getAllByRole('button')
-          .map((row) => row.textContent);
-        expect(rows).toEqual(overflow);
-      }
     },
   );
 
   it('names AR, its tooltip and its accessible name alike, "View in your space"', async () => {
     await page.viewport(390, 844);
     renderStage({ height: 360, mobileAction: <ArControl onActivate={() => undefined} /> });
+    await openBar();
 
     const ar = screen.getByRole('button', { name: 'View in your space' });
     // Icon only: the glyph's "AR" mark is drawn, not typeset (#2137), inside the hidden SVG, so the button has no text
@@ -223,18 +245,18 @@ describe('Viewer controls on phones in Chromium', () => {
     expect(await screen.findByRole('tooltip', { name: 'View in your space' })).toBeInTheDocument();
   });
 
-  it('leaves AR out where it cannot launch, keeping the rest centred and without fullscreen', async () => {
+  it('leaves AR out where it cannot launch, keeping the rest docked and without fullscreen', async () => {
     await page.viewport(320, 640);
     // The route's own AR button: Chromium has no Quick Look and there is no runtime document to export from.
     renderStage({ height: 360, mobileAction: <ArButton artifact={undefined} /> });
+    await openBar();
 
-    // Four tools keep the line at 320px; Capture is the More tools drawer's only row, since AR lists nothing.
+    // Four tools keep the line at 320px; Capture, the only tool left out, takes the place of More tools, and AR draws
+    // nothing.
     await expect
       .poll(() => controlNames())
-      .toEqual(['Section view', 'Measure', 'Fit view', 'Viewer settings', 'More tools']);
-    const group = box(controlsGroup());
-    const stage = box(frame());
-    expect(Math.abs((group.left + group.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThanOrEqual(1);
+      .toEqual(['Section view', 'Fit view', 'Viewer settings', 'Capture view to chat']);
+    expectDocked();
   });
 
   it.each(phoneWidths)(
@@ -243,8 +265,10 @@ describe('Viewer controls on phones in Chromium', () => {
       await page.viewport(width, height);
       // A stage squeezed by the sheet: too short for both tool rows and the controls line.
       const actor = renderStage({ height: 180, mobileAction: <ArControl onActivate={() => undefined} /> });
+      await openBar();
       await userEvent.click(screen.getByRole('button', { name: 'Section view' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
+      // A phone's line has no Measure; a tool still runs from its key, as the M key starts it.
+      actor.send({ type: 'setMeasureActive', payload: true });
       // The stage draws no canvas, so stand in for the measure tool reporting its input ready, as the viewer's does.
       actor.send({ type: 'setMeasureInputReady', ready: true });
       const sectionRow = screen.getByRole('group', { name: 'Section view options' });
@@ -297,9 +321,11 @@ const issuesList = (
 describe('Viewer controls with the issues list on phones in Chromium', () => {
   it('shares a short stage between the issues list and the tool rows, keeping both and the controls line', async () => {
     await page.viewport(320, 640);
-    renderStage({ height: 260, aboveControls: issuesList });
+    const actor = renderStage({ height: 260, aboveControls: issuesList });
+    await openBar();
     await userEvent.click(screen.getByRole('button', { name: 'Section view' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
+    // A phone's line has no Measure; it still runs from its key.
+    actor.send({ type: 'setMeasureActive', payload: true });
     const rows = screen
       .getByRole('group', { name: 'Section view options' })
       .closest<HTMLElement>('[data-slot="viewer-tool-rows"]')!;
@@ -348,7 +374,8 @@ describe('Viewer controls on desktop in Chromium', () => {
 
   it('opens Viewer settings to the right of the bar, 8 px from it with the bottom edges aligned, when the pane has room', async () => {
     await page.viewport(1280, 800);
-    renderStage({ height: 480 });
+    // Tall enough for the whole menu above the bar's bottom edge, Shadows row included.
+    renderStage({ height: 560 });
     // Found before the menu opens, which hides the rest of the page from assistive technology.
     const barElement = bar();
     const pane = frame();
@@ -398,5 +425,129 @@ describe('Viewer controls on desktop in Chromium', () => {
     await userEvent.click(gear);
     const menu = await screen.findByRole('menu');
     await expect.poll(() => box(menu).bottom).toBeLessThanOrEqual(gearBox.top);
+  });
+});
+
+/*
+ * Lane size classes (editor layout performance R2): the viewer reads its width tier from the attribute its layout owner
+ * publishes, not from a query container. Each row sets a lane width one pixel either side of a tier boundary, publishes
+ * it as the workspace does (from the number, not a DOM read), and checks the layout the container queries gave: the
+ * controls line wraps below 20rem, the tool labels show from 520 px, the header labels from 36rem.
+ */
+const tierRows = [
+  { width: 319, isWrapped: true, hasToolLabels: false, hasHeaderLabels: false },
+  { width: 321, isWrapped: false, hasToolLabels: false, hasHeaderLabels: false },
+  { width: 519, isWrapped: false, hasToolLabels: false, hasHeaderLabels: false },
+  { width: 521, isWrapped: false, hasToolLabels: true, hasHeaderLabels: false },
+  { width: 575, isWrapped: false, hasToolLabels: true, hasHeaderLabels: false },
+  { width: 577, isWrapped: false, hasToolLabels: true, hasHeaderLabels: true },
+] as const;
+
+describe('Viewer width tiers in Chromium', () => {
+  it.each(tierRows)(
+    'lays out a $width px viewer lane at its tier',
+    async ({ width, isWrapped, hasToolLabels, hasHeaderLabels }) => {
+      await page.viewport(1280, 800);
+      const actor = startGraphics();
+      render(
+        <KeyboardProvider>
+          <TooltipProvider>
+            <GraphicsProvider graphicsRef={actor}>
+              <div
+                ref={(element) => {
+                  if (element) {
+                    publishViewerWidth(element, width);
+                  }
+                }}
+                data-testid='lane'
+                className='flex flex-col bg-background'
+                style={{ width, height: 480 }}
+              >
+                <div className='flex h-9 items-center border-b'>
+                  <ViewerHeaderActions onOpenPane={() => undefined} />
+                </div>
+                <div className='min-h-0 flex-1'>
+                  <ViewerStage
+                    graphicsRef={actor}
+                    regionId='browser-viewer-canvas'
+                    renderCanvas={() => <div role='img' aria-label='3D model preview' className='size-full' />}
+                    controls={<ChatViewerControls />}
+                  />
+                </div>
+              </div>
+            </GraphicsProvider>
+          </TooltipProvider>
+        </KeyboardProvider>,
+      );
+      const lane = screen.getByTestId('lane');
+      expect(lane.dataset['viewerWidth']).toBe(
+        width < 320 ? 'xs' : width < 420 ? 'sm' : width < 520 ? 'md' : width < 576 ? 'lg' : 'xl',
+      );
+      const section = controlsGroup().querySelector<HTMLElement>('[data-tool="section"]')!;
+      // The controls line: the row the tools sit on.
+      let line = section.parentElement!;
+      while (getComputedStyle(line).display !== 'flex' || getComputedStyle(line).flexDirection !== 'row') {
+        line = line.parentElement!;
+      }
+      expect(getComputedStyle(line).flexWrap).toBe(isWrapped ? 'wrap' : 'nowrap');
+      const sectionLabel = section.querySelector<HTMLElement>('span')!;
+      expect(getComputedStyle(sectionLabel).display !== 'none').toBe(hasToolLabels);
+      for (const name of ['Share', 'Export']) {
+        const label = screen.getByRole('button', { name }).querySelector('span')!;
+        expect(getComputedStyle(label).display !== 'none').toBe(hasHeaderLabels);
+      }
+      await page.screenshot({
+        element: lane,
+        path: `../../../../../out/test-results/vitest-browser/viewer-width-tiers/lane-${String(width)}.png`,
+      });
+    },
+  );
+});
+
+describe('Viewer width tier in fullscreen in Chromium', () => {
+  it('lays out a fullscreen stage at the screen width, not its narrow lane, and returns to the lane on exit', async () => {
+    await page.viewport(1280, 800);
+    const actor = startGraphics();
+    render(
+      <KeyboardProvider>
+        <TooltipProvider>
+          <GraphicsProvider graphicsRef={actor}>
+            {/* A narrow lane, as a dock panel publishes it: its tier holds the tool labels back. */}
+            <div
+              ref={(element) => {
+                if (element) {
+                  publishViewerWidth(element, 300);
+                }
+              }}
+              data-testid='lane'
+              style={{ width: 300, height: 480 }}
+            >
+              <ViewerStage
+                graphicsRef={actor}
+                regionId='browser-viewer-canvas'
+                renderCanvas={() => <div role='img' aria-label='3D model preview' className='size-full' />}
+                controls={<ChatViewerControls />}
+              />
+            </div>
+          </GraphicsProvider>
+        </TooltipProvider>
+      </KeyboardProvider>,
+    );
+    const stage = screen.getByTestId('lane').querySelector<HTMLElement>('[data-viewer-frame]')!;
+    const sectionLabel = (): HTMLElement =>
+      controlsGroup().querySelector<HTMLElement>('[data-tool="section"]')!.querySelector<HTMLElement>('span')!;
+    expect(getComputedStyle(sectionLabel()).display).toBe('none');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enter fullscreen' }));
+    await expect.poll(() => document.fullscreenElement).toBe(stage);
+    // The stage fills the 1280 px screen, so it publishes the widest tier over the lane's and the labels show.
+    await expect.poll(() => stage.dataset['viewerWidth']).toBe('xl');
+    await expect.poll(() => getComputedStyle(sectionLabel()).display).not.toBe('none');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Exit fullscreen' }));
+    await expect.poll(() => document.fullscreenElement).toBeNull();
+    // Out of fullscreen the stage publishes nothing, so the lane decides again.
+    await expect.poll(() => stage.dataset['viewerWidth']).toBeUndefined();
+    await expect.poll(() => getComputedStyle(sectionLabel()).display).toBe('none');
   });
 });

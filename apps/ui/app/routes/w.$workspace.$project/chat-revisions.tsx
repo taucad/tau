@@ -10,7 +10,6 @@ import {
 } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ChevronDown, CircleAlert, CircleDashed, Cloud, GitBranch, History, Plus, Undo2 } from 'lucide-react';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Link } from 'react-router';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
@@ -31,12 +30,9 @@ import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group
 import { cn } from '@taucad/ui/utils/cn';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -161,18 +157,7 @@ export function ChatRevisions({
   return (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>History</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close History'
-              icon={CloseIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>{isOpen ? 'Close' : 'Open'} History</div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='History' />
         <FloatingPanelContentBody className='p-0'>
           <RevisionsPanelBody />
         </FloatingPanelContentBody>
@@ -433,7 +418,6 @@ function BranchChip({
               data-slot='branch-chip'
               shape='round'
               aria-label={`Branch: ${branch}. Switch branch`}
-              // eslint-disable-next-line tau-lint/no-button-size-override -- the branch chip reads at the revision list's 14 px text.
               className='max-w-full min-w-0 pr-1.5 pl-2 text-sm'
             >
               <GitBranch aria-hidden className='size-3.5 text-muted-foreground' />
@@ -1461,6 +1445,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 onClick={() => {
@@ -1469,7 +1454,7 @@ function HistoryList(): React.JSX.Element {
                   setIsAllShown(true);
                 }}
               >
-                <ChevronDown aria-hidden className='size-3' />
+                <ChevronDown aria-hidden />
                 Show older
               </Button>
             </OlderRow>
@@ -1479,6 +1464,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 disabled={isLoadingOlder}
@@ -1487,11 +1473,7 @@ function HistoryList(): React.JSX.Element {
                   void showOlder();
                 }}
               >
-                {isLoadingOlder ? (
-                  <Spinner aria-hidden className='size-3' />
-                ) : (
-                  <ChevronDown aria-hidden className='size-3' />
-                )}
+                {isLoadingOlder ? <Spinner aria-hidden className='size-3' /> : <ChevronDown aria-hidden />}
                 Show older
               </Button>
             </OlderRow>
@@ -1618,7 +1600,7 @@ function RevisionAlerts(): React.JSX.Element | undefined {
  * @returns The pane body.
  */
 export function RevisionsPanelBody(): React.JSX.Element {
-  const { projectId, projectRef } = useProject();
+  const { projectId, cloudProjectId, projectRef } = useProject();
   const project = useSelector(projectRef, (snapshot) => snapshot.context.project);
   const { updateProject } = useProjectManager();
   const { revisions, line, isLoading } = useRevisions();
@@ -1723,6 +1705,7 @@ export function RevisionsPanelBody(): React.JSX.Element {
             role={projectRole}
             isSignedOut={isSignedOut}
             projectId={projectId}
+            cloudProjectId={cloudProjectId}
             isLineKnown={line.kind !== 'unknown'}
             /* Sync pushes every branch; an unborn one is not on GitHub yet (D92). */
             branch={line.kind === 'branch' ? line.name : undefined}

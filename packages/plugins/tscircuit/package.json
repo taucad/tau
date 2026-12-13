@@ -1,6 +1,6 @@
 {
   "name": "@taucad/tscircuit",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist and circuit JSON exports",
   "type": "module",
   "sideEffects": false,
@@ -73,6 +73,7 @@
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
     "@tscircuit/alphabet": "catalog:",
+    "@tscircuit/cableprinter": "catalog:",
     "@tscircuit/capacity-autorouter": "catalog:",
     "@tscircuit/checks": "catalog:",
     "@tscircuit/circuit-json-util": "catalog:",
@@ -86,9 +87,9 @@
     "@tscircuit/matchpack": "catalog:",
     "@tscircuit/math-utils": "catalog:",
     "@tscircuit/miniflex": "catalog:",
+    "@tscircuit/modelprinter": "catalog:",
     "@tscircuit/props": "catalog:",
     "@tscircuit/schematic-match-adapt": "catalog:",
-    "@tscircuit/schematic-trace-solver": "catalog:",
     "@tscircuit/solver-utils": "catalog:",
     "@tscircuit/soup-util": "catalog:",
     "bpc-graph": "catalog:",
@@ -101,7 +102,7 @@
     "circuit-json-to-readable-netlist": "catalog:",
     "circuit-json-to-spice": "catalog:",
     "circuit-to-svg": "catalog:",
-    "connectivity-map": "catalog:",
+    "earcut": "catalog:",
     "format-si-unit": "catalog:",
     "graphics-debug": "catalog:",
     "minicssgrid": "catalog:",
@@ -120,6 +121,7 @@
   },
   "dependencies": {
     "@gltf-transform/core": "catalog:",
+    "@gltf-transform/extensions": "catalog:",
     "@taucad/geometry-core": "workspace:*",
     "@tscircuit/manifold-2d": "catalog:"
   },

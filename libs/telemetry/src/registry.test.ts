@@ -8,7 +8,7 @@ describe('TauMetrics', () => {
   const metrics = Object.values(TauMetrics);
 
   it('should define all canonical metrics', () => {
-    expect(metrics).toHaveLength(219);
+    expect(metrics).toHaveLength(220);
   });
 
   /* Hosted Remote Storage DA2/OB2: the W14 catalogue's names, exported as the Prometheus series it lists. */
@@ -731,6 +731,16 @@ describe('TauMetrics', () => {
       TauMetrics.agentReasoningOmittedBlocks.attributes.safeParse({ 'agent.id': 'tau', 'prefix_break.cause': 'tools' })
         .success,
     ).toBe(true);
+  });
+
+  it('should declare the undelivered-export counter by agent, placement and outcome', () => {
+    expect(TauMetrics.agentUndeliveredExports.name).toBe('tau.agent.undelivered_exports');
+    expect(TauMetrics.agentUndeliveredExports.type).toBe('counter');
+    const labels = { 'agent.id': 'tau', 'agent.placement': 'browser', outcome: 'completed' };
+    expect(TauMetrics.agentUndeliveredExports.attributes.safeParse(labels).success).toBe(true);
+    expect(
+      TauMetrics.agentUndeliveredExports.attributes.safeParse({ ...labels, 'agent.placement': 'moon' }).success,
+    ).toBe(false);
   });
 
   it('should declare the tool-result delivery and admission-phase instruments with bounded labels (B4, C3)', () => {

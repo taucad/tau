@@ -50,6 +50,8 @@ export default defineConfig({
       'src/graphics/three/render-on-demand.browser.test.ts',
       'src/graphics/three/webgpu-depth-sampling.browser.test.ts',
       'src/graphics/three/transmission-retirement.browser.test.ts',
+      'src/graphics/three/transmission-layering.browser.test.ts',
+      'src/graphics/three/page-background.browser.test.ts',
       // Not post-processing-antialias.browser.test.tsx: it runs alone (post-processing-antialias.vitest.browser.config.ts).
       'src/graphics/three/ao-denoise.browser.test.ts',
       'src/graphics/three/gtao-falloff.browser.test.ts',
@@ -57,6 +59,7 @@ export default defineConfig({
       'src/graphics/three/ao-normal.browser.test.ts',
       'src/graphics/three/materials/infinite-grid-material.browser.test.ts',
       'src/graphics/three/fxaa.browser.test.ts',
+      'src/graphics/three/ground/ground-shadow-bake.browser.test.ts',
       'src/graphics/three/controls/viewport-gizmo-cube.browser.test.ts',
       'src/graphics/three/controls/camera-wheel-router.browser.test.ts',
       'src/graphics/three/controls/camera-input-router.browser.test.ts',

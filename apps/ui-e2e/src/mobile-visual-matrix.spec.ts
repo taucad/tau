@@ -6,6 +6,7 @@ import { composerSelector, prepareComposerPage } from '#support/chat-attachments
 import { measureHorizontalOverflow, seriousAxeViolations, setTextZoom } from '#support/page-audit.js';
 import {
   allSheet,
+  closeOpenSheet,
   detent,
   detents,
   grabber,
@@ -18,7 +19,12 @@ import {
   tapDestination,
   themeNames,
 } from '#support/phone-shell.js';
-import { viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
+import {
+  openViewerTools,
+  startViewerTool,
+  viewerControls,
+  waitForModelReady as modelReady,
+} from '#support/viewer-stage.js';
 import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.js';
 import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
 
@@ -138,6 +144,16 @@ const auditLayer = async (): Promise<LayerAudit> =>
       element.getBoundingClientRect().width > 1 &&
       element.getBoundingClientRect().height > 1;
     /** The vertical clip its scrollers give it, and the first ancestor that cuts it off sideways. */
+    /* A drawer resting at 50% whose grabber says Expand (Rule 5, WCAG 2.5.7) is the full screen moved down: its lower
+     * half is reached by expanding it, which lifts everything in it to the drawer's top snap by this much. */
+    const expandLift = (parent: HTMLElement, parentBox: DOMRect, style: CSSStyleDeclaration): number => {
+      const expand = parent.matches('[data-vaul-drawer]')
+        ? parent.querySelector<HTMLElement>('[data-slot="drawer-expand"][aria-label="Expand"]')
+        : null;
+      return expand?.closest('[data-vaul-drawer]') === parent
+        ? Math.max(0, parentBox.top - (Number.parseFloat(style.top) || 0))
+        : 0;
+    };
     const clipOf = (
       element: HTMLElement,
       box: DOMRect,
@@ -182,6 +198,7 @@ const auditLayer = async (): Promise<LayerAudit> =>
             clip.vertical = `${describe(element)} is cut off vertically by ${describe(parent)} without scroll recovery`;
           }
         }
+        reachableTop -= expandLift(parent, parentBox, style);
         const cutSideways = box.left < parentBox.left - 0.5 || box.right > parentBox.right + 0.5;
         /* A sideways scroller lets a person scroll the rest in, as a vertical one does, so long as the action fits it
          * whole; others clip. Dockview's tab strip hides its native overflow and scrolls with its own scrollbar. */
@@ -211,6 +228,11 @@ const auditLayer = async (): Promise<LayerAudit> =>
       }
       const hitLayer = hit.closest(layerSelector) ?? undefined;
       if (hitLayer && hitLayer !== (element.closest(layerSelector) ?? undefined) && !hitLayer.contains(element)) {
+        return 'behind';
+      }
+      /* The orientation cube stacks under the viewer bar by design (`ViewerStage`): on a short stage the bar's tool rows
+       * reach over it and take the taps there, so the cube is behind the bar, not covered within it. */
+      if (element.closest('.viewport-gizmo-cube') && hit.closest('[data-slot="viewer-controls"]')) {
         return 'behind';
       }
       return `${describe(element)} is covered by ${describe(hit)}`;
@@ -379,21 +401,44 @@ const expectTopBar = async (viewport: Readonly<{ width: number }>): Promise<void
 };
 
 /**
- * The nav: four 40px destinations a tap reaches, and nothing under it: it ends at the viewport's bottom, so a tap on
- * the last pixel row lands in it.
+ * The gap under the floating tab bar and the resting composer (`--nav-gap`): the bottom safe-area inset less 14px, and
+ * never under 12px (floating chrome, 2026-12-10).
  *
+ * @param inset - The bottom safe-area inset.
+ * @returns The gap in CSS pixels.
+ */
+const navGap = (inset: number): number => Math.max(inset - 14, 12);
+
+/**
+ * The resting phone composer's gap above the screen's bottom: `--nav-gap` in an installed app, and 1px in a browser tab,
+ * whose toolbar already stands below the page (`--composer-floor`, operator 2026-12-11).
+ *
+ * @param inset - The bottom safe-area inset.
+ * @returns The gap in CSS pixels.
+ */
+const composerGap = async (inset: number): Promise<number> =>
+  (await target.evaluate(() => globalThis.matchMedia('(display-mode: browser)').matches)) ? 1 : navGap(inset);
+
+/**
+ * The nav: a 3rem capsule floating over the stage, 1.25rem in from each side (48px and 20px at the default text size,
+ * growing with it) and `--nav-gap` above the screen's bottom (floating chrome, #3548), whose four destinations a tap
+ * reaches.
+ *
+ * @param inset - The bottom safe-area inset.
  * @returns The nav's box.
  */
-const expectNavigation = async (): Promise<Box> => {
+const expectNavigation = async (inset = 0): Promise<Box> => {
   const nav = await boxOf(navigation(), 'The workbench nav');
-  const viewportHeight = await target.evaluate(() => window.innerHeight);
-  expect(nav.bottom).toBeGreaterThanOrEqual(viewportHeight - 0.5);
-  expect(nav.bottom).toBeLessThanOrEqual(viewportHeight + 0.5);
-  const lastRow = await target.evaluateLocator(navigation(), (element) => {
-    const hit = document.elementFromPoint(document.documentElement.clientWidth / 2, window.innerHeight - 1);
-    return hit !== null && element.contains(hit);
-  });
-  expect(lastRow, 'the last pixel row should be the nav, not a blank strip').toBe(true);
+  const { innerHeight, innerWidth, rem } = await target.evaluate(() => ({
+    innerHeight: window.innerHeight,
+    innerWidth: document.documentElement.clientWidth,
+    rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+  }));
+  const floatGap = Math.abs(nav.bottom - (innerHeight - navGap(inset)));
+  expect(floatGap, 'the nav floats --nav-gap above the bottom').toBeLessThanOrEqual(0.5);
+  expect(Math.abs(nav.height - 3 * rem)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(nav.left - 1.25 * rem)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(nav.right - (innerWidth - 1.25 * rem))).toBeLessThanOrEqual(0.5);
   for (const name of ['Chat', 'Parameters', 'Model', 'All']) {
     // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
     const button = await boxOf(navButton(name), `The ${name} destination`);
@@ -421,7 +466,7 @@ const expectNavigation = async (): Promise<Box> => {
 
 /**
  * The viewer bar: one group of tools (scaled with the root text size), 36px on the `toolbar` surface at phone width and
- * 28px from 768px (WP8), centred on the stage, inside it (D6).
+ * 28px from 768px (WP8), docked beside its show and hide toggle, inside the stage (D6).
  */
 const expectViewerBar = async (): Promise<void> => {
   const layout = await target.evaluateLocator(viewerControls(), (group) => {
@@ -430,12 +475,14 @@ const expectViewerBar = async (): Promise<void> => {
       return { left, top, right, bottom, width, height };
     };
     const frame = group.closest('[data-viewer-frame]');
-    if (!frame) {
-      throw new Error('The viewer bar is not on a viewer stage.');
+    const toggle = frame?.querySelector('[data-slot="viewer-controls-toggle"]');
+    if (!frame || !toggle) {
+      throw new Error('The viewer bar is not on a viewer stage beside its toggle.');
     }
     return {
       frame: toBox(frame),
       group: toBox(group),
+      toggle: toBox(toggle),
       tools: [...group.querySelectorAll('button')]
         .filter((button) => button.getClientRects().length > 0)
         .map((button) => ({
@@ -455,9 +502,17 @@ const expectViewerBar = async (): Promise<void> => {
   const names = layout.tools.map(({ name }) => name);
   expect(names.filter((name) => name.startsWith('Grid '))).toEqual([]);
   const tools = layout.tools.slice(names.indexOf('Section view'));
+  // A phone has no Measure.
   expect(tools.map(({ name }) => name)).toEqual(
-    expect.arrayContaining(['Section view', 'Measure', 'Fit view', 'Viewer settings']),
+    expect.arrayContaining(
+      layout.isPhone
+        ? ['Section view', 'Fit view', 'Viewer settings']
+        : ['Section view', 'Measure', 'Fit view', 'Viewer settings'],
+    ),
   );
+  if (layout.isPhone) {
+    expect(tools.map(({ name }) => name)).not.toContain('Measure');
+  }
   const size = (layout.isPhone ? 36 : 28) * layout.scale;
   for (const tool of tools) {
     expect([tool.name, tool.box.height]).toEqual([tool.name, size]);
@@ -467,28 +522,32 @@ const expectViewerBar = async (): Promise<void> => {
       expect([tool.name, tool.box.width]).toEqual([tool.name, size]);
     }
   }
-  const centre = (box: Box): number => (box.left + box.right) / 2;
-  expect(Math.abs(centre(layout.group) - centre(layout.frame))).toBeLessThanOrEqual(1);
+  // The bar opens out of the stage's corner, its line ending before the show and hide toggle beside it.
+  expect(layout.group.right).toBeLessThanOrEqual(layout.toggle.left);
   expect(layout.group.left).toBeGreaterThanOrEqual(layout.frame.left - 0.5);
   expect(layout.group.right).toBeLessThanOrEqual(layout.frame.right + 0.5);
 };
 
 /**
- * The stage state: the model fills the space between the bar and the nav with no blank band, the viewer bar is whole.
+ * The stage state: the model fills the screen under the floating top bar and nav with no blank band, the viewer bar is
+ * whole.
  *
  * @param viewport - The phone's size.
+ * @param inset - The bottom safe-area inset.
  */
-const expectStage = async (viewport: Readonly<{ width: number }>): Promise<void> => {
+const expectStage = async (viewport: Readonly<{ width: number }>, inset = 0): Promise<void> => {
   await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
   await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
-  await target.expectVisible(viewerControls(), 60_000);
+  // A phone's bar starts closed behind its toggle.
+  await openViewerTools();
   await expectTopBar(viewport);
-  const nav = await expectNavigation();
+  const nav = await expectNavigation(inset);
   const bar = await boxOf(topBar(), 'The project top bar');
   const frame = await boxOf(selectors.getByCss('[data-viewer-frame]').first(), 'The viewer stage');
-  // D1: the stage starts directly below the project bar, without a Dockview header.
-  expect(frame.top).toBeCloseTo(bar.bottom, 0);
-  expect(frame.bottom).toBeGreaterThanOrEqual(nav.top - 0.5);
+  /* Floating chrome (2026-12-10): the stage runs the full height under the top controls and the nav, which float over
+   * it, without a Dockview header (D1). */
+  expect(frame.top).toBeLessThanOrEqual(0.5);
+  expect(frame.bottom).toBeGreaterThanOrEqual((await target.evaluate(() => window.innerHeight)) - 0.5);
   expect(frame.left).toBeLessThanOrEqual(0.5);
   expect(frame.right).toBeGreaterThanOrEqual(viewport.width - 0.5);
   // Nothing blank between the bar and the nav: every point down the left edge, the middle and the right edge lands in
@@ -522,30 +581,39 @@ const expectStage = async (viewport: Readonly<{ width: number }>): Promise<void>
 };
 
 /**
- * Chat at Half: the grabber's target is 40px, the sheet reaches down to the nav, and the composer and Send are whole,
- * reachable and above the nav.
+ * Chat at Half: the grabber row and the header's grab strip are one target of 40px or more, and the drawer covers the
+ * nav, which hides (OP50). The chat fills the drawer, a full-height box moved down to the detent, and its composer is the
+ * drawer's bottom-pinned slot (OP79, OP83): the chat starts on screen, and the resting composer and Send are whole and
+ * reachable, the composer's bottom its rest gap (`composerGap`) above the screen's bottom at most (floating chrome).
  *
  * @param viewport - The phone's size.
+ * @param inset - The bottom safe-area inset the drawer docks on.
  */
-const expectChatAtHalf = async (viewport: Readonly<{ width: number }>): Promise<void> => {
+const expectChatAtHalf = async (viewport: Readonly<{ width: number }>, inset = 0): Promise<void> => {
   await tapDestination('Chat');
   await target.expectVisible(composer(), 60_000);
   await expect.poll(detent).toBe(detents.half);
   await sheetSettled();
   await expectTopBar(viewport);
-  const nav = await expectNavigation();
+  expect(await target.isVisible(navigation()), 'OP50: the nav hides under an open workbench drawer').toBe(false);
+  const floor = (await target.evaluate(() => window.innerHeight)) - (await composerGap(inset));
   const handle = await boxOf(grabber(), 'The grabber');
-  // From 8px above the sheet's edge down over the header strip: no row of space of its own under the bar.
-  expect(handle.height).toBeGreaterThanOrEqual(projectPhoneFloors.grabber);
+  const header = await boxOf(
+    selectors.getByRole('region', { name: 'Chat', exact: true }).getByCss('[data-slot=floating-panel-content-header]'),
+    'The chat header',
+  );
+  // The grabber row and the header under it, the grab strip, are one drag target with no row of space between them.
+  expect(Math.abs(header.top - handle.bottom)).toBeLessThanOrEqual(1);
+  expect(header.bottom - handle.top).toBeGreaterThanOrEqual(projectPhoneFloors.grabber);
   const chat = await boxOf(selectors.getByRole('region', { name: 'Chat', exact: true }), 'The chat surface');
-  expect(chat.bottom).toBeLessThanOrEqual(nav.top + 0.5);
+  expect(chat.top, 'the chat starts on screen').toBeLessThan(floor);
   for (const [what, locator] of [
     ['The composer', composer()],
     ['Send', send()],
   ] as const) {
     // oxlint-disable-next-line no-await-in-loop -- each in turn.
     const box = await boxOf(locator, what);
-    expect(box.bottom, `${what} should end above the nav`).toBeLessThanOrEqual(nav.top + 0.5);
+    expect(box.bottom, `${what} should end its rest gap above the bottom`).toBeLessThanOrEqual(floor + 0.5);
     expect(box.top).toBeGreaterThanOrEqual(0);
     expect(box.left).toBeGreaterThanOrEqual(-0.5);
     expect(box.right).toBeLessThanOrEqual(viewport.width + 0.5);
@@ -557,6 +625,8 @@ const expectChatAtHalf = async (viewport: Readonly<{ width: number }>): Promise<
 
 /** All: its destinations fit across the sheet without sideways scroll, each one whole. */
 const expectAllOpen = async (): Promise<void> => {
+  // An open drawer hides the nav (OP50): All opens from the Model view.
+  await closeOpenSheet();
   await target.click(navButton('All'), { touch: true });
   await target.expectVisible(allSheet());
   await motionSettled();
@@ -583,6 +653,13 @@ const expectProjectSheetOpen = async (viewport: Readonly<{ width: number }>): Pr
   }
   await expectWholeLayer('project sheet open');
 };
+
+/**
+ * A view's actions in All: a responsive menu pushed as a page in the All sheet, titled with the view's file name, whose
+ * rows are a group of buttons named for the page (the `menuitem` roles need a `menu` parent a drawer does not have).
+ */
+const viewActions = (fileName = 'touch-parameters.js'): Locator =>
+  allSheet().getByRole('group', { name: fileName, exact: true });
 
 /** Close whatever sheet or dialog is open with Escape and wait for it to leave. */
 const dismiss = async (locator: Locator): Promise<void> => {
@@ -762,8 +839,18 @@ test('keeps both ends of the All focus loop visible at 320px', async () => {
     target.evaluate(
       () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? undefined,
     );
+  /* All rests at 50% with its lower rows laid out off screen below (OP79); a keyboard user reaches full with the
+   * grabber's Expand button (WCAG 2.5.7, Rule 5), and the loop is checked there. */
+  const expand = allSheet().getByRole('button', { name: 'Expand', exact: true });
+  await target.focus(expand);
+  await target.keyboardPress('Enter');
+  await target.expectVisible(allSheet().getByRole('button', { name: 'Collapse', exact: true }));
+  await motionSettled();
   await target.focus(last);
-  // The loop runs from the last surface through the sheet's header Close to its first surface.
+  /* The loop runs from the last surface through the sheet's grabber (Collapse at full) and its header's Close, at the
+   * start (Rule 6a), to its first surface. */
+  await target.keyboardPress('Tab');
+  await expect.poll(focusedName).toBe('Collapse');
   await target.keyboardPress('Tab');
   await expect.poll(focusedName).toBe('Close');
   await target.keyboardPress('Tab');
@@ -776,8 +863,11 @@ test('keeps both ends of the All focus loop visible at 320px', async () => {
   await target.keyboardPress('Shift+Tab');
   await expect.poll(focusedName).toBe('Close');
   await target.keyboardPress('Shift+Tab');
+  await expect.poll(focusedName).toBe('Collapse');
+  await target.keyboardPress('Shift+Tab');
   await expect.poll(focusedName).toBe('Console');
   expect(await reachable(last)).toBe(true);
+  await target.keyboardPress('Tab');
   await target.keyboardPress('Tab');
   await target.keyboardPress('Tab');
   expect(await reachable(first)).toBe(true);
@@ -796,7 +886,11 @@ test('reveals the exact nested viewer file when Files has never mounted', async 
       .first(),
     { touch: true },
   );
-  await target.click(selectors.getByRole('menuitem', { name: 'Reveal in File Tree', exact: true }), { touch: true });
+  /* The view's menu is a page pushed in the All sheet, which rests at 50%; its lower rows are reached by expanding the
+   * sheet, as a person drags it up (Rule 5). */
+  await target.click(selectors.getByRole('button', { name: 'Expand', exact: true }), { touch: true });
+  await motionSettled();
+  await target.click(viewActions().getByRole('button', { name: 'Reveal in Files', exact: true }), { touch: true });
   await motionSettled();
   const files = selectors.getByRole('region', { name: 'Files', exact: true });
   await target.expectVisible(files);
@@ -831,7 +925,8 @@ test('opens a fresh same-file view and keeps view actions reachable after closin
 
   await target.click(navButton('All'), { touch: true });
   const openFile = () => allSheet().getByRole('button', { name: 'Open file', exact: true });
-  const picker = () => selectors.getByRole('dialog', { name: 'Open File', exact: true });
+  /* The picker is a page pushed in the All sheet, never a second drawer (Mobile UI Policy, Rule 5). */
+  const picker = () => selectors.getByRole('region', { name: 'Open File', exact: true });
   await target.click(openFile(), { touch: true });
   await target.expectVisible(picker());
   await dismiss(picker());
@@ -900,9 +995,9 @@ test('opens a fresh same-file view and keeps view actions reachable after closin
       .getByRole('button', { name: /More actions/ }),
     { touch: true },
   );
-  await target.expectCount(selectors.getByRole('menuitem', { name: 'Split Right' }), 0);
+  await target.expectCount(viewActions().getByRole('button', { name: 'Split Right' }), 0);
   await target.screenshot(undefined, 'mobile-matrix-view-menu-360.png');
-  await target.click(selectors.getByRole('menuitem', { name: 'Close', exact: true }), { touch: true });
+  await target.click(viewActions().getByRole('button', { name: 'Close view', exact: true }), { touch: true });
   await target.expectCount(selectors.getByCss('.dv-tab'), 1);
   await expect
     .poll(
@@ -929,8 +1024,12 @@ test('opens a fresh same-file view and keeps view actions reachable after closin
       .getByRole('button', { name: /More actions/ }),
     { touch: true },
   );
-  await target.expectAttribute(selectors.getByRole('menuitem', { name: 'Close Others' }), 'aria-disabled', 'true');
-  await target.click(selectors.getByRole('menuitem', { name: 'Close All', exact: true }), { touch: true });
+  await target.expectAttribute(
+    viewActions().getByRole('button', { name: 'Close other views' }),
+    'aria-disabled',
+    'true',
+  );
+  await target.click(viewActions().getByRole('button', { name: 'Close view', exact: true }), { touch: true });
   await target.expectCount(selectors.getByCss('.dv-tab'), 0);
   await expect
     .poll(async () =>
@@ -1059,6 +1158,8 @@ test('reselects same-file saved views through All after reload without changing 
     await target.expectAttribute(selectors.getByCss(`.dv-tab[data-tab-panel-id="${id}"]`), 'aria-selected', 'true');
     // oxlint-disable-next-line no-await-in-loop -- wait for the selected record's geometry.
     await waitForModelReady();
+    // oxlint-disable-next-line no-await-in-loop -- a phone's bar starts closed behind its toggle.
+    await openViewerTools();
     // oxlint-disable-next-line no-await-in-loop -- its saved settings must be applied to the live viewer.
     await target.click(selectors.getByRole('button', { name: 'Viewer settings' }).last(), { touch: true });
     // On a phone the settings open in their drawer, not a menu.
@@ -1200,12 +1301,11 @@ describe('the desktop composition under a coarse pointer', () => {
       await target.press(sidebarTrigger, 'ArrowRight');
     }
     await motionSettled();
-    const sectionToggle = viewerControls().getByRole('button', { name: 'Section view', exact: true });
-    await expect
-      .poll(async () => target.getAttribute(sectionToggle, 'aria-disabled'), { timeout: 60_000 })
-      .not.toBe('true');
-    await target.click(sectionToggle, { touch: true });
-    await target.click(viewerControls().getByRole('button', { name: 'Measure', exact: true }), { touch: true });
+    /* The narrow frame keeps the tools it can hold in the line and lists the rest under More tools (⋯); a tool is
+     * started from wherever it is. */
+    await waitForModelReady();
+    await startViewerTool('Section view', { touch: true });
+    await startViewerTool('Measure', { touch: true });
     await target.expectVisible(selectors.getByRole('group', { name: 'Measuring options' }));
     await target.expectVisible(selectors.getByRole('group', { name: 'Section view options' }));
     await motionSettled();
@@ -1283,27 +1383,21 @@ describe('the desktop composition under a coarse pointer', () => {
 });
 
 describe('the phone shell with a home-indicator inset', () => {
-  test('keeps the nav, composer and Send clear of a 34px bottom inset at 390×844', async () => {
+  test('floats the nav and the resting composer 20px above the bottom of a 34px inset at 390×844', async () => {
     const viewport = portraitViewports[2];
     const inset = 34;
     await openPhoneProject(viewport);
-    const before = await boxOf(navigation(), 'The workbench nav');
     await target.emulateSafeAreaInsets({ bottom: inset });
     try {
+      // On a home-indicator phone the capsule stands 20px above the screen's bottom, as iOS 26's tab bar does.
       await expect
         .poll(async () => {
           const nav = await boxOf(navigation(), 'The workbench nav');
-          return nav.height;
+          return viewport.height - nav.bottom;
         })
-        .toBeCloseTo(before.height + inset, 0);
-      await expectStage(viewport);
-      const nav = await expectNavigation();
-      for (const name of ['Chat', 'Parameters', 'Model', 'All']) {
-        // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
-        const button = await boxOf(navButton(name), `The ${name} destination`);
-        expect(button.bottom, `${name} should sit above the inset`).toBeLessThanOrEqual(nav.bottom - inset + 0.5);
-      }
-      await expectChatAtHalf(viewport);
+        .toBeCloseTo(navGap(inset), 0);
+      await expectStage(viewport, inset);
+      await expectChatAtHalf(viewport, inset);
       await target.screenshot(undefined, 'mobile-matrix-safe-area-390.png');
     } finally {
       await target.emulateSafeAreaInsets(null);

@@ -1,0 +1,21 @@
+{
+  "src/components/chat-activity-group.tsx": {
+    "overrides": 3
+  },
+  "src/components/chat-message-queue-view.tsx": {
+    "overrides": 2
+  },
+  "src/components/chat-tool-card.tsx": {
+    "overrides": 3
+  },
+  "src/components/chat-worked-fold.tsx": {
+    "overrides": 1
+  },
+  "src/components/model-pin-button.tsx": {
+    "overrides": 2,
+    "glyphs": 3
+  },
+  "src/components/typed-question-field.tsx": {
+    "overrides": 3
+  }
+}

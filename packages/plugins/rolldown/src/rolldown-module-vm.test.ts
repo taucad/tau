@@ -154,6 +154,23 @@ describeBundlerConformance({
     }),
 });
 
+describe('static asset imports', () => {
+  it('evaluates a model import to its project path, never its bytes, as esbuild does', async () => {
+    const vm = await createRolldownModuleVm({
+      filesystem: fileSystem({
+        'boards/main.ts': "import model from '../models/part.stl';\nexport default model;",
+        'models/part.stl': 'solid part\nendsolid part\n',
+      }),
+    });
+    const bundled = await vm.bundle('boards/main.ts');
+
+    expect(bundled).toMatchObject({ success: true, referencedPaths: ['models/part.stl'] });
+    expect(bundled.code).not.toContain('solid part');
+    await expect(vm.execute(bundled.code)).resolves.toMatchObject({ value: { default: '/models/part.stl' } });
+    vm.dispose();
+  });
+});
+
 describe('native Rolldown lifecycle', () => {
   it('selects native Rolldown when browser globals are present', async () => {
     vi.stubGlobal('crossOriginIsolated', false);

@@ -176,7 +176,7 @@ export function SidebarNoticeCard({
             {detail ? <p className='text-xs leading-4 text-muted-foreground'>{detail}</p> : undefined}
           </div>
           <SidebarNoticeActions>
-            <Button asChild size='xs' variant='outline'>
+            <Button asChild size='xs' glyph='xs' variant='outline'>
               <a
                 href={action.href}
                 target={action.opensInNewTab ? '_blank' : undefined}
@@ -184,7 +184,7 @@ export function SidebarNoticeCard({
                 onClick={action.onClick}
               >
                 {action.label}
-                {action.opensInNewTab ? <ArrowUpRight className='size-3' aria-hidden /> : undefined}
+                {action.opensInNewTab ? <ArrowUpRight aria-hidden /> : undefined}
               </a>
             </Button>
           </SidebarNoticeActions>
@@ -193,6 +193,7 @@ export function SidebarNoticeCard({
           <Button
             variant='ghost'
             size='icon-xs'
+            glyph='md'
             className='text-muted-foreground'
             aria-label={dismissLabel}
             onClick={(event) => {
@@ -200,7 +201,7 @@ export function SidebarNoticeCard({
               onDismiss();
             }}
           >
-            <CloseIcon className='size-4' />
+            <CloseIcon />
           </Button>
         </SidebarNoticeCorner>
       </SidebarNoticeHeader>

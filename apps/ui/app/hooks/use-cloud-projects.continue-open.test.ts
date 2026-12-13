@@ -15,7 +15,7 @@ const { tauCloudIntent } = await import('#lib/tau-cloud-intent.js');
 const { cloudOpenContinuationTestApi, continueCloudOpen } = await import('#hooks/use-cloud-projects.js');
 const { revisionClientTestApi } = await import('#hooks/use-revision-status.js');
 
-const projectId = 'prj_continue000000000000000';
+const projectId = 'proj_continue0000000000000';
 const worker = { name: 'shared-worker' } as unknown as Worker;
 
 /** The project's client as the open's hold reads it: open, with the root's first answer, and a projection a row moves. */
@@ -74,8 +74,8 @@ describe('continueCloudOpen (STO-25 SP6)', () => {
     const connect = vi.fn(async () => {
       client.move({ pullPhase: 'fetching' });
     });
-    const gesture = continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true });
-    const route = continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true });
+    const gesture = continueCloudOpen({ routeKey: projectId, account: 'usr_ada', connect, asserted: true });
+    const route = continueCloudOpen({ routeKey: projectId, account: 'usr_ada', connect, asserted: true });
     await vi.waitFor(() => {
       expect(connect).toHaveBeenCalledOnce();
     });
@@ -90,8 +90,8 @@ describe('continueCloudOpen (STO-25 SP6)', () => {
     const connect = vi.fn(async () => {
       client.move({ hasAppliedRemote: true });
     });
-    const stale = continueCloudOpen({ projectId, account: 'usr_grace', connect, asserted: true });
-    const current = continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true });
+    const stale = continueCloudOpen({ routeKey: projectId, account: 'usr_grace', connect, asserted: true });
+    const current = continueCloudOpen({ routeKey: projectId, account: 'usr_ada', connect, asserted: true });
     expect(await stale).toBe(false);
     expect(await current).toBe(true);
     expect(connect).toHaveBeenCalledOnce();
@@ -103,7 +103,13 @@ describe('continueCloudOpen (STO-25 SP6)', () => {
     const ended = new AbortController();
     ended.abort();
     expect(
-      await continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true, signal: ended.signal }),
+      await continueCloudOpen({
+        routeKey: projectId,
+        account: 'usr_ada',
+        connect,
+        asserted: true,
+        signal: ended.signal,
+      }),
     ).toBe(false);
     expect(connect).not.toHaveBeenCalled();
   });
@@ -116,7 +122,7 @@ describe('continueCloudOpen (STO-25 SP6)', () => {
       JSON.stringify([{ id: projectId, name: 'Kept', state: 'deleting' }]),
     );
     const connect = vi.fn(async () => undefined);
-    expect(await continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true })).toBe(false);
+    expect(await continueCloudOpen({ routeKey: projectId, account: 'usr_ada', connect, asserted: true })).toBe(false);
     expect(connect).not.toHaveBeenCalled();
   });
 
@@ -148,7 +154,7 @@ describe('continueCloudOpen (STO-25 SP6)', () => {
     });
     try {
       const connect = vi.fn(async () => undefined);
-      const opening = continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true });
+      const opening = continueCloudOpen({ routeKey: projectId, account: 'usr_ada', connect, asserted: true });
       client.close();
       held.resolve();
       await vi.waitFor(() => {
@@ -169,12 +175,17 @@ describe('continueCloudOpen (STO-25 SP6)', () => {
     const connectFirst = vi.fn(async () => {
       first.move({ pullPhase: 'fetching' });
     });
-    const opening = continueCloudOpen({ projectId, account: 'usr_ada', connect: connectFirst, asserted: true });
+    const opening = continueCloudOpen({
+      routeKey: projectId,
+      account: 'usr_ada',
+      connect: connectFirst,
+      asserted: true,
+    });
     await vi.waitFor(() => {
       expect(connectFirst).toHaveBeenCalledOnce();
     });
     const waiting = continueCloudOpen({
-      projectId,
+      routeKey: projectId,
       account: 'usr_ada',
       asserted: true,
       connect: async () => {

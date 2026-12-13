@@ -20,7 +20,7 @@ export function WebglLimitFallback({ onRetry }: WebglLimitFallbackProps): React.
         <p className='text-xs'>Close an existing viewer tab to enable 3D rendering in this panel.</p>
       </div>
       <Button variant='default' size='sm' className='gap-2' onClick={onRetry}>
-        <RotateCcw className='size-4' />
+        <RotateCcw />
         Retry
       </Button>
     </div>
@@ -45,11 +45,11 @@ export function WebglErrorFallback({ error, onRetry, onReload }: WebglErrorFallb
       </div>
       <div className='flex items-center gap-2'>
         <Button variant='default' size='sm' className='gap-2' onClick={onRetry}>
-          <RotateCcw className='size-4' />
+          <RotateCcw />
           Retry
         </Button>
         <Button variant='outline' size='sm' className='gap-2' onClick={onReload}>
-          <RefreshCcw className='size-4' />
+          <RefreshCcw />
           Reload Page
         </Button>
       </div>

@@ -3,11 +3,12 @@ import { render, screen } from '@testing-library/react';
 import { ChatToolAction, ChatToolDescription } from '#components/chat-tool-text.js';
 
 describe('ChatToolAction', () => {
-  it('should render the verb in semantic muted color with medium weight', () => {
+  it('should render the verb in semantic muted color at body weight', () => {
     render(<ChatToolAction>Read</ChatToolAction>);
 
     const verb = screen.getByText('Read');
-    expect(verb).toHaveClass('font-medium');
+    // The header row it sits in is medium weight; the verb resets to the body weight.
+    expect(verb).toHaveClass('font-normal');
     expect(verb).toHaveClass('text-muted-foreground');
   });
 
@@ -27,7 +28,6 @@ describe('ChatToolAction', () => {
 
     const verb = screen.getByText('Read');
     expect(verb).toHaveClass('font-mono');
-    expect(verb).toHaveClass('font-medium');
   });
 });
 

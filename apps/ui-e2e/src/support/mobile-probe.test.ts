@@ -84,6 +84,21 @@ describe('ruleViolations', () => {
     ).toEqual(['Rule 3 "Search projects": full radius without corner-shape: round']);
   });
 
+  it('should hold a touch tablet control to the 24px target of WCAG 2.5.8, not the 44px phone target', () => {
+    const tablet = (...controls: ProbedControl[]): ProbeReport => ({
+      viewport: { width: 1024, height: 768 },
+      controls,
+    });
+    const row = { name: 'Projects', drawn: box(100, 32), hit: box(99, 34) };
+    expect(ruleViolations(tablet(control(row)), { sizes: false })).toEqual([]);
+    expect(ruleViolations(report(control(row)), { sizes: false })).toEqual(['Rule 1 "Projects": hit box 200×34']);
+    expect(
+      ruleViolations(tablet(control({ name: 'More', drawn: box(100, 20, 20), hit: box(100, 20, 20) })), {
+        sizes: false,
+      }),
+    ).toEqual(['Rule 1 "More": hit box 20×20']);
+  });
+
   it('should hold the same control to Rules 1 and 2 once it is enabled', () => {
     expect(
       ruleViolations(report(control({ name: 'Search projects', drawn: box(100, 32, 472), hit: box(100, 32, 472) }))),

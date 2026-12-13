@@ -323,9 +323,7 @@ export const wireAdmissionConfig = (config: AgentHostAdmissionConfig): AgentChan
  * The admission an external-agent turn carries (W4-ACP): the agent selector in
  * `config.agent`, and what the client *composed* (V12) — the CAD system prompt,
  * the skill index and the editor snapshot. Nothing a Tau turn negotiates
- * travels; `toolChoice` is required by the wire and inert here. `proseStyle`
- * travels only when the context names one, so a turn that keeps the host's
- * default has the shape a host built before the field admits.
+ * travels; `toolChoice` is required by the wire and inert here.
  */
 /** Project an external agent's explicit selector and context onto the host command wire. @public */
 export const externalAdmissionConfig = (
@@ -340,7 +338,6 @@ export const externalAdmissionConfig = (
     ? {}
     : { contextPayload: context.contextPayload as AgentChannelAdmissionConfig['contextPayload'] }),
   ...(context?.snapshot === undefined ? {} : { snapshot: context.snapshot }),
-  ...(context?.proseStyle === undefined ? {} : { proseStyle: context.proseStyle }),
 });
 
 /**

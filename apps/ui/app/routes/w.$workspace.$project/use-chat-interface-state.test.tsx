@@ -60,6 +60,24 @@ describe('useChatInterfaceState mobile drawer', () => {
     expect(result.current.drawerOpen).toBe(true);
   });
 
+  it('reads a surface the page does not offer as the Viewer, so the drawer stays closed, and opens an offered one', () => {
+    const offered = new Set(['parameters'] as const);
+    const { result, rerender } = renderHook(() => useChatInterfaceState(offered));
+
+    // The project page's archive link opens the chat, which a shared page does not render.
+    state.activeTab = 'chat';
+    rerender();
+    expect(result.current.activeTab).toBe('viewer');
+    expect(result.current.drawerOpen).toBe(false);
+
+    act(() => {
+      result.current.handleTabChange('parameters');
+    });
+    rerender();
+    expect(result.current.activeTab).toBe('parameters');
+    expect(result.current.drawerOpen).toBe(true);
+  });
+
   it('persists tab changes and closes the drawer for the Viewer', () => {
     state.activeTab = 'chat';
     const { result, rerender } = renderHook(() => useChatInterfaceState());
@@ -205,8 +223,8 @@ describe('useChatInterfaceState mobile drawer', () => {
 
   it('offers half and full detents, in that order: collapsed is the sheet closed on the model', () => {
     const { result } = renderHook(() => useChatInterfaceState());
-    expect(result.current.snapPoints).toEqual([0.5, 1]);
-    expect(mobileDrawerOpenSnapPoint).toBe(0.5);
+    expect(result.current.snapPoints).toEqual([0.6, 1]);
+    expect(mobileDrawerOpenSnapPoint).toBe(0.6);
   });
 
   it('opens the editor at half like every surface and keeps the chosen height when switching between surfaces', () => {

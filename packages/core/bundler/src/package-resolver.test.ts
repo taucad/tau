@@ -100,6 +100,79 @@ describe('resolveDependencyTree', () => {
     ]);
   });
 
+  // The converter circuit-json-to-gltf 0.0.169 depends on @tscircuit/alphabet ^0.0.25 and on jscad-electronics, whose peer asks
+  // for ^0.0.24 (exactly 0.0.24); npm 11 keeps 0.0.25 and warns "ERESOLVE overriding peer dependency".
+  const lagging = {
+    converter: packument('converter', [
+      version('converter', '1.0.0', { dependencies: { glyphs: '^0.0.25', parts: '^1.0.0' } }),
+    ]),
+    parts: packument('parts', [version('parts', '1.0.0', { peerDependencies: { glyphs: '^0.0.24' } })]),
+    glyphs: packument('glyphs', [version('glyphs', '0.0.24'), version('glyphs', '0.0.25')]),
+  };
+
+  it('should keep the installed version and warn when a peer between two unlisted packages cannot be met', async () => {
+    const result = await resolveDependencyTree({
+      manifest: { dependencies: { converter: '1.0.0' } },
+      registry: registryOf(lagging),
+      signal,
+    });
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        code: 'peer-override',
+        name: 'glyphs',
+        path: 'node_modules/converter/node_modules/parts',
+      }),
+    ]);
+    expect(result.lock?.packages['node_modules/glyphs']?.version).toBe('0.0.25');
+    expect(result.lock?.packages['node_modules/converter/node_modules/parts']?.version).toBe('1.0.0');
+    expect(Object.keys(result.lock?.packages ?? {}).filter((path) => path.endsWith('/glyphs'))).toEqual([
+      'node_modules/glyphs',
+    ]);
+  });
+
+  it('should keep the same override when the project also lists the satisfied side, as the tscircuit template does', async () => {
+    const result = await resolveDependencyTree({
+      manifest: { dependencies: { converter: '1.0.0', glyphs: '0.0.25' } },
+      registry: registryOf(lagging),
+      signal,
+    });
+    expect(result.issues.map((issue) => issue.code)).toEqual(['peer-override']);
+    expect(result.lock?.packages['node_modules/glyphs']?.version).toBe('0.0.25');
+  });
+
+  it("should not shadow a package's own peer with a copy placed in its folder for a dependency's peer", async () => {
+    // The converter circuit-json-to-gltf peers on circuit-json >=0.0.539 (met at the root); its jscad-electronics peers on ^0.0.426.
+    // A 0.0.426 copy in circuit-json-to-gltf/node_modules would meet the second and break the first: npm keeps one copy.
+    const result = await resolveDependencyTree({
+      manifest: { dependencies: { converter: '1.0.0', schema: '0.0.567' } },
+      registry: registryOf({
+        converter: packument('converter', [
+          version('converter', '1.0.0', {
+            dependencies: { parts: '1.0.0' },
+            peerDependencies: { schema: '>=0.0.539' },
+          }),
+        ]),
+        parts: packument('parts', [version('parts', '1.0.0', { peerDependencies: { schema: '^0.0.426' } })]),
+        schema: packument('schema', [version('schema', '0.0.426'), version('schema', '0.0.567')]),
+      }),
+      signal,
+    });
+    expect(result.issues).toEqual([expect.objectContaining({ code: 'peer-override', name: 'schema' })]);
+    expect(Object.keys(result.lock?.packages ?? {}).filter((path) => path.endsWith('/schema'))).toEqual([
+      'node_modules/schema',
+    ]);
+  });
+
+  it('should still refuse a peer the project lists the dependent of', async () => {
+    const result = await resolveDependencyTree({
+      manifest: { dependencies: { converter: '1.0.0', parts: '1.0.0' } },
+      registry: registryOf(lagging),
+      signal,
+    });
+    expect(result.lock).toBeUndefined();
+    expect(result.issues).toEqual([expect.objectContaining({ code: 'peer-conflict', name: 'glyphs' })]);
+  });
+
   it('should ignore optional peers and record optional platform dependencies without materialising them', async () => {
     const extra = {
       host: packument('host', [

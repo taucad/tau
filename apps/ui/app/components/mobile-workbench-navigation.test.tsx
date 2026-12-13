@@ -26,7 +26,7 @@ describe('MobileWorkbenchNavigation', () => {
     expect(classes.filter((name) => /(?:^|:)border(?:-border|$)/u.test(name) && !name.includes('edge-needed'))).toEqual(
       [],
     );
-    expect(classes).toEqual(expect.arrayContaining(['h-(--control-size)', 'touch-target', 'shape-round', 'text-xs']));
+    expect(classes).toEqual(expect.arrayContaining(['h-full', 'touch-target', 'shape-round', 'text-[11px]']));
   });
 
   it('chooses a destination', async () => {
@@ -84,6 +84,8 @@ describe('MobileWorkbenchNavigation', () => {
 describe('the nav height contract', () => {
   it('is 48px above the safe area, and the safe area alone while hidden', () => {
     expect(mobileWorkbenchNavigationHeight).toContain('[--nav-height:calc(var(--spacing)*12)]');
+    // The capsule floats above the home indicator: the offset is the bar and the gap beneath it.
+    expect(mobileWorkbenchNavigationHeight).toContain('[--nav-offset:calc(var(--nav-height)_+_var(--nav-gap))]');
     expect(mobileWorkbenchNavigationHiddenHeight).toContain('[--nav-height:0px]');
     expect(mobileWorkbenchNavigationHiddenHeight).toContain('[--nav-offset:env(safe-area-inset-bottom)]');
   });
@@ -96,6 +98,6 @@ describe('MobileWorkbenchNavigationFrame', () => {
     const chat = container.querySelector('[data-destination="chat"]')!;
     expect(chat.className).toContain('[:root[data-frame-tab=chat]_&]:bg-accent');
     expect(chat.className).not.toContain('border-border');
-    expect(chat).toHaveClass('h-(--control-size)', 'shape-round');
+    expect(chat).toHaveClass('h-full', 'shape-round');
   });
 });

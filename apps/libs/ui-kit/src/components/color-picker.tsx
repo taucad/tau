@@ -54,7 +54,7 @@ function ColorPicker({
   // Default trigger button if no children provided
   const triggerContent = children ?? (
     <Button variant='outline' size='icon' className={cn('block', className)}>
-      <Pipette className='size-4' />
+      <Pipette />
     </Button>
   );
 
@@ -107,7 +107,7 @@ function ColorPicker({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant='outline' size='icon' onClick={onReset}>
-                <RotateCcw className='size-4' />
+                <RotateCcw />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Reset hue</TooltipContent>

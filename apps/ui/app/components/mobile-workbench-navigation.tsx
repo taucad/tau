@@ -14,6 +14,14 @@ const destinations = [
 
 type Destination = (typeof destinations)[number]['id'];
 
+/** One of the bar's destinations; a page's surface profile chooses which it shows, in which order. */
+export type MobileWorkbenchDestination = Destination;
+
+/** The project page's bar: Chat, Parameters, Model, All. */
+export const projectWorkbenchDestinations: readonly Destination[] = destinations.map(({ id }) => id);
+
+const destinationById = new Map(destinations.map((destination) => [destination.id, destination]));
+
 /** Something waiting behind a destination: an attention dot, and the sentence a screen reader hears after its name. */
 export type MobileWorkbenchDestinationCue = Readonly<{
   tone: 'attention' | 'failed';
@@ -22,7 +30,7 @@ export type MobileWorkbenchDestinationCue = Readonly<{
 
 /**
  * The nav's height contract, set on the shell and on any portalled surface that sits above the nav: `--nav-height` is
- * the 48px row (its top border and the 36px destinations), and `--nav-offset` adds the home-indicator inset beneath it.
+ * the 48px floating capsule, and `--nav-offset` adds the gap beneath it (`--nav-gap`, above the home indicator).
  * The shared tab bar's (`tabBarHeight`), named for the workbench.
  */
 export const mobileWorkbenchNavigationHeight = `${tabBarHeight}`;
@@ -74,7 +82,8 @@ export function MobileWorkbenchNavigationFrame({ className }: { readonly classNa
 
 /**
  * The mobile workbench's primary destinations; secondary surfaces live under All. The shared tab bar
- * (`tab-bar.variants`): 36px destinations with 44px targets in a 48px row, the current one filled (OP14, Rule 4).
+ * (`tab-bar.variants`): full-height destinations with 44px targets in a 48px floating capsule, the current one filled
+ * (OP14, Rule 4).
  *
  * @param props - The current destination, the choice handler, cues, and the bar's hidden and All states.
  * @returns The Workbench navigation landmark.
@@ -86,8 +95,11 @@ export function MobileWorkbenchNavigation({
   cues,
   isHidden = false,
   isAllOpen,
+  shown = projectWorkbenchDestinations,
 }: {
   readonly active: string;
+  /** The destinations the bar shows, in order; the project page's four unless a page's profile names fewer. */
+  readonly shown?: readonly Destination[];
   readonly onSelect: (destination: Destination) => void;
   readonly className?: string;
   /** Cues by destination; the name stays the label, the cue is its description (I6). */
@@ -120,7 +132,8 @@ export function MobileWorkbenchNavigation({
       data-state={isHidden ? 'hidden' : 'shown'}
       className={cn(tabBarClass, tabBarHeight, className)}
     >
-      {destinations.map(({ id, label, icon: Icon }) => {
+      {shown.map((id) => {
+        const { label, icon: Icon } = destinationById.get(id)!;
         const cue = cues?.[id];
         return (
           <ButtonBase

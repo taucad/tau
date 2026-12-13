@@ -53,8 +53,15 @@ type SettingsNumberRowProps = Readonly<{
   unit?: string;
   /** Starts the label where an inset row's (a radio's) label starts. */
   isInset?: boolean;
-  /** A dragged, stepped or typed value; the row's owner refuses a value outside its bounds, as the menu row does. */
+  /**
+   * A dragged, stepped or typed value; the row's owner refuses a value outside its bounds, as the menu row does. With
+   * `onValueCommit` it is only a drag's live value, a preview.
+   */
   onValueChange: (value: number) => void;
+  /** A released drag or a typed value, when applying a value costs more than showing it (`MenuSliderItem`'s rule). */
+  onValueCommit?: (value: number) => void;
+  /** A drag abandoned: go back to the value before it. Only with `onValueCommit`. */
+  onValueCancel?: () => void;
 }>;
 
 /* Typing in the field must not reach a menu's typeahead, nor a press start the drawer's drag. */
@@ -90,15 +97,21 @@ export function SettingsNumberRow({
   unit,
   isInset = false,
   onValueChange,
+  onValueCommit,
+  onValueCancel,
 }: SettingsNumberRowProps): React.JSX.Element {
   return (
     <div
       role='group'
       aria-label={ariaLabel}
       data-slot='settings-number-row'
+      /* In a menu drawer it is one of the card's rows: its icon, text and the dividers around it line up with theirs.
+         It holds a field and does nothing itself, so pressing the field neither lights it nor hides its dividers. */
+      data-drawer-row=''
+      data-drawer-row-static=''
       className={cn(
-        'flex min-h-9 w-full min-w-0 items-center gap-3 px-2 py-1 text-sm pointer-coarse:min-h-11',
-        'in-[[data-slot=dropdown-menu-drawer-items]]:px-4',
+        'flex min-h-9 w-full min-w-0 items-center gap-3 px-2 py-1 text-sm pointer-coarse:min-h-11 md:pointer-coarse:min-h-9',
+        'in-[[data-slot=dropdown-menu-drawer-items]]:relative in-[[data-slot=dropdown-menu-drawer-items]]:px-4 in-[[data-slot=dropdown-menu-drawer-items]]:[--drawer-row-gap:0.75rem] in-[[data-slot=dropdown-menu-drawer-items]]:[--drawer-row-inset:1rem]',
         isInset && 'pl-8',
       )}
       onKeyDown={keepKeysInField}
@@ -120,8 +133,9 @@ export function SettingsNumberRow({
           aria-label={ariaLabel}
           className='[--param-field-h:2.25rem]'
           onSliderChange={onValueChange}
-          onSliderRelease={onValueChange}
-          onValueChange={onValueChange}
+          onSliderRelease={onValueCommit ?? onValueChange}
+          onSliderCancel={onValueCommit ? onValueCancel : undefined}
+          onValueChange={onValueCommit ?? onValueChange}
           onTextChange={() => undefined}
           onFocusChange={() => undefined}
         />

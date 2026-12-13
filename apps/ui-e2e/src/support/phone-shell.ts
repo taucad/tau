@@ -163,7 +163,12 @@ export const tapDestination = async (name: 'Chat' | 'Parameters' | 'Model'): Pro
   if (name !== 'Model' || (await target.getAttribute(navButton(name), 'aria-current')) !== 'page') {
     await target.click(navButton(name), { touch: true });
   }
-  await expect.poll(async () => target.getAttribute(navButton(name), 'aria-current'), { timeout: 30_000 }).toBe('page');
+  /* Chat and Parameters open a drawer that hides the nav (OP50), so the current destination is read from the hidden
+   * nav: a role query skips hidden elements unless it is told to include them. */
+  const current = selectors
+    .getByRole('navigation', { name: 'Workbench', includeHidden: true })
+    .getByRole('button', { name, exact: true, includeHidden: true });
+  await expect.poll(async () => target.getAttribute(current, 'aria-current'), { timeout: 30_000 }).toBe('page');
 };
 
 /**
@@ -341,7 +346,8 @@ export const chooseTheme = async (theme: ThemeName): Promise<void> => {
   );
   const settings = selectors.getByRole('dialog', { name: /^settings$/iu });
   await target.expectVisible(settings, 60_000);
-  const themeButton = selectors.getByRole('button', { name: /^(?:light|dark|black|high contrast|system)$/iu });
+  /* A phone's Theme row is a push trigger named for the row (OP93); its page lists the themes as options. */
+  const themeButton = selectors.getByRole('button', { name: 'Theme', exact: true });
   if (!(await target.isVisible(themeButton))) {
     await target.click(settings.getByRole('button', { name: /^General/u }).first(), { touch: true });
   }
@@ -349,11 +355,11 @@ export const chooseTheme = async (theme: ThemeName): Promise<void> => {
   await target.click(selectors.getByRole('option', { name: new RegExp(`^${theme}`, 'iu') }), { touch: true });
   const themeClass = theme.toLowerCase().replaceAll(' ', '-');
   await target.expectClass(selectors.getByCss('html'), new RegExp(`\\b${themeClass}\\b`, 'u'));
-  await target.expectCount(selectors.getByRole('listbox'), 0, 30_000);
-  /* On a phone Settings is a list and a detail: Escape steps back from General to the list (whose dialog is then named
-   * Settings again) and from the list closes it. Close by Escape until no dialog is left. */
+  /* On a phone the Theme page stays open with the choice checked, as a settings page does (OP93); Settings is a list
+   * and a detail. Escape steps back from Theme to General, from General to the list (whose dialog is then named Settings
+   * again) and from the list closes it. Close by Escape until no dialog is left. */
   // oxlint-disable-next-line no-await-in-loop -- whether a dialog is left decides the next step.
-  for (let step = 0; step < 3 && (await openDialogs()) > 0; step++) {
+  for (let step = 0; step < 4 && (await openDialogs()) > 0; step++) {
     // oxlint-disable-next-line no-await-in-loop -- one step back at a time.
     await target.keyboardPress('Escape');
     // oxlint-disable-next-line no-await-in-loop -- the dialog's exit animation runs between steps.

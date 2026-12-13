@@ -23,7 +23,7 @@ import {
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { DockviewApi } from 'dockview-react';
+import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
 import {
   Drawer,
@@ -40,10 +40,13 @@ import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '@taucad/ui/components/dropdown-menu';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
-import { ViewerTabContextMenu } from '#components/panes/viewer-tab-context-menu.js';
+import { isViewPanel, useViewerTabActions, viewerViewActionItems } from '#components/panes/viewer-tab-context-menu.js';
 import type { ViewerFileActions } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
-import { MobileWorkbenchNavigation } from '#components/mobile-workbench-navigation.js';
-import type { MobileWorkbenchDestinationCue } from '#components/mobile-workbench-navigation.js';
+import { MobileWorkbenchNavigation, projectWorkbenchDestinations } from '#components/mobile-workbench-navigation.js';
+import type {
+  MobileWorkbenchDestination,
+  MobileWorkbenchDestinationCue,
+} from '#components/mobile-workbench-navigation.js';
 import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
 import { useFeature } from '#flags/use-feature.js';
 import { paneTitle } from '#workbench-records/pane-titles.js';
@@ -76,7 +79,7 @@ export const chatTabs = [
   icon: React.ReactNode;
 }>;
 
-type SurfaceGroup = {
+export type SurfaceGroup = {
   readonly label: 'Design' | 'Activity' | 'Project' | 'Diagnostics';
   readonly surfaces: readonly MobilePanelId[];
 };
@@ -99,12 +102,15 @@ export const secondarySurfaces: readonly MobilePanelId[] = secondarySurfaceGroup
  * The All groups this person can open, gated as the desktop launcher gates them: Browser in the desktop app only, Jobs
  * nowhere, Print behind Machines, Telemetry and Console behind debug mode.
  *
+ * @param groups - A page's groups; the project page's by default.
  * @returns The visible groups, without empty ones.
  */
-export function useVisibleSurfaceGroups(): readonly SurfaceGroup[] {
+export function useVisibleSurfaceGroups(
+  groups: readonly SurfaceGroup[] = secondarySurfaceGroups,
+): readonly SurfaceGroup[] {
   const isMachinesEnabled = useFeature('machines');
   const isTauDebugEnabled = useFeature('tauDebug');
-  return secondarySurfaceGroups.flatMap((group) => {
+  return groups.flatMap((group) => {
     const surfaces = group.surfaces.filter(
       (id) =>
         isSurfaceShipped(id) &&
@@ -130,6 +136,68 @@ const allPillClass =
 const allPillVariant = (isCurrent: boolean): 'secondary' | 'outline' => (isCurrent ? 'secondary' : 'outline');
 const allPillLook = (isCurrent: boolean): string | undefined => (isCurrent ? undefined : allPillClass);
 
+/** The file a view shows, for its actions page's title: its name, or the view's title without one. */
+const fileNameOf = (panel: IDockviewPanel): string => {
+  const entryPath: unknown = panel.params?.['entryPath'];
+  return typeof entryPath === 'string' ? (entryPath.split('/').pop() ?? entryPath) : (panel.api.title ?? 'View');
+};
+
+/**
+ * One view in All: a pill that shows it, and its ⋯, which pushes the view's actions page (Mobile UI Policy, Rule 14).
+ * The page is titled with the file's name and holds the desktop tab menu's actions from the same hook, as two cards:
+ * what the file offers, then closing. No strip-order closes and no split: a phone has neither.
+ */
+function AllViewRow({
+  panel,
+  viewerApi,
+  name,
+  onShow,
+  onNavigate,
+  onMenuCloseAutoFocus,
+}: {
+  readonly panel: IDockviewPanel;
+  readonly viewerApi: DockviewApi;
+  readonly name: string | undefined;
+  readonly onShow: () => void;
+  readonly onNavigate: (surface: 'editor' | 'files') => void;
+  readonly onMenuCloseAutoFocus: (event: Event) => void;
+}): React.JSX.Element {
+  const actions = useViewerTabActions({ api: panel.api, params: panel.params, containerApi: viewerApi, onNavigate });
+  const title = `${name ? `${name} · ` : ''}${panel.api.title ?? 'Untitled view'}`;
+  const isCurrent = panel.id === viewerApi.activePanel?.id;
+  return (
+    <div data-view-id={panel.id} className='flex min-w-0 gap-1'>
+      <Button
+        variant={allPillVariant(isCurrent)}
+        size='default'
+        controlSize='chrome'
+        aria-current={isCurrent ? 'page' : undefined}
+        className={cn('min-w-0 flex-1 justify-start', allPillLook(isCurrent))}
+        onClick={onShow}
+      >
+        <Box aria-hidden />
+        <span className='truncate'>{title}</span>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant='outline'
+            size='icon'
+            controlSize='chrome'
+            aria-label={`More actions for ${title}`}
+            className={allPillClass}
+          >
+            <MoreIcon aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent drawerTitle={fileNameOf(panel)} onCloseAutoFocus={onMenuCloseAutoFocus}>
+          {viewerViewActionItems(actions)}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
 const surfaceById = new Map<MobilePanelId, (typeof chatTabs)[number]>(chatTabs.map((tab) => [tab.id, tab]));
 
 export function ChatInterfaceNav({
@@ -143,8 +211,14 @@ export function ChatInterfaceNav({
   isSheetOpen = false,
   isAllOpen: isAllOpenProperty,
   onAllOpenChange,
+  destinations = projectWorkbenchDestinations,
+  surfaceGroups = secondarySurfaceGroups,
 }: {
   readonly className?: string;
+  /** The bar's destinations, in order (a page's surface profile); the project page's by default. */
+  readonly destinations?: readonly MobileWorkbenchDestination[];
+  /** The groups All lists (a page's surface profile); the project page's by default. */
+  readonly surfaceGroups?: readonly SurfaceGroup[];
   /**
    * Whether a workbench drawer is open over the bar (OP50): the bar hides under it, and under the All sheet (OP51),
    * and shows again when the drawer closes to the Model view.
@@ -179,7 +253,7 @@ export function ChatInterfaceNav({
   const sheetRef = useRef<HTMLDivElement>(null);
   // All has no dialog trigger, so Radix has nowhere to return focus; it goes back to what opened All.
   const opener = useRef<HTMLElement | undefined>(undefined);
-  const groups = useVisibleSurfaceGroups();
+  const groups = useVisibleSurfaceGroups(surfaceGroups);
   /* However All opens (its tab or a pane's switcher capsule), nothing is chosen yet and focus returns to what opened
      it. Before the sheet's own focus move, which runs in its passive effects. */
   const wasAllOpen = useRef(isAllOpen);
@@ -192,12 +266,17 @@ export function ChatInterfaceNav({
     wasAllOpen.current = isAllOpen;
   }, [isAllOpen]);
   const active =
-    activeTab === 'viewer' ? 'model' : activeTab === 'chat' || activeTab === 'parameters' ? activeTab : 'all';
+    activeTab === 'viewer'
+      ? 'model'
+      : destinations.includes(activeTab as MobileWorkbenchDestination)
+        ? activeTab
+        : 'all';
   return (
     <>
       <MobileWorkbenchNavigation
         className={className}
         active={isAllOpen ? 'all' : active}
+        shown={destinations}
         isHidden={isSheetOpen || isAllOpen}
         isAllOpen={isAllOpen}
         cues={chatCue && activeTab !== 'chat' ? { chat: chatCue } : undefined}
@@ -212,8 +291,10 @@ export function ChatInterfaceNav({
       <Drawer open={isAllOpen} onOpenChange={setAllOpen}>
         <DrawerContent
           ref={sheetRef}
-          /* OP51: All docks over the tab bar like the workbench panes, full width on the safe area. */
+          /* OP51: All docks over the tab bar like the workbench panes, full width on the safe area, and is never dimmed
+             under a scrim (OP50). It stays modal: focus stays inside it, and a tap on the page behind closes it. */
           placement='docked'
+          overlayClassName='bg-transparent'
           className='outline-none'
           onOpenAutoFocus={(event) => {
             // Vaul leaves focus on the opener, outside the modal the page is hidden behind; the sheet takes it (T6).
@@ -229,13 +310,18 @@ export function ChatInterfaceNav({
             }
           }}
         >
-          <DrawerBar>
-            <DrawerTitle className={drawerBarTitleClass}>All surfaces</DrawerTitle>
-            <DrawerClose asChild>
-              <DrawerAction aria-label='Close'>
-                <CloseIcon aria-hidden className='size-4' />
-              </DrawerAction>
-            </DrawerClose>
+          {/* Rule 6a: Close at the start, the title centred, as every drawer header is. */}
+          <DrawerBar
+            start={
+              <DrawerClose asChild>
+                <DrawerAction aria-label='Close'>
+                  <CloseIcon aria-hidden className='size-4' />
+                </DrawerAction>
+              </DrawerClose>
+            }
+            end={<span aria-hidden />}
+          >
+            <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>All surfaces</DrawerTitle>
           </DrawerBar>
           <DrawerDivider />
           <DrawerDescription className='sr-only'>Choose a workbench surface</DrawerDescription>
@@ -280,7 +366,8 @@ export function ChatInterfaceNav({
                     <Button
                       data-open-view-file
                       variant='outline'
-                      size='touch'
+                      size='default'
+                      controlSize='chrome'
                       className={cn('justify-start', allPillClass)}
                       disabled={!fileActions}
                     >
@@ -288,65 +375,36 @@ export function ChatInterfaceNav({
                       Open file
                     </Button>
                   </FileSelector>
-                  {views.map((panel) => {
-                    const title = `${viewerNames?.get(panel.id) ? `${viewerNames.get(panel.id)} · ` : ''}${panel.api.title ?? 'Untitled view'}`;
-                    return (
-                      <div key={panel.id} data-view-id={panel.id} className='flex min-w-0 gap-1'>
-                        <Button
-                          variant={allPillVariant(panel.id === viewerApi.activePanel?.id)}
-                          size='touch'
-                          aria-current={panel.id === viewerApi.activePanel?.id ? 'page' : undefined}
-                          className={cn(
-                            'min-w-0 flex-1 justify-start',
-                            allPillLook(panel.id === viewerApi.activePanel?.id),
-                          )}
-                          onClick={() => {
-                            hasChosenSurface.current = true;
-                            hasChosenView.current = true;
-                            panel.api.setActive();
-                            onTabChange('viewer');
-                            setAllOpen(false);
-                          }}
-                        >
-                          <Box aria-hidden />
-                          <span className='truncate'>{title}</span>
-                        </Button>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant='outline'
-                              size='icon-touch'
-                              aria-label={`More actions for ${title}`}
-                              className={allPillClass}
-                            >
-                              <MoreIcon aria-hidden />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            onCloseAutoFocus={(event) => {
-                              if (hasChosenSurface.current) {
-                                event.preventDefault();
-                              } else if (!viewerApi.getPanel(panel.id)) {
-                                event.preventDefault();
-                                sheetRef.current?.querySelector<HTMLElement>('[data-open-view-file]')?.focus();
-                              }
-                            }}
-                          >
-                            <ViewerTabContextMenu
-                              api={panel.api}
-                              params={panel.params}
-                              variant='dropdown'
-                              onNavigate={(surface) => {
-                                hasChosenSurface.current = true;
-                                onTabChange(surface);
-                                setAllOpen(false);
-                              }}
-                            />
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    );
-                  })}
+                  {views
+                    .filter((panel) => isViewPanel(panel))
+                    .map((panel) => (
+                      <AllViewRow
+                        key={panel.id}
+                        panel={panel}
+                        viewerApi={viewerApi}
+                        name={viewerNames?.get(panel.id)}
+                        onShow={() => {
+                          hasChosenSurface.current = true;
+                          hasChosenView.current = true;
+                          panel.api.setActive();
+                          onTabChange('viewer');
+                          setAllOpen(false);
+                        }}
+                        onNavigate={(surface) => {
+                          hasChosenSurface.current = true;
+                          onTabChange(surface);
+                          setAllOpen(false);
+                        }}
+                        onMenuCloseAutoFocus={(event) => {
+                          if (hasChosenSurface.current) {
+                            event.preventDefault();
+                          } else if (!viewerApi.getPanel(panel.id)) {
+                            event.preventDefault();
+                            sheetRef.current?.querySelector<HTMLElement>('[data-open-view-file]')?.focus();
+                          }
+                        }}
+                      />
+                    ))}
                 </div>
               </section>
             ) : null}
@@ -371,7 +429,8 @@ export function ChatInterfaceNav({
                       <Button
                         key={id}
                         variant={allPillVariant(id === activeTab)}
-                        size='touch'
+                        size='default'
+                        controlSize='chrome'
                         aria-current={id === activeTab ? 'page' : undefined}
                         className={cn('min-w-0 justify-start', allPillLook(id === activeTab))}
                         onClick={() => {

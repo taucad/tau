@@ -53,7 +53,7 @@ describe('H6: the cloud listing state', () => {
     setRevisionSessionUser({ id: 'user-1', name: 'One' } as Parameters<typeof setRevisionSessionUser>[0]);
     localStorage.setItem(
       'tau:cloud-project-deletions:user-1',
-      JSON.stringify([{ id: 'p1', name: 'P', state: 'checking' }]),
+      JSON.stringify([{ id: 'proj_p10000000000000000000', name: 'P', state: 'checking' }]),
     );
     const { result } = renderHook(() => useCloudProjects(), { wrapper: createWrapper() });
 

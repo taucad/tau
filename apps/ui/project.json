@@ -207,7 +207,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "metadata": {
-        "description": "Critical-path budget gate (progressive loading guard G3 and shell invariant 7): measures each route class's interactive tier in the web client build (brotli bytes, requests, largest chunk) against the one `adaptive` entry of critical-budget.json, names any heavy module family (AI SDK, three.js, kernels, editor, telemetry) among the tier's module ids, and fails when a document may preload a kernel, wasm or worker asset. Every build is the adaptive app (adaptive app deployment mode W12). CI's build lane runs it whenever this app is affected."
+        "description": "Critical-path budget gate (progressive loading guard G3 and shell invariant 7): measures each route class's interactive tier in the web client build (brotli bytes, requests, largest chunk) against the one `adaptive` entry of critical-budget.json, names any heavy module family (AI SDK, three.js, kernels, editor, telemetry) among the tier's module ids, and fails when a document may preload a kernel, wasm or worker asset. It also holds the service worker's lists (shell invariant 8): the install list equals the generated boot tier and holds no pack, map, .data or metadata file, and no heavy-family chunk or stylesheet, wasm, worker or runtime asset beyond the declared boot workers' own files; the catalogue (the client output less those, the worker scripts and precompressed twins (.br, .gz)) equals the enumerated one and stays within its recorded files, bytes and brotli bytes under its own fractional catalogueLimits (offline PWA blueprint revision 6, OW1). Every build is the adaptive app (adaptive app deployment mode W12). CI's build lane runs it whenever this app is affected."
       },
       "dependsOn": ["build"],
       "inputs": [
@@ -220,7 +220,7 @@
           "env": "TAU_SERVICE_WORKER_KILL_SWITCH"
         },
         {
-          "dependentTasksOutputFiles": "apps/ui/build/{client-module-ids.json,service-worker-precache.json,client/.vite/manifest.json,client/assets/**,client/**/*.html}"
+          "dependentTasksOutputFiles": "apps/ui/build/{client-module-ids.json,service-worker-precache.json,service-worker-catalogue.json,client/**}"
         }
       ],
       "outputs": [],
@@ -518,7 +518,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "Real-browser source editor, chat lane and composer image conversion acceptance (raster host parity over the web-worker transport) on the affected CI browser lane."
+        "description": "Real-browser source editor, chat lane, transcript turn rhythm and composer image conversion acceptance (raster host parity over the web-worker transport) on the affected CI browser lane."
       },
       "options": {
         "cwd": "{projectRoot}/app/routes/w.$workspace.$project",
@@ -526,6 +526,7 @@
         "commands": [
           "vitest run --config ../../components/code/code-editor.vitest.browser.config.ts",
           "vitest run --config chat-history.vitest.browser.config.ts",
+          "vitest run --config chat-turn-group.vitest.browser.config.ts",
           "vitest run --config ../../hooks/attachment-image.vitest.browser.config.ts --project chromium"
         ]
       }
@@ -535,12 +536,15 @@
       "dependsOn": [
         "test:e2e:chat-viewer",
         "test:e2e:agent-host",
+        "test:e2e:svg-sprite",
         "test:e2e:editor-layout",
         "test:e2e:chat-message-queue",
         "test:e2e:viewer-resize",
+        "test:e2e:subject-has",
         "test:e2e:chat-print",
         "test:e2e:follow-latest-output",
         "test:e2e:terminal-renderer",
+        "test:e2e:workspace-frame",
         "test:e2e:history-lanes",
         "test:e2e:precache-cache-lock"
       ],
@@ -566,11 +570,25 @@
       "parallelism": false,
       "dependsOn": ["copy-assets", "^copy-assets"],
       "metadata": {
-        "description": "The agent host worker suite for capabilities, recovery and channel diagnostics (agent-host.vitest.browser.config.ts). One task of test:e2e."
+        "description": "The agent host worker suite for capabilities, recovery and channel diagnostics (agent-host.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{projectRoot}",
         "command": "vitest run --config app/workers/agent-host.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:svg-sprite": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "The icon sprite suite with the shipped styles: single-colour symbols stay out of style passes and still paint, logos keep their paint servers (svg-sprite.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/components/icons/svg-sprite.vitest.browser.config.ts"
       }
     },
     "test:e2e:editor-layout": {
@@ -609,6 +627,19 @@
         "command": "vitest run --config app/components/geometry/viewer-resize.vitest.browser.config.ts"
       }
     },
+    "test:e2e:subject-has": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "Computed-style characterization of the app's :has() sites: sidebar rows (coarse pointer in its own browser), model settings, settings header, the phone pane header bar's centring, cookie banner and viewer wait status (subject-has.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/components/subject-has.vitest.browser.config.ts"
+      }
+    },
     "test:e2e:chat-print": {
       "executor": "nx:run-commands",
       "parallelism": false,
@@ -645,6 +676,19 @@
         "command": "vitest run --config app/components/terminal/terminal-renderer.vitest.browser.config.ts"
       }
     },
+    "test:e2e:workspace-frame": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "Computed-style characterization of the workspace frame's hand-overs, coarse-pointer rows last (workspace-frame.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}/app/routes/w.$workspace.$project",
+        "command": "vitest run --config workspace-frame.vitest.browser.config.ts"
+      }
+    },
     "test:e2e:history-lanes": {
       "executor": "nx:run-commands",
       "parallelism": false,
@@ -666,6 +710,25 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "vitest run --config app/offline/precache-cache-lock.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:kernel-pack-store": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "Browser kernel pack store and installer acceptance (KA4 and KA5 of Brain research/kernel-asset-delivery-blueprint.md) in Chromium, Firefox and WebKit: an interrupted install resumes without refetching verified files, a tampered byte is never stored, quota refusal before download, two tabs make one download, eviction is reported, a catalogue file counts as present only by a per-file precache match and only a sealed pinned pack missing one is restored, a restore reads downloading with reason restore and error when it fails, a restore of a kernel removed while it waited for the lock writes nothing and leaves it unpinned, a pinned on-device row says missing-precache-file, other-build or never-sealed, the update of a pinned kernel sealed for another build reads downloading with reason update, a failure clears when another tab readies the pack, a quota failure releases its own files and spares a concurrent install's, only after an install that counted them pins its pack, two kernels on a cold core pack download it once, admission keeps its margin free, persistence is asked once at the first pin, a blocked prepare settles like any other, a tab that closed mid-install stops reading as downloading, collection keeps what a pinned pack requires, sealed or not, waits for every install and deletes nothing without an index, an open with a fetched index keeps a copy and points current-index (the index of the last open that fetched online) at it while an install of an older deploy's tab never moves the pointer, other-build and update are judged against the pointer's build, an install of an older deploy's tab over a pin or seal of the pointer's build is blocked as superseded, writes nothing and is reported to that tab alone while one with neither installs, a status read in that tab compares the seal with the pointer's index copy, or with its own index and restores its own seal when that copy lacks the kernel, an open whose index fetch is refused reads the copy current-index names, collection keeps that copy and each a receipt or pin is of and drops the rest, and it resolves each pin's closure in the copy of the pin's build, so an older tab's collection keeps a newer build's pinned, unsealed files. KA5's amendments: a row says superseded only in a tab whose index is not the pointer's, a tab opened during an install reads its rows within 5 s while a collection was asked for (collection and a quota failure's release take the store lock exclusively only when it is free, are recorded when skipped and run after the install settles), an open older tab's index copy and the files its packs name survive a newer tab's collection until it closes, a pin keeps the files of the execution mode it was pinned in, an unsealed index pins nothing, the restore callback hears whether the Kernels section read the row, a declined data-saver question is kept beside the pin until it is prepared again, an offline open reads current-index and the copy it names under the store lock so a collection between them drops nothing, an install's lanes all stop before it settles (a failed lookup included), a receipt write refused for quota fails as INSUFFICIENT_STORAGE and releases its files, and a whole seal reads available-offline over a failure this tab remembers; the update rule's update never pins a kernel removed while it waited for the lock, a prepare settles with its outcome when clearing a declined question fails, a quota failure's release is recorded before its locks are let go (so another tab's cancelled retry keeps the files it counted), and a failed sweep keeps a skipped collection's record; and the service worker's kernel route (kernel-pack-route.browser.test.ts) answers a URL any stored index copy or first-use entry lists from its stored blob with its content type and the isolation headers, leaves an unstored blob, a range request and an unlisted URL to the browser, stores a first use only when its bytes match the listed digest, holding the store lock across its blob and entry so a collection between them deletes nothing, keeps first-use entries within the budget, least recently used dropped first, and skips the activation's collection while an install holds the store lock (kernel-pack-store.vitest.browser.config.ts). On probation in test:e2e:shadow.",
+        "browsers": ["chromium", "firefox", "webkit"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/offline/kernel-pack-store.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:shadow": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:kernel-pack-store"],
+      "metadata": {
+        "description": "The shadow rows of this project (testing policy § 16.6): suites on probation for this project's test:e2e:queue. main-e2e.yml (ring 1) runs each one as its own non-gating row after every push to main whenever this project is affected, and e2e-nightly.yml does not run them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4. They open no chat, so they capture no chat log."
       }
     },
     "test:e2e:queue": {

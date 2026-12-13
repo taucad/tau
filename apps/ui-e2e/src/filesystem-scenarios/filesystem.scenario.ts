@@ -32,7 +32,6 @@ import {
   ratchetAtHead,
   renderMarkdown,
   scenarioTable,
-  trustGates,
   withinBaseline,
   writingScenarios,
 } from '#filesystem-scenarios/scenarios.js';
@@ -47,15 +46,13 @@ declare module 'vitest' {
     filesystemScenarioRecord: boolean | 'force';
     filesystemScenarioHead: string;
     filesystemScenarioOutput: string;
-    /** `TAU_FS_TRUST`: whether the authorities run with trust from rows (STO-25 E1b). */
-    filesystemScenarioTrust: 'on' | 'off';
+    /** `TAU_FS_SCENARIO_WALL_CLOCK=assert`: whether wall-clock gates fail the run (the nightly). */
+    filesystemScenarioAssertWallClock: boolean;
   }
 }
 
 const profileName = inject('filesystemScenarioProfile');
-const trust = inject('filesystemScenarioTrust');
-/* The trust row's files carry a suffix; its count gates that rows drive are asserted on it alone (`trustGates`). */
-const trustSuffix = trust === 'on' ? '-trust' : '';
+const assertWallClock = inject('filesystemScenarioAssertWallClock');
 const runs = inject('filesystemScenarioRuns');
 /** A known-red gate; `owner` names the lane whose work turns it green, and a record run keeps it. */
 type KnownRedGate = Readonly<{ id: string; owner?: string; limit: number; atHead: Readonly<Record<string, number>> }>;
@@ -198,8 +195,7 @@ const clearScenarioDirectories = async (): Promise<void> => {
 
 /** Open one worker over the given projects. */
 const openWorker = async (name: string, projects: readonly ScenarioProject[]): Promise<ScenarioWorker> => {
-  /* The `trust` option rides the worker's name, as the file-manager worker's does. */
-  const worker = await spawn(trust === 'on' ? `trust-from-rows:${name}` : name);
+  const worker = await spawn(name);
   await worker.call({ type: 'open', fixture, projects });
   return worker;
 };
@@ -244,13 +240,10 @@ const flatten = (measurement: WorkerMeasurement): Record<string, number> => {
     observedWrites: measurement.seam.observedWrites,
     ...Object.fromEntries(Object.entries(network).map(([kind, value]) => [`network.${kind}`, value])),
     ...measurement.extra,
-    /* STO-25 E1b: what a checkout comparison read, itself or by measuring (rulings 2 and 10). */
+    /* STO-25 E1b: what a checkout comparison read (ruling 10). */
     ...(typeof measurement.extra['comparisonViewReads'] === 'number'
       ? {
-          comparisonReads:
-            measurement.extra['comparisonViewReads'] + (measurement.productionCounters['compare.measured'] ?? 0),
-          comparesTrusted: measurement.productionCounters['compare.trusted'] ?? 0,
-          comparesMeasured: measurement.productionCounters['compare.measured'] ?? 0,
+          comparisonReads: measurement.extra['comparisonViewReads'],
           captureTreeSpan: measurement.spans.spans['capture.tree']?.totalMilliseconds ?? Number.NaN,
         }
       : {}),
@@ -287,25 +280,12 @@ const percentile95 = (values: readonly number[]): number => {
 
 /* --------------------------------------------------------------------- rows */
 
-/* With trust off, the gates the row comparison drives are reported, not asserted: today's path reads (ruling 1). */
-const trustOffQualifier = {
-  kind: 'model-bound',
-  reason:
-    'Trust is off on this row (TAU_FS_TRUST=off): the comparison runs today’s path, which reads what changed or walks (E1b ruling 1). Asserted on the TAU_FS_TRUST=on row.',
-} as const;
-const asRun = (row: ScenarioDefinition): ScenarioDefinition =>
-  trust === 'on'
-    ? row
-    : {
-        ...row,
-        gates: row.gates.map((gate) => (trustGates.has(gate.id) ? { ...gate, qualifier: trustOffQualifier } : gate)),
-      };
 const definition = (id: ScenarioId): ScenarioDefinition => {
   const found = scenarioTable.find((row) => row.id === id);
   if (found === undefined) {
     throw new Error(`No scenario ${id}.`);
   }
-  return asRun(found);
+  return found;
 };
 
 const rows = new Map<ScenarioId, ScenarioRow>();
@@ -493,23 +473,16 @@ describe(`filesystem scenarios (${profileName} profile)`, { concurrent: false },
     await runOn(writer, { runner: 'index-open', project: applied });
     await indexPersisted();
     writer.terminate();
-    /* E1b ruling 2: a project filled from a revision, whose reopen's checkout comparison S5 also gates. */
-    const filled = newProject('s5-filled');
-    const filler = await openWorker('s5-filler', [filled]);
-    await runOn(filler, { runner: 'cold-fill', project: filled });
-    filler.terminate();
     const row = await (async () => {
       const samples: Array<Record<string, number>> = [];
       let spans: unknown;
       for (let run = 0; run < runs; run += 1) {
         // oxlint-disable-next-line no-await-in-loop -- each run is a fresh authority, one at a time.
-        const fresh = await openWorker(`s5-${String(run)}`, [applied, filled]);
+        const fresh = await openWorker(`s5-${String(run)}`, [applied]);
         try {
           // oxlint-disable-next-line no-await-in-loop -- as above.
           const measured = await runOn(fresh, { runner: 'warm-open', project: applied });
-          // oxlint-disable-next-line no-await-in-loop -- as above: the same fresh authority reopens the filled project.
-          const reopened = flatten(await runOn(fresh, { runner: 'reopen-compare', project: filled }));
-          samples.push({ ...flatten(measured), reopenReads: reopened['comparisonReads'] ?? Number.NaN });
+          samples.push(flatten(measured));
           spans = measured.spans;
         } finally {
           fresh.terminate();
@@ -556,7 +529,6 @@ describe(`filesystem scenarios (${profileName} profile)`, { concurrent: false },
         spans: first.spans,
       };
     });
-    expect(row.metrics['trust']).toBe(trust === 'on' ? 1 : 0);
     /*
      * The placeholder check's reads are told apart from the comparison's by its frames (`scenario.worker.ts`): pinned
      * here, so a rename that moved them into `reopenReads` (or out of sight) fails this rather than the gate. The
@@ -933,19 +905,25 @@ describe(`filesystem scenarios (${profileName} profile)`, { concurrent: false },
   const observedAtHead = new Map<string, Readonly<{ value: number; limit: number }>>();
 
   describe('count gates (known-red gates stay red, and no worse than at HEAD, until their package lands)', () => {
-    for (const row of scenarioTable
-      .filter((scenarioRow) => scenarioRow.pending === undefined)
-      .map((scenarioRow) => asRun(scenarioRow))) {
+    for (const row of scenarioTable.filter((scenarioRow) => scenarioRow.pending === undefined)) {
       for (const gate of row.gates) {
         const red = knownRed.has(gate.id);
         const modelBound = gate.qualifier?.kind === 'model-bound';
-        const suffix = modelBound ? ' [model-bound: reported only]' : red ? ' [known red at HEAD]' : '';
+        /* A wall-clock gate is asserted only where the run asks for it: the nightly, never the merge queue. */
+        const wallClockReported = gate.qualifier?.kind === 'wall-clock' && !assertWallClock;
+        const suffix = modelBound
+          ? ' [model-bound: reported only]'
+          : wallClockReported
+            ? ' [wall-clock: reported only]'
+            : red
+              ? ' [known red at HEAD]'
+              : '';
         test(`${gate.id}: ${gate.description}${suffix}`, () => {
           const measured = rows.get(row.id);
           expect(measured, `${row.id} produced no row`).toBeDefined();
           const result = measured?.gates.find((candidate) => candidate.id === gate.id);
           expect(result?.value, `${gate.id} has no ${gate.metric}`).toBeDefined();
-          if (result === undefined || modelBound) {
+          if (result === undefined || modelBound || wallClockReported) {
             return;
           }
           expect(
@@ -1012,10 +990,9 @@ describe(`filesystem scenarios (${profileName} profile)`, { concurrent: false },
     ].join('\n');
     const output = inject('filesystemScenarioOutput');
     const engine = server.browser;
-    await commands.writeFile(`${output}/${engine}-${profileName}${trustSuffix}.json`, json);
-    await commands.writeFile(`${output}/${engine}-${profileName}${trustSuffix}.md`, markdown);
-    /* The baseline is the default row's: a trust row is written beside it, never over it. */
-    if (recording && trust === 'off') {
+    await commands.writeFile(`${output}/${engine}-${profileName}.json`, json);
+    await commands.writeFile(`${output}/${engine}-${profileName}.md`, markdown);
+    if (recording) {
       await commands.writeFile(`baseline/${engine}-${profileName}.json`, json);
       await commands.writeFile(`baseline/${engine}-${profileName}.md`, markdown);
       /* I8: a record run keeps the better of the recorded and observed value, so it never loosens a gate. */

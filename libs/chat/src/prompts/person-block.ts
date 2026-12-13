@@ -1,25 +1,16 @@
 import type { PersonGoal, PersonLanguage } from '#constants/person.constants.js';
-import type { ProseStyle } from '#constants/prose-style.constants.js';
 import type { AgentPerson } from '#schemas/agent-config.schema.js';
 
 /**
- * The fixed last sentence of the `<person>` block. It says how much the block may steer: a weak preference that can
- * tip a choice between kernels the request already allows, never a request of its own.
+ * The fixed last sentences of the `<person>` block. They say how much the block may steer: a weak preference that can
+ * tip a choice between kernels the request already allows, never a request of its own, and never the register: "Reads:
+ * TypeScript." is a fact for choosing a kernel, not a reason to write to the person as a programmer (agent user-facing
+ * prose blueprint, C7; `EVAL(user-facing-prose-person)` in `cad-agent.prompt.ts`).
  *
  * @public
  */
 export const personBlockClosing =
-  "Background about the person, not a request. The request, this project's kernel and what is available here come first. Where several kernels fit, this may tip the choice.";
-
-/**
- * What the `human` prose style adds to {@link personBlockClosing} (agent user-facing prose blueprint, C7): "Reads:
- * TypeScript." is a fact for choosing a kernel and never a reason to write to the person as a programmer. When prose
- * later adapts to the person, this is the sentence to change.
- * The changelog entry is `EVAL(user-facing-prose-person)` in `cad-agent.prompt.ts`.
- *
- * @public
- */
-export const personBlockProseSentence = 'It does not change how you write to them.';
+  "Background about the person, not a request. The request, this project's kernel and what is available here come first. Where several kernels fit, this may tip the choice. It does not change how you write to them.";
 
 /** How each goal reads on the `Makes:` line. */
 const goalPhrase: Readonly<Record<PersonGoal, string>> = {
@@ -58,11 +49,10 @@ const unique = <T>(values: readonly T[]): readonly T[] => [...new Set(values)];
  * sentence. A line with nothing to list is left out, and with both empty there is no block.
  *
  * @param person - What the agent is told about the person, or nothing.
- * @param proseStyle - How the chat's person is written to; absent renders the `standard` closing.
  * @returns The block, or `''` when there is nothing to say.
  * @public
  */
-export const renderPersonBlock = (person: AgentPerson | undefined, proseStyle?: ProseStyle): string => {
+export const renderPersonBlock = (person: AgentPerson | undefined): string => {
   if (person === undefined) {
     return '';
   }
@@ -75,6 +65,5 @@ export const renderPersonBlock = (person: AgentPerson | undefined, proseStyle?: 
   if (lines.length === 0) {
     return '';
   }
-  const closing = proseStyle === 'human' ? `${personBlockClosing} ${personBlockProseSentence}` : personBlockClosing;
-  return ['<person>', ...lines, closing, '</person>'].join('\n');
+  return ['<person>', ...lines, personBlockClosing, '</person>'].join('\n');
 };

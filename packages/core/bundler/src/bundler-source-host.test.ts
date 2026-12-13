@@ -103,6 +103,7 @@ describe('createBundlerSourceHost', () => {
     expect(session.complete()).toEqual({
       dependencies: ['src/main.ts', 'src/value.ts'],
       detectedModules: [],
+      referencedPaths: [],
       unresolvedPaths: [],
       issues: [],
     });
@@ -113,6 +114,7 @@ describe('createBundlerSourceHost', () => {
     expect(next.complete()).toEqual({
       dependencies: [],
       detectedModules: ['replicad'],
+      referencedPaths: [],
       unresolvedPaths: [],
       issues: [],
     });
@@ -204,6 +206,7 @@ describe('createBundlerSourceHost', () => {
           'package.json',
         ],
         detectedModules: [],
+        referencedPaths: [],
         unresolvedPaths: [],
         issues: [],
       });
@@ -325,6 +328,63 @@ describe('createBundlerSourceHost', () => {
             'package-lock.json has esm-pkg@1.0.0 but Tau runs 2.0.0. Set "esm-pkg": "2.0.0" in package.json dependencies and run Install so the lock matches the kernel.',
         },
       ]);
+    });
+  });
+
+  describe('static asset imports', () => {
+    it('resolves a model or footprint import to its project path without reading its bytes', async () => {
+      const filesystem = createTestFileSystem({
+        'boards/main.tsx': '',
+        'boards/part.glb': 'glTF',
+        'models/Part.STEP': 'ISO-10303-21;',
+        'footprints/pad.kicad_mod': '(footprint "pad")',
+      });
+      const readFile = vi.spyOn(filesystem, 'readFile');
+      const session = createBundlerSourceHost({ filesystem }).beginSession({
+        mode: 'bundle',
+        signal: new AbortController().signal,
+        entryPath: 'boards/main.tsx',
+      });
+
+      const sources = [];
+      for (const specifier of ['./part.glb', '../models/Part.STEP', '/footprints/pad.kicad_mod']) {
+        // oxlint-disable-next-line no-await-in-loop -- one session resolves imports in order
+        const resolution = await session.resolve({ specifier, importer: 'boards/main.tsx' });
+        // oxlint-disable-next-line no-await-in-loop -- one session loads imports in order
+        sources.push(await session.load(resolution));
+      }
+
+      expect(sources).toEqual([
+        { id: 'boards/part.glb', text: '/boards/part.glb', intent: 'url', resolveDirectory: 'boards' },
+        { id: 'models/Part.STEP', text: '/models/Part.STEP', intent: 'url', resolveDirectory: 'models' },
+        {
+          id: 'footprints/pad.kicad_mod',
+          text: '/footprints/pad.kicad_mod',
+          intent: 'url',
+          resolveDirectory: 'footprints',
+        },
+      ]);
+      expect(readFile).not.toHaveBeenCalled();
+      expect(session.complete()).toMatchObject({
+        dependencies: ['boards/part.glb', 'footprints/pad.kicad_mod', 'models/Part.STEP'],
+        referencedPaths: ['boards/part.glb', 'footprints/pad.kicad_mod', 'models/Part.STEP'],
+        unresolvedPaths: [],
+      });
+    });
+
+    it('keeps an explicit query suffix and refuses a missing asset by its path, watching for it', async () => {
+      const session = bundleSession({ 'main.tsx': '', 'part.obj': 'v 0 0 0' }, 'main.tsx');
+
+      await expect(session.resolve({ specifier: './part.obj?raw', importer: 'main.tsx' })).resolves.toMatchObject({
+        kind: 'project',
+        intent: 'text',
+      });
+      const missing = await session.resolve({ specifier: './models/gone.stl', importer: 'main.tsx' });
+
+      expect(messageOf(missing)).toBe(
+        "Cannot find './models/gone.stl' imported by 'main.tsx': 'models/gone.stl' is not in the project.",
+      );
+      expect(session.complete()).toMatchObject({ referencedPaths: [], unresolvedPaths: ['models/gone.stl'] });
     });
   });
 

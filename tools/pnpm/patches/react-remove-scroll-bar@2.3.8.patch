@@ -1,0 +1,77 @@
+diff --git a/dist/es2015/component.js b/dist/es2015/component.js
+index 4a7ee5b055a3c1e26445977eea909e369aee857b..43a544538628b2ef2e1a41ac4ef02b2029c1d101 100644
+--- a/dist/es2015/component.js
++++ b/dist/es2015/component.js
+@@ -40,7 +40,7 @@ export var useLockAttribute = function () {
+ /**
+  * Removes page scrollbar and blocks page scroll when mounted
+  */
+-export var RemoveScrollBar = function (_a) {
++var LockScrollBar = function (_a) {
+     var noRelative = _a.noRelative, noImportant = _a.noImportant, _b = _a.gapMode, gapMode = _b === void 0 ? 'margin' : _b;
+     useLockAttribute();
+     /*
+@@ -51,3 +51,12 @@ export var RemoveScrollBar = function (_a) {
+     var gap = React.useMemo(function () { return getGapWidth(gapMode); }, [gapMode]);
+     return React.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? '!important' : '') });
+ };
++/* Tau (R1, I4): where the document renders `@taucad/ui`'s overlay root (`[data-slot="overlay-root"]`), a no-op: that
++   application's document never scrolls (`html, body { overflow: hidden }`), so there is no scroll bar to remove, and
++   the lock's <style> and <body> attribute only restyled the whole document on every modal open and close. Anywhere
++   else (a scrolling docs or marketing page, a bundle without the root) the original lock. */
++export var RemoveScrollBar = function (props) {
++    return typeof document !== 'undefined' && document.querySelector('[data-slot="overlay-root"]') !== null
++        ? null
++        : React.createElement(LockScrollBar, props);
++};
+diff --git a/dist/es2019/component.js b/dist/es2019/component.js
+index 96f6bbb506e7c26e46def0dc1876a34d349ea221..12320572b9193495a9d16c0a90249d24285f56f9 100644
+--- a/dist/es2019/component.js
++++ b/dist/es2019/component.js
+@@ -73,7 +73,7 @@ export const useLockAttribute = () => {
+ /**
+  * Removes page scrollbar and blocks page scroll when mounted
+  */
+-export const RemoveScrollBar = ({ noRelative, noImportant, gapMode = 'margin' }) => {
++const LockScrollBar = ({ noRelative, noImportant, gapMode = 'margin' }) => {
+     useLockAttribute();
+     /*
+      gap will be measured on every component mount
+@@ -83,3 +83,10 @@ export const RemoveScrollBar = ({ noRelative, noImportant, gapMode = 'margin' })
+     const gap = React.useMemo(() => getGapWidth(gapMode), [gapMode]);
+     return React.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? '!important' : '') });
+ };
++/* Tau (R1, I4): where the document renders `@taucad/ui`'s overlay root (`[data-slot="overlay-root"]`), a no-op: that
++   application's document never scrolls (`html, body { overflow: hidden }`), so there is no scroll bar to remove, and
++   the lock's <style> and <body> attribute only restyled the whole document on every modal open and close. Anywhere
++   else (a scrolling docs or marketing page, a bundle without the root) the original lock. */
++export const RemoveScrollBar = (props) => typeof document !== 'undefined' && document.querySelector('[data-slot="overlay-root"]') !== null
++    ? null
++    : React.createElement(LockScrollBar, props);
+diff --git a/dist/es5/component.js b/dist/es5/component.js
+index c29d6d8fe783a81bf1468511070f47db5c2fbacc..64c3ef2b65fb00276b5f543afa8b71d306f773be 100644
+--- a/dist/es5/component.js
++++ b/dist/es5/component.js
+@@ -45,7 +45,7 @@ exports.useLockAttribute = useLockAttribute;
+ /**
+  * Removes page scrollbar and blocks page scroll when mounted
+  */
+-var RemoveScrollBar = function (_a) {
++var LockScrollBar = function (_a) {
+     var noRelative = _a.noRelative, noImportant = _a.noImportant, _b = _a.gapMode, gapMode = _b === void 0 ? 'margin' : _b;
+     (0, exports.useLockAttribute)();
+     /*
+@@ -56,4 +56,13 @@ var RemoveScrollBar = function (_a) {
+     var gap = React.useMemo(function () { return (0, utils_1.getGapWidth)(gapMode); }, [gapMode]);
+     return React.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? '!important' : '') });
+ };
++/* Tau (R1, I4): where the document renders `@taucad/ui`'s overlay root (`[data-slot="overlay-root"]`), a no-op: that
++   application's document never scrolls (`html, body { overflow: hidden }`), so there is no scroll bar to remove, and
++   the lock's <style> and <body> attribute only restyled the whole document on every modal open and close. Anywhere
++   else (a scrolling docs or marketing page, a bundle without the root) the original lock. */
++var RemoveScrollBar = function (props) {
++    return typeof document !== 'undefined' && document.querySelector('[data-slot="overlay-root"]') !== null
++        ? null
++        : React.createElement(LockScrollBar, props);
++};
+ exports.RemoveScrollBar = RemoveScrollBar;

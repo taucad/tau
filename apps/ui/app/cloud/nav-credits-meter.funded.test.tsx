@@ -1,10 +1,16 @@
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ReactNode } from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactQuery from '@tanstack/react-query';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@taucad/ui/components/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@taucad/ui/components/dropdown-menu';
+import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { NavCreditsMeter } from '#cloud/nav-billing.funded.js';
 import { NavCreditsMeter as SelfHostNavCreditsMeter } from '#cloud/nav-billing.unfunded.js';
 
@@ -115,6 +121,54 @@ describe('NavCreditsMeter', () => {
     renderInMenu(<NavCreditsMeter />);
     expect(screen.getByText('0% left')).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Add credits' })).toBeInTheDocument();
+  });
+
+  it('should keep the info button a small button in the phone Account sheet, its tooltip shut until tapped', async () => {
+    // Vaul reads the media query when a drawer opens; jsdom has none.
+    vi.stubGlobal(
+      'matchMedia',
+      (media: string): MediaQueryList =>
+        ({
+          matches: false,
+          media,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      useCredits.mockReturnValue(balanceOf({ planGrantCreditAtoms: credits(1300) }));
+      const user = userEvent.setup();
+      render(
+        <ResponsiveSurfaceProvider isMobile container={undefined}>
+          <TooltipProvider>
+            <DropdownMenu isResponsive>
+              <DropdownMenuTrigger>Account</DropdownMenuTrigger>
+              <DropdownMenuContent drawerTitle='Account'>
+                <NavCreditsMeter />
+                <DropdownMenuItem>Files</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </TooltipProvider>
+        </ResponsiveSurfaceProvider>,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Account' }));
+      const files = await screen.findByRole('button', { name: 'Files' });
+      await waitFor(() => {
+        expect(files).toHaveFocus();
+      });
+      const info = screen.getByRole('button', { name: 'About monthly credits' });
+      // Not a full-width drawer row, which drew a grey block over the meter's label.
+      expect(info).not.toHaveAttribute('data-drawer-row');
+      expect(info).not.toHaveFocus();
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+      // A click, not a pointer sequence: vaul's drag release reads a transform jsdom does not compute.
+      fireEvent.click(info);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Used before purchased credits.');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('should show purchased credits without a monthly meter for a free account', () => {

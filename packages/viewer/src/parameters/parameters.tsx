@@ -5,6 +5,7 @@ import Form from '@rjsf/core';
 import type { RJSFSchema } from '@rjsf/utils';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import { cn } from '@taucad/ui/utils/cn';
+import { parameterFieldDensityClass } from '#parameters/parameter-select.jsx';
 import { templates, uiSchema, widgets } from '#parameters/rjsf-theme.jsx';
 import { rjsfFields } from '#parameters/rjsf-field-path.jsx';
 import type { ParameterEdit, RJSFContext, Units } from '#parameters/rjsf-context.js';
@@ -210,11 +211,11 @@ export function Parameters({
   return (
     <div
       data-slot='parameters'
-      /* Fields are 24px for a mouse and the 40px touch row under a coarse pointer, so every typed
-       * value, select and boolean row is a phone-sized target (I3). Inputs take 16px type there so
-       * iOS does not zoom the page on focus. */
+      /* Fields are 24px for a mouse, 36px on a phone under a coarse pointer (I3) and 28px on a touch tablet
+       * (compact touch, Rule 10); inputs take 16px type under a coarse pointer so iOS does not zoom on focus. */
       className={cn(
-        'group flex w-full flex-col [--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] pointer-coarse:[&_input]:text-base',
+        'group flex w-full flex-col',
+        parameterFieldDensityClass,
         presentation === 'catalog' && 'h-full',
         className,
       )}
@@ -237,7 +238,7 @@ export function Parameters({
                 placeholder={searchPlaceholder}
                 value={localFilterTerm}
                 // eslint-disable-next-line tau-lint/no-raw-text-size-in-density -- the pane's compact filter field keeps its desktop 14 px; at phone width `SearchInput`'s own `max-md:` type outranks it.
-                className='h-6 w-full bg-background text-sm pointer-coarse:h-10'
+                className='h-6 w-full bg-background text-sm pointer-coarse:h-10 md:pointer-coarse:h-8'
                 onChange={handleSearchChange}
                 onClear={clearSearch}
               />

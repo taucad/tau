@@ -1,5 +1,6 @@
 import { maxSatisfying, satisfies, validRange } from 'semver';
 
+import { packageWarningCodes } from '#package-lock.types.js';
 import type { PackageIssue, PackageLock, PackageLockEntry } from '#package-lock.types.js';
 import { fetchPackument, isPackageName, isRecord, stringRecord } from '#package-registry.js';
 import type { Packument, PackageRegistry } from '#package-registry.js';
@@ -17,7 +18,7 @@ export type ResolveDependencyTreeInput = {
   readonly signal: AbortSignal;
 };
 
-/** Resolution outcome. `lock` is absent when any issue other than `install-script-skipped` was found. @public */
+/** Resolution outcome. `lock` is absent when any issue that is not a {@link packageWarningCodes} warning was found. @public */
 export type ResolveDependencyTreeResult = {
   readonly lock?: PackageLock;
   readonly issues: readonly PackageIssue[];
@@ -310,7 +311,7 @@ const rootEntry = (manifest: Readonly<Record<string, unknown>>): PackageLockEntr
  * conflict-free `node_modules` level as npm 7+ does. Missing non-optional peers are installed beside their dependent;
  * optional dependencies are recorded with their `os`/`cpu` constraints. Nothing is downloaded or executed.
  * @param input - Manifest, optional previous lock and upgrade names, packument source and cancellation.
- * @returns The lock, or the issues that prevent one; `install-script-skipped` issues are warnings.
+ * @returns The lock, or the issues that prevent one; {@link packageWarningCodes} issues are warnings beside a lock.
  * @public
  */
 export const resolveDependencyTree = async (
@@ -328,6 +329,7 @@ export const resolveDependencyTree = async (
       issues.push(issue);
     }
   };
+  const warnings: PackageIssue[] = [];
 
   const previous = new Map<string, Map<string, PackageLockEntry>>();
   for (const [path, entry] of Object.entries(previousLock?.packages ?? {})) {
@@ -437,6 +439,8 @@ export const resolveDependencyTree = async (
   const queue: TreeNode[] = [root];
 
   // Placing at `level` must not change what an already-resolved edge below it sees, unless the new node satisfies it.
+  // Node resolves every import, a peer's included, from the importing package's own `node_modules` upward: a peer is
+  // placed beside its dependent, but a copy in the dependent's own folder still shadows it.
   const canPlace = (level: TreeNode, name: string, candidate: Pick<TreeNode, 'realName' | 'version'>): boolean =>
     [root, ...nodes].every(
       (holder) =>
@@ -445,8 +449,7 @@ export const resolveDependencyTree = async (
           if (edge.name !== name || edge.to === undefined || edge.spec === undefined) {
             return true;
           }
-          const start = edge.kind === 'peer' ? holder.parent : holder;
-          const shadowed = isWithin(start, level) && !isWithin(edge.to.parent, level);
+          const shadowed = !isWithin(edge.to.parent, level);
           return !shadowed || satisfiesSpec(candidate, edge.spec);
         }),
     );
@@ -511,6 +514,22 @@ export const resolveDependencyTree = async (
           }),
       );
       if (level === undefined) {
+        // As npm (arborist without --strict-peer-deps) rules: a peer that cannot be met is a refusal only when the
+        // project's own dependency declares it, because only then can package.json fix it. Between two packages the
+        // project does not list (an upstream release whose peer range lags its own dependency), npm keeps the
+        // version already there and warns "ERESOLVE overriding peer dependency"; refusing it would fail a project
+        // npm installs, on a registry change the author cannot act on.
+        const declaredByProject = root.edges.some((rootEdge) => rootEdge.to === node);
+        if (edge.kind === 'peer' && visible !== undefined && !declaredByProject) {
+          edge.to = visible;
+          report({
+            code: 'peer-override',
+            name: spec.name,
+            path: node.path,
+            message: `'${node.realName}@${node.version}' asks for peer '${edge.name}@${edge.raw}' but gets '${visible.realName}@${visible.version}', which its dependent installs beside it; kept as npm does. Neither package is in package.json, so a newer release of '${node.realName}' or its dependent is the fix.`,
+          });
+          continue;
+        }
         report({
           code: 'peer-conflict',
           name: spec.name,
@@ -541,9 +560,11 @@ export const resolveDependencyTree = async (
     }
   }
 
-  if (issues.length > 0) {
+  const refusals = issues.filter((issue) => !packageWarningCodes.has(issue.code));
+  if (refusals.length > 0) {
     return { issues };
   }
+  warnings.push(...issues);
   const flags = applyFlags(root, nodes);
   const sorted = [...nodes].sort((left, right) => comparePaths(left.path, right.path));
   const packages: Record<string, PackageLockEntry> = { '': rootEntry(manifest) };
@@ -551,7 +572,7 @@ export const resolveDependencyTree = async (
     const alias = node.path.slice(node.path.lastIndexOf('node_modules/') + 'node_modules/'.length) !== node.realName;
     packages[node.path] = { ...(alias ? { name: node.realName } : {}), ...node.entry, ...flags.get(node) };
     if (node.entry.hasInstallScript === true) {
-      issues.push({
+      warnings.push({
         code: 'install-script-skipped',
         name: node.realName,
         path: node.path,
@@ -568,6 +589,6 @@ export const resolveDependencyTree = async (
       requires: true,
       packages,
     },
-    issues,
+    issues: warnings,
   };
 };

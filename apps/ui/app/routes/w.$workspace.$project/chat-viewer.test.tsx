@@ -1461,14 +1461,14 @@ describe('ChatViewer reopen-renderer overlay', () => {
     expect(bar).toContainElement(screen.getByTestId('chat-stack-trace'));
   });
 
-  it('should make the viewer root the frame the shortcuts target and the container the bar sizes to', () => {
+  it('should make the viewer root the frame the shortcuts target, with no query container (R2)', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
     renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const root = screen.getByTestId('chat-viewer-layout');
     expect(root).toHaveAttribute('data-viewer-frame');
-    expect(root).toHaveClass('@container/viewer');
+    expect(root).not.toHaveClass('@container/viewer');
     expect(root).toContainElement(screen.getByRole('group', { name: 'Viewer controls' }));
   });
 
@@ -1525,15 +1525,10 @@ describe('ChatViewer reopen-renderer overlay', () => {
     expect(label).toHaveTextContent('Right Rim');
     expect(label).toHaveAttribute('aria-hidden', 'true');
     expect(label.className).toContain('pointer-events-none');
-    // The badge is placed from custom properties written straight to the
-    // layout element, so a pointer move never re-renders the viewer subtree.
-    expect(screen.getByTestId('chat-viewer-layout')).toHaveStyle(
-      '--viewer-hover-label-x: 64px; --viewer-hover-label-y: 72px',
-    );
-    expect(label).toHaveStyle({
-      left: 'var(--viewer-hover-label-x, 0px)',
-      top: 'var(--viewer-hover-label-y, 0px)',
-    });
+    // The badge is placed by its own translate, outside React: a pointer move
+    // restyles the label alone, never the viewer subtree.
+    expect(label.style.translate).toBe('72px calc(72px - 100% - 10px)');
+    expect(screen.getByTestId('chat-viewer-layout')).not.toHaveAttribute('style');
   });
 
   it('should place the hover badge on later pointer moves without re-rendering the viewer', () => {
@@ -1560,9 +1555,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     fireCanvasPointerMove(canvasRegion, { clientX: 160, clientY: 180 });
 
     expect(onRender.mock.calls.length).toBe(commitsAfterFirstMove);
-    expect(screen.getByTestId('chat-viewer-layout')).toHaveStyle(
-      '--viewer-hover-label-x: 150px; --viewer-hover-label-y: 160px',
-    );
+    expect(screen.getByTestId('model-component-name-badge').style.translate).toBe('158px calc(160px - 100% - 10px)');
   });
 
   it('should flip the hover badge above the pointer as the pointer nears the top of a grown bar', () => {
@@ -1576,13 +1569,13 @@ describe('ChatViewer reopen-renderer overlay', () => {
     // An own method: the prototype is already spied for every element.
     bottomControls.getBoundingClientRect = () => new DOMRect(18, 170, 484, 142);
     const canvasRegion = screen.getByTestId('cad-viewer-canvas-region');
-    const layout = screen.getByTestId('chat-viewer-layout');
 
     fireCanvasPointerMove(canvasRegion, { clientX: 74, clientY: 150 });
-    expect(layout).toHaveStyle('--viewer-hover-label-translate-y: calc(-100% - 10px)');
+    const label = screen.getByTestId('model-component-name-badge');
+    expect(label.style.translate).toBe('72px calc(130px - 100% - 10px)');
 
     fireCanvasPointerMove(canvasRegion, { clientX: 74, clientY: 100 });
-    expect(layout).toHaveStyle('--viewer-hover-label-translate-y: 10px');
+    expect(label.style.translate).toBe('72px 90px');
   });
 
   it('should hide the hovered component label when the pointer leaves the canvas region', () => {

@@ -14,6 +14,14 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { SearchInput } from '@taucad/ui/components/search-input';
+import { searchSurfaceFrame, useSearchSurface } from '@taucad/ui/components/search-surface';
+import {
+  DrawerGroupLabel,
+  DrawerList,
+  drawerGroupCardClass,
+  drawerRowAttributes,
+  drawerRowClass,
+} from '@taucad/ui/components/drawer';
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -126,6 +134,8 @@ export function SettingsSurface({
 }): React.JSX.Element {
   const { Content, Title, Description } = isEmbedded ? embeddedParts : dialogParts;
   const isMobile = useIsMobile();
+  // The phone sheet publishes the visual viewport on itself while it is open (Mobile UI Policy, Rule 5).
+  const surfaceReference = useSearchSurface<HTMLDivElement>();
   // A picker in a section pushes a page over it on a phone, never a drawer, and stays open on a choice (OP93).
   const {
     host: pageHost,
@@ -308,11 +318,26 @@ export function SettingsSurface({
       aria-label={`${active.label} settings`}
       tabIndex={-1}
       className={cn(
-        'min-h-0 min-w-0 flex-1 overflow-y-auto bg-muted/40 focus-visible:focus-outline',
-        isMobile ? 'p-4' : 'p-6 md:p-10',
+        'min-h-0 min-w-0 flex-1 overflow-y-auto focus-visible:focus-outline',
+        /* A phone's section is a drawer page: its cards sit on the drawer's ground, as the section list's do. */
+        isMobile ? 'bg-(--drawer-ground) p-4' : 'bg-muted/40 p-6 md:p-10',
       )}
     >
-      <div className='mx-auto flex max-w-3xl flex-col gap-6 [&_[data-settings-section]]:gap-3 [&_[data-settings-section]]:border-0 [&_[data-settings-section]]:bg-transparent [&_[data-settings-section]]:py-0 [&_[data-settings-section]>[data-slot=card-content]]:rounded-xl [&_[data-settings-section]>[data-slot=card-content]]:border [&_[data-settings-section]>[data-slot=card-content]]:bg-card [&_[data-settings-section]>[data-slot=card-content]]:py-4 [&_[data-settings-section]>[data-slot=card-content]:has(>[data-slot=settings-item])]:gap-0 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:pt-4 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:absolute [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:inset-x-0 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:top-0 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:border-t [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:content-[""] [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:last-child)]:pb-4 [&_[data-settings-section]>[data-slot=card-header]]:px-0 [&_[data-settings-section]>[data-slot=card-header]_[data-slot=card-description]]:hidden [&_[data-settings-section]>[data-slot=card-header]_[data-slot=card-title]]:text-sm [&_[data-settings-section]>[data-slot=card-header]_[data-slot=card-title]]:font-medium [&_[data-slot=card]]:shadow-none [&_h2]:text-sm [&_h2]:font-medium'>
+      <div
+        className={cn(
+          'mx-auto flex max-w-3xl flex-col gap-6 [&_[data-settings-section]]:gap-3 [&_[data-settings-section]]:border-0 [&_[data-settings-section]]:bg-transparent [&_[data-settings-section]]:py-0 [&_[data-settings-section]>[data-slot=card-content]]:rounded-xl [&_[data-settings-section]>[data-slot=card-content]]:py-4 [&_[data-settings-section]>[data-slot=card-content]:has(>[data-slot=settings-item])]:gap-0 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:pt-4 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:absolute [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:inset-x-0 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:top-0 [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:border-t [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:first-child)]:before:content-[""] [&_[data-settings-section]>[data-slot=card-content]>[data-slot=settings-item]:not(:last-child)]:pb-4 [&_[data-settings-section]>[data-slot=card-header]]:px-0 [&_[data-settings-section]>[data-slot=card-header]_[data-slot=card-description]]:hidden [&_[data-settings-section]>[data-slot=card-header]_[data-slot=card-title]]:text-sm [&_[data-settings-section]>[data-slot=card-header]_[data-slot=card-title]]:font-medium [&_[data-slot=card]]:shadow-none [&_h2]:text-sm [&_h2]:font-medium',
+          /* A phone's cards are the drawer's group cards (Rule 5): the card fill on the ground, an edge only where the
+             fill cannot carry it; a wider window keeps the bordered card. */
+          isMobile
+            ? cn(
+                '[&_[data-settings-section]>[data-slot=card-content]]:bg-(--drawer-card) [&_[data-settings-section]>[data-slot=card-content]]:edge-needed:border [&_[data-settings-section]>[data-slot=card-content]]:edge-needed:border-(--control-edge)',
+                '[&_[data-slot=settings-group]]:border-0 [&_[data-slot=settings-group]]:bg-(--drawer-card) [&_[data-slot=settings-group]]:edge-needed:border [&_[data-slot=settings-group]]:edge-needed:border-(--control-edge)',
+                // A group's label is the drawer's muted group label (`DrawerGroupLabel`).
+                '[&_h2]:text-muted-foreground',
+              )
+            : '[&_[data-settings-section]>[data-slot=card-content]]:border [&_[data-settings-section]>[data-slot=card-content]]:bg-card',
+        )}
+      >
         {isMobile ? null : (
           <Heading level={1} variant='title'>
             {active.label}
@@ -326,19 +351,34 @@ export function SettingsSurface({
 
   return (
     <Content
+      ref={isMobile ? surfaceReference : undefined}
       scroll='contained'
       className={cn(
         'h-[90dvh] max-w-[calc(100%-2rem)] grid-rows-[1fr] gap-0 overflow-hidden p-0 sm:max-w-6xl [&_[data-slot=input-group]]:bg-card [&_[data-slot=input]]:bg-card [&_[data-slot=select-trigger]]:bg-card [&_[data-slot=slider-input]]:bg-card [&_[data-slot=textarea]]:bg-card',
-        // Phones get a full-screen sheet; its headers carry a 40px close in place of the corner glyph.
+        // Phones get a full-screen sheet; its headers carry a 40px close in place of the corner glyph. It fills the
+        // visual viewport, so the header's search stays on screen while the keyboard is open.
         isMobile &&
-          'top-0 left-0 h-dvh max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none [&>[data-slot=dialog-close]]:hidden',
+          cn(
+            /* Header and page share the drawer's ground, as every phone sheet's do (Rule 6a). */
+            'left-0 max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-(--drawer-ground) sm:max-w-none [&>[data-slot=dialog-close]]:hidden',
+            searchSurfaceFrame(),
+          ),
       )}
       onOpenAutoFocus={(event) => {
         // A deep link owns focus: its reveal moves it to the content, not the dialog's first button.
         if (linkedDestination) {
           event.preventDefault();
         }
-        // The phone list opens on its first control, the header magnifier (OP92).
+        // The phone list opens on the header magnifier (OP92), past Close at the header's start (Rule 6a).
+        const magnifier = isMobile
+          ? event.currentTarget instanceof HTMLElement
+            ? event.currentTarget.querySelector<HTMLElement>('[data-slot=settings-search-trigger]')
+            : undefined
+          : undefined;
+        if (!event.defaultPrevented && magnifier) {
+          event.preventDefault();
+          magnifier.focus();
+        }
       }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
@@ -443,11 +483,11 @@ function SettingsNavigationPane({
   return (
     <aside
       className={cn(
-        'flex shrink-0 flex-col bg-sidebar',
+        'flex shrink-0 flex-col',
         isMobile
-          ? 'min-h-0 flex-1 gap-2 pb-4'
+          ? 'min-h-0 flex-1 gap-2 bg-(--drawer-ground) pb-4'
           : /* The column's 16 px gap gives Close settings 8 px of reach above and below (Rule 1, a touch tablet). */
-            'touch-gap-y-4 border-b p-4 max-md:max-h-[45%] md:w-64 md:border-r md:border-b-0',
+            'touch-gap-y-4 border-b bg-sidebar p-4 max-md:max-h-[45%] md:w-64 md:border-r md:border-b-0',
       )}
     >
       {isMobile ? (
@@ -456,14 +496,14 @@ function SettingsNavigationPane({
         </SettingsSheetHeader>
       ) : (
         <Button variant='ghost' className='w-full justify-start' onClick={close}>
-          <CloseIcon className='size-4' aria-hidden='true' /> Close settings
+          <CloseIcon aria-hidden='true' /> Close settings
         </Button>
       )}
       {isMobile ? null : <div>{search}</div>}
       <nav
         ref={listRef}
         aria-label='Settings navigation'
-        className={cn('min-h-0 overflow-y-auto', isMobile && 'flex-1 px-2')}
+        className={cn('min-h-0 overflow-y-auto', isMobile && 'flex-1 pt-2')}
       >
         {children}
       </nav>
@@ -492,92 +532,121 @@ function SettingsNavigationItems({
   if (isSearching) {
     return (
       <div className='space-y-4'>
-        <p role='status' className='px-2 text-xs text-muted-foreground'>
+        <p role='status' className={cn('text-xs text-muted-foreground', isMobile ? 'px-8' : 'px-2')}>
           {resultCount === 0
             ? 'No settings found'
             : `${resultCount} ${resultCount === 1 ? 'setting' : 'settings'} found`}
         </p>
         {resultCount === 0 ? (
-          <p className='px-2 text-sm text-muted-foreground'>
+          <p className={cn('text-sm text-muted-foreground', isMobile ? 'px-8' : 'px-2')}>
             Try a setting name or a word like theme, models, or storage.
           </p>
         ) : null}
-        {results.map(({ section, entries }) => (
-          <SidebarGroup key={section.id} role='group' aria-label={section.label} className='px-0'>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  size={isMobile ? 'lg' : 'default'}
-                  className='text-muted-foreground'
-                  data-return-focus={`section:${section.id}`}
-                  onClick={() => {
-                    navigate(section.id);
-                  }}
-                >
-                  <section.icon className='size-4 shrink-0' aria-hidden='true' />
-                  <span>{section.label}</span>
-                </SidebarMenuButton>
-                <SidebarMenuSub>
-                  {entries.map((entry) => (
-                    <SidebarMenuSubItem key={entry.id}>
-                      <SidebarMenuSubButton
-                        asChild
-                        title={entry.description}
-                        isActive={destination?.section === activeSection && destination.id === entry.id}
-                        className={cn(isMobile && 'h-11')}
-                      >
-                        <ButtonBase
-                          data-return-focus={`setting:${entry.id}`}
-                          onClick={() => {
-                            navigate(section.id, entry.id);
-                          }}
+        {isMobile ? (
+          <SettingsResultCards results={results} navigate={navigate} />
+        ) : (
+          results.map(({ section, entries }) => (
+            <SidebarGroup key={section.id} role='group' aria-label={section.label} className='px-0'>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    className='text-muted-foreground'
+                    data-return-focus={`section:${section.id}`}
+                    onClick={() => {
+                      navigate(section.id);
+                    }}
+                  >
+                    <section.icon className='size-4 shrink-0' aria-hidden='true' />
+                    <span>{section.label}</span>
+                  </SidebarMenuButton>
+                  <SidebarMenuSub>
+                    {entries.map((entry) => (
+                      <SidebarMenuSubItem key={entry.id}>
+                        <SidebarMenuSubButton
+                          asChild
+                          title={entry.description}
+                          isActive={destination?.section === activeSection && destination.id === entry.id}
                         >
-                          <span>
-                            {entry.label}
-                            {entry.matchedOption === undefined ? null : (
-                              <span className='text-muted-foreground'> › {entry.matchedOption}</span>
-                            )}
-                          </span>
-                        </ButtonBase>
-                      </SidebarMenuSubButton>
-                    </SidebarMenuSubItem>
-                  ))}
-                </SidebarMenuSub>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
+                          <ButtonBase
+                            data-return-focus={`setting:${entry.id}`}
+                            onClick={() => {
+                              navigate(section.id, entry.id);
+                            }}
+                          >
+                            <span>
+                              {entry.label}
+                              {entry.matchedOption === undefined ? null : (
+                                <span className='text-muted-foreground'> › {entry.matchedOption}</span>
+                              )}
+                            </span>
+                          </ButtonBase>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    ))}
+                  </SidebarMenuSub>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroup>
+          ))
+        )}
+      </div>
+    );
+  }
+  const groups = [...new Set(sections.map((section) => section.group))];
+  if (isMobile) {
+    /* A phone draws the sections as every drawer menu draws its groups: a muted label over one card of rows on the
+       drawer's ground, cards parted by spacing alone, hairlines from the row text (Rule 5, OP21, OP59). A row is a drawer
+       row, so it lights only while pressed or keyboard-focused, never for focus handed back to it. */
+    return (
+      <div data-slot='settings-list' className='flex flex-col gap-4'>
+        {groups.map((group) => (
+          <div key={group} role='group' aria-labelledby={`settings-list-group-${group}`}>
+            <DrawerGroupLabel id={`settings-list-group-${group}`} className='mt-0'>
+              {group}
+            </DrawerGroupLabel>
+            <DrawerList data-slot='settings-list-group' className={cn(drawerGroupCardClass, settingsCardRowsClass)}>
+              {sections
+                .filter((section) => section.group === group)
+                .map((section) => (
+                  <ButtonBase
+                    key={section.id}
+                    {...drawerRowAttributes}
+                    data-return-focus={`section:${section.id}`}
+                    className={cn(drawerRowClass, 'relative flex items-center')}
+                    onClick={() => {
+                      navigate(section.id);
+                    }}
+                  >
+                    <section.icon aria-hidden='true' />
+                    <span className='min-w-0 flex-1 truncate'>{section.label}</span>
+                    <ChevronRight className='size-4 text-muted-foreground' aria-hidden='true' />
+                  </ButtonBase>
+                ))}
+            </DrawerList>
+          </div>
         ))}
       </div>
     );
   }
   return (
-    <div className={cn('flex', isMobile ? 'flex-col' : 'md:flex-col')}>
-      {[...new Set(sections.map((section) => section.group))].map((group) => (
+    <div className='flex md:flex-col'>
+      {groups.map((group) => (
         <SidebarGroup key={group} className='shrink-0 px-0'>
-          <SidebarGroupLabel className={cn(!isMobile && 'max-md:hidden')}>{group}</SidebarGroupLabel>
-          {/* A phone draws each group as one card of rows, hairlines from the row text (OP21, OP59). */}
-          <SidebarMenu
-            data-slot={isMobile ? 'settings-list-group' : undefined}
-            className={cn(
-              isMobile &&
-                'gap-0 rounded-xl border bg-card p-1 [&>li:not(:first-child)]:before:absolute [&>li:not(:first-child)]:before:top-0 [&>li:not(:first-child)]:before:right-2 [&>li:not(:first-child)]:before:left-10 [&>li:not(:first-child)]:before:border-t [&>li:not(:first-child)]:before:content-[""]',
-            )}
-          >
+          <SidebarGroupLabel className='max-md:hidden'>{group}</SidebarGroupLabel>
+          <SidebarMenu>
             {sections
               .filter((section) => section.group === group)
               .map((section) => (
                 <SidebarMenuItem key={section.id}>
                   <SidebarMenuButton
-                    size={isMobile ? 'lg' : 'default'}
-                    isActive={!isMobile && activeSection === section.id}
+                    isActive={activeSection === section.id}
                     data-return-focus={`section:${section.id}`}
                     onClick={() => {
                       navigate(section.id);
                     }}
                   >
                     <section.icon className='size-4' aria-hidden='true' />
-                    <span className={cn(isMobile && 'min-w-0 flex-1 truncate')}>{section.label}</span>
-                    {isMobile ? <ChevronRight className='text-muted-foreground' aria-hidden='true' /> : null}
+                    <span>{section.label}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
@@ -588,10 +657,67 @@ function SettingsNavigationItems({
   );
 }
 
+/**
+ * A phone Settings card's rows: a responsive menu card's 20px leading icon and 12px gap, so the row text, and the
+ * hairline under it, start where every drawer menu's do.
+ */
+const settingsCardRowsClass =
+  'flex flex-col [--drawer-row-gap:0.75rem] [--drawer-row-icon:1.25rem] [--drawer-row-inset:1rem] [&_[data-drawer-row]>svg:first-child]:size-5';
+
+/**
+ * The search results on a phone, as the drawer's grouped cards (Rule 5, OP59): one card per section under its muted
+ * label, one 44px row per setting with a hairline from its text, and no tree guide. The card takes the fill and edge of
+ * the Settings root's group cards, on the same ground.
+ *
+ * @param props - The results, grouped by section, and where a tapped row navigates.
+ * @returns The cards.
+ */
+function SettingsResultCards({
+  results,
+  navigate,
+}: {
+  readonly results: ReturnType<typeof searchSettings>;
+  readonly navigate: (section: SettingsSection, id?: string) => void;
+}): React.JSX.Element {
+  return (
+    <>
+      {results.map(({ section, entries }) => (
+        <div key={section.id} role='group' aria-labelledby={`settings-result-group-${section.id}`}>
+          <DrawerGroupLabel id={`settings-result-group-${section.id}`} className='mt-0'>
+            {section.label}
+          </DrawerGroupLabel>
+          <DrawerList data-slot='settings-result-group' className={drawerGroupCardClass}>
+            {entries.map((entry) => (
+              <ButtonBase
+                key={entry.id}
+                {...drawerRowAttributes}
+                data-return-focus={`setting:${entry.id}`}
+                className={cn(drawerRowClass, 'relative flex items-center')}
+                onClick={() => {
+                  navigate(section.id, entry.id);
+                }}
+              >
+                <span className='min-w-0 flex-1 truncate'>
+                  {entry.label}
+                  {entry.matchedOption === undefined ? null : (
+                    <span className='text-muted-foreground'> › {entry.matchedOption}</span>
+                  )}
+                </span>
+                <ChevronRight className='text-muted-foreground' aria-hidden='true' />
+              </ButtonBase>
+            ))}
+          </DrawerList>
+        </div>
+      ))}
+    </>
+  );
+}
+
 const sheetTitleClassName = 'min-w-0 truncate text-base font-medium';
 
 /** Embedded hosts already own their focus boundary; Escape that clears search stays inside. */
 function EmbeddedSettingsContent({
+  ref,
   children,
   className,
   onEscapeKeyDown,
@@ -599,6 +725,7 @@ function EmbeddedSettingsContent({
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- delegates Escape from the focused search field.
     <div
+      ref={ref}
       className={cn(className, 'grid h-full w-full max-w-none sm:max-w-none')}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') {

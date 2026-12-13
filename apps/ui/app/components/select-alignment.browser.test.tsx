@@ -5,8 +5,10 @@ import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 // Only host/network authorities are fixtures; shipping controls and layout render unchanged.
+const fixtureProject = projectIdSchema.parse('proj_AlignAlignAlignAlign0');
 vi.mock('#environment.config.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   // eslint-disable-next-line @typescript-eslint/naming-convention -- Match the existing environment module's exported names.
@@ -102,11 +104,11 @@ it.each(
   const narrow = width === 320;
   const child =
     site === 'Role' || site === 'Role for teammate@example.test' ? (
-      <RevisionCollaborators projectId='fixture' />
+      <RevisionCollaborators projectId={fixtureProject} />
     ) : site === 'Who can open the link' ? (
       <PublicationAccessPanel
         apiBaseUrl='http://localhost:4000'
-        projectId='fixture'
+        projectId={fixtureProject}
         shareUrl='https://tau.example/s/tau~shr_fixture'
         visibility={narrow ? 'public' : 'private'}
         grants={[]}

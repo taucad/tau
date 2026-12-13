@@ -56,6 +56,7 @@ const routes: RouteConfigEntry[] = await flatRoutes({
     // Browser-only e2e fixtures, all with server loaders.
     '../../app/routes/[[]__e2e[]].*/**',
     '../../app/routes/[[]__debug[]].observability/**',
+    '../../app/routes/[[]__debug[]].viewport/**',
 
     // Developer pages (`/loader`, `/loader/glass`): the dev server and `TAU_DEBUG_ROUTES=1` builds only.
     ...debugRouteIgnores(process.env, '../../app/routes'),

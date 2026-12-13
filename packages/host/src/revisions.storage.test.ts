@@ -12,12 +12,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createIsomorphicGitRevisionPort, tauRemoteName, tauRemoteUrl } from '@taucad/revisions';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 import { createProjectRevisions } from '#revisions.js';
 import type { ProjectRevisions } from '#revisions.js';
 
 const apiBaseUrl = 'https://api.test';
-const projectId = 'project-usage';
+const projectId = projectIdSchema.parse('proj_Usage0Usage0Usage0Usa');
 const roots: string[] = [];
 const hosts: ProjectRevisions[] = [];
 

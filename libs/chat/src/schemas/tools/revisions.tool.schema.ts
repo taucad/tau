@@ -23,7 +23,12 @@ export const revisionsInputSchema = z.object({
     .max(100)
     .optional()
     .describe('log only. Most recent entries to list; defaults to all of them.'),
-  from: z.string().optional().describe('diff only. The older entry’s id. Omit to compare against an empty project.'),
+  from: z
+    .string()
+    .optional()
+    .describe(
+      'diff only. The older entry’s id. Omit to compare against the entry before it, or an empty project for the first entry.',
+    ),
   to: z.string().optional().describe('diff only. The newer entry’s id. Required for diff.'),
   revision: z
     .string()

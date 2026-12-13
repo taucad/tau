@@ -17,7 +17,8 @@ name: Release gate
 # - API tests (C2a): every `tag:scope:api` project's `test` (without `tag:ci:nightly-only`) against the PostgreSQL,
 #   Redis and MinIO containers `ci.yml`'s API job starts, after the protected migration job. Their credentials
 #   are the local development values in `apps/api/.env.example`; no secret is read.
-# - End-to-end (C2b): every ratcheted suite, one row per entry of a `test:e2e:queue` target's `dependsOn`, run as
+# - End-to-end (C2b): every ratcheted suite, one row per entry of a `test:e2e:queue` or `test:e2e:main` (ring 1, CI flake
+#   strategy reset WP7) target's `dependsOn`, run as
 #   `ci.yml`'s `e2e-queue` rows run them, for every project instead of the affected ones. `tag:ci:nightly-only`
 #   projects are left out, as the sweep leaves out their `test`.
 #
@@ -27,6 +28,13 @@ name: Release gate
 # - Viewer parity: `viewer-parity.yml` with `uncached`, every fixture captured in its eight shards and gated once,
 #   from GLBs generated on this commit (VP-1: the merge queue no longer runs it; a pull request runs it on its own
 #   inputs).
+# - Ring 1 (CI flake strategy reset, "Recommended architecture": "The release gate reads its latest result"): the
+#   latest completed run of `main-e2e.yml` on `main` at or before the gated commit. Red, or no such run, is a warning in
+#   the run and the verdict's summary, never a failed verdict: the gate already runs every `test:e2e:queue` and
+#   `test:e2e:main` suite itself (C2b), what ring 1 adds are probation rows that never gate (testing policy § 16.6), the
+#   Windows unit rows and shell conformance, and a red run at or before a fixed commit cannot turn green there, so a
+#   failed verdict would hold the candidate even after its red suite moved to the nightly with an owner. Each red suite
+#   has its issue on the flake tracker (`main-e2e.yml`, `Track red suites`).
 #
 # When (event-driven, nothing waits on a timer):
 # - A desktop candidate: when `release-build.yml` is requested for a `desktop-staging@*` or `desktop@*` tag,
@@ -353,10 +361,11 @@ jobs:
                 | $nodes[$project].data as $data
                 | select($data.tags // [] | index(["ci:nightly-only"]) | not)
                 | $data.targets as $targets
-                | select($targets["test:e2e:queue"] != null)
-                | $targets["test:e2e:queue"].dependsOn // [] | .[]
+                | ["test:e2e:queue", "test:e2e:main"][] as $list
+                | select($targets[$list] != null)
+                | $targets[$list].dependsOn // [] | .[]
                 | if type != "string" or ($targets[.] == null) then
-                    error("\($project):test:e2e:queue depends on \(tojson), which is not a target of \($project)")
+                    error("\($project):\($list) depends on \(tojson), which is not a target of \($project)")
                   elif ($targets[.].metadata.shards // 1) > 1 then
                     error("\($project):\(.) declares shards; the release end-to-end leg runs a suite as one job")
                   else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-"))} end]' \
@@ -494,12 +503,84 @@ jobs:
       ref: ${{ needs.reuse.outputs.ref }}
       uncached: true
 
+  # Ring 1's latest result at or before the gated commit (see the header): a report, never a failed verdict. The job
+  # continues on error, so an API hiccup does not turn a scheduled gate red.
+  ring-one:
+    name: Ring 1 at the gated commit
+    needs: [reuse]
+    if: needs.reuse.result == 'success' && needs.reuse.outputs.run-id == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      result: ${{ steps.read.outputs.result }}
+      run-id: ${{ steps.read.outputs.run-id }}
+    steps:
+      - name: Read the latest ring 1 run at or before the commit
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          SHA: ${{ needs.reuse.outputs.ref }}
+        run: |
+          set -euo pipefail
+          # Completed runs of `main`'s ring 1, newest first: "<id> <commit> <conclusion>". A run replaced while it was
+          # pending ends `cancelled` with no row run, so only a run that reached a verdict counts.
+          runs=$(gh api "repos/${GH_REPO}/actions/workflows/main-e2e.yml/runs?branch=main&status=completed&per_page=100" \
+            --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out") | "\(.id) \(.head_sha) \(.conclusion)"')
+          found=''
+          checked=0
+          while read -r run head conclusion; do
+            [ -n "$run" ] || continue
+            # The newest run on the commit or one of its ancestors. A bounded walk: older runs say less.
+            checked=$((checked + 1))
+            [ "$checked" -le 40 ] || break
+            if [ "$head" = "$SHA" ]; then
+              found="$run $head $conclusion"
+              break
+            fi
+            # A commit outside the gated commit's history (404) is not at or before it.
+            status=$(gh api "repos/${GH_REPO}/compare/${head}...${SHA}" --jq .status 2> /dev/null || true)
+            if [ "$status" = ahead ] || [ "$status" = identical ]; then
+              found="$run $head $conclusion"
+              break
+            fi
+          done <<< "$runs"
+          if [ -z "$found" ]; then
+            echo "result=none" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Ring 1::No completed ring 1 run (main-e2e.yml) on ${SHA} or an ancestor of it."
+            echo "No completed ring 1 run on ${SHA} or an ancestor of it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          read -r run head conclusion <<< "$found"
+          url="${SERVER}/${GH_REPO}/actions/runs/${run}"
+          echo "run-id=${run}" >> "$GITHUB_OUTPUT"
+          if [ "$conclusion" = success ]; then
+            echo "result=green" >> "$GITHUB_OUTPUT"
+            echo "Ring 1 is green at ${head:0:12} (run ${url}), the latest run at or before ${SHA:0:12}." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "result=red" >> "$GITHUB_OUTPUT"
+          # The red rows, by job name, without the machinery jobs.
+          red=$(gh api --paginate "repos/${GH_REPO}/actions/runs/${run}/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+              | select(.name | test("^(Plan the ring 1 rows|Report|Track red suites)$") | not) | .name')
+          echo "::warning title=Ring 1 red::Ring 1 is red at ${head:0:12} (run ${url}), the latest run at or before ${SHA:0:12}. The release gate reports it and does not fail; each red suite has an issue on the flake tracker."
+          {
+            echo "Ring 1 is **red** at \`${head:0:12}\` ([run ${run}](${url})), the latest run at or before \`${SHA:0:12}\`. Not a failed verdict; each red suite has an issue on the flake tracker (\`main-e2e: <suite> is red\`)."
+            echo
+            while read -r name; do
+              if [ -n "$name" ]; then echo "- ${name}"; fi
+            done <<< "$red"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # The verdict a promotion reads. Its name carries the commit, which is what `release-gate-verdict` looks for;
   # it passes on a reused verdict, or when the sweep, the formal matrix, the API tests, the end-to-end rows and
   # viewer parity all passed, and fails otherwise.
   verdict:
     name: Release gate verdict (${{ inputs.ref || github.event.workflow_run.head_sha || github.sha }})
-    needs: [reuse, sweep, formal, api, e2e, viewer-parity]
+    needs: [reuse, sweep, formal, api, e2e, viewer-parity, ring-one]
     if: ${{ !cancelled() && needs.reuse.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -513,6 +594,9 @@ jobs:
           API_RESULT: ${{ needs.api.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           VIEWER_PARITY_RESULT: ${{ needs.viewer-parity.result }}
+          # Reported, never required (see the header): green, red, none, or empty when the job did not report.
+          RING_ONE: ${{ needs.ring-one.outputs.result }}
+          RING_ONE_RUN: ${{ needs.ring-one.outputs.run-id }}
         run: |
           set -euo pipefail
           test "$REUSE_RESULT" = success
@@ -525,4 +609,9 @@ jobs:
           test "$API_RESULT" = success || { echo "::error::The release API tests did not pass ($API_RESULT)."; exit 1; }
           test "$E2E_RESULT" = success || { echo "::error::The release end-to-end rows did not pass ($E2E_RESULT)."; exit 1; }
           test "$VIEWER_PARITY_RESULT" = success || { echo "::error::Release viewer parity did not pass ($VIEWER_PARITY_RESULT)."; exit 1; }
+          case "${RING_ONE:-unread}" in
+            green) echo "Ring 1 is green at or before this commit (run $RING_ONE_RUN)." ;;
+            red) echo "::warning title=Ring 1 red::Ring 1 is red at or before this commit (run $RING_ONE_RUN); reported, not required." ;;
+            *) echo "::warning title=Ring 1::No ring 1 result at or before this commit (${RING_ONE:-the job did not report})." ;;
+          esac
           echo "Release gate passed."

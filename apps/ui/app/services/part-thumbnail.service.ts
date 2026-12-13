@@ -51,7 +51,13 @@ const previewQuality = 0.95;
 // 1536 and 1 px at 256, so a row keeps the same edge weight relative to the part as the gallery.
 // Captures use the light scheme's look, chosen by the operator on 2026-11-05 for black edges.
 const previewLook = (size: number) =>
-  buildViewerCaptureImageOptions({ width: size, height: size, colorScheme: 'light', displayWidth: 512 });
+  buildViewerCaptureImageOptions({
+    width: size,
+    height: size,
+    colorScheme: 'light',
+    displayWidth: 512,
+    backdrop: false,
+  });
 
 /** A requested part with the largest rendition any of its callers shows. */
 type QueuedPart = PartThumbnailRequest & Readonly<{ size: number }>;

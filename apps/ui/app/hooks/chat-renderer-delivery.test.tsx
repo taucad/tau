@@ -200,6 +200,7 @@ it('should render first held reasoning through production ChatMessage before dur
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
   const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
     runId: 'run',
+    attempt: 0,
     leaseTurnId: undefined,
     request: {
       kind: 'send',

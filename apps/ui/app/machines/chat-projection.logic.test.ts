@@ -38,6 +38,7 @@ import {
   selectRunElsewhereRecheckDelay,
   selectRunFailure,
   selectPosition,
+  selectLiveAnchor,
   selectRunPhase,
   selectTranscript,
   selectTranscriptSource,
@@ -1826,6 +1827,10 @@ it.each(['live delta', 'durable checkpoint'] as const)(
         offset: 0,
       },
     }).state;
+    if (delivery === 'durable checkpoint') {
+      // A checkpoint never changes an anchored block (D6): the subscription that anchored it is replaced first.
+      state = reduceChatProjection(state, { type: 'unanchor-live' }).state;
+    }
     const previous = state;
     const previousLive = previous.live!;
     const tailKey = JSON.stringify(['run_1', 'active-tail', 0]);
@@ -2439,6 +2444,106 @@ it.each(['text', 'thinking'] as const)(
     });
   },
 );
+
+describe('anchored presentation keeps what a block presents (D6)', () => {
+  const identity = { chatId: 'chat_1', runId: 'run_1', messageId: 'streamed', contentIndex: 0 } as const;
+  const running = [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')];
+  const checkpoint = (kind: 'text' | 'thinking', content: string, sequence = 2) =>
+    logRow(sequence, {
+      type: 'message.appended',
+      message: {
+        id: 'streamed',
+        role: 'assistant',
+        content: kind === 'text' ? [{ type: 'text', text: content }] : [{ type: 'thinking', thinking: content }],
+        metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } },
+      },
+    });
+  type LiveEvent = Extract<ChatProjectionEvent, { type: 'live' }>['event'];
+  const live = (state: ChatProjection, event: LiveEvent): ChatProjection =>
+    reduceChatProjection(state, { type: 'live', event }).state;
+  const start = (kind: 'text' | 'thinking'): LiveEvent =>
+    kind === 'text'
+      ? { ...identity, type: 'text-start', phase: 'commentary' }
+      : { ...identity, type: 'thinking-start', reasoningSummary: 'Checking fit', timestamp: 1000 };
+  const delta = (kind: 'text' | 'thinking', text: string, offset?: number): LiveEvent => ({
+    ...identity,
+    type: kind === 'text' ? 'text-delta' : 'thinking-delta',
+    delta: text,
+    ...(offset === undefined ? {} : { offset }),
+  });
+  /** The block's part in the transcript, with the presentation the activity cue reads. */
+  const part = (state: ChatProjection, kind: 'text' | 'thinking') =>
+    selectTranscript(state)
+      .flatMap((message) => message.parts)
+      .findLast((candidate) => candidate.type === (kind === 'text' ? 'text' : 'reasoning'));
+  const presentation = (kind: 'text' | 'thinking') =>
+    kind === 'text' ? { messagePhase: 'commentary' } : { reasoningSummary: 'Checking fit', reasoningStartedAtMs: 1000 };
+
+  it.each(['text', 'thinking'] as const)(
+    "should keep a %s block's presentation when a catch-up keeps the anchored block behind its captured checkpoint",
+    (kind) => {
+      const base = project(running, 1);
+      const shown = live(live(base, start(kind)), delta(kind, 'ab', 0));
+      const captured = project([...running, checkpoint(kind, 'abcd')], 1);
+      const next = reduceChatProjection(shown, { type: 'catch-up', base, projection: captured }).state;
+      expect(part(next, kind)).toMatchObject({ text: 'ab', providerMetadata: { common: presentation(kind) } });
+      if (kind === 'text') {
+        /* The captured checkpoint says the host stopped writing; the kept block keeps saying so (chat activity R1). */
+        expect(part(next, kind)).toMatchObject({ providerMetadata: { common: { streamState: 'checkpoint' } } });
+      }
+    },
+  );
+
+  it.each(['text', 'thinking'] as const)(
+    "should keep a %s block's presentation when a tail entry replaces its durable view",
+    (kind) => {
+      let state = live(live(project(running, 1), start(kind)), delta(kind, 'a', 0));
+      state = reduceChatProjection(state, { type: 'unanchor-live' }).state;
+      state = reduceChatProjection(state, { type: 'batch', answer: batch([checkpoint(kind, 'abcd')], 2, 3) }).state;
+      state = live(state, delta(kind, 'ab', 0));
+      expect(part(state, kind)).toMatchObject({ text: 'ab', providerMetadata: { common: presentation(kind) } });
+    },
+  );
+
+  it.each(['text', 'thinking'] as const)(
+    'should keep a %s block anchored when a catch-up captures a checkpoint equal to what it shows',
+    (kind) => {
+      const base = project(running, 1);
+      const shown = live(live(base, start(kind)), delta(kind, 'ab', 0));
+      const captured = project([...running, checkpoint(kind, 'ab')], 1);
+      let next = reduceChatProjection(shown, { type: 'catch-up', base, projection: captured }).state;
+      expect(selectLiveAnchor(next, identity)).toMatchObject({ anchored: true, durableView: false });
+      next = live(next, delta(kind, 'c'));
+      expect(part(next, kind)).toMatchObject({ text: 'abc' });
+    },
+  );
+
+  it.each(['text', 'thinking'] as const)(
+    'should drop the anchor of a %s block whose captured checkpoint closed it',
+    (kind) => {
+      const base = project(running, 1);
+      const shown = live(live(base, start(kind)), delta(kind, 'ab', 0));
+      const captured = project(
+        [
+          ...running,
+          logRow(2, {
+            type: 'message.appended',
+            message: {
+              id: 'streamed',
+              role: 'assistant',
+              content: kind === 'text' ? [{ type: 'text', text: 'ab' }] : [{ type: 'thinking', thinking: 'ab' }],
+            },
+          }),
+        ],
+        1,
+      );
+      const next = reduceChatProjection(shown, { type: 'catch-up', base, projection: captured }).state;
+      /* The captured row closed the block: no overlay is kept for its anchor, and the durable view shows it. */
+      expect(next.live).toBeUndefined();
+      expect(part(next, kind)).toMatchObject({ text: 'ab' });
+    },
+  );
+});
 
 describe('durable tool results read after the next step went live (LiveOverlay.tla)', () => {
   const calls = ['skill', 'main', 'config'] as const;

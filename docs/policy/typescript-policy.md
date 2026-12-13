@@ -3,7 +3,7 @@ title: 'TypeScript Policy'
 description: 'Type assertion rules, mock typing patterns, generic inference, and common gotchas for safe TypeScript usage across the Tau monorepo.'
 status: active
 created: '2026-03-09'
-updated: '2026-11-30'
+updated: '2026-12-10'
 related:
   - docs/policy/testing-policy.md
   - docs/research/branded-ids-blueprint.md
@@ -375,9 +375,11 @@ export const projectIdSchema: IdSchema<ProjectId> = idSchema(
 
 A value gets a kind only by parsing with its schema, or by an owner's mint, which parses. Never cast to an id kind (`as ProjectId`, `as ProjectId[]`), never erase a type on the way to one (`as never`, `as any`), never narrow to one with a type guard (`x is ProjectId`, unless the target is a closed set declared in the same module), never give one as a type argument (`cast<ProjectId>(x)`, `useState<ProjectId>()`, `z.custom<ProjectId>`), never type a Zod schema to produce one (`z.ZodType<ProjectId>`), never declare an overload that returns one when its implementation does not, never `declare` a value or function typed with one, and never call `.brand()` outside `@taucad/ids`. Import `Id`, `IdSchema` and `idSchema` from `@taucad/ids` by name, unrenamed and from no other module; never re-export them, and only call `idSchema`, over a format call or a same-file const of one. Never declare the same brand name twice. A kind exports its schema as `<kind>Schema: IdSchema<Kind>` and its mint as `generate<Kind>()`, and no guard (`isProjectId`): a caller uses `schema.safeParse`. The rules see syntax, not types: a value typed `any` (`JSON.parse`, an untyped dependency) assigns to a kind without any of the forms above, so parse every such value at the boundary where it arrives.
 
+A Tau Cloud project is addressed only through `@taucad/project-core/cloud-path` with a `ProjectId`, and a working copy's route key reaches one only through `cloudProjectOf`: never hand-build a `/v1/projects/` or `/v1/git/` URL, and never parse a route key with `projectIdSchema`.
+
 **Why**: Ids are otherwise strings whose checks drift; a brand turns two kinds meeting into a compile error and leaves one check per kind.
 
-**Enforced by**: `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds`. Projects not yet migrated are held at `warn` with a count baseline ([Lint policy, branded-id rules](lint-policy.md#branded-id-rules--oxlint-ratcheted)).
+**Enforced by**: `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds`; for the cloud address, `tau-lint/cloud-url-via-builder`, `tau-lint/project-id-signature` (held at `error` in the cloud-client modules) and `tau-lint/project-id-parse-owner`. Projects not yet migrated are held at `warn` with a count baseline ([Lint policy, branded-id rules](lint-policy.md#branded-id-rules--oxlint-ratcheted)).
 
 ## Anti-Patterns
 

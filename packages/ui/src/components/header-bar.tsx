@@ -57,8 +57,8 @@ function HeaderBarSlot({
  * export const example = createElement(
  *   HeaderBar,
  *   {
- *     start: createElement(Button, { variant: 'outline', size: 'icon-sm', 'aria-label': 'Back' }),
- *     end: createElement(Button, { variant: 'outline', size: 'icon-sm', 'aria-label': 'Close' }),
+ *     start: createElement(Button, { variant: 'outline', size: 'icon-dense', 'aria-label': 'Back' }),
+ *     end: createElement(Button, { variant: 'outline', size: 'icon-dense', 'aria-label': 'Close' }),
  *   },
  *   'Select model',
  * );

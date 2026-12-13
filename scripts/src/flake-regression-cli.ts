@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- GitHub REST JSON fields. */
 /**
  * Flaky-regression detection and bisect: the IO half (`flake-regression.ts` holds the logic). `flake-regression.yml`
- * runs it after each flake ledger ingestion.
+ * runs it when the operator dispatches it.
  *
  * Reads the ledger state from the `flake-ledger` branch (read only), finds the flaky-regression candidates, and makes
  * sure each candidate without a bisect has an open issue in the flake inbox (`flake`, `flake:regression`; at most five
@@ -16,13 +16,18 @@
  * the issue. It changes no ledger or quarantine state. Bisect state markers count only from the workflow's own
  * account, so another commenter cannot suppress or fake a bisect.
  *
+ * The issue lives on the private flake tracker (CI flake strategy reset, ruling O4; `ci-flake-tracker.ts`) when
+ * `FLAKE_TRACKER_TOKEN` is set: it is found, opened and commented on there, as the ledger's owner issues are. Without
+ * the token it stays on the repository itself. The ledger state, the history and the probes stay on the repository.
+ *
  * Usage: node scripts/src/flake-regression-cli.ts [--state-file <path>] [--state-branch flake-ledger]
  *          [--id <identity>] [--good <sha>] [--bad <sha>] [--modes repeat,cpu,parallel] [--dry-run]
  *          [--summary <file>] [--max-requests 3000]
  * `--id` bisects that identity whatever the detection says (an operator's dispatch); `--good` and `--bad` replace the
  * commits the ledger gives. `--dry-run` detects and prints, and writes and dispatches nothing.
  * Env: GITHUB_TOKEN (`contents: read` for the state and history, `issues: write`, `actions: write` to dispatch
- * `flake-repro.yml` and read its runs), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
+ * `flake-repro.yml` and read its runs), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL, FLAKE_TRACKER_TOKEN
+ * (`issues: write` on the tracker) and FLAKE_TRACKER_REPOSITORY (default taucad/tau-brain).
  * Exit codes: 0 done (or nothing to do); 1 an API failure; 2 usage.
  */
 import { execFileSync } from 'node:child_process';
@@ -38,6 +43,7 @@ import { parseArgs } from 'node:util';
 import { client, isMarkerAuthor, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import { branchStore, fileStore, stateBranch } from '#ci-flake-ledger-store.js';
+import { trackerFollowUp, trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
 import type { StateStore } from '#ci-flake-ledger-store.js';
 import type { IdentityState } from '#ci-flake-ledger-state.js';
 import {
@@ -508,7 +514,10 @@ export type InvocationOptions = {
 };
 
 export type InvocationDeps = {
+  /** The repository's client, with issues routed to the flake tracker (`ci-flake-tracker.ts`). */
   readonly github: Client;
+  /** The reference to an issue in the repository's text (`#n`, or `<tracker>#n`); default `#n`. */
+  readonly ref?: (issue: number) => string;
   readonly store: StateStore;
   readonly roots: ReadonlyMap<string, string>;
   /** The prober for one identity. */
@@ -610,6 +619,7 @@ const bisectCandidate = async (
 /** Detect, flag and bisect: everything one run of `flake-regression.yml` does. */
 export const runInvocation = async (options: InvocationOptions, deps: InvocationDeps): Promise<InvocationResult> => {
   const { github } = deps;
+  const ref = deps.ref ?? ((issue: number) => `#${issue}`);
   const log =
     deps.log ??
     ((line: string) => {
@@ -657,7 +667,7 @@ export const runInvocation = async (options: InvocationOptions, deps: Invocation
     const markers = existing === undefined ? [] : await automationComments(github, existing);
     const recorded = bisectRecorded(markers, candidate.onset.failedRun, deps.now());
     if (recorded.state !== undefined && options.id === undefined) {
-      log(`${candidate.id}: bisect ${recorded.state} on #${existing ?? '?'}`);
+      log(`${candidate.id}: bisect ${recorded.state} on ${existing === undefined ? '#?' : ref(existing)}`);
       continue;
     }
     // oxlint-disable-next-line no-await-in-loop -- as above
@@ -673,7 +683,7 @@ export const runInvocation = async (options: InvocationOptions, deps: Invocation
   const { result, comment: body } = await bisectCandidate(chosen, options, deps);
   lines.push(
     '',
-    `Bisected ${chosen.candidate.id.replaceAll('`', "'")} on #${chosen.issue}: ${result.outcome}${result.culprit ? ` ${result.culprit}` : ''}.`,
+    `Bisected ${chosen.candidate.id.replaceAll('`', "'")} on ${ref(chosen.issue)}: ${result.outcome}${result.culprit ? ` ${result.culprit}` : ''}.`,
   );
   return {
     candidates,
@@ -723,6 +733,17 @@ const main = async (args: readonly string[]): Promise<number> => {
   const repository = process.env['GITHUB_REPOSITORY'] ?? 'taucad/tau';
   const api = process.env['GITHUB_API_URL'] ?? 'https://api.github.com';
   const github = client({ api, token, repository, maxRequests });
+  // The regression's issue goes where the ledger's owner issues go (ruling O4).
+  const tracker = trackerRepository(process.env);
+  if (tracker === undefined && !values['dry-run']) {
+    console.log(`::warning title=Flake tracker::${trackerFollowUp}`);
+  }
+  const routing = trackerRouting(
+    github,
+    tracker === undefined
+      ? undefined
+      : client({ api, token: process.env['FLAKE_TRACKER_TOKEN'] ?? '', repository: tracker, maxRequests }),
+  );
   const store = values['state-file'] ? fileStore(values['state-file']) : branchStore(github, values['state-branch']);
   const workflow = 'flake-repro.yml';
   const result = await runInvocation(
@@ -734,7 +755,8 @@ const main = async (args: readonly string[]): Promise<number> => {
       dryRun: values['dry-run'],
     },
     {
-      github,
+      github: routing.client,
+      ref: routing.ref,
       store,
       roots: projectRoots(process.cwd()),
       prober: (identity) =>

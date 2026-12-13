@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
-import { MessageCommentList } from '#components/comments/comment-list.js';
+import { DraftCommentList, MessageCommentList } from '#components/comments/comment-list.js';
+import { useDraftActions, useDraftSelector } from '#hooks/use-chat.js';
 import { ShownCommentsProvider, useShownComments } from '#components/comments/shown-comments.js';
 
 vi.mock('#hooks/use-chat.js', () => ({ useDraftActions: vi.fn(), useDraftSelector: vi.fn() }));
@@ -78,5 +79,33 @@ describe('MessageCommentList', () => {
       </ShownCommentsProvider>,
     );
     expect(screen.getByRole('status')).toHaveTextContent('none');
+  });
+});
+
+describe('DraftCommentList', () => {
+  it("should draw the draft's comments on the sent surface, with the part over words edited in place", async () => {
+    const user = userEvent.setup();
+    const setDraftAnnotations = vi.fn();
+    vi.mocked(useDraftActions).mockReturnValue({
+      setDraftAnnotations,
+      removeDraftAttachment: vi.fn(),
+    } as unknown as ReturnType<typeof useDraftActions>);
+    vi.mocked(useDraftSelector).mockImplementation(((select: (state: unknown) => unknown) =>
+      select({ draftAnnotations: pinned, draftAttachments: [] })) as typeof useDraftSelector);
+    render(<DraftCommentList mode='main' />);
+
+    const list = screen.getByRole('list', { name: 'Comments' });
+    expect(list.className).toContain('bg-muted');
+    expect(screen.getByText('Hub')).toBeInTheDocument();
+    const words = screen.getByRole('textbox', { name: 'Comment 1' });
+    expect(words.tagName).toBe('TEXTAREA');
+    await user.type(words, '{Enter}');
+    expect(setDraftAnnotations).not.toHaveBeenCalled();
+    await user.type(words, '!');
+    expect(setDraftAnnotations).toHaveBeenLastCalledWith(
+      expect.objectContaining({ comments: [expect.objectContaining({ text: 'Taller!' })] }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Remove comment 1' }));
+    expect(setDraftAnnotations).toHaveBeenLastCalledWith(expect.objectContaining({ comments: [] }));
   });
 });

@@ -5,7 +5,8 @@ import * as target from '#support/external-target.js';
 import { prepareComposerPage } from '#support/chat-attachments.js';
 
 /**
- * The phone viewer bar on the real project route (D6–D8, T5, T6, T9; WP8): one centred line of 36px toolbar tools with
+ * The phone viewer bar on the real project route (D6–D8, T5, T6, T9; WP8): closed behind the show and hide toggle in the
+ * stage's bottom-right corner until tapped, then one line of 36px toolbar tools beside the toggle, with
  * no fullscreen, the tools a narrow frame cannot hold in a trailing More tools drawer, AR only where it can launch (never in Chromium, which has no Quick Look), nothing scrolling sideways, and
  * no control inside the model's image. Running tools keep their rows inside the stage and the controls line whole.
  */
@@ -19,6 +20,7 @@ type Layout = Readonly<{
   frame: Box;
   bar: Box;
   group: Box;
+  toggle: Box;
   buttons: ReadonlyArray<Readonly<{ name: string; box: Box; insideImage: boolean }>>;
   pageOverflow: number;
   rows?: Readonly<{ box: Box; scrollWidth: number; clientWidth: number }>;
@@ -58,10 +60,15 @@ const readLayout = async (): Promise<Layout> =>
       throw new Error('The viewer bar is not on a viewer stage.');
     }
     const rows = bar.querySelector('[data-slot="viewer-tool-rows"]');
+    const toggle = frame.querySelector('[data-slot="viewer-controls-toggle"]');
+    if (!toggle) {
+      throw new Error('The viewer has no show and hide toggle.');
+    }
     return {
       frame: toBox(frame),
       bar: toBox(bar),
       group: toBox(group),
+      toggle: toBox(toggle),
       buttons: [...group.querySelectorAll('button')]
         .filter((button) => button.getClientRects().length > 0)
         .map((button) => ({
@@ -74,7 +81,16 @@ const readLayout = async (): Promise<Layout> =>
     };
   });
 
-const centre = (box: Box): number => (box.left + box.right) / 2;
+/**
+ * The bar opens out of the corner: it ends 4 px before the toggle (a drawer header's button gap), which sits 16 px in
+ * from the stage's right edge (12 px under 330 px), centred over a drawer header's Close.
+ */
+const expectDocked = (layout: Layout): void => {
+  const inset = layout.frame.right - layout.frame.left < 330 ? 12 : 16;
+  expect(layout.frame.right - layout.toggle.right).toBeCloseTo(inset, 0);
+  expect(layout.toggle.left - layout.bar.right).toBeCloseTo(4, 0);
+  expect(layout.bar.bottom).toBeCloseTo(layout.toggle.bottom, 0);
+};
 
 async function openStage(viewport: { width: number; height: number }): Promise<void> {
   await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
@@ -85,7 +101,10 @@ async function openStage(viewport: { width: number; height: number }): Promise<v
   await target.expectVisible(navigation(), 60_000);
   // Model restores the stage (D8).
   await target.click(navButton('Model'), { touch: true });
-  await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
+  await target.expectAttribute(navButton('Model'), 'aria-current', 'page');
+  // A phone's bar starts closed behind the toggle in the stage's corner.
+  await target.expectCount(controls(), 0);
+  await target.click(selectors.getByRole('button', { name: 'Show viewer tools' }), { touch: true });
   await target.expectVisible(controls(), 60_000);
   await target.expectVisible(controls().getByRole('button', { name: 'Section view' }), 60_000);
 }
@@ -93,7 +112,7 @@ async function openStage(viewport: { width: number; height: number }): Promise<v
 test.each([
   { width: 320, height: 640 },
   { width: 390, height: 844 },
-])('centres one line of 36px viewer tools with no fullscreen at $width×$height', async (viewport) => {
+])('opens one line of 36px viewer tools beside the toggle, with no fullscreen, at $width×$height', async (viewport) => {
   await openStage(viewport);
   const layout = await readLayout();
   const names = layout.buttons.map((button) => button.name);
@@ -102,18 +121,18 @@ test.each([
   // The grid size and units moved into Viewer settings, so Section starts the tools.
   const tools = names.slice(names.indexOf('Section view'));
   expect(names.filter((name) => name.startsWith('Grid '))).toEqual([]);
-  expect(tools).toEqual(expect.arrayContaining(['Section view', 'Measure', 'Fit view', 'Viewer settings']));
-  expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Measure'));
-  expect(tools.indexOf('Measure')).toBeLessThan(tools.indexOf('Fit view'));
+  // A phone has no Measure.
+  expect(tools).toEqual(expect.arrayContaining(['Section view', 'Fit view', 'Viewer settings']));
+  expect(names).not.toContain('Measure');
+  expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Fit view'));
   expect(tools.indexOf('Fit view')).toBeLessThan(tools.indexOf('Viewer settings'));
-  // A frame narrower than 384px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
-  // (WP8); a 390px frame keeps every tool in the line.
-  expect(tools.at(-1)).toBe(names.includes('More tools') ? 'More tools' : 'Viewer settings');
-  if (viewport.width >= 384) {
-    expect(names).not.toContain('More tools');
-  } else {
-    expect(names).not.toContain('Capture view to chat');
-  }
+  // A frame narrower than 375px leaves Capture view to chat, when the chat offers it, out of its place in the line
+  // (WP8, with the toggle beside the line); as the one tool left out, it is drawn at the line's end in place of More
+  // tools, since a menu of one is no menu. From 375px every tool keeps its place in the line.
+  expect(names).not.toContain('More tools');
+  expect(tools.at(-1)).toBe(
+    viewport.width < 375 && names.includes('Capture view to chat') ? 'Capture view to chat' : 'Viewer settings',
+  );
   expect(names).not.toContain('Enter fullscreen');
   expect(names).not.toContain('View in your space');
 
@@ -136,7 +155,7 @@ test.each([
     }
   }
 
-  expect(Math.abs(centre(layout.group) - centre(layout.frame))).toBeLessThanOrEqual(1);
+  expectDocked(layout);
   expect(layout.group.left).toBeGreaterThanOrEqual(layout.frame.left);
   expect(layout.group.right).toBeLessThanOrEqual(layout.frame.right);
   expect(layout.pageOverflow).toBeLessThanOrEqual(0);
@@ -161,7 +180,9 @@ test.each([
   expect(box.x).toBeGreaterThanOrEqual(-0.5);
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 0.5);
   expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 0.5);
+  /* Its top is on screen; below it the drawer is laid out at full height, the rest off screen until it is raised, never
+   * squeezed into the detent (OP79). */
+  expect(box.y).toBeLessThan(viewport.height);
 
   // One reset for the whole sheet, disabled while every setting has its default, and no per-setting reset (OP17).
   await target.expectCount(drawer.getByRole('button', { name: /^Reset /u }), 1);
@@ -169,10 +190,21 @@ test.each([
   // The field of view takes the Parameters pane's number field (OP86).
   await target.expectVisible(drawer.getByRole('spinbutton', { name: 'Field of view, 0° is orthographic' }));
 
-  // Grid & units opens in the same drawer under a Back row, and Back returns to the settings.
+  /* Its lower rows are reached by raising it to full, as a person drags it up or taps the grabber's Expand (Rule 5,
+   * WCAG 2.5.7). */
+  const expand = drawer.getByRole('button', { name: 'Expand', exact: true });
+  if (await target.isVisible(expand)) {
+    await target.click(expand, { touch: true });
+    await target.expectVisible(drawer.getByRole('button', { name: 'Collapse', exact: true }));
+    await sheetSettled(drawer);
+  }
+  /* Grid & units opens in the same drawer under a Back row, the drawer then named by the page it shows, and Back
+   * returns to the settings. */
   await target.click(drawer.getByRole('button', { name: /^Grid & units, /u }), { touch: true });
-  await target.expectVisible(drawer.getByRole('group', { name: 'Grid & units' }));
-  await target.click(drawer.getByRole('button', { name: 'Back to Viewer settings' }), { touch: true });
+  const gridPage = selectors.getByRole('dialog', { name: 'Grid & units' });
+  await target.expectVisible(gridPage.getByRole('group', { name: 'Grid & units' }));
+  await target.expectCount(selectors.getByRole('dialog'), 1);
+  await target.click(gridPage.getByRole('button', { name: 'Back to Viewer settings' }), { touch: true });
   await target.expectVisible(drawer.getByRole('switch', { name: 'Grid', exact: true }));
   // The modal drawer hides the stage from the accessibility tree, so the page's overflow is read through the drawer.
   const pageOverflow = await target.evaluateLocator(
@@ -191,25 +223,18 @@ test.each([
 ])('keeps running tool rows inside the stage above a whole controls line at $width×$height', async (viewport) => {
   await openStage(viewport);
   await target.click(controls().getByRole('button', { name: 'Section view', exact: true }), { touch: true });
-  await target.click(controls().getByRole('button', { name: 'Measure', exact: true }), { touch: true });
-  const measuring = selectors.getByRole('group', { name: 'Measuring options' });
   await target.expectVisible(selectors.getByRole('group', { name: 'Section view options' }));
-  await target.expectVisible(measuring);
 
   const layout = await readLayout();
   expect(layout.bar.top).toBeGreaterThanOrEqual(layout.frame.top);
   expect(layout.bar.bottom).toBeLessThanOrEqual(layout.frame.bottom);
   expect(layout.group.top).toBeGreaterThanOrEqual(layout.frame.top);
-  expect(Math.abs(centre(layout.group) - centre(layout.frame))).toBeLessThanOrEqual(1);
+  expect(layout.bar.left).toBeGreaterThanOrEqual(layout.frame.left);
   expect(layout.rows, 'the tool rows should render in the bar').toBeDefined();
   expect(layout.rows!.scrollWidth).toBeLessThanOrEqual(layout.rows!.clientWidth);
   expect(layout.pageOverflow).toBeLessThanOrEqual(0);
 
-  // Each row's Done is reachable inside the rows and ends its tool.
-  const measureDone = measuring.getByRole('button', { name: 'Done with measure' });
-  await target.scrollIntoView(measureDone);
-  await target.click(measureDone, { touch: true });
-  await target.expectCount(measuring, 0);
+  // The row's Done is reachable inside the rows and ends its tool.
   const sectionDone = selectors.getByRole('button', { name: 'Done with section' });
   await target.scrollIntoView(sectionDone);
   await target.click(sectionDone, { touch: true });
@@ -224,11 +249,9 @@ test.each([
   // A surface opens the sheet at half, leaving a short stage above it.
   await target.click(navButton('Chat'), { touch: true });
   const grabber = selectors.getByRole('slider', { name: 'Drawer height' });
-  await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('1');
+  await target.expectAttribute(grabber, 'aria-valuenow', '1');
   await target.click(controls().getByRole('button', { name: 'Section view', exact: true }), { touch: true });
-  await target.click(controls().getByRole('button', { name: 'Measure', exact: true }), { touch: true });
   await target.expectVisible(selectors.getByRole('group', { name: 'Section view options' }));
-  await target.expectVisible(selectors.getByRole('group', { name: 'Measuring options' }));
 
   const expectBounded = async (detent: string): Promise<void> => {
     await sheetSettled(grabber);
@@ -262,21 +285,22 @@ test.each([
   await expectBounded('Half');
   // Up to full, which covers the stage, and back down to half: the stage returns, and the rows still fit inside it.
   await target.press(grabber, 'End');
-  await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('2');
+  await target.expectAttribute(grabber, 'aria-valuenow', '2');
   await target.press(grabber, 'Home');
-  await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('1');
+  await target.expectAttribute(grabber, 'aria-valuenow', '1');
   await expectBounded('Half again');
 });
 
-test('lists Capture view to chat in the More tools drawer at 320px and runs it from there', async () => {
+test('draws Capture view to chat in place of More tools at 320px, where it is the one tool left out', async () => {
   await openStage({ width: 320, height: 640 });
-  await target.expectCount(controls().getByRole('button', { name: 'Capture view to chat' }), 0);
-  await target.click(controls().getByRole('button', { name: 'More tools' }), { touch: true });
-  const drawer = selectors.getByRole('dialog', { name: 'More tools' });
-  await target.expectVisible(drawer);
-  await target.expectVisible(drawer.getByRole('button', { name: 'Capture view to chat' }));
-  await target.click(drawer.getByRole('button', { name: 'Close' }), { touch: true });
-  await target.expectCount(drawer, 0);
+  // A menu of one is no menu: the line's end holds Capture's own 36px button, not a ⋯ that opens a drawer of one row.
+  await target.expectCount(controls().getByRole('button', { name: 'More tools' }), 0);
+  const capture = controls().getByRole('button', { name: 'Capture view to chat', exact: true });
+  await target.expectVisible(capture);
+  const layout = await readLayout();
+  expect(layout.buttons.at(-1)?.name).toBe('Capture view to chat');
+  expect([layout.buttons.at(-1)?.box.width, layout.buttons.at(-1)?.box.height]).toEqual([36, 36]);
+  expect(await target.getAttribute(capture, 'aria-haspopup')).toBeNull();
 });
 
 test('keeps the real fullscreen and no AR on desktop', async () => {

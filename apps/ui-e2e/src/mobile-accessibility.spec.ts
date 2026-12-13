@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
+import { openViewerTools } from '#support/viewer-stage.js';
 import { axeAudit } from '#support/page-audit.js';
 import { closeOpenSheet } from '#support/phone-shell.js';
 import type { AxeNodeFinding } from '#support/page-audit.js';
@@ -58,12 +59,12 @@ const adjudications: readonly Adjudication[] = [
   {
     rule: 'color-contrast',
     message: /due to a pseudo element/u,
-    // A highlighted drawer row paints its fill as a rounded surface inset from the drawer's edge, an ::after behind the
-    // row's content (`drawer-row-dividers`). The re-check paints that same fill on the row itself, so the text is
-    // measured against the colour it stands on.
-    reason: 'a highlighted drawer row paints its fill as an inset ::after behind its text',
+    // A lit drawer row paints its press band across the row's full width, an ::after behind the row's content
+    // (`drawer-row-dividers`). The re-check paints that same fill on the row itself, so the text is measured against the
+    // colour it stands on.
+    reason: 'a lit drawer row paints its press band as an ::after behind its text',
     recheck:
-      ":is([data-slot='command-item'], [data-drawer-row])::after { content: none !important; } :is([data-slot='command-item'], [data-drawer-row]):is([data-selected='true'], [data-highlighted], :focus, :hover) { background-color: var(--drawer-row-highlight, var(--menu-highlight)) !important; }",
+      ":is([data-slot='command-item'], [data-drawer-row])::after { content: none !important; } :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is([data-selected='true'], [data-highlighted], :focus-visible, :active, :hover) { background-color: var(--drawer-row-highlight, var(--drawer-row-press)) !important; }",
   },
   {
     rule: 'color-contrast',
@@ -91,6 +92,24 @@ const adjudications: readonly Adjudication[] = [
     reason: 'the debug FPS readout is on top, on its own opaque fill, at 4.5:1 or more',
     measure: 'opaque-on-top',
     only: 'output[aria-label="Render-loop submission FPS"]',
+  },
+  {
+    rule: 'color-contrast',
+    message: /overlapped by another element/u,
+    // A drawer with a full snap draws its grabber as the Expand / Collapse button, a transparent 44px target centred on
+    // the sheet's top edge (Rule 5, WCAG 2.5.7). It reaches over the top of the header's centred title, which is plain
+    // text, never a control (I3), and paints nothing behind it: the title stands on the sheet's own fill.
+    reason: 'the grabber button is a transparent target over the top of the centred drawer title',
+    recheck: "[data-slot='drawer-expand'] { visibility: hidden !important; }",
+  },
+  {
+    rule: 'color-contrast',
+    message: /overlapped by another element/u,
+    // Under a coarse pointer a boolean parameter's row is one transparent `switch` over the whole row, its track at the
+    // end (`ParametersBoolean`'s `isRowControl`, canvas review R2): the parameter's name lies under that button, which
+    // paints nothing behind it, so the name stands on the pane's own fill.
+    reason: 'a boolean row is one transparent switch over its name and track',
+    recheck: "[data-slot='parameter-switch-row'] { visibility: hidden !important; }",
   },
   {
     rule: 'color-contrast',
@@ -378,7 +397,8 @@ const surface = (title: string): Locator => selectors.getByRole('region', { name
 const grabber = (): Locator => selectors.getByRole('slider', { name: 'Drawer height' });
 const titleButton = (): Locator => selectors.getByCss('[data-slot="project-title-button"]');
 const projectSheet = (): Locator => selectors.getByCss('[data-slot="project-sheet"]');
-const sidebarSheet = (): Locator => selectors.getByCss('[data-slot="sidebar"][data-mobile="true"]');
+/** The open phone sidebar: its reveal layer stays mounted when closed, a dialog only while open (`SidebarReveal`). */
+const sidebarSheet = (): Locator => selectors.getByRole('dialog', { name: 'Sidebar', exact: true });
 
 /** Opens the touch-parameters seed on a touch phone, from the project list when a reused browser already holds it. */
 async function openSeed(viewport: { readonly width: number; readonly height: number }): Promise<void> {
@@ -398,7 +418,8 @@ async function openSeed(viewport: { readonly width: number; readonly height: num
     await target.expectUrl(/\/w\/[^/]+\/[^/]+/u, 60_000);
   }
   await target.expectVisible(navigation(), 60_000);
-  await target.expectVisible(selectors.getByRole('group', { name: 'Viewer controls' }).first(), 60_000);
+  // A phone's viewer bar starts closed behind its toggle; the toggle says the stage is drawn.
+  await target.expectVisible(selectors.getByRole('button', { name: 'Show viewer tools' }).first(), 60_000);
   expect(await target.evaluate(() => globalThis.matchMedia('(pointer: coarse)').matches)).toBe(true);
 }
 
@@ -651,9 +672,10 @@ describe('phone project route accessibility (T6)', () => {
     await target.navigate('/__e2e/example-fixture?locator=jscad.section-picking-fixture&graphicsBackend=webgl');
     await target.expectVisible(selectors.getByCss('canvas[data-engine]'), 60_000);
     await target.expectGeometryFramed();
-    // From 384px AR is in the bar's line; a narrower frame lists it in the More tools drawer, whose ⋯ then holds the
-    // alert and takes focus back (WP8).
-    const isInLine = viewport.width >= 384;
+    // A phone's bar starts closed behind its toggle. Where the frame has room AR is in the bar's line beside the toggle;
+    // a narrower frame lists it in the More tools drawer, whose ⋯ then holds the alert and takes focus back (WP8).
+    await openViewerTools();
+    const isInLine = await target.isVisible(selectors.getByRole('button', { name: 'View in your space', exact: true }));
     const arButton = selectors.getByRole('button', { name: 'View in your space', exact: true });
     const moreTools = selectors.getByRole('button', { name: 'More tools', exact: true });
     if (isInLine) {
@@ -910,6 +932,15 @@ describe('phone project route keyboard-only completion (T6)', () => {
       await target.keyboardPress('Enter');
       await target.expectVisible(allSheet());
       await sheetSettled();
+      /* All rests at 50% with its lower rows off screen (OP79); a keyboard user raises it with the grabber's Expand
+       * button (Rule 5, WCAG 2.5.7) before tabbing down to them, so every stop is shown. */
+      const expandAll = allSheet().getByRole('button', { name: 'Expand', exact: true });
+      if (await target.isVisible(expandAll)) {
+        await target.focus(expandAll);
+        await target.keyboardPress('Enter');
+        await target.expectVisible(allSheet().getByRole('button', { name: 'Collapse', exact: true }));
+        await sheetSettled();
+      }
       const files = await tabTo('Files', { limit: 30 });
       expectFocusShown(files, 'Files in All');
       await target.keyboardPress('Enter');

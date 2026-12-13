@@ -28,6 +28,8 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerDivider,
+  drawerGroupCardClass,
+  DrawerList,
   drawerListItemClass,
   drawerRowAttributes,
   drawerRowClass,
@@ -193,14 +195,27 @@ function useProjectStatus(): Readonly<{
 /**
  * One line under the project name: a glyph and the words, truncating on its own.
  *
- * @param props - The line to draw.
+ * @param props - The line to draw and where it sits.
  * @returns The status line.
  * @public
  */
-export function ProjectStatusLineView({ line }: { readonly line: ProjectStatusLine }): React.JSX.Element {
+export function ProjectStatusLineView({
+  line,
+  align = 'start',
+}: {
+  readonly line: ProjectStatusLine;
+  /** Where the line sits in its row: at the start, or centred under a centred title (the project sheet's header). */
+  readonly align?: 'start' | 'center';
+}): React.JSX.Element {
   const description = Object.hasOwn(toneDescriptions, line.tone) ? toneDescriptions[line.tone] : undefined;
   return (
-    <span data-slot='status-line' className='flex w-full min-w-0 items-center gap-1 text-xs text-muted-foreground'>
+    <span
+      data-slot='status-line'
+      className={cn(
+        'flex w-full min-w-0 items-center gap-1 text-xs text-muted-foreground',
+        align === 'center' && 'justify-center',
+      )}
+    >
       <line.icon
         {...(description === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': description })}
         data-slot='status-line-icon'
@@ -254,11 +269,14 @@ function focusSurfaceWhenOpen(title: string): void {
 }
 
 /**
- * A group of sheet rows: hairlines between its rows, and above it, unless it is the first group, a divider inset like a
- * responsive menu's separator (the header's own divider sits above the first).
+ * A group of sheet rows: one card on the drawer's ground, parted from the next by spacing alone (Rule 5, OP2), as every
+ * drawer menu's groups are. Its rows draw their own hairlines from their text (`DrawerList`), and take a responsive
+ * menu card's 20px icon and gap, so the project sheet reads exactly as a menu drawer does.
  */
-const sheetGroupClass =
-  'drawer-row-dividers relative py-1 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-4 not-first-of-type:before:left-11 not-first-of-type:before:h-px not-first-of-type:before:bg-border';
+const sheetGroupClass = cn(
+  drawerGroupCardClass,
+  'flex flex-col [--drawer-row-gap:0.75rem] [--drawer-row-icon:1.25rem] [--drawer-row-inset:1rem]',
+);
 
 /** A destination row in the project sheet: its workbench title is its label and its name (I6). */
 function SheetRow({
@@ -278,22 +296,22 @@ function SheetRow({
   const labelId = useId();
   const metaId = useId();
   return (
-    <li {...drawerRowAttributes} className={drawerListItemClass}>
+    <li {...drawerRowAttributes} className={cn(drawerListItemClass, '[--drawer-row-icon:1.25rem]')}>
       {/* Named by its label alone; the meta describes it (I6). */}
       <Button
         variant='ghost'
-        size='touch'
+        size='dense'
         data-slot='project-sheet-row'
         aria-labelledby={labelId}
         aria-describedby={meta === undefined ? undefined : metaId}
         // A drawer row (I3's 40px touch row); the row, not the button, draws the inset highlight, so no full-width band.
         className={cn(
           drawerRowClass,
-          'h-touch-row justify-start font-normal hover:bg-transparent! dark:hover:bg-transparent!',
+          'h-touch-row justify-start gap-(--drawer-row-gap) font-normal hover:bg-transparent! dark:hover:bg-transparent!',
         )}
         onClick={onSelect}
       >
-        <Icon aria-hidden className={cn('size-4 shrink-0', tone)} />
+        <Icon aria-hidden className={cn('size-5 shrink-0', tone)} />
         <span id={labelId} className='shrink-0'>
           {label}
         </span>
@@ -381,26 +399,33 @@ function ProjectSheet({
           }
         }}
       >
-        <DrawerBar>
-          <div className='flex min-w-0 flex-1 flex-col'>
-            <DrawerTitle className={drawerBarTitleClass}>{projectName}</DrawerTitle>
+        {/* Rule 6a: Close at the start, the name and its status line centred, the end slot held empty so the name is
+            truly centred, as every drawer header and pane header is. */}
+        <DrawerBar
+          start={
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DrawerAction ref={closeRef} aria-label='Close project sheet' onClick={close}>
+                  <CloseIcon aria-hidden className='size-4' />
+                </DrawerAction>
+              </TooltipTrigger>
+              <TooltipContent>Close project sheet</TooltipContent>
+            </Tooltip>
+          }
+          end={<span aria-hidden />}
+        >
+          <span className='flex min-w-0 flex-col items-center'>
+            <DrawerTitle className={cn(drawerBarTitleClass, 'w-full text-center')}>{projectName}</DrawerTitle>
             <DrawerDescription asChild>
-              <div>
-                <ProjectStatusLineView line={status.line} />
-              </div>
+              <span className='flex w-full min-w-0 justify-center'>
+                <ProjectStatusLineView line={status.line} align='center' />
+              </span>
             </DrawerDescription>
-          </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DrawerAction ref={closeRef} aria-label='Close project sheet' onClick={close}>
-                <CloseIcon aria-hidden className='size-4' />
-              </DrawerAction>
-            </TooltipTrigger>
-            <TooltipContent>Close project sheet</TooltipContent>
-          </Tooltip>
+          </span>
         </DrawerBar>
         <DrawerDivider />
-        <div className='min-h-0 overflow-y-auto pb-3'>
+        {/* Every group is a card on the drawer's ground, 16px apart, as a responsive menu's drawer draws its groups. */}
+        <DrawerList data-slot='project-sheet-groups' className='flex min-h-0 flex-col gap-4 overflow-y-auto pt-2 pb-4'>
           {/* I5: a conflict is a decision, so its Revisions row comes first and says so; it opens where it is made. */}
           {status.conflict === undefined ? null : (
             <ul aria-label='Decision' className={sheetGroupClass}>
@@ -420,7 +445,7 @@ function ProjectSheet({
               />
             </ul>
           )}
-          <div data-slot='project-sheet-records'>
+          <div data-slot='project-sheet-records' className='empty:hidden'>
             <RecordIssuesAction
               variant='inline'
               fallbackFocus={() => {
@@ -446,7 +471,7 @@ function ProjectSheet({
               }}
             />
           </ul>
-        </div>
+        </DrawerList>
       </DrawerContent>
     </Drawer>
   );
@@ -459,6 +484,13 @@ function ProjectSheet({
  * @returns The bar and the project sheet its title opens.
  * @public
  */
+/**
+ * The tab bar's floating surface (`floatingChromeClass`) on each of the bar's controls: the sidebar circle, the title
+ * capsule and Share. Literal for Tailwind.
+ */
+const floatingControlsClass =
+  '[&_[data-slot=header-bar]_button]:border [&_[data-slot=header-bar]_button]:bg-background [&_[data-slot=header-bar]_button]:shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
+
 export function MobileProjectTopBar(): React.JSX.Element {
   const { projectRef, editorRef } = useProject();
   const { openPanel, registerRecordRecoveryFocus } = useProjectWorkspace();
@@ -530,7 +562,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
             <Button
               ref={registerRecordRecoveryFocus}
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               aria-label={shareLabel}
               aria-haspopup='dialog'
               aria-expanded={isShareOpen}
@@ -538,7 +570,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
               disabled={isUnavailable}
               onClick={openShare}
             >
-              <ShareIcon aria-hidden className='size-4' />
+              <ShareIcon aria-hidden />
             </Button>
           </TooltipTrigger>
           <TooltipContent>{shareLabel}</TooltipContent>
@@ -548,7 +580,17 @@ export function MobileProjectTopBar(): React.JSX.Element {
     );
   }
   return (
-    <header data-slot='mobile-project-top-bar' className='shrink-0 border-b bg-background md:hidden'>
+    <header
+      data-slot='mobile-project-top-bar'
+      className={cn(
+        /* The controls float over the viewer, which runs under them to the top inset, in the tab bar's surface. */
+        'pointer-events-none absolute inset-x-0 top-0 z-30 md:hidden',
+        '[&_[data-slot=header-bar]>*]:pointer-events-auto',
+        /* The capsule truncates its own title, so its slot need not clip: clipping would cut the floating shadow square. */
+        '[&_[data-slot=header-bar-title]>span]:overflow-visible',
+        floatingControlsClass,
+      )}
+    >
       {issuesAnnouncement}
       {/* OP27: a 52px band, the 44px circles and capsule flush at its top and 8px below them. */}
       <HeaderBar
@@ -563,7 +605,8 @@ export function MobileProjectTopBar(): React.JSX.Element {
               <Button
                 ref={registerRecordRecoveryFocus}
                 variant='outline'
-                size='icon-sm'
+                size='icon-dense'
+                glyph='lg'
                 aria-label={shareLabel}
                 aria-haspopup='dialog'
                 aria-expanded={isShareOpen}
@@ -571,7 +614,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
                 disabled={isUnavailable}
                 onClick={openShare}
               >
-                <ShareIcon aria-hidden className='size-5' />
+                <ShareIcon aria-hidden />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{shareLabel}</TooltipContent>

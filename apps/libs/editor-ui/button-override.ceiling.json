@@ -1,0 +1,6 @@
+{
+  "src/components/ui/collapsible-code-block.tsx": {
+    "overrides": 3,
+    "reason": "A 16 px full-width strip under the code, not a control on the size ladder."
+  }
+}

@@ -3,20 +3,23 @@ import { z } from 'zod';
 import { toProviderToolJsonSchema } from '#schemas/provider-tool-schemas.js';
 import { arrangeWorkbenchInputSchema } from '#schemas/tools/arrange-workbench.tool.schema.js';
 import {
+  isDefaultCaptureAngles,
   screenshotInputSchema,
   screenshotMcpOutputSchema,
   screenshotOutputSchema,
   screenshotSectionSchema,
+  screenshotStoredImageSchema,
 } from '#schemas/tools/screenshot.tool.schema.js';
+import { sendFilesInputSchema } from '#schemas/tools/send-files.tool.schema.js';
 
 describe('screenshotInputSchema', () => {
-  it('defaults an omitted mode to single and requires targetFile or workbenchView', () => {
-    expect(screenshotInputSchema.parse({ targetFile: 'main.ts', view: 'model' }).mode).toBe('single');
+  it('defaults omitted angles to the isometric image and requires targetFile or workbenchView', () => {
+    expect(screenshotInputSchema.parse({ targetFile: 'main.ts', view: 'model' }).angles).toStrictEqual(['isometric']);
     expect(screenshotInputSchema.parse({ workbenchView: 'front-cut' })).toStrictEqual({
-      mode: 'single',
+      angles: ['isometric'],
       workbenchView: 'front-cut',
     });
-    expect(screenshotInputSchema.safeParse({ mode: 'single' })).toMatchObject({
+    expect(screenshotInputSchema.safeParse({ angles: ['isometric'] })).toMatchObject({
       error: {
         issues: [
           {
@@ -33,7 +36,8 @@ describe('screenshotInputSchema', () => {
     [{ view: 'model' }, 'view'],
     [{ instance: 'sheet-1' }, 'instance'],
     [{ options: { detail: 1 } }, 'options'],
-    [{ mode: 'multi_angle' }, 'mode'],
+    [{ angles: ['front', 'back', 'right', 'left', 'top', 'bottom'] }, 'angles'],
+    [{ angles: ['front'] }, 'angles'],
   ])('should refuse %j beside workbenchView, which carries its own', (extra, key) => {
     const result = screenshotInputSchema.safeParse({ workbenchView: 'front-cut', ...extra });
     expect(result.error?.issues.map(({ path }) => path)).toStrictEqual([[key]]);
@@ -43,10 +47,39 @@ describe('screenshotInputSchema', () => {
     expect(screenshotInputSchema.safeParse({ workbenchView: 'Front Cut' }).success).toBe(false);
   });
 
-  it('declares the mode default on the wire and requires nothing', () => {
+  it('declares the angles default on the wire and requires nothing', () => {
     const wire = toProviderToolJsonSchema(screenshotInputSchema);
     expect(wire['required'] ?? []).toEqual([]);
-    expect(wire).toMatchObject({ properties: { mode: { default: 'single' }, workbenchView: { type: 'string' } } });
+    expect(wire).toMatchObject({
+      properties: {
+        angles: {
+          type: 'array',
+          default: ['isometric'],
+          items: { enum: ['isometric', 'front', 'back', 'right', 'left', 'top', 'bottom'] },
+        },
+        workbenchView: { type: 'string' },
+      },
+    });
+    expect(wire).not.toHaveProperty(['properties', 'mode']);
+  });
+
+  it('takes any canonical angles, each once, in the order given', () => {
+    expect(screenshotInputSchema.parse({ targetFile: 'main.ts', angles: ['left', 'isometric'] }).angles).toStrictEqual([
+      'left',
+      'isometric',
+    ]);
+    expect(screenshotInputSchema.safeParse({ targetFile: 'main.ts', angles: [] }).success).toBe(false);
+    expect(screenshotInputSchema.safeParse({ targetFile: 'main.ts', angles: ['front', 'front'] })).toMatchObject({
+      error: { issues: [expect.objectContaining({ message: 'Name each angle once.' })] },
+    });
+    expect(screenshotInputSchema.safeParse({ targetFile: 'main.ts', angles: ['diagonal'] }).success).toBe(false);
+    expect(isDefaultCaptureAngles(['isometric'])).toBe(true);
+    expect(isDefaultCaptureAngles(['isometric', 'front'])).toBe(false);
+  });
+
+  it('should refuse the removed mode with no alias (R17)', () => {
+    expect(screenshotInputSchema.safeParse({ targetFile: 'main.ts', mode: 'single' }).success).toBe(false);
+    expect(screenshotInputSchema.safeParse({ targetFile: 'main.ts', mode: 'multi_angle' }).success).toBe(false);
   });
 });
 
@@ -180,6 +213,46 @@ describe('screenshotOutputSchema stored captures (D-UI-04)', () => {
 
   it('accepts a capture the host stored as a chat attachment, without inline bytes', () => {
     expect(screenshotOutputSchema.parse({ images: [stored] }).images).toEqual([stored]);
+  });
+
+  it('names a card picture stored beside the capture, as a reference and never as bytes', () => {
+    const cardPicture = { path: `attachments/${'c'.repeat(64)}.webp` };
+    expect(screenshotOutputSchema.parse({ images: [{ ...stored, cardPicture }] }).images).toEqual([
+      { ...stored, cardPicture },
+    ]);
+    expect(
+      screenshotOutputSchema.safeParse({
+        images: [{ ...stored, cardPicture: { dataUrl: 'data:image/webp;base64,AQID' } }],
+      }).success,
+    ).toBe(false);
+    expect(
+      screenshotMcpOutputSchema.safeParse({
+        images: [{ ...stored, absolutePath: '/tmp/capture.webp', cardPicture }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts an inline capture named by its reference and carrying its card picture', () => {
+    const inline = {
+      view: '3d',
+      angle: 'front',
+      dataUrl: 'data:image/webp;base64,AQID',
+      path: stored.path,
+      cardPicture: { dataUrl: 'data:image/webp;base64,BAUG' },
+    };
+    expect(screenshotOutputSchema.parse({ images: [inline] }).images).toEqual([inline]);
+  });
+
+  it('gives a stored capture a reference send_files accepts as a file and as a view', () => {
+    const { path } = screenshotStoredImageSchema.parse(stored);
+    expect(sendFilesInputSchema.safeParse({ caption: 'The bracket', files: [{ path }] }).success).toBe(true);
+    expect(
+      sendFilesInputSchema.safeParse({
+        caption: 'The bracket',
+        files: [{ path: 'model.stl' }],
+        views: [{ path, label: 'From The Front' }],
+      }).success,
+    ).toBe(true);
   });
 
   it('still refuses a stored capture with inline bytes beside its reference', () => {

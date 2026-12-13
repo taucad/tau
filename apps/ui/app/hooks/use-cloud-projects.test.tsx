@@ -372,7 +372,7 @@ describe('useTauCloudIntentConnection', () => {
     readonly intent: TauCloudIntent;
     readonly head: string | undefined;
   }): ReactNode {
-    useTauCloudIntentConnection({ projectId, intent, status: status(head), commands });
+    useTauCloudIntentConnection({ routeKey: projectId, intent, status: status(head), commands });
     return null;
   }
 
@@ -406,7 +406,7 @@ describe('useTauCloudIntentConnection', () => {
     tauCloudIntent.set(projectId, 'default');
 
     renderHook(() => {
-      useTauCloudIntentConnection({ projectId, intent: 'default', status: status('rev-1'), commands });
+      useTauCloudIntentConnection({ routeKey: projectId, intent: 'default', status: status('rev-1'), commands });
     });
 
     expect(connectRemote).not.toHaveBeenCalled();
@@ -498,7 +498,7 @@ describe('useTauCloudIntentConnection', () => {
     tauCloudIntent.set(projectId, 'connected');
 
     renderHook(() => {
-      useTauCloudIntentConnection({ projectId, intent: 'noticed', status: status('rev-1'), commands });
+      useTauCloudIntentConnection({ routeKey: projectId, intent: 'noticed', status: status('rev-1'), commands });
     });
 
     expect(connectRemote).not.toHaveBeenCalled();

@@ -146,7 +146,7 @@ export function ArchivedChatsView({
                   <TooltipTrigger asChild>
                     <Button
                       variant='ghost'
-                      size='icon-sm'
+                      size='icon-dense'
                       aria-label={`Delete ${chat.name}`}
                       disabled={pending !== undefined}
                       onClick={(event) => {

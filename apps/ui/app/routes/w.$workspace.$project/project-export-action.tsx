@@ -18,15 +18,15 @@ export function ProjectExportAction({
         <Button
           variant='ghost'
           size='xs'
-          // eslint-disable-next-line tau-lint/no-button-size-override, tau-lint/no-phone-control-height -- the 28 px default for the project bar (32 at phone width, a final-pass item); callers pass their own size, which `size='dense'` would re-pad with a glyph.
+          glyph='sm'
           className={className ?? 'h-7 max-md:size-8'}
           aria-label='Export'
           onClick={() => {
             openPanel('export');
           }}
         >
-          <DownloadIcon className='size-3.5' aria-hidden />
-          <span className={labelClassName ?? 'hidden @xl/viewer:inline'}>Export</span>
+          <DownloadIcon aria-hidden />
+          <span className={labelClassName ?? 'hidden viewer-xl:inline'}>Export</span>
         </Button>
       </TooltipTrigger>
       <TooltipContent>Open Export</TooltipContent>

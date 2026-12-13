@@ -93,6 +93,7 @@ const fileTools = [
   'update_todos',
   'ask_questions',
   'install_packages',
+  'send_files',
 ];
 
 describe('createChatToolRegistry listing', () => {
@@ -196,6 +197,7 @@ describe('createChatToolRegistry listing', () => {
         'list_directory',
         'read_file',
         'screenshot',
+        'send_files',
         'test_model',
         'update_todos',
         'use_skill',
@@ -249,6 +251,7 @@ describe('createChatToolRegistry listing', () => {
       'export_model',
       'install_packages',
       'request_job',
+      'send_files',
       'shell',
     ]);
   });
@@ -672,7 +675,7 @@ describe('createChatToolRegistry invocation', () => {
       isError: false,
       content: {
         success: true,
-        files: [{ artifactPath: '.tau/artifacts/call-1__main.ts-stl/model.stl' }],
+        files: [{ artifactPath: '.tau/artifacts/call-1__main.ts-stl/main.stl' }],
       },
     });
   });
@@ -689,6 +692,52 @@ describe('createChatToolRegistry invocation', () => {
 
     expect(result).toMatchObject({ isError: true, content: { errorCode: 'TOOL_INPUT_VALIDATION_FAILED' } });
     expect(exportModel).not.toHaveBeenCalled();
+  });
+
+  it('serves send_files with the trusted call id, through the record filesystem, and with the graphics render port', async () => {
+    const recordStat = vi.fn<RpcFileSystem['stat']>(async () => ({
+      size: 3,
+      isDirectory: false,
+      createdAt: '2026-12-10T00:00:00.000Z',
+      modifiedAt: '2026-12-10T00:00:00.000Z',
+    }));
+    const recordWrite = vi.fn<RpcFileSystem['writeBinaryFile']>(async () => undefined);
+    const renderModelFile = vi.fn<NonNullable<RpcGraphicsClient['renderModelFile']>>(async () => ({
+      render: { name: 'render.webp', mimeType: 'image/webp', bytes: new Uint8Array([1]) },
+      outcome: 'made',
+    }));
+    const registry = build({
+      recordFileSystemFor: () => ({ ...emptyFileSystem(), stat: recordStat, writeBinaryFile: recordWrite }),
+      graphics: { exportModel: vi.fn(), renderModelFile },
+    });
+
+    const spoofed = await invoke(registry, 'send_files', {
+      input: { caption: 'Plate', files: [{ path: 'cad/plate.step' }], toolCallId: 'untrusted' },
+    });
+    const result = await invoke(registry, 'send_files', {
+      input: { caption: 'Plate', files: [{ path: 'cad/plate.step' }] },
+    });
+
+    expect(spoofed).toMatchObject({ isError: true, content: { errorCode: 'TOOL_INPUT_VALIDATION_FAILED' } });
+    expect(result).toMatchObject({
+      isError: false,
+      content: {
+        success: true,
+        files: [
+          {
+            path: 'cad/plate.step',
+            name: 'plate.step',
+            byteLength: 3,
+            render: { path: '.tau/artifacts/call-1__send/1-plate.step.render.webp' },
+          },
+        ],
+      },
+    });
+    expect(recordStat).toHaveBeenCalledWith('cad/plate.step');
+    expect(recordWrite).toHaveBeenCalledExactlyOnceWith(
+      '.tau/artifacts/call-1__send/1-plate.step.render.webp',
+      new Uint8Array([1]),
+    );
   });
 
   it('persists export artifacts through the invocation record filesystem only', async () => {
@@ -714,7 +763,7 @@ describe('createChatToolRegistry invocation', () => {
 
     expect(result).toMatchObject({ isError: false, content: { success: true } });
     expect(recordWrite).toHaveBeenCalledExactlyOnceWith(
-      '.tau/artifacts/call-1__main.ts-stl/model.stl',
+      '.tau/artifacts/call-1__main.ts-stl/main.stl',
       new Uint8Array([1]),
     );
     expect(agentWrite).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@ import { menuItemIconClass, menuItemLayoutClass } from '@taucad/ui/components/me
 import { cn } from '@taucad/ui/utils/cn';
 
 type SettingsSubViewRowProps = Readonly<{
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   /** The row's name, which also names its sub-view for assistive technology. */
   label: string;
   /** The setting's current value, right-aligned against the chevron. */

@@ -138,9 +138,9 @@
 // JSX element <analogsweepparameter> with AnalogSweepParameterProps, required parameterType
 <analogsweepparameter>: AnalogSweepParameterProps
 
-  parameterType: "resistance"
+  parameterType: "resistance" | "capacitance" | "inductance" | "voltage" | "current"
 
-  // Selector for the resistor whose simulation-only resistance is swept
+  // Only with parameterType "resistance" — Selector for the resistor whose simulation-only resistance is swept
   resistorRef: string
 
   // Stable identity for this sweep parameter
@@ -158,16 +158,16 @@
   // Nonzero parameter increment directed from start toward stop
   step?: number | string
 
-  // Selector for the capacitor whose simulation-only capacitance is swept
+  // Only with parameterType "capacitance" — Selector for the capacitor whose simulation-only capacitance is swept
   capacitorRef: string
 
-  // Selector for the inductor whose simulation-only inductance is swept
+  // Only with parameterType "inductance" — Selector for the inductor whose simulation-only inductance is swept
   inductorRef: string
 
-  // Net whose simulation-only voltage is swept
+  // Only with parameterType "voltage" — Net whose simulation-only voltage is swept
   net: string
 
-  // Selector for the current source whose simulation-only current is swept
+  // Only with parameterType "current" — Selector for the current source whose simulation-only current is swept
   currentSourceRef: string
 
 // Category: Simulation

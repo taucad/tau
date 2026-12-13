@@ -480,6 +480,12 @@ const config: KnipConfig = {
       // copy-files-from-to.cjson (run by the copy-files-from-to Nx plugin) copies Geist's TTF.
       ignoreDependencies: ['geist'],
     },
+    'packages/plugins/tscircuit': {
+      // The acceptance scripts run from the workspace root; src/corpus.test.ts bundles each corpus board from disk.
+      entry: ['scripts/*.mts', 'src/fixtures/corpus/boards/*/board.circuit.tsx'],
+      // @tscircuit/core's dist imports earcut without declaring it; the package owns it so the engine bundle resolves it.
+      ignoreDependencies: ['earcut'],
+    },
     'packages/react': {
       // Vitest `typecheck.include`; knip's Vitest plugin reads only `test.include`.
       entry: ['src/**/*.test-d.ts'],

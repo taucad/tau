@@ -11,10 +11,25 @@ vi.mock('#hooks/use-project-availability.js', () => ({
   useModelAvailability: () => 'ready',
   useLargeObjectPending: () => false,
 }));
-vi.mock('#routes/w.$workspace.$project/chat-editor-file-tree.js', () => ({
-  ChatEditorFileTree: ({ closeButton }: { readonly closeButton?: React.ReactNode }) => <div>{closeButton}</div>,
+vi.mock('#routes/w.$workspace.$project/chat-editor-file-tree.js', async () => {
+  const { PaneHeader } = await import('#components/ui/floating-panel.js');
+  return {
+    ChatEditorFileTree: ({ closeShortcut }: { readonly closeShortcut?: string }) => (
+      <PaneHeader title='Files' closeShortcut={closeShortcut} />
+    ),
+  };
+});
+vi.mock('#routes/w.$workspace.$project/chat-workbench-dockview.js', () => ({
+  WorkbenchDockview: () => null,
+  getWorkbenchTabIcon: () => undefined,
+  workbenchFilePanels: () => [],
 }));
-vi.mock('#routes/w.$workspace.$project/chat-workbench-dockview.js', () => ({ WorkbenchDockview: () => null }));
+/* The Editor reads the project's open files and main file to open it when nothing is; none here. */
+vi.mock('#hooks/use-project.js', async () => {
+  const { createActor, createMachine } = await import('xstate');
+  const editorRef = createActor(createMachine({ context: { openFiles: [] } })).start();
+  return { useProject: () => ({ editorRef, mainEntryPath: '' }) };
+});
 
 const { ChatFileTree } = await import('#routes/w.$workspace.$project/chat-file-tree.js');
 const { ChatEditorLayout } = await import('#routes/w.$workspace.$project/chat-editor-layout.js');

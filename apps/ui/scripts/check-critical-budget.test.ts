@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModuleIdManifest, ModuleIdManifestChunk } from '@taucad/vite/module-id-manifest';
 import {
   compareWithBudget,
+  findCatalogueProblems,
   findEarlyKernelPreloads,
   findPrecacheProblems,
   findSplitRouteModules,
@@ -81,6 +82,7 @@ const budget: ClassBudget = {
   knownHeavy: { three: 'PL5' },
 };
 const limits = { tolerance: { bytes: 0.01, requests: 2 }, ratchetMargin: { bytes: 0.05, requests: 5 } };
+const catalogueLimits = { tolerance: 0.03, ratchetMargin: 0.1 };
 
 describe('staticClosure', () => {
   it('should collect the static chunks and their stylesheets, and leave a dynamic chunk out', () => {
@@ -315,25 +317,64 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
     ]);
   });
 
-  it('should refuse a heavy chunk, its stylesheet, a kernel, a worker and a wasm file', () => {
-    const heavy = [
+  /*
+   * Offline PWA blueprint revision 6, OW1: the install list is the boot tier, so editor-only code stays out of it (SSR
+   * bundle policy rule 7): a heavy family's chunk or stylesheet, a wasm file or a worker is refused, the declared boot
+   * workers' files aside (`route-classes.ts` `bootWorkers`). A pack, a map, `.data`, metadata or a file outside the
+   * catalogue is refused too.
+   */
+  it('should refuse a heavy chunk, its stylesheet, a wasm file, an undeclared worker, a pack, a map, data, metadata or a file outside the catalogue, and allow the boot workers', () => {
+    const bootWorker = '/assets/file-manager.worker-k.js';
+    const bootWorkerImport = '/assets/three-e-worker.js';
+    const refused = [
       '/assets/three-e.js',
       '/assets/three-e.css',
       '/assets/kernel-g.js',
       '/assets/kernel.worker-h.js',
-      '/assets/opencascade-i.wasm',
+      '/assets/esbuild-o.wasm',
+      '/assets/opencascade_single-i.wasm',
+      '/csharp-language/_framework/dotnet.native.wasm',
+      '/assets/entry.client-a.js.map',
+      '/usage.data',
+      '/.vite/manifest.json',
+      '/assets/elsewhere-j.js',
     ];
+    const listed = [...expected, bootWorker, bootWorkerImport, ...refused];
     expect(
-      check(
-        [...expected, ...heavy].map((url) => entry(url)),
-        [...expected, ...heavy],
-      ),
+      findPrecacheProblems({
+        entries: listed.map((url) => entry(url)),
+        expected: listed,
+        closures,
+        workerClassIds: ['home'],
+        manifest,
+        moduleIds: {
+          ...moduleIds,
+          chunks: [
+            ...moduleIds.chunks,
+            chunk('assets/three-e-worker.js', [
+              'node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js',
+            ]),
+          ],
+          assets: [
+            ...moduleIds.assets,
+            { fileName: 'assets/file-manager.worker-k.js', sources: ['apps/ui/app/workers/file-manager.worker.ts'] },
+          ],
+        },
+        bootWorkerFiles: new Set([bootWorker, bootWorkerImport]),
+        catalogue: new Set([...expected, bootWorker, bootWorkerImport, ...refused.slice(0, 5)]),
+      }),
     ).toEqual([
-      expect.stringMatching(/\/assets\/three-e\.js belongs with the three module/u),
-      expect.stringMatching(/\/assets\/three-e\.css belongs with the three module/u),
-      expect.stringMatching(/\/assets\/kernel-g\.js belongs with the kernels module/u),
-      'precache: /assets/kernel.worker-h.js is a wasm, worker or runtime asset',
-      'precache: /assets/opencascade-i.wasm is a wasm, worker or runtime asset',
+      'precache: /assets/three-e.js belongs with the three module node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js, which stays out of the boot tier',
+      'precache: /assets/three-e.css belongs with the three module node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js, which stays out of the boot tier',
+      'precache: /assets/kernel-g.js belongs with the kernels module packages/plugins/replicad/src/replicad.kernel.ts, which stays out of the boot tier',
+      'precache: /assets/kernel.worker-h.js is a wasm, worker or runtime asset outside the boot workers',
+      'precache: /assets/esbuild-o.wasm is a wasm, worker or runtime asset outside the boot workers',
+      'precache: /assets/opencascade_single-i.wasm is a pack, which the kernel pack store keeps, never the precache',
+      'precache: /csharp-language/_framework/dotnet.native.wasm is a pack, which the kernel pack store keeps, never the precache',
+      'precache: /assets/entry.client-a.js.map is a source-map file, which is never precached',
+      'precache: /usage.data is a data file, which is never precached',
+      'precache: /.vite/manifest.json is a metadata file, which is never precached',
+      'precache: /assets/elsewhere-j.js is not in the catalogue',
     ]);
   });
 
@@ -400,6 +441,92 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
       }),
     ).toEqual([
       'precache: /__shell/home/index.html names /assets/manifest-db2a97cf.js, which the worker does not precache',
+    ]);
+  });
+});
+
+describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => {
+  const written = [
+    { url: '/__shell/home/index.html', group: 'boot' },
+    { url: '/assets/viewer-f.js', group: 'S1' },
+    { url: '/assets/esbuild-a.wasm', group: 'S4' },
+  ] as const;
+  const recorded = { files: 3, bytes: 1_000_000, brotliBytes: 300_000 };
+  const check = (overrides: Partial<Parameters<typeof findCatalogueProblems>[0]> = {}): string[] =>
+    findCatalogueProblems({
+      written,
+      expected: written,
+      measure: recorded,
+      budget: recorded,
+      limits: catalogueLimits,
+      ...overrides,
+    });
+
+  it('should accept the generated catalogue within its recorded budget', () => {
+    expect(check()).toEqual([]);
+  });
+
+  it('should refuse a pack in the catalogue, and a list that is not the generated one', () => {
+    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4' } as const];
+    expect(check({ written: withPack })).toEqual([
+      'catalogue: /assets/replicad_single-b.wasm is in the written catalogue but not generated from the build output',
+      'catalogue: /assets/replicad_single-b.wasm is a pack, which the kernel pack store keeps, never the catalogue',
+    ]);
+    expect(check({ written: written.slice(1) })).toEqual([
+      'catalogue: /__shell/home/index.html is generated from the build output but not in the written catalogue',
+    ]);
+    expect(check({ written: undefined })).toEqual(['catalogue: build/service-worker-catalogue.json is missing']);
+  });
+
+  it('should fail a catalogue over its recorded budget, one far under it, and one with no budget', () => {
+    expect(check({ measure: { files: 9, bytes: 1_200_000, brotliBytes: 300_000 } })).toEqual([
+      'catalogue: 9 files exceed the budget 3 by more than 3%',
+      'catalogue: 1200000 B exceeds the budget 1000000 B by more than 3%',
+    ]);
+    expect(check({ measure: { files: 3, bytes: 1_000_000, brotliBytes: 200_000 } })).toEqual([
+      'catalogue: brotli 200000 B is more than 10% under the budget 300000 B; lower the budget (--write) to keep the gain',
+    ]);
+    expect(check({ budget: undefined })).toEqual(['catalogue: no budget recorded; run with --write to record one']);
+  });
+
+  /*
+   * The catalogue has its own tolerance, a fraction of files and bytes: an ordinary docs or example change (a few files)
+   * passes, and a whole family leaking in (hundreds of files, or megabytes) fails.
+   */
+  it('should pass three added docs and fail a family of files leaking in, at the catalogue’s scale', () => {
+    const budget = { files: 2425, bytes: 173_079_814, brotliBytes: 48_872_961 };
+    const atScale = (files: number, bytes: number, brotliBytes: number): string[] =>
+      check({ budget, measure: { files, bytes, brotliBytes } });
+    expect(atScale(2428, 173_079_814 + 3 * 4000, 48_872_961 + 3 * 1500)).toEqual([]);
+    expect(atScale(2425 + 200, 173_079_814 + 200 * 4000, 48_872_961 + 200 * 1500)).toEqual([
+      'catalogue: 2625 files exceed the budget 2425 by more than 3%',
+    ]);
+    expect(atScale(2425 + 10, 173_079_814 + 8_000_000, 48_872_961 + 2_000_000)).toEqual([
+      'catalogue: 181079814 B exceeds the budget 173079814 B by more than 3%',
+      'catalogue: brotli 50872961 B exceeds the budget 48872961 B by more than 3%',
+    ]);
+  });
+
+  /* `--write` rebaselines the sizes only: the list checks still run, so a pack or a stale list cannot be rebaselined. */
+  it('should still fail a pack, a stale list and a missing list under --write, skipping only the size comparison', () => {
+    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4' } as const];
+    const grown = { files: 9, bytes: 1_200_000, brotliBytes: 300_000 };
+    expect(check({ write: true, written: withPack, measure: grown })).toEqual([
+      'catalogue: /assets/replicad_single-b.wasm is in the written catalogue but not generated from the build output',
+      'catalogue: /assets/replicad_single-b.wasm is a pack, which the kernel pack store keeps, never the catalogue',
+    ]);
+    expect(check({ write: true, written: undefined })).toEqual([
+      'catalogue: build/service-worker-catalogue.json is missing',
+    ]);
+    expect(check({ write: true, measure: grown, budget: undefined })).toEqual([]);
+  });
+
+  it('should require an empty catalogue from a kill switch build', () => {
+    expect(check({ killSwitch: true, written: [] })).toEqual([]);
+    expect(check({ killSwitch: true })).toEqual([
+      'catalogue: /__shell/home/index.html is listed, but the kill switch worker holds nothing',
+      'catalogue: /assets/viewer-f.js is listed, but the kill switch worker holds nothing',
+      'catalogue: /assets/esbuild-a.wasm is listed, but the kill switch worker holds nothing',
     ]);
   });
 });

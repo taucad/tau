@@ -237,6 +237,11 @@ internal static class CompilationService
         }
         analyze.Stop();
         ThrowDiagnostics(emitted.Diagnostics);
+#if PICOGK_BROWSER
+        // The browser runtime is trimmed; refuse a model that names framework code it does not ship.
+        ThrowRuntimeGaps(compilation, RuntimeSurface.Find(
+            assembly.ToArray(), RuntimeSurface.ResolveLoaded, RuntimeSurface.AssemblyLoads));
+#endif
 
         var model = new CompiledModel(
 #if PICOGK_BROWSER
@@ -635,6 +640,67 @@ internal static class CompilationService
         {
             throw new WorkerException(issues);
         }
+    }
+
+    /// <summary>
+    /// Report each framework API the compiled model names that this runtime lacks, at the first author
+    /// syntax that uses it. Collection expressions that build a <c>List&lt;T&gt;</c> name
+    /// <c>CollectionsMarshal</c> without any author syntax for it, so those point at the expression.
+    /// </summary>
+    internal static void ThrowRuntimeGaps(CSharpCompilation compilation, IReadOnlyList<RuntimeGap> gaps)
+    {
+        if (gaps.Count == 0) return;
+        var issues = new List<Issue>();
+        foreach (var gap in gaps.Take(MaximumDiagnostics))
+        {
+            var api = gap.Member is null ? gap.Type : $"{gap.Type}.{gap.Member}";
+            var reason = gap.AssemblyMissing
+                ? $"the browser runtime does not include the '{gap.Assembly}' assembly"
+                : $"the browser runtime's '{gap.Assembly}' does not include it";
+            var site = FindRuntimeGapSite(compilation, gap);
+            var hint = site.Hint ?? " Use another API, or build this model in Tau Desktop.";
+            issues.Add(new Issue(
+                $"'{api.Replace('+', '.')}' is not available in the browser: {reason}.{hint}",
+                "CS_TAU_BROWSER_API",
+                "validation",
+                "error",
+                site.Node is null ? null : LocationOf(site.Node)));
+        }
+        throw new WorkerException([.. issues]);
+    }
+
+    private static (SyntaxNode? Node, string? Hint) FindRuntimeGapSite(CSharpCompilation compilation, RuntimeGap gap)
+    {
+        var compilerOnly = gap.Type == "System.Runtime.InteropServices.CollectionsMarshal";
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            if (string.IsNullOrEmpty(tree.FilePath) || tree.FilePath.StartsWith('<')) continue;
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var node in tree.GetRoot().DescendantNodes())
+            {
+                if (compilerOnly && node is CollectionExpressionSyntax
+                    && model.GetTypeInfo(node).ConvertedType is INamedTypeSymbol { MetadataName: "List`1" } list
+                    && list.ContainingNamespace.ToDisplayString() == "System.Collections.Generic")
+                {
+                    return (node, " A collection expression '[...]' that builds a List<T> uses it; write 'new List<T> { ... }' instead.");
+                }
+                // A name binds to a type or member; `new T(...)` binds to the constructor it calls.
+                if (node is not (SimpleNameSyntax or BaseObjectCreationExpressionSyntax)
+                    || model.GetSymbolInfo(node).Symbol is not { } symbol) continue;
+                var type = symbol as INamedTypeSymbol ?? symbol.ContainingType;
+                if (type is null || MetadataNameOf(type.OriginalDefinition) != gap.Type) continue;
+                if (gap.Member is null || symbol.MetadataName == gap.Member) return (node, null);
+            }
+        }
+        return (null, null);
+    }
+
+    private static string MetadataNameOf(INamedTypeSymbol type)
+    {
+        var name = type.MetadataName;
+        for (var outer = type.ContainingType; outer is not null; outer = outer.ContainingType)
+            name = $"{outer.MetadataName}+{name}";
+        return type.ContainingNamespace.IsGlobalNamespace ? name : $"{type.ContainingNamespace.ToDisplayString()}.{name}";
     }
 
     private static Issue ToIssue(Diagnostic diagnostic)

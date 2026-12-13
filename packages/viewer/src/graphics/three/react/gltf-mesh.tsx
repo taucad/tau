@@ -119,6 +119,8 @@ import type {
   GraphicsContext,
 } from '#machines/graphics.machine.js';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
+import { attachEmitterLights } from '#graphics/three/emitter-lights.js';
+import { hasVisibleEmissiveSource } from '#graphics/three/emissive-sources.js';
 
 // Module-scoped GLTFLoader instance. GLTFLoader is stateless and fully reusable,
 // so creating a fresh instance per parse wastes initialization overhead and GC pressure.
@@ -2113,6 +2115,10 @@ export function createPresentationAttach(
       key: presentation.key,
       unitId: presentation.unitId,
       manifest: presentation.manifest,
+      hasLightSources:
+        typeof object === 'object' && object !== null && 'isObject3D' in object
+          ? hasVisibleEmissiveSource(object as Object3D)
+          : false,
     });
   };
 }
@@ -2228,6 +2234,20 @@ export function GltfMesh({
     measurementDemandRef.current = needsMeasurementFeatures;
   }, [needsMeasurementFeatures]);
   const materialSignaturesRef = useRef(new WeakMap<PreparedGltfPresentation, string>());
+
+  // Light sources light the rest of the model: derived per presented revision, under the parts that own them. Their
+  // intensity is in world units, so a render frame change (which rescales the stage) derives them again.
+  useLayoutEffect(() => {
+    if (!presentation) {
+      return;
+    }
+    const detach = attachEmitterLights(presentation.scene);
+    invalidate();
+    return () => {
+      detach();
+      invalidate();
+    };
+  }, [invalidate, presentation, renderFrame]);
 
   useEffect(() => {
     materialOptionsRef.current = { enableMatcap, matcapTint, enableLines };
@@ -2473,7 +2493,11 @@ export function GltfMesh({
       return;
     }
     committed.firstFrameAt = performance.now();
-    graphicsActor.send({ type: 'gltfFirstFrame', at: committed.firstFrameAt });
+    /* STO-25 E4f: the open's *model rendered* is the first frame that draws geometry; an empty result draws none. */
+    const counts = countGltfPresentation(committed.scene);
+    if (counts.meshCount > 0 || counts.sourceLineCount > 0) {
+      graphicsActor.send({ type: 'gltfFirstFrame', at: committed.firstFrameAt });
+    }
     committed.timings.commitToFirstFrame = committed.firstFrameAt - committed.committedAt;
     committed.timings.receiptToFirstFrame = committed.firstFrameAt - committed.receivedAt;
     // A presentation that never needed section topology is complete at its first frame (D27).

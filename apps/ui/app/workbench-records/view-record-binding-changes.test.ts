@@ -60,11 +60,11 @@ describe('foreignChanges', () => {
 
   it('should seed an inheritable leaf whatever wrote it, a patch included (GP1)', () => {
     const before = record();
-    const next = record({ grid: { unit: 'in' }, display: { ...before.display, grid: false } });
-    const changes = foreignChanges(before, next, { patch: { grid: { unit: 'in' }, display: { grid: false } } });
+    const next = record({ grid: { unit: 'in' }, display: { ...before.display, gizmo: false } });
+    const changes = foreignChanges(before, next, { patch: { grid: { unit: 'in' }, display: { gizmo: false } } });
     expect(changes).toEqual({
       graphics: [
-        { type: 'setGridVisibility', payload: false },
+        { type: 'setGizmoVisibility', payload: false },
         { type: 'setGridUnit', payload: { unit: 'in' } },
       ],
     });
@@ -85,11 +85,11 @@ describe('foreignChanges', () => {
   it('should seed only the leaves a change of levels moves, for the same record (V4 mechanism)', () => {
     const view = record({ display: { ...record().display, axes: false } });
     const changes = foreignChanges(view, view, {
-      levels: { person: { 'display.grid': false, 'display.axes': true } },
+      levels: { person: { 'display.grid': true, 'display.axes': true } },
       previousLevels: {},
     });
     // The view sets its axes off, so the person's default does not reach them.
-    expect(changes).toEqual({ graphics: [{ type: 'setGridVisibility', payload: false }] });
+    expect(changes).toEqual({ graphics: [{ type: 'setGridVisibility', payload: true }] });
   });
 
   it('should turn a preset into an orientation, with its up direction', () => {

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router';
 import { Check, ChevronDown, FolderOpen, House, Plus, Settings, ShieldAlert, Unplug } from 'lucide-react';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Button } from '@taucad/ui/components/button';
-import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import type {
   ProjectCreationLocationOption,
@@ -309,38 +308,39 @@ export function WorkspaceSelector({
       onSelect={select}
       onClose={onRequestFocus}
       shouldCloseOnSelect={(value) => isReadyOption(optionForValue(value))}
-      footer={
-        <>
-          <div className='border-t' />
-          <div className='flex flex-col gap-0.5 p-1'>
-            {recovery ? (
-              <>
-                <MenuItemButton
-                  onClick={() => {
-                    void recover();
-                  }}
-                >
-                  {recovery.kind === 'grant' ? <ShieldAlert /> : <Unplug />}
-                  {recoveryLabel}
-                </MenuItemButton>
-                <div className='my-1 border-t' />
-              </>
-            ) : null}
-            <MenuItemButton
-              onClick={() => {
+      actions={[
+        ...(recovery
+          ? [
+              {
+                id: 'recovery',
+                actions: [
+                  {
+                    id: 'recover',
+                    label: recoveryLabel,
+                    icon: recovery.kind === 'grant' ? <ShieldAlert /> : <Unplug />,
+                    onSelect: () => {
+                      void recover();
+                    },
+                  },
+                ],
+              },
+            ]
+          : []),
+        {
+          id: 'locations',
+          actions: [
+            {
+              id: 'connect',
+              label: 'Connect a folder…',
+              icon: <Plus />,
+              onSelect: () => {
                 void connect();
-              }}
-            >
-              <Plus />
-              Connect a folder…
-            </MenuItemButton>
-            <MenuItemButton onClick={manage}>
-              <Settings />
-              Manage locations…
-            </MenuItemButton>
-          </div>
-        </>
-      }
+              },
+            },
+            { id: 'manage', label: 'Manage locations…', icon: <Settings />, onSelect: manage },
+          ],
+        },
+      ]}
     >
       {variant === 'toolbar' ? <TooltipTrigger asChild>{trigger}</TooltipTrigger> : trigger}
     </ComboBoxResponsive>

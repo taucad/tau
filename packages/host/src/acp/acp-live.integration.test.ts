@@ -421,7 +421,7 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
           ],
         });
         await session.prompt(
-          'Call tau test_model with files ["main.geospec.ts"], then call tau screenshot with targetFile main.scad and mode multi_angle. Inspect the actual pixels of all six images and report the dominant color of each view in order. Do not infer colors from names or inspect file bytes with code. Do not edit files or call other Tau tools.',
+          'Call tau test_model with files ["main.geospec.ts"], then call tau screenshot with targetFile main.scad and angles ["front", "back", "right", "left", "top", "bottom"]. Inspect the actual pixels of all six images and report the dominant color of each view in order. Do not infer colors from names or inspect file bytes with code. Do not edit files or call other Tau tools.',
           {
             append: async (batch) => {
               events.push(...batch);

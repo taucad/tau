@@ -59,8 +59,11 @@ import { draftMachine } from '@taucad/chat-ui/hooks/draft.machine';
 import { resizeImageActor } from '#hooks/attachment-image.actor.js';
 import { useDraftImageErrorToast } from '@taucad/chat-ui/hooks/use-draft-image-error-toast';
 import { inspect } from '#machines/inspector.js';
+import { selectAutoResumePlan, selectChatTurn } from '#machines/chat-session.machine.js';
 import { useChatSession, useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
+import type { ChatAgentActivity } from '#utils/session-agent-activity.js';
+import { sessionAgentActivityOf, sessionRunActivityOf } from '#utils/session-agent-activity.js';
 import type { ChatKey, ChatSession, StopOrigin } from '#services/chat-session-store.js';
 import { selectCaughtUp, selectCurrentRun, selectRunElsewhere } from '#machines/chat-projection.logic.js';
 import { subscribeRunElsewhere } from '#hooks/run-elsewhere-clock.js';
@@ -135,8 +138,6 @@ export type ActiveChatExecution = {
    */
   heldPlacement?: TauAgentHostId | undefined;
 };
-
-export type ChatAgentActivity = 'ready' | 'working' | 'approval-required' | 'stopping';
 
 /**
  * Resolved chat-scoped CAD kernel state. Same dual-strategy shape as
@@ -896,24 +897,34 @@ function useSessionStatus(chatKey: ChatKey | undefined): ChatStatus {
 }
 
 /**
- * What the chat's agent is doing, as the composer names it: a select over the chat's machine, whose run and approvals
- * come from its log's projection (PV-S7, D12), and the request's stop. No transcript scan and no SDK status.
+ * What the chat's agent is doing, as the composer names it: the chat's log and the page's own turn (PV-S7, D12, TD4),
+ * and the request's stop. No transcript scan and no SDK status.
  */
 function useSessionAgentActivity(session: ChatSession | undefined): ChatAgentActivity {
   const chatKey = session?.key;
-  const approvalRequired = useSelector(
-    session?.stateActorRef,
-    (snapshot) => snapshot !== undefined && snapshot.context.pendingApprovalCount > 0,
-  );
-  /* A paused run waits for the person, so the composer is theirs. */
-  const working = useSelector(
-    session?.stateActorRef,
-    (snapshot) =>
-      snapshot !== undefined &&
-      (snapshot.matches({ run: 'queued' }) ||
-        (snapshot.matches({ run: 'running' }) && !snapshot.matches({ run: { running: 'waiting' } }))),
-  );
   const store = useChatSessionStore();
+  /* The machine's admission, the store's own turn and Stop facts, and the log each wake it (TD4's wakes). */
+  const subscribeRun = useCallback(
+    (listener: () => void) => {
+      if (session === undefined) {
+        return noopUnsubscribe;
+      }
+      const machine = session.stateActorRef.subscribe(listener);
+      const unsubscribeChat = store.subscribeChat(session.chatId, listener);
+      const unsubscribeProjection = store.subscribeProjection(session.chatId, listener);
+      return () => {
+        machine.unsubscribe();
+        unsubscribeChat();
+        unsubscribeProjection();
+      };
+    },
+    [session, store],
+  );
+  const readRun = useCallback(
+    () => (chatKey === undefined ? 'ready' : sessionRunActivityOf(store.getChatPageFacts(chatKey))),
+    [chatKey, store],
+  );
+  const runActivity = useSyncExternalStore(subscribeRun, readRun, readRun);
   const subscribeStop = useCallback(
     (listener: () => void) => (chatKey === undefined ? noopUnsubscribe : store.subscribeChat(chatKey.chatId, listener)),
     [chatKey, store],
@@ -926,13 +937,7 @@ function useSessionAgentActivity(session: ChatSession | undefined): ChatAgentAct
     [chatKey, store],
   );
   const sending = useSyncExternalStore(subscribeStop, readSending, readSending);
-  if (approvalRequired) {
-    return 'approval-required';
-  }
-  if (stopping) {
-    return 'stopping';
-  }
-  return working || sending ? 'working' : 'ready';
+  return sessionAgentActivityOf({ run: runActivity, stopping, sending });
 }
 
 /**
@@ -964,7 +969,9 @@ function useSessionResume(session: ChatSession | undefined): (() => void) | unde
     [chatKey, store],
   );
   const projection = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const turn = useSelector(session?.stateActorRef, (state) => state?.context.turn);
+  const turn = useSelector(session?.stateActorRef, (state) =>
+    state === undefined ? undefined : selectChatTurn(state),
+  );
   const persistence = useSelector(session?.persistenceActorRef, (state) => state);
   const canResume = (current = projection): boolean => {
     const run = current !== undefined && selectCaughtUp(current) ? selectCurrentRun(current) : undefined;
@@ -987,7 +994,7 @@ function useSessionResume(session: ChatSession | undefined): (() => void) | unde
     const run = current !== undefined && selectCaughtUp(current) ? selectCurrentRun(current) : undefined;
     if (
       !isResumableRun(run) ||
-      session.stateActorRef.getSnapshot().context.turn !== undefined ||
+      selectChatTurn(session.stateActorRef.getSnapshot()) !== undefined ||
       !session.persistenceActorRef.getSnapshot().matches({ requestLifecycle: 'idle', chatLoading: 'idle' })
     ) {
       return;
@@ -1037,8 +1044,7 @@ export function useChatAutoResume(): AutoResumePlan | undefined {
   );
   const snapshot = useCallback(() => {
     const state = store.get(activeChatKey)?.stateActorRef.getSnapshot();
-    // The plan is read only inside the region that holds it (MC-R26's intent, without per-state context).
-    return state === undefined || state.matches({ autoResume: 'idle' }) ? undefined : state.context.autoResume;
+    return state === undefined ? undefined : selectAutoResumePlan(state);
   }, [activeChatKey, store]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

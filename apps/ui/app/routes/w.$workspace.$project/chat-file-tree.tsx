@@ -1,13 +1,11 @@
 import { useProjectAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { memo, useCallback } from 'react';
-import { FloatingPanel, FloatingPanelClose } from '#components/ui/floating-panel.js';
+import { FloatingPanel } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { ChatEditorFileTree } from '#routes/w.$workspace.$project/chat-editor-file-tree.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 const toggleFileTreeKeyCombination = projectWorkspaceKeyCombinations.files;
 
@@ -16,7 +14,7 @@ export const FileTreePanelBody = memo(function ({
   className,
   isOpen = true,
   onOpenChange,
-  closeButton,
+  closeShortcut,
   showTitle = false,
   onRequestOpen,
   borderless = false,
@@ -28,7 +26,7 @@ export const FileTreePanelBody = memo(function ({
   readonly className?: string;
   readonly isOpen?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
-  readonly closeButton?: React.ReactNode;
+  readonly closeShortcut?: string;
   readonly showTitle?: boolean;
   readonly onRequestOpen?: () => void;
   readonly borderless?: boolean;
@@ -46,7 +44,7 @@ export const FileTreePanelBody = memo(function ({
       <PaneSurface>
         <ChatEditorFileTree
           actionsContainer={actionsContainer ?? undefined}
-          closeButton={closeButton}
+          closeShortcut={closeShortcut}
           showTitle={showTitle}
           borderless={borderless}
           onRequestOpen={onRequestOpen}
@@ -63,8 +61,10 @@ export const ChatFileTree = memo(function (props: {
   readonly className?: string;
   readonly isExpanded?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
+  /** A shared page browses its files without changing them; a file opens read-only in the Editor. */
+  readonly isReadOnly?: boolean;
 }) {
-  const { className, isExpanded = true, setIsExpanded } = props;
+  const { className, isExpanded = true, setIsExpanded, isReadOnly = false } = props;
 
   const toggleFileTree = useCallback(() => {
     setIsExpanded?.((current) => !current);
@@ -81,18 +81,8 @@ export const ChatFileTree = memo(function (props: {
       onRequestOpen={() => {
         setIsExpanded?.(true);
       }}
-      closeButton={
-        <FloatingPanelClose
-          label='Close Files'
-          icon={CloseIcon}
-          tooltipContent={(isOpen) => (
-            <div className='flex items-center gap-2'>
-              {isOpen ? 'Close' : 'Open'} Files
-              <KeyShortcut variant='tooltip'>{formattedKeyCombination}</KeyShortcut>
-            </div>
-          )}
-        />
-      }
+      closeShortcut={formattedKeyCombination}
+      readOnly={isReadOnly}
     />
   );
 });

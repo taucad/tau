@@ -89,6 +89,12 @@ export const geoSpecRunLineageSchema = z
             .optional(),
           error: z.string().optional(),
           diagnostics: z.array(jsonValueSchema).optional(),
+          requestedPaths: z
+            .array(z.string())
+            .optional()
+            .describe(
+              "A failed load's requested project paths (its file or path source and resources), joined with rootDir.",
+            ),
         })
         .strict(),
     ),

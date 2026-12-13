@@ -209,6 +209,21 @@ describe('build key from the bundled output', () => {
     expect(relabelled.evaluate).not.toBe(reference.evaluate);
   });
 
+  it('is a miss when a file imported by reference changes, which the bundle names but does not embed', async () => {
+    const referenced = {
+      ...base,
+      'main.ts': `import model from './part.glb';\n${base['main.ts'].replace('return label', 'return model + label')}`,
+      'part.glb': 'first model',
+    };
+    const reference = await evaluateKeys(referenced);
+    const remodelled = await evaluateKeys({ ...referenced, 'part.glb': 'second model' });
+    const commented = await evaluateKeys({ ...referenced, 'main.ts': `// A note\n${referenced['main.ts']}` });
+
+    expect(remodelled.evaluate).not.toBe(reference.evaluate);
+    expect(remodelled.render).not.toBe(reference.render);
+    expect(commented).toEqual(reference);
+  });
+
   it('is a miss for a parameter change', async () => {
     const reference = await evaluateKeys(base, { parameters: { size: 1 } });
     const resized = await evaluateKeys(base, { parameters: { size: 2 } });

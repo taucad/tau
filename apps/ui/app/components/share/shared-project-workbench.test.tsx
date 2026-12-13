@@ -112,6 +112,33 @@ vi.mock('#routes/w.$workspace.$project/chat-workbench-dockview.js', () => ({
   WorkbenchDockview: () => <p>Workbench panes</p>,
 }));
 
+vi.mock('#routes/w.$workspace.$project/chat-parameters.js', () => ({
+  ChatParameters: () => <p>Parameters body</p>,
+}));
+
+/* The shown surface as the shared profile's editor record holds it, kept in React state here. */
+vi.mock('#routes/w.$workspace.$project/use-chat-interface-state.js', async () => {
+  const { useState } = await import('react');
+  return {
+    useChatInterfaceState: () => {
+      const [activeTab, setActiveTab] = useState('viewer');
+      return {
+        activeTab,
+        drawerOpen: activeTab !== 'viewer',
+        snapPoints: [0.6, 1],
+        activeSnapPoint: 0.6,
+        handleTabChange: setActiveTab,
+        handleDrawerChange: (open: boolean) => {
+          if (!open) {
+            setActiveTab('viewer');
+          }
+        },
+        handleSnapChange: () => undefined,
+      };
+    },
+  };
+});
+
 vi.mock('#components/share/fork-action.js', () => ({
   ForkAction: () => <button type='button'>Remix</button>,
 }));
@@ -209,6 +236,8 @@ describe('SharedProjectWorkbench', () => {
     projectProvider.mockReset();
     viewPing.mockReset();
     globalThis.sessionStorage.clear();
+    // The paused-model suite records kills here; in a shuffled order they would pause these models too.
+    globalThis.localStorage.clear();
   });
 
   it('should not start a kernel for a shared model until the viewer chooses to run it', async () => {
@@ -261,18 +290,21 @@ describe('SharedProjectWorkbench', () => {
     });
   });
 
-  it('should open the workbench drawer from a trigger in the top bar on phones', async () => {
+  it("should open its panes from the phone shell's bottom bar on phones, with no Workbench button", async () => {
     renderWorkbench();
     await userEvent.click(screen.getByRole('button', { name: 'Run this model' }));
     await act(async () => {
       fileManager.releaseRootListing();
     });
 
-    // The viewer's bottom edge belongs to its controls, so the trigger sits in the top bar.
-    await userEvent.click(within(await screen.findByRole('banner')).getByRole('button', { name: 'Workbench' }));
+    // One phone shell serves the project page and the shared pages (Mobile UI Policy, Rule 14).
+    const navigation = await screen.findByRole('navigation', { name: 'Workbench' });
+    expect(within(await screen.findByRole('banner')).queryByRole('button', { name: 'Workbench' })).toBeNull();
+    await userEvent.click(within(navigation).getByRole('button', { name: 'Parameters' }));
 
     const drawer = await screen.findByRole('dialog', { name: 'Project workbench' });
-    expect(within(drawer).getByText('Workbench panes')).toBeInTheDocument();
+    expect(await within(drawer).findByText('Parameters body')).toBeInTheDocument();
+    expect(screen.queryByText('Workbench panes')).toBeNull();
   });
 });
 

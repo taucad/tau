@@ -5,7 +5,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { cva } from 'class-variance-authority';
 import { useIsMobile } from '#hooks/use-mobile.js';
 import { cn } from '#utils/cn.js';
-import { nestedActionVariants } from '#components/nested-action.variants.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 import { Button } from '#components/button.js';
 import { Input } from '#components/input.js';
 import { DensityProvider } from '#components/density-context.js';
@@ -20,6 +20,7 @@ import {
 } from '#components/sidebar-reveal.js';
 import type { SidebarRevealValue } from '#components/sidebar-reveal.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '#components/tooltip.js';
+import { keyHintRowClassName } from '#components/key-shortcut.js';
 
 const sidebarDefaultOpen = true;
 const sidebarDefaultKeyboardShortcutKey = 'b';
@@ -163,12 +164,12 @@ function SidebarProvider({
           data-slot='sidebar-wrapper'
           /* The phone push-reveal's state, which slides the page (`SidebarInset`). */
           data-sidebar-reveal={isMobile ? (openMobile ? 'open' : 'closed') : undefined}
+          /* Constants only: a value that changed with the open state would restyle every element of the application
+             under the wrapper. The open state reaches the sidebar through its own `data-state`. */
           style={
             {
               '--sidebar-width': sidebarWidth,
               '--sidebar-width-icon': sidebarWidthIcon,
-              '--sidebar-width-current': isMobile ? revealDistance : open ? sidebarWidth : sidebarWidthIcon,
-              '--sidebar-padding-offset': open ? sidebarWidth : '0px',
               '--sidebar-reveal-distance': revealDistance,
               ...style,
             } as CssVariableProperties
@@ -302,7 +303,7 @@ function SidebarTrigger({
           data-slot='sidebar-trigger'
           data-open={open}
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           className={cn(open ? 'cursor-w-resize' : 'cursor-e-resize', className)}
           onClick={(event) => {
             onClick?.(event);
@@ -481,9 +482,11 @@ function SidebarFooter({ className, ...properties }: React.ComponentProps<'div'>
       data-sidebar='footer'
       className={cn(
         'flex flex-col gap-2 p-0.5',
-        /* Rule 11 (OP71): at phone width the bottom bar sits on the sidebar's content edges, its bottom gap equal to its
-           side one above the safe area: one token, `--sidebar-content-inset`, set by the phone layer. */
-        'in-data-[mobile=true]:flex-row in-data-[mobile=true]:items-center in-data-[mobile=true]:border-t in-data-[mobile=true]:px-(--sidebar-content-inset) in-data-[mobile=true]:pt-2 in-data-[mobile=true]:pb-[calc(var(--sidebar-content-inset)+env(safe-area-inset-bottom))]',
+        /* Rule 11 (OP71): at phone width the bottom bar sits on the sidebar's content edges. Its bottom gap is the
+           floating tab bar's (`--nav-gap`): the home-indicator inset less 14px, never less than 12px, so a Safari tab's
+           controls sit 12px above the toolbar and an installed app's as low as the tab bar. In a browser tab the side
+           inset is 16px, the header Search circle's, rather than the content inset (operator, 2026-12-10). */
+        'in-data-[mobile=true]:flex-row in-data-[mobile=true]:items-center in-data-[mobile=true]:border-t in-data-[mobile=true]:px-[var(--sidebar-bar-inset,var(--sidebar-content-inset))] [@media(display-mode:browser)]:[--sidebar-bar-inset:16px] in-data-[mobile=true]:pt-2 in-data-[mobile=true]:pb-[max(12px,calc(env(safe-area-inset-bottom)-14px))]',
         className,
       )}
       {...properties}
@@ -601,10 +604,10 @@ function SidebarGroupLabel({
 /*
  * Rule 1 and Rule 2 (OP25, OP27): a row's trailing action (the ⋯, an expand chevron) grows its hit area through
  * `touch-target`. At phone width it is a `control` box that draws nothing at rest, its 18 px glyph reaching 44 px; from
- * `md` up under a coarse pointer it stays 20 px with a 32×40 target (OP40); under a fine pointer it is unchanged.
+ * `md` up under a coarse pointer it stays 20 px and reaches the 34 px row pitch, a 32×34 target (WCAG 2.5.8); under a fine pointer it is unchanged.
  */
 const sidebarActionTouchClass =
-  'touch-target max-md:size-(--control-size) max-md:touch-reach-1 max-md:[&>svg]:size-4.5 md:pointer-coarse:[--touch-reach-inline:calc(var(--spacing)*1.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*2.5)]';
+  'touch-target max-md:size-(--control-size) max-md:touch-reach-1 max-md:[&>svg]:size-4.5 md:pointer-coarse:[--touch-reach-inline:calc(var(--spacing)*1.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1.75)]';
 
 /**
  * Positions a compact action beside a sidebar-group label.
@@ -632,7 +635,7 @@ function SidebarGroupAction({
       data-slot='sidebar-group-action'
       data-sidebar='group-action'
       className={cn(
-        nestedActionVariants(),
+        nestedActionClass,
         'absolute top-1/2 right-3 flex aspect-square w-5 -translate-y-1/2 items-center justify-center rounded-md p-0 text-sidebar-foreground outline-hidden transition-transform focus-visible:focus-outline [&>svg]:size-4 [&>svg]:shrink-0',
         sidebarActionTouchClass,
         'group-data-[collapsible=icon]:hidden',
@@ -685,10 +688,10 @@ function SidebarMenu({ className, ...properties }: React.ComponentProps<'ul'>): 
       data-sidebar='menu'
       className={cn(
         'flex w-full min-w-0 flex-col gap-0.5',
-        /* Rule 11 (OP25, OP40): rows sit on a 44 px pitch under touch: a phone sidebar row's 40 px fill 4 px apart, and
-           from `md` up under a coarse pointer a 36 px fill 8 px apart, in a sidebar or not (the Settings dialog's
-           navigation), so each row's 4 px reach meets its neighbour's and never covers it (Rule 1). */
-        'in-data-[slot=sidebar]:max-md:gap-1 md:pointer-coarse:gap-2',
+        /* Rule 11 (OP25): a phone sidebar's rows sit on a 44 px pitch, a 40 px fill 4 px apart. From `md` up under a
+           coarse pointer the list keeps the desktop's 2 px gap, in a sidebar or not (the Settings dialog's navigation):
+           each 32 px row reaches 1 px into it, so the targets tile the 34 px pitch and never overlap (Rules 1, 10). */
+        'in-data-[slot=sidebar]:max-md:gap-1',
         className,
       )}
       {...properties}
@@ -713,8 +716,8 @@ function SidebarMenuItem({ className, ...properties }: React.ComponentProps<'li'
     <li
       data-slot='sidebar-menu-item'
       data-sidebar='menu-item'
-      /* `group/key-hint`: a row's shortcut hint shows while the row is hovered or holds keyboard focus (Rule 9). */
-      className={cn('group/menu-item group/key-hint relative', className)}
+      /* A row's shortcut hint shows while the row is hovered or holds keyboard focus (Rule 9). */
+      className={cn('group/menu-item relative', keyHintRowClassName, className)}
       {...properties}
     />
   );
@@ -723,18 +726,18 @@ function SidebarMenuItem({ className, ...properties }: React.ComponentProps<'li'
 /*
  * Rule 11 (OP25, OP37, OP40): a sidebar row's metrics under touch and at phone width, inside a sidebar only. Phone: a
  * 40 px fill with a 12 px radius, its 18 px icon (stroke 1.75) 10 px in and its label after a 10 px gap in the `sheet`
- * tier's row text; wide under a coarse pointer, in a sidebar or not: a 36 px fill, the 16 px icon 8 px in. Either way the
- * row reaches half the gap past its fill (2 px on a phone, 4 px wide), so its target is the 44 px pitch. The
- * fine-pointer desktop row is unchanged.
+ * tier's row text, reaching 2 px past its fill to the 44 px pitch. Wide under a coarse pointer, in a sidebar or not: the
+ * desktop row, 4 px taller (32 px), with the desktop's icon and label edges, radius and 2 px gap; it reaches 1 px past
+ * its fill, so its target is the whole 34 px pitch (Rule 10, WCAG 2.5.8). The fine-pointer desktop row is unchanged.
  */
 const sidebarRowTouchClass = cn(
   'touch-target [--touch-reach-block:calc(var(--spacing)*0.5)] pointer-coarse:overflow-visible',
   'in-data-[slot=sidebar]:max-md:h-10 in-data-[slot=sidebar]:max-md:gap-2.5 in-data-[slot=sidebar]:max-md:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:max-md:px-2.5 in-data-[slot=sidebar]:max-md:text-(length:--text-row) in-data-[slot=sidebar]:max-md:leading-(--text-row--line-height) in-data-[slot=sidebar]:max-md:font-normal in-data-[slot=sidebar]:max-md:[&>svg]:size-4.5 in-data-[slot=sidebar]:max-md:[&>svg]:stroke-[1.75]',
-  'md:pointer-coarse:h-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-2 md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
+  'md:pointer-coarse:h-8 md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*0.25)]',
 );
 
 const sidebarMenuButtonVariants = cva(
-  'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md py-2 text-left text-sm outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:focus-outline active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground trigger-open:bg-sidebar-accent trigger-open:text-sidebar-accent-foreground trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) group-data-[collapsible=icon]:size-7! px-1.5 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
+  'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md py-2 text-left text-sm outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:focus-outline active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 has-[~[data-sidebar=menu-action]]:pr-8 [[data-sidebar=menu-action]~&]:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground trigger-open:bg-sidebar-accent trigger-open:text-sidebar-accent-foreground trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) group-data-[collapsible=icon]:size-7! px-1.5 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -747,6 +750,13 @@ const sidebarMenuButtonVariants = cva(
         default: cn('h-7 text-sm', sidebarRowTouchClass),
         sm: 'h-7 text-xs',
         lg: 'h-11 text-sm group-data-[collapsible=icon]:p-0!',
+        // "Show more chats" and "Show more projects": a compact list disclosure with the row's shape and focus
+        // treatment, its text on the nav labels' edge as every name in a project list: 38 px into the sidebar. On a phone it is a 36 px muted row whose text starts on the same edge, 50 px in
+        // (Rule 11, OP25).
+        disclosure: cn(
+          sidebarRowTouchClass,
+          'ml-5.5 h-auto min-h-6 w-fit max-w-full gap-1.5 px-2 py-1 text-xs text-muted-foreground [&>svg]:size-3 in-data-[slot=sidebar]:max-md:ml-0 in-data-[slot=sidebar]:max-md:h-9 in-data-[slot=sidebar]:max-md:w-full in-data-[slot=sidebar]:max-md:px-2.5 in-data-[slot=sidebar]:max-md:pl-9.5 in-data-[slot=sidebar]:max-md:text-sm',
+        ),
       },
     },
     defaultVariants: {
@@ -843,7 +853,7 @@ function SidebarMenuAction({
       data-slot='sidebar-menu-action'
       data-sidebar='menu-action'
       className={cn(
-        nestedActionVariants(),
+        nestedActionClass,
         'absolute top-1/2 right-1 flex aspect-square w-5 -translate-y-1/2 items-center justify-center rounded-md p-0 text-sidebar-foreground outline-hidden transition-transform peer-hover/menu-button:text-sidebar-accent-foreground focus-visible:focus-outline [&>svg]:size-4 [&>svg]:shrink-0',
         sidebarActionTouchClass,
         'group-data-[collapsible=icon]:hidden',
@@ -944,9 +954,10 @@ function SidebarMenuSub({ className, ...properties }: React.ComponentProps<'ul'>
       data-sidebar='menu-sub'
       className={cn(
         'mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5',
-        /* Rule 11 (OP25, OP40): the nested rows keep the list's 44 px pitch under touch, and the first sits one gap below
-           its parent row, so neither row's reach covers the other (Rule 1). */
-        'in-data-[slot=sidebar]:max-md:mt-1 in-data-[slot=sidebar]:max-md:gap-1 md:pointer-coarse:mt-2 md:pointer-coarse:gap-2',
+        /* Rule 11 (OP25): on a phone the nested rows keep the list's 44 px pitch, and the first sits one gap below its
+           parent row, so neither row's reach covers the other (Rule 1). From `md` up the desktop spacing holds under
+           every pointer (Rule 10). */
+        'in-data-[slot=sidebar]:max-md:mt-1 in-data-[slot=sidebar]:max-md:gap-1',
         'group-data-[collapsible=icon]:hidden',
         className,
       )}

@@ -15,6 +15,8 @@ export const editorSyntaxFixtures = [
   ['yaml', 'radius: 12\nname: "測定"'],
   ['bash', '#!/bin/bash\necho "測定"'],
   ['csharp', 'public class Model { public double Radius = 12; }'],
+  ['c', '#include <stdint.h>\nstatic uint32_t radius = 12; // "測定"'],
+  ['cpp', 'template <typename T>\nclass Model { T radius{12}; }; // "測定"'],
   ['kcl', '/* measurement */\nradius = 12\nname = "測定"'],
   ['openscad', 'module part() { cube([1,2,3]); } // solid'],
   ['stepfile', "ISO-10303-21;\nDATA;\n#1=CARTESIAN_POINT('',(0.,0.,0.));\nENDSEC;"],

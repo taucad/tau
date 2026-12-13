@@ -61,10 +61,13 @@ describe('view-record', () => {
       cameraFovAngle: 0,
       upDirection: 'z',
     });
-    // With no level above the view, the resolution is the record itself.
-    expect(graphicsSettingsForView(view, resolveViewSettings({ tau: tauViewDefaults, view }).values)).toEqual(
-      graphicsSettingsForView(view),
-    );
+    // With no level above the view, the resolution is the record itself, except that Tau shows no grid or axes where
+    // the view inherits them.
+    expect(graphicsSettingsForView(view, resolveViewSettings({ tau: tauViewDefaults, view }).values)).toEqual({
+      ...graphicsSettingsForView(view),
+      enableGrid: false,
+      enableAxes: false,
+    });
   });
 
   it('should orient a preset from the shared preset table and the isometric preset by the up direction', () => {

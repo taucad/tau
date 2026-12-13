@@ -41,6 +41,8 @@ const mocks = vi.hoisted(() => {
     cloudIntent: undefined as 'open' | undefined,
     execution: undefined as Record<string, unknown> | undefined,
     handleTextareaFocus: undefined as (() => void) | undefined,
+    isSubmitting: false,
+    handleTextareaRelease: vi.fn(),
     prewarm: vi.fn(async () => undefined),
   };
 });
@@ -68,6 +70,8 @@ vi.mock('#components/chat/chat-textarea-types.js', () => ({
       handleAddImage: mocks.handleAddImage,
       rejectUnsupportedImageInput: vi.fn(),
       focusInput: vi.fn(),
+      isSubmitting: mocks.isSubmitting,
+      handleTextareaRelease: mocks.handleTextareaRelease,
     };
   },
 }));
@@ -573,5 +577,31 @@ describe('ChatTextarea external agent prewarm (WP-18)', () => {
       mocks.handleTextareaFocus?.();
     });
     expect(mocks.prewarm).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChatTextarea on a phone after a send', () => {
+  afterEach(() => {
+    mocks.isSubmitting = false;
+    mocks.handleTextareaRelease.mockClear();
+  });
+
+  const send = (enableMobileCollapse: boolean): void => {
+    const view = render(<ChatTextarea enableMobileCollapse={enableMobileCollapse} onSubmit={vi.fn()} />);
+    mocks.isSubmitting = true;
+    view.rerender(<ChatTextarea enableMobileCollapse={enableMobileCollapse} onSubmit={vi.fn()} />);
+    expect(mocks.handleTextareaRelease).not.toHaveBeenCalled();
+    mocks.isSubmitting = false;
+    view.rerender(<ChatTextarea enableMobileCollapse={enableMobileCollapse} onSubmit={vi.fn()} />);
+  };
+
+  it('should release the composer once the send finishes, so it folds unless the editor kept focus', () => {
+    send(true);
+    expect(mocks.handleTextareaRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it('should leave a composer that does not fold where the send left it', () => {
+    send(false);
+    expect(mocks.handleTextareaRelease).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,14 @@ import { randomUuid } from '@taucad/utils/id';
 import { WorkbenchPanesHostProvider } from '@taucad/workbench-panes/host/workbench-host';
 import type { WorkbenchPanesHost, WorkbenchUnit } from '@taucad/workbench-panes/host/workbench-host';
 import { findEntryGraphics, listGeometryEntryPaths } from '@taucad/workbench-panes/units/geometry-units';
+import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { useProject } from '#hooks/use-project.js';
+import { useStageEntryPath } from '#routes/w.$workspace.$project/stage-entry.js';
+
+/** An entry's file icon, as the Editor's tabs and Open files rows draw it. */
+const renderUnitIcon = (entryPath: string): ReactNode => (
+  <FileExtensionIcon filename={entryPath} className='size-4 shrink-0' />
+);
 
 /**
  * The project's geometry entries as shared panes list them: every admitted unit, the main entry and every entry a
@@ -66,12 +73,18 @@ export function ProjectWorkbenchPanesHost({
   sources,
   children,
 }: {
-  readonly sources: Omit<WorkbenchPanesHost, 'useUnits' | 'claimUnits'>;
+  readonly sources: Omit<WorkbenchPanesHost, 'useUnits' | 'claimUnits' | 'useStageEntryPath' | 'renderUnitIcon'>;
   readonly children: ReactNode;
 }): React.JSX.Element {
   const claimUnits = useProjectUnitClaims();
   const host = useMemo(
-    (): WorkbenchPanesHost => ({ ...sources, useUnits: useProjectWorkbenchUnits, claimUnits }),
+    (): WorkbenchPanesHost => ({
+      ...sources,
+      useUnits: useProjectWorkbenchUnits,
+      claimUnits,
+      useStageEntryPath,
+      renderUnitIcon,
+    }),
     [claimUnits, sources],
   );
   return <WorkbenchPanesHostProvider value={host}>{children}</WorkbenchPanesHostProvider>;

@@ -1451,6 +1451,7 @@ describe('machine tool registry', () => {
       expect(checkJobOutputSchema.parse(result.content)).toEqual({
         status: 'blocked',
         simulated: false,
+        machineName: 'Workshop X1C',
         program: { name: 'pyramid.gcode.3mf', facts: { process: 'fff', layers: 125 } },
         checks: [
           {

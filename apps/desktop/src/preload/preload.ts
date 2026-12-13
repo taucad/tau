@@ -228,10 +228,10 @@ contextBridge.exposeInMainWorld('tau', {
     release: async (workspaceRoot: string, projectId: string, attachmentId: string): Promise<void> => {
       await ipcRenderer.invoke(agentHostSessionChannels.release, { workspaceRoot, projectId, attachmentId });
     },
-    /* LW8: the account rated a run; main checks it and relays it to the project host that ran it. */
-    rated: async (rating: Readonly<Record<string, unknown>>): Promise<void> => {
-      await ipcRenderer.invoke(agentHostRatingChannel, rating);
-    },
+    /* LW8: the account rated a run; main checks it, relays it to the project host that ran it and answers with that
+     * host's answer (chat reconnect D11). */
+    rated: async (rating: Readonly<Record<string, unknown>>): Promise<unknown> =>
+      ipcRenderer.invoke(agentHostRatingChannel, rating),
   },
   permissions: permissionBridge(ipcRenderer),
   machines: {
@@ -243,8 +243,8 @@ contextBridge.exposeInMainWorld('tau', {
     completeBinding: async (input: { ceremonyId: string; address?: string; accessCode?: string }): Promise<unknown> =>
       ipcRenderer.invoke(machinesChannels.completeBinding, input),
     /* The Machines setting (Experimental): main relays it so the agent's machine tools follow it at once. */
-    setting: async (enabled: boolean): Promise<void> => {
-      await ipcRenderer.invoke(machinesChannels.setting, { enabled });
+    setting: async ({ enabled, asOf }: { enabled: boolean; asOf: number }): Promise<void> => {
+      await ipcRenderer.invoke(machinesChannels.setting, { enabled, asOf });
     },
   },
   slicers: {

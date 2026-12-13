@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearEditorNavigation, registerEditorView, requestEditorNavigation } from '#lib/editor-navigation-service.js';
+import {
+  canOpenEditorFind,
+  clearEditorNavigation,
+  openEditorFind,
+  registerEditorView,
+  requestEditorNavigation,
+} from '#lib/editor-navigation-service.js';
 
 const projectId = 'navigation-test';
 const jump = { projectId, path: 'std/sketch.kcl', paneId: 'pane-a', line: 153, column: 11 } as const;
@@ -55,6 +61,45 @@ describe('editor navigation', () => {
     const later = vi.fn();
     const dispose = registerEditorView({ projectId, path: jump.path, paneId: 'pane-a', reveal: later });
     expect(later).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('should open Find in file in the pane showing the file, and only where a view can find', () => {
+    const target = { projectId, path: jump.path, paneId: 'pane-b' };
+    expect(canOpenEditorFind(target)).toBe(false);
+
+    const findInA = vi.fn();
+    const findInB = vi.fn();
+    const disposeA = registerEditorView({
+      projectId,
+      path: jump.path,
+      paneId: 'pane-a',
+      reveal: vi.fn(),
+      find: findInA,
+    });
+    const disposeB = registerEditorView({
+      projectId,
+      path: jump.path,
+      paneId: 'pane-b',
+      reveal: vi.fn(),
+      find: findInB,
+    });
+
+    expect(canOpenEditorFind(target)).toBe(true);
+    openEditorFind(target);
+    expect(findInB).toHaveBeenCalledOnce();
+    expect(findInA).not.toHaveBeenCalled();
+
+    disposeB();
+    disposeA();
+    expect(canOpenEditorFind(target)).toBe(false);
+  });
+
+  it('should offer no Find in file for a view without one or a path no view registers under', () => {
+    const dispose = registerEditorView({ projectId, path: jump.path, paneId: 'pane-a', reveal: vi.fn() });
+
+    expect(canOpenEditorFind({ projectId, path: jump.path })).toBe(false);
+    expect(canOpenEditorFind({ projectId, path: '/node_modules/three/index.d.ts' })).toBe(false);
     dispose();
   });
 });

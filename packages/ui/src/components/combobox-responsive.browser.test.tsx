@@ -260,3 +260,80 @@ describe('ComboBoxResponsive sheet details at phone width', () => {
     expect(getComputedStyle(list).animationDuration).toBe('0.15s');
   });
 });
+
+describe('ComboBoxResponsive actions', () => {
+  const actions = [
+    { id: 'recovery', actions: [{ id: 'recover', label: 'Grant access', icon: <svg />, onSelect: vi.fn() }] },
+    {
+      id: 'locations',
+      actions: [
+        { id: 'connect', label: 'Connect a folder…', icon: <svg />, onSelect: vi.fn() },
+        { id: 'manage', label: 'Manage locations…', icon: <svg />, onSelect: vi.fn() },
+      ],
+    },
+  ];
+
+  function ActionPicker({
+    isMobile,
+    choices,
+  }: {
+    readonly isMobile: boolean;
+    readonly choices: readonly string[];
+  }): React.JSX.Element {
+    return (
+      <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
+        <ComboBoxResponsive
+          title='Location'
+          description='Pick a location'
+          groupedItems={[{ name: 'Create in', items: [...choices] }]}
+          getValue={(item) => item}
+          renderLabel={(item) => item}
+          isSearchEnabled={false}
+          actions={actions}
+          onSelect={vi.fn()}
+        >
+          <button type='button'>Open</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>
+    );
+  }
+
+  const cardOf = (name: string): DOMRect =>
+    screen.getByRole('option', { name }).closest('[cmdk-group-items]')!.getBoundingClientRect();
+
+  it('draws each group as a drawer card of standard rows, 16px below the card before it (Rule 5)', async () => {
+    render(<ActionPicker isMobile choices={['Home', 'Projects']} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await settle(await screen.findByRole('dialog'));
+
+    const choice = screen.getByRole('option', { name: 'Home' });
+    const action = screen.getByRole('option', { name: 'Grant access' });
+    expect(cardOf('Grant access').top - cardOf('Projects').bottom).toBe(16);
+    expect(cardOf('Connect a folder…').top - cardOf('Grant access').bottom).toBe(16);
+    expect(cardOf('Grant access').left).toBe(cardOf('Home').left);
+    expect(cardOf('Grant access').width).toBe(cardOf('Home').width);
+    // A standard row: the choices' height, padding and type, on the card's fill with no band or rule of its own.
+    expect(action.getBoundingClientRect().height).toBe(choice.getBoundingClientRect().height);
+    expect(getComputedStyle(action).paddingInlineStart).toBe(getComputedStyle(choice).paddingInlineStart);
+    expect(getComputedStyle(action).fontSize).toBe(getComputedStyle(choice).fontSize);
+    const band = action.closest<HTMLElement>('[data-combobox-part=actions]')!;
+    expect(getComputedStyle(band).position).toBe('static');
+    expect(getComputedStyle(action.closest('[data-slot=command-group]')!).borderTopWidth).toBe('0px');
+    expect(action.querySelector('[data-slot=combobox-row-leading] svg')).not.toBeNull();
+  });
+
+  it('pins a desktop band under a long list and keeps the lit row clear of it', async () => {
+    await page.viewport(1440, 900);
+    render(<ActionPicker isMobile={false} choices={items} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const list = await waitFor(() => document.querySelector<HTMLElement>('[cmdk-list]')!);
+    const band = list.querySelector<HTMLElement>('[data-combobox-part=actions]')!;
+
+    // The band sits at the list's foot before any scroll, as the footer below the list did.
+    expect(Math.round(band.getBoundingClientRect().bottom)).toBe(Math.round(list.getBoundingClientRect().bottom));
+    await userEvent.keyboard('{ArrowDown}'.repeat(14));
+    const lit = list.querySelector<HTMLElement>('[cmdk-item][aria-selected=true]')!;
+    expect(lit.textContent).toBe('Item 15');
+    expect(lit.getBoundingClientRect().bottom).toBeLessThanOrEqual(band.getBoundingClientRect().top + 0.5);
+  });
+});

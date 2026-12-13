@@ -108,6 +108,13 @@ const clockSlackMilliseconds = 5000;
 const answerReuseMilliseconds = 10_000;
 
 /**
+ * How long one purposes read may take before it is given up and the grant counts as unreadable (W8b). A read the API
+ * never answers would hold every report and rating queued behind it on its reporter. Well inside the page's wait for a
+ * host's rating answer, which also covers a running drain. Milliseconds.
+ */
+const purposesReadTimeoutMilliseconds = 20_000;
+
+/**
  * Whether an answer may serve later reads: not one that refuses because the project is not yet this account's, which a
  * new project's first answer does until the API registers it.
  *
@@ -123,8 +130,9 @@ type PurposesRead = Readonly<{ answer: EffectivePurposesAnswer; principal: strin
 
 /**
  * Read the server's purposes answer for this account and project now. A
- * signed-out credential grants nothing; any other failure rejects, which the
- * reporter treats as unknown: it reports nothing and keeps what is held.
+ * signed-out credential grants nothing; any other failure, or no answer within
+ * `purposesReadTimeoutMilliseconds`, rejects, which the reporter treats as
+ * unknown: it reports nothing and keeps what is held.
  *
  * @param options - The API, account, project and transport.
  * @returns The answer, or `undefined`.
@@ -134,19 +142,35 @@ const readPurposes = async (options: HostEvidenceOptions): Promise<PurposesRead>
   if (principal === undefined) {
     return undefined;
   }
-  const response = await options.fetch(
-    `${options.apiBaseUrl}/v1/telemetry-purposes?projectId=${encodeURIComponent(options.project)}`,
-    { credentials: 'include', headers: { accept: 'application/json' } },
-  );
-  /* Read as the response arrives, which is after the server answered: it dates the grant on this host's clock. */
-  const receivedAt = (options.now ?? Date.now)();
-  if (response.status === 401 || response.status === 403) {
-    return undefined;
+  /* Bounded: the request is cancelled, and a transport that ignores the cancel is not waited for either. */
+  const cancel = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      cancel.abort();
+      reject(new Error('The agent-observability purposes read timed out.'));
+    }, purposesReadTimeoutMilliseconds);
+  });
+  const read = async (): Promise<PurposesRead> => {
+    const response = await options.fetch(
+      `${options.apiBaseUrl}/v1/telemetry-purposes?projectId=${encodeURIComponent(options.project)}`,
+      { credentials: 'include', headers: { accept: 'application/json' }, signal: cancel.signal },
+    );
+    /* Read as the response arrives, which is after the server answered: it dates the grant on this host's clock. */
+    const receivedAt = (options.now ?? Date.now)();
+    if (response.status === 401 || response.status === 403) {
+      return undefined;
+    }
+    if (!response.ok) {
+      throw new Error(`The agent-observability purposes could not be read: ${response.status}`);
+    }
+    return { answer: (await response.json()) as EffectivePurposesAnswer, principal, receivedAt };
+  };
+  try {
+    return await Promise.race([read(), timedOut]);
+  } finally {
+    clearTimeout(timer);
   }
-  if (!response.ok) {
-    throw new Error(`The agent-observability purposes could not be read: ${response.status}`);
-  }
-  return { answer: (await response.json()) as EffectivePurposesAnswer, principal, receivedAt };
 };
 
 /**

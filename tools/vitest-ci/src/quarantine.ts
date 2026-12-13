@@ -89,8 +89,10 @@ export type QuarantineEntry = {
   variant?: QuarantineVariant;
   /** GitHub login of the human owner, without `@`. */
   owner: string;
-  /** The owner issue on taucad/tau. */
+  /** The owner issue: on {@link QuarantineEntry.tracker}, else on taucad/tau. */
   issue: number;
+  /** The repository that holds the owner issue, `owner/name`, when it is not taucad/tau (the private flake tracker). */
+  tracker?: string;
   /** The flake class (blueprint D4). */
   class: QuarantineClass;
   /** Day the entry was made, `YYYY-MM-DD` (UTC). */
@@ -197,7 +199,19 @@ export const splitTest = (test: string): { file: string; name: string } | undefi
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const loginPattern = /^[\dA-Za-z](?:[\dA-Za-z]|-(?=[\dA-Za-z])){0,38}$/;
-const entryKeys = new Set(['test', 'variant', 'owner', 'issue', 'class', 'created', 'expires', 'renewal', 'evidence']);
+const repositoryPattern = /^[\w.-]+\/[\w.-]+$/;
+const entryKeys = new Set([
+  'test',
+  'variant',
+  'owner',
+  'issue',
+  'tracker',
+  'class',
+  'created',
+  'expires',
+  'renewal',
+  'evidence',
+]);
 const variantKeys = new Set(['browser', 'os', 'target']);
 const renewalKeys = new Set(['by', 'on']);
 /** Milliseconds in a day. */
@@ -410,6 +424,12 @@ export const entryProblems = (entry: unknown, context: QuarantineContext, today:
   }
   if (typeof entry['issue'] !== 'number' || !Number.isInteger(entry['issue']) || entry['issue'] < 1) {
     problems.push('"issue" must be the owner issue number');
+  }
+  if (
+    entry['tracker'] !== undefined &&
+    (typeof entry['tracker'] !== 'string' || !repositoryPattern.test(entry['tracker']))
+  ) {
+    problems.push('"tracker" must be the owner issue\'s repository, "<owner>/<name>"');
   }
   if (!(quarantineClasses as readonly unknown[]).includes(entry['class'])) {
     problems.push(`"class" must be one of ${quarantineClasses.join(', ')}`);

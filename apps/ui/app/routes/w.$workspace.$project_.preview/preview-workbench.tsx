@@ -83,16 +83,24 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
   }, [fileManager, project]);
   const renderTopbar = useCallback(
     (workbenchTrigger?: React.ReactNode) =>
-      /* The layout hands a Workbench trigger while its container is compact. On a phone the bar is then the 48px phone
-       * bar (HDR-12, D12); a wider viewport whose open sidebar narrows the container keeps this header and its trigger. */
-      workbenchTrigger === undefined || !isMobile ? (
+      /* On a phone the bar is the 52px phone bar (HDR-12, D12) over the phone shell, whose bottom bar opens the panes. A
+       * wider viewport whose open sidebar narrows the container keeps this header, with the layout's Workbench trigger. */
+      isMobile ? (
+        <PreviewPhoneTopBar projectName={project?.name} editorUrl={editorUrl} onDownloadSource={downloadSource} />
+      ) : (
         <header
           data-slot='owned-preview-topbar'
           className='flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-2 py-2 @min-[640px]/preview:h-12 @min-[640px]/preview:flex-nowrap @min-[640px]/preview:gap-4 @min-[640px]/preview:px-4 @min-[640px]/preview:py-0'
         >
-          <Button asChild size='sm' variant='ghost' className='@max-[768px]/preview:size-8 @max-[768px]/preview:px-0'>
+          <Button
+            asChild
+            size='sm'
+            glyph='sm'
+            variant='ghost'
+            className='@max-[768px]/preview:size-8 @max-[768px]/preview:px-0'
+          >
             <Link to='/projects' aria-label='Projects'>
-              <ArrowLeft className='size-3.5 @min-[768px]/preview:mr-1.5' aria-hidden />
+              <ArrowLeft className='@min-[768px]/preview:mr-1.5' aria-hidden />
               <span className='hidden @min-[768px]/preview:inline'>Projects</span>
             </Link>
           </Button>
@@ -107,12 +115,13 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
             {workbenchTrigger}
             <Button
               size='sm'
+              glyph='sm'
               variant='ghost'
               aria-label='Download source'
               className='@max-[768px]/preview:size-8 @max-[768px]/preview:px-0'
               onClick={downloadSource}
             >
-              <Download className='size-3.5 @min-[768px]/preview:mr-1.5' aria-hidden />
+              <Download className='@min-[768px]/preview:mr-1.5' aria-hidden />
               <span className='hidden @min-[768px]/preview:inline'>Download source</span>
             </Button>
             <ProjectExportAction
@@ -120,16 +129,14 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
               labelClassName='hidden @min-[768px]/preview:inline'
             />
             <ProjectSettingsDialog />
-            <Button asChild size='sm' variant='outline'>
+            <Button asChild size='sm' glyph='sm' variant='outline'>
               <Link to={editorUrl}>
-                <FileCode className='size-3.5' aria-hidden />
+                <FileCode aria-hidden />
                 Edit
               </Link>
             </Button>
           </div>
         </header>
-      ) : (
-        <PreviewPhoneTopBar projectName={project?.name} editorUrl={editorUrl} onDownloadSource={downloadSource} />
       ),
     [downloadSource, editorUrl, isMobile, project?.name],
   );

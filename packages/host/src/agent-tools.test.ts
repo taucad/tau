@@ -1162,14 +1162,14 @@ describe('createHostToolRegistry', () => {
         invoke(alpha, 'test_model', { files: ['model.geospec.ts'] }),
         invoke(beta, 'test_model', { files: ['model.geospec.ts'] }),
       ]);
-      const artifactPath = '.tau/artifacts/call-1__main.ts-stl/model.stl';
+      const artifactPath = '.tau/artifacts/call-1__main.ts-stl/main.stl';
       expect(alphaExport).toMatchObject({
         isError: false,
-        content: { success: true, to: 'stl', files: [{ name: 'model.stl', artifactPath }] },
+        content: { success: true, to: 'stl', files: [{ name: 'main.stl', artifactPath }] },
       });
       expect(betaExport).toMatchObject({
         isError: false,
-        content: { success: true, to: 'stl', files: [{ name: 'model.stl', artifactPath }] },
+        content: { success: true, to: 'stl', files: [{ name: 'main.stl', artifactPath }] },
       });
       const alphaArtifact = await invoke(alpha, 'read_file', { targetFile: artifactPath });
       const betaArtifact = await invoke(beta, 'read_file', { targetFile: artifactPath });
@@ -1186,7 +1186,7 @@ describe('createHostToolRegistry', () => {
         input: { targetFile: 'main.ts', to: 'stl' },
         signal: new AbortController().signal,
       });
-      const artifactPath2 = '.tau/artifacts/call-2__main.ts-stl/model.stl';
+      const artifactPath2 = '.tau/artifacts/call-2__main.ts-stl/main.stl';
       expect(alphaExport2).toMatchObject({
         isError: false,
         content: { success: true, files: [{ artifactPath: artifactPath2 }] },
@@ -1243,7 +1243,7 @@ describe('createHostToolRegistry', () => {
       runtimeClient: async () => runtime,
     });
 
-    const single = await invoke(registry, 'screenshot', { targetFile: 'main.ts', mode: 'single' });
+    const single = await invoke(registry, 'screenshot', { targetFile: 'main.ts', angles: ['isometric'] });
     expect(single.isError).toBe(false);
     expect(JSON.stringify(single.content)).toContain('data:image/webp;base64,');
 
@@ -1258,7 +1258,10 @@ describe('createHostToolRegistry', () => {
       workspaceRoot: await makeWorkspace(),
       runtimeClient: async () => batchRuntime,
     });
-    const batch = await invoke(batchRegistry, 'screenshot', { targetFile: 'main.ts', mode: 'multi_angle' });
+    const batch = await invoke(batchRegistry, 'screenshot', {
+      targetFile: 'main.ts',
+      angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+    });
     expect(batch.isError).toBe(false);
     expect(JSON.stringify(batch.content)).toContain('"view":"model","angle":"bottom"');
 
@@ -1292,7 +1295,7 @@ describe('createHostToolRegistry', () => {
       imageClient: async () => ({ transcode: imageTranscode }),
     });
 
-    const single = await invoke(registry, 'screenshot', { targetFile: 'main.ts', mode: 'single' });
+    const single = await invoke(registry, 'screenshot', { targetFile: 'main.ts', angles: ['isometric'] });
 
     expect(single.isError, JSON.stringify(single.content)).toBe(false);
     expect(JSON.stringify(single.content)).toContain('data:image/webp;base64,');
@@ -1337,7 +1340,7 @@ describe('createHostToolRegistry', () => {
       runtimeClient: async () => fakeRuntime({ open: vi.fn(() => document), transcode }),
     });
 
-    const result = await invoke(registry, 'screenshot', { targetFile: 'drawing.ts', mode: 'single' });
+    const result = await invoke(registry, 'screenshot', { targetFile: 'drawing.ts', angles: ['isometric'] });
     expect(result.isError).toBe(false);
     expect(transcode.mock.calls[0]?.[0]).toMatchObject({
       from: 'svg',
@@ -1350,7 +1353,10 @@ describe('createHostToolRegistry', () => {
       artifact: { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
       hash: 'unqualified',
     };
-    const unqualified = await invoke(registry, 'screenshot', { targetFile: 'drawing.ts', mode: 'multi_angle' });
+    const unqualified = await invoke(registry, 'screenshot', {
+      targetFile: 'drawing.ts',
+      angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+    });
     expect(unqualified.isError).toBe(false);
     expect(unqualified.content).toMatchObject({ success: true, images: [{ view: 'drawing' }] });
     expect(JSON.stringify(unqualified.content)).not.toContain('"angle"');
@@ -1421,7 +1427,7 @@ describe('createHostToolRegistry', () => {
     const capture = registry.invoke({
       toolCallId: 'capture',
       toolName: 'screenshot',
-      input: { targetFile: 'main.ts', mode: 'single' },
+      input: { targetFile: 'main.ts', angles: ['isometric'] },
       signal: controller.signal,
     });
     expect(await entered.promise).toBe(controller.signal);
@@ -1445,7 +1451,7 @@ describe('createHostToolRegistry', () => {
         }),
     });
 
-    const result = await invoke(registry, 'screenshot', { targetFile: 'main.ts', mode: 'single' });
+    const result = await invoke(registry, 'screenshot', { targetFile: 'main.ts', angles: ['isometric'] });
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain('No glb to webp route');
   });
@@ -1472,7 +1478,7 @@ describe('createHostToolRegistry', () => {
           }),
       });
 
-      const result = await invoke(registry, 'screenshot', { targetFile: 'main.ts', mode: 'single' });
+      const result = await invoke(registry, 'screenshot', { targetFile: 'main.ts', angles: ['isometric'] });
       expect(result.content).toMatchObject({ success: false, errorCode: 'RESULT_TOO_LARGE' });
       expect(JSON.stringify(result.content)).toContain(message);
     },
@@ -1503,7 +1509,7 @@ describe('createHostToolRegistry', () => {
 
     for (const [toolName, input] of [
       ['evaluate_model', { targetFile: 'main.ts' }],
-      ['screenshot', { targetFile: 'main.ts', mode: 'single' }],
+      ['screenshot', { targetFile: 'main.ts', angles: ['isometric'] }],
       ['export_model', { targetFile: 'main.ts', to: 'glb' }],
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop -- three tools share one assertion, in order.

@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { ProjectActionMenu } from '#components/project-library/project-cloud-delete.js';
 import { DropdownMenuItem } from '@taucad/ui/components/dropdown-menu';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const disposableProject = projectIdSchema.parse('proj_disposablebrowserfixt');
 
 vi.mock('#hooks/use-cloud-projects.js', () => ({
   useDeleteCloudProject: () => ({ isPending: false, isError: false, data: undefined, mutate: vi.fn() }),
@@ -29,7 +32,7 @@ describe('cloud deletion confirmation browser acceptance', () => {
           <ProjectActionMenu
             name='Precision bracket'
             cloud={{
-              id: 'disposable-browser-fixture',
+              id: disposableProject,
               name: 'Precision bracket',
               role: 'owner',
               canDeleteCloud: true,

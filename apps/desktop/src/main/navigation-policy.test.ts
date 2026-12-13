@@ -1,3 +1,4 @@
+import { tscircuitKernel } from '@taucad/tscircuit';
 import { describe, expect, it } from 'vitest';
 
 import { desktopEnvironment } from '#main/environment.js';
@@ -162,6 +163,14 @@ describe('contentSecurityPolicy', () => {
     expect(directive('connect-src')).toBe(
       "connect-src 'self' data: blob: https://api.github.com https://registry.npmjs.org http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* http://localhost:4000 ws://localhost:4001",
     );
+  });
+
+  it('grants no kernel host: desktop kernels, and the tscircuit model downloads they make, run in utility processes', () => {
+    const declared = tscircuitKernel().permissions?.network ?? [];
+    expect(declared.length).toBeGreaterThan(0);
+    for (const origin of declared) {
+      expect(directive('connect-src')).not.toContain(origin);
+    }
   });
 
   it('loads images from the app and GitHub avatars only', () => {

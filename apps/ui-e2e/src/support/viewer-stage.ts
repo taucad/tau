@@ -37,6 +37,29 @@ export const waitForStageReady = async (): Promise<void> => {
 export const viewerControls = (): Locator => selectors.getByRole('group', { name: 'Viewer controls' }).first();
 
 /**
+ * Open a phone's viewer bar, which starts closed behind its show and hide toggle in the stage's corner; a desktop bar
+ * has no toggle and is always open, and an open bar is left as it is. Waits for the toggle or the open bar, so call it
+ * once the stage mounts.
+ */
+export const openViewerTools = async (): Promise<void> => {
+  const toggle = selectors.getByCss('[data-slot="viewer-controls-toggle"] button').first();
+  await target.waitFor(
+    (name) =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `[data-slot="viewer-controls-toggle"] button, [role="group"][aria-label="${name}"]`,
+        ),
+      ].some((element) => element.offsetWidth > 0),
+    'Viewer controls',
+    { timeout: 60_000 },
+  );
+  if ((await target.isVisible(toggle)) && (await target.getAttribute(toggle, 'aria-expanded')) === 'false') {
+    await target.click(toggle, { touch: true });
+  }
+  await target.expectVisible(viewerControls(), 60_000);
+};
+
+/**
  * Wait for a rendered stage with geometry rather than an empty first frame: the stage is ready and the model has
  * geometry, so Section view is enabled.
  *
@@ -58,14 +81,37 @@ export const waitForModelReady = async (options: Readonly<{ diagnostics?: string
     }
     throw error;
   }
-  await expect
-    .poll(
-      async () =>
-        target.getAttribute(
-          viewerControls().getByRole('button', { name: 'Section view', exact: true }),
-          'aria-disabled',
-        ),
-      { timeout: 60_000 },
-    )
-    .toBe('false');
+  // A phone's bar starts closed behind its toggle; Section view is read from the open bar.
+  await openViewerTools();
+  const inLine = viewerControls().getByRole('button', { name: 'Section view', exact: true });
+  if (await target.isVisible(inLine)) {
+    await expect.poll(async () => target.getAttribute(inLine, 'aria-disabled'), { timeout: 60_000 }).toBe('false');
+    return;
+  }
+  /* A frame too narrow for Section view lists it under the bar's trailing More tools (⋯), as a row that is disabled
+   * until the model has geometry; the menu is closed again once it is read. */
+  await target.click(viewerControls().getByRole('button', { name: 'More tools', exact: true }));
+  const row = selectors.getByRole('menuitemcheckbox', { name: 'Section view', exact: true });
+  await target.expectVisible(row);
+  await expect.poll(async () => target.getAttribute(row, 'aria-disabled'), { timeout: 60_000 }).not.toBe('true');
+  await target.keyboardPress('Escape');
+  await target.expectCount(row, 0, 30_000);
+};
+
+/**
+ * Start a viewer tool from its button in the bar, or from its row under More tools (⋯) when the frame is too narrow to
+ * hold it in the line.
+ *
+ * @param name - The tool's name, e.g. `Section view` or `Measure`.
+ * @param options - How to tap.
+ * @param options.touch - Tap by touch.
+ */
+export const startViewerTool = async (name: string, options: Readonly<{ touch?: boolean }> = {}): Promise<void> => {
+  const inLine = viewerControls().getByRole('button', { name, exact: true });
+  if (await target.isVisible(inLine)) {
+    await target.click(inLine, options);
+    return;
+  }
+  await target.click(viewerControls().getByRole('button', { name: 'More tools', exact: true }), options);
+  await target.click(selectors.getByRole('menuitemcheckbox', { name, exact: true }), options);
 };

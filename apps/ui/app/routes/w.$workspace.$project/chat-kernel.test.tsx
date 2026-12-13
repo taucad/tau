@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import type { cadMachine } from '#machines/cad.machine.js';
+import { PaneHeaderSlot, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 
 const mockCadRef = {
   id: 'cad:main.ts',
@@ -98,13 +99,32 @@ vi.mock('#components/ui/floating-panel.js', () => ({
   FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
   FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelClose: ({ label }: { readonly label?: string }) => (
-    <button type='button' aria-label={label}>
-      Close
-    </button>
+  PaneHeader: ({
+    title,
+    titleControl,
+    actions,
+    hasClose = true,
+    lead,
+    className,
+  }: {
+    readonly title: string;
+    readonly titleControl?: React.ReactNode;
+    readonly actions?: React.ReactNode;
+    readonly hasClose?: boolean;
+    readonly lead?: React.ReactNode;
+    readonly className?: string;
+  }) => (
+    <div data-slot='floating-panel-content-header' data-testid='panel-header' className={className}>
+      {lead}
+      {titleControl ?? <span>{title}</span>}
+      {actions}
+      {hasClose ? (
+        <button type='button' aria-label={`Close ${title}`}>
+          Close
+        </button>
+      ) : null}
+    </div>
   ),
 }));
 
@@ -204,5 +224,26 @@ describe('ChatKernel', () => {
     expect(screen.getByTestId('cu-timing')).toHaveAttribute('data-cad', 'second');
     expect(screen.getByTestId('cu-timing')).toHaveAttribute('data-mounted-cad', 'second');
     expect(paneviewMountCount).toBe(1);
+  });
+
+  it('fills a hosting drawer with one model’s telemetry and puts the model pill in its title (Rule 14)', async () => {
+    mockGeometryUnits.set('helper.ts', mockCadRef2);
+    mockGeometryUnits.set('main.ts', mockCadRef);
+    const { TelemetryPanelContent } = await import('./chat-kernel.js');
+    render(
+      <PaneHeaderSlots>
+        <header data-testid='host-header'>
+          <PaneHeaderSlot name='title' />
+        </header>
+        <TelemetryPanelContent />
+      </PaneHeaderSlots>,
+    );
+
+    expect(screen.getByTestId('host-header')).toContainElement(
+      await screen.findByRole('button', { name: 'Model: main.ts' }),
+    );
+    expect(screen.queryAllByTestId(/^pane-/u)).toEqual([]);
+    expect(screen.getAllByTestId('cu-timing')).toHaveLength(1);
+    expect(screen.getByTestId('cu-timing')).toHaveAttribute('data-cad', 'first');
   });
 });

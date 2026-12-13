@@ -24,6 +24,7 @@ import {
 } from '#components/dropdown-menu.js';
 import { DropdownMenuSliderItem } from '#components/menu-slider-item.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#components/tooltip.js';
 
 type MenuProperties = {
   readonly isResponsive?: boolean;
@@ -335,6 +336,43 @@ describe('responsive dropdown menu', () => {
     });
   });
 
+  it('should skip a tooltip trigger on open focus, so its tooltip waits for the person', async () => {
+    const user = userEvent.setup();
+    render(
+      onPhone(
+        <TooltipProvider>
+          <DropdownMenu isResponsive>
+            <DropdownMenuTrigger asChild>
+              <button type='button'>Account</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent drawerTitle='Account'>
+              <div>
+                Monthly credits
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type='button' aria-label='About monthly credits'>
+                      i
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Used before purchased credits.</TooltipContent>
+                </Tooltip>
+              </div>
+              <DropdownMenuItem>Files</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </TooltipProvider>,
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Account' }));
+    const files = await screen.findByRole('button', { name: 'Files' });
+    await waitFor(() => {
+      expect(files).toHaveFocus();
+    });
+    expect(screen.getByRole('button', { name: 'About monthly credits' })).not.toHaveFocus();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
   it('should return focus to the trigger even when the menu prevents its close auto-focus, if nothing took it', async () => {
     const user = userEvent.setup();
     render(
@@ -501,7 +539,7 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(drawer.querySelector('[data-slot=dropdown-menu-drawer-items]')).toHaveAttribute('data-density', 'sheet');
   });
 
-  it('should keep a sub-view’s Back row in a card of its own, above its items’ card', async () => {
+  it('should name a sub-view in the drawer header, with Back in place of Close and its items in one card', async () => {
     const drawer = await openWith(
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>Units</DropdownMenuSubTrigger>
@@ -514,11 +552,81 @@ describe('responsive dropdown menu parts in a drawer', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Units' }));
 
+    const bar = drawer.querySelector('[data-slot=drawer-bar]')!;
+    expect(within(bar as HTMLElement).getByRole('button', { name: 'Back to View' })).toHaveAttribute(
+      'data-slot',
+      'drawer-action',
+    );
+    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(bar.textContent).toContain('Units');
     const view = drawer.querySelector('[data-slot=dropdown-menu-sub-content]')!;
     const cards = [...view.querySelectorAll('[data-slot=dropdown-menu-drawer-card]')];
-    expect(cards).toHaveLength(2);
-    expect(within(cards[0] as HTMLElement).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
-    expect(cards[1]?.textContent).toBe('MillimetresInches');
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.textContent).toBe('MillimetresInches');
+
+    fireEvent.click(within(bar as HTMLElement).getByRole('button', { name: 'Back to View' }));
+    expect(within(bar as HTMLElement).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(bar.textContent).toContain('View');
+  });
+
+  it('should keep an open sub-view when a section before it leaves the menu', async () => {
+    const user = userEvent.setup();
+    const Menu = ({ hasFirst }: { readonly hasFirst: boolean }) =>
+      onPhone(
+        <DropdownMenu isResponsive>
+          <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+          <DropdownMenuContent drawerTitle='View'>
+            {hasFirst && (
+              <>
+                <DropdownMenuLabel>Model</DropdownMenuLabel>
+                <DropdownMenuItem>Surfaces</DropdownMenuItem>
+              </>
+            )}
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Viewport</DropdownMenuLabel>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>Units</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem>Inches</DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </>
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      );
+    const { rerender } = render(<Menu hasFirst />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    const drawer = await screen.findByRole('dialog', { name: 'View' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Units' }));
+    expect(within(drawer).getByRole('button', { name: 'Inches' })).toBeVisible();
+
+    rerender(<Menu hasFirst={false} />);
+
+    expect(within(drawer).getByRole('button', { name: 'Inches' })).toBeVisible();
+    expect(within(drawer).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
+  });
+
+  it('should leave the drawer header to its own menu when a menu inside it opens a sub-view', async () => {
+    const drawer = await openWith(
+      <DropdownMenu isResponsive={false}>
+        <DropdownMenuTrigger>Inner</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuSub defaultOpen>
+            <DropdownMenuSubTrigger>Nested</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem>Deep</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Inner' }));
+
+    const bar = drawer.querySelector<HTMLElement>('[data-slot=drawer-bar]')!;
+    expect(bar).toHaveTextContent('View');
+    expect(within(bar).getByRole('button', { name: 'Close' })).toBeInTheDocument();
   });
 
   it('should give checkbox, radio and switch rows roles that need no menu parent', async () => {
@@ -609,6 +717,10 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(row).toHaveAttribute('data-drawer-row');
     expect(drawer.querySelector('[data-slot=dropdown-menu-drawer-items]')).toContainElement(row as HTMLElement);
     expect(screen.getByRole('dialog', { name: 'View' })).toBeInTheDocument();
+    // Its options are the card's segmented capsule track (Rule 4), named by the row's label.
+    const group = within(drawer).getByRole('radiogroup', { name: 'Units' });
+    expect(group).toHaveAttribute('data-slot', 'toggle-group');
+    expect(group).not.toHaveAttribute('data-variant', 'outline');
   });
 
   it('should render a slider item as a drawer row whose drag scrubs instead of moving the sheet', async () => {
@@ -637,7 +749,7 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(screen.getByRole('dialog', { name: 'View' })).toBeInTheDocument();
   });
 
-  it('should open a submenu as a sub-view with a Back row, and close the drawer when one of its items is chosen', async () => {
+  it('should open a submenu as a sub-view with Back in the header, and close the drawer when one of its items is chosen', async () => {
     const onSelect = vi.fn<(event: Event) => void>();
     const drawer = await openWith(
       <>
@@ -660,9 +772,8 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(within(drawer).queryByRole('button', { name: /STL/u })).not.toBeInTheDocument();
 
     fireEvent.click(trigger);
-    // The sub-view replaces the items in the same drawer: one surface, its Back row named for where it goes.
+    // The sub-view replaces the items in the same drawer: one surface, its header's Back named for where it goes.
     const back = within(drawer).getByRole('button', { name: 'Back to View' });
-    expect(back).toMatchTextContent(/^Back$/u);
     expect(within(drawer).getByRole('group', { name: 'Export' })).toBeVisible();
     expect(within(drawer).queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -682,6 +793,35 @@ describe('responsive dropdown menu parts in a drawer', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'View' })).not.toBeInTheDocument();
     });
+  });
+
+  it('should name a sub-view opened without a tap on its trigger in the drawer header', async () => {
+    const user = userEvent.setup();
+    render(
+      onPhone(
+        <DropdownMenu isResponsive>
+          <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+          <DropdownMenuContent drawerTitle='View'>
+            <DropdownMenuSub open>
+              <DropdownMenuSubTrigger textValue='Timeout'>
+                <span>Timeout</span>
+                <span>3 min</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem>Disabled</DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    // The header names the open sub-view from its trigger, and its Back names the menu it returns to.
+    const drawer = await screen.findByRole('dialog', { name: 'Timeout' });
+    expect(within(drawer).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
   });
 
   it('should step back from a sub-view on Escape before it closes the drawer', async () => {

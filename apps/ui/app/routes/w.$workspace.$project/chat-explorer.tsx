@@ -2,7 +2,6 @@ import { useProjectAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSelector } from '@xstate/react';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state';
 import { WorkbenchPanesHostProvider } from '@taucad/workbench-panes/host/workbench-host';
@@ -16,12 +15,9 @@ import type {
 } from '@taucad/workbench-panes/model/model-source';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
   FloatingPanelContentBody,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import {
   ModelComponentActionContextContent,
@@ -37,7 +33,6 @@ import { usePaneviewPersistence } from '#routes/w.$workspace.$project/use-chat-i
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { subscribeWorkbenchReveal } from '#routes/w.$workspace.$project/workbench-reveal.js';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 const keyCombinationEditor = projectWorkspaceKeyCombinations.model;
 const emptyPreviewSnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
@@ -274,21 +269,7 @@ export function ChatExplorerTree({
   return (
     <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
       <FloatingPanelContent className='text-sm'>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Model tree</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close Model tree'
-              icon={CloseIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>
-                  {isOpen ? 'Close' : 'Open'} Model tree
-                  <KeyShortcut variant='tooltip'>{formattedEditorKeyCombination}</KeyShortcut>
-                </div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='Model tree' closeShortcut={formattedEditorKeyCombination} />
         <FloatingPanelContentBody className='p-0'>
           <ModelPanelBody
             onRequestOpen={() => {

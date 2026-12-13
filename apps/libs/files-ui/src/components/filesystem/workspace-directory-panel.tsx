@@ -124,8 +124,8 @@ export function WorkspaceDirectoryPanel({
         </div>
         <div className='flex shrink-0 items-center gap-2'>
           {showGrantAccess ? (
-            <Button size='sm' variant='outline' disabled={isBusy} onClick={onGrantAccess}>
-              <RefreshCw className='mr-1 size-3.5' />
+            <Button size='sm' glyph='sm' variant='outline' disabled={isBusy} onClick={onGrantAccess}>
+              <RefreshCw className='mr-1' />
               {workspaceDirectoryActions.grantAccess}
             </Button>
           ) : undefined}
@@ -191,14 +191,20 @@ export function WorkspaceDirectoryPanel({
       {(showConnect ?? showGrantAccess) ? (
         <div className='flex items-center gap-2'>
           {showGrantAccess ? (
-            <Button size='sm' disabled={isBusy} onClick={onGrantAccess}>
-              <RefreshCw className='mr-1 size-3.5' />
+            <Button size='sm' glyph='sm' disabled={isBusy} onClick={onGrantAccess}>
+              <RefreshCw className='mr-1' />
               {workspaceDirectoryActions.grantAccess}
             </Button>
           ) : undefined}
           {showConnect ? (
-            <Button size='sm' variant={showGrantAccess ? 'outline' : 'default'} disabled={isBusy} onClick={onConnect}>
-              <FolderOpen className='mr-1 size-3.5' />
+            <Button
+              size='sm'
+              glyph='sm'
+              variant={showGrantAccess ? 'outline' : 'default'}
+              disabled={isBusy}
+              onClick={onConnect}
+            >
+              <FolderOpen className='mr-1' />
               {connectLabel}
             </Button>
           ) : undefined}

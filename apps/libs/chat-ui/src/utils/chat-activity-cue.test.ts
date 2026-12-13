@@ -299,3 +299,35 @@ it('should prefer active tools and not resurrect summaries after a later tool or
     }),
   ).toBeUndefined();
 });
+
+it('should name a thought by the last title it wrote for itself, as the composer status once did', () => {
+  const thought = (text: string, state: 'streaming' | 'done' = 'streaming') =>
+    selectChatActivityCue({
+      runState: 'working',
+      chatStatus: 'streaming',
+      parts: [{ type: 'reasoning', text, state }],
+    })?.sentence;
+
+  expect(thought('**Testing the room layout**\n\nI am checking the hall width first.')).toBe('Testing the room layout');
+  expect(thought('**Testing the room layout**\n\nChecked.\n\n**Evaluating table feet**\n\nThe feet')).toBe(
+    'Evaluating table feet',
+  );
+  expect(thought('## Checking `main.ts`\n\nProse.')).toBe('Checking main.ts');
+  // A finished thought still names the work until something later does.
+  expect(thought('**Testing the room layout**', 'done')).toBe('Testing the room layout');
+  // Prose, or bold words inside prose, never names the work.
+  expect(thought('I think **this** wall is thin.')).toBe('Thinking');
+});
+
+it('should drop a thought’s title once later commentary or a tool takes over', () => {
+  expect(
+    selectChatActivityCue({
+      runState: 'working',
+      chatStatus: 'streaming',
+      parts: [
+        { type: 'reasoning', text: '**Testing the room layout**', state: 'done' },
+        { type: 'text', text: 'I’ll arrange the four views in a grid.', state: 'done' },
+      ],
+    })?.sentence,
+  ).toBe('Planning next moves');
+});

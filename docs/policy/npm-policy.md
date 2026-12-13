@@ -3,7 +3,7 @@ title: 'npm Publishing Policy'
 description: 'Per-package rules for preparing @taucad/* libraries for npm publication: tsdown shape, dependency hygiene, exports map discipline, validation gates, README requirements.'
 status: active
 created: '2026-05-22'
-updated: '2026-11-16'
+updated: '2026-12-10'
 related:
   - docs/policy/compatibility-policy.md
   - docs/policy/release-policy.md
@@ -125,6 +125,14 @@ Plugin and core packages have additional dependency rules:
 **Why**: Tree shaking removes code from bundles; it does not remove packages from `node_modules`. Payload isolation must be represented in the package graph.
 
 A publishable package must not depend on a workspace `patchedDependencies` entry for its behavior. A pnpm patch changes only this workspace's install and never reaches a consumer. Extend the dependency on its own public seams instead. `@taucad/agent-host` extends `@earendil-works/pi-ai` through the `fetch` and `onPayload` options it passes to every adapter, and carries no pi-ai patch. The Vertex AI Gemini thought and thought-signature mapping lives in `packages/agent-host/src/transport/vertex-completions-shim.ts`, and PDF document blocks are produced in `packages/agent-host/src/transport/document-payload.ts`. Before any new patch is considered, record a need that neither seam can express in the owning research document ([project chat draft persistence blueprint](../research/project-chat-draft-persistence-blueprint.md) D22). Prefer an upstream fix through the `repos` and `submit-pr` skills.
+
+Performance-only patches that a published package does not rely on are allowed, because a consumer without them gets the library's own, correct behaviour. `@taucad/ui` has three, all acting only in a document that renders its overlay root (`[data-slot="overlay-root"]`), with the rationale beside each `patchedDependencies` entry in `pnpm-workspace.yaml`:
+
+| Patch                                | Effect in this workspace                                                        | Without the patch (an npm consumer)         |
+| ------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------- |
+| `react-remove-scroll-bar@2.3.8`      | The scroll-bar lock renders nothing (editor layout R1)                          | The lock's `<style>` and `<body>` attribute |
+| `@radix-ui/react-focus-guards@1.2.0` | The focus guards bracket the overlay root (editor layout R1)                    | The guards bracket `<body>`                 |
+| `react-remove-scroll@2.7.2`          | The scroll lock's listeners go on the overlay root (app styling performance S3) | The listeners go on `document`              |
 
 ### 2. No `file:` or Tarball Dependencies in Publishable Packages
 

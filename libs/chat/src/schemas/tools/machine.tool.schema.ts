@@ -311,6 +311,7 @@ export const checkJobOutputSchema = z.looseObject({
     .boolean()
     .optional()
     .describe('True when the machine is a simulator: nothing physical happens; say so to the person.'),
+  machineName: z.string().optional().describe('The checked machine’s name.'),
   program: programSchema.optional(),
   checks: z.array(jobCheckSchema).optional(),
   message: z.string().optional().describe('Why the machine refused the program.'),

@@ -80,10 +80,12 @@ it('serves real board issues and pinned BOM/netlist through the current host too
     const netlistText = readText.parse(netlistRead.content).content;
     expect(bomText).toContain('"R1","1k","1k","res0402"');
     expect(bomText).toContain('"R2","10k","10k","res0402"');
-    expect(bomText).toContain('"LED1","","","0603"');
+    expect(bomText).toContain('"LED1","","","diode0603"');
     expect(bomText).toContain('"U1","","","soic8"');
     const r2Section = netlistText.split(/\r?\n\r?\n/u).find((section) => section.startsWith('R2 (10kΩ res0402)\n'));
-    expect(r2Section?.split(/\r?\n/u)).toContain('- pin1(anode, pos, left): NOT_CONNECTED');
+    // Core 0.0.2509 gives an unconnected port a net of its own, so the readable netlist names it instead of
+    // printing NOT_CONNECTED; the missing trace is still reported as a kernel issue above.
+    expect(r2Section?.split(/\r?\n/u)).toContain('- pin1(anode, pos, left): NETS(R2_pos)');
     expect(await readFile(join(workspaceRoot, bomFile.artifactPath), 'utf8')).toBe(bomText);
   } finally {
     await client.shutdown();

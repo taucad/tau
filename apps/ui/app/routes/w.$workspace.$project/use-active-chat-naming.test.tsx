@@ -1,6 +1,9 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Chat } from '@taucad/chat';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 
 const generate = vi.fn();
 const client = { generate };
@@ -9,9 +12,12 @@ vi.mock('#chat-clients/use-project-name-client.js', () => ({ useProjectNameClien
 
 // Naming is project-scoped: the hook reads `projectId` off the project
 // context and forwards it to the name client.
-/* The route's key: its project id's migrated key until W5 keys routes by working copy. */
-const routeProjectId = 'proj_route0000000000000000';
-const route = vi.hoisted(() => ({ projectId: 'proj_route0000000000000000' }));
+/* The route's key, and the cloud project its copy holds. */
+const routeProjectId = projectIdSchema.parse('proj_route0000000000000000');
+const route = vi.hoisted((): { projectId: string; cloudProjectId: ProjectId | undefined } => ({
+  projectId: 'proj_route0000000000000000',
+  cloudProjectId: undefined,
+}));
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => route }));
 
 const { useActiveChatNaming } = await import('#routes/w.$workspace.$project/use-active-chat-naming.js');
@@ -35,6 +41,8 @@ const makeChat = (overrides: Partial<Chat> = {}): Chat => ({
 describe('useActiveChatNaming', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    route.projectId = routeProjectId;
+    route.cloudProjectId = routeProjectId;
   });
 
   it('applies a generated name from the first user message exactly once per active chat', async () => {
@@ -82,12 +90,34 @@ describe('useActiveChatNaming', () => {
     });
   });
 
-  it('asks no name while the route names no project', async () => {
-    const applyGeneratedChatName = vi.fn().mockResolvedValue(undefined);
-    route.projectId = '';
+  /* Route-key cloud identity S9: the open copy's route key named the project, and the API answered 404. */
+  it("names a working copy's cloud project to the name API, never its route key", async () => {
+    const copy = mintWorkingCopyFixture();
+    route.projectId = copy.routeKey;
+    route.cloudProjectId = copy.projectId;
     onTestFinished(() => {
       route.projectId = routeProjectId;
+      copy.forget();
     });
+    generate.mockResolvedValue('Bracket design');
+    renderHook(() =>
+      useActiveChatNaming({
+        activeChat: makeChat({ resourceId: copy.routeKey }),
+        firstMessage: makeChat().messages[0],
+        isProjectLoading: false,
+        isChatsLoading: false,
+        applyGeneratedChatName: vi.fn().mockResolvedValue(undefined),
+      }),
+    );
+
+    await waitFor(() => {
+      expect(generate).toHaveBeenCalledExactlyOnceWith({ projectId: copy.projectId, text: 'design a bracket' });
+    });
+  });
+
+  it('asks no name while the cloud project is not known', async () => {
+    const applyGeneratedChatName = vi.fn().mockResolvedValue(undefined);
+    route.cloudProjectId = undefined;
     renderHook(() =>
       useActiveChatNaming({
         activeChat: makeChat(),

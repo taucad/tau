@@ -1,0 +1,12 @@
+{
+  "$schema": "https://tau.new/schemas/tau-v1.json",
+  "name": "LED Matrix",
+  "description": "An 8 × 8 matrix of dyed 5 mm dome LEDs; oblique views look through several coloured lenses at once.",
+  "tags": ["replicad", "electronics", "glass", "transmission"],
+  "assets": {
+    "main": {
+      "entryPath": "main.ts",
+      "thumbnail": "thumbnail.webp"
+    }
+  }
+}

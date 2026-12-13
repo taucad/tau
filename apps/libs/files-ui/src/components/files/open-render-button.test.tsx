@@ -11,6 +11,7 @@ import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-conte
 const projectSend = vi.fn();
 const project: ProjectContextValue = {
   projectId: 'project-1',
+  cloudProjectId: undefined,
   projectRef: { send: projectSend },
   editorRef: { send: vi.fn() },
   modelInteractionRef: mock<ProjectContextValue['modelInteractionRef']>(),

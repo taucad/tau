@@ -142,13 +142,14 @@ export function QuestionTextAnswer({
               <Button
                 type='button'
                 variant='ghost'
-                size='icon-sm'
+                size='icon-dense'
                 /* The dictation microphone beside it is the composer's 36px control below md: Send matches it. */
                 controlSize='control'
+                shape='round'
                 aria-label='Send answer'
                 aria-busy={isPending}
                 className={cn(
-                  'primary-action rounded-full',
+                  'primary-action',
                   'shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-foreground',
                 )}
                 aria-disabled={!canSend}
@@ -156,11 +157,7 @@ export function QuestionTextAnswer({
                   void send();
                 }}
               >
-                {isPending ? (
-                  <Loader className='size-4 motion-reduce:animate-none' />
-                ) : (
-                  <ArrowUp aria-hidden='true' className='size-4' />
-                )}
+                {isPending ? <Loader className='motion-reduce:animate-none' /> : <ArrowUp aria-hidden='true' />}
               </Button>
             </TooltipTrigger>
             <TooltipContent>

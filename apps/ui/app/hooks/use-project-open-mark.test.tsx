@@ -169,8 +169,12 @@ describe('useMainViewerOpenMarks', () => {
     });
     expect(recorded).toEqual([]);
 
+    /* The canvas's first frame draws the empty scene: it is no model rendered (STO-25 E4f). */
     act(() => {
       main.present();
+    });
+    expect(recorded).toEqual([['canvas.presented', { start: 100, end: 1500, outcome: 'ok' }]]);
+    act(() => {
       main.modelFrame(1800);
     });
     /* A later model's first frame comes in a frame of its own. */

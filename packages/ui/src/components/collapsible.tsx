@@ -112,6 +112,7 @@ const followOpeningHeight = (event: React.AnimationEvent<HTMLDivElement>): void 
     const height = `${String(node.scrollHeight)}px`;
     if (height !== target) {
       target = height;
+      // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the content node, the Radix variable's only reader.
       node.style.setProperty('--radix-collapsible-content-height', height);
     }
     requestAnimationFrame(follow);

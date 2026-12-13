@@ -15,6 +15,7 @@ import {
   relaunchSwitches,
   verifyDownloadedUpdate,
   startPlatformUpdater,
+  UpdateNotPublishedError,
 } from '#main/update-platform.js';
 import type { DesktopUpdateDescriptor } from '#main/update-identity.js';
 import { desktopArtifactName } from '#shared/desktop-release.js';
@@ -276,6 +277,10 @@ describe('platform update transport and launch', () => {
   it('refuses redirects and bounds metadata bytes with a request deadline', async () => {
     mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://evil.test' } }));
     await expect(fetchUpdateDescriptor('https://downloads.tau.new/latest/test.json')).rejects.toThrow(/refused/u);
+    mocks.fetch.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    await expect(fetchUpdateDescriptor('https://downloads.tau.new/latest/test.json')).rejects.toThrow(
+      'Update descriptor request or redirect was refused',
+    );
     mocks.fetch.mockResolvedValueOnce(new Response('x'.repeat(32_769)));
     await expect(fetchUpdateDescriptor('https://downloads.tau.new/latest/test.json')).rejects.toThrow(/limit/u);
     mocks.fetch.mockResolvedValueOnce(new Response('{"schemaVersion":1}'));
@@ -286,6 +291,25 @@ describe('platform update transport and launch', () => {
       redirect: 'manual',
       signal: expect.any(AbortSignal) as AbortSignal,
     });
+  });
+  it('reports a 404 or 410 from the requested origin as no update published, not a refusal', async () => {
+    for (const status of [404, 410]) {
+      mocks.fetch.mockResolvedValueOnce(new Response('Not Found', { status }));
+      // oxlint-disable-next-line no-await-in-loop -- One mocked response per status, read in order.
+      const error: unknown = await fetchUpdateDescriptor('https://downloads.tau.new/latest/test.json').catch(
+        (error_: unknown) => error_,
+      );
+      expect(error).toBeInstanceOf(UpdateNotPublishedError);
+      expect(error).toEqual(expect.objectContaining({ status }));
+      expect(String(error)).not.toMatch(/refused/u);
+    }
+    /* Another origin's 404 is still a refusal: its answer carries no authority over this route. */
+    const elsewhere = new Response('Not Found', { status: 404 });
+    Object.defineProperty(elsewhere, 'url', { value: 'https://evil.test/latest/test.json' });
+    mocks.fetch.mockResolvedValueOnce(elsewhere);
+    await expect(fetchUpdateDescriptor('https://downloads.tau.new/latest/test.json')).rejects.toThrow(
+      'Update descriptor request or redirect was refused',
+    );
   });
   it('rehashes actual downloaded bytes before installing even if length is unchanged', async () => {
     const directory = await files.mkdtemp(join(tmpdir(), 'tau-update-'));
@@ -376,7 +400,11 @@ describe('AppImage update from a launch that is not healthy (T-B22.1)', () => {
   };
   const baseline = { signed: 'immutable installed 0.1.0 envelope' };
   let reader: { mockRestore: () => void } | undefined;
-  const start = async (confirmHealthy: () => Promise<boolean>) => {
+  const start = async (
+    confirmHealthy: () => Promise<boolean>,
+    overrides: Partial<Parameters<typeof startPlatformUpdater>[0]> = {},
+    latest: () => Response = () => new Response(JSON.stringify(signedNewer())),
+  ) => {
     Object.defineProperty(process, 'resourcesPath', { value: '/resources', configurable: true });
     reader = vi
       .spyOn(files, 'readFile')
@@ -387,11 +415,10 @@ describe('AppImage update from a launch that is not healthy (T-B22.1)', () => {
             : marker,
         ),
       );
-    mocks.fetch.mockImplementation(
-      async (url: string) =>
-        new Response(
-          JSON.stringify(url.endsWith('/latest/desktop-update-linux-appimage-x64.json') ? signedNewer() : baseline),
-        ),
+    mocks.fetch.mockImplementation(async (url: string) =>
+      /\/(latest|releases\/desktop%400\.2\.0)\/desktop-update-linux-appimage-x64\.json$/u.test(url)
+        ? latest()
+        : new Response(JSON.stringify(baseline)),
     );
     mocks.checkForUpdates.mockImplementation(async () => {
       /* The downloader asks its provider for the latest version; the provider reads and admits the feed. */
@@ -414,6 +441,7 @@ describe('AppImage update from a launch that is not healthy (T-B22.1)', () => {
       schedule: vi.fn(),
       retry: vi.fn(),
       confirmHealthy,
+      ...overrides,
     });
   };
   const original = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
@@ -443,6 +471,50 @@ describe('AppImage update from a launch that is not healthy (T-B22.1)', () => {
     const found = await updater!.check();
     expect(found).toEqual(expect.objectContaining({ version: '0.2.0' }));
     expect(mocks.markHealthy).toHaveBeenCalledWith(baseline);
+  });
+
+  it.each([404, 410])('should report no update, not a failure, when the latest route answers %i', async (status) => {
+    const log = vi.fn();
+    const updater = await start(
+      async () => true,
+      { log },
+      () => new Response('Not Found', { status }),
+    );
+    await expect(updater!.check()).resolves.toBeUndefined();
+    expect(updater!.snapshot()).toEqual(expect.objectContaining({ phase: 'current' }));
+    expect(updater!.status()).toBe('Tau 0.1.0 is up to date.');
+    expect(log).toHaveBeenCalledWith('info', 'updater.not-published', {
+      message: `No update is published for this install (the update server answered ${status})`,
+    });
+    expect(log).not.toHaveBeenCalledWith('warn', expect.anything(), expect.anything());
+  });
+
+  it('should fail a pinned qualification check whose release descriptor is not published', async () => {
+    const log = vi.fn();
+    const updater = await start(
+      async () => true,
+      { log, candidateTag: 'desktop@0.2.0' },
+      () => new Response('Not Found', { status: 404 }),
+    );
+    await updater!.check();
+    expect(updater!.snapshot().phase).toBe('error');
+    expect(updater!.status()).toBe(
+      'Update failed: No update is published for this install (the update server answered 404). Check again to retry.',
+    );
+    expect(log).toHaveBeenCalledWith('warn', 'updater.error', expect.anything());
+  });
+
+  it('should still fail when the latest route answers an error other than not found', async () => {
+    const updater = await start(
+      async () => true,
+      {},
+      () => new Response('Forbidden', { status: 403 }),
+    );
+    await updater!.check();
+    expect(updater!.snapshot().phase).toBe('error');
+    expect(updater!.status()).toBe(
+      'Update failed: Update descriptor request or redirect was refused. Check again to retry.',
+    );
   });
 });
 

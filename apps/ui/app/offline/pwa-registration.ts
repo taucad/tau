@@ -22,6 +22,10 @@
  * worker compares the build id its own build wrote into it, and activation then loses that page nothing. Without it the
  * worker waits for as long as the tab lives (D6, FP3 of Brain `research/pl7-service-worker-staging-defects-blueprint.md`).
  *
+ * **Kernel packs (KA5).** A worker of a new build that installs beside an active one, or that the page finds waiting,
+ * is announced once (`onWorkerInstalled`), so the kernel pack update rule (`kernel-pack-page.ts`) prepares the pinned
+ * kernels' packs for that build whether or not the worker activates soon after.
+ *
  * **Fleet rule.** An install that started and ended `redundant` without reaching `installed` (an install handler that
  * failed, or the storage quota) counts as a failed install, in `localStorage` across loads; an install that completes
  * resets the count. An update check that fails before an install starts (offline, a 404) counts nothing. After
@@ -172,6 +176,12 @@ export const startServiceWorker = (
     onInstallStatus: (status: ServiceWorkerInstallStatus) => void;
     /** This page's build id (`readBuildId`), or `0` when unknown: a worker waiting on that build is activated at once. */
     buildId?: number;
+    /**
+     * Called once per worker of a new build that installed beside an active one, or that the page found waiting: the
+     * kernel pack update rule (KA5) prepares the pinned kernels' packs for that build. Fired on `installed`, not on a
+     * lasting `waiting`, which the update rule may cut to one message.
+     */
+    onWorkerInstalled?: () => void;
   }>,
 ): (() => void) => {
   const { readServerVerdict, subscribeServerVerdict, queryLiveBuild } = options.verdict;
@@ -185,6 +195,16 @@ export const startServiceWorker = (
   const buildId = options.buildId ?? 0;
   /** Waiting workers already asked to activate if they are of this page's build. */
   const offered = new WeakSet<ServiceWorker>();
+  /** Workers of a new build the kernel pack update rule has been told of. */
+  const announced = new WeakSet<ServiceWorker>();
+  /** Tell the update rule of a worker of a new build, once: only beside an active worker, so never a first install. */
+  const announceInstalled = (worker: ServiceWorker, hadActive: boolean): void => {
+    if (stopped || !hadActive || announced.has(worker)) {
+      return;
+    }
+    announced.add(worker);
+    options.onWorkerInstalled?.();
+  };
   /** The last floor handed on, and the worker it went to. */
   let handedOn: Readonly<{ worker: ServiceWorker; floor: ReportedBuildFloor }> | undefined;
 
@@ -258,11 +278,14 @@ export const startServiceWorker = (
         return;
       }
       let installed = false;
+      // Read when the install starts: by `installed` a first install may already be the active worker.
+      const hadActive = current.active !== null;
       worker.addEventListener('statechange', () => {
         if (worker.state === 'installed' || worker.state === 'activating' || worker.state === 'activated') {
           if (!installed) {
             installed = true;
             recordInstallOutcome(readStore(), 'installed');
+            announceInstalled(worker, hadActive);
           }
         } else if (worker.state === 'redundant' && !installed && recordInstallOutcome(readStore(), 'failed')) {
           // async-iife: bootstrap -- a state listener cannot await; the page carries on worker-free.
@@ -300,6 +323,9 @@ export const startServiceWorker = (
         return;
       }
       registration = current;
+      if (current.waiting !== null) {
+        announceInstalled(current.waiting, current.active !== null);
+      }
       watchInstalls(current);
       applyRule();
     } catch {

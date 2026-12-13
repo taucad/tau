@@ -54,6 +54,8 @@ import { useChatSidebarStatus, useProjectSidebarRow } from '#hooks/use-sidebar-s
 import { useProjectRouteState } from '#routes/w.$workspace.$project/project-route-state.js';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
+import { chatProjectionLogic } from '#machines/chat-projection.logic.js';
+import { lifecycleRow } from '#machines/chat-projection.fixture.js';
 
 /** The build target `@taucad/*` libraries resolve; the app's own reads still follow `TAU_TARGET`. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -167,12 +169,17 @@ const {
     runtimeShutdown: vi.fn(async (_projectId: string): Promise<void> => undefined),
 
     chatStore: {
-      get: () => ({
-        persistenceActorRef: {
-          getSnapshot: () => ({ matches: () => true }),
-          subscribe: () => ({ unsubscribe: () => undefined }),
-        },
-      }),
+      /* The sidebar names the working copy's chat (project identity W8): its route key and its id. */
+      get({ routeKey, chatId }: Readonly<{ routeKey: string; chatId: string }>) {
+        return {
+          persistenceActorRef: {
+            getSnapshot: () => ({ matches: () => true }),
+            subscribe: () => ({ unsubscribe: () => undefined }),
+          },
+          /* The chat's root, whose `revision` region still carries the branch and dirty facets. */
+          stateActorRef: this.roots.get(routeKey)?.get(chatId),
+        };
+      },
       stopRun: vi.fn(),
       cancelProjectedRun: vi.fn(async () => 'stopped'),
       publishProjectHostConnector: vi.fn(() => () => undefined),
@@ -185,7 +192,27 @@ const {
       },
       observedChatIdsOf: () => [],
       getProjection: () => undefined,
-      subscribeProjection: () => () => undefined,
+      /* Each open chat's log, as the store folds it (TD4: a row reads its log); a row folds rows with `readLog`. */
+      logs: new Map<
+        string,
+        { getSnapshot: () => { context: unknown }; subscribe: (listener: () => void) => { unsubscribe: () => void } }
+      >(),
+      getChatPageFacts({ chatId }: Readonly<{ routeKey: string; chatId: string }>) {
+        return {
+          projection: this.logs.get(chatId)?.getSnapshot().context,
+          stopped: false,
+          queued: false,
+          awaiting: false,
+          error: undefined,
+        };
+      },
+      subscribeChat: () => () => undefined,
+      subscribeProjection(chatId: string, listener: () => void) {
+        const subscription = this.logs.get(chatId)?.subscribe(listener);
+        return () => {
+          subscription?.unsubscribe();
+        };
+      },
       subscribeMembership(listener: () => void) {
         this.membership.add(listener);
         return () => {
@@ -571,6 +598,7 @@ const ready = (projectId: string): ProjectRouteAccess => ({
  */
 const openChatRoot = (projectId: string, chatId: string) => {
   const root = createActor(chatSessionMachine, { input: { chatId, projectId } }).start();
+  chatStore.logs.set(chatId, createActor(chatProjectionLogic).start());
   const roots = chatStore.roots.get(projectId) ?? new Map<string, unknown>();
   roots.set(chatId, root);
   chatStore.roots.set(projectId, roots);
@@ -578,6 +606,21 @@ const openChatRoot = (projectId: string, chatId: string) => {
     listener();
   }
   return root;
+};
+
+/** One read answer of the chat's log, folded as the store folds a host's batch. */
+const readLog = (chatId: string, rows: ReadonlyArray<Record<string, unknown>>, cursor = 0): void => {
+  const log = chatStore.logs.get(chatId) as ReturnType<typeof createActor<typeof chatProjectionLogic>>;
+  log.send({
+    type: 'batch',
+    answer: {
+      status: 'batch',
+      cursor,
+      nextCursor: cursor + rows.length,
+      endCursor: cursor + rows.length,
+      events: rows,
+    },
+  });
 };
 
 /* A7b: each session starts its revision client on its file manager through the real `revisions` module; the client is
@@ -834,6 +877,7 @@ afterEach(async () => {
     }
   }
   chatStore.roots.clear();
+  chatStore.logs.clear();
   /* A row that failed with the editor busy leaves its flush owed, and the
    * registry is a singleton: release it here, or the next row's `settle`
    * times out on the wedged session and reports a failure that is not its own. */
@@ -1062,10 +1106,9 @@ describe('sessions composition — sidebar rows across eight live projects (S48(
     await settle();
     renders.length = 0;
 
-    /* One chat starts streaming. */
-    const moved = chatStore.chatRootsOf('row-3').get('chat-row-3') as ReturnType<typeof openChatRoot>;
+    /* One chat starts streaming: its log reads the run admitted and running. */
     await act(async () => {
-      moved.send({ type: 'runLifecycle', phase: 'running' });
+      readLog('chat-row-3', [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')]);
       await Promise.resolve();
     });
 
@@ -1097,14 +1140,16 @@ describe('sessions composition — a finished run reads Done at its terminal row
       </QueryClientProvider>,
     );
     await act(async () => {
-      chat?.send({ type: 'runLifecycle', phase: 'running', runId: 'run-finishing' });
-      chat?.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-finishing' });
+      readLog('finishing-chat', [
+        lifecycleRow(0, 'admitted', 'run-finishing'),
+        lifecycleRow(1, 'running', 'run-finishing'),
+        lifecycleRow(2, 'completed', 'run-finishing'),
+      ]);
       /* A revision edit does not delay the run's terminal presentation. */
       chat?.send({ type: 'dirtyChanged', dirty: true });
       await Promise.resolve();
     });
 
-    expect(chat?.getSnapshot().matches({ run: 'done' })).toBe(true);
     expect(row.getByText('done')).toBeInTheDocument();
     row.unmount();
     view.unmount();

@@ -3,6 +3,9 @@ import { renderHook, act } from '@testing-library/react';
 import { parseChatTurnRequest } from '@taucad/chat/schemas';
 import { useCommitNameClient } from '#chat-clients/use-commit-name-client.js';
 import type { NameGeneratorRequestError } from '#chat-clients/_internal/name-generator-client.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const testProject = projectIdSchema.parse('proj_test00000000000000000');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- ENV/TAU_API_URL mirror the SCREAMING_SNAKE_CASE keys exported by the real environment.config module
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test.local' } }));
@@ -55,7 +58,7 @@ describe('useCommitNameClient', () => {
 
     let resolved: string | undefined;
     await act(async () => {
-      resolved = await result.current.generate('Summarise this diff', 'proj_test');
+      resolved = await result.current.generate('Summarise this diff', testProject);
     });
 
     expect(resolved).toBe('fix: trim trailing whitespace');
@@ -79,7 +82,7 @@ describe('useCommitNameClient', () => {
 
     try {
       await act(async () => {
-        await result.current.generate('Summarise this diff', 'proj_test');
+        await result.current.generate('Summarise this diff', testProject);
       });
       expect.fail('should have thrown');
     } catch (error) {
@@ -104,7 +107,7 @@ describe('useCommitNameClient', () => {
     );
     const { result } = renderHook(() => useCommitNameClient());
 
-    await expect(act(async () => result.current.generate('Summarise this diff', 'proj_test'))).rejects.toMatchObject({
+    await expect(act(async () => result.current.generate('Summarise this diff', testProject))).rejects.toMatchObject({
       name: 'NameGeneratorRequestError',
       status: 429,
       code: 'FUNDED_HELPER_LIMIT',

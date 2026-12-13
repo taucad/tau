@@ -213,6 +213,7 @@ describe('hostAttachment', () => {
         messageId: 'new-reply',
         contentIndex: 0,
         delta: 'first live prefix',
+        offset: 0,
       });
       oldReader({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' });
       await vi.waitFor(() => {
@@ -1211,6 +1212,7 @@ describe('hostAttachment', () => {
         messageId: 'assistant-1',
         contentIndex: 0,
         delta: 'only first prefix',
+        offset: 0,
       });
       expect(projection.getSnapshot().context.live).toBeUndefined();
       release.resolve();
@@ -1316,6 +1318,7 @@ describe('hostAttachment', () => {
         messageId: 'assistant-1',
         contentIndex: 0,
         delta: 'held live prefix',
+        offset: 0,
       });
       expect(projection.getSnapshot().context.live).toBeUndefined();
       release.resolve();
@@ -1383,21 +1386,46 @@ describe('hostAttachment', () => {
   }
 
   for (const conflict of ['source', 'run'] as const) {
-    it(`reports recovery instead of replacing an unknown ${conflict} prefix`, async () => {
+    // D6 (U17 amended): the staged prefix is discarded and the newer identity staged, with no loss; the newer run is
+    // read on one resubscription when the read admits it.
+    it(`discards a staged prefix another ${conflict} replaces, reports no loss and resubscribes once on the fold`, async () => {
       const fixture = await stagedAttachment();
       try {
         fixture.live('writer-1', 'run_1', 'first unknown');
-        fixture.live(
-          conflict === 'source' ? 'writer-2' : 'writer-1',
-          conflict === 'run' ? 'run_2' : 'run_1',
-          'conflicting unknown',
-        );
-        expect(fixture.onStatus).toHaveBeenCalledWith({
-          type: 'attachment.lost',
-          reason: 'early live staging identity changed',
-        });
+        const newer = {
+          source: conflict === 'source' ? 'writer-2' : 'writer-1',
+          run: conflict === 'run' ? 'run_2' : 'run_1',
+        };
+        fixture.live(newer.source, newer.run, 'conflicting unknown');
         fixture.admit('writer-1');
         expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
+        expect(fixture.liveSubscriptions()).toBe(1);
+        if (conflict === 'source') {
+          fixture.answer({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' });
+          await fixture.waitForReader(2);
+        }
+        if (conflict === 'source') {
+          fixture.admit(newer.source, newer.run);
+        } else {
+          fixture.answer({
+            status: 'batch',
+            sourceHealth: healthy,
+            chatId: 'chat_1',
+            sourceGeneration: 'writer-1',
+            cursor: 2,
+            nextCursor: 4,
+            endCursor: 4,
+            events: [lifecycleRow(2, 'completed'), lifecycleRow(3, 'admitted', 'run_2')],
+          });
+        }
+        if (conflict === 'source') {
+          // The read moved to another source, which drops what was staged; the newer writer's next delta, with its
+          // start gone, takes the block's one resubscription instead.
+          fixture.live(newer.source, newer.run, ' and later');
+        }
+        expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
+        expect(fixture.liveSubscriptions()).toBe(2);
+        expect(fixture.onStatus).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'attachment.lost' }));
       } finally {
         fixture.stop();
       }
@@ -1509,15 +1537,7 @@ describe('hostAttachment', () => {
     }
   });
 
-  for (const boundary of [
-    'replacement',
-    'different-run',
-    'terminal',
-    'unreadable',
-    'detach',
-    'live-ended',
-    'overflow',
-  ] as const) {
+  for (const boundary of ['replacement', 'different-run', 'terminal', 'unreadable', 'detach', 'live-ended'] as const) {
     it(`never publishes a staged prefix after ${boundary}`, async () => {
       const fixture = await stagedAttachment();
       try {
@@ -1536,16 +1556,6 @@ describe('hostAttachment', () => {
             fixture.endLive();
             break;
           }
-          case 'overflow': {
-            fixture.live('writer-1', 'run_1', 'é'.repeat(32_768));
-            expect(fixture.onStatus).toHaveBeenCalledWith(
-              expect.objectContaining({
-                type: 'attachment.lost',
-                reason: 'early live staging exceeded 65536 bytes',
-              }),
-            );
-            break;
-          }
           default: {
             break;
           }
@@ -1556,12 +1566,7 @@ describe('hostAttachment', () => {
           boundary === 'terminal',
         );
         expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
-        if (
-          boundary === 'detach' ||
-          boundary === 'unreadable' ||
-          boundary === 'live-ended' ||
-          boundary === 'overflow'
-        ) {
+        if (boundary === 'detach' || boundary === 'unreadable' || boundary === 'live-ended') {
           fixture.live('writer-1', 'run_1', 'late callback');
           expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
         }
@@ -1570,6 +1575,23 @@ describe('hostAttachment', () => {
       }
     });
   }
+
+  // D6 (U17 amended): past its bound the staging is discarded with no loss, and the run is read on one resubscription.
+  it('never publishes a staged prefix after overflow, reports no loss and resubscribes once on the fold', async () => {
+    const fixture = await stagedAttachment();
+    try {
+      fixture.live('writer-1', 'run_1', 'unpublished');
+      fixture.live('writer-1', 'run_1', 'é'.repeat(32_768));
+      fixture.live('writer-1', 'run_1', 'past the bound');
+      expect(fixture.liveSubscriptions()).toBe(1);
+      fixture.admit('writer-1');
+      expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
+      expect(fixture.liveSubscriptions()).toBe(2);
+      expect(fixture.onStatus).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'attachment.lost' }));
+    } finally {
+      fixture.stop();
+    }
+  });
 
   it('retains live output arriving before its durable admission until that admission is read', async () => {
     const projection = createActor(chatProjectionLogic).start();
@@ -1606,6 +1628,7 @@ describe('hostAttachment', () => {
         messageId: 'assistant-1',
         contentIndex: 0,
         delta: 'Projection reasoning alpha.',
+        offset: 0,
       });
       expect(projection.getSnapshot().context.live).toBeUndefined();
       onAnswer?.({
@@ -1674,6 +1697,7 @@ describe('hostAttachment', () => {
       messageId: 'assistant-1',
       contentIndex: 0,
       delta: 'Partial',
+      offset: 0,
     } as const;
     onLive?.('chat_1', delta);
     expect(chunksOf(projection.getSnapshot().context.live?.chunks)).toContainEqual(
@@ -1736,6 +1760,7 @@ describe('hostAttachment', () => {
       messageId: 'assistant-1',
       contentIndex: 0,
       delta: 'Partial',
+      offset: 0,
     });
     expect(projection.getSnapshot().context.live).toBeDefined();
     onAnswer?.({
@@ -1829,6 +1854,7 @@ describe('hostAttachment', () => {
       messageId: 'assistant-1',
       contentIndex: 0,
       delta: 'Partial',
+      offset: 0,
     });
     onLiveEnded?.();
     expect(projection.getSnapshot().context.live).toBeUndefined();
@@ -2236,6 +2262,9 @@ const stagedAttachment = async () => {
   let onLive: Parameters<AgentHostClient['subscribeLive']>[1] | undefined;
   let onLiveEnded: (() => void) | undefined;
   let onReadEnded: (() => void) | undefined;
+  let liveSubscriptions = 0;
+  /* A host opens each block with its start (D6): the first delta of a run's generation follows one. */
+  const started = new Set<string>();
   const onStatus = vi.fn();
   const actor = createActor(hostAttachment, {
     input: {
@@ -2259,6 +2288,7 @@ const stagedAttachment = async () => {
         ) => {
           onLive = listener;
           onLiveEnded = ended;
+          liveSubscriptions += 1;
           return vi.fn();
         },
       }),
@@ -2280,16 +2310,14 @@ const stagedAttachment = async () => {
         expect(readers).toBe(count);
       });
     },
+    liveSubscriptions: (): number => liveSubscriptions,
     live: (sourceGeneration: string, runId: string, delta: string): void => {
-      onLive?.('chat_1', {
-        sourceGeneration,
-        runId,
-        delta,
-        type: 'text-delta',
-        chatId: 'chat_1',
-        messageId: 'assistant-1',
-        contentIndex: 0,
-      });
+      const block = { chatId: 'chat_1', messageId: 'assistant-1', contentIndex: 0, sourceGeneration, runId };
+      if (!started.has(JSON.stringify([sourceGeneration, runId]))) {
+        started.add(JSON.stringify([sourceGeneration, runId]));
+        onLive?.('chat_1', { type: 'text-start', ...block });
+      }
+      onLive?.('chat_1', { type: 'text-delta', ...block, delta });
     },
     admit: (sourceGeneration: string, runId = 'run_1', terminal = false): void => {
       answer({

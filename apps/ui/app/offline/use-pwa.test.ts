@@ -3,7 +3,7 @@
  * and confirms first, then every registration is unregistered and the worker caches are swept once.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { leaveServiceWorker, stopWorkerCaching } from '#offline/use-pwa.js';
+import { leaveServiceWorker, startKernelPacks, stopWorkerCaching } from '#offline/use-pwa.js';
 import { stopCachingMessageType } from '#offline/pwa-messages.js';
 
 const install = (controller: Pick<ServiceWorker, 'postMessage'> | undefined) => {
@@ -72,5 +72,31 @@ describe('stopWorkerCaching (FP5)', () => {
     const stopped = stopWorkerCaching(silent, 1000);
     await vi.advanceTimersByTimeAsync(1000);
     await expect(stopped).resolves.toBe(false);
+  });
+});
+
+describe('startKernelPacks (KA5)', () => {
+  it('should start the page’s kernel packs only behind the flag', async () => {
+    const packs = { onWorkerInstalled: vi.fn(), stop: vi.fn() };
+    const load = vi.fn(async () => ({ startPageKernelPacks: () => packs }));
+
+    expect(await startKernelPacks(false, load)).toBeUndefined();
+    expect(load).not.toHaveBeenCalled();
+    expect(await startKernelPacks(true, load)).toBe(packs);
+  });
+
+  it('should settle without kernel packs when their chunk or start fails, so the registration still starts', async () => {
+    expect(
+      await startKernelPacks(true, async () => {
+        throw new TypeError('Failed to fetch dynamically imported module');
+      }),
+    ).toBeUndefined();
+    expect(
+      await startKernelPacks(true, async () => ({
+        startPageKernelPacks: () => {
+          throw new Error('No Cache Storage');
+        },
+      })),
+    ).toBeUndefined();
   });
 });

@@ -1,4 +1,11 @@
-export { normalizeAssetImportAttributes, resolveAssetIntent, splitAssetSpecifier } from '#asset-imports.js';
+export {
+  isProjectReferencePath,
+  normalizeAssetImportAttributes,
+  projectFileReference,
+  projectReferenceExtensions,
+  resolveAssetIntent,
+  splitAssetSpecifier,
+} from '#asset-imports.js';
 export type { AssetImportAttributeRewrite, BundlerSourceIntent, NormalizedAssetImports } from '#asset-imports.js';
 export { createBundlerSourceHost } from '#bundler-source-host.js';
 export type {
@@ -17,6 +24,7 @@ export type { BundlerFileSystem, PackageArtifactIdentity } from '#package-artifa
 
 export { lockMatchesManifest, parsePackageLock, readPackageLock, serializePackageLock } from '#package-lock.js';
 export type { PackageLockRead } from '#package-lock.js';
+export { packageWarningCodes } from '#package-lock.types.js';
 export type {
   InstallState,
   PackageIssue,

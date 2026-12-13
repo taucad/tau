@@ -117,6 +117,22 @@ describe('DropdownMenuSub as a sub-view', () => {
     await user.click(within(menu).getByRole('menuitem', { name: 'Back to Options' }));
     expect(within(menu).getByRole('menuitem', { name: 'Rename' })).toBeVisible();
   });
+
+  it('should reopen at its items after an outside press closed it in a sub-view', async () => {
+    const { user, menu } = await open();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Quick export' }));
+    expect(within(menu).getByRole('menuitem', { name: 'STL' })).toBeVisible();
+
+    await user.click(document.body);
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    const reopened = await screen.findByRole('menu');
+    expect(within(reopened).getByRole('menuitem', { name: 'Rename' })).toBeVisible();
+    expect(within(reopened).getByRole('menuitem', { name: 'Quick export' })).toBeVisible();
+  });
 });
 
 describe('DropdownMenuSelectItem', () => {

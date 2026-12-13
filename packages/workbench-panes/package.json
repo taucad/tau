@@ -1,6 +1,6 @@
 {
   "name": "@taucad/workbench-panes",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "Tau workbench panes (parameters, model, kinematics, export, share, files) shared by the Tau app and the agent plugin viewer",
   "type": "module",
   "sideEffects": [
@@ -61,6 +61,7 @@
     "./model/model-source": "./src/model/model-source.ts",
     "./model/part-gallery": "./src/model/part-gallery.tsx",
     "./paneview/dockview-theme": "./src/paneview/dockview-theme.ts",
+    "./paneview/hosted-unit": "./src/paneview/hosted-unit.tsx",
     "./paneview/paneview": "./src/paneview/paneview.tsx",
     "./paneview/pane-header-slots": "./src/paneview/pane-header-slots.tsx",
     "./paneview/paneview-header": "./src/paneview/paneview-header.tsx",
@@ -79,6 +80,7 @@
     "./shell/viewer-issues": "./src/shell/viewer-issues.tsx",
     "./shell/viewer-stage": "./src/shell/viewer-stage.tsx",
     "./shell/viewer-status": "./src/shell/viewer-status.tsx",
+    "./shell/viewer-width": "./src/shell/viewer-width.ts",
     "./styles/panes.css": {
       "types": "./src/styles/panes.css.d.ts",
       "default": "./src/styles/panes.css"
@@ -224,6 +226,11 @@
         "import": "./dist/paneview/paneview.mjs",
         "default": "./dist/paneview/paneview.mjs"
       },
+      "./paneview/hosted-unit": {
+        "types": "./dist/paneview/hosted-unit.d.mts",
+        "import": "./dist/paneview/hosted-unit.mjs",
+        "default": "./dist/paneview/hosted-unit.mjs"
+      },
       "./paneview/pane-header-slots": {
         "types": "./dist/paneview/pane-header-slots.d.mts",
         "import": "./dist/paneview/pane-header-slots.mjs",
@@ -308,6 +315,11 @@
         "types": "./dist/shell/viewer-status.d.mts",
         "import": "./dist/shell/viewer-status.mjs",
         "default": "./dist/shell/viewer-status.mjs"
+      },
+      "./shell/viewer-width": {
+        "types": "./dist/shell/viewer-width.d.mts",
+        "import": "./dist/shell/viewer-width.mjs",
+        "default": "./dist/shell/viewer-width.mjs"
       },
       "./styles/panes.css": {
         "types": "./dist/styles/panes.css.d.ts",

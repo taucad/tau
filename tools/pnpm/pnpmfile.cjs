@@ -8,6 +8,7 @@ const zod3Consumers = new Set([
   '@tscircuit/props',
   '@tscircuit/circuit-json-util',
   '@tscircuit/soup-util',
+  '@tscircuit/modelprinter',
   'circuit-json',
 ]);
 

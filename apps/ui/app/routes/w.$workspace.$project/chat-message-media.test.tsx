@@ -7,7 +7,11 @@ import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-mana
 import { userEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { ChatAttachmentDirectoriesContext } from '#components/chat/attachment-preview.js';
-import { ChatMessageMedia, chatAttachmentProjectPath } from '#routes/w.$workspace.$project/chat-message-media.js';
+import {
+  ChatImageCarouselContext,
+  ChatMessageMedia,
+  chatAttachmentProjectPath,
+} from '#routes/w.$workspace.$project/chat-message-media.js';
 
 const directory = '/projects/p1/.tau/chats/c1/attachments';
 const pngHash = 'a'.repeat(64);
@@ -82,6 +86,22 @@ describe('ChatMessageMedia', () => {
       readOnly: true,
     });
     expect(screen.queryByRole('region', { name: 'Image preview carousel' })).not.toBeInTheDocument();
+  });
+
+  it("opens the chat's image carousel at itself, in a chat, instead of the side viewer", async () => {
+    const user = userEvent.setup();
+    const openCarousel = vi.fn();
+    project = { editorRef: { send } };
+    renderInChat(
+      <ChatImageCarouselContext value={openCarousel}>
+        <ChatMessageMedia media={{ url: pngUrl, mediaType: 'image/png' }} alt='Image generation' />
+      </ChatImageCarouselContext>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Open Image generation' }));
+
+    expect(openCarousel).toHaveBeenCalledWith(pngUrl);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('opens an inline image, which has no file to open, in the image lightbox', async () => {

@@ -62,6 +62,7 @@ import type { ProjectShareServices } from '#components/publish/project-share-ser
 import { cn } from '@taucad/ui/utils/cn';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
+import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
 
 /**
  * What wraps the shared Share pane with the host it reads: the project's workbench host in the workbench, or a
@@ -73,7 +74,8 @@ export type ProjectShareHost = ComponentType<{
 }>;
 
 export type ProjectSharePanelProps = {
-  readonly projectId: string;
+  /** The project's route key, which keys its revision reads; the cloud project comes from the services. */
+  readonly routeKey: string;
   readonly projectName: string;
   readonly projectDescription?: string;
   readonly entryPath: string;
@@ -832,7 +834,7 @@ const usePortableShareMethods = (
 };
 
 type TauShareOptions = {
-  readonly projectId: string;
+  readonly routeKey: string;
   readonly projectName: string;
   readonly projectDescription: string;
   readonly entryPath: string;
@@ -1081,7 +1083,7 @@ function StopSharingDialog({
  * @returns What the pane draws for the method.
  */
 function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
-  const { projectId, projectName, projectDescription, entryPath, isActive, signIn, onUseDirectLink } = options;
+  const { routeKey, projectName, projectDescription, entryPath, isActive, signIn, onUseDirectLink } = options;
   /*
    * Publishing is the project's own `publish.machine`, invoked by the revision
    * root in the file-manager worker (A38, S32). This panel holds no actor: it
@@ -1090,6 +1092,7 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
    */
   const {
     apiBaseUrl: readApiBaseUrl,
+    useCloudProjectId,
     useRevisionStatus,
     useRevisionCommands,
     useRevisionClient,
@@ -1106,7 +1109,9 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
   const publishError = publishFacet.error;
 
   const apiBaseUrl = useMemo(() => readApiBaseUrl().replace(/\/$/u, ''), [readApiBaseUrl]);
-  const shareEndpoint = `${apiBaseUrl}/v1/projects/${encodeURIComponent(projectId)}/share`;
+  /* The link is the cloud project's, never the copy's route key (route-key cloud identity S4): unknown, nothing is read. */
+  const cloudProjectId = useCloudProjectId();
+  const shareEndpoint = cloudProjectId === undefined ? undefined : cloudProjectUrl(apiBaseUrl, cloudProjectId, 'share');
   const [envelope, setEnvelope] = useState<ProjectShareEnvelope>();
   /* A reload keeps the content on screen; only the invited list says it is refreshing. */
   const [loadingEnvelope, setLoadingEnvelope] = useState(false);
@@ -1139,7 +1144,7 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
   const headOfMain = headOfMainOf(status);
   const publishedRevisionId = envelope?.share?.currentVersion?.revisionId;
   const linkRelationQuery = useQuery({
-    queryKey: ['revisions', projectId, 'divergence', headOfMain, publishedRevisionId],
+    queryKey: ['revisions', routeKey, 'divergence', headOfMain, publishedRevisionId],
     queryFn: async () => {
       if (revisionClient === undefined || headOfMain === undefined || publishedRevisionId === undefined) {
         throw new Error('NO_LINK_RELATION');
@@ -1162,6 +1167,9 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
   /* The link as the pane last accepted it, for a caller that awaited a read another one overtook. */
   const acceptedEnvelopeRef = useRef<ProjectShareEnvelope>(undefined);
   const loadEnvelope = useCallback(async (): Promise<ProjectShareEnvelope | undefined> => {
+    if (shareEndpoint === undefined) {
+      return undefined;
+    }
     envelopeGenerationRef.current += 1;
     const generation = envelopeGenerationRef.current;
     const isLatest = (): boolean => generation === envelopeGenerationRef.current;
@@ -1348,6 +1356,9 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
       return;
     }
 
+    if (shareEndpoint === undefined) {
+      return;
+    }
     setVisibilityMutating(true);
     try {
       const response = await fetch(shareEndpoint, {
@@ -1380,6 +1391,9 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
 
   /* Stop sharing works on every plan: the link answers "no longer shared" on the next request, for everyone. */
   const handleStopSharing = async (): Promise<void> => {
+    if (shareEndpoint === undefined) {
+      return;
+    }
     setIsStopping(true);
     try {
       const response = await fetch(shareEndpoint, {
@@ -1627,21 +1641,24 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
           </div>
         </SharePaneSection>
         <SharePaneSection title='Who can open the link'>
-          <PublicationAccessPanel
-            apiBaseUrl={apiBaseUrl}
-            projectId={projectId}
-            shareUrl={share.url}
-            visibility={share.visibility}
-            loading={loadingEnvelope}
-            visibilityMutating={visibilityMutating}
-            grants={share.access.grants.filter((grant) => grant.status === 'active')}
-            onVisibilityChange={handleVisibilityChange}
-            onGrantsChanged={async () => {
-              await loadEnvelope();
-              /* The accepted link, not this read's: a Stop sharing that answered after it has the last word. */
-              return acceptedEnvelopeRef.current?.share?.status === 'active';
-            }}
-          />
+          {/* A link was read, so its cloud project is known; the guard only tells the compiler. */}
+          {cloudProjectId === undefined ? null : (
+            <PublicationAccessPanel
+              apiBaseUrl={apiBaseUrl}
+              projectId={cloudProjectId}
+              shareUrl={share.url}
+              visibility={share.visibility}
+              loading={loadingEnvelope}
+              visibilityMutating={visibilityMutating}
+              grants={share.access.grants.filter((grant) => grant.status === 'active')}
+              onVisibilityChange={handleVisibilityChange}
+              onGrantsChanged={async () => {
+                await loadEnvelope();
+                /* The accepted link, not this read's: a Stop sharing that answered after it has the last word. */
+                return acceptedEnvelopeRef.current?.share?.status === 'active';
+              }}
+            />
+          )}
           <div className='flex justify-start'>
             <Button
               ref={stopSharingRef}
@@ -1720,7 +1737,7 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
  */
 export function useProjectShareSource(properties: Omit<ProjectSharePanelProps, 'host' | 'extraSections'>): ShareSource {
   const {
-    projectId,
+    routeKey,
     projectName,
     projectDescription = '',
     entryPath,
@@ -1769,7 +1786,7 @@ export function useProjectShareSource(properties: Omit<ProjectSharePanelProps, '
     githubAuthorizationFailure,
   });
   const renderTau = useTauShareBody({
-    projectId,
+    routeKey,
     projectName,
     projectDescription,
     entryPath,
@@ -1831,7 +1848,7 @@ export function ProjectSharePanel(properties: ProjectSharePanelProps): React.JSX
     /* A form (Mobile UI Policy, Rule 4): its controls are outlined 36px capsules at phone width. */
     <ControlSurface surface='chrome'>
       <ProjectSharePanelBody
-        key={`${properties.projectId}\0${properties.projectName}\0${properties.projectDescription ?? ''}`}
+        key={`${properties.routeKey}\0${properties.projectName}\0${properties.projectDescription ?? ''}`}
         {...properties}
       />
     </ControlSurface>

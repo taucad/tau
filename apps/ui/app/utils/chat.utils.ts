@@ -361,8 +361,29 @@ const toolSerializers: { [Name in keyof MyTools]: ToolSerializer<Name> } = {
       ),
   },
   [toolName.screenshot]: {
-    input: (input) => `mode: ${input.mode}`,
+    input: (input) => `angles: ${(input.angles ?? []).join(', ')}`,
     output: (output) => `Captured ${output.images.length} image(s)`,
+  },
+  [toolName.sendFiles]: {
+    input: (input) =>
+      joinLines(
+        `caption: ${input.caption ?? ''}`,
+        ...(input.files ?? []).map(
+          (file) => `file: ${file?.path ?? ''}${file?.source === undefined ? '' : ` (source: ${file.source})`}`,
+        ),
+        ...(input.views ?? []).map(
+          (view) =>
+            `view: ${view?.path ?? ''} "${view?.label ?? ''}"${view?.source === undefined ? '' : ` (source: ${view.source})`}`,
+        ),
+      ),
+    output: (output) =>
+      output.files
+        .map((file) =>
+          'byteLength' in file
+            ? `${file.name}: ${file.path} (${file.mimeType}, ${file.byteLength} bytes)${file.render === undefined ? '' : `, render ${file.render.path}`}`
+            : `${file.name}: ${file.path} (${file.mimeType})`,
+        )
+        .join('\n'),
   },
   [toolName.updateTodos]: {
     input: (input) => (input.items ?? []).map((item) => `- [${item?.status ?? '?'}] ${item?.title ?? ''}`).join('\n'),

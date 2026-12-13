@@ -8,6 +8,9 @@ import { ProjectActionMenu } from '#components/project-library/project-cloud-del
 import { CloudProjectCard, OpenCloudProjectButton } from '#routes/projects_/cloud-projects.js';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const cloudOnlyProject = projectIdSchema.parse('proj_cloudonly000000000000');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -19,7 +22,7 @@ vi.mock('#cloud/commercial-features.js', () => ({
   useCommercialFeatures: () => ({ isResolved: true, canSyncFiles: true }),
 }));
 const cloud: CloudProject = {
-  id: 'cloud-only',
+  id: cloudOnlyProject,
   name: 'Bracket',
   role: 'owner',
   canDeleteCloud: true,
@@ -108,8 +111,8 @@ describe('cloud deletion menu', () => {
       expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(2);
     });
     expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url)).toEqual([
-      'https://api.test/v1/projects/cloud-only',
-      'https://api.test/v1/projects/cloud-only',
+      `https://api.test/v1/projects/${cloudOnlyProject}`,
+      `https://api.test/v1/projects/${cloudOnlyProject}`,
     ]);
   });
   it('should wait for revision-session readiness and require an explicit confirmation after it resolves', async () => {
@@ -137,7 +140,7 @@ describe('cloud deletion menu', () => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
     expect(request).toHaveBeenCalledExactlyOnceWith(
-      'https://api.test/v1/projects/cloud-only',
+      `https://api.test/v1/projects/${cloudOnlyProject}`,
       expect.objectContaining({ method: 'DELETE' }),
     );
   });

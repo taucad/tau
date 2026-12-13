@@ -15,17 +15,34 @@ type Surface = 'none' | 'chrome' | 'floating' | 'card' | 'toolbar' | 'content';
  */
 type ControlSize = 'chrome' | 'control';
 
-type ControlSurfaceValue = { readonly surface: Surface | undefined; readonly controlSize: ControlSize | undefined };
-const ControlSurfaceContext = React.createContext<ControlSurfaceValue>({ surface: undefined, controlSize: undefined });
+/**
+ * Where a control's `controlSize` and its surface's round shape apply (Rule 3): at phone width only (`phone`, the
+ * default), or also under a coarse pointer from `md` up (`touch`), for the few controls a pointer resizes there (the
+ * composer, the sidebar).
+ *
+ * @public
+ */
+type ControlGrow = 'phone' | 'touch';
+
+type ControlSurfaceValue = {
+  readonly surface: Surface | undefined;
+  readonly controlSize: ControlSize | undefined;
+  readonly grow: ControlGrow | undefined;
+};
+const ControlSurfaceContext = React.createContext<ControlSurfaceValue>({
+  surface: undefined,
+  controlSize: undefined,
+  grow: undefined,
+});
 
 /**
- * Names the surface, and optionally the control size, once for every `Button`, field and segmented group inside a
+ * Names the surface, and optionally the control size and growth, once for every `Button`, field and segmented group inside a
  * container: a card, a pane body, a form or a header slot. A control's own prop wins, and `surface='none'` opts one
  * out. Overlay contents (`DialogContent`, `SheetContent`, `DrawerContent`, `PopoverContent`) start without one, so an
  * opener's surface never reaches what it opens.
  *
  * @public
- * @param properties - The surface, an optional control size, and the content.
+ * @param properties - The surface, an optional control size and growth, and the content.
  * @returns The content with the surface provided.
  *
  * @example <caption>Give a card's controls the card surface</caption>
@@ -40,13 +57,15 @@ const ControlSurfaceContext = React.createContext<ControlSurfaceValue>({ surface
 function ControlSurface({
   surface,
   controlSize,
+  grow,
   children,
 }: {
   readonly surface: Surface | undefined;
   readonly controlSize?: ControlSize;
+  readonly grow?: ControlGrow;
   readonly children?: React.ReactNode;
 }): React.JSX.Element {
-  const value = React.useMemo(() => ({ surface, controlSize }), [surface, controlSize]);
+  const value = React.useMemo(() => ({ surface, controlSize, grow }), [surface, controlSize, grow]);
   return <ControlSurfaceContext.Provider value={value}>{children}</ControlSurfaceContext.Provider>;
 }
 
@@ -62,7 +81,7 @@ function ControlSurface({
  * import { useControlSurface } from '@taucad/ui/components/control-surface';
  *
  * export function usePaneButtonClass(): string {
- *   return buttonVariants({ variant: 'ghost', size: 'icon-sm', surface: useControlSurface() });
+ *   return buttonVariants({ variant: 'ghost', size: 'icon-dense', surface: useControlSurface() });
  * }
  * ```
  */
@@ -89,5 +108,24 @@ function useControlSize(): ControlSize | undefined {
   return React.useContext(ControlSurfaceContext).controlSize;
 }
 
-export { ControlSurface, useControlSize, useControlSurface };
-export type { ControlSize, Surface };
+/**
+ * Reads the growth the nearest {@link ControlSurface} names.
+ *
+ * @public
+ * @returns The growth, or `undefined` outside one.
+ *
+ * @example <caption>Read whether a container's controls grow under a coarse pointer</caption>
+ * ```typescript
+ * import { useControlGrow } from '@taucad/ui/components/control-surface';
+ *
+ * export function useGrowsOnTouch(): boolean {
+ *   return useControlGrow() === 'touch';
+ * }
+ * ```
+ */
+function useControlGrow(): ControlGrow | undefined {
+  return React.useContext(ControlSurfaceContext).grow;
+}
+
+export { ControlSurface, useControlGrow, useControlSize, useControlSurface };
+export type { ControlGrow, ControlSize, Surface };

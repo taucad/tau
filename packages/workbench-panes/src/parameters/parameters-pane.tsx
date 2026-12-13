@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Box, CopyMinus, CopyPlus, FileCode, Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
@@ -9,8 +9,7 @@ import type { ParameterManifest, ParameterSetOutcome } from '@taucad/parameters'
 import { fileParameterEntrySchema, getActiveGroupValues } from '@taucad/types';
 import type { FileParameterEntry } from '@taucad/types';
 import { Button } from '@taucad/ui/components/button';
-import { ButtonGroup } from '@taucad/ui/components/button-group';
-import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -32,12 +31,15 @@ import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
 import { cn } from '@taucad/ui/utils/cn';
 import { hasJsonSchemaObjectProperties } from '@taucad/utils/schema';
 import { Parameters } from '@taucad/viewer/parameters/parameters';
+import { useCanPushParameterPages } from '@taucad/viewer/parameters/parameter-group-card';
 import type { ParameterCommit, ParameterEdit } from '@taucad/viewer/parameters/rjsf-context';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchUnit } from '#host/workbench-host.jsx';
+import { PaneButton } from '#components/pane-button.jsx';
 import { PaneSurface } from '#components/pane-surface.jsx';
 import { Paneview } from '#paneview/paneview.jsx';
-import { PaneHeaderFill, PaneHeaderTitle, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
+import { PaneHeaderFill, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
+import { HostedUnitPane } from '#paneview/hosted-unit.jsx';
 import {
   PaneviewHeader,
   PaneviewHeaderAction,
@@ -365,9 +367,17 @@ const entryMenuGroups = (items: EntryMenuItems): ReadonlyArray<'open' | 'close'>
   ...(items.onClose === undefined ? [] : (['close'] as const)),
 ];
 
-function EntryDropdownMenuItems({ items }: { readonly items: EntryMenuItems }): ReactNode {
+/**
+ * The entry menu's rows and separators as the menu's own parts, called as a function: a phone's drawer then sees each
+ * separator and parts its cards there, where a component's would sit inside one card.
+ *
+ * @param items - The actions the source offers.
+ * @returns The menu's parts.
+ */
+function entryDropdownMenuItems(items: EntryMenuItems): ReactNode {
   return entryMenuGroups(items).map((group, index) => (
-    <EntryMenuGroup key={group} separator={index > 0 ? <DropdownMenuSeparator /> : null}>
+    <Fragment key={group}>
+      {index > 0 ? <DropdownMenuSeparator /> : null}
       {group === 'open' ? (
         <>
           {items.onOpenInViewer === undefined ? null : (
@@ -390,13 +400,14 @@ function EntryDropdownMenuItems({ items }: { readonly items: EntryMenuItems }): 
           <span>Close renderer</span>
         </DropdownMenuItem>
       ) : null}
-    </EntryMenuGroup>
+    </Fragment>
   ));
 }
 
 function EntryContextMenuItems({ items }: { readonly items: EntryMenuItems }): ReactNode {
   return entryMenuGroups(items).map((group, index) => (
-    <EntryMenuGroup key={group} separator={index > 0 ? <ContextMenuSeparator /> : null}>
+    <Fragment key={group}>
+      {index > 0 ? <ContextMenuSeparator /> : null}
       {group === 'open' ? (
         <>
           {items.onOpenInViewer === undefined ? null : (
@@ -419,23 +430,8 @@ function EntryContextMenuItems({ items }: { readonly items: EntryMenuItems }): R
           <span>Close renderer</span>
         </ContextMenuItem>
       ) : null}
-    </EntryMenuGroup>
+    </Fragment>
   ));
-}
-
-function EntryMenuGroup({
-  separator,
-  children,
-}: {
-  readonly separator: ReactNode;
-  readonly children: ReactNode;
-}): React.JSX.Element {
-  return (
-    <>
-      {separator}
-      {children}
-    </>
-  );
 }
 
 /**
@@ -583,7 +579,7 @@ function ParametersPanelHeader({
                   </PaneviewHeaderAction>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align='end' side='bottom'>
-                  <EntryDropdownMenuItems items={items} />
+                  {entryDropdownMenuItems(items)}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
@@ -616,11 +612,11 @@ const paneviewHeaderComponents = { parametersHeader: ParametersPanelHeader };
 // ---------------------------------------------------------------------------
 
 /**
- * The entry's actions in the host header's end slot: Reset, always drawn and disabled while the active group holds no
- * values (OP17), and ⋯ with the rest (expand or collapse all, the group, the entry menu), as one grouped pill.
+ * The entry's actions in the host header's end slot: one ⋯ holding Reset, always listed and disabled while the active
+ * group holds no values (OP17), then the rest (expand or collapse all, the group, the entry menu).
  *
  * @param props - The entry, whether its groups are expanded and how to toggle that.
- * @returns The grouped pill and the group selector it opens.
+ * @returns The ⋯ menu and the group selector it opens.
  */
 function HostedEntryActions({
   entryPath,
@@ -644,47 +640,47 @@ function HostedEntryActions({
   } = useEntryHeader(entryPath);
   const [isGroupSelectorOpen, setIsGroupSelectorOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
+  /* A phone page shows its groups open and pushes the nested ones: there is nothing to expand or collapse. */
+  const canPushPages = useCanPushParameterPages();
   return (
     <>
-      <ButtonGroup appearance='capsule' aria-label='Parameter actions' data-slot='parameters-header-actions'>
-        <Button
-          type='button'
-          variant='ghost'
-          size='icon'
-          aria-label='Reset parameters'
-          disabled={!hasModifiedParameters}
-          onClick={handleReset}
-        >
-          <RotateCcw aria-hidden />
-        </Button>
-        <DropdownMenu modal={false}>
+      {/* One ⋯ in the header's end, as every pane's (Rule 6a): the drawer bar keeps ⋯ and the filter toggle, so the
+          title stays on its centre line. Reset leads the menu. */}
+      <DropdownMenu modal={false}>
+        {/* Portalled into the header, it keeps the pane's context: the header's chrome size is named here. */}
+        <ControlSurface surface='chrome' controlSize='chrome'>
           <DropdownMenuTrigger asChild>
-            <Button ref={moreRef} type='button' variant='ghost' size='icon' aria-label='More parameter actions'>
+            <PaneButton ref={moreRef} aria-label='More parameter actions' data-slot='parameters-header-actions'>
               <MoreIcon aria-hidden />
-            </Button>
+            </PaneButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align='end' side='bottom'>
-            {showCollapseToggle ? (
-              <DropdownMenuItem onSelect={onToggleAllExpanded}>
-                {isAllExpanded ? <CopyMinus /> : <CopyPlus />}
-                <span>{isAllExpanded ? 'Collapse all' : 'Expand all'}</span>
-              </DropdownMenuItem>
-            ) : null}
-            {groups === undefined ? null : (
-              <DropdownMenuItem
-                onSelect={() => {
-                  setIsGroupSelectorOpen(true);
-                }}
-              >
-                <Layers />
-                <span className='min-w-0 truncate'>Group: {displayEntry.activeGroup}</span>
-              </DropdownMenuItem>
-            )}
-            {hasMenu && (showCollapseToggle || groups !== undefined) ? <DropdownMenuSeparator /> : null}
-            <EntryDropdownMenuItems items={items} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ButtonGroup>
+        </ControlSurface>
+        <DropdownMenuContent align='end' side='bottom' drawerTitle='Parameters'>
+          {/* Always listed, and disabled while the active group holds no values (OP17). */}
+          <DropdownMenuItem disabled={!hasModifiedParameters} onSelect={handleReset}>
+            <RotateCcw />
+            <span>Reset parameters</span>
+          </DropdownMenuItem>
+          {showCollapseToggle && !canPushPages ? (
+            <DropdownMenuItem onSelect={onToggleAllExpanded}>
+              {isAllExpanded ? <CopyMinus /> : <CopyPlus />}
+              <span>{isAllExpanded ? 'Collapse all' : 'Expand all'}</span>
+            </DropdownMenuItem>
+          ) : null}
+          {groups === undefined ? null : (
+            <DropdownMenuItem
+              onSelect={() => {
+                setIsGroupSelectorOpen(true);
+              }}
+            >
+              <Layers />
+              <span className='min-w-0 truncate'>Group: {displayEntry.activeGroup}</span>
+            </DropdownMenuItem>
+          )}
+          {hasMenu ? <DropdownMenuSeparator /> : null}
+          {entryDropdownMenuItems(items)}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {groups === undefined ? null : (
         <ParameterGroupSelector
           filePath={entryPath}
@@ -712,76 +708,48 @@ function HostedEntryActions({
 }
 
 /**
- * The units a hosted pane can show, by entry, in the host header's title capsule.
+ * The pane under a hosted header: the shared hosted-unit pane with one entry's parameters, its actions in the header's
+ * end slot and, with several models, the model pill as the header's title. No paneview header of its own.
  *
- * @param props - The units, the shown entry and how to choose another.
- * @returns The picker.
- */
-function HostedUnitPicker({
-  units,
-  entryPath,
-  onSelect,
-}: {
-  readonly units: readonly WorkbenchUnit[];
-  readonly entryPath: string;
-  readonly onSelect: (entryPath: string) => void;
-}): React.JSX.Element {
-  const groupedItems = useMemo(() => [{ name: 'Compilation units', items: [...units] }], [units]);
-  const selected = useMemo(() => units.find((unit) => unit.entryPath === entryPath), [entryPath, units]);
-  return (
-    <ComboBoxResponsive
-      groupedItems={groupedItems}
-      renderLabel={(unit) => <span className='min-w-0 truncate'>{unit.entryPath}</span>}
-      getValue={(unit) => unit.entryPath}
-      value={selected}
-      title='Compilation units'
-      description='Choose the unit whose parameters to show.'
-      onSelect={onSelect}
-    >
-      <PaneHeaderTitle title={entryPath} aria-label={`Compilation unit: ${entryPath}`} />
-    </ComboBoxResponsive>
-  );
-}
-
-/**
- * The pane under a hosted header: one entry's parameters, with its actions in the header's end slot and, when the pane
- * has several units, a unit picker as the header's title. No paneview header of its own.
- *
- * @param props - The units, the main entry and the filter.
+ * @param props - The units and the filter.
  * @returns The hosted pane body.
  */
 function HostedParameters({
   units,
-  mainEntryPath,
   filterTerm,
 }: {
   readonly units: readonly WorkbenchUnit[];
-  readonly mainEntryPath: string | undefined;
   readonly filterTerm: string;
 }): React.JSX.Element {
-  const [chosenEntryPath, setChosenEntryPath] = useState(mainEntryPath);
   const [isAllExpanded, setIsAllExpanded] = useState(true);
-  const entryPath = units.find((unit) => unit.entryPath === chosenEntryPath)?.entryPath ?? units[0]!.entryPath;
   return (
-    <>
-      {units.length > 1 ? (
-        <PaneHeaderFill name='title'>
-          <HostedUnitPicker units={units} entryPath={entryPath} onSelect={setChosenEntryPath} />
-        </PaneHeaderFill>
-      ) : null}
-      <PaneHeaderFill name='end'>
-        <HostedEntryActions
-          entryPath={entryPath}
-          isAllExpanded={isAllExpanded}
-          onToggleAllExpanded={() => {
-            setIsAllExpanded((current) => !current);
-          }}
-        />
-      </PaneHeaderFill>
-      <div data-slot='parameters-hosted-entry' className='flex size-full min-h-0 flex-col overflow-y-auto px-2 pb-2'>
-        <EntryParameters key={entryPath} entryPath={entryPath} filterTerm={filterTerm} isAllExpanded={isAllExpanded} />
-      </div>
-    </>
+    <HostedUnitPane units={units} description='Choose the model whose parameters to show.'>
+      {({ entryPath }) => (
+        <>
+          <PaneHeaderFill name='end'>
+            <HostedEntryActions
+              entryPath={entryPath}
+              isAllExpanded={isAllExpanded}
+              onToggleAllExpanded={() => {
+                setIsAllExpanded((current) => !current);
+              }}
+            />
+          </PaneHeaderFill>
+          {/* A phone page's cards keep their own 16 px from the drawer's sides. */}
+          <div
+            data-slot='parameters-hosted-entry'
+            className='flex size-full min-h-0 flex-col overflow-y-auto px-2 pb-2 max-md:px-0 max-md:pt-2'
+          >
+            <EntryParameters
+              key={entryPath}
+              entryPath={entryPath}
+              filterTerm={filterTerm}
+              isAllExpanded={isAllExpanded}
+            />
+          </div>
+        </>
+      )}
+    </HostedUnitPane>
   );
 }
 
@@ -871,7 +839,7 @@ function ParametersContent({ filterTerm }: { readonly filterTerm: string }): Rea
   }
 
   if (isHosted) {
-    return <HostedParameters units={units} mainEntryPath={mainEntryPath} filterTerm={filterTerm} />;
+    return <HostedParameters units={units} filterTerm={filterTerm} />;
   }
 
   return <ParametersPaneview units={units} mainEntryPath={mainEntryPath} filterTerm={filterTerm} />;
@@ -881,7 +849,7 @@ function ParametersContent({ filterTerm }: { readonly filterTerm: string }): Rea
  * The Parameters pane body, drawn from the host's units and its {@link ParametersSource}: a filter over every entry and
  * one section per entry with its file name, modified mark, group selector, expand/collapse all and entry menu. Under a
  * host header (`PaneHeaderSlots` with its `PaneHeaderSlot`s rendered, as a phone drawer does) it shows one entry and
- * hands its header over: Reset and ⋯ to the `end` slot, and with several units a unit picker to the `title` slot.
+ * hands its header over: ⋯ (Reset first) to the `end` slot, and with several units a unit picker to the `title` slot.
  *
  * @returns The pane, or nothing when the host offers no parameters source.
  * @public
@@ -923,8 +891,9 @@ export function ParametersPane(): React.JSX.Element | undefined {
       <ParametersPaneContext.Provider value={context}>
         <div
           data-slot='parameters-panel-body'
-          /* OP15: at phone width the groups' cards sit on the darker ground, as a drawer's do. */
-          className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-ground)'
+          /* At phone width the pane paints its host drawer's one surface (`--drawer-surface`), the colour of the
+             drawer's header and grabber row, so header and content never differ; the sidebar's outside a drawer. */
+          className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-surface,var(--sidebar-background))'
         >
           <PaneSearchRegion
             data-slot='parameters-filter'
@@ -934,9 +903,9 @@ export function ParametersPane(): React.JSX.Element | undefined {
               aria-label='Filter parameters'
               placeholder='Filter parameters…'
               value={filterTerm}
-              /* A coarse pointer's tap host: 4px above and below, to 44, over the gap under it (Rule 1). */
+              /* A coarse pointer's tap host: 4px above and below the field (32px from `md` up), over the gap under it (Rule 1). */
               containerClassName='touch-reach-y-1 pointer-coarse:z-1'
-              className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+              className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
               onChange={(event) => {
                 setFilterTerm(event.target.value);
               }}

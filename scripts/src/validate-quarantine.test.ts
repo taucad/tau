@@ -74,6 +74,18 @@ describe('testLiterals and resolvesTest', () => {
     expect(resolvesTest(testLiterals("it('a > b', () => {});"), 'a > b')).toBe(true);
   });
 
+  it('resolves no name through a template with no letter or digit of its own: it would match any name', () => {
+    const source = [
+      "describe('count gates', () => {",
+      '  test(`${gate.id}: ${gate.description}${suffix}`, () => {});',
+      '  test(`gate ${gate.id}`, () => {});',
+      '});',
+    ].join('\n');
+    const literals = testLiterals(source);
+    expect(resolvesTest(literals, 'count gates > S19.save: the save lands within S7')).toBe(false);
+    expect(resolvesTest(literals, 'count gates > gate S19.save')).toBe(true);
+  });
+
   it('unescapes literals and survives an unterminated string or comment', () => {
     expect(testLiterals(String.raw`it('tab\there A\u{42}\x43 \'q\'', () => {});`)[0]?.text).toBe("tab\there ABC 'q'");
     expect(testLiterals("it('a', () => {}); /* open").map((literal) => literal.text)).toEqual(['a']);

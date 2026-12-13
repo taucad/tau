@@ -1,20 +1,19 @@
 import { Button } from '@taucad/ui/components/button';
 import type { ReactNode, RefCallback } from 'react';
 import { Fragment, useCallback, useId, useMemo } from 'react';
-import { ArrowLeft, ChevronRight, Lock } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { Badge } from '@taucad/ui/components/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useProject } from '#hooks/use-project.js';
-import { useFileTreeEntry } from '@taucad/files-ui/hooks/use-file-tree';
-import { fileProvenanceLabel } from '@taucad/ui-core/lib/file-provenance-labels';
-import type { FileProvenanceLabel } from '@taucad/ui-core/lib/file-provenance-labels';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { OmniScroller } from '@taucad/ui-kit/components/omni-scroller';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { useFileReturn } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { paneTitle } from '#workbench-records/pane-titles.js';
+import { ReadOnlyGlyph } from '#components/panes/read-only-glyph.js';
+import { useEditorFileLabel } from '#routes/w.$workspace.$project/editor-file-label.js';
 import { virtualDeclarationRoot } from '@taucad/editor-ui/lib/virtual-declarations';
 import { symbolGlyph } from '@taucad/editor-ui/components/code/editor-completion-icon';
 import type { EditorSymbolCrumb } from '@taucad/editor-ui/components/code/editor-language-features';
@@ -67,17 +66,8 @@ export function ChatEditorBreadcrumbs({
   const fileReturn = useFileReturn();
   // Only the file a pane opened, and only until it is used or another file opens.
   const returnTo = fileReturn?.returnTo?.path === filePath ? fileReturn.returnTo : undefined;
-  const entry = useFileTreeEntry(filePath);
-  const provenance = entry?.provenance;
   const declarationRoot = virtualDeclarationRoot(filePath);
-  const label: FileProvenanceLabel = declarationRoot
-    ? {
-        glyph: 'lock',
-        description: `Read-only ${declarationRoot.label} declaration`,
-        dimmed: false,
-        readOnly: true,
-      }
-    : fileProvenanceLabel(provenance, filePath);
+  const label = useEditorFileLabel(filePath);
   const descriptionId = useId();
   const attachScroller = useCallback<RefCallback<HTMLDivElement>>((scroller) => {
     if (!scroller) {
@@ -248,7 +238,7 @@ export function ChatEditorBreadcrumbs({
               className='ml-1 flex shrink-0 items-center gap-1 text-xs text-muted-foreground'
               title={label.description}
             >
-              {label.glyph === 'lock' ? <Lock aria-hidden data-provenance-glyph='lock' className='size-3' /> : null}
+              {label.glyph === 'lock' ? <ReadOnlyGlyph className='size-3' /> : null}
               {label.badge ? (
                 <>
                   <Badge variant='secondary' className='px-1.5 py-0 font-normal'>

@@ -76,6 +76,8 @@ import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime, idPref
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { useProject } from '#hooks/use-project.js';
 import { Dockview } from '#components/panes/dockview.js';
+import { keepPhoneArrangement } from '#components/panes/phone-arrangement.js';
+import type { WorkbenchLaneNode, WorkbenchLaneTab } from '@taucad/workbench';
 import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import type { DockviewTabIconRenderer } from '#components/panes/dockview-tab.js';
 import { DockviewPaneAction } from '#components/panes/dockview-pane-action.js';
@@ -133,6 +135,8 @@ import { Button } from '@taucad/ui/components/button';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import type { OpenFile } from '@taucad/ui-core/types/editor.types';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
+import { PaneHeaderFill, useIsPaneHeaderHosted } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { offerFilePaneAlternateView } from '#routes/w.$workspace.$project/file-pane-alternate-view.js';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import {
   DropdownMenu,
@@ -1001,26 +1005,46 @@ export function WorkbenchLeftActions(properties: IDockviewHeaderActionsProps): R
   );
 }
 
+/**
+ * Whether the dock shows as a phone's Editor: one file at a time, with no tab strip, split, utility tab or launcher
+ * (Mobile UI Policy, Rule 6a). The dock stays mounted with its whole layout; the phone only projects it.
+ */
+const WorkbenchPhoneProjectionContext = createContext(false);
+
+/**
+ * A panel that shows no file draws nothing on a phone: Parameters, Export, History and the other utilities each have
+ * their own phone drawer, and the launcher's job is the All sheet's. They stay in the saved layout for desktop.
+ */
+function desktopOnlyPanel<PanelParameters extends Record<string, unknown>>(
+  Panel: (properties: IDockviewPanelProps<PanelParameters>) => ReactNode,
+): (properties: IDockviewPanelProps<PanelParameters>) => ReactNode {
+  function DesktopOnlyPanel(properties: IDockviewPanelProps<PanelParameters>): ReactNode {
+    const isPhone = useContext(WorkbenchPhoneProjectionContext);
+    return isPhone ? null : <Panel {...properties} />;
+  }
+  return DesktopOnlyPanel;
+}
+
 const components = {
-  browser: BrowserWorkbenchPanel,
+  browser: desktopOnlyPanel(BrowserWorkbenchPanel),
   editor: EditorPanel,
-  newTab: WorkbenchPlaceholderPanel,
-  parameters: ParametersWorkbenchPanel,
-  model: ModelWorkbenchPanel,
-  kinematics: KinematicsWorkbenchPanel,
-  revisions: RevisionsWorkbenchPanel,
-  agents: AgentsWorkbenchPanel,
-  jobs: JobsWorkbenchPanel,
-  print: PrintWorkbenchPanel,
+  newTab: desktopOnlyPanel(WorkbenchPlaceholderPanel),
+  parameters: desktopOnlyPanel(ParametersWorkbenchPanel),
+  model: desktopOnlyPanel(ModelWorkbenchPanel),
+  kinematics: desktopOnlyPanel(KinematicsWorkbenchPanel),
+  revisions: desktopOnlyPanel(RevisionsWorkbenchPanel),
+  agents: desktopOnlyPanel(AgentsWorkbenchPanel),
+  jobs: desktopOnlyPanel(JobsWorkbenchPanel),
+  print: desktopOnlyPanel(PrintWorkbenchPanel),
   // Layouts persisted before the Print pane still name the retired Machines component.
-  machines: PrintWorkbenchPanel,
-  export: ExportWorkbenchPanel,
-  share: ShareWorkbenchPanel,
-  details: DetailsWorkbenchPanel,
-  kernel: TelemetryWorkbenchPanel,
-  console: ConsoleWorkbenchPanel,
-  terminal: TerminalWorkbenchPanel,
-  [agentSignInComponent]: AgentSignInWorkbenchPanel,
+  machines: desktopOnlyPanel(PrintWorkbenchPanel),
+  export: desktopOnlyPanel(ExportWorkbenchPanel),
+  share: desktopOnlyPanel(ShareWorkbenchPanel),
+  details: desktopOnlyPanel(DetailsWorkbenchPanel),
+  kernel: desktopOnlyPanel(TelemetryWorkbenchPanel),
+  console: desktopOnlyPanel(ConsoleWorkbenchPanel),
+  terminal: desktopOnlyPanel(TerminalWorkbenchPanel),
+  [agentSignInComponent]: desktopOnlyPanel(AgentSignInWorkbenchPanel),
 };
 
 export const workbenchPanels = {
@@ -1095,6 +1119,12 @@ export const WorkbenchDockviewTab = withTabContextMenu(WorkbenchTabContextMenu, 
 
 const tabComponents = { editor: WorkbenchDockviewTab };
 
+/* The launcher a fresh desktop group shows; a phone's empty Editor draws its own empty state instead. */
+function WorkbenchPhoneAwareWatermark(properties: IWatermarkPanelProps): ReactNode {
+  const isPhone = useContext(WorkbenchPhoneProjectionContext);
+  return isPhone ? null : <WorkbenchEmptyGroupWatermark {...properties} />;
+}
+
 const legacyWorkbenchFilesPanelId = 'workbench:files';
 const legacyWorkbenchMachinesPanelId = 'workbench:machines';
 
@@ -1124,11 +1154,14 @@ export function openWorkbenchUtility(
 export function seedFreshWorkbench({
   api,
   profile = 'editor',
+  isPhone = false,
 }: {
   readonly api: DockviewApi;
   readonly profile?: WorkbenchProfile;
+  /** A phone's Editor seeds nothing: it opens the project's main file instead of a launcher or a utility pane. */
+  readonly isPhone?: boolean;
 }): void {
-  if (api.panels.length > 0) {
+  if (api.panels.length > 0 || isPhone) {
     return;
   }
   // A fresh dock's seed is the app's, not the person's: Dockview does not announce it ("New tab opened").
@@ -1139,6 +1172,54 @@ export function seedFreshWorkbench({
     }
     createWorkbenchNewTab({ api, group: api.activeGroup ?? api.groups[0] });
   });
+}
+
+/** The dock's file panels, in its order. */
+export const workbenchFilePanels = (api: { readonly panels: readonly IDockviewPanel[] }): IDockviewPanel[] =>
+  api.panels.filter((panel) => getFileParameters(panel) !== undefined);
+
+/**
+ * Project the dock for a phone's Editor (Mobile UI Policy, Rule 6a): one file at a time, full width.
+ *
+ * The file shown is the active panel when it is a file, else the editor's active file (the most recently used one),
+ * else a file its group already shows, else the first file. With more than one group, the file's group is maximized, so
+ * the other groups hide without leaving the layout. A maximized group never reaches the saved layout: Dockview's
+ * serialization lays the grid out unmaximized, and the workbench record keeps no active group. The only change a
+ * projection can make to the record is activating a file its group did not show, which a person's switch would make too.
+ *
+ * @param api - The dock.
+ * @param preferred - The editor's active file's panel, when the dock holds it.
+ * @returns The file panel shown, or `undefined` when the dock holds no file.
+ */
+export function projectWorkbenchForPhone(
+  api: DockviewApi,
+  preferred: IDockviewPanel | undefined,
+): IDockviewPanel | undefined {
+  const files = workbenchFilePanels(api);
+  const active = api.activePanel;
+  const isShownInGroup = (panel: IDockviewPanel): boolean => panel.group.activePanel?.id === panel.id;
+  const target =
+    files.find((panel) => panel.id === active?.id) ??
+    files.find((panel) => panel.id === preferred?.id) ??
+    files.find((panel) => isShownInGroup(panel)) ??
+    files[0];
+  if (target === undefined) {
+    return undefined;
+  }
+  if (active?.id !== target.id) {
+    target.api.setActive();
+  }
+  if (api.groups.length > 1 && !target.group.api.isMaximized()) {
+    api.maximizeGroup(target);
+  }
+  return target;
+}
+
+/** Leave the phone projection: the layout shows every group again. */
+export function exitPhoneProjection(api: DockviewApi): void {
+  if (api.hasMaximizedGroup()) {
+    api.exitMaximizedGroup();
+  }
 }
 
 export function restoreWorkbenchLayout({
@@ -1457,7 +1538,24 @@ function FileWorkbenchPane({
   const [fileActionsContainer, setFileActionsContainer] = useState<HTMLDivElement>();
   const [symbolPath, setSymbolPath] = useState<readonly EditorSymbolCrumb[]>([]);
   const alternateView = presentation?.views.find((view) => view.id !== paneState.viewId);
+  /* A phone Editor's drawer bar hosts the pane (Rule 6a): its title pill names the file and its folder, and Files is
+   * its own drawer, so the pane draws neither breadcrumbs nor the Files sidecar. `filesOpen` stays as desktop left it. */
+  const isHosted = useIsPaneHeaderHosted();
+  const isShown = useWorkbenchPanelShown(panelApi);
   const filesAction = paneState.filesOpen ? `Hide files for ${title}` : `Show files for ${title}`;
+  const alternateViewId = alternateView?.id;
+  const alternateViewLabel = alternateView ? `View ${alternateView.label.toLocaleLowerCase()}` : undefined;
+  /* Offered while the hosted pane is shown and mounted; withdrawn as it hides, unmounts or loses its other view. */
+  /* React detaches a ref that returned no cleanup by calling it with nothing, hence the optional element. */
+  const offerAlternateView = (element: HTMLDivElement | undefined): (() => void) | undefined =>
+    alternateViewId === undefined || alternateViewLabel === undefined || element?.isConnected !== true
+      ? undefined
+      : offerFilePaneAlternateView(panelApi.id, {
+          label: alternateViewLabel,
+          select: () => {
+            panelApi.updateParameters({ viewId: alternateViewId });
+          },
+        });
 
   const actions = (
     <div className='ml-2 flex shrink-0 items-center gap-1' role='group' aria-label={`File actions for ${title}`}>
@@ -1496,6 +1594,28 @@ function FileWorkbenchPane({
       ) : null}
     </div>
   );
+
+  if (isHosted) {
+    /* The other view is a ⋯ item, never a text button in the bar, which would push the title pill off a 320px bar. */
+    const hostedActions = [waitSlot, viewerActions].some(Boolean) ? (
+      <div className='flex shrink-0 items-center gap-1' role='group' aria-label={`File actions for ${title}`}>
+        {waitSlot}
+        {viewerActions}
+      </div>
+    ) : undefined;
+    return (
+      <div
+        ref={isShown ? (element) => offerAlternateView(element ?? undefined) : undefined}
+        className='flex size-full min-h-0 flex-col bg-background'
+        data-file-pane-id={paneId}
+      >
+        {isShown && hostedActions ? <PaneHeaderFill name='end'>{hostedActions}</PaneHeaderFill> : null}
+        <div className='relative min-h-0 min-w-0 flex-1'>
+          <EditorSymbolPathProvider onSymbolPath={setSymbolPath}>{children}</EditorSymbolPathProvider>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className='flex size-full min-h-0 flex-col bg-background' data-file-pane-id={paneId}>
@@ -2191,22 +2311,41 @@ export const WorkbenchDockview = memo(function ({
 
   const workbenchOpen = useSelector(editorRef, (state) => state.context.panelState.desktopLayout.workbenchOpen);
 
-  const ports = useMemo<WorkbenchAdapterPorts>(
-    () => ({
+  const ports = useMemo<WorkbenchAdapterPorts>(() => {
+    /* A phone never writes the saved arrangement (Rule 14): its Editor shows one file of the desktop's workbench, so
+     * every node this dock reports on a phone is the record's own. */
+    const arrangement = keepPhoneArrangement<WorkbenchLaneTab>('none', isMobile);
+    const keep = <Node extends WorkbenchLaneNode | false | undefined>(node: Node): Node =>
+      (node === false || node === undefined ? node : arrangement.report(node)) as Node;
+    return {
       editor: editorRef,
       projectId,
       profile,
       isMobile,
-      controller: layoutController,
-      connectWorkbench,
+      controller: {
+        registerWorkbench: (apply) =>
+          layoutController.registerWorkbench((node, applied) => {
+            arrangement.shown(node);
+            apply(node, (landed) => {
+              applied(keep(landed));
+            });
+          }),
+        personWorkbenchChanged: (node) => {
+          layoutController.personWorkbenchChanged(arrangement.report(node));
+        },
+      },
+      connectWorkbench: (opener, activateFile) =>
+        connectWorkbench(
+          (panelId) => keep(opener(panelId)),
+          activateFile === undefined ? undefined : (path) => keep(activateFile(path)),
+        ),
       setWorkbenchOpen,
       navigate: requestEditorNavigation,
       dock: workbenchDockOperations[profile],
       connectBrowser: profile === 'shared' ? undefined : connectWorkbenchBrowser,
       connectAgentSignIns: profile === 'shared' ? undefined : connectWorkbenchAgentSignIns,
-    }),
-    [connectWorkbench, editorRef, isMobile, layoutController, profile, projectId, setWorkbenchOpen],
-  );
+    };
+  }, [connectWorkbench, editorRef, isMobile, layoutController, profile, projectId, setWorkbenchOpen]);
 
   /* The Dockview reaches its adapter through this ref callback (I1, react-policy 5.5): once Dockview is ready the
    * adapter holds its `DockviewApi` until the ref's cleanup, and owns every listener on it and on the editor. */
@@ -2227,12 +2366,41 @@ export const WorkbenchDockview = memo(function ({
     [api, dockHost, dockId, ports],
   );
 
+  /* A phone's Editor projects the dock to one file (Rule 6a), on the project page and the shared pages alike. */
+  const isPhoneProjection = isMobile;
+
   const seedWorkbenchFromState = useCallback(
     (dockApi: DockviewApi) => {
-      seedFreshWorkbench({ api: dockApi, profile });
+      seedFreshWorkbench({ api: dockApi, profile, isPhone: isPhoneProjection });
     },
-    [profile],
+    [isPhoneProjection, profile],
   );
+
+  /* The editor's active file, for the projection's fallback when the active panel is not a file. */
+  const activePaneId = useSelector(editorRef, (state) => state.context.activePaneId);
+  const activePaneIdRef = useRef(activePaneId);
+  useEffect(() => {
+    activePaneIdRef.current = activePaneId;
+  }, [activePaneId]);
+
+  useEffect(() => {
+    if (!api || !isPhoneProjection) {
+      return undefined;
+    }
+    const project = (): void => {
+      const preferred = activePaneIdRef.current;
+      projectWorkbenchForPhone(api, preferred === undefined ? undefined : api.getPanel(preferred));
+    };
+    project();
+    /* Dockview's layout change is buffered to the end of the operation that changed the dock (a record apply, a drop,
+     * a close, an activation), so the projection never runs inside one. A projection that changes nothing is quiet. */
+    const disposable = api.onDidLayoutChange(project);
+    return () => {
+      disposable.dispose();
+      // Leaving the phone (a wider window): the desktop layout shows every group again.
+      exitPhoneProjection(api);
+    };
+  }, [api, isPhoneProjection]);
 
   // Tag outgoing tab drags with the editor MIME so the viewer can identify them
   useEffect(() => {
@@ -2390,24 +2558,26 @@ export const WorkbenchDockview = memo(function ({
 
   return (
     <WorkbenchProfileContext.Provider value={profile}>
-      <WorkbenchOpenPlaceholderFileContext.Provider value={handlePlaceholderOpenFile}>
-        <DockviewFileActionProvider value={handleOpenFile}>
-          <div key={dockKey} ref={handOver} className='contents'>
-            <Dockview
-              components={components}
-              tabComponents={tabComponents}
-              watermarkComponent={WorkbenchEmptyGroupWatermark}
-              noPanelsOverlay='emptyGroup'
-              defaultTabComponent={WorkbenchDockviewTab}
-              getTabIcon={getWorkbenchTabIcon}
-              leftHeaderActionsComponent={WorkbenchLeftActions}
-              rightHeaderActionsComponent={WorkbenchRightHeaderActions}
-              onReady={onReady}
-              onDidDrop={onDidDrop}
-            />
-          </div>
-        </DockviewFileActionProvider>
-      </WorkbenchOpenPlaceholderFileContext.Provider>
+      <WorkbenchPhoneProjectionContext.Provider value={isPhoneProjection}>
+        <WorkbenchOpenPlaceholderFileContext.Provider value={handlePlaceholderOpenFile}>
+          <DockviewFileActionProvider value={handleOpenFile}>
+            <div key={dockKey} ref={handOver} className='contents'>
+              <Dockview
+                components={components}
+                tabComponents={tabComponents}
+                watermarkComponent={WorkbenchPhoneAwareWatermark}
+                noPanelsOverlay='emptyGroup'
+                defaultTabComponent={WorkbenchDockviewTab}
+                getTabIcon={getWorkbenchTabIcon}
+                leftHeaderActionsComponent={isPhoneProjection ? undefined : WorkbenchLeftActions}
+                rightHeaderActionsComponent={isPhoneProjection ? undefined : WorkbenchRightHeaderActions}
+                onReady={onReady}
+                onDidDrop={onDidDrop}
+              />
+            </div>
+          </DockviewFileActionProvider>
+        </WorkbenchOpenPlaceholderFileContext.Provider>
+      </WorkbenchPhoneProjectionContext.Provider>
     </WorkbenchProfileContext.Provider>
   );
 });

@@ -91,6 +91,7 @@ vi.mock('#hooks/use-chat-records.js', () => ({ useChatRecords: () => ({ chats: [
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     projectId: 'project_matrix',
+    geometryUnits: new Map(),
     appliedWorkbenchRevisions: new Map(),
     appliedEntryRevisions: new Map(),
   }),
@@ -250,7 +251,7 @@ const renderChat = (): ReturnType<typeof render> =>
 /** Every activity line rests closed, one row or many: open each so its cards mount (and throw, when forced to). */
 const openActivityLines = (): void => {
   for (const trigger of document.querySelectorAll<HTMLElement>(
-    '[data-slot="activity-group"] > button[aria-expanded="false"]',
+    '[data-slot="activity-group"] > [data-slot="chat-row"] > button[aria-expanded="false"]',
   )) {
     fireEvent.click(trigger);
   }
@@ -319,7 +320,7 @@ const renderMatrix = async (
   expect(screen.getByRole('button', { name: 'Make a bracket' })).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
   expect(screen.queryByText('Chat Unavailable')).not.toBeInTheDocument();
-  expect(screen.queryByText("Tau couldn't show this message.", { exact: false })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Couldn’t show this message' })).not.toBeInTheDocument();
 
   const all = captures();
   expect(all.every((capture) => capture.boundary === undefined || capture.boundary === 'part')).toBe(true);
@@ -338,7 +339,7 @@ const renderMatrix = async (
   // Exactly one unreadable capture for each demoted part, and none for any other.
   expect(new Set(unreadable.keys())).toEqual(demoted);
   // Each part that threw shows its compact failure in its own place.
-  expect(document.querySelectorAll('[data-slot="chat-part-failed"]')).toHaveLength(failed.size);
+  expect(screen.queryAllByRole('button', { name: 'Couldn’t show this step' })).toHaveLength(failed.size);
   return { parts, demoted, thrown: new Set(failed.keys()) };
 };
 
@@ -358,9 +359,12 @@ describe.each(toolNames)('T-CONTAIN matrix: %s', (name) => {
     const { parts, thrown } = await renderMatrix(name);
 
     /* Every mounted card threw. A task-list update the gate admitted draws no row (the chat's latest list is the
-     * task card, and the matrix holds no readable list), so only its demoted parts mount a card. */
+     * task card, and the matrix holds no readable list), so only its demoted and failed parts mount a card. */
     const mounted = parts.filter(
-      ({ part }) => name !== 'update_todos' || admitToolPart(part).demotion?.outcome === 'demoted',
+      ({ part }) =>
+        name !== 'update_todos' ||
+        admitToolPart(part).demotion?.outcome === 'demoted' ||
+        Reflect.get(part, 'state') === 'output-error',
     );
     expect(thrown).toEqual(new Set(mounted.map(({ toolCallId }) => toolCallId)));
   });

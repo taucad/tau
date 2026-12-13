@@ -136,15 +136,15 @@ function CodeShape(): React.JSX.Element {
   );
 }
 
-/* The dock's tab metrics (`dockview-theme.ts`: a 2.25rem strip, 2.8125rem under a coarse pointer from `md`, `0.25rem 0.125rem`
+/* The dock's tab metrics (`dockview-theme.ts`: a 2.25rem strip, 2.5rem under a coarse pointer from `md`, `0.25rem 0.125rem`
    tab margins). */
 const tabWidths = ['w-28', 'w-20'] as const;
 
 function TabsShape(): React.JSX.Element {
   return (
-    <div className='flex h-9 items-center gap-1 px-0.5 md:pointer-coarse:h-11.25'>
+    <div className='flex h-9 items-center gap-1 px-0.5 md:pointer-coarse:h-10'>
       {tabWidths.map((width) => (
-        <Skeleton key={width} className={cn('h-7 rounded-sm md:pointer-coarse:h-9', width)} />
+        <Skeleton key={width} className={cn('h-7 rounded-sm md:pointer-coarse:h-8', width)} />
       ))}
     </div>
   );

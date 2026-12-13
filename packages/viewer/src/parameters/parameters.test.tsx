@@ -3982,8 +3982,10 @@ describe('Parameters - boolean rows on touch (canvas review R2)', () => {
     expect(row).toHaveClass(
       'relative',
       'pointer-coarse:min-h-touch-row',
-      'has-[[data-slot=switch]]:[&_label]:after:absolute',
-      'has-[[data-slot=switch]]:[&_label]:after:inset-0',
+      "has-[[data-slot=switch]]:[--param-switch-hit:'']",
+      '[&_label]:after:absolute',
+      '[&_label]:after:inset-0',
+      '[&_label]:after:content-(--param-switch-hit)',
     );
     expect(screen.getByText('Countersink').closest('label')).toHaveAttribute('for', toggle.id);
     expect(reset).toHaveClass('z-10');

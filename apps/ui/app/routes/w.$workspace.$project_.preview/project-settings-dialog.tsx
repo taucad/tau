@@ -177,7 +177,7 @@ export function ProjectSettingsDialog({ controlled }: ProjectSettingsDialogProps
                     </p>
                   </div>
                   <Button variant='destructive' className='w-fit' disabled={!project} onClick={handleDeleteClick}>
-                    <Trash2 className='mr-2 size-4' />
+                    <Trash2 className='mr-2' />
                     Move to Trash
                   </Button>
                 </div>

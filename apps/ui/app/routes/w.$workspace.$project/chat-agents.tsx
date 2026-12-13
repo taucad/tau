@@ -5,7 +5,6 @@ import { useEffect, useReducer } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Bot, Circle, CircleAlert, Clock3, FolderGit2, GitBranch, Radio, ShieldAlert } from 'lucide-react';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { projectChatUrl } from '@taucad/files-ui/utils/project-url.utils';
 import { cn } from '@taucad/ui/utils/cn';
@@ -21,12 +20,9 @@ import { Button } from '@taucad/ui/components/button';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
@@ -92,16 +88,7 @@ export const ChatAgents = ({
 }): React.JSX.Element => (
   <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
     <FloatingPanelContent>
-      <FloatingPanelContentHeader>
-        <FloatingPanelContentTitle>Agents</FloatingPanelContentTitle>
-        <FloatingPanelContentHeaderActions>
-          <FloatingPanelClose
-            label='Close Agents'
-            icon={CloseIcon}
-            tooltipContent={(isOpen) => <div>{isOpen ? 'Close' : 'Open'} Agents</div>}
-          />
-        </FloatingPanelContentHeaderActions>
-      </FloatingPanelContentHeader>
+      <PaneHeader title='Agents' />
       <FloatingPanelContentBody className='p-0'>
         <AgentsPanelBody />
       </FloatingPanelContentBody>

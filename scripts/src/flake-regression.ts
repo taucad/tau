@@ -4,8 +4,8 @@
  * **The class.** A test that ran 300 or more times on one variant without a flake event ({@link stableExecutions})
  * and then meets the quarantine entry rule on that variant (two events in its last 80 executions, or three in 230)
  * did not become flaky by chance: one landing introduced an intermittent defect, often a race in the product. It is a
- * regression candidate, not an ordinary flake: {@link isFlakyRegression} is the check for quarantine entry
- * automation to refuse it. This module and its workflow change no ledger or quarantine state; they flag the
+ * regression candidate, not an ordinary flake ({@link isFlakyRegression}); since the CI flake strategy reset (WP4) the
+ * quarantine entry no longer refuses it, and `flake-regression.yml` runs only on dispatch. This module and its workflow change no ledger or quarantine state; they flag the
  * candidate for the operator, bisect it to the landing that introduced it, and name the culprit on its issue.
  *
  * **One stream per variant.** The baseline, the gaps and the entry rule are all counted on one variant's executions
@@ -582,10 +582,10 @@ export const bisectRegression = async (input: BisectInput): Promise<BisectResult
 // ---------------------------------------------------------------------------------------------------------------
 // Issue text.
 
-/** What happens to the quarantine: this workflow changes none, and entry automation refuses the test once it lands. */
+/** What happens to the quarantine: this workflow changes none, and the entry treats a flaky regression as any flake. */
 export const quarantineNote =
-  'This workflow changes no ledger or quarantine state; the quarantine entry automation refuses flaky regressions ' +
-  'once it lands (#2864), and until then nothing here keeps it from quarantining this test.';
+  'This workflow changes no ledger or quarantine state; the quarantine entry treats a flaky regression as any flake ' +
+  '(CI flake strategy reset WP4), so the test may be quarantined while its culprit is found.';
 
 const code = (text: string): string => `\`${text.replaceAll('`', "'")}\``;
 const short = (sha: string | undefined): string => (sha === undefined ? 'unknown' : sha.slice(0, 12));

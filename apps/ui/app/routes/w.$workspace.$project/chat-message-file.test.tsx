@@ -56,8 +56,8 @@ describe('ChatMessageFileAttachments', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open image side.png' }));
 
     expect(screen.getByRole('region', { name: 'Image preview carousel' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Image preview carousel' })).toBeInTheDocument();
+    /* The carousel's Download saves the slide under the name it was attached with. */
+    expect(screen.getByRole('button', { name: 'Download side.png' })).toBeInTheDocument();
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
     expect(
       screen.getAllByRole('img', { name: 'side.png' }).some((image) => image.getAttribute('loading') === 'eager'),

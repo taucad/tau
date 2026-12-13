@@ -19,10 +19,24 @@ import {
   judgeRuns,
   judgeStagingCadence,
   maxAge,
+  nightlyVerdicts,
   scheduledWorkflows,
   judgeInbox,
+  judgeMain,
+  judgeQuarantinePulls,
+  mainAlertUid,
+  parseInboxVerdicts,
 } from '#nightly-watchdog.js';
-import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow, Verdict } from '#nightly-watchdog.js';
+import type {
+  CandidateRun,
+  MainRun,
+  LedgerRun,
+  OpenPull,
+  RunJob,
+  ScheduledRun,
+  ScheduledWorkflow,
+  Verdict,
+} from '#nightly-watchdog.js';
 import { emptyState } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState } from '#ci-flake-ledger-state.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
@@ -86,8 +100,8 @@ describe('nightly watchdog', () => {
     // Retired nightlies (§ 5b): the release gate and the drift check replace them, so the watchdog skips them.
     expect(files).not.toContain('formal-nightly.yml');
     expect(files).not.toContain('shell-conformance.yml');
-    // The e2e nightly is dispatch-only (operator ruling Q4), so it can never read as a missing scheduled run.
-    expect(files).not.toContain('e2e-nightly.yml');
+    // The e2e nightly is scheduled again (ring 2, ruling O2) and judged by its suites (`nightlyVerdicts`).
+    expect(files).toContain('e2e-nightly.yml');
   });
 
   describe('a workflow scheduled more than once a day (release gate, C3)', () => {
@@ -447,9 +461,10 @@ describe('nightly watchdog', () => {
         readonly on: { readonly schedule: ReadonlyArray<{ readonly cron: string }> };
         readonly jobs: { readonly watch: { readonly steps: ReadonlyArray<{ readonly env?: Record<string, string> }> } };
       };
-      expect(workflow.on.schedule.map((entry) => entry.cron)).toEqual(['30 18 * * *', '47 0,6,12 * * *']);
+      expect(workflow.on.schedule.map((entry) => entry.cron)).toEqual(['30 18 * * *', '47 0,6,12 * * *', '13 * * * *']);
       const env = workflow.jobs.watch.steps.find((step) => step.env?.['CADENCE_ONLY'])?.env;
       expect(env?.['CADENCE_ONLY']).toContain("github.event.schedule == '47 0,6,12 * * *' && '--cadence-only'");
+      expect(env?.['MAIN_ONLY']).toContain("github.event.schedule == '13 * * * *' && '--main-only'");
     });
   });
 
@@ -485,6 +500,15 @@ describe('nightly watchdog', () => {
         workflow: { file: 'packages/host/quarantine.json', name: 'Flake quarantine expiry' },
         url: 'https://github.com/taucad/tau/issues/12',
       });
+    });
+
+    it('should name and link an owner issue on the flake tracker (ruling O4)', () => {
+      const [verdict] = judgeQuarantine(
+        [file([{ ...entry('2026-12-04'), tracker: 'taucad/tau-brain' }])],
+        '2026-12-04',
+      );
+      expect(verdict?.detail).toContain('(owner issue taucad/tau-brain#12)');
+      expect(verdict?.url).toBe('https://github.com/taucad/tau-brain/issues/12');
     });
 
     it('should read nothing from a malformed quarantine.json', () => {
@@ -728,6 +752,70 @@ describe('nightly watchdog', () => {
   });
 });
 
+describe('the inbox job hand-off (ruling O4)', () => {
+  const workflow = load(
+    readFileSync(resolve(import.meta.dirname, '../../.github/workflows/nightly-watchdog.yml'), 'utf8'),
+  ) as {
+    readonly jobs: Record<
+      string,
+      {
+        readonly if?: string;
+        readonly needs?: string;
+        readonly environment?: unknown;
+        readonly permissions?: Record<string, string>;
+        readonly outputs?: Record<string, string>;
+        readonly steps: ReadonlyArray<{
+          readonly id?: string;
+          readonly run?: string;
+          readonly with?: Record<string, string>;
+          readonly env?: Record<string, string>;
+        }>;
+      }
+    >;
+  };
+
+  it('should pass the rows it reads back unchanged', () => {
+    const rows: Verdict[] = [
+      { workflow: { file: 'flake inbox', name: 'Flake issue unclaimed', crons: [] }, state: 'ok', detail: 'none' },
+      {
+        workflow: { file: 'flake-ledger', name: 'Never-quarantine flake', crons: [] },
+        state: 'failed',
+        detail: 'escalated',
+        url: 'https://github.com/taucad/tau-brain/issues/3',
+      },
+    ];
+    expect(parseInboxVerdicts(JSON.stringify(rows))).toEqual(rows);
+  });
+
+  it('should page for every inbox row when the job did not report', () => {
+    for (const text of ['', 'not json', '[]', '[{"state":"ok"}]']) {
+      const rows = parseInboxVerdicts(text);
+      expect(rows.map((row) => [row.workflow.name, row.state])).toEqual([
+        ['Never-quarantine flake', 'failed'],
+        ['Flake issue unclaimed', 'failed'],
+        ['Flake claim expired', 'failed'],
+      ]);
+    }
+  });
+
+  it('should read the issues in the flake-bot environment and alert from ci-alerts', () => {
+    const { inbox, watch } = workflow.jobs;
+    expect(inbox?.environment).toEqual({ name: 'flake-bot', deployment: false });
+    expect(inbox?.permissions).toEqual({ contents: 'read', issues: 'read' });
+    expect(inbox?.if).toContain("github.event.schedule != '47 0,6,12 * * *'");
+    const mint = inbox?.steps.find((step) => step.id === 'flake-tracker');
+    expect(mint?.with).toMatchObject({ repositories: 'tau-brain', 'permission-issues': 'read' });
+    expect(inbox?.steps.find((step) => step.id === 'inbox')?.run).toContain('--inbox-verdicts "$GITHUB_OUTPUT"');
+    expect(inbox?.outputs?.['verdicts']).toBe(`\${{ steps.inbox.outputs.verdicts }}`);
+    expect(watch?.needs).toBe('inbox');
+    expect(watch?.if).toBe(`\${{ !cancelled() }}`);
+    expect(watch?.environment).toBe('ci-alerts');
+    expect(watch?.permissions?.['issues']).toBeUndefined();
+    const env = watch?.steps.find((step) => step.env?.['INBOX_VERDICTS'])?.env;
+    expect(env?.['INBOX_VERDICTS']).toBe(`\${{ needs.inbox.outputs.verdicts }}`);
+  });
+});
+
 describe('the flake inbox rows (W10)', () => {
   const inboxNow = new Date('2026-11-30T12:00:00Z');
   const issue = (number: number, overrides: Partial<InboxIssue> = {}): InboxIssue => ({
@@ -753,7 +841,6 @@ describe('the flake inbox rows (W10)', () => {
   it('should report one healthy row per kind when nothing is stuck', () => {
     expect(judgeInbox([issue(1)], inboxNow).map((verdict) => [verdict.workflow.name, verdict.state])).toEqual([
       ['Flake issue unclaimed', 'ok'],
-      ['Flake fix awaiting review', 'ok'],
       ['Flake claim expired', 'ok'],
     ]);
   });
@@ -783,18 +870,6 @@ describe('the flake inbox rows (W10)', () => {
     expect(failed([issue(4, { createdAt: '2026-11-01T00:00:00Z', labels: ['flake', 'flake:verifying'] })])).toEqual([]);
   });
 
-  it('should flag a fix awaiting review for more than 6 hours since the label was added', () => {
-    const awaiting = (stateSince: string): InboxIssue =>
-      issue(5, { createdAt: '2026-11-20T00:00:00Z', labels: ['flake', 'flake:awaiting-review'], stateSince });
-    expect(failed([awaiting('2026-11-30T05:00:00Z')])).toEqual([
-      [
-        'Flake fix awaiting review',
-        '#5 has waited 7.0 h for the reviewer: the reviewer task is not running or not reviewing',
-      ],
-    ]);
-    expect(failed([awaiting('2026-11-30T07:00:00Z')])).toEqual([]);
-  });
-
   it('should flag an in-progress claim that expired more than 12 hours ago, and not a live one', () => {
     const held = (at: string): InboxIssue =>
       issue(6, { createdAt: '2026-11-28T00:00:00Z', labels: ['flake', 'flake:in-progress'], comments: [claim(at)] });
@@ -813,6 +888,151 @@ describe('the flake inbox rows (W10)', () => {
   });
 
   it('should flag every kind when the inbox cannot be read', () => {
-    expect(judgeInbox(undefined, inboxNow).map((verdict) => verdict.state)).toEqual(['failed', 'failed', 'failed']);
+    expect(judgeInbox(undefined, inboxNow).map((verdict) => verdict.state)).toEqual(['failed', 'failed']);
+  });
+});
+
+describe('the stuck quarantine pull request row (CI flake strategy reset WP4)', () => {
+  const pull = (number: number, ref: string, createdAt: string): OpenPull => ({
+    number,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    created_at: createdAt,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    html_url: `https://github.com/taucad/tau/pull/${number}`,
+    head: { ref },
+  });
+
+  it('should flag a flake ledger pull request open for more than two hours, and nothing else', () => {
+    const verdicts = judgeQuarantinePulls(
+      [
+        pull(3258, 'flake-quarantine/2026-12-02', '2026-11-08T12:00:00Z'),
+        pull(3300, 'flake-release/3156', '2026-11-08T17:00:00Z'),
+        pull(3301, 'feature/flake-quarantine', '2026-11-01T00:00:00Z'),
+      ],
+      now,
+    );
+
+    expect(verdicts).toEqual([
+      expect.objectContaining({ state: 'failed', url: 'https://github.com/taucad/tau/pull/3258' }),
+    ]);
+    expect(verdicts[0]?.detail).toContain('open 6.5 h');
+  });
+
+  it('should report a healthy row with none, and a problem when the pull requests cannot be read', () => {
+    expect(judgeQuarantinePulls([], now)).toEqual([expect.objectContaining({ state: 'ok' })]);
+    expect(judgeQuarantinePulls(undefined, now)).toEqual([expect.objectContaining({ state: 'failed' })]);
+  });
+});
+
+describe('the e2e nightly (ring 2, WP5)', () => {
+  const workflow: ScheduledWorkflow = {
+    file: 'e2e-nightly.yml',
+    name: 'E2E nightly',
+    crons: ['41 7 * * *'],
+  };
+
+  it('should report each of the nightly rows under the workflow file, and alert only on failed and missing ones', async () => {
+    const verdicts = await nightlyVerdicts(workflow, async () => [
+      {
+        name: 'E2E nightly',
+        state: 'ok',
+        detail: 'ran',
+        url: 'https://example.test/1',
+      },
+      {
+        name: 'E2E nightly suite ui-e2e test:e2e',
+        state: 'red',
+        detail: 'red for 3 days',
+      },
+      {
+        name: 'E2E nightly suite desktop-e2e test:e2e:chat',
+        state: 'failed',
+        detail: 'red for 15 days',
+      },
+    ]);
+    expect(verdicts.map((verdict) => [verdict.workflow.file, verdict.workflow.name, verdict.state])).toEqual([
+      ['e2e-nightly.yml', 'E2E nightly', 'ok'],
+      ['e2e-nightly.yml', 'E2E nightly suite ui-e2e test:e2e', 'red'],
+      ['e2e-nightly.yml', 'E2E nightly suite desktop-e2e test:e2e:chat', 'failed'],
+    ]);
+    expect(
+      alertPayload(
+        verdicts.filter((verdict) => verdict.state === 'failed'),
+        new Date(),
+        'u',
+      ).message,
+    ).toContain('desktop-e2e test:e2e:chat');
+  });
+
+  it('should alert when the nightly cannot be read, rather than stop the report', async () => {
+    const verdicts = await nightlyVerdicts(workflow, async () => {
+      throw new Error('GitHub API 502');
+    });
+    expect(verdicts).toEqual([
+      {
+        workflow,
+        state: 'failed',
+        detail: "the nightly's runs could not be read: GitHub API 502",
+      },
+    ]);
+  });
+});
+
+describe('the red main row (hourly main-only run)', () => {
+  const at = new Date('2026-12-10T13:30:00Z');
+  const ci = (
+    id: number,
+    createdAt: string,
+    { conclusion, status = 'completed' }: { readonly conclusion?: string; readonly status?: string },
+  ): MainRun => ({
+    id,
+    status,
+    conclusion,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    created_at: createdAt,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    html_url: `https://github.com/taucad/tau/actions/runs/${id}`,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    head_sha: `${id}`.padEnd(40, '0'),
+  });
+  // The 2026-12-10 streak: green at 00:40, red from the 00:57 merge on, a cancelled and a running run on top.
+  const runs = [
+    ci(5, '2026-12-10T13:20:00Z', { status: 'in_progress' }),
+    ci(4, '2026-12-10T13:10:00Z', { conclusion: 'cancelled' }),
+    ci(3, '2026-12-10T12:48:00Z', { conclusion: 'failure' }),
+    ci(2, '2026-12-10T00:57:00Z', { conclusion: 'failure' }),
+    ci(1, '2026-12-10T00:40:00Z', { conclusion: 'success' }),
+  ];
+
+  it('should alert when main has been red for more than an hour, naming the newest red run and its jobs', () => {
+    const verdict = judgeMain(runs, ['Standalone projects / Standalone projects (npm)'], at);
+    expect(verdict.workflow.file).toBe('ci.yml');
+    expect(verdict).toMatchObject({
+      state: 'failed',
+      detail:
+        'red for 12.6 h over 2 pushes, since 200000000; newest 300000000 red in Standalone projects / Standalone projects (npm). A red main blocks the automatic staging release.',
+      url: 'https://github.com/taucad/tau/actions/runs/3',
+    });
+  });
+
+  it('should not alert within the first hour, nor when the newest decided run passed', () => {
+    expect(judgeMain(runs, [], new Date('2026-12-10T01:30:00Z')).state).toBe('pending');
+    expect(judgeMain([ci(6, '2026-12-10T13:25:00Z', { conclusion: 'success' }), ...runs], [], at).state).toBe('ok');
+  });
+
+  it('should alert when the runs cannot be read', () => {
+    expect(judgeMain(undefined, [], at).state).toBe('failed');
+  });
+
+  it('should keep one alert id per red streak', () => {
+    expect(mainAlertUid(runs)).toBe('tau-main-red-2');
+    expect(mainAlertUid([ci(7, '2026-12-10T14:00:00Z', { conclusion: 'failure' }), ...runs])).toBe('tau-main-red-2');
+    expect(
+      mainAlertUid([
+        ci(9, '2026-12-11T09:00:00Z', { conclusion: 'failure' }),
+        ci(8, '2026-12-11T08:00:00Z', { conclusion: 'success' }),
+        ...runs,
+      ]),
+    ).toBe('tau-main-red-9');
   });
 });

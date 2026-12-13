@@ -22,6 +22,7 @@ function createMockMetrics() {
     agentAdmissionDelay: { record: vi.fn() },
     agentTokens: { add: vi.fn() },
     agentErrors: { add: vi.fn() },
+    agentUndeliveredExports: { add: vi.fn() },
     agentSafeguardInterventions: { add: vi.fn() },
     agentCompactions: { add: vi.fn() },
     agentPrefixBreaks: { add: vi.fn() },
@@ -404,6 +405,32 @@ describe('TelemetryController', () => {
         [50, { [AttributeKey.AGENT_ID]: 'codex', [AttributeKey.AGENT_TOKEN_TYPE]: 'cache_read' }],
       ]);
       expect(mockMetrics.agentErrors.add).not.toHaveBeenCalled();
+      expect(mockMetrics.agentUndeliveredExports.add).not.toHaveBeenCalled();
+    });
+
+    /* Synthetic check (observability rule 1): a turn that left a binary export undelivered counts once. */
+    it('should count a turn that left a binary export undelivered, by agent, placement and outcome', () => {
+      ingestSignedIn({
+        entries: [
+          {
+            name: IngestEntryName.AGENT_TURN,
+            duration: 5000,
+            detail: { agentId: 'tau', placement: 'browser', outcome: 'completed', undeliveredExport: true },
+          },
+          {
+            name: IngestEntryName.AGENT_TURN,
+            duration: 5000,
+            detail: { agentId: 'tau', placement: 'browser', outcome: 'completed' },
+          },
+        ],
+      });
+
+      expect(mockMetrics.agentTurns.add).toHaveBeenCalledTimes(2);
+      expect(mockMetrics.agentUndeliveredExports.add).toHaveBeenCalledExactlyOnceWith(1, {
+        [AttributeKey.AGENT_ID]: 'tau',
+        [AttributeKey.AGENT_PLACEMENT]: 'browser',
+        [AttributeKey.AGENT_OUTCOME]: 'completed',
+      });
     });
 
     it('should count safeguard interventions and compaction decisions by their labels (R9)', () => {

@@ -26,6 +26,7 @@ import {
 } from '#components/drawer.js';
 import { Popover, PopoverContent, PopoverTrigger } from '#components/popover.js';
 import { cn } from '#utils/cn.js';
+import { useIsCoarsePointer } from '#hooks/use-coarse-pointer.js';
 import {
   comboboxViewTriggerClass,
   menuGroupHeadingClass,
@@ -55,26 +56,6 @@ const tabbableSelector =
 
 const drawerListHeight = 'calc(100dvh - env(safe-area-inset-top) - var(--drawer-bar-height) - var(--spacing) * 6)';
 
-const coarsePointerQuery = '(pointer: coarse)';
-const subscribeCoarsePointer = (onChange: () => void): (() => void) => {
-  if (typeof globalThis.matchMedia !== 'function') {
-    return () => undefined;
-  }
-  const query = globalThis.matchMedia(coarsePointerQuery);
-  query.addEventListener('change', onChange);
-  return () => {
-    query.removeEventListener('change', onChange);
-  };
-};
-const readCoarsePointer = (): boolean =>
-  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(coarsePointerQuery).matches;
-const readNoCoarsePointer = (): boolean => false;
-
-/** Whether the primary pointer is a finger: a touch sheet opens with no highlighted row (re-review sN5). */
-function useIsCoarsePointer(): boolean {
-  return React.useSyncExternalStore(subscribeCoarsePointer, readCoarsePointer, readNoCoarsePointer);
-}
-
 type GroupedItems<T> = {
   /** The group's heading, and its key unless it has one; empty for a group with no heading. */
   name: string;
@@ -101,10 +82,45 @@ export type ComboBoxSubView<T> = {
   /** Sub-views pushed from this one, in the same popover or drawer. */
   readonly subViews?: ReadonlyArray<ComboBoxSubView<T>>;
   /**
-   * `false` hides this view's own search control while it is open (OP89). Its items still count toward the levels
-   * above and a search typed there lists them (OP94).
+   * This view's own search setting while it is open, in place of the list's: `false` hides its search control (OP89),
+   * `'auto'` or `true` gives a long view a search under a level that has none (a short list's "More formats"). Its
+   * items still count toward the levels above and a search typed there lists them (OP94).
    */
-  readonly isSearchEnabled?: false;
+  readonly isSearchEnabled?: ComboBoxSearchSetting;
+};
+
+/**
+ * A row that acts rather than chooses ("Add models", "Connect a folder…"): the list draws it after its choices, in a
+ * group of its own. On a phone each group is a drawer card of standard rows (the row height, padding and type of the
+ * choices, its icon in the row's icon slot); on a desktop it is the menu's closing band, pinned under the choices while
+ * they scroll. The keyboard reaches it with the choices' arrows and Enter. Selecting it runs `onSelect` and leaves the
+ * list open: an action that leaves the list closes it.
+ *
+ * @public
+ */
+export type ComboBoxAction = {
+  /** Tells actions apart; unique in the list. */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a caller's key for a row of this list, minted by no authority and crossing no boundary.
+  readonly id: string;
+  /** The row's name, its text. */
+  readonly label: string;
+  /** The row's leading icon, from Tau's shared icons as its desktop counterpart (OP29). */
+  readonly icon?: ReactNode;
+  readonly onSelect: () => void;
+  readonly isDisabled?: boolean;
+};
+
+/**
+ * One card of {@link ComboBoxAction} rows: separate concerns ("Grant access", then "Connect a folder…" and "Manage
+ * locations…") are separate groups, so separate cards on a phone and separate bands on a desktop.
+ *
+ * @public
+ */
+export type ComboBoxActionGroup = {
+  /** Tells groups apart; unique in the list. */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a caller's key for a row of this list, minted by no authority and crossing no boundary.
+  readonly id: string;
+  readonly actions: readonly ComboBoxAction[];
 };
 
 /** A sub-view a row opens itself (a rich row's chevron, value or ⋯), with no trigger row of its own. */
@@ -174,6 +190,11 @@ export type ComboBoxResponsiveProperties<T> = Omit<
   /** Controlled selection (`selectedItem` in `renderLabel` + checkmark alignment). Mirrors parent source of truth — no internal snapshot stalemate. */
   readonly value?: T | undefined;
   readonly onSelect?: (value: string) => void;
+  /**
+   * Called when the popover or drawer is dismissed without a choice, where it would hand focus back to its trigger,
+   * to move focus elsewhere instead (a composer's editor). A page pushed inside a drawer (OP19) returns focus to its
+   * trigger and does not call it.
+   */
   readonly onClose?: () => void;
   /** Controlled open state. When provided, parent owns open/close. */
   readonly isOpen?: boolean;
@@ -213,8 +234,12 @@ export type ComboBoxResponsiveProperties<T> = Omit<
    * Defaults to always closing.
    */
   readonly shouldCloseOnSelect?: (value: string) => boolean;
-  /** Rendered below the command list (outside keyboard navigation). */
-  readonly footer?: ReactNode;
+  /**
+   * Rows that act rather than choose, after the choices at the list's first level, in groups of their own (see
+   * {@link ComboBoxAction}). A search hides them, as it hides the rows that open sub-views. A picker never draws its
+   * own row, band or button below the list: what it would put there is an action.
+   */
+  readonly actions?: readonly ComboBoxActionGroup[];
   /** Rows that open sub-views of more items in the same popover or drawer. Not combined with virtualization. */
   readonly subViews?: ReadonlyArray<ComboBoxSubView<T>>;
   /** Controlled search text; omit to let the list own it. */
@@ -257,7 +282,7 @@ function ComboBoxList<T>({
   onLoadMore,
   isNested: isNestedProperty,
   shouldCloseOnSelect,
-  footer,
+  actions,
   subViews,
   search,
   onSearchChange,
@@ -272,8 +297,8 @@ function ComboBoxList<T>({
   const isCoarsePointer = useIsCoarsePointer();
   const isInsideDrawer = useIsInsideDrawer();
   const isNested = isNestedProperty ?? isInsideDrawer;
-  /* Inside a floating drawer or the Settings page a phone list pushes a page there, never a second drawer (OP19,
-     OP93); `isNested={false}` keeps its own drawer. */
+  /* Inside a drawer (a floating sheet or a docked pane) or the Settings page a phone list pushes a page there, never
+     a second drawer (OP19, OP93); `isNested={false}` keeps its own drawer. */
   const pushHost = usePushPageHost();
   const isPage = isMobile && pushHost !== undefined && isNestedProperty !== false;
   const openPath = subViewPath(subViews ?? [], stack.views);
@@ -284,12 +309,11 @@ function ComboBoxList<T>({
     () => (getSubViewOf === undefined ? undefined : (item: T): boolean => getSubViewOf(item) !== undefined),
     [getSubViewOf],
   );
-  const isLevelSearchEnabled =
-    resolveSearchEnabled(
-      isSearchEnabled,
-      searchableLevel(openSubView ?? { groupedItems, subViews: subViews ?? [] }, isNavigation),
-      { isPaged: onLoadMore !== undefined },
-    ) && openSubView?.isSearchEnabled !== false;
+  const isLevelSearchEnabled = resolveSearchEnabled(
+    openSubView?.isSearchEnabled ?? isSearchEnabled,
+    searchableLevel(openSubView ?? { groupedItems, subViews: subViews ?? [] }, isNavigation),
+    { isPaged: onLoadMore !== undefined },
+  );
   const [ownSearch, setOwnSearch] = React.useState('');
   const currentSearch = search ?? ownSearch;
   const setCurrentSearch = React.useCallback(
@@ -309,6 +333,7 @@ function ComboBoxList<T>({
   const selectionMadeReference = React.useRef(false);
   const pointerDismissedReference = React.useRef(false);
   const closeFocusReference = React.useRef(false);
+  const pageTriggerReference = React.useRef<HTMLElement>(null);
   /* `onClose` runs where the surface hands focus back: called on the close
      itself, the popover or drawer would move focus to its trigger right after. */
   const handleCloseAutoFocus = (event: Event): void => {
@@ -392,7 +417,8 @@ function ComboBoxList<T>({
     // Pointer dismissal owns the next focus target. Refocusing the composer here
     // races a sibling picker opening from the same click and closes it again.
     if (!isOpen && !selectionMadeReference.current && !pointerDismissedReference.current && open) {
-      closeFocusReference.current = onClose !== undefined;
+      /* A page hands focus back to its trigger, never to `onClose` (below). */
+      closeFocusReference.current = onClose !== undefined && !isPage;
     }
 
     // Reset the selection flag when opening
@@ -444,7 +470,7 @@ function ComboBoxList<T>({
     <DrawerList
       /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
       className={cn(
-        'drawer-command-rows drawer-command-cards contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
+        'drawer-command-rows drawer-command-cards drawer-command-actions contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
         options.isPage &&
           '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
       )}
@@ -479,16 +505,19 @@ function ComboBoxList<T>({
         isKeyboardList={options.isPage}
         onSearchChange={setCurrentSearch}
         header={header}
+        actions={actions}
       />
-      {footer}
     </DrawerList>
   );
 
   if (isPage) {
     const backLabel = openSubView ? `Back to ${backTitle}` : 'Back';
+    /* What a caller marks its popover or drawer with (a composer's focus scope) marks the page too. */
+    const pageMarks = Object.fromEntries(Object.entries(properties).filter(([key]) => key.startsWith('data-')));
     return (
       <>
         <SlotPrimitive.Slot
+          ref={pageTriggerReference}
           aria-haspopup='dialog'
           aria-expanded={open}
           data-state={open ? 'open' : 'closed'}
@@ -500,6 +529,7 @@ function ComboBoxList<T>({
         </SlotPrimitive.Slot>
         {open ? (
           <DrawerPushPage
+            {...pageMarks}
             data-slot='combobox-page'
             title={levelTitle}
             backLabel={backLabel}
@@ -514,14 +544,10 @@ function ComboBoxList<T>({
               return true;
             }}
             initialFocus={(page) => page.querySelector<HTMLElement>('[data-slot=command][tabindex="-1"]') ?? undefined}
-            onClosed={() => {
-              if (closeFocusReference.current) {
-                closeFocusReference.current = false;
-                onClose?.();
-                return true;
-              }
-              return false;
-            }}
+            /* However it closes (Back, Escape, a choice), the page returns focus to its trigger, as a drawer does
+               (Mobile UI Policy, Rule 5), unless what it chose moved focus on. `onClose` is not called: what it would
+               focus (a composer's editor) sits under this page, or under the page this one was pushed from. */
+            returnFocus={() => pageTriggerReference.current ?? undefined}
           >
             <span className='sr-only'>{description}</span>
             {sheetList(
@@ -645,34 +671,32 @@ function ComboBoxList<T>({
           }
         }}
       >
-        <>
-          <ItemList
-            groupedItems={groupedItems}
-            onPick={handleSelect}
-            selectedItem={value}
-            renderLabel={renderLabel}
-            getValue={getValue}
-            getKeywords={getKeywords}
-            searchPlaceHolder={searchPlaceHolder}
-            asChildLabel={asChildLabel}
-            labelClassName={labelClassName}
-            isDisabled={isDisabled}
-            emptyListMessage={emptyListMessage}
-            isSearchEnabled={isLevelSearchEnabled}
-            withVirtualization={withVirtualization}
-            virtualizationHeight={virtualizationHeight}
-            isLoadingMore={isLoadingMore}
-            onLoadMore={onLoadMore}
-            subViews={subViews}
-            getSubViewOf={getSubViewOf}
-            stack={stack}
-            search={currentSearch}
-            parentTitle={backTitle}
-            isKeyboardList
-            onSearchChange={setCurrentSearch}
-          />
-          {footer}
-        </>
+        <ItemList
+          groupedItems={groupedItems}
+          onPick={handleSelect}
+          selectedItem={value}
+          renderLabel={renderLabel}
+          getValue={getValue}
+          getKeywords={getKeywords}
+          searchPlaceHolder={searchPlaceHolder}
+          asChildLabel={asChildLabel}
+          labelClassName={labelClassName}
+          isDisabled={isDisabled}
+          emptyListMessage={emptyListMessage}
+          isSearchEnabled={isLevelSearchEnabled}
+          withVirtualization={withVirtualization}
+          virtualizationHeight={virtualizationHeight}
+          isLoadingMore={isLoadingMore}
+          onLoadMore={onLoadMore}
+          subViews={subViews}
+          getSubViewOf={getSubViewOf}
+          stack={stack}
+          search={currentSearch}
+          parentTitle={backTitle}
+          isKeyboardList
+          onSearchChange={setCurrentSearch}
+          actions={actions}
+        />
       </PopoverContent>
     </Popover>
   );
@@ -894,8 +918,8 @@ function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsPr
 
 /**
  * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile. Opened from
- * inside a floating drawer or the Settings page on mobile, it pushes a page there instead (OP19, OP93); from inside
- * any other drawer, its drawer stacks on it with a Back control.
+ * inside a bottom drawer (a floating sheet or a docked workbench pane) or the Settings page on mobile, it pushes a
+ * page there instead (OP19, OP93); from inside a side or top drawer, its drawer stacks on it with a Back control.
  *
  * Two forms: items with `groupedItems`, `getValue` and `renderLabel`; or A9's rich rows, `groups` of data rows (title,
  * description, badge, leading icon, a trailing check, value, ⋯ or chevron) with `value` naming the selected row's value.
@@ -1056,6 +1080,7 @@ function ItemList<T>({
   header,
   isTouchSheet = false,
   isKeyboardList = false,
+  actions = noActions,
 }: {
   readonly groupedItems: Array<GroupedItems<T>>;
   readonly onPick: (item: T) => void;
@@ -1089,6 +1114,7 @@ function ItemList<T>({
   readonly isTouchSheet?: boolean;
   /** A popover: with no search field, the list itself takes focus, so arrows and Enter reach its rows. */
   readonly isKeyboardList?: boolean;
+  readonly actions?: readonly ComboBoxActionGroup[];
 }) {
   const [ownSearch, setOwnSearch] = React.useState('');
   const search = searchProperty ?? ownSearch;
@@ -1289,6 +1315,7 @@ function ItemList<T>({
               }}
             />
           )}
+          <ComboBoxActionGroups groups={actions} isHidden={search !== ''} />
         </CommandList>
       </Command>
     );
@@ -1310,6 +1337,7 @@ function ItemList<T>({
         getKeywords={getKeywords}
         isDisabled={isDisabled}
         getSubViewOf={getSubViewOf}
+        actions={actions}
         renderItem={(group, item) => {
           const value = getValue(item);
           return (
@@ -1341,6 +1369,9 @@ const comboboxGroupFootnoteClass = 'px-2 pt-1 pb-2 text-xs text-muted-foreground
 /** The cmdk values of the rows the list adds; item values are the caller's. */
 const viewValue = (id: string): string => `combobox-sub-view:${id}`;
 const backValue = 'combobox-view-back';
+
+/** A highlight that names no row: what a touch list holds after a step, so cmdk lights nothing (see `clearHighlight`). */
+const noRowValue = 'combobox-no-row:';
 
 /** Merge groups of the same name, keeping first-seen order and dropping repeated items. */
 function mergeGroups<T>(groups: ReadonlyArray<GroupedItems<T>>, getValue: (item: T) => string): Array<GroupedItems<T>> {
@@ -1419,8 +1450,11 @@ function NestedItemList<T>({
   isBackInHeader,
   isTouchSheet,
   getSubViewOf,
+  actions,
 }: {
   readonly getSubViewOf: ((item: T) => string | undefined) | undefined;
+  /** The list's actions, drawn at its first level. */
+  readonly actions: readonly ComboBoxActionGroup[];
   readonly parentTitle: string;
   readonly isBackInHeader: boolean;
   readonly isTouchSheet: boolean;
@@ -1451,10 +1485,26 @@ function NestedItemList<T>({
       setHighlighted(value);
     }
   };
+  /*
+   * Under a finger a step into or out of a view lights no row. A tap on a row sets cmdk's own value even while the list
+   * is controlled, cmdk re-reads the controlled value only when it changes, and an empty value lets it pick the new
+   * view's first row: so each clear names a fresh value that matches no row.
+   */
+  const clearCount = React.useRef(0);
+  const clearHighlight = (): void => {
+    clearCount.current += 1;
+    setHighlighted(`${noRowValue}${clearCount.current}`);
+  };
   const { returnedTo, depth } = stack;
   React.useEffect(() => {
-    if (returnedTo !== undefined) {
+    /* A step back lights the row it left for the keyboard. */
+    if (returnedTo === undefined) {
+      return;
+    }
+    if (isKeyboardHighlight.current) {
       setHighlighted(returnedTo);
+    } else {
+      clearHighlight();
     }
   }, [returnedTo, depth]);
   /* A search group's key tells same-title groups apart; a level's own groups are keyed by name. */
@@ -1465,6 +1515,7 @@ function NestedItemList<T>({
         isNavigation: getSubViewOf === undefined ? undefined : (item) => getSubViewOf(item) !== undefined,
       })
     : levelGroups.filter((group) => group.items.length > 0);
+  const actionsBand = usePinnedBand();
   /* Only sub-views without a row of their own get a trigger row; a rich row opens its own. */
   const triggerSubViews = levelSubViews.filter((subView) => !isInlineView(subView));
   /* A search highlights its best match that can be chosen, so Enter picks it from any field, the sheet header's included. */
@@ -1484,6 +1535,10 @@ function NestedItemList<T>({
   const open = (subView: ComboBoxSubView<T>): void => {
     stack.push(subView.id, { returnKey: viewValue(subView.id) });
     const first = subView.groupedItems.find((group) => group.items.length > 0)?.items[0];
+    if (!isKeyboardHighlight.current) {
+      clearHighlight();
+      return;
+    }
     setHighlighted(
       first === undefined ? (subView.subViews?.[0] ? viewValue(subView.subViews[0].id) : backValue) : getValue(first),
     );
@@ -1502,14 +1557,14 @@ function NestedItemList<T>({
       onKeyDown={stepBackOnEmptySearch(search, stack.pop)}
     >
       {searchControl}
-      <CommandList key={stack.view} className={viewStackEnterClass(stack.direction)}>
+      <CommandList key={stack.view} className={viewStackEnterClass(stack.direction)} style={actionsBand.listStyle}>
         <CommandEmpty className='mx-2'>{emptyListMessage}</CommandEmpty>
         {view && !isBackInHeader && !isSearching ? (
           <CommandGroup forceMount className={menuViewHeaderClass}>
             <CommandItem
               forceMount
               value={backValue}
-              data-slot='combobox-view-back'
+              data-combobox-part='view-back'
               aria-label={`Back to ${parentTitle}`}
               className={menuViewBackClass}
               onSelect={() => {
@@ -1533,13 +1588,13 @@ function NestedItemList<T>({
           </React.Fragment>
         ))}
         {isSearching || triggerSubViews.length === 0 ? null : (
-          <CommandGroup data-slot='combobox-sub-views' className={menuViewFooterClass}>
+          <CommandGroup data-combobox-part='sub-views' className={menuViewFooterClass}>
             {triggerSubViews.map((subView) => (
               <CommandItem
                 key={subView.id}
                 value={viewValue(subView.id)}
                 keywords={[subView.title]}
-                data-slot='combobox-sub-view-trigger'
+                data-combobox-part='sub-view-trigger'
                 aria-haspopup='true'
                 className={comboboxViewTriggerClass}
                 onSelect={() => {
@@ -1552,8 +1607,104 @@ function NestedItemList<T>({
             ))}
           </CommandGroup>
         )}
+        {/* The actions close the first level, unfiltered, as the sub-views' trigger rows do. */}
+        <ComboBoxActionGroups
+          ref={actionsBand.ref}
+          groups={actions}
+          isShown={view === undefined}
+          isHidden={isSearching}
+          isPinned={!isBackInHeader}
+        />
       </CommandList>
     </Command>
+  );
+}
+
+const noActions: readonly ComboBoxActionGroup[] = [];
+
+/**
+ * A desktop band pinned under a list's rows keeps the row the keyboard lights clear of it: the list's scroll padding is
+ * the band's height, kept current through one `ResizeObserver`, so cmdk's scroll into view stops above the band.
+ *
+ * @returns The band's ref, and the list's style.
+ */
+function usePinnedBand(): {
+  readonly ref: React.RefCallback<HTMLDivElement>;
+  readonly listStyle: React.CSSProperties | undefined;
+} {
+  const [band, setBand] = React.useState<HTMLDivElement | undefined>(undefined);
+  const [height, setHeight] = React.useState(0);
+  const ref = React.useCallback<React.RefCallback<HTMLDivElement>>((element) => {
+    setBand(element ?? undefined);
+  }, []);
+  React.useEffect(() => {
+    if (band === undefined || typeof ResizeObserver === 'undefined') {
+      setHeight(0);
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      setHeight(band.offsetHeight);
+    });
+    observer.observe(band);
+    return () => {
+      observer.disconnect();
+    };
+  }, [band]);
+  return { ref, listStyle: height > 0 ? { scrollPaddingBottom: height } : undefined };
+}
+
+/** The cmdk value of an action's row. */
+const actionValue = (id: string): string => `combobox-action:${id}`;
+
+/**
+ * A list's actions (see {@link ComboBoxAction}): each group a command group, so a drawer draws it as a card of standard
+ * rows (`drawer-command-cards`), its rows the shared rich row, so an icon sits in the row's icon slot. In a popover
+ * each group is the menu's closing band, and `isPinned` pins the bands under the choices while they scroll; a sheet,
+ * whose header carries Back, lays its cards out in the flow.
+ */
+function ComboBoxActionGroups({
+  groups,
+  isShown = true,
+  isHidden = false,
+  isPinned = false,
+  ref,
+}: {
+  readonly groups: readonly ComboBoxActionGroup[];
+  /** Whether the open level draws actions: the list's first. */
+  readonly isShown?: boolean;
+  /** Whether a search hides them. */
+  readonly isHidden?: boolean;
+  readonly isPinned?: boolean;
+  readonly ref?: React.Ref<HTMLDivElement>;
+}): React.JSX.Element | undefined {
+  const shown = isShown && !isHidden ? groups.filter((group) => group.actions.length > 0) : [];
+  if (shown.length === 0) {
+    return undefined;
+  }
+  return (
+    <div ref={ref} data-combobox-part='actions' className={cn(isPinned && 'sticky bottom-0 bg-popover')}>
+      {shown.map((group) => (
+        <CommandGroup key={group.id} data-combobox-part='action-group' className={menuViewFooterClass}>
+          {group.actions.map((action) => (
+            <CommandItem
+              key={action.id}
+              value={actionValue(action.id)}
+              data-combobox-part='action'
+              disabled={action.isDisabled}
+              onSelect={action.onSelect}
+            >
+              <ComboBoxRowContent
+                row={{
+                  value: action.id,
+                  title: action.label,
+                  ...(action.icon === undefined ? {} : { leading: { icon: action.icon } }),
+                }}
+              />
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      ))}
+    </div>
   );
 }
 

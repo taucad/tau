@@ -26,7 +26,14 @@ export function formatToolFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
-const formatLineCount = (lineCount: number): string => (lineCount === 1 ? '1 line' : `${lineCount} lines`);
+/**
+ * A line count in the chat's one number format, grouped by thousands: `1 line`, `2,400 lines`.
+ *
+ * @param lineCount - How many lines.
+ * @returns The count with its noun.
+ */
+export const formatLineCount = (lineCount: number): string =>
+  `${lineCount.toLocaleString('en-US')} ${lineCount === 1 ? 'line' : 'lines'}`;
 
 export function formatToolFileMetadata(input: FileMetadataDisplayInput): string {
   if (input.contentKind === 'binary') {

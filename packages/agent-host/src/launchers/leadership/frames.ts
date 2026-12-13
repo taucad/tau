@@ -57,7 +57,14 @@ const bodies = {
 /** A frame this build understood, or why it did not. @internal */
 export type LeadershipMessage =
   | Readonly<{ kind: 'hb'; sender: string; epoch: number; state: 'leading' | 'released'; foreign: boolean }>
-  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; command: HostCommand; foreign: boolean }>
+  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; command: HostCommand; foreign: false }>
+  /**
+   * Another build's command (I32): read only for its return address and its key as that build wrote it, which may be
+   * an id this build no longer reads (a `req_` key from before run and command ids had their own kinds). It is
+   * refused `LEADER_VERSION_MISMATCH`, never run, so the sending tab holds the send rather than giving it up. `key` is
+   * that command's `commandId`, unparsed.
+   */
+  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; key: string; foreign: true }>
   | Readonly<{ kind: 'ans'; sender: string; epoch: number; to: string; corr: string; answer: CommandAnswer }>
   | Readonly<{ kind: 'es'; sender: string; epoch: number; corr: string; request: ReadRequest; foreign: boolean }>
   | Readonly<{ kind: 'en'; sender: string; epoch: number; to: string; corr: string; answer: ReadAnswer }>
@@ -106,11 +113,15 @@ export const parseLeadershipFrame = (
       return body === undefined ? undefined : { kind: 'hb', sender, epoch, state: body.state, foreign };
     }
     case 'cmd': {
-      const body = bodies.cmd.safeParse(envelope.body).data;
+      /* I32: another build's command is only refused, so it is read for its return address and its key as sent. */
+      const body = foreign ? undefined : bodies.cmd.safeParse(envelope.body).data;
       if (body === undefined) {
         const loose = z
           .looseObject({ corr: corr.optional(), commandId: z.string().optional() })
           .safeParse(envelope.body).data;
+        if (foreign && loose?.corr !== undefined && loose.commandId !== undefined && loose.commandId !== '') {
+          return { kind: 'cmd', sender, epoch, corr: loose.corr, key: loose.commandId, foreign };
+        }
         return {
           kind: 'unreadable',
           sender,
@@ -127,7 +138,7 @@ export const parseLeadershipFrame = (
         // The holder's command owner parses the payload strictly (SC-R4); the frame carries it as sent.
         // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the owner's strict parse is the check.
         command: { type: body.type, commandId: body.commandId, payload: body.payload } as HostCommand,
-        foreign,
+        foreign: false,
       };
     }
     case 'ans': {

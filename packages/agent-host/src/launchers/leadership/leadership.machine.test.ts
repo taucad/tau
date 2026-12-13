@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { AnyEventObject, AnyMachineSnapshot } from 'xstate';
 
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import { checkActionCorrespondence, machineActions, specOperators } from '@taucad/formal/drift';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { guardActors, validated } from '@taucad/xstate-testing/inspect';
@@ -33,6 +35,7 @@ import {
 import { chatRunMachine } from '#host/chat-run.machine.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { parseLeadershipFrame } from '#launchers/leadership/frames.js';
 import type { LeadershipMessage } from '#launchers/leadership/frames.js';
 import { firedLate, leadershipIgnoredEvents, leadershipMachine } from '#launchers/leadership/leadership.machine.js';
 import type { LeadershipEffectArgs, LeadershipInput } from '#launchers/leadership/leadership.machine.js';
@@ -177,7 +180,7 @@ describe('leadership (M2)', () => {
       sender: 'tab-old',
       epoch: 2,
       corr: 'c1',
-      command: command(testCommandId('cmd-1')),
+      key: testCommandId('cmd-1'),
       foreign: true,
     });
     expect(leader.of('runLocal')).toEqual([]);
@@ -200,6 +203,44 @@ describe('leadership (M2)', () => {
     expect(follower.of('broadcast')).toEqual([]);
     expect(follower.take('answer')).toEqual([
       { corr: 'w1', answer: expect.objectContaining({ code: 'LEADER_VERSION_MISMATCH' }) as unknown },
+    ]);
+  });
+
+  /* I32 with branded ids ID2: an older build's command carries a `req_` key this build no longer reads. */
+  it("should refuse an older build's command keyed by a request id with LEADER_VERSION_MISMATCH, echoing its key", () => {
+    const leader = harness();
+    leader.lead(2);
+    const commandId = examplePrefixedId(idPrefix.request, 'oldtab');
+    const message = parseLeadershipFrame(
+      {
+        wire: agentWireVersion,
+        build: 'build-0',
+        kind: 'cmd',
+        chatId,
+        sender: 'tab-old',
+        epoch: 2,
+        body: { corr: 'c1', commandId, type: 'cancel', payload: { chatId, runId: commandId } },
+      },
+      input,
+    );
+    expect(message).toEqual({ kind: 'cmd', sender: 'tab-old', epoch: 2, corr: 'c1', key: commandId, foreign: true });
+    leader.frame(message!);
+    expect(leader.of('runLocal')).toEqual([]);
+    expect(leader.take('broadcast')).toEqual([
+      {
+        kind: 'ans',
+        epoch: 2,
+        body: {
+          to: 'tab-old',
+          corr: 'c1',
+          answer: expect.objectContaining({
+            commandId,
+            status: 'refused',
+            effect: 'not-applied',
+            code: 'LEADER_VERSION_MISMATCH',
+          }) as unknown,
+        },
+      },
     ]);
   });
 

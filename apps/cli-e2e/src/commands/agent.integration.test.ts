@@ -25,6 +25,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 
 import { descendantsOf, reap } from '#process-teardown.test-utils.js';
+import { generateCommandId, runIdSchema } from '@taucad/agent-host/wire';
+import type { RunId } from '@taucad/agent-host/wire';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolvePath(here, '../../../..');
@@ -296,7 +298,7 @@ const startServe = async (options: {
 const raiseInterrupt = async (input: {
   readonly origin: URL;
   readonly chatId: string;
-  readonly runId: string;
+  readonly runId: RunId;
   readonly interruptId: string;
 }): Promise<void> => {
   const client = createAgentChannelClient({
@@ -308,7 +310,7 @@ const raiseInterrupt = async (input: {
   try {
     await client.execute({
       type: 'interrupt',
-      commandId: `raise-${input.interruptId}`,
+      commandId: generateCommandId(),
       payload: {
         chatId: input.chatId,
         runId: input.runId,
@@ -322,12 +324,12 @@ const raiseInterrupt = async (input: {
   }
 };
 
-const runIdOf = (invocation: Invocation): string => {
+const runIdOf = (invocation: Invocation): RunId => {
   const match = /^run\t(.+)$/mu.exec(invocation.stdout);
   if (!match) {
     throw new Error(`no run id in: ${invocation.stdout}${invocation.stderr}`);
   }
-  return match[1]!;
+  return runIdSchema.parse(match[1]);
 };
 
 const jsonRecords = (stdout: string): ReadonlyArray<Record<string, unknown>> =>

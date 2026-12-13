@@ -3158,10 +3158,13 @@ describe('useProjectManager.createProject', () => {
     expect(mockGetProjectFileSystemConfig).not.toHaveBeenCalled();
     /* Two cursor passes per discovery since W7: the scan's, which the pass reconciles, and the listing's, which names
      * each directory by the row the pass's writes left at its place (OQ2); and one at the library's start, after its
-     * first pass, for a separation a crash cut short (W9). */
-    expect(mockGetAllProjectFileSystemConfigs.mock.calls.length).toBe(
-      2 * mockListProjectManifests.mock.calls.length + 1,
-    );
+     * first pass, for a separation a crash cut short (W9). That last read runs once the start has settled and the
+     * held-copy commands have loaded, which the listing does not wait for. */
+    await vi.waitFor(() => {
+      expect(mockGetAllProjectFileSystemConfigs.mock.calls.length).toBe(
+        2 * mockListProjectManifests.mock.calls.length + 1,
+      );
+    });
   });
 
   it('registers 500 cold projects with one row transaction, topology sync, and library read', async () => {

@@ -1,3 +1,5 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { StreamingMachine } from '@taucad/types/desktop';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
@@ -141,7 +143,7 @@ const plateGcode = [
   'G1 Z0.2 F600',
 ].join('\n');
 
-const projectIdFor = (name: string): string => `proj_${name.padEnd(21, '0')}`;
+const projectIdFor = (name: string): ProjectId => projectIdSchema.parse(`proj_${name.padEnd(21, '0')}`);
 const alphaId = projectIdFor('alpha');
 const betaId = projectIdFor('beta');
 const gammaId = projectIdFor('gamma');
@@ -150,7 +152,7 @@ const digestOf = (bytes: Uint8Array<ArrayBuffer>): MachineArtifactReference['dig
   `sha256:${createHash('sha256').update(bytes).digest('hex')}` as MachineArtifactReference['digest'];
 
 const artifactFor = (
-  projectId: string,
+  projectId: ProjectId,
   bytes: Uint8Array<ArrayBuffer>,
   path = 'plate.gcode.3mf',
 ): MachineArtifactReference => ({
@@ -377,7 +379,7 @@ describe('createServicesHost — machines', () => {
       await writeFile(join(machines.beta, 'plate.gcode.3mf'), archive);
       await writeFile(join(machines.alpha, 'plate.gcode.3mf'), 'not the sliced plate');
       /* Ask for a job and, once it is prepared, approve it with every attestation the printer asks for. */
-      const job = async (jobId: string, projectId: string) => {
+      const job = async (jobId: string, projectId: ProjectId) => {
         const requested = await client.requestJob({
           jobId,
           machineId,

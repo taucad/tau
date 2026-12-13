@@ -4301,6 +4301,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         await openingStep();
         return projectId;
       }
+      /* The copy cannot become the project it already is: refused before any change, unless an earlier separation
+       * already names another project, which a retry reuses whatever it proposes (W9 review). */
+      if (proposed === projectId && finished?.separated === undefined) {
+        throw new RevisionPortError('INVALID_REPOSITORY', 'A separate project needs a project id of its own.');
+      }
       /* A stale session changes nothing in a folder that holds another project now, unless that is the separation
        * under way, which a retry finishes (W9 review). */
       const named = await identityOnDisk();

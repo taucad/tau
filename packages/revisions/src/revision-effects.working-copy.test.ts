@@ -1175,6 +1175,20 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
     expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toMatchObject({ separated: otherProject });
   });
 
+  it('should refuse the copy’s own project as a separation target before changing anything (W9 review)', async () => {
+    const { copy, port, actors } = await heldCopy();
+    const holdBefore = await readFile(join(copy, cloudHoldPath), 'utf8');
+    const remotesBefore = await port.listRemotes();
+
+    await expect(actors.separateCopy(projectId)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
+
+    expect(await readFile(join(copy, cloudHoldPath), 'utf8')).toBe(holdBefore);
+    await expect(port.listRemotes()).resolves.toStrictEqual(remotesBefore);
+    /* A retry whose earlier separation named another project still reuses it, whatever it proposes. */
+    await expect(actors.separateCopy(otherProject)).resolves.toBe(otherProject);
+    await expect(actors.separateCopy(projectId)).resolves.toBe(otherProject);
+  });
+
   it('should give the remote back on Keep in sync after a separation stopped before its identity write (W9)', async () => {
     const { copy, port, actors } = await heldCopy();
     await actors.separateCopy(otherProject);

@@ -4,7 +4,7 @@
  * records the hold in its own `.git` and removes its cloud remote (OQ12, OQ19, I9, I13); and a push names the project
  * the directory holds now (R6).
  */
-import { cp, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -103,6 +103,15 @@ const devicesOf = async (root: string): Promise<Readonly<{ devices: Record<strin
     devices: Record<string, string>;
     retired?: string[];
   }>;
+
+/*
+ * The devices a client of this copy minted, by their `.git/ops-device.<id>` markers: one stays the copy's own when the
+ * device file loses it to the other client's write (W9).
+ */
+const markedDevicesOf = async (root: string): Promise<string[]> => {
+  const entries = await readdir(join(root, '.git'));
+  return entries.filter((entry) => entry.startsWith('ops-device.')).map((entry) => entry.slice('ops-device.'.length));
+};
 
 const open = (
   root: string,
@@ -1152,7 +1161,9 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
       // oxlint-disable-next-line no-await-in-loop -- as above
       const { devices, retired = [] } = await devicesOf(copy);
       expect(devices[testPerson.id]).not.toBe(sourceDevice);
-      const own = new Set([...Object.values(devices), ...retired]);
+      /* The copy's own devices as the revisions read them: the file's, and every one a client marked as it minted it. */
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const own = new Set([...Object.values(devices), ...retired, ...(await markedDevicesOf(copy))]);
       expect(own).toContain(sourceDevice);
       for (const facts of reported) {
         expect(facts.held).toBe(true);

@@ -151,6 +151,24 @@ it('should refuse a separateCopy whose id is not a project id, and answer the pr
   }
 });
 
+/* W9 review: the channel answers what a Reconnect came to, so the page never reports one that took nothing back. */
+it('should answer the reconnectCheckouts request with how many checkouts came back and how many stay unavailable', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-reconnect-'));
+  const filesystem = new NodeFsProvider(workspaceRoot);
+  await filesystem.writeFile('main.ts', 'first');
+  const revisions = openAt(filesystem, workspaceRoot);
+  try {
+    await revisions.opened();
+
+    const answer = await revisions.channel.request({ command: 'reconnectCheckouts' });
+
+    expect(answer.result).toStrictEqual({ reconnected: 0, remaining: 0 });
+  } finally {
+    await revisions.release();
+    await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
 /* W9: another client of the shared folder held the copy after this one opened it; the refused call says so. */
 it('should say the copy is held once a cloud call is refused because another client held it since', async () => {
   const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-held-later-'));

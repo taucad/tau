@@ -1979,9 +1979,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         /* The project an earlier separation named, when one is under way: the page writes that identity (W9). */
         return { projectId: await tree.separateCopy(proposed.data) };
       }
+      /* Answers what the Reconnect came to, so the page never reports one that took nothing back (W9 review). */
       case 'reconnectCheckouts':
-        await tree.reconnectCheckouts();
-        return null;
+        return tree.reconnectCheckouts();
       /* XD3, rounds 18 and 19: another device's run has been quiet here a while; pulls show whether it stayed quiet.
        * Round 27: through the placement's pull, so the page hears where this device cannot pull the chat at all. */
       case 'pullRemote': {

@@ -27,6 +27,7 @@ import {
 } from '@taucad/revisions/revision-effects';
 import type {
   CheckoutCutsOutcome,
+  CheckoutsReconnected,
   EditorConflictInput,
   EditorConflictOutcome,
   RevisionConflictRead,
@@ -283,8 +284,8 @@ export type WorkerProjectRevisions = Readonly<{
   keepInSync: () => Promise<void>;
   /** The revisions half of **Make a separate project** (W9); answers the project the copy becomes. */
   separateCopy: (proposed: string) => Promise<string>;
-  /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). */
-  reconnectCheckouts: () => Promise<void>;
+  /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9); answers what it came to. */
+  reconnectCheckouts: () => Promise<CheckoutsReconnected>;
   /** Private candidate artifact operations; each rereads device-local consent. */
   fetchGeoSpecCandidates: () => Promise<ReadonlyArray<Uint8Array<ArrayBuffer>>>;
   publishGeoSpecCandidate: (candidate: Uint8Array<ArrayBuffer>) => Promise<'updated' | 'upToDate' | 'rejected'>;
@@ -2425,7 +2426,9 @@ const answerOf = (
         .then((becomes) => ({ kind: 'separated', projectId: projectIdSchema.parse(becomes) }) as const);
     }
     case 'reconnectCheckouts': {
-      return tree.reconnectCheckouts().then(() => ({ kind: 'chosen' }) as const);
+      return tree
+        .reconnectCheckouts()
+        .then(({ reconnected, remaining }) => ({ kind: 'reconnected', reconnected, remaining }) as const);
     }
     case 'fetchGeoSpecCandidates': {
       return tree.fetchGeoSpecCandidates().then((candidates) => ({ kind: 'geoSpecCandidates', candidates }) as const);

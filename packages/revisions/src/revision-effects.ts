@@ -629,8 +629,23 @@ export type RevisionActors = Readonly<{
    * way keeps its own, so a retry converges.
    */
   separateCopy: (proposed: string) => Promise<string>;
-  /** The person's **Reconnect** of the linked checkouts this copy keeps unavailable (OQ6, W9); see the port's own. */
-  reconnectCheckouts: () => Promise<void>;
+  /**
+   * The person's **Reconnect** of the linked checkouts this copy keeps unavailable (OQ6, W9); see the port's own.
+   * Answers how many came back and how many stay unavailable, so the page never reports a Reconnect that changed nothing.
+   */
+  reconnectCheckouts: () => Promise<CheckoutsReconnected>;
+}>;
+
+/**
+ * What one **Reconnect** of a copy's unavailable linked checkouts came to (project identity OQ6, W9 review).
+ *
+ * @public
+ */
+export type CheckoutsReconnected = Readonly<{
+  /** Linked checkouts the copy lists now that it did not list before. */
+  reconnected: number;
+  /** Linked-checkout records still unavailable: another existing copy holds their trees. */
+  remaining: number;
 }>;
 
 /**
@@ -6013,9 +6028,20 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     /* The choices and Reconnect write the repository: the close waits for them too (W9 review). */
     keepInSync: async () => tracked(keepInSync()),
     separateCopy: async (proposed) => tracked(separateCopy(proposed)),
-    reconnectCheckouts: async () => {
-      await tracked(Promise.resolve(options.port.reconnectCheckouts?.()));
-    },
+    reconnectCheckouts: async () =>
+      tracked(
+        (async (): Promise<CheckoutsReconnected> => {
+          /* Counted against a listing just before, so a Reconnect that took nothing back says so (W9 review). */
+          const linked = (checkouts: readonly Checkout[] | undefined): number =>
+            (checkouts ?? []).filter((checkout) => checkout.kind === 'linked').length;
+          const before = linked(await options.port.listCheckouts?.());
+          const after = linked(await options.port.reconnectCheckouts?.());
+          return {
+            reconnected: Math.max(0, after - before),
+            remaining: (await options.port.unavailableCheckouts?.()) ?? 0,
+          };
+        })(),
+      ),
     chatDevice: async () => {
       const context = await chatContext();
       return context?.deviceId;
@@ -8446,7 +8472,7 @@ export type ProjectRevisions = Readonly<{
   /** See {@link RevisionActors.separateCopy}. */
   separateCopy: RevisionActors['separateCopy'];
   /** See {@link RevisionActors.reconnectCheckouts}; the registry is then read again. */
-  reconnectCheckouts: () => Promise<void>;
+  reconnectCheckouts: RevisionActors['reconnectCheckouts'];
 }>;
 
 /** Options for one project's running revision actor tree. @public */
@@ -8585,8 +8611,9 @@ export const createProjectRevisionsActor = (options: ProjectRevisionActorOptions
     },
     separateCopy: actors.separateCopy,
     reconnectCheckouts: async () => {
-      await actors.reconnectCheckouts();
+      const outcome = await actors.reconnectCheckouts();
       actor.send({ type: 'conflictsChanged' });
+      return outcome;
     },
   };
 };

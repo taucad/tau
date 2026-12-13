@@ -56,6 +56,33 @@ import { getFileTreeDownloadErrorMessage } from '@taucad/files-ui/utils/file-tre
 import { useFeature } from '#flags/use-feature.js';
 import { useHeadlessImageService } from '#providers/headless-image-provider.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
+
+/**
+ * The person's **Reconnect** (project identity W9, OQ6), reported as what it came to: never success for a Reconnect that
+ * took nothing back (W9 review).
+ *
+ * @param client - The project's revision client.
+ */
+const reconnectAndReport = async (client: Pick<RevisionClient, 'reconnectCheckouts'>): Promise<void> => {
+  let outcome: Awaited<ReturnType<RevisionClient['reconnectCheckouts']>>;
+  try {
+    outcome = await client.reconnectCheckouts();
+  } catch {
+    toast.error('Could not reconnect branches');
+    return;
+  }
+  const { reconnected, remaining } = outcome;
+  if (remaining === 0) {
+    toast.success('Branches reconnected');
+  } else if (reconnected === 0) {
+    toast.warning('No branches reconnected', { description: 'Another copy of this project still uses them.' });
+  } else {
+    toast.warning(`${String(reconnected)} of ${String(reconnected + remaining)} branches reconnected`, {
+      description: 'Another copy of this project still uses the rest.',
+    });
+  }
+};
 
 /**
  * The focused project's palette items. Rendered inside the focused project's view (A11), they register into the
@@ -150,10 +177,7 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
     if (revisionClient === undefined) {
       return;
     }
-    void toast.promise(revisionClient.reconnectCheckouts(), {
-      success: 'Linked checkouts reconnected',
-      error: 'Could not reconnect linked checkouts',
-    });
+    void reconnectAndReport(revisionClient);
   }, [revisionClient]);
   const handleCreateVersion = useCallback(() => {
     if (headRevisionId !== undefined) {

@@ -27,7 +27,11 @@ import type {
   RevisionTag,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
-import type { CheckoutCutsOutcome, EditorConflictOutcome } from '@taucad/revisions/revision-effects';
+import type {
+  CheckoutCutsOutcome,
+  CheckoutsReconnected,
+  EditorConflictOutcome,
+} from '@taucad/revisions/revision-effects';
 import { isGithubRemoteUrl, tauRemoteUrl } from '@taucad/revisions';
 import { githubNoreplyAuthor, githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import type { GithubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
@@ -174,6 +178,15 @@ export const isRevisionGraph = (value: unknown): value is RevisionGraph =>
 const saveOutcomeOf = (answer: unknown): CheckoutCutsOutcome => {
   const outcome = isObject(answer) ? answer['outcome'] : undefined;
   return outcome === 'recorded' || outcome === 'nothingToRecord' ? outcome : 'refused';
+};
+
+/* What a host's Reconnect came to (W9 review); a count a host does not answer, an older host's, reads as none. */
+const reconnectedOf = (answer: unknown): CheckoutsReconnected => {
+  const count = (key: string): number => {
+    const value = isObject(answer) ? answer[key] : undefined;
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
+  };
+  return { reconnected: count('reconnected'), remaining: count('remaining') };
 };
 
 const branchCreatedOf = (answer: unknown, name: string): BranchCreated => {
@@ -814,9 +827,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         );
         return named.success ? named.data : proposed;
       },
-      reconnectCheckouts: async () => {
-        await ask({ command: 'reconnectCheckouts' });
-      },
+      reconnectCheckouts: async () => reconnectedOf(await ask({ command: 'reconnectCheckouts' })),
       recordEditorConflict: async (conflict) =>
         (await ask({ command: 'recordEditorConflict', ...conflict })) as unknown as EditorConflictOutcome,
       /* The host answers the verb with the checkout the registry made, or its refusal (B7: an answer, never a bound). */
@@ -1686,9 +1697,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         const answer = await ask({ command: 'separateCopy', projectId: proposed });
         return answer.kind === 'separated' ? answer.projectId : proposed;
       },
-      reconnectCheckouts: async () => {
-        await ask({ command: 'reconnectCheckouts' });
-      },
+      reconnectCheckouts: async () => reconnectedOf(await ask({ command: 'reconnectCheckouts' })),
       /* On the selected checkout, which is the one the page's files are rooted at. */
       materialize: async (paths) => {
         const checkoutId = status?.checkoutId;

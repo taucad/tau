@@ -2768,6 +2768,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const fixture = harness([key], (port) => ({ ...port, unavailableCheckouts: async () => unavailable }));
     await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
     const channel = new MessageChannel();
+    const frames: WorkerRevisionResponse[] = [];
+    channel.port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionResponse>) => {
+      frames.push(data);
+    });
     channel.port2.start();
     fixture.registry.connect(channel.port1, { workingCopyId: key, projectId });
     channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
@@ -2782,6 +2786,14 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     await vi.waitFor(() => {
       expect(root.status().unavailableCheckouts).toBeUndefined();
+    });
+    /* W9 review: the answer says what the Reconnect came to, here none left unavailable. */
+    await vi.waitFor(() => {
+      expect(frames).toContainEqual({
+        type: 'result',
+        id: 921,
+        result: { kind: 'reconnected', reconnected: 0, remaining: 0 },
+      });
     });
   });
 

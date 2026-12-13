@@ -404,8 +404,10 @@ export type WorkerRevisionResult =
   | Readonly<{ kind: 'conflict'; conflict: RevisionConflictRead }>
   | Readonly<{ kind: 'content'; content: ReadOutcome }>
   | Readonly<{ kind: 'materialized' }>
-  /** `keepInSync` and `reconnectCheckouts` answer once done. */
+  /** `keepInSync` answers once done. */
   | Readonly<{ kind: 'chosen' }>
+  /** `reconnectCheckouts` answers how many linked checkouts came back and how many stay unavailable (W9). */
+  | Readonly<{ kind: 'reconnected'; reconnected: number; remaining: number }>
   /** `separateCopy` answers the project the copy becomes: an earlier separation's when one is under way (W9). */
   | Readonly<{ kind: 'separated'; projectId: ProjectId }>
   | Readonly<{ kind: 'geoSpecCandidates'; candidates: ReadonlyArray<Uint8Array<ArrayBuffer>> }>

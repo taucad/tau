@@ -21,7 +21,7 @@ import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionActorsOptions } from '#revision-effects.js';
 import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
-import type { RevisionPort } from '#revision-port.js';
+import type { Checkout, RevisionPort } from '#revision-port.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 
 const projectId = projectIdSchema.parse('proj_W4ProjectAAAAAAAAAAAA');
@@ -1517,4 +1517,40 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
     await close;
     expect(closed).toHaveBeenCalledOnce();
   });
+});
+
+/* W9 review: Reconnect answers what it came to, so the page never reports a Reconnect that took nothing back. */
+describe('Reconnect of unavailable linked checkouts (OQ6, W9)', () => {
+  const linked = (branch: string): Checkout => ({
+    id: branch,
+    projectId,
+    root: `/checkouts/${branch}`,
+    kind: 'linked',
+    branch,
+    baseRevisionId: undefined,
+  });
+  it.each([
+    { name: 'none', before: [], after: [], remaining: 1, expected: { reconnected: 0, remaining: 1 } },
+    { name: 'some', before: [], after: [linked('a')], remaining: 1, expected: { reconnected: 1, remaining: 1 } },
+    {
+      name: 'all',
+      before: [linked('a')],
+      after: [linked('a'), linked('b')],
+      remaining: 0,
+      expected: { reconnected: 1, remaining: 0 },
+    },
+  ])(
+    'should answer how many checkouts came back and how many stay unavailable ($name)',
+    async ({ before, after, remaining, expected }) => {
+      const root = await syncedProject();
+      const { actors } = open(root, {}, (port) => ({
+        ...port,
+        listCheckouts: async () => before,
+        reconnectCheckouts: async () => after,
+        unavailableCheckouts: async () => remaining,
+      }));
+
+      await expect(actors.reconnectCheckouts()).resolves.toStrictEqual(expected);
+    },
+  );
 });

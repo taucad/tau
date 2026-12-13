@@ -1,8 +1,12 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { generateProjectId } from '@taucad/project-core/project-id';
-import { generateProjectShareId, generatePublicationId } from '@taucad/project-core/publication-id';
-import { projectIdPipe, publicationIdPipe, shareIdPipe } from '#id-pipes.js';
+import {
+  generateProjectShareAccessId,
+  generateProjectShareId,
+  generatePublicationId,
+} from '@taucad/project-core/publication-id';
+import { accessIdPipe, projectIdPipe, publicationIdPipe, shareIdPipe } from '#id-pipes.js';
 
 describe('route id params', () => {
   it('should hand a route its project id as the kind', () => {
@@ -26,5 +30,19 @@ describe('route id params', () => {
     expect(publicationIdPipe.transform(generatePublicationId())).toMatch(/^pub_/u);
     expect(() => shareIdPipe.transform(generatePublicationId())).toThrow(NotFoundException);
     expect(() => publicationIdPipe.transform('pub_x')).toThrow(NotFoundException);
+  });
+
+  it("should answer a malformed link access grant id with the unknown grant's 404 body", () => {
+    const accessId = generateProjectShareAccessId();
+
+    expect(accessIdPipe.transform(accessId)).toBe(accessId);
+    for (const value of ['1', generateProjectShareId(), `sga_${'a'.repeat(32)}`]) {
+      expect(() => accessIdPipe.transform(value)).toThrow(NotFoundException);
+      expect(() => accessIdPipe.transform(value)).toThrow(
+        expect.objectContaining({
+          response: { code: 'NOT_FOUND', message: 'Link access grant not found' },
+        }) as Error,
+      );
+    }
   });
 });

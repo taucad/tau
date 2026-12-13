@@ -9,8 +9,12 @@ import type { z } from 'zod';
 import { publicationApiCode } from '@taucad/types/constants';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import { projectShareIdSchema, publicationIdSchema } from '@taucad/project-core/publication-id';
-import type { ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
+import {
+  projectShareAccessIdSchema,
+  projectShareIdSchema,
+  publicationIdSchema,
+} from '@taucad/project-core/publication-id';
+import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
 
 /** A pipe that parses a route param into its kind; a test calls `transform` with the value alone. */
 type IdPipe<Kind> = PipeTransform<string, Kind> & { readonly transform: (value: string) => Kind };
@@ -41,4 +45,13 @@ export const shareIdPipe: IdPipe<ProjectShareId> = idPipe(
 export const publicationIdPipe: IdPipe<PublicationId> = idPipe(
   publicationIdSchema,
   () => new NotFoundException({ code: publicationApiCode.NOT_FOUND, message: 'Publication not found' }),
+);
+
+/**
+ * A route's link access grant id (`/v1/projects/:id/share/access/:accessId`); anything else is the unknown grant's
+ * `404`, with the body `revokeProjectShareAccess` answers for one.
+ */
+export const accessIdPipe: IdPipe<ProjectShareAccessId> = idPipe(
+  projectShareAccessIdSchema,
+  () => new NotFoundException({ code: publicationApiCode.NOT_FOUND, message: 'Link access grant not found' }),
 );

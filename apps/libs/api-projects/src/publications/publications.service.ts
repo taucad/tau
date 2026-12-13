@@ -70,7 +70,7 @@ import type { StorageNamespace } from '@taucad/api-object-storage/constants';
 import { concatUint8Arrays } from '@taucad/api-object-storage/concat-uint8-arrays';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import type { ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
+import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
 
 /** The shared placeholder card image every publication starts with. */
 const defaultOgImageKey = 'defaults/og.png';
@@ -765,7 +765,7 @@ export class PublicationsService {
   public async revokeProjectShareAccess(args: {
     projectId: ProjectId;
     ownerId: string;
-    accessId: string;
+    accessId: ProjectShareAccessId;
   }): Promise<ProjectShareAccessGrant> {
     await this.assertProjectOwner(args);
     return this.databaseService.database.transaction(async (transaction) => {

@@ -12,9 +12,9 @@ import {
   UpdateProjectShareDto,
 } from '#publications/publications.dto.js';
 import { PublicationsService } from '#publications/publications.service.js';
-import type { ProjectShareId } from '@taucad/project-core/publication-id';
+import type { ProjectShareAccessId, ProjectShareId } from '@taucad/project-core/publication-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import { projectIdPipe, shareIdPipe } from '#id-pipes.js';
+import { accessIdPipe, projectIdPipe, shareIdPipe } from '#id-pipes.js';
 
 /**
  * The owner's side of a project's one stable cloud link (stable cloud link
@@ -80,7 +80,7 @@ export class ProjectShareController {
   @ZodSerializerDto(ProjectShareAccessGrantDto)
   public async revokeAccess(
     @Param('id', projectIdPipe) projectId: ProjectId,
-    @Param('accessId') accessId: string,
+    @Param('accessId', accessIdPipe) accessId: ProjectShareAccessId,
     @User('id') ownerId: string,
   ): Promise<ProjectShareAccessGrantDto> {
     return this.publicationsService.revokeProjectShareAccess({ projectId, ownerId, accessId });

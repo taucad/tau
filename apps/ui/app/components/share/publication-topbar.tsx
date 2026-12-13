@@ -111,9 +111,9 @@ export function PublicationTopbar({
             <TooltipContent side='right'>Go home</TooltipContent>
           </Tooltip>
           {examplesHref ? (
-            <Button asChild size='sm' variant='ghost' className={phoneCircleClassName}>
+            <Button asChild size='sm' glyph='sm' variant='ghost' className={phoneCircleClassName}>
               <Link to={examplesHref} aria-label={galleryLabel}>
-                <LayoutGrid className='size-3.5 md:mr-1.5' aria-hidden />
+                <LayoutGrid className='md:mr-1.5' aria-hidden />
                 <span className='hidden md:inline'>{galleryLabel}</span>
               </Link>
             </Button>

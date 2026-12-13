@@ -3,7 +3,12 @@ import { parsePackage } from 'cdn-resolve';
 import { assertRootedPath, resolveImportPath } from '@taucad/runtime/kernel';
 import type { BuiltinModule } from '@taucad/runtime/bundler';
 
-import { resolveAssetIntent, splitAssetSpecifier } from '#asset-imports.js';
+import {
+  isProjectReferencePath,
+  projectFileReference,
+  resolveAssetIntent,
+  splitAssetSpecifier,
+} from '#asset-imports.js';
 import type { BundlerSourceIntent } from '#asset-imports.js';
 import { resolveNodeModule } from '#node-resolve.js';
 import { PackageArtifactCache } from '#package-artifact-cache.js';
@@ -53,6 +58,11 @@ export type BundlerSource = {
 export type BundlerSourceObservation = {
   readonly detectedModules: string[];
   readonly dependencies: string[];
+  /**
+   * The dependencies imported as project-file references (intent `url`): the bundle names their path, never their
+   * bytes, so a build key that reads the bundle must still read their content.
+   */
+  readonly referencedPaths: string[];
   readonly unresolvedPaths: string[];
   /** Non-fatal package diagnostics, e.g. `package-not-locked` once per package name. */
   readonly issues: PackageIssue[];
@@ -232,6 +242,7 @@ export const createBundlerSourceHost = (options: BundlerSourceHostOptions): Bund
       const canonicalEntry = assertRootedPath(entryPath);
       const detectedModules = new Set<string>();
       const dependencies = new Set<string>();
+      const referencedPaths = new Set<string>();
       const unresolvedPaths = new Set<string>();
       const issues = new Map<string, PackageIssue>();
       // Package that owns each resolved package file, so its relative imports stay inside that package.
@@ -261,11 +272,18 @@ export const createBundlerSourceHost = (options: BundlerSourceHostOptions): Bund
       const packageFile = (path: string, owner: { readonly name: string; readonly version: string }) => {
         packageFiles.set(path, owner);
         dependencies.add(path);
-        return { kind: 'package', id: path, path, ...owner, intent: scriptIntent(path) } as const;
+        const intent = isProjectReferencePath(path) ? 'url' : scriptIntent(path);
+        if (intent === 'url') {
+          referencedPaths.add(path);
+        }
+        return { kind: 'package', id: path, path, ...owner, intent } as const;
       };
 
       const projectFile = (path: string, suffix: string, intent: BundlerSourceIntent) => {
         dependencies.add(path);
+        if (intent === 'url') {
+          referencedPaths.add(path);
+        }
         return { kind: 'project', id: path, path, suffix, intent } as const;
       };
 
@@ -429,6 +447,20 @@ export const createBundlerSourceHost = (options: BundlerSourceHostOptions): Bund
           }
           return packageFile(found.path, owner);
         }
+        const intent = resolveAssetIntent(asset.suffix, attributes);
+        if (intent === undefined && isProjectReferencePath(unresolved)) {
+          // A static asset is never probed or parsed: it evaluates to its project path, so a missing one fails here,
+          // where the compiler can point at the import, and its appearance rebuilds.
+          if (!(await filesystem.exists(unresolved))) {
+            unresolvedPaths.add(unresolved);
+            return {
+              kind: 'unsupported',
+              id: specifier,
+              message: `Cannot find '${specifier}' imported by '${importerPath}': '${unresolved}' is not in the project.`,
+            };
+          }
+          return projectFile(unresolved, '', 'url');
+        }
         const result =
           asset.intent === undefined
             ? await probeProjectPath(filesystem, unresolved)
@@ -439,11 +471,7 @@ export const createBundlerSourceHost = (options: BundlerSourceHostOptions): Bund
             unresolvedPaths.add(candidate);
           }
         }
-        return projectFile(
-          result.path,
-          asset.suffix,
-          resolveAssetIntent(asset.suffix, attributes) ?? scriptIntent(result.path),
-        );
+        return projectFile(result.path, asset.suffix, intent ?? scriptIntent(result.path));
       };
 
       const load = async (resolution: BundlerSourceResolution): Promise<BundlerSource> => {
@@ -480,6 +508,10 @@ export const createBundlerSourceHost = (options: BundlerSourceHostOptions): Bund
 
         const { path } = resolution;
         const resolveDirectory = directoryOf(path);
+        if (resolution.intent === 'url') {
+          // The reference only: resolve checked that the file exists, and its bytes stay out of the bundle.
+          return { id: resolution.id, text: projectFileReference(path), intent: 'url', resolveDirectory };
+        }
         try {
           if (resolution.intent !== 'script' && resolution.intent !== 'json') {
             return {
@@ -513,6 +545,7 @@ export const createBundlerSourceHost = (options: BundlerSourceHostOptions): Bund
           return {
             detectedModules: [...detectedModules].sort(),
             dependencies: [...dependencies].sort(),
+            referencedPaths: [...referencedPaths].sort(),
             unresolvedPaths: [...unresolvedPaths].sort(),
             issues: [...issues.values()],
           };

@@ -1,6 +1,6 @@
 /* oxlint-disable @typescript-eslint/consistent-type-assertions -- Dockview structural test doubles cover only exercised fields */
 /* oxlint-disable typescript/no-restricted-types -- Checked file absence is null in the filesystem contract. */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createElement } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { DockviewApi, DockviewDidDropEvent, DockviewGroupPanel } from 'dockview-react';
@@ -442,6 +442,26 @@ describe('ViewerEmptyFilePicker', () => {
 
     rerender(createElement(ViewerEmptyFilePicker, { files: files.slice(0, 9), onSelect, onClose }));
     expect(screen.getByTestId('viewer-empty-file-list')).not.toHaveClass('overflow-y-auto');
+  });
+
+  it('lists files without a Close tab action on a phone (Mobile UI Policy, Rule 14)', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(max-width: 767px)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const files = [{ name: 'main.scad', path: 'main.scad' }];
+
+    render(createElement(ViewerEmptyFilePicker, { files, onSelect: vi.fn(), onClose: vi.fn() }));
+
+    expect(screen.getByRole('button', { name: 'main.scad' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /close/iu })).not.toBeInTheDocument();
   });
 });
 

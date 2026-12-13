@@ -266,15 +266,15 @@ const prepare = async (fault?: Fault) => {
         case 'npm': {
           assert.deepEqual(commandArguments.slice(0, 4), ['install', '--ignore-scripts', '--no-audit', '--no-fund']);
           if (args.includes('--save-dev')) {
-            assert.deepEqual(commandArguments.slice(4), ['--save-dev', '--save-exact', 'vitest@4.1.11']);
+            assert.deepEqual(commandArguments.slice(4), ['--save-dev', '--save-exact', 'vitest@5.1.2']);
             assert.ok(files.has('/tmp/tau-geospec-consumer-inert/receipt.json'));
             assert.ok(files.has('/tmp/tau-geospec-consumer-inert/sdk-package-lock.json'));
             const lock = JSON.parse(Buffer.from(read(path.join(options.cwd, 'package-lock.json'))).toString()) as {
               packages: Record<string, unknown>;
             };
-            lock.packages['node_modules/vitest'] = { version: '4.1.11' };
+            lock.packages['node_modules/vitest'] = { version: '5.1.2' };
             add(path.join(options.cwd, 'package-lock.json'), lock);
-            add(path.join(options.cwd, 'node_modules/vitest/package.json'), { name: 'vitest', version: '4.1.11' });
+            add(path.join(options.cwd, 'node_modules/vitest/package.json'), { name: 'vitest', version: '5.1.2' });
             break;
           }
           const packages: Record<string, { version: string; resolved: string; integrity: string }> = {};
@@ -296,11 +296,7 @@ const prepare = async (fault?: Fault) => {
           ];
           for (const { name, version, integrity, payload, prefix } of registry) {
             const root = path.join(options.cwd, 'node_modules', name);
-            // The geospec release names the exact Vitest it was tested against, which the consumer then installs.
-            add(
-              path.join(root, 'package.json'),
-              name === geospec ? { name, version, devDependencies: { vitest: '4.1.11' } } : { name, version },
-            );
+            add(path.join(root, 'package.json'), { name, version });
             for (const entry of payload) {
               const missing =
                 (fault === 'missing-wasm' && entry === enginePayload[3]) ||
@@ -374,7 +370,7 @@ void test('should prepare one local-tarball closure with the pinned registry Geo
   assert.equal(result.receipt.source.revision, 'inert-revision');
   assert.ok(result.receipt.consumerRoot.startsWith('/tmp/'));
   assert.equal(result.receipt.packages.length, 2);
-  assert.equal(result.receipt.frameworkSuccessor.version, '4.1.11');
+  assert.equal(result.receipt.frameworkSuccessor.version, '5.1.2');
   assert.equal(result.receipt.frameworkSuccessor.unchangedPackages.length, 4);
   assert.equal(result.receipt.lock.sha256, result.receipt.frameworkSuccessor.lock.sha256);
   assert.notEqual(result.receipt.lock.sha256, result.receipt.frameworkSuccessor.initialLock.sha256);

@@ -221,7 +221,7 @@ it('should read a Claude screenshot’s structured result after its resource-lin
         sessionUpdate: 'tool_call',
         toolCallId: 'claude-capture',
         title: 'mcp__tau__screenshot',
-        rawInput: { targetFile: 'main.ts', mode: 'single' },
+        rawInput: { targetFile: 'main.ts', angles: ['isometric'] },
         _meta: meta,
       },
       {
@@ -872,7 +872,7 @@ describe('the ACP turn projection', () => {
     ['test_model', {}, { failures: [], passes: [], passed: 0, total: 0 }],
     [
       'screenshot',
-      { targetFile: 'main.ts', mode: 'single' },
+      { targetFile: 'main.ts', angles: ['isometric'] },
       {
         images: [
           {
@@ -894,6 +894,21 @@ describe('the ACP turn projection', () => {
         exportId: 'glb',
         files: [
           { name: 'main.glb', artifactPath: '.tau/artifacts/main.glb', mimeType: 'model/gltf-binary', byteLength: 1 },
+        ],
+      },
+    ],
+    [
+      'send_files',
+      { caption: 'Plate as STEP', files: [{ path: 'cad/plate.step' }] },
+      {
+        files: [
+          {
+            path: 'cad/plate.step',
+            name: 'plate.step',
+            mimeType: 'model/step',
+            byteLength: 12,
+            render: { path: '.tau/artifacts/mcp-send__send/1-plate.step.render.webp' },
+          },
         ],
       },
     ],
@@ -943,7 +958,7 @@ describe('the ACP turn projection', () => {
       title: 'mcp.tau.screenshot',
       kind: 'execute',
       status: 'pending',
-      rawInput: { server, tool: 'screenshot', arguments: { targetFile: 'main.ts', mode: 'single' } },
+      rawInput: { server, tool: 'screenshot', arguments: { targetFile: 'main.ts', angles: ['isometric'] } },
       _meta: { is_mcp_tool_call: true },
     });
     const foreign = await project([call('other')], 'codex', undefined, 'tau');
@@ -1009,7 +1024,7 @@ describe('the ACP turn projection', () => {
           title: 'mcp.tau.screenshot',
           kind: 'execute',
           status: 'pending',
-          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', mode: 'single' } },
+          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', angles: ['isometric'] } },
           _meta: { is_mcp_tool_call: true },
         },
         {
@@ -1050,7 +1065,7 @@ describe('the ACP turn projection', () => {
       title: 'mcp.tau.screenshot',
       kind: 'execute',
       status: 'pending',
-      rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', mode: 'single' } },
+      rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', angles: ['isometric'] } },
       _meta: { is_mcp_tool_call: true },
     } as const;
     const valid = await project(
@@ -1131,7 +1146,7 @@ describe('the ACP turn projection', () => {
           title: 'mcp.tau.screenshot',
           kind: 'execute',
           status: 'pending',
-          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', mode: 'single' } },
+          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', angles: ['isometric'] } },
           _meta: { is_mcp_tool_call: true },
         },
         {
@@ -1163,7 +1178,7 @@ describe('the ACP turn projection', () => {
       title: 'mcp.tau.screenshot',
       kind: 'execute',
       status: 'pending',
-      rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.kcl', mode: 'single' } },
+      rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.kcl', angles: ['isometric'] } },
       _meta: { is_mcp_tool_call: true },
     } as const satisfies SessionUpdate;
     /** A failed Codex MCP call as its rollout records it: text only, no `structuredContent`. */
@@ -1629,7 +1644,7 @@ describe('the ACP turn projection', () => {
           title: 'Screenshot',
           status: 'pending',
           kind: 'execute',
-          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', mode: 'single' } },
+          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', angles: ['isometric'] } },
           _meta: { is_mcp_tool_call: true },
         },
         {
@@ -1682,7 +1697,7 @@ describe('the ACP turn projection', () => {
           title: 'Screenshot',
           kind: 'execute',
           status: 'in_progress',
-          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', mode: 'single' } },
+          rawInput: { server: 'tau', tool: 'screenshot', arguments: { targetFile: 'main.ts', angles: ['isometric'] } },
           _meta: { is_mcp_tool_call: true },
           content: [image],
         },

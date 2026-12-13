@@ -53,11 +53,19 @@ export type PackageIssueCode =
   | 'registry-unavailable'
   | 'no-matching-version'
   | 'peer-conflict'
+  | 'peer-override'
   | 'unsupported-dependency-protocol'
   | 'package-unavailable-in-host'
   | 'install-script-skipped'
   | 'package-version-mismatch'
   | 'manifest-conflict';
+
+/**
+ * Codes that never prevent a lock: the install goes ahead and reports them. `install-script-skipped`: Tau never runs
+ * package scripts. `peer-override`: a peer between two packages the project does not list cannot be met, and the
+ * version already there is kept, as npm does. Every other code is a refusal. @public
+ */
+export const packageWarningCodes: ReadonlySet<PackageIssueCode> = new Set(['install-script-skipped', 'peer-override']);
 
 /** One actionable diagnostic. `message` names the recovery. @public */
 export type PackageIssue = {

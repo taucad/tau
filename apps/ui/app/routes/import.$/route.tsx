@@ -1334,6 +1334,7 @@ export default function ImportRoute(): React.JSX.Element {
                           <Button
                             variant='ghost'
                             size='icon-xs'
+                            glyph='sm'
                             /* The field's own inset control keeps its size inside the page's chrome surface. */
                             surface='none'
                             className='absolute top-1/2 right-1 -translate-y-1/2'
@@ -1345,7 +1346,7 @@ export default function ImportRoute(): React.JSX.Element {
                               repoUrlInput.current?.focus();
                             }}
                           >
-                            <CloseIcon className='size-3.5' />
+                            <CloseIcon />
                           </Button>
                         ) : undefined}
                       </InputHost>

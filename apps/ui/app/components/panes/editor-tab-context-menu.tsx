@@ -1,102 +1,37 @@
-import { useCallback, useMemo } from 'react';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { Box, Columns2, Copy, FolderTree, Rows2, XCircle } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { ContextMenuItem, ContextMenuSeparator } from '@taucad/ui/components/context-menu';
-import {
-  closeOtherPanels,
-  closePanelsToTheRight,
-  closePanelsToTheLeft,
-  closeAllPanelsInGroup,
-  copyPathToClipboard,
-} from '#components/panes/tab-context-menu-actions.js';
-import { useSelector } from '@xstate/react';
-import { useProject } from '#hooks/use-project.js';
-import { NativeFileManagerIcon, useRevealInFileManager } from '#hooks/use-native-file-manager.js';
+import { NativeFileManagerIcon } from '#hooks/use-native-file-manager.js';
+import { panelFilePath } from '#components/panes/tab-context-menu-actions.js';
+import { useFileTabActions } from '#components/panes/use-file-tab-actions.js';
 import { withTabContextMenu } from '#components/panes/with-tab-context-menu.js';
-
-type EditorPanelParameters = {
-  filePath: string;
-};
 
 /**
  * Shared context menu content for workbench tabs.
  *
  * Every tab gets close, path, and split operations. File tabs also get
- * file-specific navigation actions.
+ * file-specific navigation actions. The actions are the phone Editor's ⋯ actions too (`useFileTabActions`).
  */
 export function WorkbenchTabContextMenu(properties: IDockviewPanelHeaderProps): React.JSX.Element {
-  const { api } = properties;
-  const { editorRef, projectRef } = useProject();
-  const projectId = useSelector(projectRef, (state) => state.context.project?.id);
-  const revealInFileManager = useRevealInFileManager(projectId);
-
-  const filePath = (properties.params as EditorPanelParameters | undefined)?.filePath;
-
-  const { hasOthers, hasRight, hasLeft } = useMemo(() => {
-    const { panels } = api.group;
-    const currentIndex = panels.findIndex((panel) => panel.id === api.id);
-
-    return {
-      hasOthers: panels.length > 1,
-      hasRight: currentIndex < panels.length - 1,
-      hasLeft: currentIndex > 0,
-    };
-  }, [api]);
-
-  // ── Close actions ──
-  const handleClose = useCallback(() => {
-    api.close();
-  }, [api]);
-
-  const handleCloseOthers = useCallback(() => {
-    closeOtherPanels(api);
-  }, [api]);
-
-  const handleCloseRight = useCallback(() => {
-    closePanelsToTheRight(api);
-  }, [api]);
-
-  const handleCloseLeft = useCallback(() => {
-    closePanelsToTheLeft(api);
-  }, [api]);
-
-  const handleCloseAll = useCallback(() => {
-    closeAllPanelsInGroup(api);
-  }, [api]);
-
-  // ── Copy path ──
-  const handleCopyPath = useCallback(() => {
-    if (filePath) {
-      void copyPathToClipboard(filePath);
-    }
-  }, [filePath]);
-
-  // ── Split actions ──
-  const handleSplitRight = useCallback(() => {
-    api.moveTo({ group: api.group, position: 'right' });
-  }, [api]);
-
-  const handleSplitDown = useCallback(() => {
-    api.moveTo({ group: api.group, position: 'bottom' });
-  }, [api]);
-
-  // ── Navigation actions ──
-  const handleOpenInViewer = useCallback(() => {
-    if (filePath) {
-      projectRef.send({ type: 'openInViewer', entryPath: filePath });
-    }
-  }, [projectRef, filePath]);
-
-  const handleRevealInFileTree = useCallback(() => {
-    if (filePath) {
-      api.updateParameters({ filesOpen: true });
-      api.setActive();
-      requestAnimationFrame(() => {
-        editorRef.send({ type: 'revealFileInTree', path: filePath });
-      });
-    }
-  }, [api, editorRef, filePath]);
+  const { api, containerApi } = properties;
+  const filePath = panelFilePath(properties);
+  const {
+    hasOthers,
+    hasRight,
+    hasLeft,
+    close: handleClose,
+    closeOthers: handleCloseOthers,
+    closeRight: handleCloseRight,
+    closeLeft: handleCloseLeft,
+    closeAll: handleCloseAll,
+    copyPath: handleCopyPath,
+    splitRight: handleSplitRight,
+    splitDown: handleSplitDown,
+    openInViewer: handleOpenInViewer,
+    revealInFiles: handleRevealInFileTree,
+    revealInFileManager,
+  } = useFileTabActions({ api, containerApi, filePath });
 
   return (
     <>

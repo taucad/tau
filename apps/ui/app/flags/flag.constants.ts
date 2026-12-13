@@ -161,26 +161,12 @@ export const flagRegistry = {
     label: 'Comment pins',
     description: 'Pin numbered comments on the model and mark up images for the chat',
   },
-  humanProse: {
-    showInExperimental: false,
-    schema: z.boolean().default(false),
-    posthogKey: 'human-prose',
-    label: 'Human-friendly replies',
-    description: "The agent's replies talk about the part and its practical effects in plain language",
-  },
   admissionOrder: {
     showInExperimental: false,
     schema: z.boolean().default(false),
     label: 'Admission order',
     description:
       'Mount the viewer, workbench and other panes one at a time behind the chat lane (STO-25 E2c). Off until the operator reads gate G8 on staging',
-  },
-  trustFromRows: {
-    showInExperimental: false,
-    schema: z.boolean().default(false),
-    label: 'Trust from rows',
-    description:
-      'Answer unchanged files from the trust table instead of reading them (STO-25 E1b). Off until its entry facts hold (gate G7); a change applies at the next session',
   },
   tauDebug: {
     showInExperimental: true,

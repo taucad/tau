@@ -21,12 +21,21 @@ import { requestRefRemoval } from '#routes/w.$workspace.$project/revision-ref-re
 import { conflictLine, lanesScenarios } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import type { LanesScenario } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-copy';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 
 const projectSnapshot = { context: { project: { syncChats: true } } };
 const editorSnapshot = { context: { focusedChatId: undefined } };
 const projectRef = { getSnapshot: () => projectSnapshot, subscribe: () => ({ unsubscribe: () => undefined }) };
 const editorRef = { getSnapshot: () => editorSnapshot, subscribe: () => ({ unsubscribe: () => undefined }) };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'p', projectRef, editorRef }) }));
+const cloudProject = projectIdSchema.parse('proj_BranchBranchBranch100');
+/* The open copy's route key and the cloud project it holds; a working-copy case swaps both in. */
+const projectIds: { projectId: string; cloudProjectId: ProjectId | undefined } = {
+  projectId: 'p',
+  cloudProjectId: cloudProject,
+};
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ ...projectIds, projectRef, editorRef }) }));
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   useProjectWorkspace: () => ({ openPanel: vi.fn() }),
 }));
@@ -106,6 +115,8 @@ beforeEach(() => {
   revisionStatusHarness.role = 'owner';
   vi.mocked(requestRefRemoval).mockReset();
   placeChat.mockClear();
+  projectIds.projectId = 'p';
+  projectIds.cloudProjectId = cloudProject;
 });
 
 describe('a decision that travels (D14)', () => {
@@ -466,9 +477,29 @@ describe('another device’s conflict, on its card (D3, D14)', () => {
     expect(dialog).toHaveTextContent(`refs/heads/${line}`);
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
 
-    expect(requestRefRemoval).toHaveBeenCalledWith('p', `refs/heads/${line}`);
+    expect(requestRefRemoval).toHaveBeenCalledWith(cloudProject, `refs/heads/${line}`);
     expect(revisionStatusHarness.commands.syncNow).toHaveBeenCalled();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  /* Route-key cloud identity S6: the open copy's route key named the line, and Tau Cloud answered 404. */
+  it('should dismiss a working copy’s conflict from the cloud project it holds, and offer nothing before that is known', async () => {
+    const user = userEvent.setup();
+    const copy = mintWorkingCopyFixture();
+    vi.mocked(requestRefRemoval).mockResolvedValue({ kind: 'removed' });
+    projectIds.projectId = copy.routeKey;
+    projectIds.cloudProjectId = undefined;
+    const unresolved = decision(foreign);
+    expect(screen.queryByRole('button', { name: 'Dismiss this conflict…' })).not.toBeInTheDocument();
+    unresolved.unmount();
+
+    projectIds.cloudProjectId = copy.projectId;
+    decision(foreign);
+    await user.click(screen.getByRole('button', { name: 'Dismiss this conflict…' }));
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(requestRefRemoval).toHaveBeenCalledExactlyOnceWith(copy.projectId, `refs/heads/${line}`);
+    copy.forget();
   });
 
   it('should say who may dismiss it when the remote refuses', async () => {

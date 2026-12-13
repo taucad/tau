@@ -13,7 +13,13 @@ import type { Chat, MyUIMessage } from '@taucad/chat';
 import { resolveKernel } from '@taucad/types/constants';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { DraftAttachmentModel } from '@taucad/chat-ui/hooks/draft.machine';
-import { lifecycleRow, logRow, publishLogRows, runningRows } from '#machines/chat-projection.fixture.js';
+import {
+  lifecycleRow,
+  logRow,
+  publishLogPage,
+  publishLogRows,
+  runningRows,
+} from '#machines/chat-projection.fixture.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
 
@@ -1027,6 +1033,37 @@ describe('ActiveChatProvider', () => {
     expect(result.current.composer.status).toBe('ready');
   });
 
+  it('keeps the composer’s last caught-up activity while the log is read in pages (turn reduction TD1)', () => {
+    const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
+      wrapper: createSessionWrapper('chat_paged'),
+    });
+
+    act(() => {
+      publishLogRows(result.current.store, 'chat_paged', runningRows());
+    });
+    expect(result.current.composer.agentActivity).toBe('working');
+
+    /* A page that folds the run's end while the log runs on past it: the log as last read still says running. */
+    act(() => {
+      publishLogPage(result.current.store, 'chat_paged', [lifecycleRow(2, 'completed')], { cursor: 2, endCursor: 6 });
+    });
+    expect(result.current.composer.agentActivity).toBe('working');
+
+    act(() => {
+      publishLogPage(
+        result.current.store,
+        'chat_paged',
+        [
+          lifecycleRow(3, 'admitted', 'run_2'),
+          lifecycleRow(4, 'running', 'run_2'),
+          lifecycleRow(5, 'completed', 'run_2'),
+        ],
+        { cursor: 3, endCursor: 6 },
+      );
+    });
+    expect(result.current.composer.agentActivity).toBe('ready');
+  });
+
   it('reads the chat’s automatic-resume wait from its session machine, and drops it once the run moves on (audit R5)', () => {
     resetAutoResumes();
     const unpublish = publishChatTurnAdmission({ routeKey: 'home', chatId: 'chat_auto_resume' }, async () => {
@@ -1081,6 +1118,26 @@ describe('ActiveChatProvider', () => {
       result.current.composer.stop('stop-button');
     });
     expect(result.current.composer.agentActivity).toBe('stopping');
+  });
+
+  it('repaints the composer’s activity on a log read, through its added `subscribeProjection` (TD4’s wake table)', () => {
+    const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
+      wrapper: createSessionWrapper('chat_activity_wake'),
+    });
+    act(() => {
+      publishLogRows(result.current.store, 'chat_activity_wake', runningRows());
+    });
+    expect(result.current.composer.agentActivity).toBe('working');
+
+    act(() => {
+      publishLogRows(
+        result.current.store,
+        'chat_activity_wake',
+        [logRow(2, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'requested', reason: 'approval' })],
+        2,
+      );
+    });
+    expect(result.current.composer.agentActivity).toBe('approval-required');
   });
 
   it('marks a projected run stopping locally when stop() is called', () => {

@@ -3,7 +3,6 @@ import { useSelector } from '@xstate/react';
 import type { ChatSnapshot, SnapshotKernel } from '@taucad/chat';
 import { buildSnapshotKernel } from '@taucad/chat/prompts';
 import type { KernelOwner, KernelRoutingProfile } from '@taucad/chat/prompts';
-import type { ProseStyle } from '@taucad/chat/constants';
 import type { KernelPreference } from '@taucad/types/constants';
 import type { WorkbenchEntries, WorkbenchNode, WorkbenchTab, WorkbenchView } from '@taucad/workbench';
 import type { FileEntry } from '@taucad/types';
@@ -112,22 +111,20 @@ export const projectViewerSelection = (
 
 /**
  * The snapshot's `kernel` object (AKS-7): the facts an external agent reads to keep or choose a kernel, rendered from
- * the same state the Tau agent's kernel text is. Its text follows the chat's prose style, so a `human` chat's snapshot
- * asks for no kernel announcement (agent user-facing prose blueprint, C6).
+ * the same state the Tau agent's kernel text is, so it asks for no kernel announcement (agent user-facing prose
+ * blueprint, C6).
  */
 export const projectSnapshotKernel = (
   input: Readonly<{
     preference: KernelPreference;
     owner: KernelOwner | undefined;
     profile: KernelRoutingProfile;
-    proseStyle?: ProseStyle | undefined;
   }>,
 ): SnapshotKernel =>
   buildSnapshotKernel({
     preference: input.preference,
     ...(input.owner === undefined ? {} : { owner: input.owner }),
     profile: input.profile,
-    ...(input.proseStyle === undefined ? {} : { proseStyle: input.proseStyle }),
   });
 
 /**
@@ -252,7 +249,7 @@ export const snapshotManifestOf = (bytes: Uint8Array<ArrayBuffer>): string | und
   }
 };
 
-export function useChatSnapshot(preference: KernelPreference, proseStyle?: ProseStyle): ChatSnapshot | undefined {
+export function useChatSnapshot(preference: KernelPreference): ChatSnapshot | undefined {
   const projectContext = useProject({ enableNoContext: true });
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- chat can mount without the project workspace provider.
   const layoutController = useProjectWorkspace({ enableNoContext: true })?.layoutController;
@@ -433,7 +430,6 @@ export function useChatSnapshot(preference: KernelPreference, proseStyle?: Prose
       preference,
       owner,
       profile: routingProfile,
-      proseStyle,
     });
 
     return snapshot;
@@ -454,6 +450,5 @@ export function useChatSnapshot(preference: KernelPreference, proseStyle?: Prose
     preference,
     owner,
     routingProfile,
-    proseStyle,
   ]);
 }

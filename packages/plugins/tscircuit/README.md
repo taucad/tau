@@ -52,15 +52,44 @@ const pcb = document.view('pcb', { options: { pinNumbers: true } });
 const outcome = await pcb.rendering();
 ```
 
-Rendering is offline by default: local autorouter, no parts engine. `fetch` is disabled while the board
-evaluates and while the GLB is built, and each attempted URL becomes a `warning` issue naming it. Tau's
+Evaluation is offline: local autorouter, no parts engine, and `fetch` is disabled while the board
+evaluates and while the GLB is built, so each attempted URL becomes a `warning` issue naming it. The one
+network use is part assets on tscircuit's hosts (the kernel's declared `permissions.network`): 3D models on
+its model CDN (`https://modelcdn.tscircuit.com`), and `kicad:` footprints outside the pack below on its KiCad
+library cache (`https://kicad-mod-cache.tscircuit.com`, only `/<Library>/<Footprint>.kicad_mod` and its
+`.step` model). The board view downloads each distinct model, and evaluation each such footprint, once, from
+its canonical URL with no credentials and no referrer, into the project's asset store
+(`node_modules/.tau-tscircuit/`, content-addressed), and every later render and runtime reads it from there;
+a stored footprint is never requested again, so a change on the mutable cache does not change the board.
+Downloads are bounded (15 s and 32 MiB per request, four at a time) and stop when the operation is
+cancelled. Any other URL is never requested. The kernel option `parts: 'local'` (Tau's locked acquisition
+profile sets it) renders only from what the store already holds; assets added to the store later re-render
+the board. A part
+whose `cadModel` cannot be loaded (a remote model the store does not hold under `parts: 'local'`, a model on
+another host, a VRML-only model, or a model that fails to download or load) renders as a
+placeholder body inside its courtyard with one `warning` naming the part, the host and the reason; the
+board view never fails because of a model. `data:` URL models load from their own bytes. Tau's
 bundled KiCad pack (about a hundred footprints: passives, LEDs, diodes, SOT/TO packages, SOIC, TSSOP, QFN,
 QFP and DIP ICs, headers, connectors, crystals, switches and modules) gives common parts real 3D bodies
 offline: plain footprint strings such as `0603`, `soic8`, `sot23`, `qfn32` or `pinrow4` use the matching
 KiCad model, and `kicad:` footprints in the pack, such as `kicad:Package_SO/SOIC-8_3.9x4.9mm_P1.27mm`, load
-their KiCad footprint and model. Other `kicad:` names and `jlcpcb:` references produce a `warning` and an
-unplaced part. Set the kernel option `parts: 'online'` to let `kicad:` footprints and
-their models load from tscircuit's part hosts (`*.tscircuit.com`, https only); every other URL stays blocked.
+their KiCad footprint and model. Other `kicad:` names load their footprint and STEP model through the
+asset store, as tscircuit's own resolver does; a name that is not one library and one footprint, a footprint
+the store does not hold under `parts: 'local'` or a failed download leaves the part unplaced with one
+`warning` naming the footprint. A STEP model renders only where the host reads STEP, else as a
+placeholder body. `jlcpcb:` references produce a `warning` and an unplaced part.
+
+Models and footprints in the project load offline. Importing a `.glb`, `.gltf`, `.obj`, `.stl`, `.step`,
+`.stp` or `.kicad_mod` file evaluates to its root-relative project path (`import body from './part.step'`
+gives `'/part.step'`), and a `cadModel` path string starting with `./` or `/` names a project file too;
+both resolve against the project root. The kernel reads the file from the runtime filesystem, so the
+handle keeps only the reference, never the bytes, and each referenced file is a build dependency: editing
+it re-renders the board. A path string is seen only when it is a literal in the source. A glTF model must
+embed its buffers (`data:` URIs), as the converter does not read sibling files. A missing model renders as
+a placeholder body with a `missing-file` warning; an import of a missing file fails the build at the
+import. A `.kicad_mod` footprint (`import pads from './part.kicad_mod'`, then `footprint={pads}`, or
+the path as a string) places its SMD, plated and non-plated pads and its silkscreen lines; Y is flipped
+from KiCad's frame to tscircuit's.
 
 The `schematic` view takes a `theme` option (`light` by default, `dark`, or `engineering` for KiCad's
 colours) and the `pcb` view a `palette` option (`fabrication` by default, drawing the top side in the

@@ -55,6 +55,11 @@ describe('rpc.constants', () => {
       expect(mutatingRpcNames.has(rpcName.evaluateModel)).toBe(false);
       expect(readOnlyRpcNames.has(rpcName.resolveSkill)).toBe(true);
     });
+
+    it('classifies send_files read-only beside export_model: it changes no file it delivers', () => {
+      expect(readOnlyRpcNames.has(rpcName.sendFiles)).toBe(true);
+      expect(readOnlyRpcNames.has(rpcName.exportModel)).toBe(true);
+    });
   });
 
   describe('resolveGeoSpecRunBudget', () => {

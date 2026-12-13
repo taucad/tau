@@ -6,7 +6,7 @@ import axe from 'axe-core';
 import { StrictMode, Suspense, use, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { DockviewApi, IDockviewHeaderActionsProps } from 'dockview-react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { Allotment } from '#components/panes/allotment.js';
@@ -104,6 +104,12 @@ const afterLayout = async (change: () => void): Promise<void> => {
 };
 
 afterEach(cleanup);
+
+/* These suites measure the desktop chrome. Under `md` every dock hides its tab strip (Mobile UI Policy, Rule 14), so
+ * each test starts at a desktop width. */
+beforeEach(async () => {
+  await page.viewport(1300, 650);
+});
 
 describe('Dockview tab close action in Chromium', () => {
   it('should close each tab from its own glyph, without a group-level close or nested interactive', async () => {

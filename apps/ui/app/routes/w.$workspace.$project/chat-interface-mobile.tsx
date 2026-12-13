@@ -1,46 +1,27 @@
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DockviewApi } from 'dockview-react';
 import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
 import { ProjectHeldCopyBanner } from '#routes/w.$workspace.$project/project-held-copy-banner.js';
-import { cn } from '@taucad/ui/utils/cn';
-import { DensityProvider } from '@taucad/ui/components/density-context';
 import { useAdmissionCommitRef } from '#hooks/use-admission.js';
-import { ChatInterfaceNav, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
-import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
-import { ControlSurface } from '@taucad/ui/components/control-surface';
-import {
-  mobileWorkbenchNavigationHeight,
-  mobileWorkbenchNavigationHiddenHeight,
-} from '#components/mobile-workbench-navigation.js';
 import type { MobileWorkbenchDestinationCue } from '#components/mobile-workbench-navigation.js';
-import { mobileDrawerDetentNames, mobileDrawerOpenSnapPoint } from '@taucad/ui-core/constants/editor.constants';
+import { projectWorkbenchDestinations } from '#components/mobile-workbench-navigation.js';
+import { mobileDrawerOpenSnapPoint } from '@taucad/ui-core/constants/editor.constants';
 import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
 import { useChatInterfaceState } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { secondarySurfaceGroups } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import { viewName } from '#workbench-records/view-titles.js';
 import { DockviewStyles } from '#components/panes/dockview-styles.js';
 import { ViewerDockview } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import type { ViewerFileActions } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
-import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@taucad/ui/components/drawer';
 import { ChatHistoryGate, ChatInterfaceSessionGate } from '#routes/w.$workspace.$project/focused-chat-gate.js';
 import { WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.js';
-import { OpenWaitReveal, PaneWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
+import { OpenWaitReveal } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { handOffRevealContext } from '#components/hand-off/hand-off-store.js';
-import type { ProjectWaitShape } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { frameHintKey, writePhoneFrameHint } from '#lib/frame-hint.js';
-import {
-  FloatingPanel,
-  FloatingPanelClose,
-  FloatingPanelContent,
-  FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
-  SheetHeaderStatusContext,
-  SheetTitleContext,
-} from '#components/ui/floating-panel.js';
+import { SheetHeaderStatusContext } from '#components/ui/floating-panel.js';
 import {
   CoveringSheetFailure,
   CoveringSheetProvider,
@@ -50,8 +31,9 @@ import { useFeature } from '#flags/use-feature.js';
 import { useProject } from '#hooks/use-project.js';
 import { useProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import { MobileProjectTopBar } from '#routes/w.$workspace.$project/mobile-project-top-bar.js';
+import { MobilePane, MobileWorkbenchShell } from '#routes/w.$workspace.$project/mobile-workbench-shell.js';
+import type { MobileSurfaceProfile } from '#routes/w.$workspace.$project/mobile-workbench-shell.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /* B-27, D-UI-16: every panel but the chat is its own chunk, loaded when its surface
  * first opens. Only the active surface is mounted (Terminal survives hiding), so a phone that
@@ -123,59 +105,6 @@ const ProjectTerminalPane = lazyCode(async () => {
   const module = await import('#components/terminal/terminal-pane.js');
   return { default: module.ProjectTerminalPane };
 });
-
-/** Each surface's content shape while its code arrives (Progressive Loading Policy rule 15); none for a shapeless one. */
-const mobileSurfaceShapes: Readonly<Partial<Record<MobilePanelId, ProjectWaitShape>>> = {
-  chat: 'transcript',
-  files: 'tree',
-  parameters: 'fields',
-  editor: 'code',
-  details: 'fields',
-  converter: 'fields',
-  share: 'list',
-  revisions: 'list',
-  'model-tree': 'tree',
-  kinematics: 'list',
-  print: 'fields',
-  agents: 'list',
-  jobs: 'list',
-  kernel: 'list',
-  console: 'list',
-};
-
-/** A surface's body while its code arrives: its shape on the open's clock, or nothing for a shapeless surface. */
-function MobileSurfaceWait({ id }: { readonly id: MobilePanelId }): React.ReactNode {
-  const shape = mobileSurfaceShapes[id];
-  return shape === undefined ? null : <PaneWaitSkeleton shape={shape} label={surfaceTitle(id)} />;
-}
-
-/** A Workbench pane in the sheet: its title, a named Close, then the body the desktop pane renders (D4). */
-function MobilePane({
-  id,
-  children,
-  onOpenChange,
-}: {
-  readonly onOpenChange?: (open: boolean) => void;
-  readonly id: MobilePanelId;
-  readonly children: React.ReactNode;
-}): React.ReactNode {
-  const title = surfaceTitle(id);
-  return (
-    <FloatingPanel isOpen side='right' onOpenChange={onOpenChange}>
-      <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>{title}</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose icon={CloseIcon} label={`Close ${title}`} tooltipContent={() => `Close ${title}`} />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
-        <FloatingPanelContentBody className='flex min-h-0 flex-col overflow-hidden p-0'>
-          <Suspense fallback={<MobileSurfaceWait id={id} />}>{children}</Suspense>
-        </FloatingPanelContentBody>
-      </FloatingPanelContent>
-    </FloatingPanel>
-  );
-}
 
 /** Debug panes refuse as their desktop panes do while debug mode is off. */
 function DebugGate({
@@ -302,35 +231,9 @@ function MobileSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
 /** The open's status in a covering sheet's header: one element, so the header slot keeps it across renders. */
 const coveringSheetStatus = <CoveringSheetStatus />;
 
-/** A snap point's visible height as a CSS length: a fraction of the viewport, or a fixed height. */
-// oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
-function snapPointLength(point: number | string | null): string {
-  return typeof point === 'string' ? point : `${Number(point)} * 100dvh`;
-}
-
 /* E2c: the phone has the viewer's pane and no pane of its own for the workbench and `other` units. */
 const layoutUnits = ['workbench', 'other'] as const;
 const noUnits = [] as const;
-
-/**
- * A sheet that starts where it rests. Vaul paints a sheet with snap points first at `--initial-transform` (100%, below
- * the screen), then moves it to its detent, `--snap-point-height`, with a transition once its effects run: on load that
- * is a slide up the whole sheet (M3). Starting at the detent leaves the move nothing to travel.
- */
-const restingEntrance: Record<`--${string}`, string> = { '--initial-transform': 'var(--snap-point-height)' };
-
-const textEntryInputTypes = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number']);
-
-/** Escape inside a field or the code editor belongs to that control (clear, close a suggestion), not to the sheet. */
-function isEditingTarget(target: EventTarget | undefined): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  if (target instanceof HTMLInputElement) {
-    return textEntryInputTypes.has(target.type);
-  }
-  return target instanceof HTMLTextAreaElement || target.isContentEditable || target.closest('.cm-editor') !== null;
-}
 
 const clippingOverflow = new Set(['auto', 'scroll', 'hidden', 'clip']);
 
@@ -535,18 +438,27 @@ function useChatCue(): MobileWorkbenchDestinationCue | undefined {
   return undefined;
 }
 
+/** The project page's surfaces: Chat, Parameters, Model and All on the bar; All lists every other registry pane. */
+const projectSurfaceProfile: MobileSurfaceProfile = {
+  destinations: projectWorkbenchDestinations,
+  surfaceGroups: secondarySurfaceGroups,
+  Surface: MobileSurface,
+  pinnedSurface: 'chat',
+  sheetTitle: 'Chat Interface',
+  sheetDescription: 'Chat Interface - use navigation tabs to switch between panels',
+};
+
 export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
+  const state = useChatInterfaceState();
   const {
     isEditorReady,
     isLayoutRestored,
     activeTab,
-    handleTabChange,
     drawerOpen,
     handleDrawerChange,
-    snapPoints,
     activeSnapPoint,
     handleSnapChange,
-  } = useChatInterfaceState();
+  } = state;
   /* E2c (`admissionOrder` flag): the layout ends the units it has no pane for. The urgent outputs are reported by the
    * transcript lane (`ChatHistoryGate`) while the sheet shows it, and otherwise by the shown workspace's own commit,
    * below the reveal and the session gate. Without the flag no ref exists. */
@@ -561,12 +473,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
     () => new Map([...viewRecords].map(([id, record]) => [id, viewName(record)])),
     [viewRecords],
   );
-  const navigationRef = useRef<HTMLDivElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
   const [section, setSection] = useState<HTMLElement>();
-  const attachSection = useCallback<React.RefCallback<HTMLElement>>((element) => {
-    setSection(element ?? undefined);
-  }, []);
 
   // React keeps the pane in one portal; only its host DOM node moves with the drawer's transient slot.
   const [terminalHost, setTerminalHost] = useState<HTMLDivElement>();
@@ -603,57 +510,20 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
     },
     [handleDrawerChange],
   );
-
-  /* M3: the sheet the workspace loads with (a surface restored from storage) is already where it rests, so it appears
-   * there instead of sliding up from below the screen. Until that first presentation ends or the person chooses a
-   * surface, the sheet's entrance starts at vaul's resting offset; every later opening answers a gesture and slides. */
-  const [entersAtRest, setEntersAtRest] = useState(true);
-  const [wasOpen, setWasOpen] = useState(drawerOpen);
-  if (wasOpen !== drawerOpen) {
-    setWasOpen(drawerOpen);
-    if (!drawerOpen) {
-      setEntersAtRest(false);
-    }
-  }
-
-  // A surface the person chooses takes focus; one restored from storage or opened by the app does not.
-  const surfaceToFocus = useRef<MobilePanelId | undefined>(undefined);
-  const chooseSurface = useCallback(
-    (id: MobilePanelId) => {
-      // Choosing the open surface changes nothing, so no focus is owed to a later, app-opened visit.
-      const isUnchanged = id === activeTab && drawerOpen;
-      surfaceToFocus.current = id === 'viewer' || isUnchanged ? undefined : id;
-      setEntersAtRest(false);
-      handleTabChange(id);
-    },
-    [activeTab, drawerOpen, handleTabChange],
+  // The shell owns this pane above the drawer so hiding it preserves the session.
+  const terminalSurfaceSlot = useCallback(
+    (id: MobilePanelId) => (id === 'terminal' ? <div ref={attachTerminalSlot} className='size-full' /> : undefined),
+    [attachTerminalSlot],
   );
-  useEffect(() => {
-    if (surfaceToFocus.current === activeTab && drawerOpen && section) {
-      surfaceToFocus.current = undefined;
-      section.focus({ preventScroll: true });
-    }
-  }, [activeTab, drawerOpen, section]);
 
   const raiseOneDetent = useCallback(() => {
     handleSnapChange(1);
   }, [handleSnapChange]);
+  // The person moved the sheet (a drag or the grabber's keys): their detent holds over what is on screen now.
   const acknowledgeDecisions = useRaiseWhenClipped(
     section,
     drawerOpen ? raisableDetent(activeSnapPoint) : undefined,
     raiseOneDetent,
-  );
-  const chooseSnapPoint = useCallback(
-    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
-    (value: number | string | null): void => {
-      // The person moved the sheet (a drag or the grabber's keys): their detent holds over what is on screen now. Vaul's
-      // reset after the sheet closes is not a move.
-      if (drawerOpen) {
-        acknowledgeDecisions();
-      }
-      handleSnapChange(value);
-    },
-    [acknowledgeDecisions, drawerOpen, handleSnapChange],
   );
 
   /* The frame hint mirrors the surface the editor machine holds, so the next load of this project draws its phone
@@ -666,43 +536,19 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
     }
   }, [isEditorReady, activeTab]);
 
-  /* The surface the drawer shows: the active one, and while the drawer closes to the Model view, the one it held, so
-   * it slides down with its content on vaul's transition instead of emptying first (OP74). */
-  const [shownTab, setShownTab] = useState(activeTab);
-  if (activeTab !== 'viewer' && activeTab !== shownTab) {
-    setShownTab(activeTab);
-  }
-
-  /* OP15: a surface opened from All names itself with a title capsule that opens All again, the pane switcher. */
-  const [isAllOpen, setIsAllOpen] = useState(false);
-  /* Everything but the bar's own destinations (Chat, Parameters, Model) is reached through All, as the bar marks it. */
-  const isAllSurface = shownTab !== 'chat' && shownTab !== 'parameters' && shownTab !== 'viewer';
-  const renderSwitcherTitle = useCallback(
-    (title: string) => (
-      <ControlSurface surface='chrome' controlSize='chrome'>
-        <TitleCapsule
-          title={title}
-          data-slot='pane-switcher'
-          aria-haspopup='dialog'
-          aria-expanded={isAllOpen}
-          aria-description='Switch surface'
-          onClick={() => {
-            setIsAllOpen(true);
-          }}
-        />
-      </ControlSurface>
-    ),
-    [isAllOpen],
-  );
-
-  const isViewerTab = activeTab === 'viewer';
-  const sheetHeight = snapPointLength(activeSnapPoint);
-  /* OP83: the chat's composer is the drawer's bottom-pinned slot, so the chat fills the drawer and the slot's lift
-   * keeps the composer on the visible bottom; every other surface takes the detent's visible height. */
-  const isPinnedSurface = shownTab === 'chat';
   /* A sheet at full covers the viewer, which carries the open's status and failure: the sheet carries them instead
    * (its header's trailing slot and its body), and the covered viewer is inert (Progressive Loading Policy rule 17). */
-  const isCovering = drawerOpen && !isViewerTab && activeSnapPoint === 1;
+  const isCovering = drawerOpen && activeTab !== 'viewer' && activeSnapPoint === 1;
+  const wrapSheet = useCallback(
+    (sheet: React.ReactNode) => (
+      <CoveringSheetProvider isCovering={isCovering}>
+        <SheetHeaderStatusContext.Provider value={isCovering ? coveringSheetStatus : undefined}>
+          {sheet}
+        </SheetHeaderStatusContext.Provider>
+      </CoveringSheetProvider>
+    ),
+    [isCovering],
+  );
 
   return (
     <>
@@ -721,182 +567,56 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
             {/* The route's busy state while the workspace is drawn but not shown, outside it so it is exposed: the phone
              * frame is hidden from assistive technology, and the gates' marker is gone once the workspace mounts. */}
             {isLayoutRestored ? null : <WorkspaceOpening />}
-            <div
-              /* Until the stored layout is read the surface is the default, not this project's: the phone frame stands in for
-               * the workspace, which is drawn but not shown, and gives way to it in the commit the layout is restored
-               * (A15c, `PhoneFrame`). */
-              data-mobile-workspace={isLayoutRestored ? 'ready' : 'opening'}
-              /* The shown surface, once shown: the frame's composer box waits for the chat's composer to adopt its input and
-               * hides, keeping the text, while the sheet shows another surface (`WorkspaceFrame`). */
-              data-mobile-tab={isLayoutRestored ? activeTab : undefined}
-              className={cn(
-                'data-[mobile-workspace=opening]:invisible',
-                // --nav-height is the height of the navigation tabs
-                'absolute inset-0 flex size-full flex-col overflow-hidden',
-                /* OP50: the bar hides under an open drawer, which then docks on the safe area. */
-                drawerOpen ? mobileWorkbenchNavigationHiddenHeight : mobileWorkbenchNavigationHeight,
-                'md:hidden', // Hidden on desktop
-                // No entrance on load (U9, LI5): the workspace paints in its final state over the phone frame's boxes.
-              )}
+            <MobileWorkbenchShell
+              profile={projectSurfaceProfile}
+              state={state}
+              rootAttributes={{
+                /* Until the stored layout is read the surface is the default, not this project's: the phone frame
+                 * stands in for the workspace, which is drawn but not shown, and gives way to it in the commit the
+                 * layout is restored (A15c, `PhoneFrame`). */
+                'data-mobile-workspace': isLayoutRestored ? 'ready' : 'opening',
+                /* The shown surface, once shown: the frame's composer box waits for the chat's composer to adopt its
+                 * input and hides, keeping the text, while the sheet shows another surface (`WorkspaceFrame`). */
+                'data-mobile-tab': isLayoutRestored ? activeTab : undefined,
+              }}
+              /* W2 (D2, EQ2 = H1): the project's top bar — sidebar, title with status line, Share. */
+              topBar={<MobileProjectTopBar />}
+              stage={
+                <>
+                  <ViewerDockview onApiChange={setViewerApi} onFileActionsChange={setViewerFileActions} />
+                  <ProjectManifestIssueBanner />
+                  <ProjectHeldCopyBanner />
+                  {/* Renders the shared failure notice or WorkspaceUnavailableRecovery depending on which gate has
+                      failed. See Audit R8 for rationale. */}
+                  <ProjectUnavailableOverlay />
+                </>
+              }
+              isStageInert={isCovering}
+              wrapSheet={wrapSheet}
+              surfaceSlot={terminalSurfaceSlot}
+              /* The covered viewer's failure, over whatever the sheet shows (rule 21). */
+              sheetOverlay={<CoveringSheetFailure />}
+              sheetChildren={
+                /* Rendered inside the drawer, so the Terminal's header is the drawer bar every pane has; its host node
+                   is what moves into the drawer's slot. */
+                terminalHost
+                  ? createPortal(
+                      <MobilePane id='terminal' onOpenChange={closeTerminal}>
+                        <ProjectTerminalPane />
+                      </MobilePane>,
+                      terminalHost,
+                    )
+                  : null
+              }
+              chatCue={chatCue}
+              viewerApi={viewerApi}
+              viewerNames={viewerNames}
+              fileActions={viewerFileActions}
+              onSectionChange={setSection}
+              onSnapChosen={acknowledgeDecisions}
             >
               {isTranscriptMounted || shellCommitRef === undefined ? null : <span hidden ref={shellCommitRef} />}
-              {/* W2 (D2, EQ2 = H1): the project's top bar — sidebar, title with status line, Share. */}
-              <MobileProjectTopBar />
-              {/* Main viewer - always visible. Its box changes size in one step: an animated size
-          reallocates the canvas and every render target on each frame of the transition. */}
-              <div
-                className='relative min-h-0 flex-1'
-                inert={isCovering || undefined}
-                style={{
-                  paddingBottom: isViewerTab ? 'var(--nav-offset)' : `calc(${sheetHeight})`,
-                }}
-              >
-                <ViewerDockview onApiChange={setViewerApi} onFileActionsChange={setViewerFileActions} />
-                <ProjectManifestIssueBanner />
-                <ProjectHeldCopyBanner />
-
-                {/* Renders the shared failure notice or WorkspaceUnavailableRecovery
-            depending on which gate has failed. See Audit R8 for rationale. */}
-                <ProjectUnavailableOverlay />
-              </div>
-
-              <CoveringSheetProvider isCovering={isCovering}>
-                <SheetHeaderStatusContext.Provider value={isCovering ? coveringSheetStatus : undefined}>
-                  <SheetTitleContext.Provider value={isAllSurface ? renderSwitcherTitle : undefined}>
-                    {/* R2-5, OP61: the whole drawer drags (its grabber and header always, its content while scrolled to
-                      the top; a scrolled list scrolls first), and its controls keep their taps. */}
-                    <Drawer
-                      modal={false}
-                      open={drawerOpen}
-                      snapPoints={snapPoints}
-                      detentNames={mobileDrawerDetentNames}
-                      activeSnapPoint={activeSnapPoint}
-                      setActiveSnapPoint={chooseSnapPoint}
-                      onOpenChange={handleDrawerChange}
-                    >
-                      <DrawerTitle className='sr-only' id='drawer-title'>
-                        Chat Interface
-                      </DrawerTitle>
-                      <DrawerDescription className='sr-only' id='drawer-description'>
-                        Chat Interface - use navigation tabs to switch between panels
-                      </DrawerDescription>
-
-                      {/* This docked panel shares interaction with the viewer. Always rendered: vaul runs its own open
-                        and close transitions from the controlled `open` (OP74), and switching surfaces while open swaps
-                        the content at the current snap. */}
-                      <DrawerContent
-                        /* OP26, OP50: full width, docked on the safe-area bottom over the hidden tab bar, square bottom
-                           corners and the concentric 39px top; on the one drawer ground (OP12). */
-                        placement='docked'
-                        ref={sheetRef}
-                        aria-labelledby='drawer-title'
-                        aria-describedby='drawer-description'
-                        className={cn(
-                          'flex-1',
-                          // The drawer is portalled out of the shell; the bar is hidden under it, so it docks on the safe area.
-                          mobileWorkbenchNavigationHiddenHeight,
-                          'data-[vaul-drawer-direction=bottom]:max-h-[100dvh]',
-                          'data-[vaul-drawer-direction=bottom]:mt-0',
-                          // With the keyboard open the drawer stands on the keyboard's edge: no safe area under it.
-                          'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:pb-0',
-                          /* The grabber's 44px target still reaches over the pane header's grab strip (D4), now that
-                             the content drags too (R2-5). */
-                          'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
-                        )}
-                        style={{
-                          height: '100%',
-                          ...(entersAtRest ? restingEntrance : undefined),
-                        }}
-                        onEscapeKeyDown={(event) => {
-                          if (isEditingTarget(event.target ?? undefined)) {
-                            event.preventDefault();
-                          }
-                        }}
-                        onCloseAutoFocus={(event) => {
-                          // Closing returns focus to the nav's current destination (the Model), not to the page.
-                          event.preventDefault();
-                          const focused = document.activeElement;
-                          if (!focused || focused === document.body || sheetRef.current?.contains(focused)) {
-                            navigationRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
-                          }
-                        }}
-                      >
-                        {/* The active surface, named by its title; the nav's destinations are buttons, not tabs. */}
-                        <section
-                          ref={attachSection}
-                          tabIndex={-1}
-                          aria-label={surfaceTitle(shownTab)}
-                          data-slot='mobile-surface'
-                          className={cn(
-                            'flex flex-col p-0 outline-none',
-                            // A pinned surface fills the drawer; its slot's lift keeps the composer on screen (OP83).
-                            isPinnedSurface && 'min-h-0 flex-1',
-                            // Its top corners follow the sheet's, less the grabber row above them, so the panel stays inside the curve.
-                            'overflow-hidden rounded-t-[calc(var(--drawer-top-radius)-var(--drawer-handle-height))]',
-                            // While typing, the drawer is the frame above the keyboard and the panel fills it.
-                            'group-data-[keyboard=open]/drawer-content:h-auto! group-data-[keyboard=open]/drawer-content:min-h-0 group-data-[keyboard=open]/drawer-content:flex-1',
-                          )}
-                          style={
-                            isPinnedSurface
-                              ? undefined
-                              : {
-                                  // The visible sheet less its grabber row, its 1px top border and the safe area under its foot.
-                                  height: `calc(${sheetHeight} - var(--drawer-handle-height) - var(--nav-offset) - 1px)`,
-                                }
-                          }
-                        >
-                          {/* OP37: a workbench pane's rows, labels and fields take the pane tier (Rule 13). */}
-                          <DensityProvider density='pane'>
-                            <div className='relative flex min-h-0 flex-1 flex-col'>
-                              {shownTab === 'terminal' ? (
-                                <div ref={attachTerminalSlot} className='size-full' />
-                              ) : (
-                                <Suspense fallback={<MobileSurfaceWait id={shownTab} />}>
-                                  <MobileSurface id={shownTab} />
-                                </Suspense>
-                              )}
-                              {/* The covered viewer's failure, over whatever the sheet shows (rule 21). */}
-                              <CoveringSheetFailure />
-                            </div>
-                          </DensityProvider>
-                        </section>
-                      </DrawerContent>
-                    </Drawer>
-
-                    {terminalHost
-                      ? createPortal(
-                          <MobilePane id='terminal' onOpenChange={closeTerminal}>
-                            <ProjectTerminalPane />
-                          </MobilePane>,
-                          terminalHost,
-                        )
-                      : null}
-                  </SheetTitleContext.Provider>
-                </SheetHeaderStatusContext.Provider>
-              </CoveringSheetProvider>
-
-              {/* Navigation tabs: sticky to the bottom, hidden under an open drawer (OP50) and under the keyboard (OP11). */}
-              <div
-                ref={navigationRef}
-                className={cn(
-                  'pointer-events-auto fixed right-0 bottom-0 left-0 z-40',
-                  // Safari pans the page to show a focused field, which would lift the nav over the composer.
-                  '[:root:has([data-slot=drawer-content][data-keyboard=open])_&]:hidden',
-                )}
-              >
-                <ChatInterfaceNav
-                  activeTab={activeTab}
-                  isSheetOpen={drawerOpen}
-                  chatCue={chatCue}
-                  viewerApi={viewerApi}
-                  viewerNames={viewerNames}
-                  fileActions={viewerFileActions}
-                  isAllOpen={isAllOpen}
-                  onAllOpenChange={setIsAllOpen}
-                  onTabChange={chooseSurface}
-                />
-              </div>
-            </div>
+            </MobileWorkbenchShell>
           </ChatInterfaceSessionGate>
         </handOffRevealContext.Provider>
       </OpenWaitReveal>

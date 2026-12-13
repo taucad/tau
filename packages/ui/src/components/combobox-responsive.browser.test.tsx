@@ -1,10 +1,18 @@
 import '#components/select.browser.css';
 import { useState } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
 import { ComboBoxResponsive } from '#components/combobox-responsive.js';
+import type { ComboBoxGroup } from '#components/combobox-responsive.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+
+declare module 'vitest/internal/browser' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
+  interface BrowserCommands {
+    emulateReducedMotion(reduce: boolean): Promise<void>;
+  }
+}
 
 const items = Array.from({ length: 60 }, (_, index) => `Item ${String(index + 1).padStart(2, '0')}`);
 
@@ -159,5 +167,173 @@ describe('ComboBoxResponsive sheet search header', () => {
     await expect.poll(() => document.activeElement?.textContent).toBe('Edit A');
     await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('option', { name: /^B/ })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('ComboBoxResponsive sheet details at phone width', () => {
+  const groups: ComboBoxGroup[] = [
+    {
+      key: 'kernels',
+      rows: [
+        { value: 'auto', title: 'Automatic', badge: { text: 'Recommended' } },
+        {
+          value: 'more',
+          title: 'More kernels',
+          trailing: {
+            kind: 'chevron',
+            view: {
+              key: 'more',
+              title: 'More kernels',
+              groups: [{ key: 'all', rows: [{ value: 'openscad', title: 'OpenSCAD' }] }],
+            },
+          },
+        },
+      ],
+    },
+  ];
+
+  function KernelPicker(): React.JSX.Element {
+    return (
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <ComboBoxResponsive title='Kernel' description='Pick a kernel' groups={groups} value='auto' onSelect={vi.fn()}>
+          <button type='button'>Open</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>
+    );
+  }
+
+  afterEach(async () => {
+    await commands.emulateReducedMotion(false);
+  });
+
+  it('draws the sheet tier: 17/24 rows, 22px badges and a Close with the sheet control shadow (OP37, OP45, OP60)', async () => {
+    render(<KernelPicker />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await settle(dialog);
+
+    const title = dialog.querySelector<HTMLElement>('[data-slot=combobox-row-title]')!;
+    expect(`${getComputedStyle(title).fontSize}/${getComputedStyle(title).lineHeight}`).toBe('17px/24px');
+    const badge = dialog.querySelector<HTMLElement>('[data-slot=combobox-row-badge]')!;
+    expect(badge.getBoundingClientRect().height).toBe(22);
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Close' })).boxShadow).toBe(
+      'rgba(0, 0, 0, 0.06) 0px 2px 10px 0px',
+    );
+  });
+
+  it('draws the open search’s Cancel as a capsule (Rule 3)', async () => {
+    render(<LongPicker onSelect={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await settle(dialog);
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    const { height } = cancel.getBoundingClientRect();
+    expect(height).toBe(44);
+    expect(Number.parseFloat(getComputedStyle(cancel).borderTopLeftRadius)).toBeGreaterThanOrEqual(height / 2);
+  });
+
+  it('cross-fades a pushed view under reduced motion, with no slide (OP19)', async () => {
+    await commands.emulateReducedMotion(true);
+    render(<KernelPicker />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await settle(dialog);
+    const names: string[] = [];
+    const record = (event: AnimationEvent): void => {
+      const target = event.target instanceof HTMLElement ? event.target : undefined;
+      if (target?.closest('[data-slot=command-list]')) {
+        names.push(event.animationName);
+      }
+    };
+    document.addEventListener('animationstart', record);
+    onTestFinished(() => {
+      document.removeEventListener('animationstart', record);
+    });
+
+    await userEvent.click(screen.getByRole('option', { name: /More kernels/u }));
+
+    await expect.poll(() => names).toContain('view-fade');
+    expect(names.some((name) => name === 'enter')).toBe(false);
+    const list = dialog.querySelector<HTMLElement>('[data-slot=command-list]')!;
+    expect(getComputedStyle(list).animationDuration).toBe('0.15s');
+  });
+});
+
+describe('ComboBoxResponsive actions', () => {
+  const actions = [
+    { id: 'recovery', actions: [{ id: 'recover', label: 'Grant access', icon: <svg />, onSelect: vi.fn() }] },
+    {
+      id: 'locations',
+      actions: [
+        { id: 'connect', label: 'Connect a folder…', icon: <svg />, onSelect: vi.fn() },
+        { id: 'manage', label: 'Manage locations…', icon: <svg />, onSelect: vi.fn() },
+      ],
+    },
+  ];
+
+  function ActionPicker({
+    isMobile,
+    choices,
+  }: {
+    readonly isMobile: boolean;
+    readonly choices: readonly string[];
+  }): React.JSX.Element {
+    return (
+      <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
+        <ComboBoxResponsive
+          title='Location'
+          description='Pick a location'
+          groupedItems={[{ name: 'Create in', items: [...choices] }]}
+          getValue={(item) => item}
+          renderLabel={(item) => item}
+          isSearchEnabled={false}
+          actions={actions}
+          onSelect={vi.fn()}
+        >
+          <button type='button'>Open</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>
+    );
+  }
+
+  const cardOf = (name: string): DOMRect =>
+    screen.getByRole('option', { name }).closest('[cmdk-group-items]')!.getBoundingClientRect();
+
+  it('draws each group as a drawer card of standard rows, 16px below the card before it (Rule 5)', async () => {
+    render(<ActionPicker isMobile choices={['Home', 'Projects']} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await settle(await screen.findByRole('dialog'));
+
+    const choice = screen.getByRole('option', { name: 'Home' });
+    const action = screen.getByRole('option', { name: 'Grant access' });
+    expect(cardOf('Grant access').top - cardOf('Projects').bottom).toBe(16);
+    expect(cardOf('Connect a folder…').top - cardOf('Grant access').bottom).toBe(16);
+    expect(cardOf('Grant access').left).toBe(cardOf('Home').left);
+    expect(cardOf('Grant access').width).toBe(cardOf('Home').width);
+    // A standard row: the choices' height, padding and type, on the card's fill with no band or rule of its own.
+    expect(action.getBoundingClientRect().height).toBe(choice.getBoundingClientRect().height);
+    expect(getComputedStyle(action).paddingInlineStart).toBe(getComputedStyle(choice).paddingInlineStart);
+    expect(getComputedStyle(action).fontSize).toBe(getComputedStyle(choice).fontSize);
+    const band = action.closest<HTMLElement>('[data-combobox-part=actions]')!;
+    expect(getComputedStyle(band).position).toBe('static');
+    expect(getComputedStyle(action.closest('[data-slot=command-group]')!).borderTopWidth).toBe('0px');
+    expect(action.querySelector('[data-slot=combobox-row-leading] svg')).not.toBeNull();
+  });
+
+  it('pins a desktop band under a long list and keeps the lit row clear of it', async () => {
+    await page.viewport(1440, 900);
+    render(<ActionPicker isMobile={false} choices={items} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const list = await waitFor(() => document.querySelector<HTMLElement>('[cmdk-list]')!);
+    const band = list.querySelector<HTMLElement>('[data-combobox-part=actions]')!;
+
+    // The band sits at the list's foot before any scroll, as the footer below the list did.
+    expect(Math.round(band.getBoundingClientRect().bottom)).toBe(Math.round(list.getBoundingClientRect().bottom));
+    await userEvent.keyboard('{ArrowDown}'.repeat(14));
+    const lit = list.querySelector<HTMLElement>('[cmdk-item][aria-selected=true]')!;
+    expect(lit.textContent).toBe('Item 15');
+    expect(lit.getBoundingClientRect().bottom).toBeLessThanOrEqual(band.getBoundingClientRect().top + 0.5);
   });
 });

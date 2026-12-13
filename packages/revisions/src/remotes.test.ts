@@ -11,6 +11,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createRevisionHttpClient } from '#http-client.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 import {
   createGitRemoteTransport,
@@ -55,6 +56,8 @@ import {
 import { syncFailureReason } from '#sync.machine.js';
 import { RevisionPortError } from '#revision-port.js';
 
+const p1 = projectIdSchema.parse('proj_A1b2C3d4E5f6G7h8I9j0K');
+const p2 = projectIdSchema.parse('proj_Z9y8X7w6V5u4T3s2R1q0P');
 describe('remotes', () => {
   it('reads the kind from the reserved name, never from the URL', () => {
     expect(remoteKindOf(tauRemoteName)).toBe('tau');
@@ -72,44 +75,42 @@ describe('remotes', () => {
   });
 
   it('builds the smart-HTTP URL a stock git clone is given, with or without a trailing slash', () => {
-    expect(tauRemoteUrl('https://api.tau.new', 'p1')).toBe('https://api.tau.new/v1/git/p1.git');
-    expect(tauRemoteUrl('https://api.tau.new/', 'p1')).toBe('https://api.tau.new/v1/git/p1.git');
-    expect(tauRemoteUrl('https://api.tau.new///', 'p1')).toBe('https://api.tau.new/v1/git/p1.git');
+    expect(tauRemoteUrl('https://api.tau.new', p1)).toBe(`https://api.tau.new/v1/git/${p1}.git`);
+    expect(tauRemoteUrl('https://api.tau.new/', p1)).toBe(`https://api.tau.new/v1/git/${p1}.git`);
+    expect(tauRemoteUrl('https://api.tau.new///', p1)).toBe(`https://api.tau.new/v1/git/${p1}.git`);
   });
 
   it("finds a Tau repository's catalogue on the API's own origin, and no other remote's", () => {
     const api = 'https://api.tau.new/';
-    expect(tauCatalogueUrl(api, 'https://api.tau.new/v1/git/p1.git')).toBe(
-      'https://api.tau.new/v1/projects/p1/git/catalogue',
+    expect(tauCatalogueUrl(api, `https://api.tau.new/v1/git/${p1}.git`)).toBe(
+      `https://api.tau.new/v1/projects/${p1}/git/catalogue`,
     );
-    expect(tauCatalogueUrl('https://tau.test/api', 'https://tau.test/api/v1/git/p-2.git/')).toBe(
-      'https://tau.test/api/v1/projects/p-2/git/catalogue',
+    expect(tauCatalogueUrl('https://tau.test/api', `https://tau.test/api/v1/git/${p2}.git/`)).toBe(
+      `https://tau.test/api/v1/projects/${p2}/git/catalogue`,
     );
-    expect(tauCatalogueUrl(undefined, 'https://api.tau.new/v1/git/p1.git')).toBeUndefined();
+    expect(tauCatalogueUrl(undefined, `https://api.tau.new/v1/git/${p1}.git`)).toBeUndefined();
     expect(tauCatalogueUrl(api, 'https://github.com/acme/parts.git')).toBeUndefined();
-    expect(tauCatalogueUrl(api, 'https://evil.test/v1/git/p1.git')).toBeUndefined();
-    expect(tauCatalogueUrl(api, 'https://api.tau.new/elsewhere/v1/git/p1.git')).toBeUndefined();
-    expect(tauCatalogueUrl(api, 'https://api.tau.new/v1/git/p1.git?x=1')).toBeUndefined();
+    expect(tauCatalogueUrl(api, `https://evil.test/v1/git/${p1}.git`)).toBeUndefined();
+    expect(tauCatalogueUrl(api, `https://api.tau.new/elsewhere/v1/git/${p1}.git`)).toBeUndefined();
+    expect(tauCatalogueUrl(api, `https://api.tau.new/v1/git/${p1}.git?x=1`)).toBeUndefined();
   });
 
   it("names the project of this deployment's own repository URL, whatever the remote is called (OQ11)", () => {
     const api = 'https://api.tau.new/';
-    expect(tauRemoteProjectId(api, 'https://api.tau.new/v1/git/p1.git')).toBe('p1');
-    expect(tauRemoteProjectId('https://tau.test/api', 'https://tau.test/api/v1/git/p-2.git/')).toBe('p-2');
-    expect(tauRemoteProjectId(undefined, 'https://api.tau.new/v1/git/p1.git')).toBeUndefined();
-    expect(tauRemoteProjectId(api, 'https://evil.test/v1/git/p1.git')).toBeUndefined();
-    expect(tauRemoteProjectId(api, 'https://api.tau.new/elsewhere/v1/git/p1.git')).toBeUndefined();
-    expect(tauRemoteProjectId(api, 'https://api.tau.new/v1/git/p1.git?x=1')).toBeUndefined();
+    expect(tauRemoteProjectId(api, `https://api.tau.new/v1/git/${p1}.git`)).toBe(p1);
+    expect(tauRemoteProjectId('https://tau.test/api', `https://tau.test/api/v1/git/${p2}.git/`)).toBe(p2);
+    expect(tauRemoteProjectId(undefined, `https://api.tau.new/v1/git/${p1}.git`)).toBeUndefined();
+    expect(tauRemoteProjectId(api, `https://evil.test/v1/git/${p1}.git`)).toBeUndefined();
+    expect(tauRemoteProjectId(api, `https://api.tau.new/elsewhere/v1/git/${p1}.git`)).toBeUndefined();
+    expect(tauRemoteProjectId(api, `https://api.tau.new/v1/git/${p1}.git?x=1`)).toBeUndefined();
     expect(tauRemoteProjectId(api, 'git@github.com:acme/parts.git')).toBeUndefined();
   });
 
-  it('refuses a project id that could leave the repository path', () => {
-    for (const projectId of ['../x', 'a/b', 'p1?x=1', '']) {
-      expect(() => tauRemoteUrl('https://api.tau.new', projectId)).toThrow(
-        expect.objectContaining({ code: 'INVALID_TRANSPORT' }),
-      );
-    }
-    expect(tauRemoteUrl('https://api.tau.new', 'proj_A-1')).toBe('https://api.tau.new/v1/git/proj_A-1.git');
+  it('names no project for a repository segment that is not a project id, such as a working copy key', () => {
+    const api = 'https://api.tau.new/';
+    expect(tauRemoteProjectId(api, 'https://api.tau.new/v1/git/p1.git')).toBeUndefined();
+    expect(tauRemoteProjectId(api, 'https://api.tau.new/v1/git/wc_A1b2C3d4E5f6G7h8I9j0K.git')).toBeUndefined();
+    expect(tauCatalogueUrl(api, 'https://api.tau.new/v1/git/wc_A1b2C3d4E5f6G7h8I9j0K.git')).toBeUndefined();
   });
 
   it('never offers a host-local ref to a remote (W3a R4)', () => {
@@ -1031,17 +1032,17 @@ describe('the Tau Cloud publish and register legs', () => {
     const refused = capture(403, { code: 'PROJECT_ROLE_INSUFFICIENT', message: 'Forbidden' });
     try {
       await expect(
-        registerProjectOverHttp('https://api.test', { kind: 'cookie' }, { id: 'p1', name: 'Alpha' }),
+        registerProjectOverHttp('https://api.test', { kind: 'cookie' }, { id: p1, name: 'Alpha' }),
       ).rejects.toThrow('Only the project owner can back this project up to the cloud.');
       await expect(
         registerProjectOverHttp(
           'https://api.test',
           { kind: 'bearer', authorization: 'Bearer t' },
-          { id: 'p1', name: undefined },
+          { id: p1, name: undefined },
         ),
       ).rejects.toThrow('Only the project owner can back this project up to the cloud.');
 
-      expect(refused.urls).toEqual(['https://api.test/v1/projects/p1', 'https://api.test/v1/projects/p1']);
+      expect(refused.urls).toEqual([`https://api.test/v1/projects/${p1}`, `https://api.test/v1/projects/${p1}`]);
       expect(refused.calls[0]?.body).toBe(JSON.stringify({ name: 'Alpha' }));
       expect(refused.calls[1]?.body).toBe(JSON.stringify({}));
     } finally {
@@ -1056,7 +1057,7 @@ describe('the Tau Cloud publish and register legs', () => {
       await registerProjectOverHttp(
         'https://api.test',
         { kind: 'cookie' },
-        { id: 'p1', name: 'Alpha', origin: 'github' },
+        { id: p1, name: 'Alpha', origin: 'github' },
       );
 
       expect(answered.calls[0]?.body).toBe(JSON.stringify({ name: 'Alpha', origin: 'github' }));
@@ -1069,13 +1070,16 @@ describe('the Tau Cloud publish and register legs', () => {
   it('should read the owner’s usage as bytes used of the allowance, on either leg', async () => {
     const answered = capture(200, { storageBytes: 300, lfsBytes: 40, storageLimitBytes: 1024 });
     try {
-      expect(await readRemoteStorageOverHttp('https://api.test/', { kind: 'cookie' }, 'p1')).toStrictEqual({
+      expect(await readRemoteStorageOverHttp('https://api.test/', { kind: 'cookie' }, p1)).toStrictEqual({
         used: 340,
         quota: 1024,
       });
-      await readRemoteStorageOverHttp('https://api.test', { kind: 'bearer', authorization: 'Bearer t' }, 'p1');
+      await readRemoteStorageOverHttp('https://api.test', { kind: 'bearer', authorization: 'Bearer t' }, p1);
 
-      expect(answered.urls).toEqual(['https://api.test/v1/projects/p1/usage', 'https://api.test/v1/projects/p1/usage']);
+      expect(answered.urls).toEqual([
+        `https://api.test/v1/projects/${p1}/usage`,
+        `https://api.test/v1/projects/${p1}/usage`,
+      ]);
       expect(answered.calls[0]?.credentials).toBe('include');
       expect((answered.calls[1]?.headers ?? {}) as Record<string, string>).toHaveProperty('Authorization', 'Bearer t');
     } finally {
@@ -1086,7 +1090,7 @@ describe('the Tau Cloud publish and register legs', () => {
   it('should read retained packs as their own figure, outside what is used', async () => {
     const answered = capture(200, { storageBytes: 300, lfsBytes: 40, storageLimitBytes: 1024, retainedBytes: 500 });
     try {
-      expect(await readRemoteStorageOverHttp('https://api.test', { kind: 'cookie' }, 'p1')).toStrictEqual({
+      expect(await readRemoteStorageOverHttp('https://api.test', { kind: 'cookie' }, p1)).toStrictEqual({
         used: 340,
         quota: 1024,
         retained: 500,
@@ -1105,7 +1109,7 @@ describe('the Tau Cloud publish and register legs', () => {
       const answered = capture(status, body);
       try {
         // oxlint-disable-next-line no-await-in-loop -- one stubbed answer at a time.
-        expect(await readRemoteStorageOverHttp('https://api.test', { kind: 'cookie' }, 'p1')).toBeUndefined();
+        expect(await readRemoteStorageOverHttp('https://api.test', { kind: 'cookie' }, p1)).toBeUndefined();
       } finally {
         answered.restore();
       }

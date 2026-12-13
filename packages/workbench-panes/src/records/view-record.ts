@@ -23,8 +23,8 @@ import { resolveCameraUp } from '@taucad/camera';
  *
  * @param record - The view record.
  * @param resolved - What the view shows for its inheritable leaves (`resolveViewSettings(...).values` from
- *   `@taucad/workbench`). Absent, the record's own values are shown, as a host with no level above the view resolves
- *   them while `tauViewDefaults` equals the format values.
+ *   `@taucad/workbench`). Absent, the record's own values are shown: pass `resolved` wherever a leaf may inherit, since
+ *   `tauViewDefaults` turns the grid and axes off where the format values leave them on.
  * @returns The graphics settings the record names; a preset or look camera leaves `cameraView` unset.
  * @public
  */

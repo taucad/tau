@@ -377,8 +377,10 @@ describe('screenshot captures as chat attachments (D-UI-04)', () => {
 
     const toolOutput = (request: ModelStreamRequest | undefined) =>
       request?.messages.find((message) => message.role === 'tool-output')?.content;
-    expect(toolOutput(transport.requests[1])).toEqual(capture);
-    expect(toolOutput(later.requests[0])).toEqual(capture);
+    /* Both copies name the stored reference the model can hand to send_files (WP6), so the prefix holds across runs. */
+    const named = { images: capture.images.map((image) => ({ ...image, path: storedPath })) };
+    expect(toolOutput(transport.requests[1])).toEqual(named);
+    expect(toolOutput(later.requests[0])).toEqual(named);
   });
 });
 

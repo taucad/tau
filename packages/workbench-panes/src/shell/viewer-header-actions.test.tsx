@@ -32,8 +32,8 @@ describe('ViewerHeaderActions', () => {
 
     for (const name of ['Share', 'Export']) {
       const button = screen.getByRole('button', { name });
-      expect(button).toHaveClass('@max-xl/viewer:w-7', '@max-xl/viewer:px-0');
-      expect(button.querySelector('span')).toHaveClass('hidden', '@xl/viewer:inline');
+      expect(button).toHaveClass('viewer-max-xl:w-7', 'viewer-max-xl:px-0');
+      expect(button.querySelector('span')).toHaveClass('hidden', 'viewer-xl:inline');
     }
   });
 

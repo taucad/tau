@@ -162,6 +162,8 @@ describe('desktop runtime kernels', () => {
 
     expect(open.bundlers.find(({ id }) => id === 'esbuild')).not.toHaveProperty('options.acquisition');
     expect(locked.bundlers.find(({ id }) => id === 'esbuild')?.options).toMatchObject({ acquisition: 'locked' });
+    expect(open.kernels.find(({ id }) => id === 'tscircuit')).not.toHaveProperty('options.parts');
+    expect(locked.kernels.find(({ id }) => id === 'tscircuit')?.options).toMatchObject({ parts: 'local' });
   });
 
   /*

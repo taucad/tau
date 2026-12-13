@@ -20,11 +20,11 @@ export function ChatErrorDetails({ children }: { readonly children: React.ReactN
     <Collapsible>
       <div className='flex justify-end'>
         <CollapsibleTrigger asChild>
-          <Button variant='outline' size='xs' className='group/details'>
+          <Button variant='outline' size='xs' glyph='xs' className='group/details'>
             Debug details
             <ChevronDown
               aria-hidden
-              className='size-3 text-muted-foreground transition-transform group-data-[state=open]/details:rotate-180 motion-reduce:transition-none'
+              className='text-muted-foreground transition-transform group-data-[state=open]/details:rotate-180 motion-reduce:transition-none'
             />
           </Button>
         </CollapsibleTrigger>

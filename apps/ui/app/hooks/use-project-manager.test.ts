@@ -5405,18 +5405,12 @@ describe('useProjectManager.createProject', () => {
     expect(mockCompletePending).toHaveBeenCalledWith(pendingPermanentDelete.operationId);
   });
 
-  it('journals the freshly discovered locator instead of stale persisted configuration', async () => {
+  /* W7 review (data loss): a route whose directory the pass did not find binds no copy, and the one copy the pass found
+   * may be another working copy, so nothing is deleted until the person chooses which copy. */
+  it('refuses a permanent delete whose route binds no copy the pass found, rather than deleting the only copy found', async () => {
     const movedLocator: ProjectLocator = {
       ...fakeLocator,
       relativeDirectory: 'moved-project',
-    };
-    const movedStorage: PendingProjectStorage = {
-      backend: 'opfs',
-      providerBasePath: movedLocator.relativeDirectory,
-    };
-    const movedPending: Extract<PendingProjectOperation, { kind: 'permanent-delete' }> = {
-      ...pendingPermanentDelete,
-      storage: movedStorage,
     };
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: fakeProjectId,
@@ -5429,26 +5423,15 @@ describe('useProjectManager.createProject', () => {
         { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: movedLocator },
       ],
     });
-    mockGetPendingProjectOperations
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([movedPending])
-      .mockResolvedValueOnce([movedPending]);
+    mockGetPendingProjectOperations.mockResolvedValue([]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
-
-    expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, movedStorage, {
-      routeId: fakeProjectId,
-    });
-    expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledWith(
-      expect.objectContaining({
-        routeId: fakeProjectId,
-        projectId: fakeProjectId,
-        providerBasePath: movedLocator.relativeDirectory,
-        scope: { backend: 'opfs' },
-      }),
+    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
+      'refresh the library and try again',
     );
+
+    expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
+    expect(mockPermanentlyDeleteProjectDirectory).not.toHaveBeenCalled();
   });
 
   it('refuses permanent-delete admission while discovery is incomplete', async () => {
@@ -5711,7 +5694,7 @@ describe('useProjectManager.createProject', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({ ...boundConfig, providerBasePath: 'moved-away' });
 
       await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
-        'Choose which copy of the project to delete',
+        'refresh the library and try again',
       );
       expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
     });
@@ -5758,6 +5741,37 @@ describe('useProjectManager.createProject', () => {
       );
       expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
     });
+  });
+
+  /* W7 review: a sole copy's directory already gone, and the authority could not tell whether the id is anywhere else
+   * (on the web, a folder whose permission is back at its prompt), or answers no absence at all (before FW3): the
+   * workspace is not available yet, which a later attempt retries, never a terminal conflict. */
+  it.each([
+    ['cannot prove the id gone', { absence: 'unknown' }],
+    ['answers no absence', {}],
+  ] as const)('retains local state and the journal for a retry when an absent result %s', async (_name, absence) => {
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: fakeProjectId,
+      backend: 'opfs',
+      providerBasePath: fakeLocator.relativeDirectory,
+    });
+    mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
+    mockPermanentlyDeleteProjectDirectory.mockResolvedValueOnce({
+      status: 'absent',
+      remaining: [],
+      ...absence,
+    });
+    mockGetPendingProjectOperations
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([pendingPermanentDelete])
+      .mockResolvedValueOnce([pendingPermanentDelete]);
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow('workspace-unavailable');
+    expect(mockDeleteProjectResources).not.toHaveBeenCalled();
+    expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
+    expect(mockCompletePending).not.toHaveBeenCalled();
   });
 
   it('retains local state and the journal when an absent result reveals a moved occurrence', async () => {

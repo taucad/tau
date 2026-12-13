@@ -25,6 +25,7 @@ export const cadProviderFacingToolNames = [
   toolName.getParameters,
   toolName.applyParameterOperation,
   toolName.screenshot,
+  toolName.sendFiles,
   toolName.editFile,
   toolName.arrangeWorkbench,
   toolName.useSkill,

@@ -10,15 +10,25 @@ import type { FileExtension, FileParameterEntry } from '@taucad/types';
 import type { ParameterManifest } from '@taucad/parameters';
 import { formatConfigurations } from '@taucad/types/constants';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import type { ComboBoxSubView } from '@taucad/ui/components/combobox-responsive';
+import {
+  DrawerCheckboxRow,
+  DrawerGroup,
+  DrawerGroupLabel,
+  DrawerPushPage,
+  drawerRowAttributes,
+  drawerRowClass,
+} from '@taucad/ui/components/drawer';
 import { FormatFileIcon } from '@taucad/ui/components/format-badge';
 import { Label } from '@taucad/ui/components/label';
-import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { cn } from '@taucad/ui/utils/cn';
 import type { LengthSymbol } from '@taucad/viewer/constants/length-units';
+import { parameterPushPageBodyClass, useCanPushParameterPages } from '@taucad/viewer/parameters/parameter-group-card';
 import type { ParameterEdit, RJSFContext } from '@taucad/viewer/parameters/rjsf-context';
 import { rjsfFields } from '@taucad/viewer/parameters/rjsf-field-path';
 import { templates as rjsfTemplates, widgets } from '@taucad/viewer/parameters/rjsf-theme';
@@ -291,13 +301,18 @@ export function ExportSchemaForm({
     [activeResolved.defaults, persistValues],
   );
 
+  /* On a phone inside a push host the form lays itself out as the page's cards and labelled sections. */
+  const isCard = useCanPushParameterPages();
+  const heading = shouldShowLabel ? <FormHeading isCard={isCard} label={label} /> : null;
+
   if (!isReady) {
     return (
       <section aria-label={label} className={className}>
-        {shouldShowLabel ? (
-          <h4 className='px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground'>{label}</h4>
-        ) : null}
-        <p role={failure ? 'alert' : undefined} className='px-2.5 py-2 text-xs text-muted-foreground'>
+        {heading}
+        <p
+          role={failure ? 'alert' : undefined}
+          className={cn('px-2.5 py-2 text-xs text-muted-foreground', isCard && 'px-8')}
+        >
           {failure ?? 'Loading checked settings…'}
         </p>
       </section>
@@ -316,28 +331,87 @@ export function ExportSchemaForm({
 
   return (
     <section aria-label={label} className={className}>
-      {shouldShowLabel ? <h4 className='px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground'>{label}</h4> : null}
+      {heading}
       {failure ? (
-        <p role='alert' className='px-2.5 pt-2 text-xs text-destructive'>
+        <p role='alert' className={cn('px-2.5 pt-2 text-xs text-destructive', isCard && 'px-8 pb-2')}>
           {failure}
         </p>
       ) : null}
-      <Form
-        schema={activeResolved.schema}
-        formData={activeFormData}
-        validator={rjsfValidator}
-        widgets={widgets}
-        fields={rjsfFields}
-        templates={rjsfTemplates}
-        idPrefix={idPrefix}
-        idSeparator={rjsfIdSeparator}
-        formContext={formContext}
-        experimental_defaultFormStateBehavior={rjsfDefaultFormStateBehavior}
-        onChange={handleChange}
-        liveValidate='onChange'
-        noHtml5Validate
-      />
+      <FormFrame isCard={isCard}>
+        <Form
+          schema={activeResolved.schema}
+          formData={activeFormData}
+          validator={rjsfValidator}
+          widgets={widgets}
+          fields={rjsfFields}
+          templates={rjsfTemplates}
+          idPrefix={idPrefix}
+          idSeparator={rjsfIdSeparator}
+          formContext={formContext}
+          experimental_defaultFormStateBehavior={rjsfDefaultFormStateBehavior}
+          onChange={handleChange}
+          liveValidate='onChange'
+          noHtml5Validate
+        />
+      </FormFrame>
     </section>
+  );
+}
+
+/**
+ * A form's label: the muted label above its card when pushed, else the section's small heading.
+ *
+ * @param props - Whether the form is a card, and its label.
+ * @returns The heading.
+ */
+function FormHeading({ isCard, label }: { readonly isCard: boolean; readonly label: string }): ReactElement {
+  return isCard ? (
+    <DrawerGroupLabel role='heading' aria-level={4}>
+      {label}
+    </DrawerGroupLabel>
+  ) : (
+    <h4 className='px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground'>{label}</h4>
+  );
+}
+
+/**
+ * A pushed form's frame: the form draws its own cards (a card for its plain options, a labelled section per group), so
+ * the frame only spaces them under the form's label.
+ *
+ * @param props - Whether the form is pushed, and the form.
+ * @returns The form, framed when pushed.
+ */
+function FormFrame({ isCard, children }: { readonly isCard: boolean; readonly children: ReactElement }): ReactElement {
+  return isCard ? <div data-slot='export-options-form'>{children}</div> : children;
+}
+
+/** What an {@link ExportDrawerRow} takes: a button's properties with its name and value. */
+type ExportDrawerRowProps = Omit<React.ComponentProps<'button'>, 'value'> &
+  Readonly<{
+    /** The row's name. */
+    label: string;
+    /** What the row is set to, against its chevron. */
+    value?: React.ReactNode;
+  }>;
+
+/**
+ * One row of the phone Export pane's card (Mobile UI Policy, Rule 5): its name, its value and a chevron; it pushes its
+ * page, as a viewer settings row does. A picker's trigger takes it as its child.
+ *
+ * @param props - The row's name and value, and the button's own properties.
+ * @returns The row.
+ */
+function ExportDrawerRow({ label, value, className, ...properties }: ExportDrawerRowProps): ReactElement {
+  return (
+    <ButtonBase
+      {...drawerRowAttributes}
+      className={cn('relative flex cursor-action items-center', drawerRowClass, className)}
+      {...properties}
+    >
+      <span className='shrink-0 text-foreground'>{label}</span>
+      <span className='ml-auto flex min-w-0 items-center gap-1.5 truncate text-muted-foreground'>{value}</span>
+      <ChevronRight aria-hidden className='-mr-1 shrink-0 text-muted-foreground' />
+    </ButtonBase>
   );
 }
 
@@ -370,12 +444,15 @@ function GeometryUnitSelector({
   mainEntryPath,
   onSelect,
   FileIcon: EntryIcon,
+  isRow = false,
 }: {
   readonly entries: GeometryUnitEntry[];
   readonly selectedEntryPath: string;
   readonly mainEntryPath: string;
   readonly onSelect: (entryPath: string) => void;
   readonly FileIcon: FileIconComponent;
+  /** Draw it as a row of the phone pane's card. */
+  readonly isRow?: boolean;
 }) {
   const renderLabel = useCallback(
     (item: GeometryUnitEntry, selectedItem: GeometryUnitEntry | undefined) => (
@@ -392,6 +469,28 @@ function GeometryUnitSelector({
     ),
     [EntryIcon, mainEntryPath],
   );
+
+  const fileValue = (
+    <>
+      {selectedEntryPath ? <EntryIcon filename={selectedEntryPath} className='size-3.5 shrink-0' /> : null}
+      <span className='truncate'>{selectedEntryPath === '' ? 'No source file' : selectedEntryPath}</span>
+    </>
+  );
+
+  if (isRow && entries.length <= 1) {
+    /* Nothing to choose: the row only names the file. */
+    return (
+      <div
+        role='group'
+        aria-label='File to export'
+        {...drawerRowAttributes}
+        className={cn('relative flex items-center', drawerRowClass)}
+      >
+        <span className='shrink-0 text-foreground'>File</span>
+        <span className='ml-auto flex min-w-0 items-center gap-1.5 text-muted-foreground'>{fileValue}</span>
+      </div>
+    );
+  }
 
   if (entries.length <= 1) {
     return (
@@ -410,6 +509,23 @@ function GeometryUnitSelector({
 
   const groupedItems = getCuGroupedItems(entries);
   const defaultValue = entries.find((entry) => entry.entryPath === selectedEntryPath);
+
+  if (isRow) {
+    return (
+      <ComboBoxResponsive<GeometryUnitEntry>
+        groupedItems={groupedItems}
+        renderLabel={renderLabel}
+        getValue={getCuValue}
+        value={defaultValue}
+        searchPlaceHolder='Filter files…'
+        title='File to export'
+        description='Choose which file to export geometry from.'
+        onSelect={onSelect}
+      >
+        <ExportDrawerRow label='File' value={fileValue} aria-label={`File to export, ${selectedEntryPath}`} />
+      </ComboBoxResponsive>
+    );
+  }
 
   return (
     <div className='space-y-1.5'>
@@ -490,14 +606,16 @@ function FormatSelector({
   selectedFormat,
   onSelect,
   FileIcon: FormatIcon,
+  isRow = false,
 }: {
   readonly formats: readonly ExportFormatEntry[];
   readonly selectedFormat: FileExtension | undefined;
   readonly onSelect: (format: FileExtension) => void;
   readonly FileIcon: FileIconComponent;
+  /** Draw it as a row of the phone pane's card; its formats push a page. */
+  readonly isRow?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   const { commonGroups, moreGroups } = useMemo(() => {
     const hasCommonFormat = formats.some(({ format }) => commonExportFormats.has(format));
@@ -521,43 +639,36 @@ function FormatSelector({
 
   const handleSelect = useCallback(
     (value: string) => {
-      setIsMoreOpen(false);
       setIsOpen(false);
       onSelect(value as FileExtension);
     },
     [onSelect],
   );
 
-  const moreFormats =
-    moreGroups.length > 0 ? (
-      <>
-        <div className='border-t' />
-        <div className='p-1'>
-          <ComboBoxResponsive<ExportFormatEntry>
-            groupedItems={moreGroups}
-            renderLabel={renderLabel}
-            getValue={getFormatValue}
-            getKeywords={getFormatKeywords}
-            value={selectedEntry}
-            isOpen={isMoreOpen}
-            title='More formats'
-            description='Choose a less common export format.'
-            searchPlaceHolder='Filter formats…'
-            popoverProperties={{ side: 'right', align: 'end', className: 'w-64' }}
-            onOpenChange={setIsMoreOpen}
-            onSelect={handleSelect}
-          >
-            <MenuItemButton>
-              <span className='flex-1 text-left'>More formats</span>
-              {isMoreSelected ? (
-                <span className='text-xs text-muted-foreground uppercase'>{selectedFormat}</span>
-              ) : null}
-              <ChevronRight className='size-3.5 shrink-0 text-muted-foreground' />
-            </MenuItemButton>
-          </ComboBoxResponsive>
-        </div>
-      </>
-    ) : undefined;
+  /* The less common formats are a view of the same list, opened from its own row in its own card: the list draws
+     the row, so it is a drawer row on a phone and a menu row on a desktop, never one of this pane's own. */
+  const moreFormatsView: ReadonlyArray<ComboBoxSubView<ExportFormatEntry>> = useMemo(
+    () =>
+      moreGroups.length > 0
+        ? [
+            {
+              id: 'more-formats',
+              title: 'More formats',
+              label: (
+                <>
+                  <span className='flex-1 text-left'>More formats</span>
+                  {isMoreSelected && selectedFormat ? (
+                    <span className='text-xs text-muted-foreground uppercase'>{selectedFormat}</span>
+                  ) : null}
+                </>
+              ),
+              groupedItems: moreGroups,
+              isSearchEnabled: 'auto',
+            },
+          ]
+        : [],
+    [moreGroups, isMoreSelected, selectedFormat],
+  );
 
   return (
     <ComboBoxResponsive<ExportFormatEntry>
@@ -569,24 +680,42 @@ function FormatSelector({
       isOpen={isOpen}
       title='Export format'
       description='Choose the format to export.'
+      searchPlaceHolder='Filter formats…'
       isSearchEnabled={false}
       popoverProperties={{ align: 'start', className: 'w-(--radix-popover-trigger-width) min-w-56' }}
-      footer={moreFormats}
+      subViews={moreFormatsView}
       onOpenChange={setIsOpen}
       onSelect={handleSelect}
     >
-      <Button variant='outline' size='sm' aria-label='Export format' className='w-full justify-between'>
-        {selectedEntry ? (
-          <span className='flex min-w-0 items-center gap-1.5'>
-            <FormatIcon filename={`file.${selectedEntry.format}`} className='size-3.5 shrink-0' />
-            <span className='shrink-0 uppercase'>{selectedEntry.format}</span>
-            <span className='truncate text-muted-foreground'>{formatDescription(selectedEntry.format)}</span>
-          </span>
-        ) : (
-          <span className='text-muted-foreground'>Select a format</span>
-        )}
-        <ChevronDown className='size-3 shrink-0 text-muted-foreground' />
-      </Button>
+      {isRow ? (
+        <ExportDrawerRow
+          label='Format'
+          aria-label={selectedEntry ? `Export format, ${selectedEntry.format.toUpperCase()}` : 'Export format'}
+          value={
+            selectedEntry ? (
+              <>
+                <FormatIcon filename={`file.${selectedEntry.format}`} className='size-3.5 shrink-0' />
+                <span className='shrink-0 uppercase'>{selectedEntry.format}</span>
+              </>
+            ) : (
+              'Select a format'
+            )
+          }
+        />
+      ) : (
+        <Button variant='outline' size='sm' aria-label='Export format' className='w-full justify-between'>
+          {selectedEntry ? (
+            <span className='flex min-w-0 items-center gap-1.5'>
+              <FormatIcon filename={`file.${selectedEntry.format}`} className='size-3.5 shrink-0' />
+              <span className='shrink-0 uppercase'>{selectedEntry.format}</span>
+              <span className='truncate text-muted-foreground'>{formatDescription(selectedEntry.format)}</span>
+            </span>
+          ) : (
+            <span className='text-muted-foreground'>Select a format</span>
+          )}
+          <ChevronDown className='size-3 shrink-0 text-muted-foreground' />
+        </Button>
+      )}
     </ComboBoxResponsive>
   );
 }
@@ -600,6 +729,7 @@ function ExportFormatSettings({
   onError,
   onContentChange,
   onOptionsChange,
+  isPushed = false,
 }: {
   readonly entry: ExportFormatEntry;
   readonly formatContent: RuntimeContentInput;
@@ -609,10 +739,85 @@ function ExportFormatSettings({
   readonly onError: ((message: string) => void) | undefined;
   readonly onContentChange: (format: FileExtension, content: RuntimeContentInput) => void;
   readonly onOptionsChange: (format: FileExtension, options: Record<string, unknown>) => void;
+  /** A row of the phone pane's card that pushes the options as a page, each group and choice pushing again. */
+  readonly isPushed?: boolean;
 }) {
   const { format, provider, content, exportOptions } = entry;
   const hasDualSchemas = Boolean(content && exportOptions);
   const isModified = Object.keys(formatContent).length > 0 || Object.keys(formatOptions).length > 0;
+  const [isPageOpen, setIsPageOpen] = useState(false);
+  const rowReference = useRef<HTMLButtonElement>(null);
+
+  const forms = (
+    <>
+      {content ? (
+        <ExportSchemaForm
+          idPrefix={`${rjsfIdPrefix}-${format}-content`}
+          provider={provider}
+          configuration={`export/${format}/content`}
+          optionStore={optionStore}
+          label='Content'
+          shouldShowLabel={hasDualSchemas}
+          resolved={content}
+          lengthDisplaySymbol={lengthDisplaySymbol}
+          value={{ ...formatContent }}
+          onError={onError}
+          onChange={(next) => {
+            onContentChange(format, runtimeContentFromRecord(next));
+          }}
+        />
+      ) : null}
+      {exportOptions ? (
+        <ExportSchemaForm
+          idPrefix={`${rjsfIdPrefix}-${format}-options`}
+          provider={provider}
+          configuration={`export/${format}/options`}
+          optionStore={optionStore}
+          label='Format options'
+          shouldShowLabel={hasDualSchemas}
+          className={cn(hasDualSchemas && !isPushed && 'border-t border-border/70')}
+          resolved={exportOptions}
+          lengthDisplaySymbol={lengthDisplaySymbol}
+          value={formatOptions}
+          onError={onError}
+          onChange={(next) => {
+            onOptionsChange(format, next);
+          }}
+        />
+      ) : null}
+    </>
+  );
+
+  if (isPushed) {
+    const status = isModified ? 'Modified' : 'Defaults';
+    return (
+      <>
+        <ExportDrawerRow
+          ref={rowReference}
+          label='Export options'
+          value={status}
+          aria-label={`Export options ${status}`}
+          aria-haspopup='dialog'
+          aria-expanded={isPageOpen}
+          onClick={() => {
+            setIsPageOpen(true);
+          }}
+        />
+        {isPageOpen ? (
+          <DrawerPushPage
+            data-slot='export-options-page'
+            title='Export options'
+            returnFocus={() => rowReference.current ?? undefined}
+            onBack={() => {
+              setIsPageOpen(false);
+            }}
+          >
+            <div className={parameterPushPageBodyClass}>{forms}</div>
+          </DrawerPushPage>
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <Collapsible className='overflow-hidden rounded-lg border border-border bg-background'>
@@ -631,41 +836,7 @@ function ExportFormatSettings({
           } as React.CSSProperties
         }
       >
-        {content ? (
-          <ExportSchemaForm
-            idPrefix={`${rjsfIdPrefix}-${format}-content`}
-            provider={provider}
-            configuration={`export/${format}/content`}
-            optionStore={optionStore}
-            label='Content'
-            shouldShowLabel={hasDualSchemas}
-            resolved={content}
-            lengthDisplaySymbol={lengthDisplaySymbol}
-            value={{ ...formatContent }}
-            onError={onError}
-            onChange={(next) => {
-              onContentChange(format, runtimeContentFromRecord(next));
-            }}
-          />
-        ) : null}
-        {exportOptions ? (
-          <ExportSchemaForm
-            idPrefix={`${rjsfIdPrefix}-${format}-options`}
-            provider={provider}
-            configuration={`export/${format}/options`}
-            optionStore={optionStore}
-            label='Format options'
-            shouldShowLabel={hasDualSchemas}
-            className={cn(hasDualSchemas && 'border-t border-border/70')}
-            resolved={exportOptions}
-            lengthDisplaySymbol={lengthDisplaySymbol}
-            value={formatOptions}
-            onError={onError}
-            onChange={(next) => {
-              onOptionsChange(format, next);
-            }}
-          />
-        ) : null}
+        {forms}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -698,6 +869,7 @@ function formatButtonLabel(
 type ExportStatus = Readonly<{ tone: 'success' | 'error'; message: string }>;
 
 function DestinationSection({
+  isCard = false,
   hasDownload,
   hasProject,
   isDestinationFixed,
@@ -710,6 +882,8 @@ function DestinationSection({
   onSaveToggle,
   onExport,
 }: {
+  /** Draw it as a drawer card, as the phone pane's other rows are. */
+  readonly isCard?: boolean;
   readonly hasDownload: boolean;
   readonly hasProject: boolean;
   readonly isDestinationFixed: boolean;
@@ -722,6 +896,54 @@ function DestinationSection({
   readonly onSaveToggle: (checked: boolean | 'indeterminate') => void;
   readonly onExport: () => void;
 }): ReactElement {
+  const footer = (
+    <div data-slot='export-action-footer' className={isCard ? undefined : 'p-3'}>
+      <Button className='w-full whitespace-normal' size='sm' disabled={isExportDisabled} onClick={onExport}>
+        <Download />
+        <span className='min-w-0 wrap-break-word'>{exportLabel}</span>
+      </Button>
+      {status ? (
+        <p
+          role={status.tone === 'error' ? 'alert' : 'status'}
+          className={cn('mt-2 text-xs', status.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}
+        >
+          {status.message}
+        </p>
+      ) : null}
+    </div>
+  );
+  if (isCard) {
+    /* A phone's destinations are the shared drawer card's checkbox rows (Rule 5): each whole row toggles, its text and
+       divider line up with the rows of the card above, and the Export action stands under the card, not in it. */
+    return (
+      <section aria-label='Destination' className='flex flex-col'>
+        <DrawerGroupLabel role='heading' aria-level={2} className='mx-0'>
+          Destination
+        </DrawerGroupLabel>
+        <DrawerGroup className='mx-0'>
+          {hasDownload ? (
+            <DrawerCheckboxRow
+              isChecked={shouldDownload}
+              isDisabled={isDestinationFixed}
+              onIsCheckedChange={onDownloadToggle}
+            >
+              Download to disk
+            </DrawerCheckboxRow>
+          ) : null}
+          {hasProject ? (
+            <DrawerCheckboxRow
+              isChecked={shouldSaveToProject}
+              isDisabled={isDestinationFixed}
+              onIsCheckedChange={onSaveToggle}
+            >
+              Save to project
+            </DrawerCheckboxRow>
+          ) : null}
+        </DrawerGroup>
+        <div className='mt-4'>{footer}</div>
+      </section>
+    );
+  }
   return (
     <section aria-label='Destination' className='overflow-hidden rounded-xl border border-border bg-card'>
       <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Destination</h2>
@@ -760,20 +982,7 @@ function DestinationSection({
           </div>
         ) : null}
 
-        <div data-slot='export-action-footer' className='p-3'>
-          <Button className='w-full whitespace-normal' size='sm' disabled={isExportDisabled} onClick={onExport}>
-            <Download />
-            <span className='min-w-0 wrap-break-word'>{exportLabel}</span>
-          </Button>
-          {status ? (
-            <p
-              role={status.tone === 'error' ? 'alert' : 'status'}
-              className={cn('mt-2 text-xs', status.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}
-            >
-              {status.message}
-            </p>
-          ) : null}
-        </div>
+        {footer}
       </div>
     </section>
   );
@@ -789,7 +998,10 @@ function DestinationSection({
 function FormatsNotice({
   entryPath,
   unavailable,
-}: Readonly<{ entryPath: string; unavailable: ExportUnavailable | undefined }>): ReactElement {
+}: Readonly<{
+  entryPath: string;
+  unavailable: ExportUnavailable | undefined;
+}>): ReactElement {
   if (unavailable === undefined) {
     return (
       <PanelEmptyState
@@ -900,6 +1112,8 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   const [preferences, persistPreferences, preferenceHealth] = usePreferences();
   const [isExporting, setIsExporting] = useState(false);
   const [status, setStatus] = useState<ExportStatus>();
+  /* On a phone the pane is a docked drawer: its pickers and options are card rows that push pages (OP19, OP93). */
+  const isPushed = useCanPushParameterPages();
 
   const { formatContent, formatOptions } = preferences;
   // One format per export; a kept list from before keeps its first format the entry still offers.
@@ -1077,52 +1291,97 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
         ) : null}
         <div
           data-slot='export-scroll-body'
-          className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'
+          className={cn(
+            'min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]',
+            /* A phone's cards sit 16px from the drawer's sides and from each other (Rule 5). */
+            isPushed && 'p-4',
+          )}
         >
-          <div className='flex min-h-full flex-col gap-2'>
-            <section aria-label='Source' className='overflow-hidden rounded-xl border border-border bg-card'>
-              <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Source</h2>
-              <div className='p-3'>
+          <div className={cn('flex min-h-full flex-col', isPushed ? 'gap-4' : 'gap-2')}>
+            {isPushed ? (
+              <DrawerGroup aria-label='Export' role='group' className='mx-0'>
                 <GeometryUnitSelector
+                  isRow
                   entries={cuEntries}
                   selectedEntryPath={selectedEntryPath}
                   mainEntryPath={mainEntryPath}
                   FileIcon={EntryIcon}
                   onSelect={setSelectedEntryPath}
                 />
-              </div>
-            </section>
+                {entryState.hasGeometry && availableFormats.length > 0 ? (
+                  <>
+                    <FormatSelector
+                      isRow
+                      formats={availableFormats}
+                      selectedFormat={selectedFormat}
+                      FileIcon={EntryIcon}
+                      onSelect={handleFormatSelect}
+                    />
+                    {settingsEntry ? (
+                      <ExportFormatSettings
+                        key={settingsEntry.format}
+                        isPushed
+                        entry={settingsEntry}
+                        formatContent={formatContent[settingsEntry.format] ?? {}}
+                        formatOptions={formatOptions[settingsEntry.format] ?? {}}
+                        optionStore={source.optionStore}
+                        lengthDisplaySymbol={lengthDisplaySymbol}
+                        onError={source.notices?.error}
+                        onContentChange={handleContentChange}
+                        onOptionsChange={handleOptionsChange}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+              </DrawerGroup>
+            ) : (
+              <section aria-label='Source' className='overflow-hidden rounded-xl border border-border bg-card'>
+                <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Source</h2>
+                <div className='p-3'>
+                  <GeometryUnitSelector
+                    entries={cuEntries}
+                    selectedEntryPath={selectedEntryPath}
+                    mainEntryPath={mainEntryPath}
+                    FileIcon={EntryIcon}
+                    onSelect={setSelectedEntryPath}
+                  />
+                </div>
+              </section>
+            )}
 
             {entryState.hasGeometry ? (
               availableFormats.length > 0 ? (
                 <>
-                  <section aria-label='Format' className='overflow-hidden rounded-xl border border-border bg-card'>
-                    <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Format</h2>
-                    <div className='flex flex-col gap-3 p-3'>
-                      <FormatSelector
-                        formats={availableFormats}
-                        selectedFormat={selectedFormat}
-                        FileIcon={EntryIcon}
-                        onSelect={handleFormatSelect}
-                      />
-
-                      {settingsEntry ? (
-                        <ExportFormatSettings
-                          key={settingsEntry.format}
-                          entry={settingsEntry}
-                          formatContent={formatContent[settingsEntry.format] ?? {}}
-                          formatOptions={formatOptions[settingsEntry.format] ?? {}}
-                          optionStore={source.optionStore}
-                          lengthDisplaySymbol={lengthDisplaySymbol}
-                          onError={source.notices?.error}
-                          onContentChange={handleContentChange}
-                          onOptionsChange={handleOptionsChange}
+                  {isPushed ? null : (
+                    <section aria-label='Format' className='overflow-hidden rounded-xl border border-border bg-card'>
+                      <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Format</h2>
+                      <div className='flex flex-col gap-3 p-3'>
+                        <FormatSelector
+                          formats={availableFormats}
+                          selectedFormat={selectedFormat}
+                          FileIcon={EntryIcon}
+                          onSelect={handleFormatSelect}
                         />
-                      ) : null}
-                    </div>
-                  </section>
+
+                        {settingsEntry ? (
+                          <ExportFormatSettings
+                            key={settingsEntry.format}
+                            entry={settingsEntry}
+                            formatContent={formatContent[settingsEntry.format] ?? {}}
+                            formatOptions={formatOptions[settingsEntry.format] ?? {}}
+                            optionStore={source.optionStore}
+                            lengthDisplaySymbol={lengthDisplaySymbol}
+                            onError={source.notices?.error}
+                            onContentChange={handleContentChange}
+                            onOptionsChange={handleOptionsChange}
+                          />
+                        ) : null}
+                      </div>
+                    </section>
+                  )}
 
                   <DestinationSection
+                    isCard={isPushed}
                     hasDownload={offersDownload}
                     hasProject={offersProject}
                     isDestinationFixed={isDestinationFixed}

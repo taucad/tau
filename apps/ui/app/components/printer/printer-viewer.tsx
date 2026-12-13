@@ -790,7 +790,7 @@ function PlaybackControls({
         </Button>
         <Button
           type='button'
-          size='icon-sm'
+          size='icon-dense'
           variant='ghost'
           aria-label='Previous segment'
           disabled={snapshot.isLive}
@@ -802,7 +802,7 @@ function PlaybackControls({
         </Button>
         <Button
           type='button'
-          size='icon-sm'
+          size='icon-dense'
           variant='ghost'
           aria-label='Next segment'
           disabled={snapshot.isLive}

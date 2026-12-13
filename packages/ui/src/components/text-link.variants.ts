@@ -12,7 +12,8 @@ const toneClasses = {
 
 /**
  * The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the
- * underline on hover (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
+ * underline on hover and keyboard focus (a standalone link) or always (a link inside a sentence, which must not rely
+ * on colour alone).
  * A `Button` takes the same look from `variant='link'` with `size='text'` or `size='inline'` and its `tone`; an
  * element that is not a `Button` (a file link that truncates inside a sentence, an anchor in a row) takes this.
  *
@@ -36,7 +37,7 @@ export const textLinkVariants = cva('cursor-action decoration-current underline-
   variants: {
     tone: toneClasses,
     underline: {
-      hover: 'hover:underline trigger-open:underline',
+      hover: 'hover:underline focus-visible:underline trigger-open:underline',
       always: 'underline',
     },
   },

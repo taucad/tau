@@ -4,7 +4,7 @@
  * records the hold in its own `.git` and removes its cloud remote (OQ12, OQ19, I9, I13); and a push names the project
  * the directory holds now (R6).
  */
-import { cp, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +21,7 @@ import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionActorsOptions } from '#revision-effects.js';
 import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
-import type { RevisionPort } from '#revision-port.js';
+import type { Checkout, RevisionPort } from '#revision-port.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 
 const projectId = projectIdSchema.parse('proj_W4ProjectAAAAAAAAAAAA');
@@ -103,6 +103,15 @@ const devicesOf = async (root: string): Promise<Readonly<{ devices: Record<strin
     devices: Record<string, string>;
     retired?: string[];
   }>;
+
+/*
+ * The devices a client of this copy minted, by their `.git/ops-device.<id>` markers: one stays the copy's own when the
+ * device file loses it to the other client's write (W9).
+ */
+const markedDevicesOf = async (root: string): Promise<string[]> => {
+  const entries = await readdir(join(root, '.git'));
+  return entries.filter((entry) => entry.startsWith('ops-device.')).map((entry) => entry.slice('ops-device.'.length));
+};
 
 const open = (
   root: string,
@@ -367,8 +376,14 @@ describe('a working copy beside its project', () => {
   it('should refuse a fetch when the directory names another project now, before any request (R6, W9)', async () => {
     const root = await syncedProject();
     const fetched = vi.fn();
+    const listed = vi.fn();
+    /* The listing answers a `main` ref, so only the session's own check can stop the transfer before a request. */
     const { files, actors } = open(root, {}, (inner) => ({
       ...inner,
+      listRemoteRefs: async () => {
+        listed();
+        return [{ name: 'refs/heads/main', head: revisionId('0'.repeat(40)) }];
+      },
       fetch: async (input) => {
         fetched(input.remote);
         return inner.fetch(input);
@@ -383,6 +398,7 @@ describe('a working copy beside its project', () => {
     await expect(
       run(actors.sync.fetch, { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 }),
     ).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+    expect(listed).not.toHaveBeenCalled();
     expect(fetched).not.toHaveBeenCalled();
   });
 
@@ -662,6 +678,26 @@ describe('a working copy beside its project', () => {
     expect(heldNow).toHaveBeenCalled();
   });
 
+  /* W10 review: a hold the open found reaches the host even when the record devices cannot be read. */
+  it('should tell its host the copy is held when its open cannot read the record devices (W10)', async () => {
+    const root = await syncedProject();
+    const heldNow = vi.fn();
+    const opened: WorkingCopyOpened[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* Written before the actors exist, so no open they start reads the copy before. */
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    await files.writeFile('.git/ops-devices.json', '{');
+    const { actors } = open(root, { onCloudHeld: heldNow, onOpened: (facts) => opened.push(facts) });
+
+    await run(actors.remote.readRemote, { projectId }).catch(() => undefined);
+
+    expect(heldNow).toHaveBeenCalled();
+    expect(opened).toStrictEqual([]);
+    expect(warn).toHaveBeenCalledWith('[revisions] the working copy could not be read at open', expect.anything());
+    warn.mockRestore();
+  });
+
   it('should refuse a held copy’s connect before it replaces the remote it has (M3)', async () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);
@@ -758,6 +794,19 @@ describe('a working copy beside its project', () => {
     await run(fresh.actors.remote.readRemote, { projectId });
     expect(await new NodeFsProvider(again).exists(cloudHoldPath)).toBe(true);
     await expect(fresh.port.listRemotes()).resolves.toStrictEqual([]);
+  });
+
+  /* W7 review: the device's record of the hold could not be read; that is no empty device list, owed only while none
+   * is current. */
+  it('should take the first-open step for a hold the device could not read, whatever devices are current', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const { port, actors } = open(copy, { cloudHeld: { devices: [], unreadable: true } });
+
+    await run(actors.remote.readRemote, { projectId });
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(true);
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
   });
 
   it('should finish a first-open step a crash cut short, in a client with no flag', async () => {
@@ -1132,7 +1181,9 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
       // oxlint-disable-next-line no-await-in-loop -- as above
       const { devices, retired = [] } = await devicesOf(copy);
       expect(devices[testPerson.id]).not.toBe(sourceDevice);
-      const own = new Set([...Object.values(devices), ...retired]);
+      /* The copy's own devices as the revisions read them: the file's, and every one a client marked as it minted it. */
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const own = new Set([...Object.values(devices), ...retired, ...(await markedDevicesOf(copy))]);
       expect(own).toContain(sourceDevice);
       for (const facts of reported) {
         expect(facts.held).toBe(true);
@@ -1153,6 +1204,20 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
     await expect(actors.separateCopy(retried)).resolves.toBe(otherProject);
 
     expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toMatchObject({ separated: otherProject });
+  });
+
+  it('should refuse the copy’s own project as a separation target before changing anything (W9 review)', async () => {
+    const { copy, port, actors } = await heldCopy();
+    const holdBefore = await readFile(join(copy, cloudHoldPath), 'utf8');
+    const remotesBefore = await port.listRemotes();
+
+    await expect(actors.separateCopy(projectId)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
+
+    expect(await readFile(join(copy, cloudHoldPath), 'utf8')).toBe(holdBefore);
+    await expect(port.listRemotes()).resolves.toStrictEqual(remotesBefore);
+    /* A retry whose earlier separation named another project still reuses it, whatever it proposes. */
+    await expect(actors.separateCopy(otherProject)).resolves.toBe(otherProject);
+    await expect(actors.separateCopy(projectId)).resolves.toBe(otherProject);
   });
 
   it('should give the remote back on Keep in sync after a separation stopped before its identity write (W9)', async () => {
@@ -1389,4 +1454,142 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
       remote: { name: 'tau', url: cloudUrl(projectId) },
     });
   });
+
+  /* W9 review: a stale session (the folder became another project, opened and connected since) separates nothing. */
+  it('should refuse Make a separate project from a stale session before it changes the repository', async () => {
+    const { copy, actors: stale } = await heldCopy();
+    const files = new NodeFsProvider(copy);
+    await open(copy).actors.separateCopy(otherProject);
+    await files.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId: otherProject })}\n`);
+    const separated = open(copy, { projectId: otherProject });
+    await run(separated.actors.remote.readRemote, { projectId: otherProject });
+    await separated.port.setRemote({ name: 'tau', url: cloudUrl(otherProject) });
+    const before = await devicesOf(copy);
+
+    await expect(stale.separateCopy(projectIdSchema.parse('proj_W9RetriedCCCCCCCCCCCC'))).rejects.toMatchObject({
+      code: 'PROJECT_CHANGED',
+    });
+
+    expect(await files.exists(cloudHoldPath)).toBe(false);
+    await expect(separated.port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(otherProject) }),
+    ]);
+    expect(await devicesOf(copy)).toStrictEqual(before);
+  });
+
+  it('should restore, on Keep in sync, a remote recorded under an earlier API address of this project', async () => {
+    const { copy, port, actors } = await heldCopy();
+    const earlier = `https://api.old.tau.new/v1/git/${projectId}.git`;
+    await new NodeFsProvider(copy).writeFile(
+      cloudHoldPath,
+      JSON.stringify({ version: 1, remote: { name: 'tau', url: earlier } }),
+    );
+
+    await actors.keepInSync();
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    await expect(port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    ]);
+  });
+
+  /* W9 review: the session's own log writes under the device the separation made current, never a retired one. */
+  it('should write the session’s records under the device the separation made current', async () => {
+    const root = await syncedProject();
+    const { actors } = open(root, { deviceId: () => 'host-1' });
+    await run(actors.remote.readRemote, { projectId });
+    await expect(actors.chatDevice()).resolves.toBe(sourceDevice);
+
+    await actors.separateCopy(otherProject);
+
+    const { devices } = await devicesOf(root);
+    expect(devices[testPerson.id]).not.toBe(sourceDevice);
+    await expect(actors.chatDevice()).resolves.toBe(devices[testPerson.id]);
+  });
+
+  /* W9 review: a choice under way is an operation the close waits for. */
+  it('should settle the close only once a separation under way has finished', async () => {
+    const { copy } = await heldCopy();
+    const files = new NodeFsProvider(copy);
+    const gate = Promise.withResolvers<void>();
+    const paused = Promise.withResolvers<void>();
+    const pausing = new Proxy(files, {
+      get: (target, property) => {
+        if (property === 'writeFile') {
+          return async (path: string, ...rest: unknown[]) => {
+            if (path.startsWith(`${cloudHoldPath}.`)) {
+              paused.resolve();
+              await gate.promise;
+            }
+            return (target.writeFile as (...args: unknown[]) => Promise<void>)(path, ...rest);
+          };
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const separating = open(copy, { filesystem: () => pausing });
+    await run(separating.actors.remote.readRemote, { projectId });
+    const separation = separating.actors.separateCopy(otherProject);
+    await paused.promise;
+    const closed = vi.fn();
+    const close = (async () => {
+      await separating.actors.settled();
+      closed();
+    })();
+
+    /* Long enough for a close that does not wait to settle. */
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(closed).not.toHaveBeenCalled();
+    gate.resolve();
+    await expect(separation).resolves.toBe(otherProject);
+    await close;
+    expect(closed).toHaveBeenCalledOnce();
+  });
+});
+
+/* W9 review: Reconnect answers what it came to, so the page never reports a Reconnect that took nothing back. */
+describe('Reconnect of unavailable linked checkouts (OQ6, W9)', () => {
+  const linked = (branch: string): Checkout => ({
+    id: branch,
+    projectId,
+    root: `/checkouts/${branch}`,
+    kind: 'linked',
+    branch,
+    baseRevisionId: undefined,
+  });
+  it.each([
+    { name: 'none', before: [], after: [], remaining: 1, expected: { reconnected: 0, remaining: 1 } },
+    { name: 'some', before: [], after: [linked('a')], remaining: 1, expected: { reconnected: 1, remaining: 1 } },
+    {
+      name: 'all',
+      before: [linked('a')],
+      after: [linked('a'), linked('b')],
+      remaining: 0,
+      expected: { reconnected: 1, remaining: 0 },
+    },
+    {
+      name: 'one gone, one back',
+      before: [linked('a')],
+      after: [linked('b')],
+      remaining: 1,
+      expected: { reconnected: 1, remaining: 1 },
+    },
+  ])(
+    'should answer how many checkouts came back and how many stay unavailable ($name)',
+    async ({ before, after, remaining, expected }) => {
+      const root = await syncedProject();
+      const { actors } = open(root, {}, (port) => ({
+        ...port,
+        listCheckouts: async () => before,
+        reconnectCheckouts: async () => after,
+        unavailableCheckouts: async () => remaining,
+      }));
+
+      await expect(actors.reconnectCheckouts()).resolves.toStrictEqual(expected);
+      await actors.settled();
+    },
+  );
 });

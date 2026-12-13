@@ -3,14 +3,18 @@ import { createActor, createMachine } from 'xstate';
 import type { ParameterSetActor } from '@taucad/parameters/set-machine';
 import { Topic } from '@taucad/events';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import {
+  agentProjectOf,
   browserHostLabels,
   closeParameterActors,
   hostBuildOf,
   ratingAnswerWithoutEvidence,
   keepDeploymentFresh,
+  materializeImageOptions,
   swappable,
 } from '#workers/agent-host.impl.js';
+import { buildCaptureExportOptions, buildCardPictureExportOptions } from '@taucad/agent-tools/capture';
 
 /* W6.r2 M1 (D15): a parameter actor's close is bounded; one past the bound or left uncertain is stopped, and a
  * retried close passes a stopped actor instead of waiting the bound again. */
@@ -63,6 +67,19 @@ describe('ratingAnswerWithoutEvidence', () => {
 
   it('leaves a rating pending when the page could not read the session', () => {
     expect(ratingAnswerWithoutEvidence({ sessionUnread: true })).toBe('pending');
+  });
+});
+
+/* Route-key cloud identity S8: receipts and print requests named the open copy's route key, which no listing holds. */
+describe('agentProjectOf', () => {
+  it('should name the project a working copy holds, never its route key', () => {
+    const copy = mintWorkingCopyFixture({ remember: false });
+    expect(agentProjectOf({ projectStorage: { projectId: copy.projectId } })).toBe(copy.projectId);
+    expect(agentProjectOf({ projectStorage: { projectId: copy.routeKey } })).toBeUndefined();
+  });
+
+  it('should name no project for storage that names none', () => {
+    expect(agentProjectOf({ projectStorage: { projectId: 'local-only' } })).toBeUndefined();
   });
 });
 
@@ -343,5 +360,32 @@ describe('keepDeploymentFresh', () => {
     composerFocus.emit(undefined);
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('materializeImageOptions', () => {
+  it('should keep an isometric angle of a batch in perspective, as the single view draws it', () => {
+    const capture = materializeImageOptions(buildCaptureExportOptions({ angles: ['isometric', 'front'], size: 1600 }));
+    const card = materializeImageOptions(buildCardPictureExportOptions({ angles: ['isometric', 'front'] }));
+
+    for (const options of [capture, card]) {
+      expect(options).toMatchObject({
+        mode: 'batch',
+        views: [
+          { camera: { projection: { kind: 'perspective', verticalFieldOfView: 45 } } },
+          { camera: { projection: { kind: 'orthographic' } } },
+        ],
+      });
+    }
+  });
+
+  it('should copy a single view’s camera as it is', () => {
+    const source = buildCaptureExportOptions({ angles: ['isometric'], size: 1600 });
+
+    expect(materializeImageOptions(source)).toMatchObject({
+      mode: 'single',
+      camera: { framing: 'bounds', projection: { kind: 'perspective', verticalFieldOfView: 45 } },
+    });
+    expect(materializeImageOptions(source)).toEqual(source);
   });
 });

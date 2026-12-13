@@ -30,3 +30,12 @@ export const purchaseNeedsConnectionCopy: readonly [string, string] = [offlineTi
 
 /** The one action after code did not load offline: a new realm once the page is online (FP9: no retry in place). */
 export const offlineRetryLabel = 'Try again';
+
+/** A page that needs the server, opened offline: Tau's own notice in place of the browser's error page (Q4 A). */
+export const pageNeedsConnectionCopy: readonly [string, string] = [
+  offlineTitle,
+  'This page needs a connection. Go online, then try again.',
+];
+
+/** The notice's way back into Tau: Home, which opens offline from the worker. */
+export const offlineHomeLabel = 'Go to Home';

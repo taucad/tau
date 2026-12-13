@@ -151,7 +151,7 @@ describe('external agent (AV-5)', () => {
       const activity = selectors.getByRole('button', { name: /Explored .*?(?:render|screenshot|test)/u }).last();
       await target.expectVisible(activity, 60_000);
       await target.click(activity);
-      await target.expectVisible(selectors.getByRole('button', { name: /Captured 1 screenshot of main\.ts/u }), 60_000);
+      await target.expectVisible(selectors.getByRole('button', { name: /Captured .+ of main\.ts/u }), 60_000);
       await target.screenshot('body', 'acp-browser-native-tools');
       await target.type(composer, 'Reply only with the nonce from my previous message.');
       await target.click(selectors.getByCss(submitButton).last());

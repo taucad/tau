@@ -93,7 +93,7 @@ describe('chat rating store', () => {
   /* D21 round 1: a torn or foreign record never blocks rating for good; its bytes are kept beside it. */
   it('should keep an unreadable record aside and rate over it', async () => {
     const f = fixture();
-    const bytes = new TextEncoder().encode('{"version":2}');
+    const bytes = new TextEncoder().encode('{"version":1,"chats":[');
     f.files.set(f.path, bytes);
 
     await expect(f.open().read()).rejects.toThrow();
@@ -108,7 +108,7 @@ describe('chat rating store', () => {
   it('should keep up to three unreadable records aside, oldest first, and drop a fourth with a logged reason', async () => {
     const f = fixture();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const unreadable = [2, 3, 4, 5].map((version) => new TextEncoder().encode(`{"version":${version}}`));
+    const unreadable = [2, 3, 4, 5].map((chats) => new TextEncoder().encode(`{"version":1,"chats":${chats}}`));
     for (const [index, bytes] of unreadable.entries()) {
       f.files.set(f.path, bytes);
       // oxlint-disable-next-line eslint/no-await-in-loop -- each record is lost after the previous one was replaced.
@@ -127,7 +127,7 @@ describe('chat rating store', () => {
 
   it('should rate over an unreadable record when a backup cannot be read', async () => {
     const f = fixture();
-    const bytes = new TextEncoder().encode('{"version":2}');
+    const bytes = new TextEncoder().encode('{"version":1,"chats":[');
     f.files.set(f.path, bytes);
     const { readFile } = f.client;
     f.client.readFile = async (path: string) => {
@@ -141,6 +141,59 @@ describe('chat rating store', () => {
 
     expect(rated.chats).toEqual({ chat: { run1: { value: 'positive', at: 10 } } });
     expect(f.files.get(`${f.path}.unreadable.2`)).toEqual(bytes);
+  });
+
+  /* W8b: a record a newer version of the page wrote is read as far as this version understands it: its entries in the
+   * shape this version knows, without the fields it does not. */
+  it('should read a record from a newer version as far as this version understands it', async () => {
+    const f = fixture();
+    f.files.set(
+      f.path,
+      new TextEncoder().encode(
+        JSON.stringify({
+          version: 2,
+          origin: 'device-1',
+          chats: {
+            chat: {
+              run1: { value: 'positive', at: 10, delivered: true, note: 'kept by the newer version' },
+              run2: { value: 'neutral', at: 11 },
+            },
+            other: { run3: { value: 'negative', at: 12 } },
+          },
+        }),
+      ),
+    );
+
+    const record = await f.open().read();
+
+    expect(record).toEqual({
+      version: 1,
+      chats: {
+        chat: { run1: { value: 'positive', at: 10, delivered: true } },
+        other: { run3: { value: 'negative', at: 12 } },
+      },
+    });
+  });
+
+  /* W8b: this version writes nothing over a newer record, which it would lose fields of, and never keeps it aside as
+   * unreadable. A write rejects, as a failed write does, so the rating is shown as not saved and stays undelivered. */
+  it('should never overwrite a record from a newer version or keep it aside, and reject a write over it', async () => {
+    const f = fixture();
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ version: 2, chats: { chat: { run1: { value: 'positive', at: 10, source: 'newer' } } } }),
+    );
+    f.files.set(f.path, bytes);
+    const store = f.open();
+
+    await expect(store.rate({ chatId: 'chat', runId: 'run2' }, 'negative', 20)).rejects.toThrow(/newer/u);
+    await expect(store.markDelivered(run)).rejects.toThrow(/newer/u);
+    await expect(store.forgetChat('chat')).rejects.toThrow(/newer/u);
+    const standing = await store.rate(run, 'negative', 30);
+
+    expect(standing.chats['chat']?.['run1']).toEqual({ value: 'positive', at: 10 });
+    expect(f.client.writeFile).not.toHaveBeenCalled();
+    expect(f.files.get(f.path)).toEqual(bytes);
+    expect([...f.files.keys()].filter((key) => key.includes('.unreadable'))).toEqual([]);
   });
 
   it('should forget a chat’s ratings and keep every other chat’s', async () => {

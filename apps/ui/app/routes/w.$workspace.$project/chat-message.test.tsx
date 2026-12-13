@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { MyUIMessage, SkillMetadata, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
@@ -216,6 +217,16 @@ vi.mock('#routes/w.$workspace.$project/chat-message-tool-request-job.js', () => 
   ),
 }));
 
+vi.mock('#hooks/use-file-manager.js', () => ({
+  useFileManager: () => ({ readRawBytes: async () => new Uint8Array([1]) }),
+}));
+
+vi.mock('@taucad/files-ui/components/files/viewer-link', () => ({
+  ViewerLink: ({ children, path }: { readonly children: React.ReactNode; readonly path: string }) => (
+    <a href={`#viewer:${path}`}>{children}</a>
+  ),
+}));
+
 vi.mock('#components/chat/chat-textarea.js', () => ({
   ChatTextarea: () => <div data-testid='chat-textarea' />,
 }));
@@ -234,6 +245,7 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
   ChatActivityGroup: ({
     children,
     summary,
+    failures,
     label,
     leading,
     meta,
@@ -241,6 +253,7 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
   }: {
     readonly children: React.ReactNode;
     readonly summary: string;
+    readonly failures?: number;
     readonly label?: React.ReactNode;
     readonly leading?: React.ReactNode;
     readonly meta?: React.ReactNode;
@@ -249,6 +262,7 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
     <div
       data-testid='chat-activity-group'
       data-summary={summary}
+      data-failures={failures}
       data-live={String(leading !== undefined)}
       data-settled={String(isSettled ?? false)}
     >
@@ -387,7 +401,8 @@ describe('ChatMessage column wrapper layout', () => {
     expect(wrapper.className).not.toContain('overflow-y-scroll');
     expect(wrapper.className).toContain('flex');
     expect(wrapper.className).toContain('flex-col');
-    expect(wrapper.className).toContain('space-y-1');
+    // The request's row stands 4px under its bubble, set by the column's gap, not a margin.
+    expect(wrapper.className).toContain('gap-1');
     expect(wrapper.className).toContain('w-full');
     expect(wrapper.className).toContain('mx-2');
   });
@@ -402,9 +417,20 @@ describe('ChatMessage column wrapper layout', () => {
     expect(wrapper.className).not.toContain('overflow-y-scroll');
     expect(wrapper.className).toContain('flex');
     expect(wrapper.className).toContain('flex-col');
-    expect(wrapper.className).toContain('space-y-2');
+    // The answer's row stands on its surface's own padding: no gap, and no margin to cancel one.
+    expect(wrapper.className).not.toMatch(/space-y-|gap-/u);
     expect(wrapper.className).toContain('w-full');
     expect(wrapper.className).toContain('mx-4');
+  });
+
+  it('draws nothing for an answer with nothing to show, so it takes no gap in its turn', () => {
+    setMessages([
+      { id: 'msg-1', role: 'assistant', parts: [{ type: 'step-start' }, { type: 'text', text: ' ', state: 'done' }] },
+    ] as MyUIMessage[]);
+
+    const { container } = render(<ChatMessage messageId='msg-1' />);
+
+    expect(container.querySelector('article')).toBeNull();
   });
 
   it('attaches the revision footer to the user bubble without a message activity row', () => {
@@ -808,6 +834,102 @@ describe('ChatMessage activity composition', () => {
   });
 });
 
+describe('ChatMessage export rows', () => {
+  /* Written as transcripts were before files were handed over: an export and the words after it, no `send_files` and
+   * no render. It renders by today's rules, with nothing to tell its age (file delivery blueprint R17). */
+  const recordedBeforeHandOver: MyUIMessage = {
+    id: 'msg-recorded-export',
+    role: 'assistant',
+    parts: [
+      { type: 'step-start' },
+      {
+        type: 'tool-export_model',
+        toolCallId: 'call_export_bracket',
+        state: 'output-available',
+        input: { targetFile: 'models/bracket.ts', to: 'stl' },
+        output: {
+          to: 'stl',
+          exportId: 'stl',
+          files: [
+            {
+              name: 'bracket.stl',
+              artifactPath: '.tau/artifacts/call_export_bracket/bracket.stl',
+              mimeType: 'model/stl',
+              byteLength: 2048,
+            },
+          ],
+          validation: { watertight: true },
+          warnings: [],
+        },
+      },
+      { type: 'text', text: 'The bracket is exported as STL.', state: 'done' },
+    ],
+  };
+
+  it('draws an export that is a turn’s only step as a group of one row, with no control in view', () => {
+    setMessages([recordedBeforeHandOver]);
+
+    render(<ChatMessage messageId={recordedBeforeHandOver.id} />);
+
+    const [group, ...others] = screen.getAllByTestId('chat-activity-group');
+    expect(others).toHaveLength(0);
+    expect(group).toHaveAttribute('data-summary', 'Exported models');
+    expect(within(group!).getAllByTestId('chat-activity-row')).toHaveLength(1);
+    expect(within(group!).getByRole('button', { name: 'Exported bracket.stl · 2.0 KB' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Download/u })).not.toBeInTheDocument();
+    expect(screen.getByText('The bracket is exported as STL.')).toBeVisible();
+  });
+
+  it('keeps the Download on the opened row’s first line', () => {
+    setMessages([recordedBeforeHandOver]);
+
+    render(<ChatMessage messageId={recordedBeforeHandOver.id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Exported bracket.stl · 2.0 KB' }));
+
+    const download = screen.getByRole('button', { name: 'Download bracket.stl' });
+    expect(download.parentElement?.textContent).toBe('From bracket.tsDownload');
+  });
+
+  it('folds a finished turn’s export into its narrative and names it on the fold line', () => {
+    setMessages([
+      { ...recordedBeforeHandOver, metadata: { createdAt: 1_788_220_800_000, endedAt: 1_788_220_807_000 } },
+    ]);
+
+    render(<ChatMessage messageId={recordedBeforeHandOver.id} isPastTurn />);
+
+    expect(screen.getByRole('button', { name: /^Worked for 7s · exported models$/u })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByRole('button', { name: /^Exported bracket\.stl/u })).not.toBeInTheDocument();
+    expect(screen.getByText('The bracket is exported as STL.')).toBeVisible();
+  });
+
+  it('folds the export and stands the hand-over beside the group, not in it', () => {
+    const handedOver: MyUIMessage = {
+      ...recordedBeforeHandOver,
+      id: 'msg-handed-over',
+      parts: [
+        ...recordedBeforeHandOver.parts.slice(0, 2),
+        {
+          type: 'tool-send_files',
+          toolCallId: 'call_send_bracket',
+          state: 'input-available',
+          input: { caption: 'The bracket, ready to print', files: [{ path: 'bracket.stl' }] },
+        },
+      ],
+    };
+    setMessages([handedOver], 'streaming');
+
+    render(<ChatMessage messageId={handedOver.id} />);
+
+    const [group, ...others] = screen.getAllByTestId('chat-activity-group');
+    expect(others).toHaveLength(0);
+    expect(group).toHaveAttribute('data-summary', 'Exported models');
+    expect(within(group!).getAllByTestId('chat-activity-row')).toHaveLength(1);
+  });
+});
+
 describe('ChatMessage older turn fold', () => {
   const read = (toolCallId: string): MyUIMessage['parts'][number] => ({
     type: 'tool-read_file',
@@ -826,8 +948,13 @@ describe('ChatMessage older turn fold', () => {
   const exported: MyUIMessage['parts'][number] = {
     type: 'tool-export_model',
     toolCallId: 'export-1',
-    state: 'input-available',
+    state: 'output-available',
     input: { targetFile: 'main.scad', to: 'stl' },
+    output: {
+      to: 'stl',
+      exportId: 'stl',
+      files: [{ name: 'main.stl', artifactPath: '.tau/artifacts/main.stl', mimeType: 'model/stl', byteLength: 4 }],
+    },
   };
   const narrated: MyUIMessage = {
     id: 'msg-narrated',
@@ -843,12 +970,15 @@ describe('ChatMessage older turn fold', () => {
     ],
   };
 
-  it('folds the narrative of a turn a later request follows, and keeps its answer and deliverables in view', () => {
+  it('folds the narrative of a turn a later request follows, its export among the work, and keeps its answer', () => {
     setMessages([narrated]);
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    const line = screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u });
+    const line = screen.getByRole('button', {
+      name: /^Worked · read files, ran commands, exported models · 1 failed$/u,
+    });
+    expect(screen.queryByRole('button', { name: /^Exported main\.stl/u })).not.toBeInTheDocument();
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -860,7 +990,17 @@ describe('ChatMessage older turn fold', () => {
     const narrative = screen.getByRole('region', { name: 'Working narrative' });
     expect(within(narrative).getByText('Reading the model first.')).toBeVisible();
     expect(within(narrative).getByText('Now the tests.')).toBeVisible();
-    expect(within(narrative).getAllByTestId('chat-activity-group')).toHaveLength(3);
+    expect(within(narrative).getAllByTestId('chat-activity-group')).toHaveLength(2);
+    // The fold's count is the sum of its group lines' counts.
+    expect(
+      within(narrative)
+        .getAllByTestId('chat-activity-group')
+        .map((group) => [group.dataset['summary'], group.dataset['failures']]),
+    ).toEqual([
+      ['Read files', '0'],
+      ['Ran commands, exported models, read files', '1'],
+    ]);
+    expect(within(narrative).getByRole('button', { name: 'Exported main.stl · 4 B' })).toBeVisible();
     expect(within(narrative).queryByText('The nut is 8 mm across flats.')).not.toBeInTheDocument();
   });
 
@@ -892,7 +1032,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · 1 failed · commands failed, read files$/u });
+    const line = screen.getByRole('button', {
+      name: /^Worked for 5m 32s · read files, ran commands, exported models · 1 failed$/u,
+    });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -904,7 +1046,7 @@ describe('ChatMessage older turn fold', () => {
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
     expect(
-      screen.getByRole('button', { name: /^Worked for 7s · 1 failed · commands failed, read files$/u }),
+      screen.getByRole('button', { name: /^Worked for 7s · read files, ran commands, exported models · 1 failed$/u }),
     ).toBeVisible();
   });
 
@@ -1071,7 +1213,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: /^Worked · read files, ran commands, exported models · 1 failed$/u }),
+    ).toBeVisible();
   });
 
   it('leaves a turn whose narrative is one line alone', () => {
@@ -1284,6 +1428,18 @@ describe('ChatMessage ACP session state', () => {
     ).toEqual(['done', 'in_progress', 'pending']);
     expect(card).toHaveTextContent('Inspect the model');
     expect(screen.queryByRole('region', { name: 'Agent plan' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('copy-button')).toBeInTheDocument();
+    cleanup();
+
+    // A phone keeps the list in the Tasks sheet its chat title opens, so the transcript draws no card, and a message
+    // with nothing else shown has no action row under it.
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <ChatMessage messageId='msg-acp-plan' />
+      </ResponsiveSurfaceProvider>,
+    );
+    expect(screen.queryByTestId('chat-task-card')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('copy-button')).not.toBeInTheDocument();
   });
 
   it("draws one card across agents, from the newest list, and no row for an agent's own todo tool", () => {
@@ -1487,12 +1643,12 @@ describe('ChatMessage external Tau MCP porcelain', () => {
 
       expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files');
       expect(screen.getByText('Arranged')).toBeVisible();
-      expect(screen.getByRole('status')).toHaveTextContent('Written');
       expect(screen.queryByRole('button', { name: 'Restore previous layout' })).toBeNull();
       const header = screen.getByRole('button', { name: /Arranged 1 view/u });
       expect(header).toHaveAttribute('aria-expanded', 'false');
       fireEvent.click(header);
-      expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+      expect(document.querySelector('[data-slot="layout-tile"]')).toHaveTextContent('Front');
+      expect(screen.getByRole('button', { name: 'Restore previous layout' })).toHaveAttribute('aria-disabled', 'true');
     },
   );
 
@@ -1524,7 +1680,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       };
       setMessages([message]);
       const rendered = render(<ChatMessage messageId={message.id} />);
-      expect(screen.getByRole('button', { name: 'Arranging workbench' })).toBeVisible();
+      /* A running arrangement with no layout to show has nothing to open (M3): its line is text, not a disclosure. */
+      expect(screen.getByText('Arranging').closest('[data-slot="tool-headline"]')).toHaveTextContent(
+        'Arranging workbench',
+      );
+      expect(screen.queryByRole('button', { name: 'Arranging workbench' })).toBeNull();
       message = {
         ...message,
         parts: [
@@ -1566,7 +1726,9 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       };
       setMessages([message]);
       rendered.rerender(<ChatMessage key='interrupted' messageId={message.id} />);
-      expect(screen.getByRole('alert')).toHaveTextContent('outcome is unconfirmed');
+      /* A step the person stopped reads as theirs, and history is silent (R10): no alert. */
+      expect(screen.getByRole('button', { name: 'Stopped · arrange the workbench' })).toBeVisible();
+      expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByTestId('chat-activity-group')).toBeNull();
     },
   );
@@ -1808,7 +1970,7 @@ describe('ChatMessage machine tools', () => {
     expect(screen.queryByTestId('tool-unknown')).toBeNull();
   });
 
-  it('should render the other machine tools on the generic card under their own names', () => {
+  it('should render the other machine tools on their own cards, in words rather than tool ids', () => {
     const message: MyUIMessage = {
       id: 'msg-machine-tools',
       role: 'assistant',
@@ -1835,8 +1997,11 @@ describe('ChatMessage machine tools', () => {
     render(<ChatMessage messageId={message.id} />);
 
     for (const name of ['list_machines', 'get_machine', 'machine_action', 'stop_machine', 'check_job']) {
-      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(screen.queryByText(name)).toBeNull();
     }
+    expect(document.body.textContent).toContain('Finding machines');
+    expect(document.body.textContent).toContain('Turning on Chamber light');
+    expect(document.body.textContent).toContain('Checking a job for main.scad');
     expect(screen.queryByTestId('tool-unknown')).toBeNull();
   });
 });
@@ -1857,7 +2022,8 @@ it('shows a retired tool from an old chat on the generic card under its own name
   };
   setMessages([message]);
   render(<ChatMessage messageId='msg-unknown' />);
-  expect(screen.getByText('request_print')).toBeInTheDocument();
+  // A bare tool id reads as words.
+  expect(screen.getByText('request print')).toBeInTheDocument();
   expect(screen.queryByTestId('tool-unknown')).toBeNull();
 });
 
@@ -1912,6 +2078,34 @@ describe('assistant action row', () => {
     const time = screen.getByText('3 minutes ago');
     expect(time.tagName).toBe('TIME');
     expect(time.getAttribute('datetime')).toBe(new Date(createdAt).toISOString());
+  });
+
+  it('leaves the timestamp out on mobile, keeping Copy and usage', () => {
+    setMessages([
+      {
+        id: 'msg-m',
+        role: 'assistant',
+        parts: [{ type: 'text', text: 'Done' }, usagePart({ agent: 'codex' })],
+        metadata: { createdAt: Date.now() - 3 * 60_000 },
+      },
+      {
+        id: 'msg-mu',
+        role: 'user',
+        parts: [{ type: 'text', text: 'make the blade longer' }],
+        metadata: { createdAt: Date.now() - 2 * 60 * 60_000 },
+      },
+    ]);
+
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <ChatMessage messageId='msg-m' />
+        <ChatMessage messageId='msg-mu' />
+      </ResponsiveSurfaceProvider>,
+    );
+
+    expect(screen.getAllByTestId('copy-button')).toHaveLength(2);
+    expect(screen.getByTestId('chat-message-data-usage')).toBeInTheDocument();
+    expect(document.querySelector('time')).toBeNull();
   });
 
   it('gives a user message the same copy and timestamp, and no usage button', () => {

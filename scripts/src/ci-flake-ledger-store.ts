@@ -89,6 +89,54 @@ export const branchStore = (github: Client, branch: string): StateStore => {
   };
 };
 
+/**
+ * Write one file beside the state on its branch (`INBOX.md`): a commit on the branch's head that changes only `path`,
+ * moved fast-forward, so it never rewrites a state commit. Nothing is written when the file already holds `content`
+ * or the branch does not exist yet. Returns the new commit, or `undefined` when nothing changed.
+ */
+export const writeBranchFile = async (
+  github: Client,
+  file: { readonly branch: string; readonly path: string; readonly content: string; readonly message: string },
+): Promise<string | undefined> => {
+  const repo = `/repos/${github.repository}`;
+  let head: string;
+  try {
+    const reference = await github.get<{ object: { sha: string } }>(`${repo}/git/ref/heads/${file.branch}`);
+    head = reference.object.sha;
+  } catch (error) {
+    if (error instanceof GitHubError && error.status === 404) {
+      return undefined;
+    }
+    throw error;
+  }
+  try {
+    const current = await github.getText(
+      `${repo}/contents/${file.path}?ref=${head}`,
+      'application/vnd.github.raw+json',
+    );
+    if (current === file.content) {
+      return undefined;
+    }
+  } catch (error) {
+    if (!(error instanceof GitHubError) || error.status !== 404) {
+      throw error;
+    }
+  }
+  const parent = await github.get<{ tree: { sha: string } }>(`${repo}/git/commits/${head}`);
+  const tree = await github.send<{ sha: string }>('POST', `${repo}/git/trees`, {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- the Git data API's field name
+    base_tree: parent.tree.sha,
+    tree: [{ path: file.path, mode: '100644', type: 'blob', content: file.content }],
+  });
+  const commit = await github.send<{ sha: string }>('POST', `${repo}/git/commits`, {
+    message: file.message,
+    tree: tree.sha,
+    parents: [head],
+  });
+  await github.send('PATCH', `${repo}/git/refs/heads/${file.branch}`, { sha: commit.sha, force: false });
+  return commit.sha;
+};
+
 /** The state in a local file, for a replay. */
 export const fileStore = (path: string): StateStore => ({
   async read() {

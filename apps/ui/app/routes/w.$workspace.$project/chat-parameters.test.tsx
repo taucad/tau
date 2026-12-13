@@ -394,37 +394,49 @@ vi.mock('@taucad/ui/components/keyboard', () => ({
   useKeybinding: () => ({ formattedKeyCombination: 'Ctrl+X' }),
 }));
 
-vi.mock('#components/ui/floating-panel.js', () => ({
-  FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
-  FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid='panel-body'>{children}</div>
-  ),
-  FloatingPanelContentHeader: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid='panel-header'>{children}</div>
-  ),
-  FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelClose: ({ label }: { readonly label?: string }) => (
-    <button type='button' aria-label={label}>
-      Close
-    </button>
-  ),
-  FloatingPanelMenuButton: ({
-    children,
-    onClick,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    onClick?: () => void;
-    'aria-label'?: string;
-  }) => (
-    <button type='button' aria-label={rest['aria-label']} onClick={onClick}>
-      {children}
-    </button>
-  ),
-  FloatingPanelButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
+vi.mock('#components/ui/floating-panel.js', async () => {
+  const { PaneHeaderSlot } = await import('@taucad/workbench-panes/paneview/pane-header-slots');
+  return {
+    FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
+    FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => (
+      <div data-testid='panel-body'>{children}</div>
+    ),
+    FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    FloatingPanelMenuButton: ({
+      children,
+      onClick,
+      ...rest
+    }: {
+      children: React.ReactNode;
+      onClick?: () => void;
+      'aria-label'?: string;
+    }) => (
+      <button type='button' aria-label={rest['aria-label']} onClick={onClick}>
+        {children}
+      </button>
+    ),
+    FloatingPanelButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    /* As the real header does in a phone drawer: it marks where a pane's title and actions go. */
+    PaneHeader: ({ title }: { readonly title: string }) => (
+      <div data-testid='panel-header'>
+        {docked.isDocked ? (
+          <>
+            <PaneHeaderSlot name='title'>
+              <span>{title}</span>
+            </PaneHeaderSlot>
+            <PaneHeaderSlot name='end' />
+          </>
+        ) : (
+          <span>{title}</span>
+        )}
+        <button type='button' aria-label={`Close ${title}`}>
+          Close
+        </button>
+      </div>
+    ),
+  };
+});
 
 vi.mock('@taucad/ui/components/key-shortcut', () => ({
   KeyShortcut: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
@@ -572,7 +584,7 @@ describe('ChatParameters', () => {
     expect(screen.getByRole('button', { name: 'Close Parameters' })).toBeInTheDocument();
   });
 
-  it('should draw one header in a phone drawer: the pane hands Reset and More to the panel header (Rule 6, OP17)', () => {
+  it('should draw one header in a phone drawer: the pane hands its More, Reset first, to the panel header (Rule 6, OP17)', () => {
     docked.isDocked = true;
     mockGeometryUnits.set('main.ts', mockCadRef);
 
@@ -581,7 +593,9 @@ describe('ChatParameters', () => {
     const header = screen.getByTestId('panel-header');
     expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
     expect(within(header).getByText('Parameters')).toBeInTheDocument();
-    expect(within(header).getByRole('button', { name: 'Reset parameters' })).toBeInTheDocument();
+    // Rule 6a: Reset folds behind the pane's ⋯, so the drawer bar's end stays ⋯ and the filter toggle.
+    const menu = within(header).getByTestId('dropdown-menu-content');
+    expect(within(menu).getAllByTestId('dropdown-menu-item')[0]).toHaveTextContent('Reset parameters');
     expect(within(header).getByRole('button', { name: 'More parameter actions' })).toBeInTheDocument();
   });
 
@@ -594,7 +608,7 @@ describe('ChatParameters', () => {
 
     const header = screen.getByTestId('panel-header');
     expect(within(header).queryByText('Parameters')).not.toBeInTheDocument();
-    const capsule = within(header).getByRole('button', { name: 'Compilation unit: main.ts' });
+    const capsule = within(header).getByRole('button', { name: 'Model: main.ts' });
     expect(capsule).toHaveAttribute('data-title-capsule');
   });
 

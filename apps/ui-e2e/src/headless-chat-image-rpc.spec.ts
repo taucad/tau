@@ -10,7 +10,7 @@ import {
 } from '#support/headless-capture.js';
 
 type CaptureInput = {
-  readonly mode: 'single' | 'multi_angle';
+  readonly angles: readonly string[];
   readonly targetFile: string;
   readonly includeEdges?: boolean;
 };
@@ -87,14 +87,18 @@ test('agent RPC uses the real service for GLTF single and ordered six-view captu
     { timeout: 60_000 },
   );
 
-  const single = await captureImages({ mode: 'single', targetFile: 'src/main.ts' });
+  const single = await captureImages({ angles: ['isometric'], targetFile: 'src/main.ts' });
   if (!single.success) {
     throw new Error(single.message);
   }
   expect(single.images.map(({ view }) => view)).toEqual(['isometric']);
   expectAnnotated(await readDataUrlEvidence(single.images[0]!.dataUrl), 'image/webp');
 
-  const multiple = await captureImages({ mode: 'multi_angle', targetFile: 'src/main.ts', includeEdges: false });
+  const multiple = await captureImages({
+    angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+    targetFile: 'src/main.ts',
+    includeEdges: false,
+  });
   if (!multiple.success) {
     throw new Error(multiple.message);
   }
@@ -121,7 +125,7 @@ test('agent RPC returns one SVG drawing for single and multi-angle capture', asy
     { timeout: 60_000 },
   );
 
-  const single = await captureImages({ mode: 'single', targetFile: 'src/main.ts' });
+  const single = await captureImages({ angles: ['isometric'], targetFile: 'src/main.ts' });
   if (!single.success) {
     throw new Error(single.message);
   }
@@ -129,14 +133,17 @@ test('agent RPC returns one SVG drawing for single and multi-angle capture', asy
   expect(single.message).toBeUndefined();
   expectAnnotated(await readDataUrlEvidence(single.images[0]!.dataUrl), 'image/png');
 
-  // A 2D view produces one image in either mode (capture_images tool description), and the note says why.
-  const multiAngle = await captureImages({ mode: 'multi_angle', targetFile: 'src/main.ts' });
+  // A 2D view produces one image for any angles (capture_images tool description), and the note says why.
+  const multiAngle = await captureImages({
+    angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+    targetFile: 'src/main.ts',
+  });
   if (!multiAngle.success) {
     throw new Error(multiAngle.message);
   }
   expect(multiAngle.images.map(({ view }) => view)).toEqual(['drawing']);
   expect(multiAngle.message).toBe(
-    'View drawing is a 2D drawing with one canonical view, so multi_angle returned one image; its six camera angles apply to 3D views only.',
+    'View drawing is a 2D drawing with one canonical view, so angles returned one image; camera angles apply to 3D views only.',
   );
   expectAnnotated(await readDataUrlEvidence(multiAngle.images[0]!.dataUrl), 'image/png');
 });

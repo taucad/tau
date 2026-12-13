@@ -1,10 +1,15 @@
 import {
   chatComposerPillProps,
   chatComposerBarClassName,
+  chatComposerContextClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
-  chatComposerCollapseTransitionClassName,
   chatComposerCollapsibleControlsClassName,
+  chatComposerCollapsedBoxClassName,
+  chatComposerCollapsedEditorAreaClassName,
+  chatComposerCollapsedEditorEndClassName,
+  chatComposerCollapsedEditorEndWithDictationClassName,
+  chatComposerCollapsedEditorTextClassName,
   chatComposerEditorAreaClassName,
   chatComposerFrameClassName,
   chatComposerMainEditorAreaClassName,
@@ -38,6 +43,9 @@ import { ChatTextareaBorderBeam } from '@taucad/chat-ui/components/chat-textarea
 import { ChatTextareaAttachmentRail } from '#components/chat/chat-textarea-image-strip.js';
 import type { TileMarkupInput } from '#components/chat/chat-textarea-image-strip.js';
 import { ChatTextareaSubmitButton, sendNowKeyCombination } from '#components/chat/chat-textarea-submit-button.js';
+import type { ChatFollowUpMode } from '#components/chat/chat-textarea-submit-button.js';
+import { useCookie } from '#hooks/use-cookie.js';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import type { ChatAttachmentAddOptions, ChatTextareaDragKind } from '#components/chat/chat-textarea-types.js';
 import { ChatDropOverlay, useChatDropZone } from '#components/chat/chat-drop-zone.js';
@@ -216,8 +224,8 @@ function ChatDropFeedback({
 
 /**
  * At rest a collapsible composer is one row; anything in flight — focus, a
- * draft, dictation, a send, a drag — unfolds it. The container variants
- * confine the collapsed layout to mobile-width composer surfaces.
+ * draft, dictation, a send, a drag — unfolds it. The `composer-compact:` variants
+ * confine the collapsed layout to compact composers (`chatComposerWidthTier`).
  *
  * @returns Whether the composer collapses: it may, and nothing holds it open.
  */
@@ -961,6 +969,10 @@ export const ChatTextareaDesktop = memo(function ({
 
   const dictationActive = dictation.phase !== 'idle';
   const dictationPending = dictationActive && dictation.phase !== 'recording';
+  const hasDraft = inputText.trim().length > 0 || attachments.length > 0 || hasCommentWords;
+  /* The same setting the chat client reads to decide whether a send during a turn interrupts it: the button names it. */
+  const [isQueueingFollowUps] = useCookie(cookieName.chatQueueFollowUps, false);
+  const followUpMode: ChatFollowUpMode = isQueueingFollowUps ? 'queue' : 'steer';
   const sendRefusal = dictationPending
     ? 'Wait for dictation to finish'
     : sendRefusalOf({
@@ -1051,19 +1063,21 @@ export const ChatTextareaDesktop = memo(function ({
       >
         {/* Only a session's chat can hold a kernel this runtime cannot run. */}
         <ChatKernelFallbackNotice />
-        {/* Attachments */}
-        <ChatTextareaAttachmentRail
-          attachments={attachments}
-          pendingImages={pendingImages}
-          directory={attachmentDirectory}
-          blockReason={sendBlockReason}
-          blockReasonId={blockReasonId}
-          size='desktop'
-          onRemove={removeAttachment}
-          {...(renderMarkUp ? { renderMarkUp } : {})}
-          markupByAttachment={markupByAttachment}
-        />
-        {comments}
+        {/* Attachments and comments: one region that scrolls where the composer is short (a phone sheet at half). */}
+        <div data-slot='composer-context' className={chatComposerContextClassName}>
+          <ChatTextareaAttachmentRail
+            attachments={attachments}
+            pendingImages={pendingImages}
+            directory={attachmentDirectory}
+            blockReason={sendBlockReason}
+            blockReasonId={blockReasonId}
+            size='desktop'
+            onRemove={removeAttachment}
+            {...(renderMarkUp ? { renderMarkUp } : {})}
+            markupByAttachment={markupByAttachment}
+          />
+          {comments}
+        </div>
 
         {/* Editor */}
         <div
@@ -1111,6 +1125,8 @@ export const ChatTextareaDesktop = memo(function ({
           acpSessionData={acpSessionData}
           status={status}
           canStop={canStop}
+          hasDraft={hasDraft}
+          followUpMode={followUpMode}
           focusEditor={focusEditor}
           handleAtButtonClick={handleAtButtonClick}
           handleFileSelect={handleFileSelect}
@@ -1149,29 +1165,16 @@ const collapsibleClassNames = (
 } =>
   isCollapsible === true
     ? {
-        composer: cn(
-          chatComposerCollapseTransitionClassName,
-          // Half the Send diameter + its inset + the border. A finite radius interpolates without pill clamping.
-          '[corner-shape:superellipse(1.5)] @max-[768px]/composer:data-[collapsed]:rounded-[calc(var(--spacing)*5.5+1px)] @max-[768px]/composer:data-[collapsed]:[corner-shape:round] @max-[768px]/composer:data-[collapsed]:pt-2.5',
-          // Touch: 36px controls with 8px around them, so the row is a 52px pill.
-          'pointer-coarse:@max-[768px]/composer:data-[collapsed]:rounded-[calc(var(--spacing)*6.5+1px)] pointer-coarse:@max-[768px]/composer:data-[collapsed]:pt-3.5',
-        ),
+        composer: chatComposerCollapsedBoxClassName,
         editor: cn(
-          chatComposerCollapseTransitionClassName,
-          // Under a coarse pointer the row clears the 36px controls and the gap after them, so a tap at the
-          // editor's edge reaches the editor, not + or dictation (see `chatComposerBarClassName`).
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-11',
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:max-h-6 @max-[768px]/composer:group-data-[collapsed]/chat-textarea:overflow-hidden',
+          chatComposerCollapsedEditorAreaClassName,
           hasDictation === true
-            ? // Touch: two 36px controls 8px apart.
-              '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-15 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-22'
-            : '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-11',
+            ? chatComposerCollapsedEditorEndWithDictationClassName
+            : chatComposerCollapsedEditorEndClassName,
         ),
         editorContent: cn(
-          chatComposerCollapseTransitionClassName,
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:[&_.tiptap]:overflow-hidden',
-          // Match the collapsed editor's 24px box on fine pointers as well as touch devices.
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pb-0 @max-[768px]/composer:group-data-[collapsed]/chat-textarea:leading-6',
+          chatComposerCollapsedEditorTextClassName,
+          'in-composer-collapsed:[&_.tiptap]:overflow-hidden',
         ),
       }
     : {};
@@ -1298,6 +1301,8 @@ export const ChatTextareaBar = memo(function ({
   acpSessionData,
   status,
   canStop = false,
+  hasDraft = false,
+  followUpMode = 'steer',
   focusEditor,
   handleAtButtonClick,
   handleFileSelect,
@@ -1326,6 +1331,9 @@ export const ChatTextareaBar = memo(function ({
   readonly acpSessionData?: AcpSessionData;
   readonly status: string;
   readonly canStop?: boolean;
+  /** The draft holds something to send: while a turn runs, Send's place goes to the follow-up action. */
+  readonly hasDraft?: boolean;
+  readonly followUpMode?: ChatFollowUpMode;
   readonly focusEditor: () => void;
   readonly handleAtButtonClick: () => void;
   readonly handleFileSelect: () => void;
@@ -1435,6 +1443,8 @@ export const ChatTextareaBar = memo(function ({
         <ChatTextareaSubmitButton
           status={status}
           canStop={canStop}
+          hasDraft={hasDraft}
+          followUpMode={followUpMode}
           isSubmitting={isSubmitting}
           isDictating={isDictating}
           canResume={canResume}

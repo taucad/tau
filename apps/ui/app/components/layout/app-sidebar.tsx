@@ -101,7 +101,7 @@ export function AppSidebar({ ...properties }: React.ComponentProps<typeof Sideba
         {isMobile ? (
           <PhoneSidebarHeader isDesktopTarget={desktopTarget} />
         ) : (
-          <SidebarHeader className='flex h-9 flex-row items-center gap-1 p-0 md:pointer-coarse:h-11.25' />
+          <SidebarHeader className='flex h-9 flex-row items-center gap-1 p-0 md:pointer-coarse:h-10' />
         )}
         <SidebarContent className='gap-0'>
           {/* Rule 11: one pinned group of plain rows (New, Search, Projects, More) 12 px under the top-bar controls; on

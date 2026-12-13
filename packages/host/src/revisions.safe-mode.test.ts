@@ -115,7 +115,7 @@ describe('safe mode on a disk host (W9 R5)', () => {
         expect(current).toMatchObject({
           state: 'failed',
           reason: 'safeMode',
-          error: 'Tau Cloud is off in safe mode.',
+          error: 'The cloud is off in safe mode.',
         });
       },
       { timeout: 20_000 },

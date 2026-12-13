@@ -23,9 +23,16 @@ const startCircle = (control: string, name: string) =>
   }) as const;
 
 /**
- * Community: the search field, the kernel shelf (a chrome segmented track below md, Rule 4) and the example cards,
- * which are WP10's.
+ * Community: the search field, the Filter control beside it that lists the kernels (OP7; no segmented row, operator
+ * ruling of 2026-12-11: no tabs on phones) and the example cards, which are WP10's.
  */
+
+/**
+ * D28: the kernel shelf gives way to the Filter control beside search, as Projects filters (D10), at every width. The
+ * header gains the control, the shelf's row goes and everything below it moves up by the shelf's height (36px at
+ * 1440×900, 64px at 1024×768, where the shelf wrapped): the page's content is the region. The sidebar is unchanged.
+ */
+const communityFilterChange = { id: 'D28', selector: inset, outset: 4 } as const;
 export const communitySurface: MobileSurface = {
   id: 'community',
   status: 'migrated',
@@ -44,10 +51,10 @@ export const communitySurface: MobileSurface = {
       minCount: 1,
     },
   ],
-  sweep: { selector: 'button, a[href], input, [role="radio"]', minSweep: 5 },
+  sweep: { selector: 'button, a[href], input', minSweep: 5 },
   masks: ['canvas', 'img'],
   /* The examples are project cards (D11). */
-  intendedDesktopChanges: projectCardChanges,
+  intendedDesktopChanges: [...projectCardChanges, communityFilterChange],
 };
 
 /** New project: Back to Projects, the form's fields and its actions; the kernel picker's rows are rows (Rule 2). */

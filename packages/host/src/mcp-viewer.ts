@@ -215,7 +215,10 @@ const mainEntry = async (root: string): Promise<string | undefined> => {
   }
 };
 
-/** Where `export_model` writes each export: `.tau/artifacts/<toolCallId>__<slugged targetFile>-<format>/<file>`. */
+/**
+ * Where `export_model` writes each export: `.tau/artifacts/<toolCallId>__<slugged targetFile>[~<variant>]-<format>/<file>`,
+ * the variant naming the parameter overrides it was made with.
+ */
 const artifactsFolder = '.tau/artifacts/';
 
 /**
@@ -226,9 +229,9 @@ const artifactsFolder = '.tau/artifacts/';
  * @returns `true` when the folder ends with that source's slug and a format.
  */
 const isExportFolderOf = (folder: string, source: string): boolean => {
-  const marker = `__${slugifyTargetFile(source)}-`;
+  const marker = `__${slugifyTargetFile(source)}`;
   const at = folder.lastIndexOf(marker);
-  return at > 0 && /^[^_]+$/u.test(folder.slice(at + marker.length));
+  return at > 0 && /^(?:~[\da-f]{8})?-[^_]+$/u.test(folder.slice(at + marker.length));
 };
 
 /**

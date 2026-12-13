@@ -12,6 +12,7 @@ import { FileLink } from '#components/files/file-link.js';
 const editorSend = vi.fn();
 const project: ProjectContextValue = {
   projectId: 'project-1',
+  cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: editorSend },
   modelInteractionRef: mock<ProjectContextValue['modelInteractionRef']>(),

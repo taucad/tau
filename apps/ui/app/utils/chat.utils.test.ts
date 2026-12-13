@@ -781,6 +781,26 @@ describe('serializeMessage', () => {
       );
     });
 
+    it('serializes a screenshot by the angles it asked for', () => {
+      const message = baseMessage([
+        {
+          type: 'tool-screenshot',
+          toolCallId: 'c1',
+          state: 'output-available',
+          input: { targetFile: 'main.scad', angles: ['front', 'top'] },
+          output: {
+            images: [
+              { view: 'model', angle: 'front', dataUrl: 'data:image/webp;base64,AA==' },
+              { view: 'model', angle: 'top', dataUrl: 'data:image/webp;base64,AA==' },
+            ],
+          },
+        },
+      ]);
+      expect(serializeMessage(message)).toBe(
+        '<tool_call name="screenshot">\nangles: front, top\n</tool_call>\n<tool_result>\nCaptured 2 image(s)\n</tool_result>',
+      );
+    });
+
     it('serializes tool-test_model output-available with [targetFile] prefix on each failure', () => {
       const message = baseMessage([
         {

@@ -17,6 +17,7 @@ export * from '#schemas/tools/glob-search.tool.schema.js';
 export * from '#schemas/tools/evaluate-model.tool.schema.js';
 export * from '#schemas/tools/export-model.tool.schema.js';
 export * from '#schemas/tools/screenshot.tool.schema.js';
+export * from '#schemas/tools/send-files.tool.schema.js';
 export * from '#schemas/tools/revisions.tool.schema.js';
 export * from '#schemas/tools/update-todos.tool.schema.js';
 export * from '#schemas/tools/install-packages.tool.schema.js';

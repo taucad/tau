@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react';
 import { ChevronDown, Folder } from 'lucide-react';
 import { useDirectoryListing } from '@taucad/fs-client/react/use-directory-listing';
 import { classifyDirectoryListingError } from '@taucad/fs-client/directory-listing';
@@ -10,12 +10,21 @@ import type { FilesEntry } from '@taucad/workbench-panes/files/files-source';
 import { useOptionalFileServices } from '#hooks/use-file-services.js';
 import {
   Drawer,
+  DrawerAction,
+  DrawerBar,
+  DrawerClose,
   DrawerContent,
   DrawerDescription,
+  DrawerDivider,
   DrawerList,
+  DrawerPushPage,
   DrawerTitle,
   DrawerTrigger,
+  drawerBarTitleClass,
 } from '@taucad/ui/components/drawer';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { usePushPageHost } from '@taucad/ui/components/view-stack';
+import { Slot as SlotPrimitive } from 'radix-ui';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { Button } from '@taucad/ui/components/button';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
@@ -51,6 +60,13 @@ type FileSelectorProps = {
   readonly virtualizationThreshold?: number;
   /** Directory path to show when opened. If not provided, navigates to parent of selectedFile. */
   readonly initialPath?: string;
+  /**
+   * Whether the picker is open, for a caller that opens it from a control of its own (a row of another page): with it
+   * the picker draws no trigger. Pushed in a drawer, it stacks on the page that opened it, and Back returns there.
+   */
+  readonly isOpen?: boolean;
+  /** Called as the picker opens or closes, with `isOpen`. */
+  readonly onOpenChange?: (open: boolean) => void;
 };
 
 function useFileSelectorContextSearch(
@@ -104,6 +120,10 @@ const triggerLabel = (
   return selectedFile ? selectedFile.split('/').pop() : undefined;
 };
 
+/* In a phone drawer or a drawer's page the browser's rows are a group card on the ground (Mobile UI Policy, Rule 5),
+   as a responsive combobox's are. */
+const sheetListClass = 'drawer-command-rows drawer-command-cards contents drawer-inset-hairlines';
+
 export function FileSelector({
   dataSource: explicitSource,
   shouldIncludeDirectories,
@@ -125,12 +145,17 @@ export function FileSelector({
   virtualizationThreshold = 50,
   popoverProperties,
   initialPath,
+  isOpen,
+  onOpenChange,
 }: FileSelectorProps): React.JSX.Element {
   const fileServices = useOptionalFileServices();
+  const pushHost = usePushPageHost();
   const contextSearch = useFileSelectorContextSearch(shouldIncludeDirectories ?? shouldShowDirectoriesOnly);
   const isExplicitBrowse = explicitSource !== undefined;
 
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isControlled = isOpen !== undefined;
+  const open = isOpen ?? uncontrolledOpen;
   const [listingReloadToken, setListingReloadToken] = useState(0);
   const isMobile = useIsMobile();
 
@@ -170,31 +195,45 @@ export function FileSelector({
     setListingReloadToken((n) => n + 1);
   }, []);
 
+  const prepareOpen = useCallback(() => {
+    let targetPath = '';
+    if (initialPath !== undefined) {
+      targetPath = initialPath;
+    } else if (selectedFile) {
+      const parts = selectedFile.split('/');
+      parts.pop();
+      targetPath = parts.join('/');
+    }
+    reset(targetPath);
+    setListingReloadToken(0);
+  }, [initialPath, selectedFile, reset]);
+
   const handleOpenChange = useCallback(
-    (isOpen: boolean) => {
-      setOpen(isOpen);
-      if (isOpen) {
-        let targetPath = '';
-        if (initialPath !== undefined) {
-          targetPath = initialPath;
-        } else if (selectedFile) {
-          const parts = selectedFile.split('/');
-          parts.pop();
-          targetPath = parts.join('/');
-        }
-        reset(targetPath);
-        setListingReloadToken(0);
+    (nextOpen: boolean) => {
+      setUncontrolledOpen(nextOpen);
+      onOpenChange?.(nextOpen);
+      if (nextOpen && !isControlled) {
+        prepareOpen();
       }
     },
-    [initialPath, selectedFile, reset],
+    [isControlled, onOpenChange, prepareOpen],
   );
+
+  /* A caller that opens the picker itself: it starts at the selection's folder each time it opens. */
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (isControlled && open && !wasOpen.current) {
+      prepareOpen();
+    }
+    wasOpen.current = open;
+  }, [isControlled, open, prepareOpen]);
 
   const handleSelect = useCallback(
     (path: string) => {
       onSelect(path);
-      setOpen(false);
+      handleOpenChange(false);
     },
-    [onSelect],
+    [handleOpenChange, onSelect],
   );
 
   const selectedLabel = triggerLabel(selectedFile, shouldShowDirectoriesOnly, rootLabel);
@@ -209,17 +248,17 @@ export function FileSelector({
     >
       <div className='flex min-w-0 flex-1 items-center gap-2'>
         {isLoading ? (
-          <Loader className='size-4' />
+          <Loader />
         ) : shouldShowDirectoriesOnly ? (
-          <Folder className='size-4 shrink-0' />
+          <Folder className='shrink-0' />
         ) : selectedFile ? (
-          <FileExtensionIcon filename={selectedFile} className='size-4 shrink-0' />
+          <FileExtensionIcon filename={selectedFile} className='shrink-0' />
         ) : undefined}
         <span className={cn('truncate', selectedLabel === undefined && 'font-normal text-muted-foreground')}>
           {selectedLabel ?? placeholder}
         </span>
       </div>
-      <ChevronDown className='size-4 shrink-0' />
+      <ChevronDown className='shrink-0' />
     </Button>
   );
 
@@ -242,14 +281,61 @@ export function FileSelector({
     />
   );
 
+  /* Opened from a drawer (a phone's docked workbench pane), the list is a page pushed in that drawer, never a second
+     drawer over it (Mobile UI Policy, Rule 5, OP19). */
+  if (isMobile && pushHost !== undefined) {
+    return (
+      <>
+        {isControlled ? null : (
+          <SlotPrimitive.Slot
+            aria-haspopup='dialog'
+            aria-expanded={open}
+            data-state={open ? 'open' : 'closed'}
+            onClick={() => {
+              handleOpenChange(!open);
+            }}
+          >
+            {triggerButton}
+          </SlotPrimitive.Slot>
+        )}
+        {open ? (
+          <DrawerPushPage
+            data-slot='file-selector-page'
+            title={title}
+            onBack={() => {
+              handleOpenChange(false);
+            }}
+          >
+            <span className='sr-only'>{description}</span>
+            <DrawerList className={sheetListClass}>{content}</DrawerList>
+          </DrawerPushPage>
+        ) : null}
+      </>
+    );
+  }
+
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={handleOpenChange}>
-        <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
-        <DrawerContent>
-          <DrawerTitle className='sr-only'>{title}</DrawerTitle>
+        {isControlled ? null : <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>}
+        {/* The drawer keeps its ground, the list's command paints none, and its rows sit in a card on it (Rule 5). */}
+        <DrawerContent className='[&_[data-slot=command]]:bg-transparent'>
+          {/* Mobile UI Policy, Rule 6a: Close at the start, the title centred, a hairline under the bar. */}
+          <DrawerBar
+            start={
+              <DrawerClose asChild>
+                <DrawerAction aria-label='Close'>
+                  <CloseIcon aria-hidden />
+                </DrawerAction>
+              </DrawerClose>
+            }
+            end={<span aria-hidden />}
+          >
+            <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>{title}</DrawerTitle>
+          </DrawerBar>
+          <DrawerDivider />
           <DrawerDescription className='sr-only'>{description}</DrawerDescription>
-          <DrawerList className='drawer-command-rows contents drawer-inset-hairlines'>{content}</DrawerList>
+          <DrawerList className={sheetListClass}>{content}</DrawerList>
         </DrawerContent>
       </Drawer>
     );
@@ -257,7 +343,7 @@ export function FileSelector({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+      {isControlled ? null : <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>}
       <PopoverContent {...popoverProperties} className={cn('w-75 p-0', popoverProperties?.className)}>
         {content}
       </PopoverContent>

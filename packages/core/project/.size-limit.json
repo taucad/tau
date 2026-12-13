@@ -31,5 +31,10 @@
       "dist/libs/ids/src/id-formats.mjs"
     ],
     "limit": "5.5 kB"
+  },
+  {
+    "name": "cloud-path (file-only; dependencies excluded): the cloud project URL builders, which import the project id as a type only. 207 B brotli on Linux, 2026-12-10 (route-key cloud identity D1)",
+    "path": "dist/cloud-path.mjs",
+    "limit": "0.3 kB"
   }
 ]

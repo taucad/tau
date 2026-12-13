@@ -420,10 +420,14 @@ describe('the web app’s service worker on the boot path (PL7 staging stall)', 
     const homeOffline = await page.goto(`${live.origin}/`, { waitUntil: 'commit' });
     expect(homeOffline?.fromServiceWorker()).toBe(true);
     await waitForMount(page);
-    // The project class is incomplete: its navigation is the network's, which is offline.
-    await expect(page.goto(`${live.origin}/w/home/bracket-v2`, { waitUntil: 'commit' })).rejects.toThrow(
-      /ERR_INTERNET_DISCONNECTED|ERR_FAILED/u,
-    );
+    // The project class is incomplete, so its shell is never answered from the cache: its navigation is the network's,
+    // which is offline, and the worker answers Tau's offline notice instead of the browser's error page (offline-first
+    // course review Q4 A).
+    const projectOffline = await page.goto(`${live.origin}/w/home/bracket-v2`, { waitUntil: 'commit' });
+    expect(projectOffline?.fromServiceWorker()).toBe(true);
+    const answered = await projectOffline?.text();
+    expect(answered, 'the project navigation got the project shell from the cache').not.toBe(same.shells.previous);
+    expect(answered).toBe(readFileSync(join(buildRoot, 'client/__shell/offline/notice/index.html'), 'utf8'));
   }, 180_000);
 
   it('FP1: should answer a stored file offline when the request itself restarts the worker', async () => {

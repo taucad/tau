@@ -71,7 +71,6 @@ import type {
   WorkingCopyRegistration,
 } from '@taucad/files-ui/filesystem/handle-store';
 import {
-  copyEvidenceFiles,
   detectByteCopy,
   placeKey,
   readCopyEvidence,
@@ -606,23 +605,32 @@ const namesDeleted = (locator: DirectoryKey, deleted: DirectoryKey): boolean =>
 
 /**
  * Check a permanent delete's outcome against what the authority found still holding the id (fast-path FW3): the id back
- * at the deleted place, in any spelling, is a conflict, and so is the id found only elsewhere after a delete that found
- * its directory already gone, unless another copy carried the id when the delete was journaled: a sole copy's delete
- * must not finish over a project that moved, whose row a pass re-points. No proof that the id is absent is asked for:
- * device state belongs to the copy now (W7), so a delete drops its own row's state and no other (fast-path W7 slot).
+ * at the deleted place, in any spelling, is a conflict, and so is a sole copy's delete that found its directory already
+ * gone while the id was found elsewhere: that may be the project moved, whose row a pass re-points, and the delete must
+ * not finish over it. A sole copy's gone directory finishes only on the authority's proof that the id is absent
+ * everywhere (`absence: 'absent'`); a read that could not tell (`unknown`: on the web, a folder whose permission is back
+ * at its prompt after a restart) or an authority that answers no `absence` (before FW3) is a workspace not available
+ * yet, which a later attempt retries, never a terminal conflict (W7 review). Apart from that no proof that the id is
+ * absent is asked for: device state belongs to the copy now (W7), so a delete drops its own row's state and no other
+ * (fast-path W7 slot).
  */
 const checkDeleteOutcome = (
   operation: Extract<PendingProjectOperation, { kind: 'permanent-delete' }>,
-  result: Readonly<{ status: 'deleted' | 'absent'; remaining?: readonly ProjectLocator[] }>,
+  result: Readonly<{
+    status: 'deleted' | 'absent';
+    remaining?: readonly ProjectLocator[];
+    absence?: 'absent' | 'unknown';
+  }>,
 ): void => {
   const { storage } = operation;
   const deleted = { storageRootKey: persistentStorageRootKey(storage), relativeDirectory: storage.providerBasePath };
   const remaining = result.remaining ?? [];
-  if (
-    remaining.some((locator) => namesDeleted(locator, deleted)) ||
-    (result.status === 'absent' && remaining.length > 0 && operation.copy !== true)
-  ) {
+  const soleCopyGone = result.status === 'absent' && operation.copy !== true;
+  if (remaining.some((locator) => namesDeleted(locator, deleted)) || (soleCopyGone && remaining.length > 0)) {
     throw new PendingProjectRecoveryError('identity-conflict');
+  }
+  if (soleCopyGone && result.absence !== 'absent') {
+    throw new PendingProjectRecoveryError('workspace-unavailable');
   }
 };
 
@@ -1034,8 +1042,14 @@ export type DiscoveryPlanPorts = Readonly<{
   journaled?: () => readonly PendingProjectOperation[];
 }>;
 
-/* The physical scope a directory's root is read under; none for a folder whose workspace row is gone. */
-const scopeOfLocator = async (locator: ProjectLocator): Promise<WorkspaceScope | undefined> => {
+/**
+ * The physical scope a directory's root is read under; none for a folder whose workspace row is gone.
+ *
+ * @param locator - Where the directory is.
+ * @returns The scope, or `undefined` when its workspace row is gone.
+ * @internal
+ */
+export const scopeOfLocator = async (locator: ProjectLocator): Promise<WorkspaceScope | undefined> => {
   switch (locator.backend) {
     case 'webaccess': {
       const workspace = await getWorkspace(locator.workspaceId);
@@ -1052,61 +1066,16 @@ const scopeOfLocator = async (locator: ProjectLocator): Promise<WorkspaceScope |
   }
 };
 
-const isMissingFile = (error: unknown): boolean => {
+/**
+ * Whether a read failed because the path is not there.
+ *
+ * @param error - What the read threw.
+ * @returns `true` for a missing file or directory.
+ * @internal
+ */
+export const isMissingFile = (error: unknown): boolean => {
   const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
   return code === 'ENOENT' || code === 'ENOTDIR' || name === 'NotFoundError';
-};
-
-/**
- * Where a separation a crash cut short stands on disk (W9 review H1, M3): whether the row's directory is still there,
- * and the project the hold record in its `.git` names as the one the copy becomes. Read through the authority's scoped
- * reads, as the byte-copy evidence is.
- *
- * @param storage - The authority's physical-scope reads.
- * @param locator - Where the directory is.
- * @returns `gone` when the directory is not there, or its workspace no longer exists (W9 review N5); otherwise the
- *   project a hold record names, `undefined` when there is no record or it names none.
- * @throws Error When the directory's folder is not connected yet (its reads are refused), or a read fails otherwise:
- *   nothing is known.
- */
-export const readSeparationOnDisk = async (
-  storage: Pick<ScopedStorageClient, 'readFile' | 'readShallowDirectory'>,
-  locator: ProjectLocator,
-): Promise<Readonly<{ gone: true }> | Readonly<{ gone: false; separated?: string }>> => {
-  const scope = await scopeOfLocator(locator);
-  if (scope === undefined) {
-    /* Only a webaccess row whose workspace row was removed has no scope: its directory is not anywhere Tau reaches. */
-    return { gone: true };
-  }
-  const directory = `/${locator.relativeDirectory}`;
-  try {
-    await storage.readShallowDirectory(directory, { scope });
-  } catch (error) {
-    if (isMissingFile(error)) {
-      return { gone: true };
-    }
-    throw error;
-  }
-  let text: string;
-  try {
-    text = await storage.readFile(`${directory}/${copyEvidenceFiles.hold}`, {
-      encoding: 'utf8',
-      scope,
-    });
-  } catch (error) {
-    if (isMissingFile(error)) {
-      return { gone: false };
-    }
-    throw error;
-  }
-  let separated: unknown;
-  try {
-    const record: unknown = JSON.parse(text);
-    separated = typeof record === 'object' && record !== null ? Reflect.get(record, 'separated') : undefined;
-  } catch {
-    separated = undefined;
-  }
-  return typeof separated === 'string' ? { gone: false, separated } : { gone: false };
 };
 
 /**
@@ -1581,9 +1550,10 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
 
 /**
  * The deletes of a pass that still apply: a dropped row's only while the stored row is the one the pass read, holding
- * the same project at the same place with no separation under way (W9). The pass read its rows before it probed, so a
- * row **Make a separate project** marked before its identity write (the write the probe then read as a vacancy) is
- * marked by the time this reads it, and keeps its device state. Every other delete (a swept key no row holds) applies.
+ * the same project at the same place with no separation under way or being undone (W9, W10 review). The pass read its
+ * rows before it probed, so a row **Make a separate project** marked before its identity write (the write the probe
+ * then read as a vacancy) is marked by the time this reads it, and keeps its device state. Every other delete (a swept
+ * key no row holds) applies.
  */
 const stillDroppable = async (writes: DiscoveryWrites): Promise<readonly string[]> => {
   const seen = new Map(
@@ -1608,6 +1578,7 @@ const stillDroppable = async (writes: DiscoveryWrites): Promise<readonly string[
     return (
       row !== undefined &&
       row.separating === undefined &&
+      row.rollingBack === undefined &&
       row.projectId === read.projectId &&
       workingCopyLocatorKey(row) === read.locator
     );

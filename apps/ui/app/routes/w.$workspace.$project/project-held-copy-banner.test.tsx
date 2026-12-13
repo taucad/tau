@@ -19,10 +19,12 @@ const toastError = vi.fn();
 /* W9: what the library reads and records for the copy's copied folder. */
 type HeldOffer = {
   choice?: 'keep' | 'separate';
-  folder?: { name: string; copies: readonly string[]; projects: number };
+  folder?: { name: string; copies: readonly string[]; projects: number; observed: Readonly<Record<string, number>> };
 };
 const heldCopyChoice = vi.fn<(routeKey: string) => Promise<HeldOffer>>(async () => ({}));
-const recordHeldChoice = vi.fn(async (copies: readonly string[], _choice: string) => [...copies]);
+const recordHeldChoice = vi.fn(
+  async (copies: readonly string[], _choice: string, _observed?: Readonly<Record<string, number>>) => [...copies],
+);
 /* The library's Keep in sync: the revision client releases the hold, then the row drops its mark and choice. */
 const keepInSync = vi.fn(async (_routeKey: string, releaseHold: () => Promise<void>) => {
   await releaseHold();
@@ -122,6 +124,26 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
     expect(revisionStatusHarness.choices.keepInSync).not.toHaveBeenCalled();
   });
 
+  /* W10 review: a choice recorded earlier, read after the person chose here, never overrides what they chose. */
+  it('should not apply a recorded Make a separate project that loads after the person chose Keep in sync', async () => {
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, held: true };
+    const answer = Promise.withResolvers<HeldOffer>();
+    heldCopyChoice.mockReturnValue(answer.promise);
+    render(<ProjectHeldCopyBanner />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep in sync with HeatX' }));
+    await waitFor(() => {
+      expect(keepInSync).toHaveBeenCalledOnce();
+    });
+    await act(async () => {
+      answer.resolve({ choice: 'separate' });
+      await Promise.resolve();
+    });
+
+    expect(makeSeparateProject).not.toHaveBeenCalled();
+    expect(revisionStatusHarness.choices.separateCopy).not.toHaveBeenCalled();
+  });
+
   it('should say so when a choice fails, and offer both choices again', async () => {
     revisionStatusHarness.status = { ...revisionStatusHarness.status, held: true };
     revisionStatusHarness.choices.keepInSync.mockRejectedValueOnce(new Error('busy'));
@@ -138,7 +160,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
   it('should show the host’s own words when Keep in sync is refused because the cloud cannot be named (W9)', async () => {
     revisionStatusHarness.status = { ...revisionStatusHarness.status, held: true };
     const message =
-      'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
+      'The cloud can’t be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
     revisionStatusHarness.choices.keepInSync.mockRejectedValueOnce(
       Object.assign(new Error(message), { code: 'CLOUD_UNNAMED' }),
     );
@@ -154,7 +176,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
 
   describe('one choice for a copied folder (W9, OQ1 option B)', () => {
     const copies = [routeKey, 'wc_SecondCopyAAAAAAAAAAAA', 'wc_ThirdCopyAAAAAAAAAAAAA'];
-    const folder = { name: 'Projects (copy)', copies, projects: 1 };
+    const folder = { name: 'Projects (copy)', copies, projects: 1, observed: { [copies[0]!]: 2 } };
     const folderToggle = 'Apply to all 3 copies in Projects (copy)';
 
     it('should offer the choice for all held copies of the folder, and none for a copy alone in its folder', async () => {
@@ -195,7 +217,8 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
       await waitFor(() => {
         expect(keepInSync).toHaveBeenCalledWith(routeKey, expect.any(Function));
       });
-      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'keep');
+      /* With the hold tokens the copies were offered with, so a copy whose hold ended since is skipped (W9 review). */
+      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'keep', folder.observed);
       expect(recordHeldChoice.mock.invocationCallOrder[0]).toBeLessThan(
         revisionStatusHarness.choices.keepInSync.mock.invocationCallOrder[0]!,
       );
@@ -220,7 +243,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
           projectId: separatedKey,
         });
       });
-      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'separate');
+      expect(recordHeldChoice).toHaveBeenCalledWith(copies, 'separate', folder.observed);
       expect(makeSeparateProject).toHaveBeenCalledOnce();
       expect(revisionStatusHarness.choices.keepInSync).not.toHaveBeenCalled();
     });
@@ -276,7 +299,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
         held: true,
       };
       const message =
-        'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
+        'The cloud can’t be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
       revisionStatusHarness.choices.keepInSync.mockRejectedValueOnce(
         Object.assign(new Error(message), { code: 'CLOUD_UNNAMED' }),
       );

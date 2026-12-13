@@ -20,6 +20,7 @@ import type {
   RevisionStatusProjection,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
+import type { CheckoutsReconnected } from '@taucad/revisions/revision-effects';
 import type {
   BranchCreated,
   RevisionToast,
@@ -113,7 +114,7 @@ export const revisionStatusHarness = {
   choices: {
     keepInSync: vi.fn<() => Promise<void>>(async () => undefined),
     separateCopy: vi.fn<(proposed: string) => Promise<string>>(async (proposed) => proposed),
-    reconnectCheckouts: vi.fn<() => Promise<void>>(async () => undefined),
+    reconnectCheckouts: vi.fn<() => Promise<CheckoutsReconnected>>(async () => ({ reconnected: 1, remaining: 0 })),
   },
   commands: {
     restore: vi.fn<(revisionId: string) => void>(),

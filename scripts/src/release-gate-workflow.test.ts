@@ -476,7 +476,7 @@ describe('release-gate.yml', () => {
   it('should name the verdict by its commit and pass only on a reuse or every leg green', () => {
     const { verdict } = gate.jobs;
     expect(verdict?.name).toBe(`Release gate verdict (${gatedCommit})`);
-    expect(verdict?.needs).toEqual(['reuse', 'sweep', 'formal', 'api', 'e2e', 'viewer-parity']);
+    expect(verdict?.needs).toEqual(['reuse', 'sweep', 'formal', 'api', 'e2e', 'viewer-parity', 'ring-one']);
     const script = verdict?.steps?.[0]?.run ?? '';
     const judge = (env: Record<string, string>): number | undefined =>
       spawnSync('bash', ['-c', script], { env: { PATH: process.env['PATH'] ?? '', ...env } }).status ?? undefined;
@@ -490,6 +490,10 @@ describe('release-gate.yml', () => {
       ['VIEWER_PARITY_RESULT', 'success'],
     ]);
     expect(judge(green)).toBe(0);
+    // Ring 1 is reported, never required: red, none or no report still pass.
+    expect(judge({ ...green, RING_ONE: 'red', RING_ONE_RUN: '7' })).toBe(0);
+    expect(judge({ ...green, RING_ONE: 'none' })).toBe(0);
+    expect(judge({ ...green, RING_ONE: 'green', RING_ONE_RUN: '7' })).toBe(0);
     expect(judge({ ...green, API_RESULT: 'failure' })).not.toBe(0);
     expect(judge({ ...green, API_RESULT: 'skipped' })).not.toBe(0);
     expect(judge({ ...green, E2E_RESULT: 'failure' })).not.toBe(0);
@@ -512,6 +516,133 @@ describe('release-gate.yml', () => {
         VIEWER_PARITY_RESULT: 'skipped',
       }),
     ).toBe(0);
+  });
+});
+
+describe("ring 1's latest result at the gated commit", () => {
+  const job = gate.jobs['ring-one'] as (Job & { readonly 'continue-on-error'?: boolean }) | undefined;
+  const script = job?.steps?.[0]?.run ?? '';
+  type RingRun = { id: number; head_sha: string; conclusion: string };
+  /** Runs the step with `gh` answering the runs, the ancestry of each commit and the jobs of each run. */
+  const readRing = ({
+    runs,
+    ancestors = [],
+    jobs = {},
+  }: {
+    readonly runs: readonly RingRun[];
+    readonly ancestors?: readonly string[];
+    readonly jobs?: Record<string, ReadonlyArray<{ name: string; conclusion: string }>>;
+  }): { status: number | undefined; output: string; summary: string; stdout: string; calls: string[] } => {
+    const directory = mkdtempSync(join(tmpdir(), 'tau-release-ring-one-'));
+    try {
+      writeFileSync(join(directory, 'runs.json'), JSON.stringify({ workflow_runs: runs }));
+      writeFileSync(join(directory, 'ancestors'), ancestors.join('\n'));
+      writeFileSync(join(directory, 'jobs.json'), JSON.stringify(jobs));
+      writeFileSync(join(directory, 'calls'), '');
+      writeFileSync(
+        join(directory, 'gh'),
+        [
+          '#!/usr/bin/env bash',
+          'set -euo pipefail',
+          'echo "$*" >> "$FIXTURES/calls"',
+          'filter=""; previous=""',
+          'for arg in "$@"; do [ "$previous" = --jq ] && filter=$arg; previous=$arg; done',
+          'case "$*" in',
+          '  *"/workflows/main-e2e.yml/runs?"*) jq -r "$filter" "$FIXTURES/runs.json" ;;',
+          '  *"/compare/"*)',
+          String.raw`    head=$(printf "%s\n" "$@" | grep "/compare/" | sed -E "s#.*/compare/([0-9a-f]+)\.\.\..*#\1#")`,
+          '    if grep -qx "$head" "$FIXTURES/ancestors"; then echo ahead; else echo "HTTP 404" >&2; exit 1; fi ;;',
+          '  *"/jobs?"*)',
+          String.raw`    run=$(printf "%s\n" "$@" | grep "/runs/" | sed -E "s#.*/runs/([0-9]+)/jobs.*#\1#")`,
+          String.raw`    jq --arg run "$run" "{jobs: (.[\$run] // [])}" "$FIXTURES/jobs.json" | jq -r "$filter" ;;`,
+          '  *) echo "unexpected gh $*" >&2; exit 1 ;;',
+          'esac',
+          '',
+        ].join('\n'),
+        { mode: 0o700 },
+      );
+      for (const file of ['output', 'summary']) {
+        writeFileSync(join(directory, file), '');
+      }
+      const result = spawnSync('bash', ['-c', script], {
+        encoding: 'utf8',
+        env: Object.fromEntries([
+          ['PATH', `${directory}:${process.env['PATH'] ?? ''}`],
+          ['FIXTURES', directory],
+          ['GITHUB_OUTPUT', join(directory, 'output')],
+          ['GITHUB_STEP_SUMMARY', join(directory, 'summary')],
+          ['GH_REPO', 'taucad/tau'],
+          ['SERVER', 'https://github.com'],
+          ['SHA', sha],
+        ]),
+      });
+      return {
+        status: result.status ?? undefined,
+        output: readFileSync(join(directory, 'output'), 'utf8'),
+        summary: readFileSync(join(directory, 'summary'), 'utf8'),
+        stdout: result.stdout,
+        calls: readFileSync(join(directory, 'calls'), 'utf8').trim().split('\n'),
+      };
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  };
+  const older = 'c'.repeat(40);
+  const newer = 'd'.repeat(40);
+
+  it('should read main-e2e.yml on main beside the sweep, as a report that never fails the gate', () => {
+    expect(job?.name).toBe('Ring 1 at the gated commit');
+    expect(job?.needs).toEqual(['reuse']);
+    expect(job?.if).toBe(uncachedJobIf);
+    expect(job?.['continue-on-error']).toBe(true);
+    expect(script).toContain('actions/workflows/main-e2e.yml/runs?branch=main&status=completed');
+  });
+
+  it('should take the newest finished run on the commit or an ancestor, skipping later commits and replaced runs', () => {
+    const result = readRing({
+      runs: [
+        { id: 5, head_sha: newer, conclusion: 'failure' },
+        { id: 4, head_sha: older, conclusion: 'cancelled' },
+        { id: 3, head_sha: older, conclusion: 'success' },
+        { id: 2, head_sha: 'e'.repeat(40), conclusion: 'failure' },
+      ],
+      ancestors: [older, 'e'.repeat(40)],
+    });
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.output).toContain('result=green');
+    expect(result.output).toContain('run-id=3');
+    // A run of a later commit is not at or before the gated commit; the walk stops at the first match.
+    expect(result.calls.filter((call) => call.includes('/compare/'))).toHaveLength(2);
+    expect(readRing({ runs: [{ id: 9, head_sha: sha, conclusion: 'success' }] }).output).toContain('run-id=9');
+  });
+
+  it('should report a red run with its red rows and warn, without failing the step', () => {
+    const result = readRing({
+      runs: [{ id: 8, head_sha: older, conclusion: 'failure' }],
+      ancestors: [older],
+      jobs: {
+        8: [
+          { name: 'Plan the ring 1 rows', conclusion: 'success' },
+          { name: 'Shadow end-to-end (viewer test:e2e:viewer-resize)', conclusion: 'failure' },
+          { name: 'Windows unit / Windows unit (host)', conclusion: 'cancelled' },
+          { name: 'Report', conclusion: 'failure' },
+          { name: 'Track red suites', conclusion: 'success' },
+        ],
+      },
+    });
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.output).toContain('result=red');
+    expect(result.stdout).toContain('::warning title=Ring 1 red::');
+    expect(result.summary).toContain('- Shadow end-to-end (viewer test:e2e:viewer-resize)');
+    expect(result.summary).toContain('- Windows unit / Windows unit (host)');
+    expect(result.summary).not.toContain('- Report');
+  });
+
+  it('should say so when no finished run is on the commit or its history', () => {
+    const result = readRing({ runs: [{ id: 5, head_sha: newer, conclusion: 'success' }] });
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.output).toContain('result=none');
+    expect(result.stdout).toContain('::warning title=Ring 1::');
   });
 });
 

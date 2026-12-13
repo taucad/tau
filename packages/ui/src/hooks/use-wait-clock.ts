@@ -127,6 +127,12 @@ export type WaitClockState = Readonly<{
    * settles in the next task already counts from it.
    */
   revealed: () => void;
+  /**
+   * Call when the indicator's hold has hidden it (its `wait-conceal` animation's `animationend` on the indicator's own
+   * element), so a hold that has served its minimum ends and the indicator unmounts: nothing it drew, such as its
+   * spinner, keeps running once it is hidden. A wait that is running, or a hold that has been replaced, is left as it is.
+   */
+  concealed: () => void;
 }>;
 
 /**
@@ -207,10 +213,18 @@ export function useWaitClock({ active, startedAt = 0, progress }: UseWaitClockOp
     );
   };
 
+  const concealed = (): void => {
+    setTracked((previous) =>
+      !previous.active && previous.timing.state === 'holding'
+        ? { ...previous, isHoldPending: false, timing: idleWaitTiming() }
+        : previous,
+    );
+  };
+
   // While no wait runs, `startedAt` means nothing: a consumer that moves it after the wait ends must not cut a hold.
   const isSameWait = tracked.active === active && (!active || Object.is(tracked.startedAt, startedAt));
   if (isSameWait && (!active || Object.is(tracked.progress, progress))) {
-    return { timing: tracked.timing, wait: tracked.wait, stall: tracked.stall, revealed };
+    return { timing: tracked.timing, wait: tracked.wait, stall: tracked.stall, revealed, concealed };
   }
 
   // A wait started, ended or made progress: read the clock once, as React's "information from previous renders" pattern.
@@ -267,7 +281,7 @@ export function useWaitClock({ active, startedAt = 0, progress }: UseWaitClockOp
     };
   }
   setTracked(next);
-  return { timing: next.timing, wait: next.wait, stall: next.stall, revealed };
+  return { timing: next.timing, wait: next.wait, stall: next.stall, revealed, concealed };
 }
 
 /**

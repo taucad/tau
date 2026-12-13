@@ -549,6 +549,22 @@ describe('IndexedDbStorageProvider', () => {
       expect(await provider.getProjectLibraryState(state.workingCopyId)).toEqual(state);
     });
 
+    /* W9 review: Make a separate project of a copy that keeps its key; a create would keep the old project's row. */
+    it('sets the project a kept key holds in place, keeping its activity', async () => {
+      const provider = new IndexedDbStorageProvider();
+      const key = workingCopyIdSchema.parse('wc_separated000000000000');
+      await provider.createProjectLibraryState({ workingCopyId: key, projectId: projectOneId, lastActivityAt: 7 });
+
+      await provider.createProjectLibraryState({ workingCopyId: key, projectId: projectTwoId, lastActivityAt: 7 });
+      const kept = await provider.getProjectLibraryState(key);
+      expect(kept?.projectId).toBe(projectOneId);
+      const set = await provider.setProjectLibraryProjectId(key, projectTwoId);
+
+      expect(set).toEqual({ workingCopyId: key, projectId: projectTwoId, lastActivityAt: 7 });
+      await expect(provider.getProjectLibraryState(key)).resolves.toEqual(set);
+      await expect(provider.setProjectLibraryProjectId(missingCopy, projectTwoId)).resolves.toBeUndefined();
+    });
+
     it('keeps activity monotonic and preserves the deletion field', async () => {
       const provider = new IndexedDbStorageProvider();
       const state = await freshProject(provider);

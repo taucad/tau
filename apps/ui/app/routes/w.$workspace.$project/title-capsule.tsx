@@ -5,6 +5,8 @@
  */
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
+import type { PaneHeaderTitleProperties } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { cn } from '@taucad/ui/utils/cn';
 
 type TitleCapsuleProperties = Omit<ComponentProps<typeof Button>, 'children' | 'variant' | 'size'> & {
@@ -59,5 +61,19 @@ export function TitleCapsule({
         </span>
       )}
     </Button>
+  );
+}
+
+/**
+ * A pane's title control in a phone drawer's header: the chrome title capsule (OP27), such as a pane's model pill.
+ *
+ * @param properties - The title, its optional leading glyph and the trigger's button properties.
+ * @returns The capsule.
+ */
+export function renderPaneTitleCapsule({ title, ...button }: PaneHeaderTitleProperties): ReactNode {
+  return (
+    <ControlSurface surface='chrome' controlSize='chrome'>
+      <TitleCapsule title={title} {...button} />
+    </ControlSurface>
   );
 }

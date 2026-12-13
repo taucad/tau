@@ -1,5 +1,10 @@
 // oxlint-disable max-lines -- TODO: refactor this component to be more manageable
-import { runWhenRendered, subscribeWorkbenchFileReveal } from '#routes/w.$workspace.$project/workbench-reveal.js';
+import {
+  heldRevealLifetimeMilliseconds,
+  runWhenRendered,
+  subscribeWorkbenchFileReveal,
+  subscribeWorkbenchNewFile,
+} from '#routes/w.$workspace.$project/workbench-reveal.js';
 import { useLargeObjectPending, useProjectAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { useCallback, useId, useState, useRef, useMemo, useEffect, memo } from 'react';
@@ -52,11 +57,9 @@ import { toast } from '@taucad/ui/components/sonner';
 import {
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
   FloatingPanelMenuButton,
   FloatingPanelButtonGroup,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import {
   AlertDialog,
@@ -75,6 +78,9 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { useProject } from '#hooks/use-project.js';
 import { mountFileOperationParticipants } from '@taucad/files-ui/filesystem/file-operation-participants';
@@ -147,6 +153,7 @@ import { desktopKernelOptions } from '#constants/desktop-kernel-options.js';
 import { NativeFileManagerIcon, useRevealInFileManager } from '#hooks/use-native-file-manager.js';
 import type { RevealInFileManager } from '#hooks/use-native-file-manager.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { ReadOnlyGlyph } from '#components/panes/read-only-glyph.js';
 
 /**
  * What one row shows about where its bytes come from.
@@ -404,7 +411,8 @@ function addDeletedDescendantPaths(options: {
 
 type ChatEditorFileTreeProps = {
   readonly actionsContainer?: Element | DocumentFragment;
-  readonly closeButton?: React.ReactNode;
+  /** The formatted key combination that toggles the pane, for the header's Close. */
+  readonly closeShortcut?: string;
   readonly showTitle?: boolean;
   readonly borderless?: boolean;
   readonly onRequestOpen?: () => void;
@@ -415,7 +423,7 @@ type ChatEditorFileTreeProps = {
 
 export const ChatEditorFileTree = memo(function ({
   actionsContainer,
-  closeButton,
+  closeShortcut,
   showTitle = true,
   borderless = false,
   onRequestOpen,
@@ -665,6 +673,7 @@ export const ChatEditorFileTree = memo(function ({
   const [pendingFolder, setPendingFolder] = useState<PendingFolder | undefined>(undefined);
   const [pendingFile, setPendingFile] = useState<PendingFile | undefined>(undefined);
   const pendingFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingFolderInputRef = useRef<HTMLInputElement>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [itemsToDelete, setItemsToDelete] = useState<string[]>([]);
   const focusedItemRef = useRef<string | undefined>(undefined);
@@ -1173,7 +1182,35 @@ export const ChatEditorFileTree = memo(function ({
   // Reveal a file in the tree when requested from the tab context menu.
   // Expands all parent directories, focuses the item, and scrolls it into view.
   const cancelRevealScroll = useRef<(() => void) | undefined>(undefined);
+  /* The row a delivered reveal still has to scroll to, until it is scrolled or its reveal lapses. */
+  const pendingRevealScroll = useRef<{ readonly path: string; readonly until: number } | undefined>(undefined);
   useEffect(() => {
+    /* A cold Files pane renders the item only once its parents have loaded, which on a phone can take seconds (the lazy
+     * pane, then each directory listing), well past `scrollTo`'s own one-second wait. Scroll once the row is rendered,
+     * for as long as a held reveal lives; a newer reveal replaces the wait. */
+    const scrollToRevealed = (): void => {
+      cancelRevealScroll.current?.();
+      cancelRevealScroll.current = runWhenRendered(() => {
+        const pending = pendingRevealScroll.current;
+        if (!pending || performance.now() > pending.until) {
+          pendingRevealScroll.current = undefined;
+          return () => undefined;
+        }
+        let item: ReturnType<typeof tree.getItemInstance> | undefined;
+        try {
+          item = tree.getItemInstance(pending.path);
+        } catch {
+          // Not in the tree yet: its parents are still loading.
+        }
+        const row = item;
+        return row?.getElement()
+          ? () => {
+              pendingRevealScroll.current = undefined;
+              void row.scrollTo({ block: 'center' });
+            }
+          : undefined;
+      });
+    };
     const unsubscribe = subscribeWorkbenchFileReveal(
       editorRef,
       (event) => {
@@ -1213,31 +1250,20 @@ export const ChatEditorFileTree = memo(function ({
         setFocusedItem(targetPath);
         setSelectedItems([targetPath]);
 
-        /* A cold Files pane renders the item only once its parents have loaded, which on a phone can take seconds
-         * (the lazy pane, then each directory listing), well past `scrollTo`'s own one-second wait. Scroll once the row
-         * is rendered, for as long as a held reveal lives; a newer reveal replaces the wait. */
-        cancelRevealScroll.current?.();
-        cancelRevealScroll.current = runWhenRendered(() => {
-          let item: ReturnType<typeof tree.getItemInstance> | undefined;
-          try {
-            item = tree.getItemInstance(targetPath);
-          } catch {
-            // Not in the tree yet: its parents are still loading.
-          }
-          const row = item;
-          return row?.getElement()
-            ? () => {
-                void row.scrollTo({ block: 'center' });
-              }
-            : undefined;
-        });
+        pendingRevealScroll.current = { path: targetPath, until: performance.now() + heldRevealLifetimeMilliseconds };
+        scrollToRevealed();
       },
       shouldHandleReveal,
     );
+    /* The same pane subscribing again (a changed dependency, or React's development remount) resumes the scroll its
+     * delivered reveal is still waiting to make: the reveal itself is not delivered twice. */
+    if (pendingRevealScroll.current) {
+      scrollToRevealed();
+    }
 
     return () => {
       unsubscribe();
-      // An unmounted pane, or one subscribing again, never scrolls for a reveal it no longer handles.
+      // An unmounted pane never scrolls for a reveal it no longer handles; one subscribing again resumes it above.
       cancelRevealScroll.current?.();
       cancelRevealScroll.current = undefined;
     };
@@ -1276,6 +1302,33 @@ export const ChatEditorFileTree = memo(function ({
     },
     [allPaths, focusedItem, selectedItems, tree],
   );
+
+  /* A new file another pane handed over (the phone Editor's New file): this pane's own naming field, in that folder. */
+  useEffect(() => {
+    if (readOnly) {
+      return undefined;
+    }
+    let cancelFocus: (() => void) | undefined;
+    const unsubscribe = subscribeWorkbenchNewFile(editorRef, ({ parentPath }) => {
+      const parts = parentPath.split('/').filter(Boolean);
+      const folders = parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+      if (folders.length > 0) {
+        setExpandedItems((previous) => [...new Set([...previous, ...folders])]);
+      }
+      setPendingFile({ parentPath, extension: 'txt', defaultName: '', content: '', error: undefined });
+      /* The field renders once its folder's listing has, in a drawer that may still be opening (inert until it has):
+       * it takes focus as soon as it can hold it, as it does from the pane's own ⋯. */
+      cancelFocus?.();
+      cancelFocus = runWhenRendered(() => {
+        const input = pendingFileInputRef.current;
+        input?.focus({ preventScroll: true });
+        return input !== null && document.activeElement === input ? () => undefined : undefined;
+      });
+    });
+    /* The focus wait outlives a re-subscription (a development remount takes the held request in the first run), and
+     * lapses by itself: an unmounted pane's field never renders. */
+    return unsubscribe;
+  }, [editorRef, readOnly, setExpandedItems]);
 
   const handleCreateFolder = useCallback(() => {
     // Determine parent path from the visible single selection first, then focused item.
@@ -1897,6 +1950,28 @@ export const ChatEditorFileTree = memo(function ({
     </FloatingPanelButtonGroup>
   );
 
+  /* The same actions as menu items, for the phone drawer bar's ⋯ (Rule 6a): there the title keeps the centre line. */
+  const fileMenu = (
+    <FileActionMenuItems
+      isReadOnly={readOnly}
+      isListingReady={rootListing.kind === 'ready'}
+      onCreateFile={handleCreateFile}
+      onCreateFolder={handleCreateFolder}
+      onCollapseAll={() => {
+        tree.collapseAll();
+      }}
+    />
+  );
+
+  /** As the ⋯ menu closes: a new file's or folder's name field takes focus, not ⋯ (its blur would cancel it). */
+  const focusCreatedName = (event: Event): void => {
+    const input = pendingFileInputRef.current ?? pendingFolderInputRef.current;
+    if (input) {
+      event.preventDefault();
+      input.focus();
+    }
+  };
+
   return (
     <>
       {actionsContainer ? createPortal(fileActions, actionsContainer) : null}
@@ -1952,14 +2027,15 @@ export const ChatEditorFileTree = memo(function ({
       />
 
       <FloatingPanelContent className={cn(borderless && 'bg-background')}>
-        {showTitle || closeButton ? (
-          <FloatingPanelContentHeader className={cn(borderless && 'border-0 bg-transparent px-2')}>
-            {showTitle ? <FloatingPanelContentTitle>Files</FloatingPanelContentTitle> : <span />}
-            <FloatingPanelContentHeaderActions className={cn(borderless && 'ml-auto pl-0')}>
-              {actionsContainer ? null : fileActions}
-              {closeButton}
-            </FloatingPanelContentHeaderActions>
-          </FloatingPanelContentHeader>
+        {showTitle ? (
+          <PaneHeader
+            title='Files'
+            closeShortcut={closeShortcut}
+            actions={actionsContainer ? undefined : fileActions}
+            menu={actionsContainer ? undefined : fileMenu}
+            onMenuCloseAutoFocus={focusCreatedName}
+            className={cn(borderless && 'border-0 bg-transparent px-2')}
+          />
         ) : null}
         <FloatingPanelContentBody className='group/filetree flex min-h-0 flex-col'>
           <PaneSearchRegion
@@ -1971,7 +2047,7 @@ export const ChatEditorFileTree = memo(function ({
             <SearchInput
               {...tree.getSearchInputElementProps()}
               placeholder='Filter files…'
-              className='h-7 min-w-0 flex-1 bg-background md:pointer-coarse:h-10'
+              className='h-7 min-w-0 flex-1 bg-background md:pointer-coarse:h-8'
               onBlur={undefined}
               onClear={() => {
                 tree.setSearch('');
@@ -2016,6 +2092,7 @@ export const ChatEditorFileTree = memo(function ({
               {/* Pending folder at root level */}
               {pendingFolder?.parentPath === '' ? (
                 <PendingFolderInput
+                  inputRef={pendingFolderInputRef}
                   parentPath=''
                   isReadOnlyPath={isReadOnlyPath}
                   error={pendingFolder.error}
@@ -2145,6 +2222,7 @@ export const ChatEditorFileTree = memo(function ({
                           {/* Pending folder inside this folder */}
                           {pendingFolder?.parentPath === itemId && item.isFolder() ? (
                             <PendingFolderInput
+                              inputRef={pendingFolderInputRef}
                               parentPath={pendingFolder.parentPath}
                               isReadOnlyPath={isReadOnlyPath}
                               error={pendingFolder.error}
@@ -2634,7 +2712,7 @@ function TreeItem({
             </span>
           ) : null}
           {presentation.isSubtreeRoot && presentation.glyph === 'lock' ? (
-            <Lock aria-hidden data-provenance-glyph='lock' className='size-3 shrink-0 text-muted-foreground' />
+            <ReadOnlyGlyph className='size-3 text-muted-foreground' />
           ) : null}
           {description ? (
             <span id={descriptionId} className='sr-only'>
@@ -2650,7 +2728,82 @@ function TreeItem({
   );
 }
 
+/**
+ * The file tree's actions as menu items, for the pane's ⋯ in a phone drawer bar (Rule 6a): create a file (blank or from
+ * a kernel's template) or a folder, and collapse every folder. A create renders its name field at once, so the menu's
+ * close can focus it.
+ *
+ * @param props - Whether the tree is read-only and listed, and the actions.
+ * @returns The menu items.
+ */
+function FileActionMenuItems({
+  isReadOnly,
+  isListingReady,
+  onCreateFile,
+  onCreateFolder,
+  onCollapseAll,
+}: {
+  readonly isReadOnly: boolean;
+  readonly isListingReady: boolean;
+  readonly onCreateFile: (template: KernelConfiguration | undefined) => void;
+  readonly onCreateFolder: () => void;
+  readonly onCollapseAll: () => void;
+}): React.JSX.Element {
+  return (
+    <>
+      {isReadOnly || !isListingReady ? null : (
+        <>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <FilePlus />
+              <span>Create new file</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem
+                onSelect={() => {
+                  flushSync(() => {
+                    onCreateFile(undefined);
+                  });
+                }}
+              >
+                Blank
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {availableKernelConfigurations().map((kernel) => (
+                <DropdownMenuItem
+                  key={kernel.id}
+                  onSelect={() => {
+                    flushSync(() => {
+                      onCreateFile(kernel);
+                    });
+                  }}
+                >
+                  {kernel.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuItem
+            onSelect={() => {
+              flushSync(onCreateFolder);
+            }}
+          >
+            <FolderPlus />
+            <span>Create new folder</span>
+          </DropdownMenuItem>
+        </>
+      )}
+      <DropdownMenuItem onSelect={onCollapseAll}>
+        <CopyMinus />
+        <span>Collapse all folders</span>
+      </DropdownMenuItem>
+    </>
+  );
+}
+
 type PendingFolderInputProps = {
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object
+  readonly inputRef?: React.RefObject<HTMLInputElement | null>;
   readonly parentPath: string;
   readonly isReadOnlyPath: (path: string) => boolean;
   readonly error: string | undefined;
@@ -2662,6 +2815,7 @@ type PendingFolderInputProps = {
 };
 
 function PendingFolderInput({
+  inputRef,
   parentPath,
   isReadOnlyPath,
   error,
@@ -2731,6 +2885,7 @@ function PendingFolderInput({
         <div className='flex min-w-0 flex-1 items-center gap-2'>
           <Folder className='size-3.5 shrink-0 text-muted-foreground' />
           <Input
+            ref={inputRef}
             autoFocus
             variant='inline'
             value={value}

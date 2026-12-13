@@ -55,7 +55,7 @@ describe('resolveSearchEnabled', () => {
     expect(resolveSearchEnabled('auto', { groupedItems: [{ items: items(2) }] }, { isPaged: true })).toBe(true);
   });
 
-  it('lets a sub-view turn only its own search off', () => {
+  it('lets a sub-view set its own search, off or on, in place of the picker’s', () => {
     const off: ComboBoxSubView<string> = {
       id: 'off',
       label: 'Off',
@@ -63,9 +63,10 @@ describe('resolveSearchEnabled', () => {
       groupedItems: [],
       isSearchEnabled: false,
     };
-    // @ts-expect-error A sub-view can only turn its search off; on follows the picker's setting.
-    const on: ComboBoxSubView<string> = { ...off, isSearchEnabled: true };
-    expect([off.isSearchEnabled, on.id]).toEqual([false, 'off']);
+    const auto: ComboBoxSubView<string> = { ...off, isSearchEnabled: 'auto' };
+    // @ts-expect-error A sub-view's setting is a search setting, nothing else.
+    const wrong: ComboBoxSubView<string> = { ...off, isSearchEnabled: 'always' };
+    expect([off.isSearchEnabled, auto.isSearchEnabled, wrong.id]).toEqual([false, 'auto', 'off']);
   });
 });
 

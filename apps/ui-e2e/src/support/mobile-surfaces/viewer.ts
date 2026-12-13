@@ -1,17 +1,27 @@
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { composerBarChanges } from './composer.ts';
-import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#support/mobile-probe.js';
+import type { IntendedDesktopChange, MobileSurface, SurfaceState, SurfaceStep } from '#support/mobile-probe.js';
 
 /*
  * WP8's viewer toolbar on a seeded project: the seven tools on the `toolbar` surface (36 px at phone width with a 44 px
  * hit area from the line's 8 px gap, the active tool filled), the trailing More tools capsule a narrow phone frame
- * adds, and Viewer settings with its one reset. Desktop draws the tools as before (28 px); its intended changes are
+ * adds (or, when it leaves out one tool only, that tool's own button in its place), and Viewer settings with its one reset. Desktop draws the tools as before (28 px); its intended changes are
  * D1 (the open Viewer settings trigger) and D12 (the one "Reset viewer settings" row at the end of the popover, which
  * grows to hold it, and the per-setting reset dots gone).
  */
 
 const bar = '[data-slot="viewer-controls"] [data-slot="viewer-controls"]';
 const line = `${bar} [role="group"][aria-label="Viewer controls"]`;
+/**
+ * Whichever the build draws once the stage mounts: the show and hide toggle (a phone's bar starts closed behind it) or,
+ * on a build without one, the controls line.
+ */
+const toggleOrLine: SurfaceStep = { waitFor: `[data-slot="viewer-controls-toggle"]:visible, ${line}:visible` };
+/** Opens a closed bar; a desktop bar starts open, and a build without the toggle has nothing to press. */
+const showTools: SurfaceStep = {
+  click: '[data-slot="viewer-controls-toggle"] button[aria-expanded="false"]',
+  ifPresent: true,
+};
 const sectionView = `${line} button[aria-label="Section view"]`;
 const measure = `${line} button[aria-label="Measure"]`;
 const viewerSettings = `${line} button[aria-label="Viewer settings"]`;
@@ -38,7 +48,7 @@ const viewerSettingsOpen: readonly IntendedDesktopChange[] = [
 /** A state that presses `trigger` once it is there, and waits for `ready`. */
 const pressed = (name: string, triggers: readonly string[], ready: string): SurfaceState => ({
   name,
-  steps: triggers.flatMap((trigger) => [{ waitFor: trigger }, { click: trigger }]),
+  steps: [toggleOrLine, showTools, ...triggers.flatMap((trigger) => [{ waitFor: trigger }, { click: trigger }])],
   ready,
 });
 
@@ -51,9 +61,21 @@ export const viewerSurface: MobileSurface = {
   /* From md up the tools keep their desktop 28 px (Rule 10's touch tablet row): sizes and shapes under md only. */
   phoneOnlySizes: true,
   states: [
-    { name: 'rest', steps: [], ready: line },
+    { name: 'rest', steps: [toggleOrLine, showTools], ready: line },
     pressed('section-active', [sectionView], '[data-tool-bar="section"]'),
-    pressed('section-and-measure-rows', [sectionView, measure], '[data-tool-bar="measure"]'),
+    // A phone has no Measure, so there the state holds the Section row alone.
+    {
+      name: 'section-and-measure-rows',
+      steps: [
+        toggleOrLine,
+        showTools,
+        { waitFor: sectionView },
+        { click: sectionView },
+        { click: measure, ifPresent: true },
+      ],
+      // A desktop bar waits for the Measure row; a phone's (in its dock) for the Section row.
+      ready: '[data-tool-bar="measure"], [data-slot="viewer-controls-dock"] [data-tool-bar="section"]',
+    },
     pressed('viewer-settings-open', [viewerSettings], '[data-radix-popper-content-wrapper], [role="dialog"]'),
   ],
   expectations: [

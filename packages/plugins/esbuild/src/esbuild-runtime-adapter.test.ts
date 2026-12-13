@@ -84,6 +84,7 @@ describe('Esbuild runtime adapter', () => {
       success: false,
       code: '',
       dependencies: ['project/model.ts'],
+      referencedPaths: [],
       unresolvedPaths: [],
       issues: [
         {
@@ -111,6 +112,7 @@ describe('Esbuild runtime adapter', () => {
       success: false,
       code: '',
       dependencies: ['project/model.ts'],
+      referencedPaths: [],
       unresolvedPaths: [],
       issues: [
         {

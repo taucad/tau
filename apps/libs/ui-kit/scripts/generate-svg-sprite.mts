@@ -1,7 +1,15 @@
-/** Regenerates the checked-in UI SVG sprite and its icon-id type. */
+/**
+ * Regenerates the checked-in UI SVG sprite and its icon-id type.
+ *
+ * Each sprite is split in two (app styling performance S5, step one). A symbol that needs a paint server (a gradient,
+ * mask, clip path, pattern or filter, or a `url(#…)` reference to one) stays a direct child of the sprite's `<svg>`,
+ * where it renders: engines blank those under `display: none`. Every other symbol goes in one `<g display="none">`,
+ * so no style pass reaches it, while a `<use href="#id">` still draws it.
+ */
 import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import SVGSprite from 'svg-sprite';
 
 const uiDirectory = join(import.meta.dirname, '..');
@@ -18,6 +26,41 @@ const paymentIconIds = new Set([
   'unionpay',
   'visa',
 ]);
+
+/** Matches markup that needs a paint server: a `url(#…)` reference, or a gradient, mask, clip path, pattern or filter. */
+const paintServerPattern = /url\(#|<(?:linearGradient|radialGradient|mask|clipPath|pattern|filter)\b/u;
+/** One `<symbol>` element; symbols do not nest. */
+const symbolPattern = /<symbol\b[\s\S]*?<\/symbol>/gu;
+/** The sprite's opening `<svg>` tag. */
+const rootOpenPattern = /^<svg\b[^>]*>/u;
+
+/**
+ * Whether a symbol needs a paint server, and so must stay where it renders.
+ *
+ * @param symbol - One `<symbol>` element's markup.
+ * @returns `true` when the symbol references or defines a paint server.
+ */
+export const usesPaintServer = (symbol: string): boolean => paintServerPattern.test(symbol);
+
+/**
+ * Put every symbol that needs no paint server in one `<g display="none">`, ahead of those that do, keeping the order
+ * within each group.
+ *
+ * @param sprite - A compiled sprite: one `<svg>` holding only `<symbol>` elements.
+ * @returns The grouped sprite.
+ * @throws {Error} When the sprite holds markup outside its symbols, which the split would drop.
+ */
+export const groupSpriteSymbols = (sprite: string): string => {
+  const rootOpen = rootOpenPattern.exec(sprite)?.[0];
+  const symbols = sprite.match(symbolPattern) ?? [];
+  if (rootOpen === undefined || sprite.replace(symbolPattern, '') !== `${rootOpen}</svg>`) {
+    throw new Error('The sprite holds markup outside its symbols; the paint-server split would drop it.');
+  }
+  const hidden = symbols.filter((symbol) => !usesPaintServer(symbol));
+  const rendered = symbols.filter((symbol) => usesPaintServer(symbol));
+
+  return `${rootOpen}<g display="none">${hidden.join('')}</g>${rendered.join('')}</svg>`;
+};
 
 const compileSprite = async (iconPaths: readonly string[], name: string) => {
   const spriter = new SVGSprite({
@@ -54,8 +97,8 @@ const generateSvgSprite = async (): Promise<void> => {
   const { sprite: paymentSprite } = paymentResult.symbol;
 
   mkdirSync(generatedDirectory, { recursive: true });
-  writeFileSync(sprite.path, sprite.contents.toString());
-  writeFileSync(paymentSprite.path, paymentSprite.contents.toString());
+  writeFileSync(sprite.path, groupSpriteSymbols(sprite.contents.toString()));
+  writeFileSync(paymentSprite.path, groupSpriteSymbols(paymentSprite.contents.toString()));
   writeFileSync(join(generatedDirectory, 'svg-icons.d.ts'), typeDeclaration);
 
   console.info(`✓ generated ${relative(uiDirectory, sprite.path)}`);
@@ -63,9 +106,11 @@ const generateSvgSprite = async (): Promise<void> => {
   console.info(`✓ generated ${relative(uiDirectory, join(generatedDirectory, 'svg-icons.d.ts'))}`);
 };
 
-try {
-  await generateSvgSprite();
-} catch (error) {
-  console.error('SVG sprite generation failed:', error);
-  process.exit(1);
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  try {
+    await generateSvgSprite();
+  } catch (error) {
+    console.error('SVG sprite generation failed:', error);
+    process.exit(1);
+  }
 }

@@ -166,6 +166,13 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
   test('PG-PROJ-5: a copied project folder lists as a working copy of its own, and opens its own folder', async () => {
     await openTouchPhone(viewport);
     await seedProjects();
+    // Leave the project's route first, so no worker of its writes into the folder while it is copied.
+    await target.navigate('/projects');
+    await target.expectCount(
+      selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }),
+      1,
+      60_000,
+    );
     // A copy of a project folder keeps its identity, on this device's OPFS. Since working copies (W7) it is a second
     // working copy under a key of its own, held from Tau Cloud as a byte copy, never a conflict.
     await target.evaluate(async () => {
@@ -211,7 +218,9 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
     const hrefs = await Promise.all([0, 1].map(async (index) => target.getAttribute(copies.nth(index), 'href')));
     const copyIndex = hrefs.findIndex((href) => href?.includes('project-navigation-a-copy') === true);
     expect(copyIndex, 'one card links to the copied folder').toBeGreaterThanOrEqual(0);
-    await target.click(copies.nth(copyIndex), { touch: true });
+    // Tap the cover, where the link is the whole card: in a 320px two-column card the link's centre falls on the
+    // title, whose tap renames the project in place.
+    await target.click(copies.nth(copyIndex), { touch: true, position: { x: 24, y: 24 } });
     await target.expectUrl(/\/w\/[^/]+\/project-navigation-a-copy(?:[/?#]|$)/u, 60_000);
     await waitForStageReady();
     await openFromAll('Files');
@@ -319,8 +328,9 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
     await target.expectVisible(notice, 60_000);
     const signIn = selectors.getByRole('link', { name: 'Sign in', exact: true });
     await target.expectVisible(signIn);
+    // #2290: the token waits on the device, not in the address, so the sign-in round trip returns to /invitations.
     expect(await target.getAttribute(signIn, 'href')).toBe(
-      `/auth/sign-in?redirectTo=${encodeURIComponent('/invitations/e2e-invitation-token')}`,
+      `/auth/sign-in?redirectTo=${encodeURIComponent('/invitations')}`,
     );
     // Tau Desktop runs on computers: a touch phone is not offered it, nor its 16px "always open" checkbox.
     const openInDesktop = selectors.getByRole('button', { name: 'Open in Tau Desktop', exact: true });

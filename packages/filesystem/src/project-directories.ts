@@ -110,8 +110,6 @@ import { workerTimings } from '#worker-timings.js';
 import type { IndexVersion, ProjectDirectoryIndex } from '#project-directory-index.js';
 import { foldPathSpelling } from '#path-fold.js';
 import { withWriteScope } from '#write-seam.js';
-import { entryIdsKey } from '#entry-ids.js';
-import type { RowIds } from '#backend/trust-table.js';
 
 /** Declaration or generated-identity failure affecting one discovery entry. @public */
 export type ProjectDiscoveryIssue =
@@ -3220,22 +3218,12 @@ export class ProjectDirectories {
     const moves = staged.inPlace === undefined ? entries : entries.filter(({ path }) => isTauControlPath(path));
     const fixed = staged.inPlace === undefined ? [] : entries.filter(({ path }) => !isTauControlPath(path));
     const tree = `${staged.directory}/tree`;
+    /* Which entries are still staged (an earlier attempt may have moved some): the import's private staging, which no
+     * other writer touches. */
     const present = await mapConcurrent(moves, directoryConcurrency, async (entry) =>
       provider.exists(`${tree}/${entry.path}`),
     );
-    /* The staging's ids for the files this scope moves into place, its sole writes (E1b, ruling 22), so the record puts
-     * them in their rows and a trusted root takes them unread. An entry an earlier attempt moved, or one written in
-     * place, is not written here: its row carries no ids, so it is measured. A scope that throws records nothing. */
-    const ids: Record<string, RowIds> = {};
-    for (const [index, entry] of moves.entries()) {
-      if (present[index] === true) {
-        ids[`${target}/${entry.path}`.replaceAll(/^\/+|\/+$/gu, '')] = {
-          blobOid: entry.facts.blobOid,
-          sha256: entry.facts.sha256,
-        };
-      }
-    }
-    return withWriteScope(provider, { paths: [...placed], [entryIdsKey]: ids }, async () => {
+    return withWriteScope(provider, { paths: [...placed] }, async () => {
       const isAt = async (entry: StagedImportEntry): Promise<boolean> => {
         const stat = await provider.stat(`${target}/${entry.path}`).catch(() => undefined);
         return stat?.type === 'file' && stat.size === entry.size;

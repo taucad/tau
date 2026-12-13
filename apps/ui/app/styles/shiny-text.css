@@ -23,9 +23,15 @@
     position: relative;
   }
 
+  /* The host is inline, so its box is the font's content area (18px at text-sm), shorter than the line the bright copy
+   * lays out on (20px). Sized to one line and centred on the host, the band's line box matches the host's: the bright
+   * glyphs sit exactly over the muted ones and the mask covers them top to bottom. */
   .activity-shimmer-band {
     position: absolute;
-    inset: 0;
+    inset-inline: 0;
+    top: 50%;
+    height: 1lh;
+    margin-top: -0.5lh;
     pointer-events: none;
     mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.5) 25%, #000 50%, rgb(0 0 0 / 0.5) 75%, transparent);
     mask-size: 10ch 100%;

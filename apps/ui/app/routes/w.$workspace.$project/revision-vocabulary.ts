@@ -616,7 +616,7 @@ const interruptingFacts = (status: RevisionStatusProjection, where: RevisionWher
   }
   /* W9 R5: safe mode keeps Tau Cloud off for this launch; said calmly, with nothing to do here (a normal restart ends it). */
   if (sync.state === 'failed' && sync.reason === 'safeMode') {
-    return { icon: CloudOff, tone: 'text-muted-foreground', mark: 'none', sentence: 'Tau Cloud is off in safe mode' };
+    return { icon: CloudOff, tone: 'text-muted-foreground', mark: 'none', sentence: 'The cloud is off in safe mode' };
   }
   const ask = where.role === 'revoked' ? undefined : backupAsk(status, where.isSignedOut);
   return ask === undefined

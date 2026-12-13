@@ -6,7 +6,7 @@
  *
  * @module
  */
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
 import type { Chat } from '@taucad/chat';
 import type { ProjectManifest } from '@taucad/types';
@@ -77,6 +77,8 @@ export type ProjectLibraryObjectStore = Readonly<{
   getProjectLibraryStates: (workingCopyIds?: readonly WorkingCopyId[]) => Promise<ProjectLibraryState[]>;
   createProjectLibraryState: (state: ProjectLibraryState) => Promise<ProjectLibraryState>;
   createProjectLibraryStates: (states: readonly ProjectLibraryState[]) => Promise<ProjectLibraryState[]>;
+  /** Set the project a copy's row holds, in place, keeping the rest of it (**Make a separate project**, W9). */
+  setProjectLibraryProjectId: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<unknown>;
   /** Record where each copy was seen (OQ21); only a changed row is written. Resolves to how many were. */
   setProjectLibraryLocators: (updates: readonly ProjectLibraryLocatorUpdate[]) => Promise<number>;
   /** Delete one working copy's device state: its layout and its library row. */

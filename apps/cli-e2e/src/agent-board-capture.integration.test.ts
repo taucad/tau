@@ -123,11 +123,15 @@ it('captures named schematic and PCB SVG views as one PNG each, then reads the p
   try {
     const schematicResult = await invoke('screenshot', {
       targetFile: 'main.tsx',
-      mode: 'single',
+      angles: ['isometric'],
       view: 'schematic',
       instance: 'sheet:Power',
     });
-    const pcbResult = await invoke('screenshot', { targetFile: 'main.tsx', mode: 'multi_angle', view: 'pcb' });
+    const pcbResult = await invoke('screenshot', {
+      targetFile: 'main.tsx',
+      angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+      view: 'pcb',
+    });
     if (schematicResult.isError) {
       throw new TypeError(JSON.stringify(schematicResult.content));
     }
@@ -163,7 +167,7 @@ it('captures named schematic and PCB SVG views as one PNG each, then reads the p
     const textResult = await invoke('read_file', { targetFile: file.artifactPath });
     const text = readText.parse(textResult.content).content;
     expect(text).toContain('"R1","1k","1k","res0402"');
-    expect(text).toContain('"LED1","","","0603"');
+    expect(text).toContain('"LED1","","","diode0603"');
   } finally {
     try {
       await client.shutdown();

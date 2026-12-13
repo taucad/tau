@@ -44,7 +44,7 @@ export function SetupInvite(): React.JSX.Element | undefined {
         </div>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label={setupEntryCopy.inviteDismiss}
           onClick={() => {
             writeDevice({ inviteDismissed: true });

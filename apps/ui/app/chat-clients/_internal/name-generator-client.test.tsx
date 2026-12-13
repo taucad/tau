@@ -2,6 +2,9 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useNameGeneratorPartsClient } from '#chat-clients/_internal/name-generator-client.js';
 import { publishIdentityState } from '#lib/identity-answer.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const namedProject = projectIdSchema.parse('proj_project10000000000000');
 
 const originalClientEnvironment = globalThis.window.ENV;
 
@@ -32,7 +35,7 @@ describe('name generator runtime environment', () => {
       TAU_API_URL: 'https://late-api.tau.test/',
     };
 
-    await act(async () => result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], 'project_1'));
+    await act(async () => result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], namedProject));
 
     expect(fetch).toHaveBeenCalledWith('https://late-api.tau.test/v1/chat', expect.anything());
   });
@@ -42,7 +45,7 @@ describe('name generator runtime environment', () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const { result } = renderHook(() => useNameGeneratorPartsClient('project_name'));
 
-    await expect(result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], 'project_1')).rejects.toThrow(
+    await expect(result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], namedProject)).rejects.toThrow(
       'Missing TAU_API_URL: the host must inject it through window.ENV before app-module evaluation.',
     );
     expect(fetch).not.toHaveBeenCalled();
@@ -67,7 +70,7 @@ describe('name generation for an account that cannot have a name', () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const { result } = renderHook(() => useNameGeneratorPartsClient('project_name'));
 
-    const name = await result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], 'project_1');
+    const name = await result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], namedProject);
 
     expect(name).toBe('');
     expect(fetch).not.toHaveBeenCalled();
@@ -82,7 +85,7 @@ describe('name generation for an account that cannot have a name', () => {
         .mockResolvedValue(new Response(sseStream(), { headers: { 'content-type': 'text/event-stream' } }));
       const { result } = renderHook(() => useNameGeneratorPartsClient('project_name'));
 
-      await act(async () => result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], 'project_1'));
+      await act(async () => result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], namedProject));
 
       expect(fetch).toHaveBeenCalledTimes(1);
     },
@@ -95,7 +98,7 @@ describe('name generation for an account that cannot have a name', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(refusal(status, code));
     const { result } = renderHook(() => useNameGeneratorPartsClient('project_name'));
 
-    await expect(result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], 'project_1')).resolves.toBe(
+    await expect(result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], namedProject)).resolves.toBe(
       '',
     );
   });
@@ -105,7 +108,7 @@ describe('name generation for an account that cannot have a name', () => {
     const { result } = renderHook(() => useNameGeneratorPartsClient('project_name'));
 
     await expect(
-      result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], 'project_1'),
+      result.current.generateFromParts([{ type: 'text', text: 'desk lamp' }], namedProject),
     ).rejects.toMatchObject({ name: 'NameGeneratorRequestError', status: 503 });
   });
 });

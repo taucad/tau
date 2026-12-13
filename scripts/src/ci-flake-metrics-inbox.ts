@@ -151,24 +151,6 @@ export const parseRunMarkers = (comments: readonly InboxComment[]): RunMarker[] 
   return [...runs.values()];
 };
 
-/** The reviewer's verdicts (`flake-review.yml`'s attestation, D5). */
-export const reviewVerdicts = ['approve', 'reject'] as const;
-export type ReviewVerdict = (typeof reviewVerdicts)[number];
-
-/** One `<!-- flake-review: verdict=<v> sha=<head_sha> session=<url> -->` marker and when it was written. */
-export type ReviewMarker = { readonly verdict: ReviewVerdict; readonly at: string };
-
-/** The review markers of a pull request's comments; only `github-actions[bot]`, which `flake-review.yml` writes as, counts. */
-export const parseReviewMarkers = (comments: readonly InboxComment[]): ReviewMarker[] =>
-  comments
-    .filter((comment) => comment.author === 'github-actions[bot]')
-    .flatMap((comment) =>
-      [...comment.body.matchAll(/<!-- flake-review:([^>]*?)-->/gu)].flatMap((match): ReviewMarker[] => {
-        const verdict = fieldsOf(match[1] ?? '').get('verdict');
-        return verdict === 'approve' || verdict === 'reject' ? [{ verdict, at: comment.at }] : [];
-      }),
-    );
-
 /** Whether a claim is younger than {@link claimExpiryHours} at `now`. */
 export const claimLive = (claim: Claim, now: Date): boolean =>
   now.getTime() - Date.parse(claim.at) < claimExpiryHours * hourMilliseconds;

@@ -42,8 +42,12 @@ const vaulCloseResetMilliseconds = 700;
 /**
  * Custom hook to manage chat interface state
  * Extracted from chat-interface.tsx to improve maintainability
+ *
+ * @param offeredSurfaces - The surfaces the page's phone shell renders, when it renders fewer than the project page
+ * (the shared pages have no chat); any other active surface reads as the model, so the drawer never opens empty.
+ * @returns The phone shell's state.
  */
-export function useChatInterfaceState(): ChatInterfaceState {
+export function useChatInterfaceState(offeredSurfaces?: ReadonlySet<MobilePanelId>): ChatInterfaceState {
   'use no memo';
 
   const { editorRef } = useProject();
@@ -59,7 +63,9 @@ export function useChatInterfaceState(): ChatInterfaceState {
 
   // A surface persisted by a build that no longer has it falls back to the model rather than an empty sheet.
   const activeTab: MobilePanelId =
-    (mobilePanelIds as readonly string[]).includes(mobileActiveTab) && isSurfaceShipped(mobileActiveTab)
+    (mobilePanelIds as readonly string[]).includes(mobileActiveTab) &&
+    isSurfaceShipped(mobileActiveTab) &&
+    (offeredSurfaces === undefined || offeredSurfaces.has(mobileActiveTab))
       ? mobileActiveTab
       : 'viewer';
 

@@ -80,9 +80,9 @@ export const ChatErrorProviderAccount = memo(function ({
       actions={
         <>
           {billing === undefined ? null : (
-            <Button asChild variant='outline' size='xs'>
+            <Button asChild variant='outline' size='xs' glyph='sm'>
               <a href={billing.href} target='_blank' rel='noreferrer noopener'>
-                <ExternalLink className='size-3.5' />
+                <ExternalLink />
                 Open {name} billing
               </a>
             </Button>
@@ -90,8 +90,8 @@ export const ChatErrorProviderAccount = memo(function ({
           {/* The composer's picker is the owner, opened here as the credits card opens it. */}
           <ChatModelSelector popoverProperties={{ align: 'end' }}>
             {() => (
-              <Button variant='outline' size='xs'>
-                <Repeat className='size-3.5' />
+              <Button variant='outline' size='xs' glyph='sm'>
+                <Repeat />
                 Switch model
               </Button>
             )}
@@ -99,11 +99,12 @@ export const ChatErrorProviderAccount = memo(function ({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               regenerate();
             }}
           >
-            <RefreshCcw className='size-3.5' />
+            <RefreshCcw />
             Try again
           </Button>
         </>

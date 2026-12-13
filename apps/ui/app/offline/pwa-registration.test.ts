@@ -349,6 +349,45 @@ describe('startServiceWorker', () => {
   });
 });
 
+describe('the kernel pack update rule’s hook (KA5)', () => {
+  it('should tell it once when a new build’s worker installs beside the active one', async () => {
+    current.active = { scriptURL: 'http://localhost/service-worker.js' };
+    const onWorkerInstalled = vi.fn();
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus, onWorkerInstalled });
+    await vi.runAllTimersAsync();
+    expect(onWorkerInstalled).not.toHaveBeenCalled();
+
+    current.installNewWorker();
+    await vi.runAllTimersAsync();
+
+    expect(onWorkerInstalled).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it('should tell it when the page finds a new build’s worker already waiting', async () => {
+    current.active = { scriptURL: 'http://localhost/service-worker.js' };
+    current.waiting = { postMessage: vi.fn() };
+    const onWorkerInstalled = vi.fn();
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus, onWorkerInstalled });
+    await vi.runAllTimersAsync();
+
+    expect(onWorkerInstalled).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it('should not tell it of a first install, which no build preceded on this device', async () => {
+    const onWorkerInstalled = vi.fn();
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus, onWorkerInstalled });
+    await vi.runAllTimersAsync();
+
+    current.installNewWorker();
+    await vi.runAllTimersAsync();
+
+    expect(onWorkerInstalled).not.toHaveBeenCalled();
+    stop();
+  });
+});
+
 describe('the build floor relay (FP2)', () => {
   const reported = { floor: undefined as ReportedBuildFloor | undefined, listeners: new Set<() => void>() };
   const buildFloor = {

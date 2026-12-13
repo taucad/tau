@@ -45,7 +45,8 @@ export const exampleRuntime = defineRuntime({
     esbuild(),
     image(),
     picogk(),
-    tscircuit(),
+    // Checked-in thumbnails never carry a downloaded 3D model: boards render their bodies from local data only.
+    tscircuit({ kernels: { default: { parts: 'local' } } }),
   ],
   middleware: exampleMiddleware(),
 });

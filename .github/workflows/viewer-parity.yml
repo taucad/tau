@@ -14,13 +14,15 @@ name: Viewer parity
 # 1. `viewer` (eight shards, VP-1): each shard deals the manifest's fixtures by measured capture seconds
 #    (fixtures/viewer-parity/capture-seconds.json) with the dealer the `ci.yml` test shards use
 #    (scripts/src/test-shard-dealer.ts), heaviest first to the lightest shard, so the shards partition the fixtures and
-#    finish together (about 5 min of capture each); a fixture the snapshot does not list weighs its default. The gate
+#    finish together (about 7 min of capture each); a fixture the snapshot does not list weighs its default. The gate
 #    refuses a fixture with no viewer reference, so a fixture no shard captured fails the run. The production viewer in
 #    headed Chromium under Xvfb on SwiftShader WebGPU. Headless
 #    Chromium loses the SwiftShader WebGPU device on its first present and the viewer falls back to WebGL2; the capture
-#    refuses such a frame. The software-adapter AO gate is the harness's one bypass (I2), named in the test. Each frame
-#    is written twice: with the canvas's own alpha (the coverage) and as the page shows it, the canvas's premultiplied
-#    bytes composited on #242424, which is what the gate compares against.
+#    refuses such a frame. The software-adapter AO gate is the harness's one bypass (I2), named in the test. Each fixture
+#    has three frames: the scene with AO on and off (page backdrop and ground shadow drawn, as the viewer shows them),
+#    which the gate compares against, and a coverage frame (no backdrop, no ground) whose canvas alpha is the model's
+#    coverage. Each is written with the canvas's own alpha and as the page shows it, its premultiplied bytes composited
+#    on #242424.
 # 2. `gate` (`tau-examples:test:viewer-parity`): both nanoraster builds Tau ships render each fixture at the captured
 #    camera, and the gate scores each against the viewer. The WASM build, which the web app's image worker runs, renders
 #    first in headless Chromium on SwiftShader WebGPU through nanoraster's universal entry, as the worker's bundle
@@ -28,7 +30,7 @@ name: Viewer parity
 #    the CLI and the MCP host run, renders on lavapipe (Mesa's Vulkan CPU driver). The two builds render alike on one
 #    adapter; the gate reports any gap between them above 0.05 points, which here is lavapipe against SwiftShader.
 #    Both builds are the nanoraster package the lockfile installs, its Node and its universal entry; the gate refuses
-#    one older than 0.9.0, the release that accepts the viewer-parity options.
+#    one older than 0.11.0, the release that accepts the viewer-parity options.
 
 # Selection (VP-1, operator ruling 2026-11-18: "PR-side + release gate"). The merge queue never runs this workflow.
 # - `ci.yml` calls it (`workflow_call`, with `ref`) on a ready pull request whose own diff touches a viewer-parity

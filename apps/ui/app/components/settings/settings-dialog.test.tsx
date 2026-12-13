@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SidebarProvider } from '@taucad/ui/components/sidebar';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import {
@@ -347,6 +347,18 @@ describe('SettingsDialog', () => {
     expect(screen.queryByRole('button', { name: 'Back to Settings' })).not.toBeInTheDocument();
   });
 
+  it('should publish no viewport variables from the desktop dialog', async () => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 400, offsetTop: 300, scale: 1 }));
+    render(<SettingsTestSurface />);
+    const dialog = await screen.findByRole('dialog');
+
+    expect(dialog.style.getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('');
+  });
+
   it('should keep the open section mounted when the viewport crosses the phone breakpoint', () => {
     const surface = (isMobile: boolean): React.JSX.Element => (
       <MemoryRouter initialEntries={['/settings/security']}>
@@ -377,6 +389,16 @@ describe('SettingsDialog', () => {
 
     afterEach(() => {
       vi.unstubAllGlobals();
+    });
+
+    it('should publish the visual viewport on the full-screen sheet, never on the document (Rule 5)', async () => {
+      vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 400, offsetTop: 300, scale: 1 }));
+      render(<SettingsTestSurface />);
+      const sheet = await screen.findByRole('dialog');
+
+      expect(sheet.style.getPropertyValue('--visual-viewport-height')).toBe('400px');
+      expect(sheet.style.getPropertyValue('--visual-viewport-top')).toBe('300px');
+      expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('');
     });
 
     it('should push a picker as a page of the section, never a drawer, and drop it on a section change (OP93)', async () => {
@@ -468,6 +490,26 @@ describe('SettingsDialog', () => {
       });
     });
 
+    it('should draw the phone list as a menu drawer: Close at the start and each group a card of drawer rows', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface url='/home/project' />);
+      await user.click(screen.getByRole('button', { name: 'Open settings' }));
+
+      const close = screen.getByRole('button', { name: 'Close settings' });
+      expect(close.closest('[data-slot=header-bar-start]')).not.toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Search settings' }).closest('[data-slot=header-bar-end]'),
+      ).not.toBeNull();
+      const personal = screen.getByRole('group', { name: 'Personal' });
+      const card = personal.querySelector('[data-slot=settings-list-group]');
+      expect(card).toHaveClass('bg-(--drawer-card)', 'drawer-row-dividers');
+      expect(card).not.toHaveClass('border', 'bg-card');
+      /* A drawer row lights only while pressed or keyboard-focused, so a row handed focus back is never lit (Rule 5). */
+      const general = screen.getByRole('button', { name: 'General' });
+      expect(general).toHaveAttribute('data-drawer-row');
+      expect(general.parentElement).toBe(card);
+    });
+
     it('should return from a section to the list with Escape and close from the list', async () => {
       const user = userEvent.setup();
       render(<SettingsTestSurface url='/home/project' />);
@@ -515,6 +557,21 @@ describe('SettingsDialog', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: 'Theme' })).toHaveFocus();
       });
+    });
+
+    it('should list the results as one grouped card per section, with no tree, under a muted label (Rule 5)', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'theme');
+
+      const group = screen.getByRole('group', { name: 'General' });
+      const card = group.querySelector('[data-slot=settings-result-group]');
+      expect(card).toHaveAttribute('data-slot', 'settings-result-group');
+      expect(card).toContainElement(screen.getByRole('button', { name: 'Theme' }));
+      expect(screen.getByRole('button', { name: 'Theme' })).toHaveAttribute('data-drawer-row');
+      expect(screen.getByRole('button', { name: 'Theme' })).toHaveClass('min-h-touch-row');
+      expect(document.querySelector('[data-sidebar=menu-sub]')).toBeNull();
     });
 
     it('should close the header search with Cancel and return focus to the magnifier (OP92)', async () => {

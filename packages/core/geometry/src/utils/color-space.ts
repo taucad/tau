@@ -27,6 +27,19 @@ export function srgbToLinear(channel: number): number {
 }
 
 /**
+ * Apply the sRGB OETF: encode a linear-light channel value (`[0..1]`) as sRGB.
+ * The inverse of {@link srgbToLinear}, for reading linear values (a glTF
+ * `baseColorFactor`, an OCCT colour) back as the sRGB colour they were authored in.
+ *
+ * @param channel - linear-light channel value in `[0..1]`
+ * @returns sRGB-encoded channel value in `[0..1]`
+ * @public
+ */
+export function linearToSrgb(channel: number): number {
+  return channel <= 0.0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - 0.055;
+}
+
+/**
  * Convert an sRGB RGBA tuple (`[0..1]`) to linear RGB, preserving alpha.
  *
  * Alpha is **not** gamma-corrected (per the glTF and Web color spec — alpha is

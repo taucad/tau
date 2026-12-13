@@ -325,6 +325,16 @@ describe('agent usage entries', () => {
     ).toBe(false);
   });
 
+  it('should accept a turn that left a binary export undelivered, and only as a flag that is set', () => {
+    const turn = { agentId: 'tau', placement: 'browser', outcome: 'completed' } as const;
+    const entry = { name: IngestEntryName.AGENT_TURN, duration: 1, detail: { ...turn, undeliveredExport: true } };
+
+    expect(clientMetricEntrySchema.parse(entry)).toEqual(entry);
+    expect(clientMetricEntrySchema.safeParse({ ...entry, detail: { ...turn, undeliveredExport: false } }).success).toBe(
+      false,
+    );
+  });
+
   it('should clamp a turn longer than a day instead of dropping it', () => {
     const parsed = clientMetricEntrySchema.parse({
       name: IngestEntryName.AGENT_TURN,

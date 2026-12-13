@@ -52,7 +52,7 @@ function CommandField({ text, label }: { readonly text: string; readonly label: 
         <TooltipProvider>
           <CopyButton
             getText={() => text}
-            size='icon-sm'
+            size='icon-dense'
             tooltip={copy.linux.copyCommands}
             aria-label={copy.linux.copyCommands}
             data-event='download'

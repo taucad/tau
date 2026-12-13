@@ -142,10 +142,30 @@ const relaunchInstalled = async (execPath: string, args: string[], appImage: boo
   }
 };
 
-/** Bound metadata and refuse redirects rather than giving the server another origin's authority. */
+/**
+ * The origin answered that no update descriptor is published at this route (HTTP 404 or 410). Nothing is offered
+ * there; it is not a refusal, and an ordinary check reports it as no update available.
+ */
+export class UpdateNotPublishedError extends Error {
+  public readonly status: number;
+  public constructor(status: number) {
+    super(`No update is published for this install (the update server answered ${status})`);
+    this.name = 'UpdateNotPublishedError';
+    this.status = status;
+  }
+}
+
+/**
+ * Bound metadata and refuse redirects rather than giving the server another origin's authority. A response from
+ * another origin is refused whatever its status; only the requested origin's 404 or 410 means nothing is published.
+ */
 export const fetchUpdateDescriptor = async (url: string): Promise<unknown> => {
   const response = await net.fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
-  if (!response.ok || (response.url && !allowedUpdateRequest(response.url, url))) {
+  const sameOrigin = !response.url || allowedUpdateRequest(response.url, url);
+  if (sameOrigin && (response.status === 404 || response.status === 410)) {
+    throw new UpdateNotPublishedError(response.status);
+  }
+  if (!response.ok || !sameOrigin) {
     throw new Error('Update descriptor request or redirect was refused');
   }
   const reader = response.body?.getReader();
@@ -348,6 +368,8 @@ export const startPlatformUpdater = async (options: PlatformUpdateOptions): Prom
   /* The last release whose download finished, with its file: the only thing `prepare` installs. */
   let staged: { readonly descriptor: DesktopUpdateDescriptor; readonly file: string } | undefined;
   let url: string | undefined;
+  /* A CI probe bound to one release (candidate tag or expected update) must find it; nothing else replaces it. */
+  const pinned = options.candidateTag !== undefined || options.expectedUpdate !== undefined;
   const descriptorUrl = `${origin}/${options.candidateTag ? `releases/${encodeURIComponent(options.candidateTag)}` : 'latest'}/desktop-update-${installation.route}-x64.json`;
   class InstalledProvider extends electronUpdater.Provider<UpdateInfo> {
     public constructor(_config: unknown, _updater: AppUpdater, runtime: ProviderRuntimeOptions) {
@@ -401,7 +423,10 @@ export const startPlatformUpdater = async (options: PlatformUpdateOptions): Prom
   updater.disableDifferentialDownload = true;
   updater.disableWebInstaller = true;
   updater.on('error', (error: Error) => {
-    options.log('warn', 'updater.backend-error', { message: error.message });
+    /* The downloader (electron-updater) reports every check failure here; a missing descriptor is not one (see `check`). */
+    options.log(error instanceof UpdateNotPublishedError ? 'info' : 'warn', 'updater.backend-error', {
+      message: error.message,
+    });
   });
   updater.netSession.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !url || !allowedUpdateRequest(details.url, url) });
@@ -448,7 +473,17 @@ export const startPlatformUpdater = async (options: PlatformUpdateOptions): Prom
     systemManaged: false,
     check: async () => {
       await acknowledgeRunningImage();
-      await updater.checkForUpdates();
+      try {
+        await updater.checkForUpdates();
+      } catch (error) {
+        /* Nothing published at the latest route is no update. A CI probe pinned to one release still fails, and so
+         * does a missing descriptor for the running release, which `acknowledgeRunningImage` reads above. */
+        if (pinned || !(error instanceof UpdateNotPublishedError)) {
+          throw error;
+        }
+        options.log('info', 'updater.not-published', { message: error.message });
+        return undefined;
+      }
       return candidate && isNewerVersion(candidate.version, installation.version) ? release(candidate) : undefined;
     },
     download: async () => {

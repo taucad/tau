@@ -39,11 +39,11 @@ describe('PaneAction', () => {
 
   it('should fold to its icon with the host classes, keeping its name', () => {
     const { action } = renderAction({
-      className: '@max-xl/viewer:w-7',
-      labelClassName: 'hidden @xl/viewer:inline',
+      className: 'viewer-max-xl:w-7',
+      labelClassName: 'hidden viewer-xl:inline',
     });
 
-    expect(action).toHaveClass('@max-xl/viewer:w-7');
+    expect(action).toHaveClass('viewer-max-xl:w-7');
     expect(screen.getByText('Export')).toHaveClass('hidden');
     expect(action).toHaveAccessibleName('Export');
   });

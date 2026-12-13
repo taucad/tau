@@ -2,6 +2,8 @@ import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
+import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** The project's local thumbnail as the app's thumbnail hook reports it; only a `ready` URL is backfilled. */
 export type CloudProjectPreviewThumbnail = Readonly<{ status: string; url: string | undefined }>;
@@ -12,13 +14,14 @@ export type CloudProjectPreviewThumbnail = Readonly<{ status: string; url: strin
  * reopen no longer re-encodes the thumbnail and re-sends a create-only upload that can only answer 412 (Tau #2012).
  */
 const savedPreviews = new Set<string>();
-const savedPreviewKey = (userId: string, projectId: string): string => `${userId}\u0000${projectId}`;
+const savedPreviewKey = (userId: string, projectId: ProjectId): string => `${userId}\u0000${projectId}`;
 
 /** Reuse the existing saved capture; browsing cloud cards never starts a kernel. */
 export const publishCloudProjectPreview = async (input: {
   /** The Tau API base, read when the upload is sent. */
   apiBaseUrl: () => string;
-  projectId: string;
+  /** The cloud project whose saved preview this is: never a working copy's route key. */
+  projectId: ProjectId;
   source: string | Uint8Array<ArrayBuffer>;
   signal: AbortSignal;
   createOnly?: boolean;
@@ -53,16 +56,13 @@ export const publishCloudProjectPreview = async (input: {
   }
   signal.throwIfAborted();
   const bytes = new Uint8Array(await image.arrayBuffer());
-  const response = await fetch(
-    `${input.apiBaseUrl().replace(/\/$/u, '')}/v1/projects/${encodeURIComponent(input.projectId)}/preview`,
-    {
-      method: 'PUT',
-      credentials: 'include',
-      signal,
-      headers: { 'Content-Type': 'application/json', ...(input.createOnly ? { 'If-None-Match': '*' } : {}) },
-      body: JSON.stringify({ image: uint8ArrayToBase64(bytes) }),
-    },
-  );
+  const response = await fetch(cloudProjectUrl(input.apiBaseUrl(), input.projectId, 'preview'), {
+    method: 'PUT',
+    credentials: 'include',
+    signal,
+    headers: { 'Content-Type': 'application/json', ...(input.createOnly ? { 'If-None-Match': '*' } : {}) },
+    body: JSON.stringify({ image: uint8ArrayToBase64(bytes) }),
+  });
   if (input.createOnly && response.status === 412) {
     return;
   }
@@ -84,7 +84,11 @@ export const usePublishCloudProjectPreview = ({
   thumbnail,
   apiBaseUrl,
 }: {
-  projectId: string;
+  /**
+   * The cloud project the open copy holds (route-key cloud identity S7), or `undefined` while it is not known: nothing is
+   * uploaded, and a capture taken meanwhile is not kept, as for any other scope change. The saved preview, its cache and the library card are all keyed by it.
+   */
+  projectId: ProjectId | undefined;
   /** Connected writable authored sync has settled, so publication may begin. */
   enabled: boolean;
   /** Authored data was applied; remember fresh local captures while a subsequent push settles. */
@@ -129,7 +133,8 @@ export const usePublishCloudProjectPreview = ({
       if (context.userId) {
         savedPreviews.add(savedPreviewKey(context.userId, input.projectId));
       }
-      return queryClient.invalidateQueries({ queryKey: ['cloud-project-preview', userId ?? null, projectId] });
+      /* The library card reads the preview by the listing's id, the cloud project's, so this is the key it holds. */
+      return queryClient.invalidateQueries({ queryKey: ['cloud-project-preview', userId ?? null, input.projectId] });
     },
     onError: (error) => {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
@@ -138,7 +143,7 @@ export const usePublishCloudProjectPreview = ({
     },
   });
   useEffect(() => {
-    if (!backfill || !enabled || !userId || thumbnail.status !== 'ready' || !thumbnail.url) {
+    if (!backfill || !enabled || !userId || projectId === undefined || thumbnail.status !== 'ready' || !thumbnail.url) {
       return;
     }
     if (savedPreviews.has(savedPreviewKey(userId, projectId))) {
@@ -152,6 +157,9 @@ export const usePublishCloudProjectPreview = ({
   }, [backfill, enabled, mutate, projectId, thumbnail.status, thumbnail.url, userId]);
   const uploadCapture = useCallback(
     (bytes: Uint8Array<ArrayBuffer>) => {
+      if (projectId === undefined) {
+        return;
+      }
       capture.current?.abort();
       const controller = new AbortController();
       capture.current = controller;
@@ -160,12 +168,12 @@ export const usePublishCloudProjectPreview = ({
     [mutate, projectId],
   );
   useEffect(() => {
-    if (enabled && captureEnabled && userId && pendingCapture.current) {
+    if (enabled && captureEnabled && userId && projectId !== undefined && pendingCapture.current) {
       const bytes = pendingCapture.current;
       pendingCapture.current = undefined;
       uploadCapture(bytes);
     }
-  }, [captureEnabled, enabled, uploadCapture, userId]);
+  }, [captureEnabled, enabled, projectId, uploadCapture, userId]);
   return useCallback(
     (bytes: Uint8Array<ArrayBuffer>) => {
       if (!captureEnabled || !userId) {

@@ -37,6 +37,17 @@ function createDefaultOptions(overrides?: Partial<UseChatEditorOptions>): UseCha
 }
 
 describe('useChatEditor', () => {
+  it('should leave the document stylesheet set unchanged when the composer mounts and unmounts (I9)', async () => {
+    const styleElementsBefore = [...document.head.querySelectorAll('style')];
+    const { result, unmount } = renderHook(() => useChatEditor(createDefaultOptions()));
+    await waitFor(() => {
+      expect(result.current.editor).not.toBeNull();
+    });
+    expect(document.querySelector('style[data-tiptap-style]')).toBeNull();
+    unmount();
+    expect([...document.head.querySelectorAll('style')]).toEqual(styleElementsBefore);
+  });
+
   it('should initialize early typing as literal text without publishing a synthetic edit', async () => {
     const text = 'Build 🛠\n<script>literal</script> @part';
     const onUpdate = vi.fn();

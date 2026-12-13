@@ -52,7 +52,7 @@ export type ProjectOpenPhase =
  * Who acquired a `canvas.2d` context; the viewer tags its own. An untagged context inside `viewer.gizmo` belongs to
  * the gizmo package.
  */
-export type ProjectOpenSource = 'gizmo.face' | 'gizmo.axis-label' | 'gizmo.style' | 'section.label';
+export type ProjectOpenSource = 'gizmo.face' | 'gizmo.axis-label' | 'gizmo.style' | 'section.label' | 'page.background';
 
 /** A compact outcome vocabulary; no exception text reaches User Timing detail. */
 export type ProjectOpenOutcome = 'ok' | 'error' | 'cancelled' | 'unavailable' | 'superseded' | 'missing';
@@ -166,6 +166,7 @@ const sources: ReadonlySet<string> = new Set<ProjectOpenSource>([
   'gizmo.axis-label',
   'gizmo.style',
   'section.label',
+  'page.background',
 ]);
 const outcomes: ReadonlySet<string> = new Set<ProjectOpenOutcome>([
   'ok',

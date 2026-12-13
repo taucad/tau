@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -440,6 +440,86 @@ describe('FileSelector mobile drawer naming', () => {
     const picker = await screen.findByRole('dialog', { name: 'Open File' });
     expect(picker).toHaveAccessibleDescription('Choose a file to open in a new view');
     expect(document.querySelector('#drawer-title')).toHaveTextContent('Chat Interface');
+  });
+
+  it('should push its list as a page of the drawer it opens from, never a second drawer', async () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    render(
+      <Drawer open modal={false}>
+        <DrawerContent placement='docked' aria-labelledby='drawer-title' aria-describedby='drawer-description'>
+          <DrawerTitle id='drawer-title'>Files</DrawerTitle>
+          <DrawerDescription id='drawer-description'>The project files</DrawerDescription>
+          <FileSelector
+            dataSource={createStaticDataSource([{ path: 'main.ts' }])}
+            selectedFile={undefined}
+            onSelect={vi.fn()}
+            title='Open File'
+            description='Choose a file to open in a new view'
+          />
+        </DrawerContent>
+      </Drawer>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Select file…' });
+    /* A click, not a pointer sequence: vaul reads drag geometry jsdom does not lay out. */
+    fireEvent.click(trigger);
+    const page = await screen.findByRole('region', { name: 'Open File' });
+    expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+    expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Open File' })).not.toBeInTheDocument();
+    });
+    expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+    expect(document.querySelector('[data-slot=drawer-content]')).not.toHaveAttribute('data-pushed');
+  });
+
+  it('should draw its pushed rows as a group card on the page ground, as a combobox page does', async () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    render(
+      <Drawer open modal={false}>
+        <DrawerContent placement='docked' aria-labelledby='drawer-title' aria-describedby='drawer-description'>
+          <DrawerTitle id='drawer-title'>Files</DrawerTitle>
+          <DrawerDescription id='drawer-description'>The project files</DrawerDescription>
+          <FileSelector
+            dataSource={createStaticDataSource([{ path: 'main.ts' }, { path: 'part.ts' }])}
+            selectedFile={undefined}
+            onSelect={vi.fn()}
+            title='Open File'
+          />
+        </DrawerContent>
+      </Drawer>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Select file…' }));
+    const page = await screen.findByRole('region', { name: 'Open File' });
+    const row = await within(page).findByRole('option', { name: /main\.ts/ });
+    const group = row.closest('[data-slot=command-group]');
+    /* One card holds every row; the drawer's card layout draws it on the ground the page paints. */
+    expect(group).toContainElement(within(page).getByRole('option', { name: /part\.ts/ }));
+    expect(group?.closest('[data-slot=drawer-list]')).toHaveClass('drawer-command-cards');
+    /* The shared browser's command paints no surface over the page's ground. */
+    expect(page).toHaveClass('[&_[data-slot=command]]:bg-transparent');
+  });
+
+  it("should draw its own drawer's rows as a group card on the drawer ground", async () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    render(
+      <FileSelector
+        dataSource={createStaticDataSource([{ path: 'main.ts' }])}
+        selectedFile={undefined}
+        onSelect={vi.fn()}
+        title='Open File'
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Select file…' }));
+    const picker = await screen.findByRole('dialog', { name: 'Open File' });
+    const row = await within(picker).findByRole('option', { name: /main\.ts/ });
+    expect(row.closest('[data-slot=command-group]')?.closest('[data-slot=drawer-list]')).toHaveClass(
+      'drawer-command-cards',
+    );
+    expect(picker).toHaveClass('[&_[data-slot=command]]:bg-transparent');
+    expect(picker).not.toHaveClass('[--drawer-surface:var(--popover)]');
   });
 });
 

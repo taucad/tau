@@ -59,13 +59,13 @@ export function PageNotFound(): React.JSX.Element {
         <ControlSurface surface='chrome' controlSize='chrome'>
           <div className='flex flex-col touch-gap-y-3 sm:flex-row sm:gap-3'>
             <Button variant='outline' className='sm:flex-1' onClick={goBack}>
-              <ArrowLeft className='mr-2 size-4' />
+              <ArrowLeft className='mr-2' />
               Go Back
             </Button>
 
             <Button asChild className='sm:flex-1'>
               <Link to='/'>
-                <Home className='mr-2 size-4' />
+                <Home className='mr-2' />
                 Go Home
               </Link>
             </Button>

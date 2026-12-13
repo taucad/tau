@@ -23,6 +23,7 @@ import type { GatewayFixture } from '#support/gateway-fixture.js';
 import { deleteTauTestUser, seedTauTestUser, tauTestAccount } from '#support/tau-account.js';
 import {
   activeChatId,
+  capturedHeadline,
   connectPickedFolder,
   expectLauncher2Turn,
   expectSignedIn,
@@ -128,7 +129,7 @@ it('should evaluate, test, capture and export shell-authored bytes through one r
       },
       { name: 'evaluate_model', input: { targetFile: 'main.scad' } },
       { name: 'test_model', input: { files: ['checks.geospec.ts'] } },
-      { name: 'screenshot', input: { targetFile: 'main.scad', mode: 'single' } },
+      { name: 'screenshot', input: { targetFile: 'main.scad', angles: ['isometric'] } },
       { name: 'export_model', input: { targetFile: 'main.scad', to: 'glb' } },
     ],
   });
@@ -206,7 +207,7 @@ it('should evaluate, test, capture and export shell-authored bytes through one r
       .last()
       .click();
     await page.getByRole('button', { name: 'Captured images', exact: true }).last().click();
-    await page.getByRole('button', { name: /Captured 1 screenshot of main\.scad/u }).click();
+    await page.getByRole('button', { name: capturedHeadline(1, 'main.scad') }).click();
     const image = page.getByRole('img', { name: 'isometric view', exact: true });
     await expectVisible(image);
     await expect

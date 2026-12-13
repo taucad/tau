@@ -137,7 +137,11 @@ export function WaitIndicator({
   variant = 'inline',
   className,
 }: WaitIndicatorProps): React.JSX.Element {
-  const { timing, wait, stall, revealed } = useWaitClock({ active, startedAt, progress: progressKey ?? progress });
+  const { timing, wait, stall, revealed, concealed } = useWaitClock({
+    active,
+    startedAt,
+    progress: progressKey ?? progress,
+  });
   const isWaiting = timing.state === 'waiting';
   const hasSlowWords = slowLabel !== undefined || onRetry !== undefined;
   const words = wordClasses(timing, hasSlowWords);
@@ -168,6 +172,13 @@ export function WaitIndicator({
               (event.animationName === 'wait-reveal' || event.animationName === 'wait-held')
             ) {
               flushSync(revealed);
+            }
+          }}
+          /* A hold ends when its conceal does, so the hidden body, and its spinner's endless spin, unmount. Only the
+             body's own conceal: the label's slow-mark conceal shares the name and bubbles here. */
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget && event.animationName === 'wait-conceal') {
+              concealed();
             }
           }}
         >

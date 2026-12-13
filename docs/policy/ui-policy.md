@@ -3,7 +3,7 @@ title: 'UI Policy'
 description: 'Design system entry point: principles, token architecture, typography, spacing, motion, and component composition for all Tau UI surfaces.'
 status: active
 created: '2026-03-14'
-updated: '2026-12-02'
+updated: '2026-12-08'
 related:
   - docs/policy/color-policy.md
   - docs/policy/diagram-policy.md
@@ -251,7 +251,7 @@ INCORRECT:
 
 ### Close Controls
 
-A dialog or sheet closes from one control: a ghost icon button (`variant='ghost'`, `size='icon-sm'`) in the top inline-end corner, with the `X` glyph, `text-muted-foreground`, and the screen-reader name "Close". It is the same control, with the same hover and focus treatment, as "Close settings". `DialogContent` and `SheetContent` render it; never restyle it, reposition it or add a second bare `X`.
+A dialog or sheet closes from one control: a ghost icon button (`variant='ghost'`, `size='icon-dense'`) in the top inline-end corner, with the `X` glyph, `text-muted-foreground`, and the screen-reader name "Close". It is the same control, with the same hover and focus treatment, as "Close settings". `DialogContent` and `SheetContent` render it; never restyle it, reposition it or add a second bare `X`.
 
 This rule covers a centred dialog at every width and a side sheet from `md` up. At phone width a centred dialog's close control keeps its corner and its glyph and is drawn as a 44 px `chrome` circle ([Mobile UI Policy](mobile-ui-policy.md) Rule 2, OP27). Under `md`, a bottom drawer and a surface that fills the screen take the header of [Mobile UI Policy](mobile-ui-policy.md) Rule 6 instead: the control that leaves the surface is a 44 px chrome circle at the inline start of the header, in the start slot of `DrawerBar` (a drawer) or `HeaderBar` (a full-screen surface), with Rule 6's two exceptions: a nested view that offers both puts Back at the start and Close in an end circle, and the phone search sheet (OP95) puts Close in the end slot beside its field.
 

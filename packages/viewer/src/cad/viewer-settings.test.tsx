@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -16,6 +16,9 @@ type GraphicsState = {
     readonly enableGizmo: boolean;
     readonly enableGrid: boolean;
     readonly enableAxes: boolean;
+    readonly enableShadows: boolean;
+    readonly isLightsOn: boolean;
+    readonly hasLightSources: boolean;
     readonly enableMatcap: boolean;
     readonly graphicsBackendPreference: 'webgl' | 'webgpu';
     readonly webGpuAvailable: boolean;
@@ -37,11 +40,17 @@ type CameraState = {
 const mocks = vi.hoisted(() => ({
   graphicsSend: vi.fn(),
   setOperationTimeout: vi.fn(),
-  cameraSend: vi.fn(),
+  // A camera that shows each angle it is sent, as the real one does at once.
+  cameraSend: vi.fn((event: { type: string; verticalFieldOfView?: number }) => {
+    if (event.type === 'setVerticalFieldOfView' && event.verticalFieldOfView !== undefined) {
+      mocks.fieldOfView = event.verticalFieldOfView;
+    }
+  }),
   geometryFormat: 'gltf' as 'gltf' | 'svg',
   fieldOfView: 42,
   smallSize: 0.001,
   isGridSizeLocked: false,
+  hasLightSources: false,
   operationTimeout: 60_000,
 }));
 
@@ -53,8 +62,11 @@ vi.mock('#hooks/use-graphics.jsx', () => ({
         enableSurfaces: true,
         enableLines: true,
         enableGizmo: true,
-        enableGrid: true,
-        enableAxes: true,
+        enableGrid: false,
+        enableAxes: false,
+        enableShadows: true,
+        isLightsOn: false,
+        hasLightSources: mocks.hasLightSources,
         enableMatcap: false,
         graphicsBackendPreference: 'webgpu',
         webGpuAvailable: true,
@@ -67,7 +79,12 @@ vi.mock('#hooks/use-graphics.jsx', () => ({
         },
       },
     }),
-  useCameraRig: () => ({ actorRef: { send: mocks.cameraSend } }),
+  useCameraRig: () => ({
+    actorRef: {
+      send: mocks.cameraSend,
+      getSnapshot: () => ({ context: { view: { requestedVerticalFieldOfView: mocks.fieldOfView } } }),
+    },
+  }),
   useCameraSelector: <T,>(selector: (state: CameraState) => T): T =>
     selector({
       context: { view: { requestedVerticalFieldOfView: mocks.fieldOfView } },
@@ -109,6 +126,24 @@ const openViewerSettings = async (
   await user.click(screen.getByRole('button', { name: 'Viewer settings' }));
 };
 
+/** Drags a slider from x 0 through each x in `moves`, then releases it, or cancels the drag. */
+const dragSlider = (
+  slider: HTMLElement,
+  moves: readonly number[],
+  { cancel = false }: { cancel?: boolean } = {},
+): void => {
+  const fire = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', clientX: number): void => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(slider, event);
+  };
+  fire('pointerdown', 0);
+  for (const x of moves) {
+    fire('pointermove', x);
+  }
+  fire(cancel ? 'pointercancel' : 'pointerup', moves.at(-1) ?? 0);
+};
+
 const setFieldOfView = (verticalFieldOfView: number): { type: string; verticalFieldOfView: number } => ({
   type: 'setVerticalFieldOfView',
   verticalFieldOfView,
@@ -148,8 +183,36 @@ describe('ViewerSettings', () => {
     expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setLinesVisibility', payload: false });
   });
 
+  it('should show the ground shadow switch on by default and turn the shadow off for this session', async () => {
+    const user = userEvent.setup();
+    await openViewerSettings(user);
+
+    const shadows = screen.getByRole('switch', { name: 'Shadows' });
+    expect(shadows).toBeChecked();
+    await user.click(shadows);
+
+    expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setShadowsVisibility', payload: false });
+  });
+
+  it('should offer the lights-on presentation only for a model with a light source', async () => {
+    const user = userEvent.setup();
+    mocks.hasLightSources = false;
+    await openViewerSettings(user);
+    expect(screen.queryByRole('switch', { name: /Lights on/u })).not.toBeInTheDocument();
+    cleanup();
+
+    mocks.hasLightSources = true;
+    try {
+      await openViewerSettings(user);
+      await user.click(screen.getByRole('switch', { name: /Lights on/u }));
+      expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setLightsOn', payload: true });
+    } finally {
+      mocks.hasLightSources = false;
+    }
+  });
+
   describe('with the host view commands (T3.5)', () => {
-    it('should set each toggle, the up direction and the field of view in the view and send nothing live', async () => {
+    it('should set each toggle, the up direction and the field of view in the view, showing only the angle live', async () => {
       const user = userEvent.setup();
       const set = vi.fn();
       await openViewerSettings(user, { set, reset: vi.fn() });
@@ -175,15 +238,16 @@ describe('ViewerSettings', () => {
         ['display.surfaces', false],
         ['display.matcap', true],
         ['display.gizmo', false],
-        ['display.grid', false],
-        ['display.axes', false],
+        ['display.grid', true],
+        ['display.axes', true],
         ['upDirection', 'y'],
         ['fieldOfView', 43],
       ]);
       expect(mocks.graphicsSend).not.toHaveBeenCalled();
-      expect(mocks.cameraSend).not.toHaveBeenCalled();
+      // The camera shows the angle at once instead of waiting for the record's write to come back.
+      expect(mocks.cameraSend).toHaveBeenCalledExactlyOnceWith(setFieldOfView(43));
     });
-    it('should step the field of view from the angle still being written, and from the camera once it is refused', async () => {
+    it('should show each step at once, write each, and go back to the saved angle when the latest write is refused', async () => {
       const user = userEvent.setup();
       const writes: Array<PromiseWithResolvers<boolean>> = [];
       const set = vi.fn(async (_leaf: string, _value: unknown) => {
@@ -196,20 +260,60 @@ describe('ViewerSettings', () => {
         screen.getByRole('menuitem', { name: `${fieldOfViewName}, 42°` }).focus();
       });
 
-      // The camera still shows 42° while both writes are in flight.
+      // Both steps show while their writes are still in flight, and the second counts from the first.
       await user.keyboard('{ArrowRight}{ArrowRight}');
       expect(set.mock.calls).toEqual([
         ['fieldOfView', 43],
         ['fieldOfView', 44],
       ]);
+      expect(mocks.cameraSend.mock.calls).toEqual([[setFieldOfView(43)], [setFieldOfView(44)]]);
 
-      // The newer write is refused: the next step counts from what the camera shows again.
+      // An older write settling late changes nothing; the refused latest one puts the saved angle back.
       await act(async () => {
+        writes[0]!.resolve(true);
         writes.at(-1)!.resolve(false);
-        await writes.at(-1)!.promise;
+        await Promise.all(writes.map(async (write) => write.promise));
       });
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(42));
+
       await user.keyboard('{ArrowRight}');
       expect(set).toHaveBeenLastCalledWith('fieldOfView', 43);
+    });
+
+    it('should preview a drag on the camera and write only the angle it is released at', async () => {
+      const user = userEvent.setup();
+      const set = vi.fn(async (_leaf: string, _value: unknown) => true);
+      await openViewerSettings(user, { set, reset: vi.fn() });
+      const slider = screen
+        .getByRole('spinbutton', { name: fieldOfViewName })
+        .closest<HTMLElement>('[data-slot="dropdown-menu-slider-item"]')!;
+      Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 90 });
+
+      dragSlider(slider, [10, 20, 30, 40]);
+
+      // Every step of the drag moves the camera; the record is written once, at the release.
+      expect(mocks.cameraSend.mock.calls).toEqual([
+        [setFieldOfView(52)],
+        [setFieldOfView(62)],
+        [setFieldOfView(72)],
+        [setFieldOfView(82)],
+      ]);
+      expect(set.mock.calls).toEqual([['fieldOfView', 82]]);
+    });
+
+    it('should put the camera back when a drag is abandoned, writing nothing', async () => {
+      const user = userEvent.setup();
+      const set = vi.fn(async (_leaf: string, _value: unknown) => true);
+      await openViewerSettings(user, { set, reset: vi.fn() });
+      const slider = screen
+        .getByRole('spinbutton', { name: fieldOfViewName })
+        .closest<HTMLElement>('[data-slot="dropdown-menu-slider-item"]')!;
+      Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 90 });
+
+      dragSlider(slider, [10, 30], { cancel: true });
+
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(42));
+      expect(set).not.toHaveBeenCalled();
     });
   });
 
@@ -285,10 +389,10 @@ describe('ViewerSettings', () => {
       expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
 
       await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(47));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(48));
 
       await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(37));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
     });
 
     it('should round and clamp stepped and typed angles to 0–90°', async () => {
@@ -339,7 +443,7 @@ describe('ViewerSettings', () => {
       await user.keyboard('{ArrowRight}');
       expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
       await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(47));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(48));
     });
   });
 
@@ -527,14 +631,15 @@ describe('ViewerSettings', () => {
       expect(screen.getAllByText('From my defaults')).toHaveLength(2);
     });
 
-    it('labels a leaf the view sets “Set in this view”, with no per-setting reset (OP17)', async () => {
+    it('gives a leaf the view sets no line and no per-setting reset: the header reset turning on says so (OP17)', async () => {
       const user = userEvent.setup();
       const { viewFields } = marked(
         { 'display.grid': 'view', 'display.axes': 'view', upDirection: 'view', 'grid.unit': 'view' },
         ['display.grid'],
       );
       await openViewerSettings(user, viewFields);
-      expect(screen.getByRole('switch', { name: 'Grid' })).toHaveAccessibleDescription('Set in this view');
+      expect(screen.getByRole('switch', { name: 'Grid' })).not.toHaveAccessibleDescription();
+      expect(screen.queryByText('Set in this view')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Reset to/u })).not.toBeInTheDocument();
       const row = screen.getByRole('menuitem', { name: 'Grid & units, 1 mm' });
       expect(within(row).queryByRole('button')).not.toBeInTheDocument();
@@ -729,15 +834,30 @@ describe('ViewerSettings on a phone', () => {
     const fieldOfView = within(drawer).getByRole('group', { name: 'Field of view, 0° is orthographic' });
     expect(fieldOfView).toHaveAttribute('data-slot', 'settings-number-row');
     expect(list).toContainElement(fieldOfView);
+    // OP59: it is one of the card's rows, so its text and the dividers around it line up with theirs; it holds a
+    // field, so pressing that field neither lights the row nor hides its dividers.
+    expect(fieldOfView).toHaveAttribute('data-drawer-row');
+    expect(fieldOfView).toHaveAttribute('data-drawer-row-static');
     // OP17: one reset, in the drawer header's end slot, not a row; on here, since the timeout is not its default.
     const reset = within(drawer).getByRole('button', { name: 'Reset viewer settings' });
     expect(within(drawer).getAllByRole('button', { name: /^Reset /u })).toHaveLength(1);
     expect(list).not.toContainElement(reset);
     expect(reset).not.toHaveAttribute('data-drawer-row');
     expect(reset).toBeEnabled();
-    // OP65: the root view's sections are DrawerGroup cards, each named by its label.
-    const cards = [...drawer.querySelectorAll<HTMLElement>('[data-slot=drawer-group]')];
-    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual(['Model', 'Viewport', 'Rendering']);
+    // OP2, OP65: the root view's sections are the menu drawer's own cards, side by side on its ground, each under its
+    // label; no card holds another.
+    const sections = [...drawer.querySelectorAll<HTMLElement>('[data-slot=dropdown-menu-drawer-section]')];
+    expect(sections.map((section) => section.querySelector('[data-slot=dropdown-menu-label]')?.textContent)).toEqual([
+      'Model',
+      'Viewport',
+      'Rendering',
+    ]);
+    const cards = sections.map((section) =>
+      section.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-card]'),
+    );
+    expect(
+      drawer.querySelector('[data-slot=dropdown-menu-drawer-card] [data-slot=dropdown-menu-drawer-card]'),
+    ).toBeNull();
     expect(cards[0]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
     expect(cards[2]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
   });
@@ -780,8 +900,11 @@ describe('ViewerSettings on a phone', () => {
     // A unit is a setting: the drawer and the sub-view stay open.
     expect(within(drawer).getByRole('group', { name: 'Grid & units' })).toBeVisible();
 
-    const back = within(view).getByRole('button', { name: 'Back to Viewer settings' });
-    expect(back).toMatchTextContent(/^Back$/u);
+    // OP19: the header names the sub-view, and its Back is the header's 44px circle in place of Close.
+    const bar = drawer.querySelector<HTMLElement>('[data-slot=drawer-bar]')!;
+    expect(bar).toHaveTextContent('Grid & units');
+    const back = within(bar).getByRole('button', { name: 'Back to Viewer settings' });
+    expect(back).toHaveAttribute('data-slot', 'drawer-action');
     fireEvent.click(back);
     expect(within(drawer).queryByRole('group', { name: 'Grid & units' })).not.toBeInTheDocument();
     await waitFor(() => {
@@ -815,12 +938,12 @@ describe('ViewerSettings on a phone', () => {
     // The menu's one reset restores the kernel's settings too (OP17).
     expect(within(view).queryByRole('button', { name: 'Reset to defaults' })).not.toBeInTheDocument();
 
-    // A preset list nests one level deeper, under its own Back row.
+    // A preset list nests one level deeper; the header's Back then returns to Kernel settings.
     fireEvent.click(within(view).getByRole('button', { name: 'Quality, Draft' }));
     const quality = within(drawer).getByRole('group', { name: 'Quality' });
     fireEvent.click(within(quality).getByRole('radio', { name: 'Fine' }));
     expect(kernelChange).toHaveBeenLastCalledWith(expect.objectContaining({ quality: 'fine' }));
-    fireEvent.click(within(quality).getByRole('button', { name: 'Back to Kernel settings' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Back to Kernel settings' }));
     expect(within(drawer).getByRole('group', { name: 'Kernel settings' })).toBeVisible();
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Back to Viewer settings' }));

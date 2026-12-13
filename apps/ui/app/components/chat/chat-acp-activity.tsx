@@ -99,7 +99,7 @@ export function ChatAcpActivity({ data }: { readonly data: AcpActivityData }): R
           ? CirclePause
           : RefreshCw;
   return (
-    <div className='my-2 min-w-0 space-y-2'>
+    <div className='min-w-0 space-y-2'>
       {activity ? (
         <div className='space-y-1'>
           <p

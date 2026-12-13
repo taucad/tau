@@ -1,14 +1,19 @@
 /**
  * The viewer's look as image export options: every headless capture (thumbnails, the agent `screenshot`, the editor's
- * capture, example thumbnails) builds its edge, ambient-occlusion, tone-mapping and lighting options here, from the
- * viewer render profile the viewer itself reads. Each value is passed explicitly; none is left to the renderer's
- * defaults.
+ * capture, example thumbnails) builds its edge, ambient-occlusion, tone-mapping, lighting, emitter, ground and backdrop
+ * options here, from the viewer render profile the viewer itself reads. Each value is passed explicitly; none is left
+ * to the renderer's defaults.
  *
  * @module
  */
 
 import { resolveViewerAoRadiusCssPixels, viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
-import type { ViewerColorScheme, ViewerToneMapping } from '@taucad/types/constants/viewer-render-profile';
+import type {
+  ViewerColorScheme,
+  ViewerEnvironmentCard,
+  ViewerRenderProfile,
+  ViewerToneMapping,
+} from '@taucad/types/constants/viewer-render-profile';
 
 /**
  * The viewer frame a capture reproduces, in CSS pixels: the parity reference frame. A capture of another size draws
@@ -42,7 +47,6 @@ export const createIsometricCaptureCamera = (): {
   margin: 0.1,
   projection: { kind: 'perspective', verticalFieldOfView: 45 },
 });
-
 /** Inputs of {@link buildViewerCaptureImageOptions}. @public */
 export type ViewerCaptureImageOptionsInput = Readonly<{
   /** Output width in pixels. */
@@ -56,14 +60,71 @@ export type ViewerCaptureImageOptionsInput = Readonly<{
    * (`edges.cardLineWidthCssPixels`) at `width / displayWidth` output pixels per CSS pixel instead of the viewer's.
    */
   displayWidth?: number;
+  /** The viewer's Shadows setting: the ground under the part. On by default, as in the viewer. */
+  shadows?: boolean;
+  /** The viewer's "lights on" presentation (`presentations.lightsOn`). Off by default, as in the viewer. */
+  lightsOn?: boolean;
+  /**
+   * Draw the scheme's backdrop gradient as the image background, as the viewer draws it behind the scene. On by
+   * default; `false` leaves the background out, for a transparent image shown over its own page (a card).
+   */
+  backdrop?: boolean;
 }>;
+
+/** An sRGB colour, `#RRGGBB`. @public */
+export type ViewerCaptureColor = `#${string}`;
+
+/** The viewer's backdrop as a nanoraster linear gradient. @public */
+export type ViewerCaptureBackdrop = {
+  kind: 'linear';
+  /** CSS gradient angle in degrees: 180 runs top to bottom, as the viewer's backdrop does. */
+  angle: number;
+  /** Two or more stops, top to bottom. */
+  stops: [ViewerCaptureBackdropStop, ViewerCaptureBackdropStop, ...ViewerCaptureBackdropStop[]];
+};
+
+/** One stop of {@link ViewerCaptureBackdrop}. @public */
+export type ViewerCaptureBackdropStop = { offset: number; color: ViewerCaptureColor };
+
+/** The viewer's environment as nanoraster's: the neutral room by name, or the analytic softbox studio. @public */
+export type ViewerCaptureEnvironment =
+  | { preset: 'room'; intensity: number }
+  | {
+      surround: { zenith: number; horizon: number; nadir: number };
+      cards: Array<{
+        direction: [number, number, number];
+        size: [number, number];
+        radiance: number;
+        roundness: number;
+        featherDegrees: number;
+        rollDegrees: number;
+      }>;
+      intensity: number;
+      space: 'view';
+    };
+
+/** The viewer's ground under the part, as nanoraster's `ground`. @public */
+export type ViewerCaptureGround = {
+  /** Shadow and contact seam colour. */
+  color: ViewerCaptureColor;
+  shadow: { opacity: number; gamma: number };
+  contact: { opacity: number };
+  /** The floor light around the footprint: the dark scheme's; the light scheme has none. */
+  light: false | { color: ViewerCaptureColor; opacity: number; falloff: number; minFalloff: number; extent: number };
+  occlusion: { strength: number; falloff: number; upward: number };
+  /** The "lights on" pool of light on the floor; none otherwise. */
+  pool: false | { exposure: number; strength: number; extent: number };
+  grounded: number;
+  floating: number;
+  horizonFade: number;
+};
 
 /** The look-defining image export options of a capture. @public */
 export type ViewerCaptureImageOptions = {
   /** Edge width in output pixels: the viewer's CSS-pixel width at the capture's pixel ratio, or a card's. */
   lineWidth: number;
   /** The colour scheme's edge colour, sRGB `#RRGGBB`. */
-  lineColor: string;
+  lineColor: ViewerCaptureColor;
   ao: {
     radiusPixels: number;
     intensity: number;
@@ -78,29 +139,109 @@ export type ViewerCaptureImageOptions = {
   lighting: {
     /** The viewer's camera-relative headlamp. */
     headlamp: { intensity: number; rightOffset: number; upOffset: number };
-    /** Directional lights beside the headlamp: none. */
+    /** Directional lights beside the headlamp: none. Lights derived from light sources come from `emitters`. */
     lights: Array<{ direction: [number, number, number]; color: [number, number, number] }>;
     ambient: number;
-    /** The viewer's environment at its intensity; no cards is nanoraster's neutral room. */
-    environment: { intensity: number };
+    /** The viewer's environment at its intensity. */
+    environment: ViewerCaptureEnvironment;
     space: 'view';
     exposure: number;
   };
+  /** What counts as a light source, and the point and spot lights the viewer derives from light sources. */
+  emitters: { threshold: number; lights: { gain: number; maxLights: number; patchDirectionality: number } };
+  /** The viewer's selective bloom of light sources. */
+  bloom: { strength: number; radius: number };
+  /** The ground under the part; `false` with the Shadows setting off. */
+  ground: false | ViewerCaptureGround;
+  /** The scheme's backdrop; absent when the input turns it off. */
+  background?: ViewerCaptureBackdrop;
 };
-
-/**
- * The nanoraster environment for each viewer environment it reproduces. Three.js's neutral `RoomEnvironment` is
- * nanoraster's card-less environment, the room its `'studio'` name also selects; only the object form carries the
- * intensity, so captures send that.
- */
-const nanorasterEnvironments = {
-  room: (intensity: number): ViewerCaptureImageOptions['lighting']['environment'] => ({ intensity }),
-} as const;
 
 /** The renderer aims its headlamp this many scene radii ahead of the camera: view direction `[right, up, 2]`. */
 const nanorasterHeadlampAimRadii = 2;
 
-const toSrgbHex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+/** The viewer's backdrop runs from the top of the frame (`position` 0) to its bottom: CSS `linear-gradient` 180°. */
+const backdropAngleDegrees = 180;
+
+const toSrgbHex = (color: number): ViewerCaptureColor => `#${color.toString(16).padStart(6, '0')}`;
+
+/**
+ * The viewer environment as nanoraster's at an intensity: the room by name (nanoraster's `'studio'` follows its own
+ * idea of the viewer's default, so captures never send it), or the profile's analytic softbox, card for card.
+ */
+const toCaptureEnvironment = (
+  lighting: ViewerRenderProfile['lighting'],
+  intensity: number,
+): ViewerCaptureEnvironment => {
+  if (lighting.environment === 'softbox') {
+    const { surround, cards, space } = lighting.softbox;
+    return {
+      surround: { zenith: surround.zenith, horizon: surround.horizon, nadir: surround.nadir },
+      cards: cards.map((card: ViewerEnvironmentCard) => ({
+        direction: [card.direction[0], card.direction[1], card.direction[2]],
+        size: [card.size[0], card.size[1]],
+        radiance: card.radiance,
+        roundness: card.roundness,
+        featherDegrees: card.featherDegrees,
+        rollDegrees: card.rollDegrees ?? 0,
+      })),
+      intensity,
+      space,
+    };
+  }
+  return { preset: lighting.environment, intensity };
+};
+
+/** A scheme's backdrop stops as gradient stops, `position` 0 at the top. */
+const toCaptureBackdropStops = (
+  stops: ViewerRenderProfile['backdrop'][ViewerColorScheme]['stops'],
+): ViewerCaptureBackdrop['stops'] => {
+  const [first, second, ...rest] = stops.map(({ color, position }) => ({ offset: position, color: toSrgbHex(color) }));
+  if (first === undefined || second === undefined) {
+    throw new RangeError('A viewer backdrop needs at least two stops');
+  }
+  return [first, second, ...rest];
+};
+
+/**
+ * The viewer's ground for a colour scheme, as `GroundShadow` draws it: the scheme's shadow, seam and floor light, the
+ * ground occlusion, and under "lights on" the floor pool at the scheme's strength.
+ */
+const toCaptureGround = (
+  profile: ViewerRenderProfile,
+  colorScheme: ViewerColorScheme,
+  lightsOn: boolean,
+): ViewerCaptureGround => {
+  const { ground } = profile;
+  const tint: ViewerRenderProfile['ground']['colorSchemes'][ViewerColorScheme] = ground.colorSchemes[colorScheme];
+  const { floorLight } = tint;
+  const { floorPool } = profile.presentations.lightsOn;
+  return {
+    color: toSrgbHex(tint.color),
+    shadow: { opacity: tint.areaOpacity, gamma: tint.areaGamma },
+    contact: { opacity: tint.contactOpacity },
+    light: floorLight
+      ? {
+          color: toSrgbHex(floorLight.color),
+          opacity: floorLight.opacity,
+          falloff: floorLight.falloff,
+          minFalloff: floorLight.minFalloff,
+          extent: floorLight.extent,
+        }
+      : false,
+    occlusion: {
+      strength: ground.occlusion.strength,
+      falloff: ground.occlusion.falloff,
+      upward: ground.occlusion.upward,
+    },
+    pool: lightsOn
+      ? { exposure: floorPool.exposure, strength: floorPool.strength[colorScheme], extent: floorPool.extent }
+      : false,
+    grounded: ground.floor.groundedTolerance,
+    floating: ground.floor.floatTolerance,
+    horizonFade: ground.elevationFade,
+  };
+};
 
 /**
  * Device pixels per CSS pixel of a capture: its diagonal over the reference frame's diagonal.
@@ -114,15 +255,20 @@ export const resolveViewerCapturePixelRatio = (size: Readonly<{ width: number; h
   Math.hypot(viewerCaptureReferenceViewport.width, viewerCaptureReferenceViewport.height);
 
 /**
- * Image export options that reproduce the viewer's edges, ambient occlusion, tone mapping and lighting for one
- * output size and colour scheme.
+ * Image export options that reproduce the viewer for one output size, colour scheme and presentation: its edges,
+ * ambient occlusion, tone mapping, lighting, light sources and their glow, the ground under the part and the backdrop.
+ * Every value is read from the render profile; the completeness test (`viewer-capture-options.test.ts`) fails on a
+ * profile value this neither reads nor lists as viewer-only.
  *
  * Lighting maps the viewer's Three.js rig onto nanoraster's, every value explicit: the headlamp keeps its intensity
  * and its view direction (its offset from its target, rescaled to nanoraster's fixed two-radius aim); no other
  * directional light; the ambient intensity is divided by π (nanoraster multiplies the diffuse colour directly,
- * Three.js through the Lambert BRDF); the viewer's neutral `RoomEnvironment` at the viewer's environment intensity.
+ * Three.js through the Lambert BRDF); the viewer's environment at the viewer's environment intensity. "Lights on"
+ * replaces the three intensities with the presentation's and pools the derived lights on the floor, as the viewer
+ * does. The viewer derives lights from light sources in every presentation, so captures always send them.
  *
- * @param input - Output size and colour scheme.
+ * @param input - Output size, colour scheme and presentation.
+ * @param profile - The render profile; the viewer's. Tests pass a changed copy to prove every value is read.
  * @returns Options to spread into a raster image export.
  * @public
  *
@@ -134,29 +280,48 @@ export const resolveViewerCapturePixelRatio = (size: Readonly<{ width: number; h
  * // look.lineWidth === 2, look.lineColor === '#868686'
  * ```
  *
- * @example <caption>A 1536 px card thumbnail shown at 512 px</caption>
+ * @example <caption>A 1536 px card thumbnail shown at 512 px over its own page</caption>
  * ```typescript
  * import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
  *
- * const card = buildViewerCaptureImageOptions({ width: 1536, height: 1536, colorScheme: 'dark', displayWidth: 512 });
- * // card.lineWidth === 6
+ * const card = buildViewerCaptureImageOptions({
+ *   width: 1536,
+ *   height: 1536,
+ *   colorScheme: 'dark',
+ *   displayWidth: 512,
+ *   backdrop: false,
+ * });
+ * // card.lineWidth === 6, card.background === undefined
  * ```
  */
-export const buildViewerCaptureImageOptions = ({
-  width,
-  height,
-  colorScheme,
-  displayWidth,
-}: ViewerCaptureImageOptionsInput): ViewerCaptureImageOptions => {
-  const { ambientOcclusion, lighting, edges, toneMapping, exposure } = viewerRenderProfile;
-  const scheme = viewerRenderProfile.colorSchemes[colorScheme];
+export const buildViewerCaptureImageOptions = (
+  {
+    width,
+    height,
+    colorScheme,
+    displayWidth,
+    shadows = true,
+    lightsOn = false,
+    backdrop = true,
+  }: ViewerCaptureImageOptionsInput,
+  profile: ViewerRenderProfile = viewerRenderProfile,
+): ViewerCaptureImageOptions => {
+  const { ambientOcclusion, lighting, edges, toneMapping, exposure, emission } = profile;
+  const scheme = profile.colorSchemes[colorScheme];
   const pixelRatio = resolveViewerCapturePixelRatio({ width, height });
-  const radiusCssPixels = resolveViewerAoRadiusCssPixels(ambientOcclusion.radiusCssPixels, {
-    width: width / pixelRatio,
-    height: height / pixelRatio,
-    dpr: pixelRatio,
-  });
+  const radiusCssPixels = resolveViewerAoRadiusCssPixels(
+    ambientOcclusion.radiusCssPixels,
+    { width: width / pixelRatio, height: height / pixelRatio, dpr: pixelRatio },
+    ambientOcclusion,
+  );
   const { headlamp } = lighting;
+  const presentation = lightsOn
+    ? profile.presentations.lightsOn
+    : {
+        headlampIntensity: headlamp.intensity,
+        environmentIntensity: lighting.environmentIntensity,
+        ambientIntensity: lighting.ambientIntensity,
+      };
   // The viewer aims its headlamp `targetDistance` radii ahead, skewed; nanoraster at a fixed two radii. Scaling the
   // offsets keeps the view direction [right + rightSkew, up + upSkew, targetDistance] (view space: +x right, +y up,
   // +z toward the viewer).
@@ -180,17 +345,34 @@ export const buildViewerCaptureImageOptions = ({
     toneMapping,
     lighting: {
       headlamp: {
-        intensity: headlamp.intensity * scheme.lightIntensityScale,
+        intensity: presentation.headlampIntensity * scheme.lightIntensityScale,
         rightOffset: (headlamp.rightOffset + headlamp.targetRightSkew) * aim,
         upOffset: (headlamp.upOffset + headlamp.targetUpSkew) * aim,
       },
       lights: [],
-      ambient: (lighting.ambientIntensity * scheme.lightIntensityScale * scheme.ambientBoost) / Math.PI,
-      environment: nanorasterEnvironments[lighting.environment](
-        lighting.environmentIntensity * scheme.lightIntensityScale,
-      ),
+      ambient: (presentation.ambientIntensity * scheme.lightIntensityScale * scheme.ambientBoost) / Math.PI,
+      environment: toCaptureEnvironment(lighting, presentation.environmentIntensity * scheme.lightIntensityScale),
       space: 'view',
       exposure,
     },
+    emitters: {
+      threshold: emission.sourceThreshold,
+      lights: {
+        gain: emission.lights.gain,
+        maxLights: emission.lights.maxLights,
+        patchDirectionality: emission.lights.patchDirectionality,
+      },
+    },
+    bloom: { strength: emission.bloom.strength, radius: emission.bloom.radius },
+    ground: shadows ? toCaptureGround(profile, colorScheme, lightsOn) : false,
+    ...(backdrop
+      ? {
+          background: {
+            kind: 'linear',
+            angle: backdropAngleDegrees,
+            stops: toCaptureBackdropStops(profile.backdrop[colorScheme].stops),
+          },
+        }
+      : {}),
   };
 };

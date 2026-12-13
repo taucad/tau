@@ -280,8 +280,9 @@ export const cubeCylinderCutoutScript: readonly GatewayScriptTurn[] = [
   },
   {
     /*
-     * The capture turn, replayed whole: `multi_angle` then `single`, the two
-     * calls the recording made. It is the only turn in this script with two
+     * The capture turn, replayed whole: the six orthographic angles then the
+     * isometric default, the two calls the recording made (as `multi_angle`
+     * then `single`, before `angles` replaced `mode`). It is the only turn in this script with two
      * render-driven tools in one response, which is what FIX-SCREENSHOT's
      * single-render-slot livelock needed to reproduce, and its six views are
      * what FIX-CAPTURE-CONTENT's image-block mapping needed — stringified they
@@ -291,8 +292,11 @@ export const cubeCylinderCutoutScript: readonly GatewayScriptTurn[] = [
      * "Addendum: FIX-CAPTURE-CONTENT".
      */
     toolCalls: [
-      { name: 'screenshot', args: { mode: 'multi_angle', targetFile: 'main.scad' } },
-      { name: 'screenshot', args: { mode: 'single', targetFile: 'main.scad' } },
+      {
+        name: 'screenshot',
+        args: { angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], targetFile: 'main.scad' },
+      },
+      { name: 'screenshot', args: { angles: ['isometric'], targetFile: 'main.scad' } },
     ],
     usage: { inputTokens: 3400, outputTokens: 40 },
   },

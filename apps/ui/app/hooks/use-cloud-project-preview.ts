@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { ENV } from '#environment.config.js';
 import { useRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { useRuntimeSafeMode } from '#hooks/use-runtime-safe-mode.js';
@@ -19,7 +21,10 @@ const previewRequests: Array<() => void> = [];
 let activePreviewRequests = 0;
 
 /** One small image request per visible project, at most four in flight across the library. */
-export const fetchCloudProjectPreview = async (projectId: string, signal: AbortSignal): Promise<Blob | undefined> => {
+export const fetchCloudProjectPreview = async (
+  projectId: ProjectId,
+  signal: AbortSignal,
+): Promise<Blob | undefined> => {
   if (activePreviewRequests >= 4) {
     await new Promise<void>((resolve) => {
       previewRequests.push(resolve);
@@ -30,10 +35,11 @@ export const fetchCloudProjectPreview = async (projectId: string, signal: AbortS
   try {
     signal.throwIfAborted();
     const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
-    const response = await fetch(
-      `${ENV.TAU_API_URL.replace(/\/$/u, '')}/v1/projects/${encodeURIComponent(projectId)}/preview`,
-      { credentials: 'include', cache: 'no-store', signal: requestSignal },
-    );
+    const response = await fetch(cloudProjectUrl(ENV.TAU_API_URL, projectId, 'preview'), {
+      credentials: 'include',
+      cache: 'no-store',
+      signal: requestSignal,
+    });
     if (!response.ok) {
       throw recordApiRequestId(new PreviewResponseError(response.status), response);
     }
@@ -79,7 +85,7 @@ export const fetchCloudProjectPreview = async (projectId: string, signal: AbortS
 };
 
 export const useCloudProjectPreview = (
-  projectId: string,
+  projectId: ProjectId,
   isVisible: boolean,
 ): {
   url: string | undefined;

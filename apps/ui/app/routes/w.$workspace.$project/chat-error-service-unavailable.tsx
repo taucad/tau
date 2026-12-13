@@ -52,6 +52,7 @@ export const ChatErrorServiceUnavailable = memo(function ({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               // Either gesture ends the chat's own wait, so it never resumes a second time.
               if (resumable) {
@@ -61,7 +62,7 @@ export const ChatErrorServiceUnavailable = memo(function ({
               }
             }}
           >
-            {resumable ? <Play className='size-3.5' /> : <RefreshCcw className='size-3.5' />}
+            {resumable ? <Play /> : <RefreshCcw />}
             {resumable ? 'Resume' : 'Try again'}
           </Button>
         </>

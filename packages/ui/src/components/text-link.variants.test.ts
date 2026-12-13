@@ -3,9 +3,10 @@ import { buttonVariants } from '#components/button.js';
 import { textLinkVariants } from '#components/text-link.variants.js';
 
 describe('textLinkVariants', () => {
-  it('should underline a standalone link on hover only, in the surrounding colour', () => {
+  it('should underline a standalone link on hover and keyboard focus only, in the surrounding colour', () => {
     const className = textLinkVariants();
     expect(className).toContain('hover:underline');
+    expect(className).toContain('focus-visible:underline');
     expect(className).not.toMatch(/(?:^|\s)underline(?:\s|$)/);
     expect(className).not.toContain('text-');
   });

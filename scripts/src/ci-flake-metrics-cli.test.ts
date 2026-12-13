@@ -7,6 +7,7 @@ import { dashboardMarker, metricRows, renderDashboard } from '#ci-flake-metrics.
 import { readInboxInputs, readLandings, readOwnerIssues, readUsage, writeDashboard } from '#ci-flake-metrics-cli.js';
 import { escalationMarker, escalationReasonMarker } from '#ci-flake-metrics-inbox.js';
 import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
+import { trackerRouting } from '#ci-flake-tracker.js';
 
 /** A read-only client that answers each path from `routes` (the first prefix that matches) and records the calls. */
 const fakeClient = (routes: ReadonlyArray<[string, unknown]>): Client & { calls: string[] } => {
@@ -168,7 +169,7 @@ describe('flake quarantine metrics readers (FQ-11)', () => {
     });
   });
 
-  it('should read the inbox, the review markers on flake pull requests and the refused reviews (W10)', async () => {
+  it('should read the inbox (W10)', async () => {
     const github = fakeClient([
       [
         '/repos/taucad/tau/issues?state=open&labels=flake&',
@@ -203,31 +204,6 @@ describe('flake quarantine metrics readers (FQ-11)', () => {
         [{ body: 'hello', user: { login: 'rifont' }, created_at: '2026-11-20T01:00:00Z' }],
       ],
       ['/repos/taucad/tau/issues/4/comments', []],
-      [
-        '/repos/taucad/tau/issues?state=all&labels=flake%3Aawaiting-review',
-        [{ number: 9, pull_request: {} }, { number: 5 }],
-      ],
-      ['/repos/taucad/tau/issues?state=all&labels=flake%3Areviewed', [{ number: 9, pull_request: {} }]],
-      [
-        '/repos/taucad/tau/issues/9/comments',
-        [
-          {
-            body: '<!-- flake-review: verdict=approve sha=abc session=s -->',
-            user: { login: 'github-actions[bot]' },
-            created_at: '2026-11-24T00:00:00Z',
-          },
-        ],
-      ],
-      [
-        '/repos/taucad/tau/actions/workflows/flake-review.yml/runs?',
-        {
-          total_count: 2,
-          workflow_runs: [
-            { id: 1, conclusion: 'failure' },
-            { id: 2, conclusion: 'success' },
-          ],
-        },
-      ],
     ]);
     const inbox = await readInboxInputs(github, window);
     expect(inbox.issues.map((issue) => [issue.number, issue.state, issue.stateSince])).toEqual([
@@ -237,8 +213,38 @@ describe('flake quarantine metrics readers (FQ-11)', () => {
     expect(inbox.issues[1]?.comments).toEqual([
       { body: 'hello', author: 'rifont', at: '2026-11-20T01:00:00Z', url: undefined },
     ]);
-    expect(inbox.reviews).toEqual([{ verdict: 'approve', at: '2026-11-24T00:00:00Z' }]);
-    expect(inbox.refused).toBe(1);
+  });
+});
+
+describe('the metrics readers on the flake tracker (ruling O4)', () => {
+  it('should read the inbox and its comments on the tracker, and nothing on the repository', async () => {
+    const home = fakeClient([]);
+    const tracker = {
+      ...fakeClient([
+        [
+          '/repos/taucad/tau-brain/issues?state=open&labels=flake',
+          [{ number: 12, state: 'open', created_at: '2026-11-20T00:00:00Z', labels: ['flake'] }],
+        ],
+        ['/repos/taucad/tau-brain/issues?state=all&labels=flake&since=', []],
+        ['/repos/taucad/tau-brain/issues/12/comments', []],
+      ]),
+      repository: 'taucad/tau-brain',
+    };
+    const { client: routed } = trackerRouting(home, tracker);
+    const inbox = await readInboxInputs(routed, window);
+    expect(inbox.issues.map((issue) => issue.number)).toEqual([12]);
+    expect(home.calls).toEqual([]);
+    expect(tracker.calls.every((path) => path.startsWith('/repos/taucad/tau-brain/'))).toBe(true);
+  });
+
+  it('should read the inbox on the repository itself without a tracker', async () => {
+    const home = fakeClient([
+      ['/repos/taucad/tau/issues?state=open&labels=flake', []],
+      ['/repos/taucad/tau/issues?state=all&labels=flake&since=', []],
+    ]);
+    const { client: routed } = trackerRouting(home, undefined);
+    await readInboxInputs(routed, window);
+    expect(home.calls).toHaveLength(2);
   });
 });
 
@@ -350,7 +356,7 @@ describe('the flake inbox dashboard (W12, no digest)', () => {
       }),
       issue(2980, { state: 'closed', closedAt: '2026-11-29T00:00:00Z', labels: ['flake', 'flake:released'] }),
     ];
-    const inbox = { issues, reviews: [], refused: 0, automation };
+    const inbox = { issues, automation };
     const rows = metricRows({ window, today: '2026-11-30', issues: [], inbox });
 
     const rendered = renderDashboard({ rows, inbox, window, repository: 'taucad/tau' });

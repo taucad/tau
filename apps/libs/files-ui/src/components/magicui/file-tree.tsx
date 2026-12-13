@@ -174,11 +174,14 @@ function Tree({
 }
 
 /**
- * A folder or file row under a coarse pointer (Mobile UI Policy, Rule 1): the 44px row, its label control filling the
- * row's height, and 10px between the label and the row's 24px actions and at the row's end, the free room the actions
- * reach into for a 44px tap. Under a fine pointer the row is unchanged.
+ * A folder or file row under a coarse pointer (Mobile UI Policy, Rule 1): at phone width the 44px row, its label
+ * control filling the row's height, and 10px between the label and the row's 24px actions and at the row's end, the
+ * free room the actions reach into for a 44px tap. From `md` up (a touch tablet, compact touch, Rule 10) it is the
+ * desktop row 4px taller, 32px, with the desktop's gap and inset; the label still fills the row and each action reaches
+ * the row's height, a 32px tap. Under a fine pointer the row is unchanged.
  */
-const rowTouchClass = 'pointer-coarse:min-h-touch-row pointer-coarse:gap-2.5 pointer-coarse:pr-2.5';
+const rowTouchClass =
+  'pointer-coarse:min-h-touch-row pointer-coarse:gap-2.5 pointer-coarse:pr-2.5 md:pointer-coarse:min-h-8 md:pointer-coarse:gap-2 md:pointer-coarse:pr-2';
 
 function TreeIndicator({ className, ...props }: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
   const { direction } = useTree();
@@ -245,7 +248,7 @@ function Folder({
             : (closeIcon ?? <FolderIcon className='size-4 shrink-0 text-muted-foreground' />)}
           <span className='truncate text-muted-foreground group-hover:text-foreground'>{element}</span>
         </AccordionPrimitive.Trigger>
-        <span className='text-muted-foreground opacity-0 *:touch-reach-2.5 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100'>
+        <span className='text-muted-foreground opacity-0 *:touch-reach-2.5 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100 md:pointer-coarse:*:touch-reach-1'>
           {actions}
         </span>
       </div>
@@ -319,7 +322,7 @@ function File({
         {fileIcon ?? <FileExtensionIcon filename={filename} className='size-4 shrink-0' />}
         <span className='truncate text-muted-foreground group-hover:text-foreground'>{children}</span>
       </ButtonBase>
-      <span className='text-muted-foreground opacity-0 *:touch-reach-2.5 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100'>
+      <span className='text-muted-foreground opacity-0 *:touch-reach-2.5 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100 md:pointer-coarse:*:touch-reach-1'>
         {actions}
       </span>
     </div>

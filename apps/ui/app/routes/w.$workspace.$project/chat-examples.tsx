@@ -102,8 +102,8 @@ export const ChatExamples = memo(function () {
         <Heading level={3} variant='label'>
           Get started with 3D model examples
         </Heading>
-        <Button variant='ghost' size='icon-sm' aria-label='Show other examples' onClick={refresh}>
-          <RefreshCw className='size-4' />
+        <Button variant='ghost' size='icon-dense' aria-label='Show other examples' onClick={refresh}>
+          <RefreshCw />
         </Button>
       </div>
       <div className='flex w-full flex-wrap justify-between gap-2'>

@@ -30,8 +30,8 @@ import { GithubRequestError, githubConnections, githubErrorMessage } from '#lib/
 import { localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
-import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
-import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { cloudProjectOf, knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 import { setWorkingCopyFacts } from '@taucad/files-ui/filesystem/handle-store';
 import { createWorkingCopyFactsRecorder } from '#lib/working-copy-facts.js';
 
@@ -43,15 +43,16 @@ import { createWorkingCopyFactsRecorder } from '#lib/working-copy-facts.js';
  */
 /*
  * A client is keyed by its project route's key: the row's key, whose project id and byte-copy hold (`cloudHeld`) the row
- * this realm read holds (W7). A key no row read here holds is a migrated row's project id.
+ * this realm read holds (W7). Any other key is resolved as every route key is (`cloudProjectOf`, route-key cloud
+ * identity D2): a migrated row's project id is its own key, and a minted key whose row is not read names nothing.
  */
 const copyOf = (key: string): ReturnType<typeof knownWorkingCopy> => {
   const known = knownWorkingCopy(key);
   if (known !== undefined) {
     return known;
   }
-  const keys = workingCopyKeysSchema.safeParse({ workingCopyId: key, projectId: key });
-  return keys.success ? keys.data : undefined;
+  const projectId = cloudProjectOf(key);
+  return projectId === undefined ? undefined : { workingCopyId: migratedWorkingCopyId(projectId), projectId };
 };
 
 /* Each copy's row keeps what its status says of its cloud remote and of changes the cloud has not taken (OQ5, OQ7). */

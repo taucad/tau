@@ -22,7 +22,7 @@ import type {
 } from 'dockview-react';
 import { positionToDirection } from 'dockview-react';
 import { withViewField } from '@taucad/workbench';
-import type { ViewFieldPath, WorkbenchView } from '@taucad/workbench';
+import type { ViewerTab, ViewFieldPath, WorkbenchView } from '@taucad/workbench';
 import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import { sourcePathMatchesExtensions } from '@taucad/utils/file';
@@ -46,6 +46,8 @@ import { useProject } from '#hooks/use-project.js';
 import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { chooseProjection } from '#routes/w.$workspace.$project/chat-viewer-projection-picker.js';
 import { Dockview } from '#components/panes/dockview.js';
+import { keepPhoneArrangement } from '#components/panes/phone-arrangement.js';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { DockviewEmptyAction, DockviewEmptyCloseAction } from '#components/panes/dockview-empty-action.js';
@@ -61,6 +63,7 @@ import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { useCommandPaletteItems } from '#components/layout/command-palette.js';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
+import { publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import type * as ChatViewerModule from '#routes/w.$workspace.$project/chat-viewer.js';
 import { provideViewerChunk } from '#runtime/project-runtime.session.js';
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
@@ -241,6 +244,9 @@ function ViewerFrame(): React.JSX.Element {
 }
 
 type ViewerNewTabParameters = { mode: 'launcher' };
+
+/** A view, not a launcher: what a phone's stage may show (Rule 14). */
+const isViewPanel = (panel: Readonly<{ params?: unknown }>): boolean => isViewerPanelParameters(panel.params);
 type ViewerProfile = 'editor' | 'shared';
 
 function getDragDataTransfer(event: DragEvent | PointerEvent): DataTransfer | undefined {
@@ -283,6 +289,27 @@ export function ViewerPanel({
   /* E2c (`admissionOrder` flag): the viewer is one heavy unit the admission fold admits; without the flag, `open`. Its
    * canvas's first presented frame ends the unit (the runtime's admission facts child), not this pane's mount. */
   const admission = useAdmissionGate('viewer');
+  /* The stage publishes its width tier from the sizes Dockview lays the panel out at, so it is no query container
+   * (R2, I3): a divider step that crosses no tier boundary writes nothing. */
+  const panelApi = properties.api;
+  const attachViewer = useCallback(
+    // oxlint-disable-next-line no-restricted-types -- React's ref callback type admits null.
+    (element: HTMLDivElement | null) => {
+      if (element === null) {
+        return undefined;
+      }
+      const removeAnchor = viewerAnchor(element);
+      publishViewerWidth(element, panelApi.width);
+      const subscription = panelApi.onDidDimensionsChange(({ width }) => {
+        publishViewerWidth(element, width);
+      });
+      return () => {
+        subscription.dispose();
+        removeAnchor?.();
+      };
+    },
+    [panelApi, viewerAnchor],
+  );
   if (!isVisible) {
     return undefined;
   }
@@ -291,7 +318,7 @@ export function ViewerPanel({
   }
   return isLayoutReady && admission === 'open' ? (
     /* The product tour's Look around tip hangs from this viewer's corner; the first viewer on the page is used. */
-    <div ref={viewerAnchor} className='size-full'>
+    <div ref={attachViewer} className='size-full'>
       <Suspense fallback={<ViewerFrame />}>
         <ChatViewer viewId={viewId} entryPath={entryPath} panelApi={properties.api} profile={profile} />
       </Suspense>
@@ -615,6 +642,8 @@ export function ViewerEmptyFilePicker({
   readonly closeLabel?: string;
 }): React.JSX.Element {
   const isScrollable = (files?.length ?? 0) >= 10;
+  /* A phone's stage has no tabs or splits to close (Rule 14, wording item 13): a view closes from its actions page. */
+  const isMobile = useIsMobile();
 
   return (
     <div className='flex w-full max-w-lg flex-col gap-2'>
@@ -648,7 +677,9 @@ export function ViewerEmptyFilePicker({
           ))}
         </div>
       )}
-      {onClose ? <DockviewEmptyCloseAction onClick={onClose}>{closeLabel}</DockviewEmptyCloseAction> : null}
+      {onClose && !isMobile ? (
+        <DockviewEmptyCloseAction onClick={onClose}>{closeLabel}</DockviewEmptyCloseAction>
+      ) : null}
     </div>
   );
 }
@@ -947,6 +978,14 @@ function useViewerDockRef(
  * @returns The port, stable while the controller is.
  */
 function useViewerLayoutPort(controller: WorkbenchLayoutController | undefined): ViewerAdapterPorts['layout'] {
+  /* A phone never writes the saved arrangement (Rule 14): it writes the views a person opened or closed, with the
+   * desktop arrangement kept around them. One keeper for the dock's life, told as the window crosses `md`, so the port
+   * and the adapter it was handed to stay. */
+  const [arrangement] = useState(() => keepPhoneArrangement<ViewerTab>('views'));
+  const isMobile = useIsMobile();
+  useEffect(() => {
+    arrangement.setPhone(isMobile);
+  }, [arrangement, isMobile]);
   return useMemo(() => {
     const connectViewerIntents = controller?.connectViewerIntents;
     const requestViewerFile = controller?.requestViewerFile;
@@ -954,12 +993,22 @@ function useViewerLayoutPort(controller: WorkbenchLayoutController | undefined):
       return undefined;
     }
     return {
-      registerViewer: controller.registerViewer,
-      personViewerChanged: controller.personViewerChanged,
-      connectViewerIntents,
+      registerViewer: (apply) =>
+        controller.registerViewer((node, applied) => {
+          arrangement.shown(node);
+          apply(node, applied);
+        }),
+      personViewerChanged: (node) => {
+        controller.personViewerChanged(arrangement.report(node));
+      },
+      connectViewerIntents: (open) =>
+        connectViewerIntents((entryPath) => {
+          const node = open(entryPath);
+          return node === undefined ? undefined : arrangement.report(node);
+        }),
       requestViewerFile,
     };
-  }, [controller]);
+  }, [arrangement, controller]);
 }
 
 /**
@@ -1269,17 +1318,17 @@ export const ViewerDockview = memo(function ({
           entryPath={activeViewerEntryPath}
         />
       ) : null}
-      <div ref={dockRef} className='@container/viewer relative size-full'>
-        {/* D1: phones keep the mounted viewer and its file state without desktop tabs or split/close actions.
-          Dockview observes the hidden header's zero height and gives that space back to the canvas. */}
+      <div ref={dockRef} data-slot='viewer-dock' className='relative size-full'>
+        {/* D1: phones keep the mounted viewer and its file state; under `md` the shared wrapper hides the tab strip and
+            shows one view (Rule 14): a launcher gives way to the most recent view. */}
         <Dockview
-          className='max-md:[&_.dv-tabs-and-actions-container]:!hidden'
           components={components}
           noPanelsOverlay='emptyGroup'
           defaultTabComponent={ViewerDockviewTab}
           getTabIcon={getViewerTabIcon}
           tabLeadingIcon='viewer'
           watermarkComponent={ViewerWatermark}
+          isShownOnPhones={isViewPanel}
           leftHeaderActionsComponent={ViewerLeftActions}
           prefixHeaderActionsComponent={profile === 'editor' ? ViewerChatLaneToggle : undefined}
           rightHeaderActionsComponent={profile === 'editor' ? ViewerRightActions : undefined}

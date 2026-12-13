@@ -1,6 +1,6 @@
+import { OverlayPortal } from '@taucad/ui/components/overlay-root';
 import { Heading } from '@taucad/ui/components/heading';
 import { useState, useEffect, useCallback, useRef, memo } from 'react';
-import { createPortal } from 'react-dom';
 import { Extension, InputRule } from '@tiptap/core';
 import { Suggestion } from '@tiptap/suggestion';
 import { PluginKey } from '@tiptap/pm/state';
@@ -321,57 +321,58 @@ export const SlashCommandDropdown = memo(function SlashCommandDropdown({
     currentIndex++;
   }
 
-  return createPortal(
-    <div
-      className={cn(menuContentVariants(), 'fixed max-h-64 w-[min(44rem,calc(100vw-2rem))]')}
-      style={{
-        left: rect.left,
-        top: rect.top - 8,
-        transform: 'translateY(-100%)',
-      }}
-      data-testid='slash-command-dropdown'
-    >
+  return (
+    <OverlayPortal>
       <div
-        className='flex min-h-0 scroll-shadows-y flex-col gap-0.5 overflow-x-hidden overflow-y-auto'
-        data-testid='slash-command-scroll-area'
+        className={cn(menuContentVariants(), 'fixed max-h-64 w-[min(44rem,calc(100vw-2rem))]')}
+        style={{
+          left: rect.left,
+          top: rect.top - 8,
+          transform: 'translateY(-100%)',
+        }}
+        data-testid='slash-command-dropdown'
       >
-        {items.length === 0 ? (
-          <div className='px-2 py-1.5 text-xs text-muted-foreground'>No commands found</div>
-        ) : (
-          [...groups.entries()].map(([groupName, group]) => {
-            const GroupIcon = groupIcons[groupName] ?? Zap;
-            return (
-              <div key={groupName} className='flex flex-col gap-0.5'>
-                <div className={cn(menuGroupHeadingClass, 'flex items-center gap-1.5 px-2.25')}>
-                  <GroupIcon className='size-3 shrink-0' />
-                  {groupName}
+        <div
+          className='flex min-h-0 scroll-shadows-y flex-col gap-0.5 overflow-x-hidden overflow-y-auto'
+          data-testid='slash-command-scroll-area'
+        >
+          {items.length === 0 ? (
+            <div className='px-2 py-1.5 text-xs text-muted-foreground'>No commands found</div>
+          ) : (
+            [...groups.entries()].map(([groupName, group]) => {
+              const GroupIcon = groupIcons[groupName] ?? Zap;
+              return (
+                <div key={groupName} className='flex flex-col gap-0.5'>
+                  <div className={cn(menuGroupHeadingClass, 'flex items-center gap-1.5 px-2.25')}>
+                    <GroupIcon className='size-3 shrink-0' />
+                    {groupName}
+                  </div>
+                  {group.items.map((item, itemIndex) => {
+                    const globalIndex = group.startIndex + itemIndex;
+                    return (
+                      <SkillItemButton
+                        key={item.id}
+                        item={item}
+                        globalIndex={globalIndex}
+                        isSelected={globalIndex === selectedIndex}
+                        onSelect={selectItem}
+                        onHover={setSelectedIndex}
+                        buttonRef={(element) => {
+                          if (element) {
+                            itemReferences.current.set(globalIndex, element);
+                          } else {
+                            itemReferences.current.delete(globalIndex);
+                          }
+                        }}
+                      />
+                    );
+                  })}
                 </div>
-                {group.items.map((item, itemIndex) => {
-                  const globalIndex = group.startIndex + itemIndex;
-                  return (
-                    <SkillItemButton
-                      key={item.id}
-                      item={item}
-                      globalIndex={globalIndex}
-                      isSelected={globalIndex === selectedIndex}
-                      onSelect={selectItem}
-                      onHover={setSelectedIndex}
-                      buttonRef={(element) => {
-                        if (element) {
-                          itemReferences.current.set(globalIndex, element);
-                        } else {
-                          itemReferences.current.delete(globalIndex);
-                        }
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            );
-          })
-        )}
+              );
+            })
+          )}
+        </div>
       </div>
-    </div>,
-    document.body,
+    </OverlayPortal>
   );
 });

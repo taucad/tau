@@ -19,48 +19,11 @@
  *
  * @module
  */
-import type { BatchEntry, ChangesetEntry } from '#changeset.js';
+import type { ChangesetEntry } from '#changeset.js';
 import type { FileMode, FileSystemProvider } from '#types.js';
 import type { WriteOrigin } from '#backend/trust-table.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
-
-/**
- * The provider paths a changeset's ids may describe (E1b-2 re-review, F2): those whose only entry is a `write`. An
- * entry's ids name the bytes it writes, so a path another entry also touches, as a path (an append, a second write, a
- * delete) or under a prefix (a removal or either end of a move), gets none: its row means "measure", never ids of bytes
- * a later entry changed.
- *
- * @internal
- * @param batches - The changeset's entries, in provider paths.
- * @returns The trimmed provider paths that may take their entry's ids.
- */
-export const soleWrites = (batches: readonly BatchEntry[]): ReadonlySet<string> => {
-  const trim = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
-  const named = new Map<string, number>();
-  const prefixes: string[] = [];
-  for (const batch of batches) {
-    if (batch.op === 'move') {
-      prefixes.push(trim(batch.from), trim(batch.to));
-    } else if (batch.op === 'delete' && batch.kind !== 'file') {
-      prefixes.push(trim(batch.path));
-    } else {
-      named.set(trim(batch.path), (named.get(trim(batch.path)) ?? 0) + 1);
-    }
-  }
-  const sole = new Set<string>();
-  for (const batch of batches) {
-    const path = batch.op === 'write' ? trim(batch.path) : undefined;
-    if (
-      path !== undefined &&
-      named.get(path) === 1 &&
-      !prefixes.some((prefix) => prefix === '' || path === prefix || path.startsWith(`${prefix}/`))
-    ) {
-      sole.add(path);
-    }
-  }
-  return sole;
-};
 
 /** The changeset key a tree write's origin rides under. @internal */
 export const treeWriteOriginKey: unique symbol = Symbol.for('tau.fs.treeWrite.origin');
@@ -115,23 +78,8 @@ export type ExpectedFileCheck = Readonly<{
 }>;
 
 /**
- * A precondition's answers from trusted rows (E1b), on the authority route only: `answer` says, per check, whether a
- * trusted row shows the path holds the file expected, or `undefined` where none answers; `holds` reads rules 1 and 2
- * again, under the token, after the precondition and before the write.
- *
- * @internal
- */
-export type RowAnswers = Readonly<{
-  answer: (checks: readonly ExpectedFileCheck[]) => Promise<ReadonlyArray<boolean | undefined>>;
-  holds: () => Promise<boolean>;
-}>;
-
-/**
- * Measure each expected path, under the caller's tokens, and name the first that is not what its tree write expects.
- * A path a trusted row answers for is not read (E1b, `rows`, the authority route's only); every other path is
- * measured, {@link statConcurrency} at a time. Once every path is answered, rules 1 and 2 are read again: if they no
- * longer hold, the paths the rows answered are measured too, so no write lands on a row's stale word. A caller that
- * passes no `rows` (the bare-provider route, ruling 7) measures every path.
+ * Measure each expected path, under the caller's tokens, and name the first that is not what its tree write expects:
+ * every path is measured, {@link statConcurrency} at a time.
  *
  * - A path expected to hold a file is read: one that holds no file (absent, a directory, or under a file) is not it.
  *   A provider that keeps no mode has none to compare: its capture reads a mode the checkout cannot hold as the tree's,
@@ -143,10 +91,9 @@ export type RowAnswers = Readonly<{
  *
  * @internal
  * @param checks - Each path and what it must hold.
- * @param rows - Answers from trusted rows, on the authority route while trust is on.
  * @returns The position of the first changed path, or `-1` when every path is as expected.
  */
-export const firstChangedFile = async (checks: readonly ExpectedFileCheck[], rows?: RowAnswers): Promise<number> => {
+export const firstChangedFile = async (checks: readonly ExpectedFileCheck[]): Promise<number> => {
   /* Whether a parent path is a file, by provider and path: each parent stated once per changeset. */
   const parents = new Map<unknown, Map<string, Promise<boolean>>>();
   const isFile = async (provider: ExpectedFileCheck['provider'], parent: string): Promise<boolean> => {
@@ -196,19 +143,7 @@ export const firstChangedFile = async (checks: readonly ExpectedFileCheck[], row
       throw error;
     }
   };
-  const answered = rows === undefined ? [] : await rows.answer(checks);
-  const unchanged = await mapConcurrent(
-    [...checks.keys()],
-    statConcurrency,
-    async (index) => answered[index] ?? measure(checks[index]!),
-  );
-  /* Rule 2 under the token, after the precondition and before the write: once it fails, no row's word stands. */
-  if (answered.some((answer) => answer !== undefined) && !(await rows!.holds())) {
-    const again = await mapConcurrent([...checks.keys()], statConcurrency, async (index) =>
-      answered[index] === undefined ? unchanged[index]! : measure(checks[index]!),
-    );
-    return again.indexOf(false);
-  }
+  const unchanged = await mapConcurrent([...checks.keys()], statConcurrency, async (index) => measure(checks[index]!));
   return unchanged.indexOf(false);
 };
 

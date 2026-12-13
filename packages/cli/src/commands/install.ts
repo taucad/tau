@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { mkdir, realpath, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 
-import { createPackageManifestCommit, installPackages, materializePackages } from '@taucad/bundler-core';
+import {
+  createPackageManifestCommit,
+  installPackages,
+  materializePackages,
+  packageWarningCodes,
+} from '@taucad/bundler-core';
 import type { BundlerFileSystem, PackageIssue } from '@taucad/bundler-core';
 import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
 import { NodeFsAuthorityHost, NodeFsProvider, serveNodeFsProvider } from '@taucad/filesystem/backend/node';
@@ -14,7 +19,7 @@ import { acquisitionOf } from '#acquisition.js';
 import { cliError, createOutput, exitCodes, sanitize, writeStdout } from '#output.js';
 
 // Issues that leave a usable tree: Tau never runs scripts and never materialises native builds.
-const warningCodes = new Set<PackageIssue['code']>(['install-script-skipped', 'package-unavailable-in-host']);
+const warningCodes = new Set<PackageIssue['code']>([...packageWarningCodes, 'package-unavailable-in-host']);
 
 // Citty keeps only the last value of a repeated flag, so every occurrence is read from argv.
 const repeated = (rawArgs: readonly string[], flag: string): string[] =>

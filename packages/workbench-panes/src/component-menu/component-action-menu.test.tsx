@@ -7,6 +7,7 @@ import { ContextMenu, ContextMenuTrigger } from '@taucad/ui/components/context-m
 import { createSourceModelInteractionUnitId } from '@taucad/viewer/machines/model-interaction.machine';
 import {
   createModelComponentActionMenus,
+  ModelComponentPropertiesPageContext,
   ModelComponentActionDropdown,
 } from '#component-menu/component-action-menu.jsx';
 import type { ModelComponentHostActions } from '#component-menu/component-actions.js';
@@ -210,6 +211,41 @@ describe('model component action menu', () => {
       // Focus returns to the Explorer row, not the menu trigger.
       origin: screen.getByRole('button', { name: 'Planetary housing row' }),
     });
+  });
+
+  it('offers a Properties page only where the pane provides one, and shows it in place of the actions', async () => {
+    const node = createNode();
+    const dropdown = (
+      <ModelComponentActionDropdown
+        manifest={createManifest(node)}
+        node={node}
+        graphicsRef={createSpyGraphicsRef()}
+        unitId={unitId}
+        source='explorer'
+        isFocused={false}
+        isIsolated={false}
+        hasHiddenComponents={false}
+        hasOpacityOverrides={false}
+        opacity={1}
+        actions={allActions}
+        actionButtonClassName=''
+      />
+    );
+    const user = userEvent.setup();
+    const desktop = render(dropdown);
+    await user.click(screen.getByRole('button', { name: 'Actions for Planetary housing' }));
+    expect(screen.queryByRole('menuitem', { name: 'Properties' })).toBeNull();
+    desktop.unmount();
+
+    render(
+      <ModelComponentPropertiesPageContext value={(part) => <p>Facts of {part.name}</p>}>
+        {dropdown}
+      </ModelComponentPropertiesPageContext>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Actions for Planetary housing' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Properties' }));
+
+    expect(screen.getByRole('group', { name: 'Properties' })).toHaveTextContent('Facts of Planetary housing');
   });
 
   it('offers no preview for a group without renderable geometry', async () => {

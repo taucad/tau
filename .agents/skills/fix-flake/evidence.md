@@ -94,7 +94,7 @@ A report is **valid** only when all of these hold. Check them from the rows; nev
 | 1 in 80               | 367        |
 | 1 in 200              | 919        |
 
-- **Unreproduced:** at least 300 counted attempts across `repeat`, `suite` and `shuffle` with zero failures before any change, then the same at the fix's head. The pull request says the mechanism is an argument, not a measurement, and it always goes to the reviewer.
+- **Unreproduced:** at least 300 counted attempts across `repeat`, `suite` and `shuffle` with zero failures before any change, then the same at the fix's head. The pull request says the mechanism is an argument, not a measurement, and it takes ordinary review: it never auto-merges.
 - When several variants reproduce, prove the one with the highest rate and state the others.
 - One failure in the post-fix run means the fix is incomplete, however many passes surround it.
 

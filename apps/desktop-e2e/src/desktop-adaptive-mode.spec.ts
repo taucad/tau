@@ -576,7 +576,7 @@ describe.skipIf(desktopE2ECompletedArtifact || selfHostedApi)('adaptive desktop 
   });
 
   /* W9 R5 (Principal ruling): revision sync is a Tau Cloud read too. A project backed up to Tau Cloud, opened in safe
-   * mode, makes no Tau Git request and says Tau Cloud is off. */
+   * mode, makes no Tau Git request and says the cloud is off. */
   it('makes no Tau revision request for a Tau Cloud project opened in safe mode (W9 R5)', async () => {
     const { session: first, token } = await launch({ preserveProfile: true });
     await expectSignedIn(first.page);
@@ -616,7 +616,7 @@ describe.skipIf(desktopE2ECompletedArtifact || selfHostedApi)('adaptive desktop 
     await expectVisible(safe.page.locator('[data-slot="safe-mode-bar"]'), launchTimeout);
     await safe.page.goto(projectUrl, { waitUntil: 'load' });
     await openHistory(safe.page);
-    await expectVisible(safe.page.getByText('Tau Cloud is off in safe mode', { exact: false }).first(), launchTimeout);
+    await expectVisible(safe.page.getByText('The cloud is off in safe mode', { exact: false }).first(), launchTimeout);
     /* Long enough for an open pull, a push of the queue and one backoff to have asked, had any been allowed. */
     await new Promise((resolve) => {
       setTimeout(resolve, 10_000);
@@ -630,7 +630,7 @@ describe.skipIf(desktopE2ECompletedArtifact || selfHostedApi)('adaptive desktop 
     await expectVisible(current.page.locator('[data-slot="safe-mode-bar"]'), launchTimeout);
     /* W9 R5 (operator ruling): safe mode makes no Tau Cloud read, and the library says so. */
     await expectVisible(
-      current.page.getByText('Tau Cloud is off in safe mode', { exact: false }).first(),
+      current.page.getByText('The cloud is off in safe mode', { exact: false }).first(),
       launchTimeout,
     );
     await openUsage(current);

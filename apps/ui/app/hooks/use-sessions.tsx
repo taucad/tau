@@ -10,12 +10,12 @@
 
 import { createContext, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom } from 'xstate';
 import type { sessionsMachine } from '#machines/sessions.machine.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { Button } from '@taucad/ui/components/button';
+import { OverlayPortal } from '@taucad/ui/components/overlay-root';
 import { sessionsPendingRevisions } from '#machines/sessions.machine.js';
 import { selectProjectLiveness, selectProjectSession } from '#services/sessions-store.js';
 import { selectQuitHold, selectRuntimeFocus, selectRuntimeSessions } from '#runtime/app-runtime.js';
@@ -90,7 +90,7 @@ function SessionsQuitHold({
 }: {
   readonly runtime: AppRuntime;
   readonly actor: SessionsActor;
-}): React.ReactPortal | undefined {
+}): React.JSX.Element | undefined {
   const { held, error: flushError } = useSelector(runtime, selectQuitHold);
   const pending = useSelector(actor, (state) => sessionsPendingRevisions(state.context));
 
@@ -100,45 +100,46 @@ function SessionsQuitHold({
 
   // On the shared overlay layer (z-50), portalled as it appears so it covers whatever overlay is already open. App
   // shortcuts stay off while focus is inside it, so none opens a surface (such as the sidebar sheet) under it.
-  return createPortal(
-    <div
-      className='fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm'
-      role='status'
-      aria-live='polite'
-      data-shortcut-scope='session-quit-hold'
-    >
-      <div className='max-w-sm space-y-3 text-center'>
-        <p className='text-sm'>
-          {flushError ??
-            (pending === 0
-              ? 'Closing your projects…'
-              : `Backing up ${pending} ${pending === 1 ? 'change' : 'changes'}, then closing…`)}
-        </p>
-        {flushError ? (
+  return (
+    <OverlayPortal>
+      <div
+        className='fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm'
+        role='status'
+        aria-live='polite'
+        data-shortcut-scope='session-quit-hold'
+      >
+        <div className='max-w-sm space-y-3 text-center'>
+          <p className='text-sm'>
+            {flushError ??
+              (pending === 0
+                ? 'Closing your projects…'
+                : `Backing up ${pending} ${pending === 1 ? 'change' : 'changes'}, then closing…`)}
+          </p>
+          {flushError ? (
+            <Button
+              type='button'
+              onClick={() => {
+                runtime.send({ type: 'quitRetried' });
+              }}
+            >
+              Try again
+            </Button>
+          ) : null}
           <Button
             type='button'
+            variant='ghost'
             onClick={() => {
-              runtime.send({ type: 'quitRetried' });
+              if (flushError) {
+                actor.send({ type: 'quit' });
+              }
+              actor.send({ type: 'quitAnyway' });
             }}
           >
-            Try again
+            Quit anyway
           </Button>
-        ) : null}
-        <Button
-          type='button'
-          variant='ghost'
-          onClick={() => {
-            if (flushError) {
-              actor.send({ type: 'quit' });
-            }
-            actor.send({ type: 'quitAnyway' });
-          }}
-        >
-          Quit anyway
-        </Button>
+        </div>
       </div>
-    </div>,
-    document.body,
+    </OverlayPortal>
   );
 }
 

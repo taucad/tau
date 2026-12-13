@@ -79,11 +79,12 @@ function CreditsAddedCard({
         submit === undefined ? undefined : (
           <Button
             size='xs'
+            glyph='sm'
             onClick={() => {
               void submit();
             }}
           >
-            <ArrowUp className='size-3.5' />
+            <ArrowUp />
             Send message
           </Button>
         )
@@ -176,8 +177,8 @@ export const ChatErrorCreditsCard = memo(function ({
      * picker is the owner, opened here without claiming its shortcut. */
     <ChatModelSelector popoverProperties={{ align: 'end' }}>
       {() => (
-        <Button variant='outline' size='xs'>
-          <Repeat className='size-3.5' />
+        <Button variant='outline' size='xs' glyph='sm'>
+          <Repeat />
           Switch model
         </Button>
       )}
@@ -224,11 +225,12 @@ export const ChatErrorCreditsCard = memo(function ({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               continueChat();
             }}
           >
-            <Play className='size-3.5' />
+            <Play />
             Resume
           </Button>
         </>

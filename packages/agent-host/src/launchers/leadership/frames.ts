@@ -41,6 +41,16 @@ const bodies = {
   es: z.looseObject({ corr, request: readRequestSchema }),
   en: z.looseObject({ to: z.string().min(1), corr, answer: readAnswerSchema }),
   live: z.looseObject({ event: sourceLiveEventSchema }),
+  /* A relaying worker's ask for the holder's tail (chat reconnect D7), answered by `lt` to its sender. */
+  ls: z.looseObject({ corr }),
+  /* Only `to` is read before the frame is known to be this worker's: another worker's tail is not parsed. */
+  ltTo: z.looseObject({ to: z.string().min(1) }),
+  lt: z.looseObject({
+    to: z.string().min(1),
+    corr,
+    events: z.array(sourceLiveEventSchema),
+    withheldInputs: z.array(z.string()),
+  }),
 } as const;
 
 /** A frame this build understood, or why it did not. @internal */
@@ -52,6 +62,20 @@ export type LeadershipMessage =
   | Readonly<{ kind: 'en'; sender: string; epoch: number; to: string; corr: string; answer: ReadAnswer }>
   /** A live delta of the holder's run, for this worker's subscribers (SC-R15). */
   | Readonly<{ kind: 'live'; sender: string; epoch: number; event: SourceLiveEvent }>
+  /** A relaying worker of this build asks the holder for its live tail (D7). */
+  | Readonly<{ kind: 'ls'; sender: string; epoch: number; corr: string }>
+  /**
+   * The holder's answer to this worker's `ls`, posted behind every live frame it had buffered: its tail, and the tool
+   * calls whose input deltas a subscriber served from it is not sent (D7).
+   */
+  | Readonly<{
+      kind: 'lt';
+      sender: string;
+      epoch: number;
+      corr: string;
+      events: readonly SourceLiveEvent[];
+      withheldInputs: readonly string[];
+    }>
   /** A `cmd` whose body this build cannot read: still answered (I15), with its return address if it has one. */
   | Readonly<{ kind: 'unreadable'; sender: string; epoch: number; corr?: string; commandId?: string }>;
 
@@ -128,6 +152,26 @@ export const parseLeadershipFrame = (
       const body = foreign ? undefined : bodies.live.safeParse(envelope.body).data;
       // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the wire schema is the live event's.
       return body === undefined ? undefined : { kind: 'live', sender, epoch, event: body.event as SourceLiveEvent };
+    }
+    /* I32: another build's ask and tail are not read, as its live frames are not. */
+    case 'ls': {
+      const body = foreign ? undefined : bodies.ls.safeParse(envelope.body).data;
+      return body === undefined ? undefined : { kind: 'ls', sender, epoch, corr: body.corr };
+    }
+    case 'lt': {
+      const addressed = foreign ? undefined : bodies.ltTo.safeParse(envelope.body).data;
+      const body = addressed?.to === self.sender ? bodies.lt.safeParse(envelope.body).data : undefined;
+      return body === undefined
+        ? undefined
+        : {
+            kind: 'lt',
+            sender,
+            epoch,
+            corr: body.corr,
+            // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the wire schema is the live event's.
+            events: body.events as readonly SourceLiveEvent[],
+            withheldInputs: body.withheldInputs,
+          };
     }
     default: {
       return undefined;

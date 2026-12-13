@@ -1,10 +1,10 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Evidence } from '#contract.js';
 import type { PendingEvidenceStore } from '#delivery.js';
 import { createEvidenceOutbox, memoryPendingStore } from '#delivery.js';
 import { evidenceKeys } from '#identity.js';
-import { filePendingStore, indexedDbPendingStore } from '#pending-stores.js';
+import { deleteIndexedDbPendingStore, filePendingStore, indexedDbPendingStore } from '#pending-stores.js';
 import { projectRun } from '#projection.js';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
@@ -113,6 +113,57 @@ describe.each(stores)('%s pending store', (_, create) => {
     expect(await outbox.drain()).toEqual({ stop: 'empty' });
     expect(sent).toEqual(evidence);
     expect(await store.size()).toEqual({ items: 0, bytes: 0 });
+  });
+});
+
+describe('deleteIndexedDbPendingStore', () => {
+  it('deletes the database of a store by its name and leaves the others', async () => {
+    const factory = new IDBFactory();
+    const opened = await Promise.all(
+      ['pending-released', 'pending-kept'].map(
+        async (name) =>
+          new Promise<IDBDatabase>((resolve, reject) => {
+            const request = factory.open(name, 1);
+            request.addEventListener('success', () => {
+              resolve(request.result);
+            });
+            request.addEventListener('error', () => {
+              reject(request.error ?? new Error('open failed'));
+            });
+          }),
+      ),
+    );
+    for (const database of opened) {
+      database.close();
+    }
+
+    deleteIndexedDbPendingStore('pending-released', factory);
+
+    await vi.waitFor(async () => {
+      const databases = await factory.databases();
+      expect(databases.map((database) => database.name)).toEqual(['pending-kept']);
+    });
+  });
+});
+
+describe('deleteIndexedDbPendingStore while a store holds its connection', () => {
+  it('closes the store’s connection so the delete lands, and never creates the database again', async () => {
+    const factory = new IDBFactory();
+    const store = indexedDbPendingStore('pending-live', factory);
+    const [held, later] = await envelopes(2);
+    await store.hold(item(held!));
+
+    deleteIndexedDbPendingStore('pending-live', factory);
+
+    await vi.waitFor(async () => {
+      expect(await factory.databases()).toEqual([]);
+    });
+    expect(await store.size()).toEqual({ items: 0, bytes: 0 });
+    expect(await store.oldest(10)).toEqual([]);
+    await expect(store.release([item(held!).key])).resolves.toBeUndefined();
+    await expect(store.purge(() => true)).resolves.toBe(0);
+    await expect(store.hold(item(later!))).rejects.toThrow('deleted');
+    expect(await factory.databases()).toEqual([]);
   });
 });
 

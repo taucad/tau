@@ -84,7 +84,7 @@ function ProjectSessionBinding({
   }, [cloudIntent, retryManifestObservation, status?.entryManifest]);
   const role = useProjectRole();
   usePublishCloudProjectPreview({
-    projectId,
+    routeKey: projectId,
     enabled:
       status?.remote.kind === 'tau' &&
       status.remote.phase === 'connected' &&
@@ -155,7 +155,7 @@ function TauCloudIntentConnector({
   readonly commands: RevisionCommands;
 }): undefined {
   useTauCloudIntentConnection({
-    projectId,
+    routeKey: projectId,
     intent,
     status,
     commands,

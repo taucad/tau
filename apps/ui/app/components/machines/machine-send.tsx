@@ -1,5 +1,5 @@
 import { Heading } from '@taucad/ui/components/heading';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Loader } from '@taucad/ui/components/loader';
 import { Bot, Check, CircleAlert, Eye, Hand, Info, Play, SearchCheck, ShieldCheck } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
@@ -15,6 +15,7 @@ import type {
 } from '@taucad/runtime/machine';
 import { Button } from '@taucad/ui/components/button';
 import { Checkbox } from '@taucad/ui/components/checkbox';
+import { DrawerCheckboxRow, DrawerGroup, DrawerGroupLabel, useIsInsideDrawer } from '@taucad/ui/components/drawer';
 import { Label } from '@taucad/ui/components/label';
 import { randomUuid } from '@taucad/utils/id';
 import { describeOutcome, describePrintError } from '#components/print/machine-facts.js';
@@ -184,6 +185,77 @@ export function JobChecks({
 }
 
 /**
+ * What the person vouches for before a job starts, one checkbox each. In a phone drawer the list is the shared drawer
+ * card of checkbox rows (Mobile UI Policy, Rule 5), so a tap anywhere on a row toggles it; elsewhere it is a compact
+ * fieldset.
+ *
+ * @param properties - The job, its attestations, those vouched for, whether they are locked and where a change goes.
+ * @returns The list.
+ */
+function Attestations({
+  jobId,
+  attestations,
+  vouched,
+  isDisabled,
+  onVouchedChange,
+}: {
+  readonly jobId: string;
+  readonly attestations: ReadonlyArray<Readonly<{ id: string; label: string }>>;
+  readonly vouched: ReadonlySet<string>;
+  readonly isDisabled: boolean;
+  readonly onVouchedChange: (id: string, isVouched: boolean) => void;
+}): React.JSX.Element {
+  const legendId = useId();
+  const isInsideDrawer = useIsInsideDrawer();
+  if (isInsideDrawer) {
+    return (
+      <section aria-labelledby={legendId} className='flex min-w-0 flex-col'>
+        <DrawerGroupLabel id={legendId} role='heading' aria-level={4} className='mx-0'>
+          You confirm
+        </DrawerGroupLabel>
+        <DrawerGroup className='mx-0'>
+          {attestations.map(({ id, label }) => (
+            <DrawerCheckboxRow
+              key={id}
+              isChecked={vouched.has(id)}
+              isDisabled={isDisabled}
+              onIsCheckedChange={(isChecked) => {
+                onVouchedChange(id, isChecked);
+              }}
+            >
+              <span className='wrap-break-word'>{label}</span>
+            </DrawerCheckboxRow>
+          ))}
+        </DrawerGroup>
+      </section>
+    );
+  }
+  return (
+    <fieldset className='flex min-w-0 flex-col gap-1.5'>
+      <legend className='mb-1.5 text-xs font-medium text-muted-foreground'>You confirm</legend>
+      {attestations.map(({ id, label }) => {
+        const inputId = `job-${jobId}-${id}`;
+        return (
+          <div key={id} className='flex min-w-0 items-start gap-2'>
+            <Checkbox
+              id={inputId}
+              checked={vouched.has(id)}
+              disabled={isDisabled}
+              onCheckedChange={(checked) => {
+                onVouchedChange(id, checked === true);
+              }}
+            />
+            <Label htmlFor={inputId} className='min-w-0 text-xs leading-4 font-normal wrap-break-word'>
+              {label}
+            </Label>
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/**
  * A job waiting for the person: the program, the machine's checks with their remedies, what the person vouches for,
  * presence, then one Start (or "Send, then press Play" where the machine starts at its own button).
  *
@@ -302,35 +374,23 @@ function JobReview({
       </div>
       {job.checks.length === 0 ? null : <JobChecks control={control} checks={job.checks} />}
       {attestations.length === 0 ? null : (
-        <fieldset className='flex min-w-0 flex-col gap-1.5'>
-          <legend className='mb-1.5 text-xs font-medium text-muted-foreground'>You confirm</legend>
-          {attestations.map(({ id, label }) => {
-            const inputId = `job-${job.jobId}-${id}`;
-            return (
-              <div key={id} className='flex min-w-0 items-start gap-2'>
-                <Checkbox
-                  id={inputId}
-                  checked={vouched.has(id)}
-                  disabled={isBusy}
-                  onCheckedChange={(checked) => {
-                    setVouched((current) => {
-                      const next = new Set(current);
-                      if (checked === true) {
-                        next.add(id);
-                      } else {
-                        next.delete(id);
-                      }
-                      return next;
-                    });
-                  }}
-                />
-                <Label htmlFor={inputId} className='min-w-0 text-xs leading-4 font-normal wrap-break-word'>
-                  {label}
-                </Label>
-              </div>
-            );
-          })}
-        </fieldset>
+        <Attestations
+          jobId={job.jobId}
+          attestations={attestations}
+          vouched={vouched}
+          isDisabled={isBusy}
+          onVouchedChange={(id, isVouched) => {
+            setVouched((current) => {
+              const next = new Set(current);
+              if (isVouched) {
+                next.add(id);
+              } else {
+                next.delete(id);
+              }
+              return next;
+            });
+          }}
+        />
       )}
       {needsPresence ? (
         <p className='text-xs text-muted-foreground'>

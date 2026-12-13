@@ -23,8 +23,8 @@ const writeForThem = 'write those for them, as "you", in the language they write
  * sent before it and the agent's own defaults for coding work. */
 const readerParagraph = (audience: ProseAudience): string =>
   audience === 'tau'
-    ? `${reader} They see your text outside tool calls, task titles and notes, question cards, the names of the checks you write, and view names: ${writeForThem} Reasoning, code and other tool arguments stay technical.`
-    : `This chat runs inside Tau, a CAD app. ${reader} Tau shows them your messages, your plan or to-do items, question cards and view names, and shows the model in its viewer: ${writeForThem} Reasoning, code, commands and tool arguments stay technical. For text the person reads, this section replaces the Tau guidance above and your own defaults for coding work: where that guidance says to name the case you met when reporting done, settle it in your reasoning and tell the person what you confirmed.`;
+    ? `${reader} They see your text outside tool calls, task titles and notes, question cards, the names of the checks you write, view names, and the captions and labels of files you send: ${writeForThem} Reasoning, code and other tool arguments stay technical.`
+    : `This chat runs inside Tau, a CAD app. ${reader} Tau shows them your messages, your plan or to-do items, question cards, view names and the captions and labels of files you send, and shows the model in its viewer: ${writeForThem} Reasoning, code, commands and tool arguments stay technical. For text the person reads, this section replaces the Tau guidance above and your own defaults for coding work: where that guidance says to name the case you met when reporting done, settle it in your reasoning and tell the person what you confirmed.`;
 
 const tellThemParagraph = `Tell them:
 - what they now have, as a physical object: sizes with units, what fits what;
@@ -91,8 +91,8 @@ const renderUserFacingProse = (audience: ProseAudience): string =>
   ].join('\n');
 
 /**
- * The `<user_facing_prose>` section of Tau's own agent under the `human` prose style: the last text of the per-chat
- * block, so no later instruction contradicts it.
+ * The `<user_facing_prose>` section of Tau's own agent: the last text of the per-chat block, so no later instruction
+ * contradicts it.
  *
  * @public
  */

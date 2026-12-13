@@ -32,10 +32,10 @@ export function WebHandOffRow({
       title={title}
       description={description ?? 'Change this on Tau’s website.'}
       control={
-        <Button asChild variant='outline' size='sm'>
+        <Button asChild variant='outline' size='sm' glyph='xs'>
           <a href={href} target='_blank' rel='noreferrer'>
             Open on the web
-            <ExternalLink aria-hidden='true' className='size-3' />
+            <ExternalLink aria-hidden='true' />
           </a>
         </Button>
       }

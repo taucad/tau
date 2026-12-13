@@ -245,6 +245,12 @@ vi.mock('#environment/viewer-environment.jsx', async (importOriginal) => ({
   useViewerFeature: (key: string) => enabledFeatures.has(key),
 }));
 
+// The page background reads the live page and renderer; its pixels are covered by page-background.browser.test.ts.
+vi.mock('#graphics/three/react/page-background.jsx', () => ({
+  PageBackgroundProvider: ({ children }: { readonly children: React.ReactNode }) => <div>{children}</div>,
+  usePageBackground: () => undefined,
+}));
+
 vi.mock('#graphics/three/scene.jsx', () => ({
   Scene: ({ children, enableGizmo }: { readonly children: React.ReactNode; readonly enableGizmo: boolean }) => (
     <div>
@@ -967,12 +973,19 @@ describe('ThreeCanvasInstance', () => {
     graphicsHolder.current?.send({ type: 'setUpDirection', payload: 'x' });
     expect(camera().clipPolicy).toEqual(grid('x'));
 
-    // The grid the canvas draws decides the policy, whatever graphics' own grid setting says.
+    // The ground shadow lies on the floor past the model too, so it keeps the policy without the grid.
     rerender(
       <ThreeCanvasInstance enableGrid={false} graphicsBackend='webgl' onRetry={() => undefined}>
         {null}
       </ThreeCanvasInstance>,
     );
+    expect(camera().clipPolicy).toEqual(grid('x'));
+
+    // The grid the canvas draws decides the policy, whatever graphics' own grid setting says.
+    act(() => {
+      graphicsHolder.current?.send({ type: 'setShadowsVisibility', payload: false });
+      graphicsHolder.current?.send({ type: 'setGridVisibility', payload: true });
+    });
     expect(graphicsHolder.current?.getSnapshot().context.enableGrid).toBe(true);
     expect(camera().clipPolicy).toBeUndefined();
     rerender(

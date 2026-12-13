@@ -9,6 +9,7 @@
  *
  * @module
  */
+import { Topic } from '@taucad/events';
 import { projectIdSchema, workingCopyIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectFileSystemConfig } from '#filesystem/handle-store.js';
@@ -34,7 +35,14 @@ export type OwnRecordDevices = Readonly<{ current: readonly string[]; retired: r
  *
  * @public
  */
-export type CloudHeld = Readonly<{ devices: readonly string[] }>;
+export type CloudHeld = Readonly<{
+  devices: readonly string[];
+  /**
+   * The stored hold could not be read: it still holds, and its first-open step is owed whatever devices are current
+   * (W7 review), rather than read as an empty device list.
+   */
+  unreadable?: true;
+}>;
 
 /**
  * **Make a separate project** under way on a row (W9, OQ22): the project the copy becomes and, for a migrated row whose
@@ -78,8 +86,32 @@ export type WorkingCopyRow = ProjectFileSystemConfig & {
   readonly cloudHeld?: CloudHeld;
   /** **Make a separate project** is under way: the project the copy becomes, and a migrated row's next key (W9). */
   readonly separating?: SeparatingTo;
+  /**
+   * A separation whose mark was cleared after it wrote is being undone (W10 review): the separation it undoes. Recorded
+   * before the first reverse write and dropped once the directory's identity, its chats and its library state name the
+   * row's project again, so a start resumes an undo a crash or a failed write cut short, as an undo.
+   */
+  readonly rollingBack?: SeparatingTo;
   /** The person's choice for this held copy, made once for its folder and applied at its next open (W9). */
   readonly heldChoice?: HeldChoice;
+  /**
+   * How many holds on this copy ended here (**Keep in sync**, a separation, an open that found it not held): the token
+   * a folder's choice is offered with and checked against when recorded, so a choice made for a hold that ended since
+   * is never recorded for a later one (W9 review). Absent is none.
+   */
+  readonly holdsEnded?: number;
+};
+
+/**
+ * A row's hold token after one more of its holds ended (see {@link WorkingCopyRow.holdsEnded}).
+ *
+ * @param stored - The stored row.
+ * @returns The token to store.
+ * @public
+ */
+export const nextHoldsEnded = (stored: Readonly<Record<string, unknown>>): number => {
+  const { holdsEnded } = stored;
+  return (typeof holdsEnded === 'number' && Number.isSafeInteger(holdsEnded) && holdsEnded > 0 ? holdsEnded : 0) + 1;
 };
 
 /**
@@ -151,15 +183,19 @@ const ownRecordDevicesOf = (value: unknown): OwnRecordDevices | undefined => {
 };
 
 /**
- * A stored hold. One this build cannot read is still a hold, with no devices: reading it as none would let the copy
- * join the cloud, which a wrong hold costs one click to undo and a wrong join cannot (OQ1).
+ * A stored hold. One this build cannot read is still a hold, marked `unreadable` with no devices: reading it as none
+ * would let the copy join the cloud, which a wrong hold costs one click to undo and a wrong join cannot (OQ1), and
+ * reading it as an empty device list would owe its step only while no device is current (W7 review).
  */
 const cloudHeldOf = (value: unknown): CloudHeld | undefined => {
   if (value === undefined) {
     return undefined;
   }
   const devices: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'devices') : undefined;
-  return { devices: isStringArray(devices) ? devices : [] };
+  const unreadable =
+    !isStringArray(devices) ||
+    (typeof value === 'object' && value !== null && Reflect.get(value, 'unreadable') === true);
+  return { devices: isStringArray(devices) ? devices : [], ...(unreadable ? { unreadable: true } : {}) };
 };
 
 /* A separation under way, read back only when both its keys read as theirs: one that does not is no separation. */
@@ -203,7 +239,8 @@ export const workingCopyRowFields = (
   const recordDevices = ownRecordDevicesOf(value['recordDevices']);
   const cloudHeld = cloudHeldOf(value['cloudHeld']);
   const separating = separatingOf(value['separating']);
-  const { heldChoice } = value;
+  const rollingBack = separatingOf(value['rollingBack']);
+  const { heldChoice, holdsEnded } = value;
   return {
     workingCopyId: keys.workingCopyId,
     projectId: keys.projectId,
@@ -213,7 +250,9 @@ export const workingCopyRowFields = (
     ...(typeof value['unsyncedAtClose'] === 'boolean' ? { unsyncedAtClose: value['unsyncedAtClose'] } : {}),
     ...(cloudHeld === undefined ? {} : { cloudHeld }),
     ...(separating === undefined ? {} : { separating }),
+    ...(rollingBack === undefined ? {} : { rollingBack }),
     ...(heldChoice === 'keep' || heldChoice === 'separate' ? { heldChoice } : {}),
+    ...(typeof holdsEnded === 'number' && Number.isSafeInteger(holdsEnded) && holdsEnded > 0 ? { holdsEnded } : {}),
   };
 };
 
@@ -224,6 +263,23 @@ export const workingCopyRowFields = (
 export type WorkingCopyKeys = Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId; cloudHeld?: CloudHeld }>;
 
 const knownCopies = new Map<string, WorkingCopyKeys>();
+
+/* Who re-reads when the remembered rows change: a hook that resolved a route key before its row was read. */
+const workingCopiesTopic = new Topic<void>({ name: 'working-copies' });
+
+const notifyWorkingCopies = (): void => {
+  workingCopiesTopic.emit();
+};
+
+/**
+ * Be told when the rows this realm remembers change, so a surface that resolved a route key with
+ * {@link cloudProjectOf} before its row was read resolves it again.
+ *
+ * @param listener - Called after each remember or forget.
+ * @returns Unsubscribe.
+ * @public
+ */
+export const subscribeWorkingCopies = (listener: () => void): (() => void) => workingCopiesTopic.subscribe(listener);
 
 /**
  * Remember the keys of rows this realm read or wrote, so a surface that holds only a route's key (the app's project
@@ -241,6 +297,7 @@ export const rememberWorkingCopies = (rows: Iterable<WorkingCopyRow>, complete =
   for (const { workingCopyId, projectId, cloudHeld } of rows) {
     knownCopies.set(workingCopyId, { workingCopyId, projectId, ...(cloudHeld === undefined ? {} : { cloudHeld }) });
   }
+  notifyWorkingCopies();
 };
 
 /**
@@ -253,6 +310,7 @@ export const forgetWorkingCopies = (workingCopyIds: Iterable<string>): void => {
   for (const key of workingCopyIds) {
     knownCopies.delete(key);
   }
+  notifyWorkingCopies();
 };
 
 /**
@@ -263,6 +321,27 @@ export const forgetWorkingCopies = (workingCopyIds: Iterable<string>): void => {
  * @public
  */
 export const knownWorkingCopy = (routeKey: string): WorkingCopyKeys | undefined => knownCopies.get(routeKey);
+
+/**
+ * The cloud project a route's key names (route-key cloud identity D2): the one way a route key becomes a `ProjectId`.
+ *
+ * - A row this realm has read names its project.
+ * - Else a key that `workingCopyKeysSchema` reads as a migrated row's own key is its own project id.
+ * - Else nothing is known: a minted `wc_` key whose row is not read yet names no project, and is never sent to the
+ *   cloud in place of one. A surface that asked re-reads when {@link subscribeWorkingCopies} tells it rows arrived.
+ *
+ * @param routeKey - A route's key.
+ * @returns The project, or `undefined` while it is not known.
+ * @public
+ */
+export const cloudProjectOf = (routeKey: string): ProjectId | undefined => {
+  const known = knownCopies.get(routeKey);
+  if (known !== undefined) {
+    return known.projectId;
+  }
+  const migrated = workingCopyKeysSchema.safeParse({ workingCopyId: routeKey, projectId: routeKey });
+  return migrated.success ? migrated.data.projectId : undefined;
+};
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* What an open established, told from the worker that ran it to the page that keeps the rows. */

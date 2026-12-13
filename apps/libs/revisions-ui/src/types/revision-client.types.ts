@@ -13,6 +13,7 @@ import type {
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
 import type {
   CheckoutCutsOutcome,
+  CheckoutsReconnected,
   EditorConflictInput,
   EditorConflictOutcome,
 } from '@taucad/revisions/revision-effects';
@@ -100,8 +101,11 @@ export type RevisionClient = Readonly<{
    * that project: `proposed`, or the one an earlier separation named, so a retried separation converges.
    */
   separateCopy: (proposed: ProjectId) => Promise<ProjectId>;
-  /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). */
-  reconnectCheckouts: () => Promise<void>;
+  /**
+   * The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). Answers how many came back
+   * and how many stay unavailable, so the page never reports a Reconnect that changed nothing.
+   */
+  reconnectCheckouts: () => Promise<CheckoutsReconnected>;
   /** Send a credential for one explicit push; the host discards it when the operation settles. */
   pushGithub: (credential: GitRemoteCredential) => Promise<void>;
   /**

@@ -62,6 +62,7 @@ vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     parameterService,
     projectId: project.id,
+    cloudProjectId: project.id,
     projectRef,
     editorRef,
     entriesRecord: {
@@ -93,8 +94,8 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
 
 /* C4: Collaborators is the pane's last section; its own rules are `revision-collaborators.test.tsx`'s. */
 vi.mock('#routes/w.$workspace.$project/revision-collaborators.js', () => ({
-  ProjectPeopleWithAccess: ({ projectId }: { readonly projectId: string }) => (
-    <section aria-label='Collaborators'>{projectId}</section>
+  ProjectPeopleWithAccess: ({ cloudProjectId }: { readonly cloudProjectId: string | undefined }) => (
+    <section aria-label='Collaborators'>{cloudProjectId}</section>
   ),
 }));
 

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import type { Model, ResolvedModel } from '#hooks/use-models.js';
@@ -220,11 +221,11 @@ describe('ChatAgentSheet', () => {
   it('names the trigger with the model and its level, and shows the model’s own glyph', () => {
     renderSheet();
 
-    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High, recommended' });
+    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High' });
     expect(within(trigger).getByTestId('svg-icon')).toHaveAttribute('data-icon', 'claude');
     expect(trigger).toHaveTextContent('High');
-    /* The model's default level carries the Recommended badge on the trigger too. */
-    expect(within(trigger).getByText('Recommended')).toHaveAttribute('data-slot', 'trigger-recommended');
+    /* Recommended is shown only inside the sheet, never on the closed trigger (OP77). */
+    expect(within(trigger).queryByText('Recommended')).toBeNull();
   });
 
   it('holds a fixed-width placeholder, never the raw id or an empty label, until the catalog names the model', () => {
@@ -369,6 +370,75 @@ describe('ChatAgentSheet', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Back to settings' }));
       fireEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
       expect(screen.getByPlaceholderText('Search agents…')).not.toHaveFocus();
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
+  it('draws a phone drawer as every menu drawer: a Close header, cards of drawer rows, no row lit as it opens', async () => {
+    viewport.isMobile = true;
+    state.placements = [codex()];
+    try {
+      renderSheet();
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      const drawer = document.querySelector<HTMLElement>('[data-slot=drawer-content]')!;
+      // Rule 6a: Close at the header's start and the title centred.
+      const close = within(drawer).getByRole('button', { name: 'Close' });
+      expect(close.closest('[data-slot=header-bar-start]')).not.toBeNull();
+      expect(within(drawer).getByRole('heading', { name: 'Agent and model' })).toHaveClass('text-center');
+      expect(document.querySelector('[data-slot=agent-sheet]')?.parentElement).toHaveClass('drawer-command-cards');
+      // Rule 5: the rows are drawer rows in a card on the drawer's ground, lit only while pressed or keyboard-focused.
+      const model = screen.getByRole('button', { name: /^Model: .*Change$/u });
+      expect(model).toHaveAttribute('data-drawer-row');
+      expect(model.closest('[data-slot=sheet-rows]')).toHaveClass('bg-(--drawer-card)');
+      expect(model).not.toHaveClass('focus:bg-menu-highlight');
+      expect(model).toHaveClass('focus-visible:bg-menu-highlight');
+
+      // A view under the root brings a drawer header with Back, and the root's Close header leaves.
+      fireEvent.click(screen.getByRole('button', { name: /^Effort for .*Change$/u }));
+      const back = screen.getByRole('button', { name: 'Back to settings' });
+      expect(back.closest('[data-slot=header-bar-start]')).not.toBeNull();
+      expect(within(drawer).queryByRole('button', { name: 'Close' })).toBeNull();
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
+  it('pushes the sheet as a page of the docked chat drawer on a phone, never a second drawer', async () => {
+    viewport.isMobile = true;
+    state.placements = [codex()];
+    const focusEditor = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <Drawer open modal={false}>
+            <DrawerContent placement='docked' aria-describedby={undefined}>
+              <DrawerTitle>Chat</DrawerTitle>
+              <ChatAgentSheet agentConfig={noConfig} placements={state.placements} focusEditor={focusEditor} />
+            </DrawerContent>
+          </Drawer>
+        </TooltipProvider>,
+      );
+      const trigger = screen.getByRole('button', { name: /^Agent and model/u });
+      fireEvent.click(trigger);
+      const page = await screen.findByRole('region', { name: 'Agent and model' });
+      expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+      expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      /* The first view takes the page's Back; a view under it brings its own, and Back steps to the first view. */
+      expect(within(page).getByRole('button', { name: 'Back' })).toBeInTheDocument();
+      fireEvent.click(within(page).getByRole('button', { name: 'Agent: Tau. Change' }));
+      expect(within(page).queryByRole('button', { name: 'Back' })).toBeNull();
+      fireEvent.click(within(page).getByRole('button', { name: 'Back to settings' }));
+      expect(screen.getByRole('region', { name: 'Agent and model' })).toBeInTheDocument();
+
+      fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Agent and model' })).toBeNull();
+      });
+      expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+      expect(document.querySelector('[data-slot=drawer-content]')).not.toHaveAttribute('data-pushed');
+      expect(focusEditor).toHaveBeenCalled();
     } finally {
       viewport.isMobile = false;
     }
@@ -847,7 +917,7 @@ describe('ChatAgentSheet', () => {
     renderSheet(vi.fn(), { options: [effort], valueOf: (option) => option.currentValue, select: vi.fn() });
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium, recommended' }),
+      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium' }),
     );
     await userEvent.click(screen.getByRole('button', { name: /^Model: .*Change$/u }));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
@@ -907,13 +977,35 @@ describe('ChatAgentSheet', () => {
     expect(screen.getByRole('button', { name: 'Back to settings' })).toMatchTextContent(/^Back$/u);
     /* Focus lands on the first control: the chosen Collaboration mode. */
     expect(
-      within(screen.getByRole('tablist', { name: 'Collaboration mode' })).getByRole('tab', { name: 'Plan' }),
+      within(screen.getByRole('radiogroup', { name: 'Collaboration mode' })).getByRole('radio', { name: 'Plan' }),
     ).toHaveFocus();
     expect(screen.getByRole('switch', { name: 'Fast mode' })).toBeChecked();
     expect(screen.getByText('Plan before making changes')).toBeInTheDocument();
 
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: /^Settings/u })).toHaveFocus();
+  });
+
+  it('should draw a value choice as a radio group, never as tabs, and write the pressed value', async () => {
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    const select = vi.fn();
+    renderSheet(vi.fn(), codexConfig({ mode: 'default', fast: 'off' }, select));
+    await openSheet();
+    await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
+
+    const mode = screen.getByRole('radiogroup', { name: 'Collaboration mode' });
+    expect(within(mode).getByRole('radio', { name: 'Default' })).toBeChecked();
+    expect(within(mode).getByRole('radio', { name: 'Plan' })).not.toBeChecked();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+
+    await userEvent.click(within(mode).getByRole('radio', { name: 'Plan' }));
+    expect(select).toHaveBeenCalledWith('collaboration_mode', 'plan');
+    /* A press on the chosen value keeps it: a value control always holds one. */
+    select.mockClear();
+    await userEvent.click(within(mode).getByRole('radio', { name: 'Default' }));
+    expect(select).not.toHaveBeenCalledWith('collaboration_mode', '');
   });
 
   it('draws an Off/On choice as a switch row, writes the agent’s own values and marks the trigger', async () => {
@@ -928,7 +1020,31 @@ describe('ChatAgentSheet', () => {
     expect(fast).toHaveAccessibleDescription('1.5x speed, increased usage');
     await userEvent.click(screen.getByText('1.5x speed, increased usage'));
     expect(select).toHaveBeenCalledWith('fast-mode', 'on');
-    expect(screen.queryByRole('tab', { name: 'On' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'On' })).toBeNull();
+  });
+
+  it('draws a phone drawer’s switches as drawer rows in one card, and a tap on the row writes the value', async () => {
+    viewport.isMobile = true;
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    const select = vi.fn();
+    try {
+      renderSheet(vi.fn(), codexConfig({ mode: 'default', fast: 'off' }, select));
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      /* A click, not a pointer sequence: vaul reads drag geometry jsdom does not lay out. */
+      fireEvent.click(screen.getByRole('button', { name: /^Settings/u }));
+
+      const fast = screen.getByRole('switch', { name: 'Fast mode' });
+      const row = fast.closest('[data-slot=switch-row]');
+      expect(row).toHaveAttribute('data-drawer-row');
+      expect(row?.parentElement).toHaveAttribute('data-slot', 'agent-switches');
+      expect(document.querySelector('[data-slot=agent-switch]')).toBeNull();
+
+      fireEvent.click(screen.getByText('1.5x speed, increased usage'));
+      expect(select).toHaveBeenCalledWith('fast-mode', 'on');
+    } finally {
+      viewport.isMobile = false;
+    }
   });
 
   it('names Codex Fast mode on the trigger when its Off/On choice is on', () => {
@@ -956,9 +1072,9 @@ describe('ChatAgentSheet', () => {
     await openSheet();
 
     expect(screen.getByText('Workshop is offline')).toBeInTheDocument();
-    expect(screen.queryByRole('tablist', { name: 'Runs on' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Runs on' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
-    expect(screen.getByRole('tablist', { name: 'Runs on' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Runs on' })).toBeInTheDocument();
   });
 
   it('should list a daemon handed over by URL under Runs on, and place the chat on it (X54)', async () => {
@@ -975,8 +1091,8 @@ describe('ChatAgentSheet', () => {
     await openSheet();
     await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
 
-    const runsOn = screen.getByRole('tablist', { name: 'Runs on' });
-    await userEvent.click(within(runsOn).getByRole('tab', { name: 'studio-mini' }));
+    const runsOn = screen.getByRole('radiogroup', { name: 'Runs on' });
+    await userEvent.click(within(runsOn).getByRole('radio', { name: 'studio-mini' }));
 
     expect(setActiveExecution).toHaveBeenCalledWith({
       kind: 'tau',

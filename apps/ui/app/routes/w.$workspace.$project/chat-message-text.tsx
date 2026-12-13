@@ -9,12 +9,16 @@ export const ChatMessageText = memo(function ({
 }: {
   readonly part: TextUIPart;
   readonly isMessageActive: boolean;
-}): React.JSX.Element {
+}): React.JSX.Element | undefined {
   const isStreaming = isMessageActive && part.state !== 'done';
   // The durable reply keeps the provider's bytes; the delimiters the renderer reads are applied here.
   const text = useMemo(() => normalizeLatexDelimiters(part.text), [part.text]);
+  /* A block that draws nothing renders no element: an empty child of the answer's stack would still take its gap. */
+  if (text.trim() === '') {
+    return undefined;
+  }
   return (
-    <MarkdownViewerChat className='my-1' isStreaming={isStreaming} isStreamingFade={isStreaming}>
+    <MarkdownViewerChat isStreaming={isStreaming} isStreamingFade={isStreaming}>
       {text}
     </MarkdownViewerChat>
   );

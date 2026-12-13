@@ -10,9 +10,38 @@ import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { ChatContextInsertionProvider } from '@taucad/chat-ui/components/chat-context-insertion';
 import { ViewerDockview } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import { WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
+import { useChatInterfaceState } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { MobileWorkbenchShell } from '#routes/w.$workspace.$project/mobile-workbench-shell.js';
+import { sharedSurfaceIds, sharedSurfaceProfile } from '#components/share/shared-surface-profile.js';
 
-/** One viewer/workbench composition for published examples and owned project previews. */
+/**
+ * A phone's shared page: the project page's phone shell with the shared surfaces (Mobile UI Policy, Rule 14). The
+ * bottom bar opens Parameters and the other panes as docked drawers over the lit model; the page's own bar stays on top.
+ */
+function PreviewPhoneShell({ topBar }: { readonly topBar: React.ReactNode }): React.JSX.Element {
+  const state = useChatInterfaceState(sharedSurfaceIds);
+  return (
+    <div className='relative min-h-0 flex-1'>
+      <MobileWorkbenchShell
+        profile={sharedSurfaceProfile}
+        state={state}
+        topBar={topBar}
+        stage={
+          <section ref={observeViewerWidth} className='relative size-full bg-background'>
+            <ViewerDockview profile='shared' />
+          </section>
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * One viewer/workbench composition for published examples and owned project previews: the phone shell on a phone, the
+ * workbench in a drawer under a narrow desktop container, and the viewer beside the workbench otherwise.
+ */
 export function PreviewWorkbenchLayout({
   renderTopbar,
 }: {
@@ -26,20 +55,44 @@ export function PreviewWorkbenchLayout({
   const openWorkbench = useCallback(() => {
     setDrawerOpen(true);
   }, []);
+  /* The viewer publishes its width tier rather than being a query container (R2, I3). Beside the workbench a divider
+   * resizes it, so the tier comes from the sizes Allotment reports; on its own it fills the page, and its box's own
+   * ResizeObserver reports it. A pane mounted after the last layout publishes that layout's width. */
+  const viewerPaneRef = useRef<HTMLDivElement | undefined>(undefined);
+  const viewerPaneWidthRef = useRef<number | undefined>(undefined);
+  // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
+  const attachViewerPane = useCallback((element: HTMLDivElement | null) => {
+    viewerPaneRef.current = element ?? undefined;
+    if (element && viewerPaneWidthRef.current !== undefined) {
+      publishViewerWidth(element, viewerPaneWidthRef.current);
+    }
+  }, []);
+  const handlePanesChange = useCallback((sizes: readonly number[]) => {
+    const viewerSize = sizes[0];
+    if (viewerSize !== undefined) {
+      viewerPaneWidthRef.current = viewerSize;
+      if (viewerPaneRef.current) {
+        publishViewerWidth(viewerPaneRef.current, viewerSize);
+      }
+    }
+  }, []);
   return (
     <div ref={rootRef} className='@container/preview flex h-full min-h-0 w-full flex-col overflow-hidden bg-sidebar'>
       <ProjectWorkspaceProvider workbenchMode='pane' onWorkbenchOpen={openWorkbench}>
         <ChatContextInsertionProvider>
-          {compact ? (
+          {isMobile ? (
+            <PreviewPhoneShell topBar={renderTopbar()} />
+          ) : compact ? (
             <>
-              {/* The viewer's bottom edge belongs to its controls, so the workbench opens from the top bar. The drawer
-                wraps only the bar and its content, so `useIsInsideDrawer` stays false in the viewer. */}
+              {/* A desktop window whose open sidebar leaves the preview narrow. The viewer's bottom edge belongs to its
+                controls, so the workbench opens from the top bar. The drawer wraps only the bar and its content, so
+                `useIsInsideDrawer` stays false in the viewer. */}
               <Drawer modal open={drawerOpen} onOpenChange={setDrawerOpen}>
                 {renderTopbar(
                   <DrawerTrigger asChild>
                     {/* An icon size, so the top bar's chrome slot draws it a circle at phone width (Rule 3). */}
-                    <Button type='button' size='icon' variant='ghost' aria-label='Workbench'>
-                      <PanelBottom className='size-3.5' aria-hidden />
+                    <Button type='button' size='icon' glyph='sm' variant='ghost' aria-label='Workbench'>
+                      <PanelBottom aria-hidden />
                     </Button>
                   </DrawerTrigger>,
                 )}
@@ -67,7 +120,7 @@ export function PreviewWorkbenchLayout({
                   </div>
                 </DrawerContent>
               </Drawer>
-              <section className='relative min-h-0 flex-1 bg-background'>
+              <section ref={observeViewerWidth} className='relative min-h-0 flex-1 bg-background'>
                 <ViewerDockview profile='shared' />
               </section>
             </>
@@ -80,9 +133,12 @@ export function PreviewWorkbenchLayout({
                   separator={false}
                   proportionalLayout={false}
                   className='size-full overflow-hidden rounded-lg border border-border bg-background'
+                  onChange={handlePanesChange}
                 >
                   <Allotment.Pane minSize={360} priority={LayoutPriority.High}>
-                    <ViewerDockview profile='shared' />
+                    <div ref={attachViewerPane} className='size-full'>
+                      <ViewerDockview profile='shared' />
+                    </div>
                   </Allotment.Pane>
                   <Allotment.Pane minSize={300} preferredSize={380} priority={LayoutPriority.Low}>
                     <div className='size-full border-l border-border'>

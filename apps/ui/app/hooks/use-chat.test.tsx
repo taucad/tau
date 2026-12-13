@@ -230,7 +230,8 @@ const testProjectId = 'proj_test';
 
 /** The admission the route publishes for the provider's gesture tests. */
 const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
-  runId: gesture.kind === 'send' ? gesture.requestId : `run_${gesture.kind}`,
+  runId: gesture.kind === 'send' ? (gesture.requestId ?? 'run_send') : `run_${gesture.kind}`,
+  attempt: 0,
   leaseTurnId: undefined,
   request:
     gesture.kind === 'send'

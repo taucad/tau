@@ -6,11 +6,10 @@
 
 import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
 import { imageEdgeSchemas, toNanorasterCamera } from '@taucad/image';
+import type { ViewerParityFrame } from '#scripts/viewer-parity-files.js';
 
 /** The parity frame: the viewer's reference viewport in CSS pixels at pixel ratio 1. */
 export const viewerParitySize = { width: 768, height: 576 } as const;
-/** The dark-scheme capture background. */
-const captureBackground = '#242424';
 /** Tau's root frame, as every capture sends it. */
 const tauWorld = { up: '+z', forward: '-y', unit: 'meter' } as const;
 
@@ -21,30 +20,36 @@ export type ViewerParityCameraState = Parameters<typeof toNanorasterCamera>[0]['
 export type ViewerParityImageOptions = ReturnType<typeof imageEdgeSchemas.png.parse>;
 
 /**
- * The image export options Tau's editor capture sends for a viewer camera at the parity frame
- * (`apps/ui/app/services/headless-capture.ts`): the viewer render profile through `buildViewerCaptureImageOptions`,
- * the dark-scheme background, Tau's world, and the viewer camera through `toNanorasterCamera`, validated by the image
- * transcoder's own schema. With `ao: false` only the AO intensity changes, to 0: the AO-off diagnostic split.
+ * The image export options of a parity frame: the viewer render profile's dark scheme through
+ * `buildViewerCaptureImageOptions` (backdrop, ground under the Shadows default, light sources and their glow), Tau's
+ * world, and the viewer camera through `toNanorasterCamera`, validated by the image transcoder's own schema. The AO-off
+ * frame changes only the AO intensity, to 0: the AO-off diagnostic split. The coverage frame draws the model alone over
+ * a transparent background (no backdrop, ground or glow, AO off), so its alpha is the model's coverage.
  *
- * @param input - The viewer camera and whether ambient occlusion is on.
+ * @param input - The viewer camera and the frame.
  * @param input.camera - The viewer camera state of the reference frame.
- * @param input.ao - Whether ambient occlusion is on.
+ * @param input.frame - The parity frame.
  * @returns The validated single-image options.
  */
 export const buildViewerParityImageOptions = ({
   camera,
-  ao,
+  frame,
 }: {
   camera: ViewerParityCameraState;
-  ao: boolean;
+  frame: ViewerParityFrame;
 }): ViewerParityImageOptions => {
-  const look = buildViewerCaptureImageOptions({ ...viewerParitySize, colorScheme: 'dark' });
+  const coverage = frame === 'coverage';
+  const look = buildViewerCaptureImageOptions({
+    ...viewerParitySize,
+    colorScheme: 'dark',
+    ...(coverage ? { shadows: false, backdrop: false } : {}),
+  });
   return imageEdgeSchemas.png.parse({
     mode: 'single',
     ...viewerParitySize,
     ...look,
-    ao: ao ? look.ao : { ...look.ao, intensity: 0 },
-    background: captureBackground,
+    ...(coverage ? { bloom: false } : {}),
+    ao: frame === 'ao-on' ? look.ao : { ...look.ao, intensity: 0 },
     world: tauWorld,
     camera: toNanorasterCamera({ cameraState: camera }),
   });

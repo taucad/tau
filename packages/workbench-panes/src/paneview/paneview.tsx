@@ -30,7 +30,14 @@ export function Paneview({
     [onReady],
   );
   return (
-    <div className='size-full' data-resize-owner ref={rootRef}>
+    <div
+      /* Dockview marks a shown section `dv-view visible`, which Tailwind's `visible` utility turns into
+         `visibility: visible`: a section would then show through an ancestor hidden with `invisible`, such as a
+         drawer pane under a pushed menu page. A section inherits its visibility instead. */
+      className='size-full [&_.dv-view.visible]:[visibility:inherit]'
+      data-resize-owner
+      ref={rootRef}
+    >
       <PaneviewReact {...properties} className={cn('section-resize', className)} onReady={ready} />
     </div>
   );

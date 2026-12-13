@@ -35,9 +35,9 @@ export const dockviewStyleOverrides = cn(
   '[--dv-paneview-active-outline-color:transparent]',
   '[--dv-tabs-and-actions-container-font-size:13px]',
   '[--dv-tabs-and-actions-container-height:2.25rem]',
-  // Under a coarse pointer from `md` the strip is 44 px above its hairline, so its 28 px actions can reach 44 (Rule 1,
-  // OP27), level with the shell's top row.
-  'md:pointer-coarse:[--dv-tabs-and-actions-container-height:2.8125rem]',
+  // Under a coarse pointer from `md` the strip is 40 px, 4 px taller than the desktop's, so its 28 px actions reach its
+  // height (Rule 10, WCAG 2.5.8), level with the shell's top row.
+  'md:pointer-coarse:[--dv-tabs-and-actions-container-height:2.5rem]',
   '[--dv-tab-font-size:13px]',
   '[--dv-border-radius:0px]',
   '[--dv-tab-border-radius:var(--radius-sm)]',
@@ -109,16 +109,24 @@ export const dockviewStyleOverrides = cn(
   '[&_.dv-tabs-and-actions-container]:z-6',
   // A narrow desktop Viewer reserves two header rows: project actions above, tabs and file/split actions below.
   // Keep the upper-right workbench slot in place and let Dockview subtract the full header height from its content.
-  'md:@max-[20rem]/viewer:[--dv-tabs-and-actions-container-height:4.5rem]',
-  'md:@max-[20rem]/viewer:[&_.dv-tabs-and-actions-container]:items-end',
-  'md:@max-[20rem]/viewer:[&_:is(.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-9',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:absolute',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:top-0',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:right-0',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:h-9',
-  'md:pointer-coarse:@max-[20rem]/viewer:[--dv-tabs-and-actions-container-height:5.625rem]',
-  'md:pointer-coarse:@max-[20rem]/viewer:[&_:is(.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-11.25',
-  'md:pointer-coarse:@max-[20rem]/viewer:[&_.dv-right-actions-container]:h-11.25',
+  // The upper row spans the strip, so its hairline runs edge to edge; its actions start at the leading edge and the
+  // workbench slot ends it (`ViewerHeaderActions`).
+  'md:viewer-max-sm:[--dv-tabs-and-actions-container-height:4.5rem]',
+  'md:viewer-max-sm:[&_.dv-tabs-and-actions-container]:items-end',
+  'md:viewer-max-sm:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-9',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:absolute',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:top-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:right-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:left-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_>_.dv-react-part]:pl-1',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_>_.dv-react-part_>_*]:flex-1',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_[role=group]]:flex-1',
+  // The tab-overflow picker's empty slot reserves room beside the tabs; in the upper row it would indent the actions.
+  'md:viewer-max-sm:[&_.dv-right-actions-container_[data-slot=tab-overflow][aria-hidden]]:hidden',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:h-9',
+  'md:pointer-coarse:viewer-max-sm:[--dv-tabs-and-actions-container-height:5rem]',
+  'md:pointer-coarse:viewer-max-sm:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-10',
+  'md:pointer-coarse:viewer-max-sm:[&_.dv-right-actions-container]:h-10',
 
   // ── Adaptive horizontal tab geometry ──
   // Share available width equally from 160px down to a 112px floor, then scroll.
@@ -239,7 +247,8 @@ export const dockviewStyleOverrides = cn(
 
   // ── Group-hover action button visibility ──
   // Hidden by default, shown on group hover to reduce visual noise.
-  '[&_.dv-pane-action]:opacity-0',
+  // Resting opacity: 0, or 1 where the header strip has no tab (below).
+  '[&_.dv-pane-action]:opacity-[var(--pane-action-rest-opacity,0)]',
   '[&_.dv-pane-action]:transition-opacity',
   '[&_.dv-pane-action]:duration-150',
   '[&_.dv-pane-action]:ease-in-out',
@@ -251,8 +260,9 @@ export const dockviewStyleOverrides = cn(
   // Keep keyboard-focused and expanded actions visible without requiring hover.
   '[&_.dv-groupview:focus-within_.dv-pane-action]:opacity-100',
   '[&_.dv-pane-action[aria-expanded=true]]:opacity-100',
-  // Always show when group has no tabs (empty / watermark state)
-  '[&_.dv-groupview:not(:has(.dv-tab))_.dv-pane-action]:opacity-100',
+  // Always show when group has no tabs (empty / watermark state). The header strip tests itself and its actions
+  // read the result (I7): `.dv-groupview` holds the panel content, so it must not be the anchor.
+  '[&_.dv-tabs-and-actions-container:not(:has(.dv-tab))]:[--pane-action-rest-opacity:1]',
 
   // ── Content container background ──
   '[&_.dv-groupview_>_.dv-content-container]:bg-background',

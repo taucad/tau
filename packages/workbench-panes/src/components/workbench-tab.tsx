@@ -1,6 +1,6 @@
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
+import { nestedActionClass } from '@taucad/ui/components/nested-action.variants';
 import { cn } from '@taucad/ui/utils/cn';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 
@@ -108,9 +108,7 @@ export function WorkbenchTab({
     <span
       ref={closeRef}
       aria-hidden
-      className={nestedActionVariants({
-        className: cn(closeGlyphClasses, isActive === true && 'opacity-100', closeClassName),
-      })}
+      className={cn(nestedActionClass, closeGlyphClasses, isActive === true && 'opacity-100', closeClassName)}
       onPointerDown={
         onClose === undefined
           ? undefined

@@ -169,28 +169,18 @@ describe('chat settings in a Tau admission (U10)', () => {
     expect(admit(settings).systemPrompt).not.toContain(marker);
   });
 
-  /* Agent user-facing prose blueprint, C8: the note is rendered for the chat's prose style. */
-  it('should ask a human chat for a plan the person can read, in the state note alone', () => {
-    const human = stateNote({ mode: 'plan', proseStyle: 'human' });
-    const standard = stateNote({ mode: 'plan' });
+  /* Agent user-facing prose blueprint, C8: the plan is written for the person who approves it. */
+  it('should ask for a plan the person can read, in the state note alone', () => {
+    const note = stateNote({ mode: 'plan' });
 
-    expect(human?.content).toContain('Create a `.plan.md` file the person can read and approve:');
-    expect(human?.content).toContain(
+    expect(note?.content).toContain('Create a `.plan.md` file the person can read and approve:');
+    expect(note?.content).toContain(
       '- The parts, their key sizes, and each choice you made with what it means for them',
     );
-    expect(human?.content).not.toContain('file paths');
-    expect(standard?.content).toContain('Create a `.plan.md` file outlining your approach:');
-    expect(standard?.content).toContain('- List of changes with file paths');
-    expect(stateNote({ mode: 'plan', proseStyle: 'standard' })).toEqual(standard);
-    /* Plan mode never edits the prompt, whatever the style. */
-    expect(admit({ mode: 'plan', proseStyle: 'human' }).systemPrompt).toBe(admit({ proseStyle: 'human' }).systemPrompt);
-    expect(admit({ proseStyle: 'human' }).systemPrompt).not.toContain('<plan_mode>');
-  });
-
-  it('should leave the note of a human chat outside plan mode as it is', () => {
-    for (const settings of [{}, { testingEnabled: false }, { toolChoice: 'none' }] as const) {
-      expect(stateNote({ ...settings, proseStyle: 'human' })).toEqual(stateNote(settings));
-    }
+    expect(note?.content).not.toContain('file paths');
+    /* Plan mode never edits the prompt. */
+    expect(admit({ mode: 'plan' }).systemPrompt).toBe(admit({}).systemPrompt);
+    expect(admit({}).systemPrompt).not.toContain('<plan_mode>');
   });
 });
 
@@ -223,18 +213,13 @@ describe('the kernel text an admission freezes (automatic kernel selection D2)',
     expect(systemPrompt(owned)).not.toContain('### Kernels available here');
   });
 
-  /* Agent user-facing prose blueprint, C6: the prompt and the snapshot render the kernel text for one style. */
-  it('should render the kernel text for the chat prose style, the same in the prompt and the snapshot', () => {
-    const human = {
-      ...agent('auto'),
-      proseStyle: 'human',
-      snapshot: { kernel: buildSnapshotKernel({ preference: 'auto', profile, proseStyle: 'human' }) },
-    } satisfies CadAgentConfigInput;
+  /* Agent user-facing prose blueprint, C6: the kernel text is written for the person. */
+  it('should render the person-facing kernel text, the same in the prompt and the snapshot', () => {
+    const auto = agent('auto');
 
-    expect(systemPrompt(human)).toContain(human.snapshot.kernel.guidance);
-    expect(systemPrompt(human)).toContain('- Do not announce the kernel or why you chose it.');
-    expect(systemPrompt(human)).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
-    expect(systemPrompt(agent('auto'))).toContain('say in one sentence which kernel you chose and why');
+    expect(systemPrompt(auto)).toContain(auto.snapshot.kernel.guidance);
+    expect(systemPrompt(auto)).toContain('- Do not announce the kernel or why you chose it.');
+    expect(systemPrompt(auto)).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
   });
 
   it("should keep a manual pick's pin sentence", () => {
@@ -287,7 +272,7 @@ describe('the person block in an admission', () => {
   });
 });
 
-describe('the prose style in an admission', () => {
+describe('the user-facing prose in an admission', () => {
   const tau: CadAgentConfigInput = {
     profile: 'cad',
     execution: { kind: 'tau', model: 'anthropic-claude-sonnet-5.5' },
@@ -299,8 +284,8 @@ describe('the prose style in an admission', () => {
   const resolvedModel = { model: undefined } as unknown as ResolvedModel;
   const admit = (agent: CadAgentConfigInput) => agentHostClientConfig({ agent, chatId: 'chat-prose', resolvedModel });
 
-  it("should end Tau's own agent's prompt with the user-facing prose section for the human style", () => {
-    const { systemPrompt, systemPromptBlocks } = admit({ ...tau, proseStyle: 'human' });
+  it("should end Tau's own agent's prompt with the user-facing prose section", () => {
+    const { systemPrompt, systemPromptBlocks } = admit(tau);
     const cached = systemPromptBlocks.at(0);
     const perChat = systemPromptBlocks.at(-1);
 
@@ -313,8 +298,8 @@ describe('the prose style in an admission', () => {
     expect(cached?.text).toContain('The final reply follows `<user_facing_prose>`.');
   });
 
-  it('should reword the texts that asked for workshop detail, in both blocks', () => {
-    const { systemPrompt } = admit({ ...tau, proseStyle: 'human' });
+  it('should carry none of the texts that asked for workshop detail, in either block', () => {
+    const { systemPrompt } = admit(tau);
 
     expect(systemPrompt).toContain('before your first tool call');
     expect(systemPrompt).toContain('In your reasoning and tool calls, use the exact file paths');
@@ -328,77 +313,23 @@ describe('the prose style in an admission', () => {
     }
   });
 
-  it('should keep the admission as it was for the standard style and for no style', () => {
-    const absent = admit(tau);
+  /* An external agent (agent user-facing prose blueprint, C9) is told by the host in its own block, so its admission
+   * carries no style field: the strict admission refuses one. */
+  it("should carry no prose style on an external agent's admission", () => {
+    const admission = hostAdmission({
+      agent: { ...tau, execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' } },
+      chatId: 'chat-prose',
+      resolveModel: () => resolvedModel,
+      trigger: { trigger: 'submit' },
+    })?.('run-1');
+    if (admission === undefined || !('context' in admission)) {
+      throw new Error('an external agent is admitted with a context');
+    }
+    const wire = externalAdmissionConfig(admission.agent, admission.context);
 
-    expect(admit({ ...tau, proseStyle: 'standard' })).toEqual(absent);
-    expect(absent.systemPrompt).not.toContain('user_facing_prose');
-    expect(absent.systemPrompt).toContain('reference specific file paths, line numbers, and values');
-    expect(absent.systemPrompt).toContain('Architects, engineers, and product designers');
-  });
-
-  /*
-   * An external agent (agent user-facing prose blueprint, C9). Its admission is a strict object on the wire and a host
-   * built before `proseStyle` refuses a turn that carries it, so the field travels only as `human`, the one value that
-   * overrides the host's default.
-   */
-  describe("on an external agent's turn", () => {
-    const external = (proseStyle?: CadAgentConfigInput['proseStyle']) => {
-      const admission = hostAdmission({
-        agent: {
-          ...tau,
-          execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' },
-          ...(proseStyle === undefined ? {} : { proseStyle }),
-        },
-        chatId: 'chat-prose',
-        resolveModel: () => resolvedModel,
-        trigger: { trigger: 'submit' },
-      })?.('run-1');
-      if (admission === undefined || !('context' in admission)) {
-        throw new Error('an external agent is admitted with a context');
-      }
-      return { context: admission.context, wire: externalAdmissionConfig(admission.agent, admission.context) };
-    };
-    /* The admission as a host built before the field parses it: the same strict object, without the field. */
-    const admissionBeforeTheField = agentChannelAdmissionConfigSchema.omit({ proseStyle: true });
-
-    it('should carry human in the context and on the wire for the human style', () => {
-      const { context, wire } = external('human');
-
-      expect(context.proseStyle).toBe('human');
-      expect(agentHostExternalContextSchema.safeParse(context).success).toBe(true);
-      expect(wire.proseStyle).toBe('human');
-      expect(agentChannelAdmissionConfigSchema.safeParse(wire).success).toBe(true);
-      /* Which is why it is sent only to a host that has the field: one built before it refuses the turn. */
-      expect(admissionBeforeTheField.safeParse(wire).success).toBe(false);
-    });
-
-    it.each([
-      { name: 'no style', proseStyle: undefined },
-      { name: 'the standard style', proseStyle: 'standard' },
-    ] as const)(
-      'should carry no field for $name, so a host built before the field admits the turn',
-      ({ proseStyle }) => {
-        const { context, wire } = external(proseStyle);
-
-        expect('proseStyle' in context).toBe(false);
-        expect('proseStyle' in wire).toBe(false);
-        expect(admissionBeforeTheField.safeParse(wire).success).toBe(true);
-        expect(wire).toEqual(external().wire);
-      },
-    );
-
-    it('should leave the composed system prompt as it was: the host tells an external agent in its own block', () => {
-      expect(external('human').context.systemPrompt).toBe(external().context.systemPrompt);
-      expect(external('human').context.systemPrompt).not.toContain('user_facing_prose');
-    });
-
-    it('should admit only a named style in the context the worker validates', () => {
-      const { context } = external();
-
-      expect(agentHostExternalContextSchema.safeParse(context).success).toBe(true);
-      expect(agentHostExternalContextSchema.safeParse({ ...context, proseStyle: 'standard' }).success).toBe(true);
-      expect(agentHostExternalContextSchema.safeParse({ ...context, proseStyle: 'plain' }).success).toBe(false);
-    });
+    expect('proseStyle' in admission.context).toBe(false);
+    expect('proseStyle' in wire).toBe(false);
+    expect(agentChannelAdmissionConfigSchema.safeParse(wire).success).toBe(true);
+    expect(agentHostExternalContextSchema.safeParse(admission.context).success).toBe(true);
   });
 });

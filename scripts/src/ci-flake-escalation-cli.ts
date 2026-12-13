@@ -32,6 +32,7 @@ import { parseArgs } from 'node:util';
 import { parseQuarantine, utcDay } from '@taucad/vitest-ci/quarantine';
 
 import { client, isMarkerAuthor, markerAuthors } from '#ci-github-client.js';
+import { trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
 import type { Client } from '#ci-github-client.js';
 import type { Ledger } from '#ci-flake-ledger.js';
 import { defaultOwner } from '#ci-flake-quarantine-entry.js';
@@ -114,10 +115,14 @@ export type Escalation = {
   readonly comment: string;
 };
 
-/** The quarantine entry on `main` whose `issue` is this one, from the checkout's files. */
+/**
+ * The quarantine entry on `main` whose `issue` is this one, from the checkout's files. With `where`, only an entry
+ * whose issue is on `where.tracker` (its `tracker`, else `where.home`) counts.
+ */
 export const entryFor = (
   quarantines: readonly QuarantineText[],
   issue: number,
+  where?: { readonly home: string; readonly tracker: string },
 ):
   | {
       readonly path: string;
@@ -131,7 +136,8 @@ export const entryFor = (
         continue;
       }
       const record = entry as Record<string, unknown>;
-      if (record['issue'] === issue) {
+      const held = typeof record['tracker'] === 'string' ? record['tracker'] : where?.home;
+      if (record['issue'] === issue && held === where?.tracker) {
         return {
           path: file.path,
           ...(typeof record['owner'] === 'string' ? { owner: record['owner'] } : {}),
@@ -275,6 +281,8 @@ export type RunContext = {
   readonly dryRun?: boolean | undefined;
   readonly maximum?: number | undefined;
   readonly authors?: ReadonlySet<string> | undefined;
+  /** The repository the owner issues are on (ruling O4); the client's own by default. */
+  readonly tracker?: string | undefined;
 };
 
 /** Find the open issues labelled `flake:needs-operator`, and assign and notify each labelling once. */
@@ -286,6 +294,7 @@ export const routeEscalations = async (
   readonly outcome: string[];
 }> => {
   const authors = context.authors ?? markerAuthors();
+  const tracker = context.tracker ?? github.repository;
   const repo = `/repos/${github.repository}`;
   const issues = await readInbox(github, {
     state: 'open',
@@ -304,15 +313,15 @@ export const routeEscalations = async (
       outcome.push(`#${issue.number} is already escalated.`);
       continue;
     }
-    const entry = entryFor(context.quarantines, issue.number);
+    const entry = entryFor(context.quarantines, issue.number, { home: github.repository, tracker });
     const owner = ownerOf({
       issue: issue.number,
-      repository: github.repository,
+      repository: tracker,
       entryOwner: entry?.owner,
       ledger: context.ledger,
     });
     const reason = reasonOf(issue, labelling, authors);
-    const issueUrl = issue.url ?? `https://github.com/${github.repository}/issues/${issue.number}`;
+    const issueUrl = issue.url ?? `https://github.com/${tracker}/issues/${issue.number}`;
     const report = issue.comments.findLast((comment) => !isMarkerAuthor({ login: comment.author }, authors));
     // oxlint-disable-next-line no-await-in-loop -- one issue at a time
     const pull = await readFixPull(github, issue.number);
@@ -383,15 +392,24 @@ const main = async (args: readonly string[]): Promise<number> => {
     return 2;
   }
   const root = resolve(values.root);
-  const github = client({
-    api: process.env['GITHUB_API_URL'] ?? 'https://api.github.com',
-    token,
-    repository: process.env['GITHUB_REPOSITORY'] ?? 'taucad/tau',
-    maxRequests,
-  });
+  const api = process.env['GITHUB_API_URL'] ?? 'https://api.github.com';
+  const home = client({ api, token, repository: process.env['GITHUB_REPOSITORY'] ?? 'taucad/tau', maxRequests });
   const ledger = JSON.parse(await readFile(resolve(root, values.ledger), 'utf8')) as Ledger;
   const { quarantines } = await readWorkspace(root);
-  const { outcome } = await routeEscalations(github, {
+  // The owner issues live on the private tracker (ruling O4).
+  const tracker = trackerRepository(process.env);
+  const routing = trackerRouting(
+    home,
+    tracker === undefined
+      ? undefined
+      : client({ api, token: process.env['FLAKE_TRACKER_TOKEN'] ?? '', repository: tracker, maxRequests }),
+    {
+      entries: quarantines.flatMap((file) => parseQuarantine(file.text).entries),
+      notes: ledger.entries.map((entry) => entry.note),
+    },
+  );
+  const { outcome } = await routeEscalations(routing.client, {
+    tracker: routing.tracker,
     quarantines,
     ledger,
     today: values.today || utcDay(new Date()),

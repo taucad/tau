@@ -22,8 +22,8 @@ import {
   takeoversIn,
   uiAffected,
 } from '#ci-flake-metrics.js';
-import type { InboxInputs, Landing, OwnerIssue } from '#ci-flake-metrics.js';
-import { escalationMarker, escalationReasonMarker, parseReviewMarkers, takeovers } from '#ci-flake-metrics-inbox.js';
+import type { Landing, OwnerIssue } from '#ci-flake-metrics.js';
+import { escalationMarker, escalationReasonMarker, takeovers } from '#ci-flake-metrics-inbox.js';
 import type { InboxComment, InboxIssue } from '#ci-flake-metrics-inbox.js';
 import { operatorLabel, removalMarker, returnMarker } from '#ci-flake-quarantine-release.js';
 import type { Annotation, RunEvidence, WorkflowJob, WorkflowRun } from '#ci-queue-health.js';
@@ -507,7 +507,7 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         quarantines: [],
         issues: [],
         usage: { runs: 4, runnerMinutes: 120 },
-        inbox: { issues: [], reviews: [], refused: 0, automation },
+        inbox: { issues: [], automation },
       });
       expect(rows.map((row) => row.metric)).toEqual([
         'Origin failure rate, `ui`-affected entries',
@@ -525,7 +525,6 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         'Flake inbox by state; oldest in each',
         'Issue opened → first claim, p50 / longest',
         'Claims taken over after expiry',
-        'Reviewer verdicts: approved / rejected / refused',
         'Escalations to the operator, by reason',
         'Invalid repro runs; runner-minutes spent on them',
       ]);
@@ -542,7 +541,6 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         'empty',
         'no first claim in the window',
         '0',
-        '0 / 0 / 0',
         'none in the window',
         '0; 0 min',
       ]);
@@ -574,7 +572,6 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         'Issues',
         'Claim markers',
         'Claim markers',
-        '`flake-review` markers',
         'Escalation markers',
         'Run markers',
       ]);
@@ -629,7 +626,7 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         inboxIssue(4),
       ];
       expect(hoursToFirstClaim(issues, window)).toEqual([1, 5]);
-      const rows = metricRows({ window, today, inbox: { issues, reviews: [], automation } });
+      const rows = metricRows({ window, today, inbox: { issues, automation } });
       expect(rows.find((row) => row.metric.startsWith('Issue opened'))?.value).toBe('1.0 / 5.0 h (2 issues)');
     });
 
@@ -672,48 +669,8 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
           comments: [run([103, 25, false], '2026-11-22T00:00:00Z'), run([104, 9, false], '2026-11-01T00:00:00Z')],
         }),
       ];
-      const rows = metricRows({ window, today, inbox: { issues, reviews: [], automation } });
+      const rows = metricRows({ window, today, inbox: { issues, automation } });
       expect(rows.find((row) => row.metric.startsWith('Invalid repro runs'))?.value).toBe('2; 65 min');
-    });
-
-    it('should count the reviewer verdicts of the window from the workflow account only, and the refusals', () => {
-      const reviews = parseReviewMarkers([
-        {
-          body: '<!-- flake-review: verdict=approve sha=abc session=s1 -->',
-          author: 'github-actions[bot]',
-          at: '2026-11-20T00:00:00Z',
-        },
-        {
-          body: '<!-- flake-review: verdict=reject sha=abd session=s2 -->',
-          author: 'github-actions[bot]',
-          at: '2026-11-21T00:00:00Z',
-        },
-        {
-          body: '<!-- flake-review: verdict=approve sha=abe session=s3 -->',
-          author: 'github-actions[bot]',
-          at: '2026-11-01T00:00:00Z',
-        },
-        // Not the attesting workflow, or not a verdict.
-        {
-          body: '<!-- flake-review: verdict=approve sha=abf session=s4 -->',
-          author: 'rifont',
-          at: '2026-11-21T00:00:00Z',
-        },
-        {
-          body: '<!-- flake-review: verdict=maybe sha=abf session=s4 -->',
-          author: 'github-actions[bot]',
-          at: '2026-11-21T00:00:00Z',
-        },
-      ]);
-      expect(reviews).toHaveLength(3);
-      const inputs: InboxInputs = { issues: [], reviews, refused: 2, automation };
-      const rows = metricRows({ window, today, inbox: inputs });
-      expect(rows.find((row) => row.metric.startsWith('Reviewer verdicts'))?.value).toBe('1 / 1 / 2');
-      expect(
-        metricRows({ window, today, inbox: { ...inputs, refused: undefined } }).find((row) =>
-          row.metric.startsWith('Reviewer verdicts'),
-        )?.value,
-      ).toBe('1 / 1 / unread');
     });
 
     it('should count the escalations the automation wrote in the window, by reason', () => {
@@ -734,7 +691,7 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         ['expiry', 1],
         ['attempts', 2],
       ]);
-      const rows = metricRows({ window, today, inbox: { issues, reviews: [], automation } });
+      const rows = metricRows({ window, today, inbox: { issues, automation } });
       expect(rows.find((row) => row.metric.startsWith('Escalations'))?.value).toBe('3: expiry 1, attempts 2');
     });
   });

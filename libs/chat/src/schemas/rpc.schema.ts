@@ -35,6 +35,7 @@ import { evaluateModelInputSchema, evaluateModelOutputSchema } from '#schemas/to
 import { geoSpecRunFilterInputSchema, testModelOutputSchema } from '#schemas/tools/test-model.tool.schema.js';
 import { exportModelInputSchema, exportModelOutputSchema } from '#schemas/tools/export-model.tool.schema.js';
 import { screenshotInputSchema, screenshotOutputSchema } from '#schemas/tools/screenshot.tool.schema.js';
+import { sendFilesInputSchema, sendFilesOutputSchema } from '#schemas/tools/send-files.tool.schema.js';
 import {
   arrangeWorkbenchInputSchema,
   arrangeWorkbenchOutputSchema,
@@ -247,6 +248,12 @@ const exportModelRpc = defineRpc({
   success: exportModelOutputSchema,
 });
 
+/* The trusted call id joins after parsing, as export_model's does: a render on send is written under it. */
+const sendFilesRpc = defineRpc({
+  input: sendFilesInputSchema.extend({ toolCallId: zod.string().min(1) }),
+  success: sendFilesOutputSchema,
+});
+
 const captureImagesRpc = defineRpc({
   input: screenshotInputSchema,
   success: screenshotOutputSchema,
@@ -330,6 +337,7 @@ export type RpcSchemasRegistry = {
   [rpcName.captureImages]: RpcSchemaEntry<CaptureImagesRpcInput, CaptureImagesRpcResult>;
   [rpcName.runGeoSpecTests]: RpcSchemaEntry<RunGeoSpecTestsRpcInput, RunGeoSpecTestsRpcResult>;
   [rpcName.exportModel]: RpcSchemaEntry<ExportModelRpcInput, ExportModelRpcResult>;
+  [rpcName.sendFiles]: typeof sendFilesRpc;
   [rpcName.appendFile]: RpcSchemaEntry<AppendFileRpcInput, AppendFileRpcResult>;
   [rpcName.editFile]: RpcSchemaEntry<EditFileRpcInput, EditFileRpcResult>;
   [rpcName.resolveSkill]: RpcSchemaEntry<ResolveSkillRpcInput, ResolveSkillRpcResult>;
@@ -388,6 +396,7 @@ export const rpcSchemasRegistry: RpcSchemasRegistry = {
     inputSchema: exportModelRpc.inputSchema,
     resultSchema: exportModelRpc.resultSchema,
   },
+  [rpcName.sendFiles]: sendFilesRpc,
   [rpcName.appendFile]: {
     inputSchema: appendFileRpc.inputSchema,
     resultSchema: appendFileRpc.resultSchema,
@@ -586,6 +595,13 @@ export type ExportModelRpcInput = z.infer<typeof exportModelRpc.inputSchema>;
 export type ExportModelRpcSuccess = z.infer<typeof exportModelRpc.successSchema>;
 /** @public */
 export type ExportModelRpcResult = z.infer<typeof exportModelRpc.resultSchema>;
+
+/** @public */
+export type SendFilesRpcInput = z.infer<typeof sendFilesRpc.inputSchema>;
+/** @public */
+export type SendFilesRpcSuccess = z.infer<typeof sendFilesRpc.successSchema>;
+/** @public */
+export type SendFilesRpcResult = z.infer<typeof sendFilesRpc.resultSchema>;
 
 /** @public */
 export type AppendFileRpcInput = z.infer<typeof appendFileRpc.inputSchema>;

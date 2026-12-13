@@ -1,0 +1,16 @@
+{
+  "src/components/publish/project-share-panel.tsx": {
+    "glyphs": 3
+  },
+  "src/components/publish/publication-access-panel.tsx": {
+    "glyphs": 1
+  },
+  "src/components/share/github-gist-management.tsx": {
+    "overrides": 4,
+    "glyphs": 1,
+    "reason": "10 px sides keep the gist row's text actions as wide as the Manage trigger beside them."
+  },
+  "src/components/share/shared-project-password.tsx": {
+    "glyphs": 1
+  }
+}

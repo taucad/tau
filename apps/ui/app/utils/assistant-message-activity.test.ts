@@ -10,12 +10,22 @@ import { initialChatProjection, reduceChatProjection, selectTranscript } from '#
 import { projectAgentHostEvent, projectAgentHostLiveEvent } from '@taucad/chat-ui/services/agent-host-event-projection';
 import {
   activityFamily,
+  activityLineText,
   classifyActivityPart,
+  countFailedActivity,
   describeActivity,
   findLastMeaningfulPartIndex,
   groupAssistantParts,
+  parseMcpToolName,
   splitWorkingNarrative,
+  toolIdWords,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
+import {
+  browseFailurePrefix,
+  failedOutcomeOf,
+  isPartlyReadBrowse,
+  isUnreadBrowse,
+} from '@taucad/chat-ui/utils/tool-outcome';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
 
@@ -53,6 +63,9 @@ const dynamic = (
       },
     },
   }) as unknown as Part;
+
+const partsOf = (groups: readonly ActivityGroup[]): Part[] =>
+  groups.flatMap((group) => (group.kind === 'singleton' ? [group.part] : [...group.parts]));
 
 describe('assistant message activity', () => {
   it('skips empty text and reasoning but retains meaningful chronology', () => {
@@ -131,8 +144,10 @@ describe('assistant message activity', () => {
   it('uses the same semantic families for Tau-native and qualified ACP tools', () => {
     expect(activityFamily(tool('tool-arrange_workbench'))).toBe('edit');
     expect(activityFamily(dynamic({ nativeName: 'arrange_workbench' }))).toBe('edit');
-    expect(activityFamily(tool('tool-install_packages'))).toBe('edit');
-    expect(activityFamily(dynamic({ nativeName: 'install_packages' }))).toBe('edit');
+    expect(activityFamily(tool('tool-install_packages'))).toBe('packages');
+    expect(activityFamily(dynamic({ nativeName: 'install_packages' }))).toBe('packages');
+    expect(activityFamily(tool('tool-history'))).toBe('history');
+    expect(activityFamily(dynamic({ nativeName: 'history' }))).toBe('history');
     expect(activityFamily(tool('tool-evaluate_model'))).toBe('render');
     expect(activityFamily(dynamic({ nativeName: 'evaluate_model' }))).toBe('render');
     expect(activityFamily(dynamic({ nativeName: 'screenshot' }))).toBe('screenshot');
@@ -161,7 +176,7 @@ describe('assistant message activity', () => {
         command: `sed -n '1,240p' ${skills}/cad-openscad/SKILL.md && sed -n '1,280p' ${skills}/geospec-authoring/SKILL.md`,
       },
     });
-    expect(describeActivity([skillReads])).toBe('Loaded tools');
+    expect(describeActivity([skillReads])).toBe('Read skills');
     expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'rg -n foo src | head' } })])).toBe(
       'Searched files',
     );
@@ -183,11 +198,9 @@ describe('assistant message activity', () => {
     ).toBe('Starting subagent gimbal');
   });
 
-  it('keeps approvals, mixed failures, and denials truthful', () => {
+  it('names the work, never how it went: a failed or denied call reads as the work it did, as in Claude', () => {
     expect(describeActivity([tool('tool-edit_file', 'approval-requested')])).toBe('File edits awaiting approval');
-    expect(describeActivity([tool('tool-read_file'), tool('tool-read_file', 'output-error')])).toBe(
-      'Read files (1 of 2 failed)',
-    );
+    expect(describeActivity([tool('tool-read_file'), tool('tool-read_file', 'output-error')])).toBe('Read files');
     expect(
       describeActivity([
         tool('tool-read_file', 'output-error'),
@@ -195,11 +208,174 @@ describe('assistant message activity', () => {
         tool('tool-read_file', 'input-available'),
         tool('tool-shell'),
       ]),
-    ).toBe('Reading files (2 of 3 failed), ran commands');
+    ).toBe('Reading files, ran commands');
     expect(describeActivity([tool('tool-shell'), tool('tool-shell', 'output-denied'), tool('tool-shell')])).toBe(
-      'Ran commands (1 of 3 denied)',
+      'Ran commands',
     );
-    expect(describeActivity([tool('tool-test_model', 'output-denied')])).toBe('Tests denied');
+    expect(describeActivity([tool('tool-test_model', 'output-denied')])).toBe('Ran tests');
+    expect(describeActivity([tool('tool-test_model', 'output-error')])).not.toMatch(/failed|denied/u);
+  });
+
+  it('names skills, history, packages and foreign MCP tools as their own work', () => {
+    expect(describeActivity([tool('tool-use_skill')])).toBe('Read skills');
+    expect(describeActivity([tool('tool-use_skill', 'input-available')])).toBe('Reading skills');
+    expect(describeActivity([tool('tool-history')])).toBe('Read history');
+    expect(describeActivity([tool('tool-history', 'input-available')])).toBe('Reading history');
+    expect(describeActivity([tool('tool-install_packages')])).toBe('Installed packages');
+    expect(describeActivity([tool('tool-install_packages', 'input-available')])).toBe('Installing packages');
+    const claudeMcp = {
+      ...dynamic({ toolName: 'mcp__linear__list_issues' }),
+      toolMetadata: { tau: { nativeName: 'mcp__linear__list_issues', title: 'mcp__linear__list_issues' } },
+    } as unknown as Part;
+    const codexMcp = dynamic({ kind: 'execute', title: 'mcp.github.search_issues' });
+    expect(activityFamily(claudeMcp)).toBe('mcp');
+    expect(activityFamily(codexMcp)).toBe('mcp');
+    expect(describeActivity([tool('tool-shell'), claudeMcp, codexMcp])).toBe(
+      'Ran commands, called linear and github tools',
+    );
+    expect(describeActivity([{ ...codexMcp, state: 'input-available' } as unknown as Part])).toBe(
+      'Calling github tools',
+    );
+    // Tau's own tools reached through Tau MCP keep their own families.
+    expect(activityFamily(dynamic({ nativeName: 'read_file' }))).toBe('read');
+  });
+
+  it('reads a bare tool id as words under its tense, never as the id', () => {
+    expect(describeActivity([dynamic({ toolName: 'request_print' })])).toBe('Ran request print');
+    expect(describeActivity([dynamic({ toolName: 'request_print', state: 'input-available' })])).toBe(
+      'Running request print',
+    );
+    expect(describeActivity([dynamic({ toolName: 'VendorThing', state: 'input-available' })])).toBe(
+      'VendorThing — running',
+    );
+  });
+
+  it('counts an MCP result that reports its own failure', () => {
+    const failed = {
+      ...dynamic({ kind: 'execute', title: 'mcp.github.create_issue' }),
+      output: { result: { isError: true, content: [{ type: 'text', text: 'Bad credentials' }] } },
+    } as unknown as Part;
+    expect(describeActivity([failed])).toBe('Called github tools');
+    expect(countFailedActivity([failed])).toBe(1);
+    expect(groupAssistantParts([failed])[0]).toMatchObject({ summary: 'Called github tools', failures: 1 });
+  });
+
+  it('names the servers of an mcp family: one, two, never three or a name that is not plain words', () => {
+    const mcp = (server: string, state = 'output-available'): Part =>
+      ({
+        ...dynamic({ toolName: `mcp__${server}__list`, state }),
+        toolCallId: `mcp-${server}-${state}`,
+        toolMetadata: { tau: { nativeName: `mcp__${server}__list` } },
+      }) as unknown as Part;
+
+    expect(describeActivity([mcp('linear'), mcp('linear')])).toBe('Called linear tools');
+    expect(describeActivity([mcp('linear', 'input-available')])).toBe('Calling linear tools');
+    expect(describeActivity([mcp('linear'), mcp('github'), mcp('linear')])).toBe('Called linear and github tools');
+    expect(describeActivity([mcp('linear'), mcp('github'), mcp('figma')])).toBe('Called tools');
+    expect(describeActivity([mcp('linear'), mcp('github'), mcp('figma', 'input-available')])).toBe('Calling tools');
+    expect(describeActivity([mcp('a<b>c')])).toBe('Called tools');
+    expect(describeActivity([mcp('a_very_long_server_name_indeed')])).toBe('Called tools');
+    expect(describeActivity([mcp('linear', 'approval-requested')])).toBe('Tool calls awaiting approval');
+  });
+
+  it('keeps the one title of an other family, and counts the tools of one with several', () => {
+    const other = (title: string, state = 'output-available'): Part =>
+      ({ ...dynamic({ kind: 'other', title, state }), toolCallId: `${title}-${state}` }) as unknown as Part;
+
+    expect(describeActivity([other('Inspect gimbal'), other('Inspect gimbal')])).toBe('Inspect gimbal');
+    expect(describeActivity([other('Inspect gimbal'), other('Measure part'), other('Fit mount')])).toBe(
+      'Used 3 other tools',
+    );
+    expect(describeActivity([other('Inspect gimbal'), other('Measure part', 'input-available')])).toBe(
+      'Using other tools',
+    );
+    expect(describeActivity([tool('tool-read_file'), other('Inspect gimbal'), other('Measure part')])).toBe(
+      'Read files, used 2 other tools',
+    );
+  });
+
+  it('parses qualified MCP tool ids and reads tool ids as words', () => {
+    expect(parseMcpToolName('mcp__linear__list_issues')).toEqual({ server: 'linear', tool: 'list_issues' });
+    expect(parseMcpToolName('mcp__claude_ai_Linear__get_issue')).toEqual({
+      server: 'claude_ai_Linear',
+      tool: 'get_issue',
+    });
+    expect(parseMcpToolName('mcp.github.search_issues')).toEqual({ server: 'github', tool: 'search_issues' });
+    expect(parseMcpToolName('mcp__linear')).toBeUndefined();
+    expect(parseMcpToolName('mcp.github')).toBeUndefined();
+    expect(parseMcpToolName('Read file')).toBeUndefined();
+    expect(toolIdWords('list_issues')).toBe('list issues');
+    expect(toolIdWords('read-text-file')).toBe('read text file');
+    expect(toolIdWords('listIssues')).toBe('list issues');
+  });
+
+  it("tallies failed calls on a group's own line, never on the fold line", () => {
+    const failedShell = {
+      ...tool('tool-shell'),
+      toolCallId: 'shell-failed',
+      output: { status: 'completed', exitCode: 2, stdout: { text: '' }, stderr: { text: '' } },
+    } as unknown as Part;
+    const timedOut = {
+      ...tool('tool-shell'),
+      toolCallId: 'shell-timed-out',
+      // oxlint-disable-next-line tau-lint/no-time-unit-suffix -- the shell tool's wire field.
+      output: { status: 'timed-out', timeoutMs: 30_000 },
+    } as unknown as Part;
+    const stopped = {
+      ...tool('tool-shell', 'output-error'),
+      errorText: JSON.stringify({ errorCode: 'USER_INTERRUPTED', message: 'The person stopped the turn.' }),
+    } as unknown as Part;
+    const passed = {
+      ...tool('tool-shell'),
+      output: { status: 'completed', exitCode: 0, stdout: { text: '' }, stderr: { text: '' } },
+    } as unknown as Part;
+    const parts = [tool('tool-read_file', 'output-error'), passed, failedShell, timedOut, stopped, text('Done.')];
+
+    const groups = groupAssistantParts(parts);
+
+    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands', failures: 3 });
+    expect(splitWorkingNarrative(groups)).toMatchObject({ summary: 'Read files, ran commands', failures: 3 });
+    expect(countFailedActivity([passed, tool('tool-shell', 'output-denied')])).toBe(0);
+    expect(activityLineText('Read files, ran commands', 3)).toBe('Read files, ran commands · 3 failed');
+    expect(activityLineText('Ran commands', 0)).toBe('Ran commands');
+    expect(activityLineText('Ran commands', 1240)).toBe('Ran commands · 1,240 failed');
+  });
+
+  it('folds to the sum of its group lines’ counts', () => {
+    const failedRead = { ...tool('tool-read_file', 'output-error'), toolCallId: 'read-failed' } as unknown as Part;
+    const failedRender = {
+      ...tool('tool-evaluate_model'),
+      toolCallId: 'render-failed',
+      output: { status: 'error' },
+    } as unknown as Part;
+    const groups = groupAssistantParts([failedRead, text('Trying again.'), failedRender, text('Done.')]);
+
+    expect(groups.flatMap((group) => (group.kind === 'aggregated' ? [group.failures] : []))).toEqual([1, 1]);
+    expect(splitWorkingNarrative(groups)?.failures).toBe(2);
+  });
+
+  it('counts a model evaluation whose verdict is error, never a ready or preliminary one', () => {
+    const evaluation = (status: string, preliminary = false): Part =>
+      ({
+        ...tool('tool-evaluate_model'),
+        toolCallId: `evaluate-${status}-${String(preliminary)}`,
+        ...(preliminary ? { preliminary } : {}),
+        output: { status },
+      }) as unknown as Part;
+
+    expect(countFailedActivity([evaluation('error'), evaluation('ready')])).toBe(1);
+    expect(countFailedActivity([evaluation('ready'), evaluation('error', true)])).toBe(0);
+    expect(describeActivity([evaluation('error')])).toBe('Rendered models');
+  });
+
+  it('keeps a failed task-list update as its failed step', () => {
+    const failed = tool('tool-update_todos', 'output-error');
+    const groups = groupAssistantParts([tool('tool-read_file'), failed, tool('tool-update_todos')]);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.kind === 'aggregated' && groups[0].parts).toHaveLength(2);
+    expect(groups[0]?.kind === 'aggregated' && groups[0].parts[1]).toBe(failed);
+    expect(groups[0]).toMatchObject({ summary: 'Read files, updated tasks', failures: 1 });
   });
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {
@@ -385,10 +561,151 @@ describe('assistant message activity', () => {
     expect(groupAssistantParts([tool('tool-read_file'), session(markdown), tool('tool-shell')])).toHaveLength(3);
   });
 
-  it('keeps export artifacts standalone while ordinary edits stay in the activity stack', () => {
-    const groups = groupAssistantParts([tool('tool-edit_file'), tool('tool-export_model'), tool('tool-read_file')]);
+  it('classifies an export as work in the export family, native or through Tau MCP', () => {
+    const exports = [
+      tool('tool-export_model'),
+      dynamic({ nativeName: 'export_model' }),
+      dynamic({ nativeName: 'export_geometry' }),
+    ];
 
-    expect(groups.map((group) => group.category)).toEqual(['research', 'write', 'research']);
+    expect(exports.map((part) => classifyActivityPart(part))).toEqual(['research', 'research', 'research']);
+    expect(exports.map((part) => activityFamily(part))).toEqual(['export', 'export', 'export']);
+  });
+
+  it('stands a hand-over on its own, native or through Tau MCP, without promoting a foreign lookalike', () => {
+    const handOvers = [tool('tool-send_files'), dynamic({ nativeName: 'send_files' })];
+
+    expect(handOvers.map((part) => classifyActivityPart(part))).toEqual(['write', 'write']);
+    expect(handOvers.map((part) => activityFamily(part))).toEqual(['other', 'other']);
+    expect(classifyActivityPart(dynamic({ toolName: 'send_files', kind: 'other' }))).toBe('research');
+  });
+
+  it.each([
+    ['active', 'Exporting models'],
+    ['approval', 'Model exports awaiting approval'],
+    ['completed', 'Exported models'],
+  ])('names the export family %s', (state, label) => {
+    const partState = { active: 'input-available', approval: 'approval-requested', completed: 'output-available' }[
+      state
+    ]!;
+    expect(describeActivity([tool('tool-export_model', partState)])).toBe(label);
+    expect(describeActivity([tool('tool-read_file'), dynamic({ nativeName: 'export_model', state: partState })])).toBe(
+      `Read files, ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
+    );
+  });
+
+  describe('an export folds wherever it stands (file delivery blueprint R5)', () => {
+    const exportPart = (state: string, file: { name: string; mimeType: string }): Part =>
+      ({
+        type: 'tool-export_model',
+        toolCallId: `export-${state}-${file.name}`,
+        state,
+        input: { targetFile: 'models/bracket.ts', to: file.name.slice(file.name.lastIndexOf('.') + 1) },
+        ...(state === 'output-available'
+          ? {
+              output: {
+                to: 'stl',
+                exportId: 'stl',
+                files: [{ ...file, artifactPath: `.tau/artifacts/${file.name}`, byteLength: 4 }],
+              },
+            }
+          : state === 'output-error'
+            ? { errorText: 'No kernel.' }
+            : {}),
+      }) as unknown as Part;
+    const handOver = tool('tool-send_files');
+    const binary = { name: 'bracket.stl', mimeType: 'model/stl' };
+    const textFile = { name: 'netlist.txt', mimeType: 'text/plain' };
+    const cases = ['input-streaming', 'input-available', 'output-available', 'output-error'].flatMap((state) =>
+      [binary, textFile].flatMap((file) =>
+        [false, true].map((handedOver) => ({ state, file: file.name, handedOver, exported: exportPart(state, file) })),
+      ),
+    );
+
+    it.each(cases)('$state, $file, handed over: $handedOver', ({ handedOver, exported }) => {
+      const parts = [text('Exporting.'), tool('tool-read_file'), exported, ...(handedOver ? [handOver] : [])];
+
+      for (const messageParts of [parts, [...parts, text('Here it is.')]]) {
+        const groups = groupAssistantParts(messageParts);
+        const exportGroup = groups.find((group) => group.kind === 'aggregated' && group.parts.includes(exported));
+
+        expect(exportGroup).toMatchObject({ kind: 'aggregated', category: 'research', families: ['read', 'export'] });
+        expect(groups.filter((group) => group.kind === 'singleton').map((group) => group.part)).toEqual(
+          messageParts.filter((part) => part.type === 'text' || part === handOver),
+        );
+      }
+    });
+
+    it('keeps a settled turn’s export in its narrative and its hand-over in the answer', () => {
+      const exported = exportPart('output-available', binary);
+      const parts = [text('Exporting.'), exported, handOver];
+      const split = splitWorkingNarrative(groupAssistantParts(parts));
+
+      expect(split?.summary).toBe('Exported models');
+      expect(partsOf(split!.narrative)).toEqual([parts[0], exported]);
+      expect(partsOf(split!.answer)).toEqual([handOver]);
+      expect(split?.kept).toEqual([]);
+    });
+
+    it('draws an export that is a turn’s only step as a group of one row', () => {
+      const exported = exportPart('output-available', binary);
+      const groups = groupAssistantParts([exported]);
+
+      expect(groups).toEqual([
+        expect.objectContaining({
+          kind: 'aggregated',
+          category: 'research',
+          parts: [exported],
+          summary: 'Exported models',
+          families: ['export'],
+        }),
+      ]);
+    });
+
+    it('does not move a row when the export settles', () => {
+      const live = exportPart('input-available', binary);
+      const settled = exportPart('output-available', binary);
+      const shape = (parts: readonly Part[]): string[] =>
+        groupAssistantParts(parts).map(
+          (group) =>
+            `${group.kind}:${group.kind === 'aggregated' ? group.partIndices.join(',') : String(group.partIndex)}`,
+        );
+
+      expect(shape([tool('tool-read_file'), settled, text('Done.')])).toEqual(
+        shape([tool('tool-read_file'), live, text('Done.')]),
+      );
+    });
+
+    it('renders a transcript recorded before the hand-over existed by the same rules (R17)', () => {
+      /* As stored before `send_files`: an export with its full output and no render, then the answer. */
+      const recorded = {
+        type: 'tool-export_model',
+        toolCallId: 'call_export_bracket',
+        state: 'output-available',
+        input: { targetFile: 'models/bracket.ts', to: 'stl' },
+        output: {
+          to: 'stl',
+          exportId: 'stl',
+          files: [
+            {
+              name: 'bracket.stl',
+              artifactPath: '.tau/artifacts/call_export_bracket/bracket.stl',
+              mimeType: 'model/stl',
+              byteLength: 2048,
+            },
+          ],
+          validation: { watertight: true },
+          warnings: [],
+        },
+      } as unknown as Part;
+      const parts = [stepStart(), recorded, text('The bracket is exported as STL.')];
+      const split = splitWorkingNarrative(groupAssistantParts(parts));
+
+      expect(classifyActivityPart(recorded)).toBe(classifyActivityPart(exportPart('output-available', binary)));
+      expect(split?.summary).toBe('Exported models');
+      expect(partsOf(split!.narrative)).toEqual([recorded]);
+      expect(partsOf(split!.answer)).toEqual([parts[2]]);
+    });
   });
 
   it('keeps direct and qualified MCP arrangements standalone without promoting a foreign lookalike', () => {
@@ -405,10 +722,141 @@ describe('assistant message activity', () => {
   });
 });
 
-describe('a finished turn split at its last tool call', () => {
-  const partsOf = (groups: readonly ActivityGroup[]): Part[] =>
-    groups.flatMap((group) => (group.kind === 'singleton' ? [group.part] : [...group.parts]));
+describe('failedOutcomeOf: a step counts as failed exactly when its row draws the error tone', () => {
+  const settled = (type: string, output: unknown, input: unknown = {}): Part =>
+    ({ type, toolCallId: `${type}-settled`, state: 'output-available', input, output }) as unknown as Part;
+  const errored = (errorText: string): Part =>
+    ({ ...tool('tool-read_file', 'output-error'), errorText }) as unknown as Part;
+  const page = (content: string): { url: string; content: string } => ({ url: 'https://example.com', content });
+  const unread = page(`${browseFailurePrefix} HTTP 404 Not Found.`);
+  const read = page('# Example\nText.');
 
+  it.each([
+    ['a tool error', errored(JSON.stringify({ errorCode: 'FILE_NOT_FOUND', message: 'File not found' })), true],
+    ['plain error text', errored('exit 1'), true],
+    ['a stop by the person', errored(JSON.stringify({ errorCode: 'USER_INTERRUPTED', message: 'Stopped.' })), false],
+    ['a cancelled call', errored(JSON.stringify({ status: 'cancelled' })), false],
+    [
+      'a call interrupted with its host',
+      errored(JSON.stringify({ status: 'interrupted', errorCode: 'CLIENT_DISCONNECTED', message: 'Host stopped.' })),
+      false,
+    ],
+    ['an error verdict', settled('tool-evaluate_model', { status: 'error' }), true],
+    ['a ready verdict', settled('tool-evaluate_model', { status: 'ready' }), false],
+    ['a command that exited 2', settled('tool-shell', { status: 'completed', exitCode: 2 }), true],
+    ['a command that exited 0', settled('tool-shell', { status: 'completed', exitCode: 0 }), false],
+    ['a command that timed out', settled('tool-shell', { status: 'timed-out' }), true],
+    ['a signalled command', settled('tool-shell', { status: 'signalled' }), true],
+    ['a command that never started', settled('tool-shell', { status: 'not-started' }), true],
+    [
+      'an ACP command that exited 1',
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- the exec tool's wire output key.
+      { ...dynamic({ kind: 'execute' }), output: { exit_code: 1 } } as unknown as Part,
+      true,
+    ],
+    [
+      'an MCP result that says isError',
+      { ...dynamic(), output: { result: { isError: true } } } as unknown as Part,
+      true,
+    ],
+    ['an MCP error beside its result', { ...dynamic(), output: { error: 'Bad credentials' } } as unknown as Part, true],
+    [
+      'a test run with a failed requirement',
+      settled('tool-test_model', { passes: [], failures: [{ id: 'r1', status: 'failed' }], passed: 2, total: 3 }),
+      true,
+    ],
+    [
+      'a test run that is only undecided',
+      settled('tool-test_model', { passes: [], failures: [{ id: 'r1', status: 'inconclusive' }], passed: 2, total: 3 }),
+      false,
+    ],
+    ['a browse where no page loaded', settled('tool-web_browser', [unread, unread]), true],
+    ['a browse that read some pages', settled('tool-web_browser', [read, unread]), false],
+    [
+      'a refused add',
+      settled(
+        'tool-install_packages',
+        { issues: [{ code: 'no-matching-version' }], manifestChanged: false, packages: [] },
+        { add: { 'left-pad': '^9' } },
+      ),
+      true,
+    ],
+    [
+      'an add that only skipped a script',
+      settled(
+        'tool-install_packages',
+        { issues: [{ code: 'install-script-skipped' }], manifestChanged: true, packages: [{ name: 'a' }] },
+        { add: { a: '^1' } },
+      ),
+      false,
+    ],
+    [
+      'a refused install that locked nothing',
+      settled('tool-install_packages', { issues: [{ code: 'lock-invalid' }], packages: [] }),
+      true,
+    ],
+    [
+      'a rejected parameter change',
+      settled('tool-apply_parameter_operation', { outcome: { status: 'rejected' } }),
+      true,
+    ],
+    [
+      'a parameter change known not applied',
+      settled('tool-apply_parameter_operation', { outcome: { status: 'known-not-applied-failure' } }),
+      true,
+    ],
+    [
+      'an indeterminate parameter change',
+      settled('tool-apply_parameter_operation', { outcome: { status: 'indeterminate' } }),
+      false,
+    ],
+    [
+      'an unresolved parameter read with an error',
+      settled('tool-get_parameters', { status: 'unresolved', diagnostics: [{ severity: 'error' }] }),
+      true,
+    ],
+    [
+      'an unresolved parameter read with only warnings',
+      settled('tool-get_parameters', { status: 'unresolved', diagnostics: [{ severity: 'warning' }] }),
+      false,
+    ],
+    ['a rejected job', settled('tool-request_job', { job: { state: 'rejected' } }), true],
+    ['a failed job', settled('tool-request_job', { job: { state: 'failed' } }), true],
+    ['an unconfirmed job', settled('tool-request_job', { job: { state: 'unknown' } }), false],
+    ['a refused program', settled('tool-check_job', { status: 'refused' }), true],
+    ['a rejected machine action', settled('tool-machine_action', { status: 'rejected' }), true],
+    ['a refused machine action', settled('tool-machine_action', { status: 'refused' }), false],
+    ['a rejected stop', settled('tool-stop_machine', { status: 'rejected' }), true],
+    [
+      'a test run reached through Tau MCP',
+      {
+        ...dynamic({ nativeName: 'test_model' }),
+        output: { passes: [], failures: [{ id: 'r1', status: 'failed' }], passed: 0, total: 1 },
+      } as unknown as Part,
+      true,
+    ],
+    ['a running call', tool('tool-shell', 'input-available'), false],
+    ['a denied call', tool('tool-shell', 'output-denied'), false],
+    [
+      'a preliminary error verdict',
+      { ...settled('tool-evaluate_model', { status: 'error' }), preliminary: true } as unknown as Part,
+      false,
+    ],
+  ])('%s → %s', (_name, part, isFailed) => {
+    expect(failedOutcomeOf(part)).toBe(isFailed);
+    expect(countFailedActivity([part])).toBe(isFailed ? 1 : 0);
+  });
+
+  it('tells a partly read browse from an unread one', () => {
+    expect(isUnreadBrowse([unread])).toBe(true);
+    expect(isPartlyReadBrowse([unread])).toBe(false);
+    expect(isPartlyReadBrowse([read, unread])).toBe(true);
+    expect(isUnreadBrowse([])).toBe(false);
+    expect(isUnreadBrowse('not pages')).toBe(false);
+  });
+});
+
+describe('a finished turn split at its last tool call', () => {
   it('folds commentary and activity before the last tool call, and keeps the answer after it', () => {
     const parts = [
       text('Reading first.'),
@@ -420,20 +868,19 @@ describe('a finished turn split at its last tool call', () => {
     ];
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(split?.summary).toBe('Commands failed, read files');
-    expect(split?.shortfall).toBe('1 failed');
+    expect(split?.summary).toBe('Read files, ran commands');
     expect(partsOf(split!.narrative)).toEqual(parts.slice(0, 4));
     expect(split?.kept).toEqual([]);
     expect(partsOf(split!.answer)).toEqual(parts.slice(4));
   });
 
-  it('keeps a deliverable, a decision and an attachment in view, in their order, below the fold', () => {
-    const exported = tool('tool-export_model');
+  it('keeps a hand-over, a decision and an attachment in view, in their order, below the fold', () => {
+    const handOver = tool('tool-send_files');
     const question = tool('tool-ask_questions');
     const file: Part = { type: 'file', mediaType: 'image/png', url: 'blob:x' };
     const parts = [
       text('Exporting.'),
-      exported,
+      handOver,
       tool('tool-read_file'),
       question,
       file,
@@ -442,7 +889,7 @@ describe('a finished turn split at its last tool call', () => {
     ];
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(partsOf(split!.kept)).toEqual([exported, question, file]);
+    expect(partsOf(split!.kept)).toEqual([handOver, question, file]);
     expect(partsOf(split!.narrative)).toEqual([parts[0], parts[2], parts[5]]);
   });
 
@@ -453,13 +900,13 @@ describe('a finished turn split at its last tool call', () => {
     expect(splitWorkingNarrative(groupAssistantParts(parts))).toBeUndefined();
   });
 
-  it('leads the summary with what did not go through, so a cut-off line still shows it', () => {
+  it('names a failed call as the work it did, in the order the work ran, with no tally', () => {
     const parts = [tool('tool-read_file'), tool('tool-edit_file'), tool('tool-shell', 'output-error'), text('Done.')];
 
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(split?.summary).toBe('Commands failed, read files, edited files');
-    expect(split?.shortfall).toBe('1 failed');
+    expect(split?.summary).toBe('Read files, edited files, ran commands');
+    expect(split).not.toHaveProperty('shortfall');
   });
 
   it('splits a one-line narrative and leaves the caller to decide whether a time makes it worth folding', () => {

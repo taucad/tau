@@ -11,10 +11,11 @@
  * Two shapes, on purpose:
  *
  * - `ChatSidebarStatus` is a chat's whole vocabulary and comes from **one**
- *   snapshot, the chat's own machine, a root `ChatSessionStore` owns (PV-S5).
- *   The branch and dirty facets ride on it because the store forwards the
- *   project's revision facts to every chat of the project; the chat's revision
- *   marker reads them, the sidebar does not (v2 D4).
+ *   selector, `selectProjectedChatStatus`, over the chat's log as last read,
+ *   with the page's own turn and Stop as its overlay (turn reduction TD4): open
+ *   and unopened chats get one answer (TI5). The branch and dirty facets come
+ *   from the project's revision status; the chat's revision marker reads them,
+ *   the sidebar does not (v2 D4).
  * - `ProjectSidebarStatus` is the one coalesced object per project (S46) that
  *   the project row and the close dialogs read. It joins the registry's
  *   liveness, its chats' statuses and the worker's `RevisionStatus` projection
@@ -30,12 +31,12 @@
  */
 
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
-import type { SnapshotFrom } from 'xstate';
 import type { RevisionStatusProjection } from '@taucad/revisions';
-import type { ChatSessionActorRef, chatSessionMachine } from '#machines/chat-session.machine.js';
+import { selectChatBranch } from '#machines/chat-session.machine.js';
+import type { ChatSessionActorRef } from '#machines/chat-session.machine.js';
+import type { ChatError } from '@taucad/types';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
-import { sessionsCloseSuggestions } from '#machines/sessions.machine.js';
 import { selectProjectLiveness } from '#services/sessions-store.js';
 import type { ProjectLivenessStatus } from '#services/sessions-store.js';
 import { peekRevisionClient } from '@taucad/revisions-ui/services/revision-client-registry';
@@ -45,7 +46,7 @@ import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types'
 import { actorSessionIdOf } from '@taucad/ui-core/lib/xstate.lib';
 import { isQuestionTool } from '@taucad/chat-ui/utils/question-tool';
 import { chatFailureSentence } from '@taucad/chat-ui/utils/error.utils';
-import type { ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
 import {
   selectCaughtUp,
   selectCurrentRun,
@@ -53,12 +54,13 @@ import {
   selectRunFailure,
   selectToolsInFlight,
 } from '#machines/chat-projection.logic.js';
+import { refusedGestureOf, selectShownChatErrorEntry } from '#utils/run-auto-resume-plan.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import { readRecordIssues, subscribeRecordIssues, summarizeRecordIssues } from '#workbench-records/record-issues.js';
 import type { RecordIssue } from '#workbench-records/record-issues.js';
 
 /**
- * Everything a chat row draws, from that chat's own machine.
+ * Everything a chat row draws, from that chat's log and the page's own facts (TD4).
  *
  * No sync facet (P64): backing up is a *project* fact — `project-session`
  * broadcasts one `revisionState` to every chat it owns, so a chat-level
@@ -120,19 +122,12 @@ export type ProjectSidebarRow = Readonly<{
   running: number;
   /** Chats that finished while the person was elsewhere. */
   unread: number;
-  /** A policy close's reason, or the closing sentence. */
+  /** The closing sentence, or a policy close's reason (which the row no longer speaks: blueprint Q14). */
   detail: string | undefined;
   /** Why the kernel could not come up, while the project is otherwise live (R4). */
   runtimeFailure?: string;
   /** Runs in flight, for the close dialog's question. */
   runs: number;
-}>;
-
-/** The group label's live count and its *Close idle* set (v2 D5, D19). @public */
-export type LiveNowSummary = Readonly<{
-  projects: number;
-  /** The *Close idle* set, in the registry's own order. */
-  idleProjectIds: readonly string[];
 }>;
 
 /**
@@ -152,103 +147,162 @@ export type SidebarFacts = Readonly<{
   sentence: string | undefined;
 }>;
 
-type ChatSnapshot = SnapshotFrom<typeof chatSessionMachine>;
-
 const emptyChats: ReadonlyMap<string, ChatSidebarStatus> = new Map();
 
 const keySeparator = '\u0000';
 
-/*
- * The table, in the table's order.
+/**
+ * What the page knows of a chat beyond its log (turn reduction TD4), as the row reads it. An unopened chat has only
+ * its listed record's saved error; an open one has its session's facts (`ChatSessionStore.getChatPageFacts`).
  *
- * `waiting.approval` before `waiting.input`, and `tool` before `generating`,
- * because that is how the machine's own `always` guards resolve; reading them
- * in another order here would invent a second derivation of the same fact.
+ * @public
  */
-const chatRunState = (snapshot: ChatSnapshot): ChatSidebarState => {
-  if (snapshot.matches({ run: 'queued' })) {
-    return 'queued';
-  }
-  if (snapshot.matches({ run: { running: { waiting: 'approval' } } })) {
-    return 'approval';
-  }
-  if (snapshot.matches({ run: { running: { waiting: 'input' } } })) {
-    return 'question';
-  }
-  if (snapshot.matches({ run: { running: 'tool' } })) {
-    /* A question waits as its call in flight, not as a paused run; it is a decision all the same (I5). */
-    return isQuestionTool(snapshot.context.toolName) ? 'question' : 'tool';
-  }
-  if (snapshot.matches({ run: { running: 'generating' } })) {
-    return 'working';
-  }
-  /* A run reads Done at its terminal row; the revision card owns "Saving revision" (§5.10). */
-  if (snapshot.matches({ run: 'done' })) {
-    return 'done';
-  }
-  if (snapshot.matches({ run: 'failed' })) {
-    return 'failed';
-  }
-  return snapshot.matches({ run: 'stopped' }) ? 'stopped' : 'idle';
+export type ChatRowPage = Readonly<{
+  /** Rule 1: this page's sidebar Stop is pending and still has something to stop in the log. */
+  stopped?: boolean;
+  /** Rule 2: this page's turn is being admitted or awaits its run. */
+  queued?: boolean;
+  /** Rule 3: the chat's saved error, which its card reads: the session's for an open chat, else the listed record's. */
+  error?: ChatError | undefined;
+}>;
+
+/* A refusal's words, as the row says them: its coded headline, else its own message. */
+const refusalReason = (error: ChatError): string => {
+  const coded = JSON.stringify(error);
+  return chatFailureSentence(coded) === undefined ? error.message : coded;
 };
 
 /**
- * One chat row, from its machine's snapshot and the store's unread answer.
+ * What a chat is doing, from its log (TD4): the one selector for the sidebar row, open or unopened, and the Agents
+ * pane. First match wins:
  *
- * @param snapshot - That chat's `chat-session` snapshot.
+ * 1. this page's sidebar Stop still has something to stop: `stopped`;
+ * 2. this page's turn awaits its run: `queued`;
+ * 3. the log's current run is not live and the chat's card shows a refusal of a turn gesture: `failed`, with its words;
+ * 4. otherwise the log's current run, open approvals winning over a tool or work while it runs, as the machine's own
+ *    order had it.
+ *
+ * @param projection - The chat's log, as last read (`undefined` before any read).
  * @param unread - Whether the store says the chat is unread (PV-S8).
+ * @param revisions - The project's revision status, for the branch and dirty facets.
+ * @param page - The page's own facts (rules 1 to 3).
  * @returns What the row draws.
  * @public
  */
-export const selectChatStatus = (snapshot: ChatSnapshot, unread: boolean): ChatSidebarStatus => ({
-  state: chatRunState(snapshot),
-  unread,
-  toolName: snapshot.context.toolName,
-  pendingApprovalCount: snapshot.context.pendingApprovalCount,
-  failureReason: snapshot.context.failureReason,
-  /* A29: the chip exists only off `main`, so `main` is not a branch here. */
-  branch: snapshot.matches({ revision: { line: 'onBranch' } }) ? snapshot.context.branch : undefined,
-  dirty: snapshot.matches({ revision: { tree: 'dirty' } }),
-});
+/** Rule 4: the log's current run, open approvals winning over a tool or work while it runs (TD4). */
+const runStateOf = (
+  run: ReturnType<typeof selectCurrentRun>,
+  tools: ReturnType<typeof selectToolsInFlight>,
+  approvals: number,
+): ChatSidebarState => {
+  switch (run?.lifecycle) {
+    case undefined: {
+      return 'idle';
+    }
+    case 'admitted': {
+      return 'queued';
+    }
+    case 'running': {
+      if (approvals > 0) {
+        return 'approval';
+      }
+      if (tools.count === 0) {
+        return 'working';
+      }
+      return isQuestionTool(tools.toolName) ? 'question' : 'tool';
+    }
+    case 'paused': {
+      return approvals > 0 ? 'approval' : 'question';
+    }
+    case 'completed': {
+      return 'done';
+    }
+    case 'failed': {
+      return 'failed';
+    }
+    default: {
+      return 'stopped';
+    }
+  }
+};
 
-/** An unopened listed chat reads the host log, not an SDK session. */
+// oxlint-disable-next-line eslint/max-params -- TD4's one selector: the log, the store's unread answer, the revision facets and the page.
 export const selectProjectedChatStatus = (
-  projection: ChatProjection,
+  projection: ChatProjection | undefined,
   unread: boolean,
   revisions?: RevisionStatusProjection,
+  page?: ChatRowPage,
 ): ChatSidebarStatus => {
-  const run = selectCaughtUp(projection) ? selectCurrentRun(projection) : undefined;
-  const tools = selectToolsInFlight(projection);
-  const approvals = Object.keys(selectOpenInterrupts(projection)).length;
+  const run = projection !== undefined && selectCaughtUp(projection) ? selectCurrentRun(projection) : undefined;
+  const tools = projection === undefined ? { count: 0 } : selectToolsInFlight(projection);
+  const approvals = projection === undefined ? 0 : Object.keys(selectOpenInterrupts(projection)).length;
+  const live =
+    run !== undefined && (run.lifecycle === 'admitted' || run.lifecycle === 'running' || run.lifecycle === 'paused');
+  /* Rule 3 reads a caught-up log only: an unopened chat reads plain until its log can tell whether a later run
+   * retired the refusal. */
+  const shown =
+    live || projection === undefined || !selectCaughtUp(projection) || page?.error === undefined
+      ? undefined
+      : selectShownChatErrorEntry({ projection, persistedError: page.error });
+  const refused = refusedGestureOf(shown);
+  const turnRefusal = refused !== undefined && refused !== 'stop' ? shown?.error : undefined;
   const state: ChatSidebarState =
-    run === undefined
-      ? 'idle'
-      : run.lifecycle === 'admitted'
+    page?.stopped === true
+      ? 'stopped'
+      : page?.queued === true
         ? 'queued'
-        : run.lifecycle === 'running'
-          ? tools.count > 0
-            ? isQuestionTool(tools.toolName)
-              ? 'question'
-              : 'tool'
-            : 'working'
-          : run.lifecycle === 'paused'
-            ? approvals > 0
-              ? 'approval'
-              : 'question'
-            : run.lifecycle === 'completed'
-              ? 'done'
-              : run.lifecycle === 'failed'
-                ? 'failed'
-                : 'stopped';
+        : turnRefusal === undefined
+          ? runStateOf(run, tools, approvals)
+          : 'failed';
   const branch = revisions?.line.kind === 'branch' ? revisions.line.name : undefined;
   return {
     state,
     unread,
     toolName: tools.toolName,
     pendingApprovalCount: approvals,
-    failureReason: run === undefined ? undefined : selectRunFailure(projection, run.runId),
+    failureReason:
+      turnRefusal === undefined
+        ? run === undefined || projection === undefined
+          ? undefined
+          : selectRunFailure(projection, run.runId)
+        : refusalReason(turnRefusal),
     branch: branch === 'main' ? undefined : branch,
     dirty: revisions?.dirty ?? false,
+  };
+};
+
+/**
+ * A chat with a session on this page, through the one selector (TD4): the session's log as last read, with the
+ * page's own facts and its saved error. The Agents pane and the sidebar row both read it. Its branch and dirty facets
+ * stay on the machine's `revision` region, which mirrors the revision client (PV-S14), as built.
+ *
+ * @param chats - The chat store.
+ * @param key - The copy's chat.
+ * @param withError - Whether rule 3 applies: a chat's row and the Agents pane say a refusal; the project row does not
+ *   count one (its red mark is a failed run nobody saw, P57).
+ * @returns What the row draws, or `undefined` when the chat has no session here.
+ * @public
+ */
+export const selectSessionChatStatus = (
+  chats: Pick<ChatSessionStore, 'get' | 'getChatPageFacts' | 'isUnread'>,
+  key: ChatKey,
+  withError = true,
+): ChatSidebarStatus | undefined => {
+  const facts = chats.getChatPageFacts(key);
+  const machine = chats.get(key)?.stateActorRef.getSnapshot();
+  if (facts === undefined || machine === undefined) {
+    return undefined;
+  }
+  const status = selectProjectedChatStatus(facts.projection, chats.isUnread(key), undefined, {
+    stopped: facts.stopped,
+    queued: facts.queued,
+    error: withError ? facts.error : undefined,
+  });
+  return {
+    ...status,
+    /* A29: the chip exists only off `main`, so `main` is not a branch here. */
+    branch: selectChatBranch(machine),
+    dirty: machine.matches({ revision: { tree: 'dirty' } }),
   };
 };
 
@@ -497,9 +551,10 @@ const chatRollup = (row: ProjectSidebarRow): SidebarFacts | undefined => {
  *
  * The session's own facts — failed to open, opening, closing — show whether or
  * not the project is expanded. Its chats' facts roll up only while it is
- * collapsed; expanded, the chat rows carry them (v2 D3). Every sentence says
- * whether the project is live (v2 D12), because its position above *Earlier*
- * is not the only channel (I1).
+ * collapsed; expanded, the chat rows carry them (v2 D3). No sentence says
+ * whether the project is running or closed: the sidebar no longer shows it
+ * anywhere (sidebar hierarchy blueprint Q14, amending v2 D12), so a closed or
+ * quietly running project says nothing and the rest say only their facts.
  *
  * @param row - The project row.
  * @param expanded - Whether its chats are showing.
@@ -509,7 +564,7 @@ const chatRollup = (row: ProjectSidebarRow): SidebarFacts | undefined => {
 export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): SidebarFacts => {
   switch (row.glyph) {
     case 'none': {
-      return { mark: 'none', sentence: row.detail ?? 'Closed' };
+      return { mark: 'none', sentence: undefined };
     }
     case 'failed': {
       return {
@@ -527,7 +582,6 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
   if (row.closing) {
     return { mark: 'running', sentence: row.detail };
   }
-  const liveness = row.glyph === 'busy' ? 'Live, busy' : 'Live';
   const rollup = expanded ? undefined : chatRollup(row);
   /* R4: the kernel can go long after the project opened, and nothing else about
    * the project is wrong. The row says so where a policy close says why. It
@@ -537,8 +591,8 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
   if (row.runtimeFailure !== undefined) {
     const kernel = kernelFailure(row.runtimeFailure);
     return rollup === undefined
-      ? { mark: 'failed', sentence: `${liveness} · ${kernel}` }
-      : { ...rollup, sentence: `${liveness} · ${rollup.sentence ?? ''} · ${kernel}` };
+      ? { mark: 'failed', sentence: kernel }
+      : { ...rollup, sentence: `${rollup.sentence ?? ''} · ${kernel}` };
   }
   if (rollup === undefined) {
     /* An expanded conflict or settings record still names itself: no chat row can carry it. */
@@ -550,11 +604,11 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
       ? {
           mark: 'attention',
           ...(row.settings > 0 ? { count: row.settings + (row.conflicted ? 1 : 0) } : {}),
-          sentence: [liveness, ...clauses].join(' · '),
+          sentence: clauses.join(' · '),
         }
-      : { mark: 'none', sentence: liveness };
+      : { mark: 'none', sentence: undefined };
   }
-  return { ...rollup, sentence: `${liveness} · ${rollup.sentence ?? ''}` };
+  return rollup;
 };
 
 // ---------------------------------------------------------------------------
@@ -574,38 +628,42 @@ const chatReferencesOf = (
 ): ReadonlyMap<string, ChatSessionActorRef> =>
   projectSessionOf(sessions, projectId) === undefined ? noChatRoots : chats.chatRootsOf(projectId);
 
+type StatusSource = {
+  chats: ChatSessionStore;
+  chatId: string;
+  ref: ChatSessionActorRef | undefined;
+  projectId: string;
+  /**
+   * Rule 3's saved error for a chat with no session here: the listed record's. `false` leaves rule 3 out, as the
+   * project row does (P57: its red mark counts failed runs nobody saw, and a refusal with no run marks its chat only).
+   */
+  listedError: ChatError | undefined | false;
+};
+
+/* One selector for open and unopened chats alike (TD4, TI5): a chat with a session reads its log as last read with
+ * the page's own facts; an unopened one reads its projection once it is caught up, as before. */
 const readStoredStatus = ({
   chats,
   chatId,
   ref,
   projectId,
-}: {
-  chats: ChatSessionStore;
-  chatId: string;
-  ref: ChatSessionActorRef | undefined;
-  projectId: string;
-}): ChatSidebarStatus | undefined => {
+  listedError,
+}: StatusSource): ChatSidebarStatus | undefined => {
   if (ref !== undefined) {
-    return selectChatStatus(ref.getSnapshot(), chats.isUnread(chatId));
+    /* This working copy's chat (project identity W8): a bare chat id resolves to whichever copy was opened last. */
+    return selectSessionChatStatus(chats, { routeKey: projectId, chatId }, listedError !== false);
   }
   const projection = chats.getProjection(chatId);
   return projection === undefined
     ? undefined
-    : selectProjectedChatStatus(projection, chats.isUnread(chatId), peekRevisionClient(projectId)?.status());
+    : selectProjectedChatStatus(projection, chats.isUnread(chatId), peekRevisionClient(projectId)?.status(), {
+        error: listedError === false ? undefined : listedError,
+      });
 };
 
-const readChatStatus = ({
-  chats,
-  chatId,
-  ref,
-  projectId,
-}: {
-  chats: ChatSessionStore;
-  chatId: string;
-  ref: ChatSessionActorRef | undefined;
-  projectId: string;
-}): ChatSidebarStatus | undefined => {
-  const status = readStoredStatus({ chats, chatId, ref, projectId });
+const readChatStatus = (source: StatusSource): ChatSidebarStatus | undefined => {
+  const { chats, chatId } = source;
+  const status = readStoredStatus(source);
   /* HA-I8: "Reconnecting…" only while the store's transient cause fact holds; it is never set in a `paused` phase. */
   return status !== undefined && chats.isReconnecting(chatId) ? { ...status, state: 'reconnecting' } : status;
 };
@@ -635,7 +693,13 @@ export const readProjectStatus = (
         ? emptyChats
         : new Map(
             [...chatIds].flatMap((chatId) => {
-              const status = readChatStatus({ chats, chatId, ref: references.get(chatId), projectId });
+              const status = readChatStatus({
+                chats,
+                chatId,
+                ref: references.get(chatId),
+                projectId,
+                listedError: false,
+              });
               return status === undefined ? [] : [[chatId, status] as const];
             }),
           ),
@@ -736,6 +800,15 @@ const bindProject = ({
             chatSubscription.unsubscribe();
           });
         }
+        /* TD4's wakes: the pending Stop and the awaiting fact (rules 1 and 2), and the saved error the open chat's
+         * persistence actor re-reads whenever any tab writes its `chat.json` (rule 3). */
+        bound.push(chats.subscribeChat(id, listener));
+        const persistence = chats.get({ routeKey: projectId, chatId: id })?.persistenceActorRef.subscribe(listener);
+        if (persistence !== undefined) {
+          bound.push(() => {
+            persistence.unsubscribe();
+          });
+        }
         bound.push(chats.subscribeProjection(id, listener));
       }
     }
@@ -801,10 +874,15 @@ export const useProjectSidebarRow = (projectId: string): ProjectSidebarRow => {
  *
  * @param projectId - The project that owns the chat.
  * @param chatId - The chat the row is about.
+ * @param listedError - The listed record's saved error, which an unopened chat's row reads (TD4 rule 3, TQ2 C).
  * @returns What the row draws, or `undefined` when the chat has no machine.
  * @public
  */
-export const useChatSidebarStatus = (projectId: string, chatId: string): ChatSidebarStatus | undefined => {
+export const useChatSidebarStatus = (
+  projectId: string,
+  chatId: string,
+  listedError?: ChatError,
+): ChatSidebarStatus | undefined => {
   const sessions = useSessions();
   const chats = useChatSessionStore();
   const chatIds = useCallback(() => [chatId], [chatId]);
@@ -815,38 +893,9 @@ export const useChatSidebarStatus = (projectId: string, chatId: string): ChatSid
   const cache = useRef<{ key: string; value: ChatSidebarStatus | undefined } | undefined>(undefined);
   const getSnapshot = useCallback((): ChatSidebarStatus | undefined => {
     const ref = chatReferencesOf(sessions, chats, projectId).get(chatId);
-    const status = readChatStatus({ chats, chatId, ref, projectId });
+    const status = readChatStatus({ chats, chatId, ref, projectId, listedError });
     return keep(cache, `${projectId}${keySeparator}${chatId}${keySeparator}${chatKey(status)}`, status);
-  }, [chatId, chats, projectId, sessions]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-};
-
-/**
- * The group label's live count and its *Close idle* set (v2 D5, D19).
- *
- * Both are registry facts — `sessionsCloseSuggestions` is the one closable
- * policy, in touch order (R9) — so the label wakes on the registry alone.
- *
- * @returns The live count and the *Close idle* set.
- * @public
- */
-export const useLiveNow = (): LiveNowSummary => {
-  const sessions = useSessions();
-  const cache = useRef<{ key: string; value: LiveNowSummary } | undefined>(undefined);
-  const getSnapshot = useCallback(() => {
-    const { context } = sessions.getSnapshot();
-    const summary = { projects: Object.keys(context.refs).length, idleProjectIds: sessionsCloseSuggestions(context) };
-    return keep(cache, [summary.projects, ...summary.idleProjectIds].join(keySeparator), summary);
-  }, [sessions]);
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      const subscription = sessions.subscribe(listener);
-      return () => {
-        subscription.unsubscribe();
-      };
-    },
-    [sessions],
-  );
+  }, [chatId, chats, listedError, projectId, sessions]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 };
 
@@ -863,9 +912,8 @@ export type SidebarCommands = Readonly<{
 /**
  * The sidebar's verbs, so a row's controls hold no actor plumbing.
  *
- * Every one of them is an event on a machine that already owns the decision:
- * the chat's own `close`, the registry's `close` and focus's `openRequested`. Nothing here
- * decides anything.
+ * Each one hands the decision to its owner: the chat store's Stop for the row's own copy (`stopRun` with
+ * `close-chat`), the registry's `close` and focus's `openRequested`. Nothing here decides anything.
  *
  * @returns The verbs.
  * @public
@@ -876,13 +924,11 @@ export const useSidebarCommands = (): SidebarCommands => {
   const chatSessions = useChatSessionStore();
   return useMemo(
     () => ({
-      /* Two owners, one verb (P63): the store stops the run — the same
-       * `stopRequest` the composer's *Stop* sends — and the chat's machine
-       * records that the person stopped it, so the row reads `Stopped` instead
-       * of vanishing. */
+      /* One verb (P63): the store's Stop takes back a send not yet handed over, withdraws a gesture still being
+       * admitted, or ends the run, and the row reads `Stopped` while it is pending (turn reduction TD4 rule 1). */
       closeChat: (projectId, chatId) => {
-        chatSessions.stopRun(chatId, 'close-chat');
-        chatReferencesOf(sessions, chatSessions, projectId).get(chatId)?.send({ type: 'close' });
+        /* The row's own copy (project identity W8): a bare chat id resolves to the copy opened last. */
+        chatSessions.stopRun({ routeKey: projectId, chatId }, 'close-chat');
       },
       closeProject: (projectId) => {
         const session = projectSessionOf(sessions, projectId);

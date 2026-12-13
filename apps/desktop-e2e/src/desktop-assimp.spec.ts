@@ -151,7 +151,7 @@ const exportToProject = async (
   await page.locator('[cmdk-list]').first().waitFor();
   const requestedFormat = page.locator(`[cmdk-item][data-value="${extension}"]`);
   if (!(await requestedFormat.isVisible())) {
-    await page.getByRole('button', { name: /^More formats/u }).click();
+    await page.getByRole('option', { name: /^More formats/u }).click();
   }
   await requestedFormat.click();
 

@@ -13,8 +13,11 @@ import {
   readDocumentBuildId,
   retiredServiceWorkerFile,
   serviceWorkerFile,
+  serviceWorkerLists,
 } from '#scripts/build-service-worker.js';
-import { precacheListFile } from '#scripts/precache-list.js';
+import { completeDocuments } from '#offline/service-worker-store.js';
+import { catalogueListFile, precacheListFile } from '#scripts/precache-list.js';
+import type { ClientBuildView } from '#scripts/precache-list.js';
 
 type Listener = (event: { waitUntil(promise: Promise<unknown>): void }) => void;
 
@@ -46,6 +49,7 @@ describe('the kill switch build (PL7)', () => {
       readFileSync(join(buildDirectory, 'client', serviceWorkerFile), 'utf8'),
     );
     expect(JSON.parse(readFileSync(join(buildDirectory, precacheListFile), 'utf8'))).toStrictEqual([]);
+    expect(JSON.parse(readFileSync(join(buildDirectory, catalogueListFile), 'utf8'))).toStrictEqual([]);
   });
 
   it('should activate at once, take every page, delete the worker’s caches and unregister, answering no fetch', async () => {
@@ -102,5 +106,48 @@ describe('readDocumentBuildId (FP3)', () => {
 
   it('should answer 0 for a document that publishes none', () => {
     expect(readDocumentBuildId('<!doctype html><title>Tau</title>')).toBe(0);
+  });
+});
+
+describe("the worker's lists (offline PWA blueprint revision 6, OW1)", () => {
+  const output: Readonly<Record<string, string>> = {
+    '__shell/home/index.html': '<script type="module" src="/assets/entry-a.js"></script>',
+    'assets/entry-a.js': 'entry',
+    'assets/file-manager.worker-b.js': 'import "./fs-c.js";',
+    'assets/fs-c.js': 'fs',
+    'assets/object-store.worker-d.js': 'object store',
+    'assets/viewer-e.js': 'viewer',
+    'assets/opencascade_single-f.wasm': 'kernel',
+  };
+  const build: ClientBuildView = {
+    readText: (relativePath) => output[relativePath],
+    exists: (relativePath) => relativePath in output,
+    manifest: { 'app/entry.client.tsx': { file: 'assets/entry-a.js' } },
+    files: Object.keys(output),
+  };
+  const home = '/__shell/home/index.html';
+  const lists = serviceWorkerLists({
+    documents: [{ document: home, roots: [] }],
+    build,
+    bootWorkers: ['file-manager.worker', 'object-store.worker'],
+  });
+  const bootFiles = ['/assets/file-manager.worker-b.js', '/assets/fs-c.js', '/assets/object-store.worker-d.js'];
+
+  it('should install the boot workers and keep them out of every class closure', () => {
+    expect(lists.files).toStrictEqual([home, '/assets/entry-a.js', ...bootFiles].toSorted());
+    expect(lists.closures).toStrictEqual({ [home]: ['/assets/entry-a.js'] });
+  });
+
+  it('should still answer a class from its cache when a boot worker failed at install', () => {
+    const stored = new Set(lists.files.filter((url) => url !== '/assets/file-manager.worker-b.js'));
+
+    expect([...completeDocuments(lists.closures, (url) => url, stored)]).toStrictEqual([home]);
+  });
+
+  it('should write the catalogue in fill order, the boot tier first and no pack', () => {
+    expect(lists.catalogue).toStrictEqual([
+      ...lists.files.map((url) => ({ url, group: 'boot' })),
+      { url: '/assets/viewer-e.js', group: 'S1' },
+    ]);
   });
 });

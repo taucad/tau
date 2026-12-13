@@ -12,8 +12,12 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
@@ -40,6 +44,11 @@ import {
 import { stringToColor } from '@taucad/ui-core/utils/color.utils';
 import { cn } from '@taucad/ui/utils/cn';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
+import { useIsPaneHeaderHosted } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { PaneHeaderMenuFill } from '#components/ui/floating-panel.js';
+import { HostedUnitPane } from '@taucad/workbench-panes/paneview/hosted-unit';
+import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
+import { paneTitle } from '#workbench-records/pane-titles.js';
 
 const defaultLogLevels: Record<LogLevel, boolean> = {
   error: true,
@@ -63,6 +72,8 @@ type ConsolePanelParams = {
   totalCount: number;
   query: string;
   displayConfig: DisplayConfig;
+  /** Under a hosted header the unit fills the drawer, with no section card. */
+  isHosted?: boolean;
 };
 
 const getComponentColor = (component: string | undefined): string =>
@@ -220,7 +231,10 @@ const ConsolePanelBody = ({ params }: { readonly params: ConsolePanelParams }): 
   }
 
   return (
-    <div data-slot='console-unit-surface' className={cn('relative h-full', paneviewAttachedBodyClassName)}>
+    <div
+      data-slot='console-unit-surface'
+      className={cn('relative h-full', !params.isHosted && paneviewAttachedBodyClassName)}
+    >
       {content}
     </div>
   );
@@ -324,6 +338,62 @@ const ConsolePaneview = ({
   );
 };
 
+/** No pane source: the logs only need the host's models, the model on screen and their icons. */
+const noPaneSources = {};
+
+type ConsoleUnitsProperties = {
+  readonly entryPaths: string[];
+  readonly mainEntryPath: string;
+  readonly projections: Map<string, { logs: ConsoleLog[]; totalCount: number }>;
+  readonly query: string;
+  readonly displayConfig: DisplayConfig;
+};
+
+/**
+ * The models' logs: under a hosted header (a phone drawer) the shared hosted-unit pane with one model's logs filling
+ * the drawer and the model pill as the title (Mobile UI Policy, Rule 14); elsewhere a section per model.
+ *
+ * @param properties - The models, the main one, their filtered logs and the display options.
+ * @returns The logs.
+ */
+function ConsoleUnits(properties: ConsoleUnitsProperties): React.JSX.Element {
+  const isHosted = useIsPaneHeaderHosted();
+  if (isHosted) {
+    return <HostedConsole {...properties} />;
+  }
+  return <ConsolePaneview {...properties} />;
+}
+
+/**
+ * One model's logs under a hosted header.
+ *
+ * @param props - The models, their filtered logs and the display options.
+ * @returns The hosted logs.
+ */
+function HostedConsole({ entryPaths, projections, query, displayConfig }: ConsoleUnitsProperties): React.JSX.Element {
+  const units = useMemo(() => entryPaths.map((entryPath) => ({ entryPath, graphicsRef: undefined })), [entryPaths]);
+  return (
+    <ProjectWorkbenchPanesHost sources={noPaneSources}>
+      <HostedUnitPane units={units} description='Choose the model whose logs to show.'>
+        {({ entryPath }) => (
+          <div data-slot='console-hosted-unit' className='size-full min-h-0'>
+            <ConsolePanelBody
+              params={{
+                entryPath,
+                logs: projections.get(entryPath)?.logs ?? [],
+                totalCount: projections.get(entryPath)?.totalCount ?? 0,
+                query,
+                displayConfig,
+                isHosted: true,
+              }}
+            />
+          </div>
+        )}
+      </HostedUnitPane>
+    </ProjectWorkbenchPanesHost>
+  );
+}
+
 export const ChatConsole = memo(function ChatConsole(): React.JSX.Element {
   const { geometryUnits, logRef, mainEntryPath } = useProject();
   const [query, setQuery] = useState('');
@@ -368,104 +438,140 @@ export const ChatConsole = memo(function ChatConsole(): React.JSX.Element {
     }
     return result;
   }, [allLogs, enabledLevels, entryPaths, query]);
+  /* In a phone drawer the header hosts the log actions: they fold behind its ⋯ and the search field behind its filter
+     toggle, so no toolbar sits under the header (Mobile UI Policy, Rule 6a). The desktop pane keeps its row. */
+  const isHeaderHosted = useIsPaneHeaderHosted();
+  const displayName = (key: keyof DisplayConfig): string =>
+    key.replaceAll(/([A-Z])/g, ' $1').replace(/^./, (value) => value.toUpperCase());
+  const levelItems = Object.values(logLevels).map((level) => (
+    <DropdownMenuCheckboxItem
+      key={level}
+      checked={enabledLevels[level]}
+      onSelect={(event) => {
+        event.preventDefault();
+      }}
+      onCheckedChange={(checked) => {
+        setEnabledLevels((previous) => ({ ...previous, [level]: checked }));
+      }}
+    >
+      <VerbosityBadge level={level} />
+    </DropdownMenuCheckboxItem>
+  ));
+  const displayItems = (Object.keys(defaultDisplayConfig) as Array<keyof DisplayConfig>).map((key) => (
+    <DropdownMenuCheckboxItem
+      key={key}
+      checked={displayConfig[key]}
+      onSelect={(event) => {
+        event.preventDefault();
+      }}
+      onCheckedChange={(checked) => {
+        setDisplayConfig((previous) => ({ ...previous, [key]: checked }));
+      }}
+    >
+      {displayName(key)}
+    </DropdownMenuCheckboxItem>
+  ));
+  const clearLogs = (): void => {
+    logRef.send({ type: 'clearLogs' });
+  };
+  const searchInput = (
+    <SearchInput
+      aria-label='Filter logs'
+      autoComplete='off'
+      className='h-7 min-w-0 flex-1 bg-background md:pointer-coarse:h-8'
+      placeholder='Filter logs…'
+      value={query}
+      onChange={(event) => {
+        setQuery(event.target.value);
+      }}
+      onClear={() => {
+        setQuery('');
+      }}
+    />
+  );
 
   return (
     <PaneSurface>
       <div data-slot='console-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-        <div
-          data-slot='console-filter'
-          // The log actions stay in reach on a phone, where the search field folds behind the header toggle.
-          className='flex shrink-0 items-center justify-end gap-1 bg-sidebar px-2 pt-2 text-muted-foreground'
-        >
-          <PaneSearchRegion className='min-w-0 flex-1'>
-            <SearchInput
-              aria-label='Filter logs'
-              autoComplete='off'
-              className='h-7 min-w-0 flex-1 bg-background md:pointer-coarse:h-10'
-              placeholder='Filter logs…'
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-              }}
-              onClear={() => {
-                setQuery('');
-              }}
-            />
-          </PaneSearchRegion>
-
-          <DropdownMenu modal={false}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <PaneButton aria-label='Filter by log level'>
-                    <Funnel />
-                  </PaneButton>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent>Filter by log level</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align='end'>
-              <DropdownMenuLabel>Log Levels</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {Object.values(logLevels).map((level) => (
-                <DropdownMenuCheckboxItem
-                  key={level}
-                  checked={enabledLevels[level]}
-                  onSelect={(event) => {
-                    event.preventDefault();
-                  }}
-                  onCheckedChange={(checked) => {
-                    setEnabledLevels((previous) => ({ ...previous, [level]: checked }));
-                  }}
-                >
-                  <VerbosityBadge level={level} />
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <DropdownMenu modal={false}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <PaneButton aria-label='Console settings'>
-                    <Settings />
-                  </PaneButton>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent>Console settings</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align='end' className='w-56'>
-              <DropdownMenuLabel>Display Options</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {(Object.keys(defaultDisplayConfig) as Array<keyof DisplayConfig>).map((key) => (
-                <DropdownMenuCheckboxItem
-                  key={key}
-                  checked={displayConfig[key]}
-                  onSelect={(event) => {
-                    event.preventDefault();
-                  }}
-                  onCheckedChange={(checked) => {
-                    setDisplayConfig((previous) => ({ ...previous, [key]: checked }));
-                  }}
-                >
-                  {key.replaceAll(/([A-Z])/g, ' $1').replace(/^./, (value) => value.toUpperCase())}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <PaneButton
-            tooltip='Clear logs'
-            aria-label='Clear logs'
-            disabled={allLogs.length === 0}
-            onClick={() => {
-              logRef.send({ type: 'clearLogs' });
-            }}
+        {isHeaderHosted ? (
+          <>
+            <PaneHeaderMenuFill title={paneTitle('console')}>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Funnel />
+                  <span>Log levels</span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>{levelItems}</DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Settings />
+                  <span>Display options</span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>{displayItems}</DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuItem disabled={allLogs.length === 0} onSelect={clearLogs}>
+                <Trash />
+                <span>Clear logs</span>
+              </DropdownMenuItem>
+            </PaneHeaderMenuFill>
+            <PaneSearchRegion data-slot='console-filter' className='flex shrink-0 bg-sidebar px-2 pt-2'>
+              {searchInput}
+            </PaneSearchRegion>
+          </>
+        ) : (
+          <div
+            data-slot='console-filter'
+            className='flex shrink-0 items-center justify-end gap-1 bg-sidebar px-2 pt-2 text-muted-foreground'
           >
-            <Trash />
-          </PaneButton>
-        </div>
+            <PaneSearchRegion className='min-w-0 flex-1'>{searchInput}</PaneSearchRegion>
+
+            <DropdownMenu modal={false}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <PaneButton aria-label='Filter by log level'>
+                      <Funnel />
+                    </PaneButton>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Filter by log level</TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent align='end'>
+                <DropdownMenuLabel>Log Levels</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {levelItems}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu modal={false}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <PaneButton aria-label='Console settings'>
+                      <Settings />
+                    </PaneButton>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Console settings</TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent align='end' className='w-56'>
+                <DropdownMenuLabel>Display Options</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {displayItems}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <PaneButton
+              tooltip='Clear logs'
+              aria-label='Clear logs'
+              disabled={allLogs.length === 0}
+              onClick={clearLogs}
+            >
+              <Trash />
+            </PaneButton>
+          </div>
+        )}
 
         <div className='min-h-0 flex-1 overflow-hidden'>
           {entryPaths.length === 0 ? (
@@ -473,7 +579,7 @@ export const ChatConsole = memo(function ChatConsole(): React.JSX.Element {
               <PanelEmptyState icon={Terminal} title='No geometry units.' className='rounded-xl border bg-card' />
             </div>
           ) : (
-            <ConsolePaneview
+            <ConsoleUnits
               entryPaths={entryPaths}
               mainEntryPath={mainEntryPath}
               projections={projections}

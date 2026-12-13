@@ -148,7 +148,7 @@ describe('runtime child render (built, sandboxed)', () => {
         const outcome = await registry.invoke({
           toolCallId: 'built-screenshot',
           toolName: 'screenshot',
-          input: { targetFile: 'main.ts', mode: 'single' },
+          input: { targetFile: 'main.ts', angles: ['isometric'] },
           signal: new AbortController().signal,
         });
 

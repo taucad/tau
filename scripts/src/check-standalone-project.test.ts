@@ -57,11 +57,11 @@ describe('standalone-project oracle', () => {
         },
         opencascadejs: { libcascade: '3.1.0' },
         tscircuit: {
-          '@tscircuit/core': '0.0.1844',
-          '@tscircuit/capacity-autorouter': '0.0.879',
+          '@tscircuit/core': '0.0.2509',
+          '@tscircuit/capacity-autorouter': '0.0.1165',
           typescript: '5.9.3',
           '@tscircuit/soup-util': '0.0.41',
-          'connectivity-map': '1.0.0',
+          earcut: '3.2.4',
         },
       };
       for (const [kernel, dependencies] of Object.entries(expected)) {

@@ -49,7 +49,8 @@ import type { AskAwayCopy, AwayCopyChoice } from '#hooks/use-open-cloud-project.
 import { getWorkingCopiesOfProject } from '@taucad/files-ui/filesystem/handle-store';
 import { useRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { useProjects } from '#hooks/use-projects.js';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { cloudProjectOf } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { AwayCopyEntry } from '@taucad/project-library/runtime/project-library-storage';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
 import { projectSessionIdleWindowMilliseconds } from '#machines/project-session.machine.js';
@@ -210,7 +211,7 @@ const heldCopiesNotice = ({ away, unknown, cloudHeld }: MissingProjectCopies): P
         icon: FolderX,
         tone: 'neutral',
         title: 'This project can’t be opened from this device',
-        description: `${copiesIn(unknown)}, and Tau can’t read it as a project. See what’s wrong in the project library, or download another copy from Tau Cloud.`,
+        description: `${copiesIn(unknown)}, and Tau can’t read it as a project. See what’s wrong in the project library, or download another copy from the cloud.`,
         actions: [{ ...showInLibraryAction, isPrimary: true }, downloadCopyAction],
       };
     }
@@ -240,7 +241,7 @@ const heldCopiesNotice = ({ away, unknown, cloudHeld }: MissingProjectCopies): P
     title: 'This project is in a folder that isn’t connected',
     description: `${copiesIn(away)}. ${
       cloudHeld
-        ? 'Reconnect the folder to open it, or download another copy from Tau Cloud.'
+        ? 'Reconnect the folder to open it, or download another copy from the cloud.'
         : 'Reconnect the folder to open it.'
     }${unsynced ? ' That copy may hold changes that aren’t backed up.' : ''}`,
     actions: [
@@ -561,10 +562,12 @@ const noticeHeading = (state: ProjectRouteState): string => {
  */
 export const ProjectRouteNotice = ({ state }: { readonly state: ProjectRouteState }): React.JSX.Element | undefined => {
   const segment = state.kind === 'missing' ? state.slugs?.projectSlug : undefined;
-  return segment !== undefined && projectIdSchema.safeParse(segment).success ? (
-    <AddressedProjectNotice state={state} projectId={segment} />
-  ) : (
+  /* The address names a project through the row its key names, or as a migrated row's own key; never by a guess. */
+  const addressed = segment === undefined ? undefined : cloudProjectOf(segment);
+  return addressed === undefined ? (
     <RouteNotice state={state} />
+  ) : (
+    <AddressedProjectNotice state={state} projectId={addressed} />
   );
 };
 
@@ -577,7 +580,7 @@ function AddressedProjectNotice({
   projectId,
 }: {
   readonly state: ProjectRouteState;
-  readonly projectId: string;
+  readonly projectId: ProjectId;
 }): React.JSX.Element | undefined {
   const { projects, awayCopies, unknownCopies } = useProjects({ scope: 'all' });
   const { getProjectLibraryState } = useProjectManager();

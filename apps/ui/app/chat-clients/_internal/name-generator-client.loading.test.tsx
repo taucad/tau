@@ -2,6 +2,10 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type * as Ai from 'ai';
 import { useNameGeneratorPartsClient } from '#chat-clients/_internal/name-generator-client.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const firstProject = projectIdSchema.parse('proj_projectfirst000000000');
+const secondProject = projectIdSchema.parse('proj_projectsecond00000000');
 
 const sdkLoaded = vi.hoisted(() => vi.fn());
 
@@ -43,10 +47,10 @@ it('should defer the SDK until generation and keep concurrent requests independe
 
   await act(async () => {
     const names = await Promise.all([
-      result.current.generateFromParts([{ type: 'text', text: 'first' }], 'project_first'),
-      result.current.generateFromParts([{ type: 'text', text: 'second' }], 'project_second'),
+      result.current.generateFromParts([{ type: 'text', text: 'first' }], firstProject),
+      result.current.generateFromParts([{ type: 'text', text: 'second' }], secondProject),
     ]);
-    expect(names).toEqual(['project_first', 'project_second']);
+    expect(names).toEqual([firstProject, secondProject]);
   });
 
   expect(sdkLoaded).toHaveBeenCalledOnce();

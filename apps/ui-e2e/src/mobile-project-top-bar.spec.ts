@@ -347,6 +347,8 @@ test.each([
 
     // The view record's write is refused: turning the section on is a change the store cannot confirm.
     await holdProjectFile(viewRecord);
+    // A phone's viewer bar starts closed behind its toggle.
+    await target.click(selectors.getByRole('button', { name: 'Show viewer tools' }), { touch: true });
     await target.click(
       selectors
         .getByRole('group', { name: 'Viewer controls' })

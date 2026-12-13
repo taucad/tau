@@ -181,6 +181,28 @@ export type HostExportFile = ExportFile;
 export type HostImageClient = Pick<RuntimeClient, 'transcode'>;
 
 /**
+ * What became of one model render `export_model` or `send_files` made: `made`, `skipped` (not a model), `too-large`
+ * (past the size gate), `timeout` (past the render budget) or the renderer's failure code. Stated here, not imported,
+ * so the published declarations name no bundled package; the registry's call checks it still takes every outcome.
+ *
+ * @public
+ */
+export type HostRenderOutcomeEvent = Readonly<{
+  tool: 'export_model' | 'send_files';
+  outcome:
+    | 'made'
+    | 'skipped'
+    | 'too-large'
+    | 'timeout'
+    | 'adapter-unavailable'
+    | 'device-lost'
+    | 'driver-unsupported'
+    | 'gpu'
+    | 'parse'
+    | 'encode';
+}>;
+
+/**
  * The runtime surface the daemon's tools need.
  *
  * Projected from the public runtime contract so published declarations never
@@ -659,6 +681,11 @@ export type HostToolRegistryOptions = {
    * `runtimeClient`, for a host whose runtime loads addons.
    */
   readonly imageClient?: (() => Promise<HostImageClient>) | undefined;
+  /**
+   * Records what became of each model render `export_model` and `send_files` make (chat file delivery blueprint,
+   * Observability): `made`, `skipped`, `too-large`, `timeout` or the renderer's failure code. Never shown to the model.
+   */
+  readonly recordRenderOutcome?: ((event: HostRenderOutcomeEvent) => void) | undefined;
   /** Open the one host-owned semantic parameter client for a source target. */
   readonly parameterActor?:
     | ((workspaceRoot: string, targetFile: string) => ParameterActor | Promise<ParameterActor>)
@@ -986,6 +1013,9 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
 
     const { kernelClient, graphics, images } = createRuntimeAgentClients({
       runtime: async () => requireRuntime(),
+      ...(options.recordRenderOutcome === undefined ? {} : { recordRenderOutcome: options.recordRenderOutcome }),
+      /* A cold image runtime starts in about 2.4 s; started with the export, the export's render fits its budget. */
+      warmImageRuntime: true,
       mapRuntimeError: runtimeFailure,
       admissionLimits: async () => {
         if (!runsNativeGeoSpec(options)) {

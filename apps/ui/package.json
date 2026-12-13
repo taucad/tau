@@ -20,6 +20,7 @@
     "@better-auth/api-key": "catalog:",
     "@codemirror/autocomplete": "catalog:",
     "@codemirror/commands": "catalog:",
+    "@codemirror/lang-cpp": "catalog:",
     "@codemirror/lang-javascript": "catalog:",
     "@codemirror/lang-json": "catalog:",
     "@codemirror/lang-markdown": "catalog:",
@@ -164,6 +165,7 @@
     "@types/web-app-manifest": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "bson": "^6.10.4",
+    "lightningcss": "1.32.0",
     "oxc-transform-react": "catalog:",
     "vite": "catalog:",
     "workbox-build": "catalog:"

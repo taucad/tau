@@ -1,7 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { MemoryProvider } from '#backend/memory-provider.js';
+import { resetEpoch } from '#backend/canary.js';
+import { exactPathKey } from '#backend/trust-table.js';
+import type { TrustTable } from '#backend/trust-table.js';
 import { ProjectIndexes } from '#project-index/project-indexes.js';
 import { tauPathPolicy } from '#path-registry.js';
+import { bindSeeded, newSeededTable, trustStorageRootKey } from '#testing/trust-rows.js';
+import { withWriteScope } from '#write-seam.js';
 
 /* A root whose mtimes are trustworthy, with every content read counted (the index's own snapshot aside). */
 const durableRoot = async (): Promise<{ provider: MemoryProvider; reads: () => number }> => {
@@ -134,5 +142,126 @@ describe('facts the index already holds (D12: a first revision from recorded oid
     const facts = await indexesOver(provider).facts('/project', ['unrecorded.txt'], { digests: ['blobOid'] });
 
     expect(facts.get('unrecorded.txt')?.blobOid).toMatch(/^[0-9a-f]{40}$/u);
+  });
+});
+
+/*
+ * STO-25 D3: a root bound to the trust table keeps the racy guard. A row an older build stored with ids is never read
+ * (D4): racy facts are read again, and a compare reports the path racy.
+ */
+describe('ProjectIndexes on a root bound to the trust table', () => {
+  let storage: MemoryProvider;
+  let table: TrustTable;
+  let tableName: string;
+  const indexes: ProjectIndexes[] = [];
+
+  const indexesOn = (): ProjectIndexes => {
+    const made = new ProjectIndexes({
+      resolve: () => ({ provider: storage, path: 'proj', persist: { lockName: 'tau-index:trust:proj' } }),
+      policy: tauPathPolicy,
+      persistDelayMilliseconds: 60_000,
+    });
+    indexes.push(made);
+    return made;
+  };
+
+  /** A file's git blob id: the SHA-1 of `blob <length>\0` and its bytes. */
+  const blobOidOf = (content: string): string => {
+    const bytes = new TextEncoder().encode(content);
+    return createHash('sha1')
+      .update(`blob ${String(bytes.byteLength)}\0`)
+      .update(bytes)
+      .digest('hex');
+  };
+
+  /** Write a file through a plain scope, as an edit does: its row carries its stat. */
+  const write = async (path: string, content: string): Promise<void> =>
+    withWriteScope(storage, { paths: [path] }, async () => storage.writeFile(path, content));
+
+  /** Put a row straight into the table's store, as an older build that kept ids would have left it. */
+  const putRawRow = async (row: Readonly<Record<string, unknown>>): Promise<void> => {
+    const request = indexedDB.open(tableName, 1);
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      request.addEventListener('success', () => {
+        resolve(request.result);
+      });
+      request.addEventListener('error', () => {
+        reject(request.error ?? new Error('open failed'));
+      });
+    });
+    try {
+      const transaction = database.transaction(['rows'], 'readwrite');
+      transaction.objectStore('rows').put(row);
+      await new Promise<void>((resolve, reject) => {
+        transaction.addEventListener('complete', () => {
+          resolve();
+        });
+        transaction.addEventListener('error', () => {
+          reject(transaction.error ?? new Error('put failed'));
+        });
+      });
+    } finally {
+      database.close();
+    }
+  };
+
+  /** Reads of `proj/a.ts`'s bytes. */
+  const reads = (): (() => number) => {
+    const spy = vi.spyOn(storage, 'readFile');
+    return () => spy.mock.calls.filter(([path]) => path === 'proj/a.ts').length;
+  };
+
+  beforeEach(async () => {
+    storage = new MemoryProvider();
+    Object.defineProperty(storage, 'capabilities', {
+      value: { ...storage.capabilities, persistent: true, trustworthyMtime: true },
+    });
+    ({ table, name: tableName } = await newSeededTable());
+    await resetEpoch({ table, store: storage });
+    bindSeeded(storage, {
+      table,
+      realm: 'realm-live',
+      key: exactPathKey,
+      layout: 'project-directories',
+      policy: tauPathPolicy,
+      storageRootKey: trustStorageRootKey,
+    });
+  });
+
+  afterEach(() => {
+    for (const made of indexes.splice(0)) {
+      made.dispose();
+    }
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('should read racy facts again and report the path racy, whatever ids its row carries', async () => {
+    /* Date stands still, so every measure falls inside the racy window of the write however slow the runner. */
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    await write('proj/a.ts', 'abc');
+    /* An older build's row: the same stat, with ids of other bytes that nothing may take. */
+    const rootId = await storage.readFile('proj/.tau/index/root-id', 'utf8');
+    const root = rootId.trim();
+    const row = await table.row(root, 'proj/a.ts');
+    expect(row).toBeDefined();
+    await putRawRow({
+      ...row,
+      ids: { blobOid: blobOidOf('stale'), sha256: 'c'.repeat(64) },
+      heldIds: { blobOid: blobOidOf('held') },
+    });
+    await expect(table.row(root, 'proj/a.ts')).resolves.toHaveProperty('ids.blobOid', blobOidOf('stale'));
+    const projectIndexes = indexesOn();
+    /* The first request measures, within the racy window of the write. */
+    await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+    const read = reads();
+
+    const facts = await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+    const compared = await projectIndexes.compare('/proj');
+
+    expect(facts.get('a.ts')?.blobOid).toBe(blobOidOf('abc'));
+    expect(projectIndexes.get('/proj')?.trusted('a.ts')).toBe(false);
+    expect(read()).toBe(1);
+    expect(compared.racy).toEqual(['a.ts']);
   });
 });

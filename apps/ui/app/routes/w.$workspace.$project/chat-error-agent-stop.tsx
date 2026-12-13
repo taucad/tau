@@ -225,35 +225,38 @@ export const ChatErrorAgentStop = memo(function ({
       <Button
         variant='outline'
         size='xs'
+        glyph='sm'
         onClick={() => {
           regenerate();
         }}
       >
-        <RefreshCcw className='size-3.5' />
+        <RefreshCcw />
         Try again
       </Button>
     ) : primary === 'resume' ? (
       <Button
         variant='outline'
         size='xs'
+        glyph='sm'
         disabled={heldUntil !== undefined}
         onClick={() => {
           continueChat();
         }}
       >
-        <Play className='size-3.5' />
+        <Play />
         {heldUntil === undefined ? 'Resume' : `Resume at ${heldUntil}`}
       </Button>
     ) : primary === 'new-chat' ? (
       <Button
         variant='outline'
         size='xs'
+        glyph='sm'
         disabled={!canOpenNewChat}
         onClick={() => {
           void openNewChat({ activeExecution: execution });
         }}
       >
-        <MessageSquarePlus className='size-3.5' />
+        <MessageSquarePlus />
         New chat
       </Button>
     ) : null;
@@ -263,8 +266,8 @@ export const ChatErrorAgentStop = memo(function ({
      * opens the model picker. */
     <ChatExecutionSelector popoverProperties={{ align: 'end' }}>
       {() => (
-        <Button variant='outline' size='xs'>
-          <Repeat className='size-3.5' />
+        <Button variant='outline' size='xs' glyph='sm'>
+          <Repeat />
           Switch agent
         </Button>
       )}

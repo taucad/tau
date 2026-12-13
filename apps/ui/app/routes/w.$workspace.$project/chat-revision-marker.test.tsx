@@ -70,7 +70,6 @@ vi.mock('#hooks/use-revision-status.js', async () => {
 vi.mock('#hooks/use-sidebar-status.js', () => ({
   useChatSidebarStatus: vi.fn(),
   useProjectSidebarRow: vi.fn(),
-  useLiveNow: vi.fn(),
   useSidebarCommands: vi.fn(),
   selectChatStatus: vi.fn(),
   selectProjectedChatStatus: vi.fn(),

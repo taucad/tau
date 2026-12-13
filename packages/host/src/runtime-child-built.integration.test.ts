@@ -58,9 +58,12 @@ let child: RuntimeChildHandle | undefined;
 const originalDirectory = process.cwd();
 
 beforeAll(async () => {
-  /* The cli package resolves this package's source, so its bin needs only its own build. */
+  /* The cli package resolves this package's source, so its bin needs only its own build and the private libraries it
+   * bundles: its declaration step refuses a bundled library that builds but has no `dist` (`assertBundledMirror` in
+   * `@taucad/nx/bundled-declarations`), and `build-libraries` builds exactly that closure. */
   /* Nx's own entry under this Node.js: Windows starts `pnpm` only as `pnpm.cmd`, which needs a shell. */
   const nx = join(dirname(createRequire(join(repoRoot, 'package.json')).resolve('nx/package.json')), 'dist/bin/nx.js');
+  await execFileAsync(process.execPath, [nx, 'run', 'cli:build-libraries'], { cwd: repoRoot });
   await execFileAsync(process.execPath, [nx, 'build', 'cli', '--excludeTaskDependencies'], { cwd: repoRoot });
   workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-built-child-'));
   await writeFile(join(workspaceRoot, 'main.ts'), replicadBox, 'utf8');

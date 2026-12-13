@@ -181,6 +181,11 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
   if (separated === undefined) {
     throw new Error(`Project locator not found: ${key}`);
   }
+  /* The mark was cleared meanwhile (another tab chose Keep in sync): the row still names the original, so the
+   * separation is not reported done (W9 review). */
+  if (separated.projectId !== becomes) {
+    throw new Error(`This copy was kept in sync while it was being separated; open it again to choose: ${key}`);
+  }
   if (next !== key) {
     /* The row moved: the old key's cleanup is recorded and retried at the next start, and never stops the handoff to
      * the new key (W9 review). */

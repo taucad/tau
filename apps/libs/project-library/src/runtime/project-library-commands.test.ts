@@ -81,7 +81,12 @@ const separation = vi.hoisted(() => ({
   /* W9: the workspace rows, and each copy's `.git` hold evidence by its directory. */
   workspaces: [] as Array<{ workspaceId: string; name: string; path?: string }>,
   holds: new Map<string, boolean>(),
+  /* What another tab does just before a step, once. */
+  meanwhile: new Map<string, () => void>(),
   crash(step: string): void {
+    const other = separation.meanwhile.get(step);
+    separation.meanwhile.delete(step);
+    other?.();
     if (separation.crashAt === step) {
       separation.crashAt = undefined;
       throw new Error(`crashed at ${step}`);
@@ -729,6 +734,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     separation.rows = new Map();
     separation.dropped = [];
     separation.crashAt = undefined;
+    separation.meanwhile.clear();
     separation.workspaces = [];
   });
 
@@ -743,6 +749,20 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     /* The key did not move: its device state stays where it is. */
     expect(copy.worker.updateEditorState).not.toHaveBeenCalled();
     expect(copy.registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+  });
+
+  /* W9 review: another tab chose Keep in sync between the hold check and the row's write; the mark is gone. */
+  it('should not report a separation done when its row was kept in sync meanwhile', async () => {
+    const copy = separateWith(minted);
+    separation.meanwhile.set('row', () => {
+      const { separating: _mark, ...kept } = separation.rows.get(minted)!;
+      separation.rows.set(minted, kept as ModelRow);
+    });
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+
+    expect(separation.rows.get(minted)).toMatchObject({ projectId: p1 });
+    expect(copy.registry.sent).toEqual([]);
   });
 
   it('should move a migrated copy to a minted key with its library state and layout, and release the old key (I15)', async () => {

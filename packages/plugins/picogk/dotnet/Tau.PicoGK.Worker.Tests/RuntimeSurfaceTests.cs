@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -224,17 +225,67 @@ public sealed class RuntimeSurfaceTests
         Assert.Null(RuntimeSurface.ResolveLoaded("Tau.Absent.Assembly", "System.String"));
     }
 
-    private static WorkerException Refuse(string source, params RuntimeGap[] gaps)
+    private static IReadOnlyList<Issue> Refuse(string source, params RuntimeGap[] gaps)
     {
         var compilation = Compilation(source).AddSyntaxTrees(
             CSharpSyntaxTree.ParseText("public static class Unnamed { public static List<int> Values() => [1]; }", Latest));
-        return Assert.Throws<WorkerException>(() => CompilationService.ThrowRuntimeGaps(compilation, gaps));
+        var issues = CompilationService.RuntimeGapIssues(compilation, gaps);
+        Assert.Equal(gaps, issues.Select(issue => issue.Gap));
+        return [.. issues.Select(issue => issue.Issue)];
     }
 
     [Fact]
     public void NoGapRefusesNothing()
     {
-        CompilationService.ThrowRuntimeGaps(Compilation("public static class Model { }"), []);
+        Assert.Empty(CompilationService.RuntimeGapIssues(Compilation("public static class Model { }"), []));
+    }
+
+    private static readonly RuntimeGap[] Reachable =
+    [
+        new("System.Diagnostics.Process", "System.Diagnostics.Process", null, true),
+        new("System.Diagnostics.Process", "System.Diagnostics.ProcessStartInfo", null, true),
+        new("System.Text.RegularExpressions", "System.Text.RegularExpressions.Regex", "Matches", false),
+        new("System.Text.RegularExpressions", "System.Text.RegularExpressions.Regex", "Replace", false),
+        new("System.Collections.Immutable", "System.Collections.Frozen.FrozenSet", null, false),
+    ];
+
+    private static IReadOnlyList<RuntimeGap> Reached(Exception error) => RuntimeSurface.Reached(error, Reachable, gap => gap);
+
+    [Fact]
+    public void AMissingAssemblyReachesOnlyItsOwnGaps()
+    {
+        var load = new FileNotFoundException(
+            "Could not load file or assembly",
+            "System.Diagnostics.Process, Version=11.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a");
+        Assert.Equal(Reachable[..2], Reached(new TargetInvocationException(load)));
+        Assert.Equal(Reachable[..2], Reached(new FileLoadException("Could not load", "System.Diagnostics.Process")));
+    }
+
+    [Fact]
+    public void AModelsOwnMissingFileIsNotAGap()
+    {
+        Assert.Empty(Reached(new FileNotFoundException("Could not find file", "/workspace/mesh-cache/v3.bin")));
+        Assert.Empty(Reached(new FileNotFoundException("Could not find file")));
+        Assert.Empty(Reached(new FileLoadException("Could not load")));
+        Assert.Empty(Reached(new InvalidOperationException("Exact mesh CSG failed", new IOException("disk"))));
+        Assert.Empty(RuntimeSurface.Reached(new TypeLoadException("trimmed"), Array.Empty<RuntimeGap>(), gap => gap));
+    }
+
+    [Fact]
+    public void AMissingTypeOrMemberReachesTheGapsItNames()
+    {
+        var type = new TypeLoadException("Could not load type 'System.Collections.Frozen.FrozenSet'");
+        // TypeLoadException carries its type name only through its private serialization constructor; one
+        // without a name falls back to every gap, which the type-name case narrows.
+        Assert.Equal(Reachable, Reached(type));
+        var named = (TypeLoadException)typeof(TypeLoadException).GetConstructor(
+            BindingFlags.NonPublic | BindingFlags.Instance, [typeof(string), typeof(string), typeof(string), typeof(int)])!
+            .Invoke(["System.Collections.Frozen.FrozenSet", "System.Collections.Immutable", null, 0]);
+        Assert.Equal([Reachable[4]], Reached(new TypeInitializationException("Model", named)));
+        Assert.Equal(
+            [Reachable[2]],
+            Reached(new MissingMethodException("Method not found: 'System.Text.RegularExpressions.Regex.Matches(System.String, System.String)'.")));
+        Assert.Equal(Reachable, Reached(new MissingFieldException("Field not found: 'Model.Absent'.")));
     }
 
     [Fact]
@@ -252,9 +303,8 @@ public sealed class RuntimeSurfaceTests
                 }
             }
             """;
-        var exception = Refuse(source, new RuntimeGap(
-            "System.Runtime.InteropServices", "System.Runtime.InteropServices.CollectionsMarshal", null, true));
-        var issue = Assert.Single(exception.Issues);
+        var issue = Assert.Single(Refuse(source, new RuntimeGap(
+            "System.Runtime.InteropServices", "System.Runtime.InteropServices.CollectionsMarshal", null, true)));
         Assert.Equal("CS_TAU_BROWSER_API", issue.Code);
         Assert.Equal(
             "'System.Runtime.InteropServices.CollectionsMarshal' is not available in the browser: the browser runtime does not include the 'System.Runtime.InteropServices' assembly. A collection expression '[...]' that builds a List<T> uses it; write 'new List<T> { ... }' instead.",
@@ -277,14 +327,13 @@ public sealed class RuntimeSurfaceTests
                 }
             }
             """;
-        var exception = Refuse(
+        var issues = Refuse(
             source,
             new RuntimeGap("System.Runtime", "System.Text.StringBuilder", "Append", false),
             new RuntimeGap("System.Runtime", "System.Text.StringBuilder", ".ctor", false),
             new RuntimeGap("RuntimeSurfaceModel", "Model+Inner", null, false),
             new RuntimeGap("System.Runtime", "System.Text.StringBuilder", "Capacity", false),
             new RuntimeGap("System.Runtime.InteropServices", "System.Runtime.InteropServices.CollectionsMarshal", null, true));
-        var issues = exception.Issues;
         Assert.Equal(5, issues.Count);
         Assert.Equal(
             "'System.Text.StringBuilder.Append' is not available in the browser: the browser runtime's 'System.Runtime' does not include it. Use another API, or build this model in Tau Desktop.",
@@ -302,9 +351,9 @@ public sealed class RuntimeSurfaceTests
     [Fact]
     public void AGapThatNoSyntaxExplainsIsReportedWithoutALocation()
     {
-        var exception = Refuse(
+        var issues = Refuse(
             "namespace Space { public static class Model { public static int Run() => 1; } }",
             new RuntimeGap("System.Runtime.InteropServices", "System.Runtime.InteropServices.CollectionsMarshal", null, true));
-        Assert.Null(Assert.Single(exception.Issues).Location);
+        Assert.Null(Assert.Single(issues).Location);
     }
 }

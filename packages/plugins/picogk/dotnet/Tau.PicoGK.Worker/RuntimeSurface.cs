@@ -16,10 +16,40 @@ internal sealed record RuntimeGap(string Assembly, string Type, string? Member, 
 /// against the full framework reference pack but ships a trimmed runtime, so a model can compile
 /// cleanly and still name an assembly, type or member the trimmer removed; the runtime then fails
 /// with "Could not load file or assembly" or a missing-member error part way through a build.
-/// Reading the emitted metadata first turns that into a compile-time diagnostic.
+/// Reading the emitted metadata at compile time lets that failure, if the run reaches it, name the API at the
+/// line that uses it.
 /// </summary>
 internal static class RuntimeSurface
 {
+    /// <summary>
+    /// The gaps a failed run reached: <paramref name="error"/>, or an exception it wraps, is the runtime failing
+    /// to load one of their assemblies, types or members. Empty when the failure is anything else, including a
+    /// model's own missing file, so that error is reported as it is.
+    /// </summary>
+    internal static IReadOnlyList<T> Reached<T>(Exception error, IReadOnlyList<T> gaps, Func<T, RuntimeGap> gapOf)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            switch (current)
+            {
+                case FileNotFoundException or FileLoadException:
+                    var file = current is FileNotFoundException notFound ? notFound.FileName : ((FileLoadException)current).FileName;
+                    var name = file?.Split(',')[0].Trim();
+                    var assemblies = gaps.Where(gap => gapOf(gap).AssemblyMissing && gapOf(gap).Assembly == name).ToArray();
+                    if (assemblies.Length > 0) return assemblies;
+                    break;
+                case TypeLoadException typeLoad:
+                    var types = gaps.Where(gap => gapOf(gap).Type == typeLoad.TypeName).ToArray();
+                    return types.Length > 0 ? types : gaps;
+                case MissingMemberException missing:
+                    var members = gaps.Where(gap => gapOf(gap).Member is { } member
+                        && missing.Message.Contains(member, StringComparison.Ordinal)).ToArray();
+                    return members.Length > 0 ? members : gaps;
+            }
+        }
+        return [];
+    }
+
     // The runtime binds a member reference against its parent type and that type's bases, so this does too.
     private const BindingFlags Members =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.FlattenHierarchy;

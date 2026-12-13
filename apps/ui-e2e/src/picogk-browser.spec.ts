@@ -230,9 +230,43 @@ test('runs a model that uses the framework APIs authors reach for', async () => 
   await target.expectCount(selectors.getByRole('button', { name: /^Build failed\. Issues: /u }), 0);
 });
 
+test('runs a model that names a framework API the browser lacks only on a path it never takes', async () => {
+  await openExample('boolean-shell');
+  /*
+   * A model may keep a desktop-only fallback, such as launching a tool when a cache misses. The runtime
+   * loads a method's framework code only when that method first runs, so the untaken fallback must not
+   * refuse the build.
+   */
+  const model = [
+    'using System.Diagnostics;',
+    'using System.Numerics;',
+    'using PicoGK;',
+    '',
+    'Library.Go(0.7f, () =>',
+    '{',
+    '    var radius = Environment.ProcessorCount > 0 ? 10.0f : Spawn();',
+    '    using var sphere = Voxels.voxSphere(Vector3.Zero, radius);',
+    '    Library.oViewer().Add(sphere);',
+    '});',
+    '',
+    'static float Spawn()',
+    '{',
+    '    using var process = Process.Start("node");',
+    '    return process?.Id ?? 0;',
+    '}',
+    '',
+  ].join('\n');
+  await writeWorkbenchFile('main.cs', model);
+  expect(await readWorkbenchTree(), 'the edit reached the project').toMatchObject({ '/main.cs': model });
+  await target.reload();
+  await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), firstFrame);
+  await target.expectGeometryFramed();
+  await target.expectCount(selectors.getByRole('button', { name: /^Build failed\. Issues: /u }), 0);
+});
+
 test('refuses a framework API the browser runtime does not ship, at the line that uses it', async () => {
   await openExample('boolean-shell');
-  // Regex stays trimmed to what the host uses, so its `Matches` is missing at run time.
+  // Regex stays trimmed to what the host uses, so its `Matches` is missing when the model runs it.
   const model = [
     'using System.Numerics;',
     'using System.Text.RegularExpressions;',

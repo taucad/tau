@@ -1551,6 +1551,14 @@
       "owner": "filesystem speed phase SP2c"
     },
     {
+      "id": "REVISIONS-CONTROL-RECORD-RENAME-RETRY",
+      "bound": "Control-plane record rename retry while its target is busy (EBUSY; on Windows also EPERM and EACCES): 5 ms doubling to 640 ms, nine attempts and about 1.3 s in all; the last busy failure removes the sibling and is thrown",
+      "site": "packages/revisions/src/control-plane-records.ts",
+      "token": "setTimeout(resolve, wait)",
+      "class": "Backoff",
+      "owner": "project identity W9"
+    },
+    {
       "id": "LSP-INDEX-MIRROR-RETRY",
       "bound": "Language-worker index mirror feed retry after a failed index ask: 250 ms, doubling to at most 8 s (indexMirrorRetryBackoff, indexMirrorRetryCeiling); reset on a successful ask, replaced by an immediate ask on the next change set, cleared on dispose",
       "site": "apps/libs/lsp-fs/src/sync/sync-fs-server.ts",

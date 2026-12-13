@@ -1005,6 +1005,27 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
   });
 
+  /* W10 review: an identity record the undo cannot parse names nothing it wrote: the undo goes on and its record goes. A
+   * record it cannot read is kept for a later start. */
+  it('should finish an undo over an identity it cannot parse, and keep one whose identity cannot be read', async () => {
+    const copy = separateWith(minted);
+    const identityPath = `/projects/${minted}/.tau/project.json`;
+    copy.files.set(identityPath, '{ not json');
+    copy.chats.set('c1', { ...copy.chats.get('c1')!, resourceId: p2 });
+    separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
+    copy.disk.identityFailure = Object.assign(new Error('I/O error'), { code: 'EIO' });
+
+    await expect(copy.commands.resumeSeparations()).rejects.toThrow('I/O error');
+    expect(separation.rows.get(minted)?.['rollingBack']).toEqual({ projectId: p2 });
+
+    copy.disk.identityFailure = undefined;
+    await copy.commands.resumeSeparations();
+
+    expect(separation.rows.get(minted)?.['rollingBack']).toBeUndefined();
+    expect(copy.files.get(identityPath)).toBe('{ not json');
+    expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([p1, p1]);
+  });
+
   /* W9 review: the mark is read again just before the identity's write, after the hold record's check. */
   it('should write no identity when Keep in sync dropped the mark after the hold record was read', async () => {
     const copy = separateWith(minted);

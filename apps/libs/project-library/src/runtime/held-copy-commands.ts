@@ -115,15 +115,30 @@ const readSeparationOnDisk = async (
 
 /**
  * The project a copy's identity record names, `undefined` when there is none. A record that is there but cannot be
- * read or parsed throws (W9 review): it is never taken for none, which a separation's write would then replace.
+ * read or parsed throws (W9 review): it is never taken for none, which a separation's write would then replace. An
+ * undo, which writes only over a record naming the project it undoes, takes one it cannot parse for none
+ * (`unparseable-is-none`, W10 review): it never names that project, and a throw would keep the undo, and its row,
+ * forever. A read that fails still throws, so the undo is retried.
  */
-const namedOnDisk = async (context: HeldCopyContext, key: string): Promise<string | undefined> => {
+const namedOnDisk = async (
+  context: HeldCopyContext,
+  key: string,
+  unparseable: 'throw' | 'unparseable-is-none' = 'throw',
+): Promise<string | undefined> => {
   const fileManager = await context.host.facade();
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
-    const bytes = await fileManager.recordFiles.readFile(`/projects/${key}/${projectIdentityPath}`);
-    return parseProjectIdentityBytes(bytes).projectId;
+    bytes = await fileManager.recordFiles.readFile(`/projects/${key}/${projectIdentityPath}`);
   } catch (error) {
     if (isMissingFile(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+  try {
+    return parseProjectIdentityBytes(bytes).projectId;
+  } catch (error) {
+    if (unparseable === 'unparseable-is-none') {
       return undefined;
     }
     throw error;
@@ -149,6 +164,9 @@ const heldCopyLock = (key: string): string => `tau:held-copy:${key}`;
  * or a failed write cut short (`resumeSeparations`), as an undo, never as a separation. A row that records an undo is
  * never marked (`markWorkingCopySeparating`), so no separation's writes interleave with these.
  *
+ * An identity record that is there but cannot be parsed names no project this undo wrote, so it is left as it is and the
+ * undo goes on; one that cannot be read keeps the record for a later start (W10 review).
+ *
  * @param context - The commands' host and row note.
  * @param row - The row as the caller read it.
  * @param undo - `undone`, the separation to undo (its mark), and `expected`: `recorded` when resumed from the row's
@@ -170,7 +188,7 @@ const rollBackSeparation = async (
       return;
     }
     const fileManager = await context.host.facade();
-    if ((await namedOnDisk(context, key)) === becomes) {
+    if ((await namedOnDisk(context, key, 'unparseable-is-none')) === becomes) {
       await fileManager.recordFiles.writeFile(
         `/projects/${key}/${projectIdentityPath}`,
         serializeProjectIdentity({ version: 1, projectId: row.projectId }),

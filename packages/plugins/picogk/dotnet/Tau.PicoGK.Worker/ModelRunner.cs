@@ -115,13 +115,22 @@ internal static class ModelRunner
         using var host = new HostedLibraryHost(artifactRoot, cancellation, compute, meshing);
         using (Library.UseHost(host))
         {
-            ApplyParameters(retainedAssembly, values);
-            var entry = compiled.EntryPoint;
-            var method = retainedAssembly.GetType(entry.TypeName, throwOnError: true)!.GetMethod(
-                entry.MethodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
-                binder: null, types: entry.HasArguments ? [typeof(string[])] : Type.EmptyTypes, modifiers: null)
-                ?? throw RuntimeError("The compiled C# entry point could not be resolved.");
-            await InvokeEntryPointAsync(method);
+            try
+            {
+                ApplyParameters(retainedAssembly, values);
+                var entry = compiled.EntryPoint;
+                var method = retainedAssembly.GetType(entry.TypeName, throwOnError: true)!.GetMethod(
+                    entry.MethodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+                    binder: null, types: entry.HasArguments ? [typeof(string[])] : Type.EmptyTypes, modifiers: null)
+                    ?? throw RuntimeError("The compiled C# entry point could not be resolved.");
+                await InvokeEntryPointAsync(method);
+            }
+            // The model reached framework code this trimmed runtime lacks: name it where the author wrote it.
+            catch (Exception error) when (
+                RuntimeSurface.Reached(error, compiled.RuntimeGaps, gap => gap.Gap) is { Count: > 0 } reached)
+            {
+                throw new WorkerException([.. reached.Select(gap => gap.Issue)]);
+            }
         }
         cancellation.ThrowIfCancellationRequested();
         invoke.Stop();

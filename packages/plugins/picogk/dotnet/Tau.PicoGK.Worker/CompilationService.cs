@@ -39,9 +39,13 @@ internal sealed record ParameterDefinition(
 internal sealed record CompiledEntryPoint(string TypeName, string MethodName, bool HasArguments);
 #endif
 
+/// <summary>A framework API the model names that the browser runtime lacks, and how to report it.</summary>
+internal sealed record RuntimeGapIssue(RuntimeGap Gap, Issue Issue);
+
 internal sealed record CompiledModel(
 #if PICOGK_BROWSER
     CompiledEntryPoint EntryPoint,
+    IReadOnlyList<RuntimeGapIssue> RuntimeGaps,
 #endif
     byte[] Assembly,
     byte[] Pdb,
@@ -238,14 +242,19 @@ internal static class CompilationService
         analyze.Stop();
         ThrowDiagnostics(emitted.Diagnostics);
 #if PICOGK_BROWSER
-        // The browser runtime is trimmed; refuse a model that names framework code it does not ship.
-        ThrowRuntimeGaps(compilation, RuntimeSurface.Find(
+        /*
+         * The browser runtime is trimmed. A model may name framework code it does not ship on a path that
+         * never runs (a cache miss, a desktop-only branch), and Mono loads that code only when a method that
+         * uses it first runs, so these are reported only if the run fails loading one of them.
+         */
+        var runtimeGaps = RuntimeGapIssues(compilation, RuntimeSurface.Find(
             assembly.ToArray(), RuntimeSurface.ResolveLoaded, RuntimeSurface.AssemblyLoads));
 #endif
 
         var model = new CompiledModel(
 #if PICOGK_BROWSER
             DescribeEntryPoint(compilation),
+            runtimeGaps,
 #endif
             assembly.ToArray(),
             pdb.ToArray(),
@@ -643,14 +652,13 @@ internal static class CompilationService
     }
 
     /// <summary>
-    /// Report each framework API the compiled model names that this runtime lacks, at the first author
+    /// Describe each framework API the compiled model names that this runtime lacks, at the first author
     /// syntax that uses it. Collection expressions that build a <c>List&lt;T&gt;</c> name
     /// <c>CollectionsMarshal</c> without any author syntax for it, so those point at the expression.
     /// </summary>
-    internal static void ThrowRuntimeGaps(CSharpCompilation compilation, IReadOnlyList<RuntimeGap> gaps)
+    internal static RuntimeGapIssue[] RuntimeGapIssues(CSharpCompilation compilation, IReadOnlyList<RuntimeGap> gaps)
     {
-        if (gaps.Count == 0) return;
-        var issues = new List<Issue>();
+        var issues = new List<RuntimeGapIssue>();
         foreach (var gap in gaps.Take(MaximumDiagnostics))
         {
             var api = gap.Member is null ? gap.Type : $"{gap.Type}.{gap.Member}";
@@ -659,14 +667,14 @@ internal static class CompilationService
                 : $"the browser runtime's '{gap.Assembly}' does not include it";
             var site = FindRuntimeGapSite(compilation, gap);
             var hint = site.Hint ?? " Use another API, or build this model in Tau Desktop.";
-            issues.Add(new Issue(
+            issues.Add(new RuntimeGapIssue(gap, new Issue(
                 $"'{api.Replace('+', '.')}' is not available in the browser: {reason}.{hint}",
                 "CS_TAU_BROWSER_API",
                 "validation",
                 "error",
-                site.Node is null ? null : LocationOf(site.Node)));
+                site.Node is null ? null : LocationOf(site.Node))));
         }
-        throw new WorkerException([.. issues]);
+        return [.. issues];
     }
 
     private static (SyntaxNode? Node, string? Hint) FindRuntimeGapSite(CSharpCompilation compilation, RuntimeGap gap)

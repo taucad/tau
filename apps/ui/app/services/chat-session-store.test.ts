@@ -6047,15 +6047,31 @@ describe('ChatSessionStore', () => {
     /* Branded ids ID2 (OQ-B5): a run an earlier version recorded holds a request id no command names. */
     it('should refuse Send now over a live run an earlier version recorded, and not once that run has ended', async () => {
       const chatId = 'queue_steer_legacy';
-      const { store, hostCommand, unpublish } = await open(chatId, 'queue_steer_project');
+      const projectId = 'queue_steer_project';
+      const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const legacyRunId = 'req_0123456789ABCDEFGHijk';
       try {
         publishLogRows(store, chatId, runningRows(legacyRunId));
+        await store.requestTurn(chatId, queuedGesture('urgent'));
+        const queued = (
+          deps.client.json(chatMessageQueuePath(projectId, chatId)) as {
+            items: Array<{ id: string; requestId: string }>;
+          }
+        ).items.find((entry) => entry.id === 'urgent');
+        expect(queued?.requestId).toMatch(/^run_/u);
         await expect(store.steerQueuedMessage(chatId, 'urgent')).rejects.toThrow(
           'The current turn was recorded by an earlier version of Tau and cannot be stopped from here.',
         );
+        /* Refused, the send stays queued as it was. */
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toEqual(
+          expect.objectContaining({ items: [queued] }),
+        );
         publishLogRows(store, chatId, [lifecycleRow(2, 'completed', legacyRunId)], 2);
         await expect(store.steerQueuedMessage(chatId, 'urgent')).resolves.toBeUndefined();
+        /* With no run to stop, the steer names the send's own run, as Send now does with nothing running. */
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
+          items: [{ id: 'urgent', steer: { type: 'cancel', payload: { chatId, runId: queued!.requestId } } }],
+        });
         expect(hostCommand).not.toHaveBeenCalled();
       } finally {
         unpublish();

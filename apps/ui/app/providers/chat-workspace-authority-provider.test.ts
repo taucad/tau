@@ -28,6 +28,8 @@ import type { WorkerRevisionCommand, WorkerRevisionEvent } from '@taucad/revisio
 const hookState = vi.hoisted(() => ({
   /* A project id as discovery parses one: the route's key is its migrated working-copy key. */
   projectId: 'proj_test00000000000000000',
+  /* The route this provider serves; a test that serves a minted copy sets its own key. */
+  routeKey: 'proj_test00000000000000000',
   invalidateProjectedChats: vi.fn(),
   refreshFromStorage: vi.fn(async () => undefined),
   patchChat: vi.fn(
@@ -43,7 +45,7 @@ const revisionRoot = vi.hoisted(() => ({
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ routeKey: hookState.projectId }),
+  useProject: () => ({ routeKey: hookState.routeKey }),
 }));
 vi.mock('#hooks/use-project-manager.js', () => ({
   useProjectManager: () => ({
@@ -76,6 +78,7 @@ beforeEach(() => {
   hookState.invalidateProjectedChats.mockClear();
   hookState.refreshFromStorage.mockClear();
   hookState.patchChat.mockClear();
+  hookState.routeKey = hookState.projectId;
   revisionRoot.commands.length = 0;
 });
 
@@ -84,13 +87,28 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: 'project_test', chatIds: ['chat_remote'] });
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat_remote'] });
     }
 
     await waitFor(() => {
       expect(hookState.refreshFromStorage).toHaveBeenCalledWith('chat_remote');
     });
-    expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith('project_test', ['chat_remote']);
+    expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, ['chat_remote']);
+  });
+
+  it("should reread a minted copy's chat lists by its route key, not the project id the fetch names", async () => {
+    /* A minted copy: its route key is not its project id, and its chat queries are filed under the key. */
+    hookState.routeKey = 'wc_minted000000000000000';
+    renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
+
+    for (const listener of revisionRoot.eventListeners) {
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat_remote'] });
+    }
+
+    await waitFor(() => {
+      expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith('wc_minted000000000000000', ['chat_remote']);
+    });
+    expect(hookState.invalidateProjectedChats).not.toHaveBeenCalledWith(hookState.projectId, expect.anything());
   });
 
   it('does not relay a finalized daemon turn into the browser revision projection', () => {

@@ -1065,6 +1065,26 @@ describe('the page client of the worker revision root', () => {
     revisionClient.close();
   });
 
+  it('should replay a minted copy’s projection with the project id the worker named, not the route key', () => {
+    const { worker, ports } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+    revisionClient.open();
+    const copyProjectId = 'proj_minted000000000000000';
+    ports[0]?.postMessage({
+      type: 'event',
+      event: { type: 'chats.projected', projectId: copyProjectId, chatIds: ['remote-chat'] },
+    } satisfies WorkerRevisionResponse);
+
+    const observed: WorkerRevisionResponse[] = [];
+    const unsubscribe = revisionClient.subscribeEvents((event) => observed.push({ type: 'event', event }));
+
+    expect(observed).toEqual([
+      { type: 'event', event: { type: 'chats.projected', projectId: copyProjectId, chatIds: ['remote-chat'] } },
+    ]);
+    unsubscribe();
+    revisionClient.close();
+  });
+
   it('should clear completed chat projections when the connection closes', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });

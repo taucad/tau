@@ -1,7 +1,8 @@
 import { holdFirstTurnBackup, releaseFirstTurnBackup } from '#lib/first-turn-backup-gate.js';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { mock } from 'vitest-mock-extended';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 // @vitest-environment jsdom
 import type { ReactNode } from 'react';
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
@@ -197,34 +198,40 @@ describe('backupByDefaultNotice', () => {
   });
 });
 
+/* Route keys the intent store is keyed by: minted copies named by readable seeds, and project A's migrated copy. */
+const ownedProject = routeKeyFixture('owned');
+const memoryProject = routeKeyFixture('memory');
+const settledProject = routeKeyFixture('settled');
+const migratedA = migratedWorkingCopyId(projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'));
+
 describe('tauCloudIntent', () => {
   it('keeps pending opens owned by the signed-in account, including unavailable storage', () => {
     setRevisionSessionUser({ id: 'account-a', name: 'A' });
-    tauCloudIntent.set('owned-project', 'open');
-    expect(canOpenCloudProject('owned-project')).toBe(true);
+    tauCloudIntent.set(ownedProject, 'open');
+    expect(canOpenCloudProject(ownedProject)).toBe(true);
     setRevisionSessionUser({ id: 'account-b', name: 'B' });
-    expect(canOpenCloudProject('owned-project')).toBe(false);
+    expect(canOpenCloudProject(ownedProject)).toBe(false);
     const failingStorage = vi.spyOn(globalThis.localStorage, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
-    tauCloudIntent.set('memory-project', 'open');
+    tauCloudIntent.set(memoryProject, 'open');
     failingStorage.mockRestore();
     setRevisionSessionUser({ id: 'account-c', name: 'C' });
-    expect(canOpenCloudProject('memory-project')).toBe(false);
-    tauCloudIntent.set('owned-project', undefined);
-    tauCloudIntent.set('memory-project', undefined);
+    expect(canOpenCloudProject(memoryProject)).toBe(false);
+    tauCloudIntent.set(ownedProject, undefined);
+    tauCloudIntent.set(memoryProject, undefined);
     setRevisionSessionUser(undefined);
   });
 
   it('does not revive a settled open when storage removal fails', () => {
-    tauCloudIntent.set('settled-project', 'open');
+    tauCloudIntent.set(settledProject, 'open');
     const failingRemove = vi.spyOn(globalThis.localStorage, 'removeItem').mockImplementation(() => {
       throw new Error('storage unavailable');
     });
-    tauCloudIntent.set('settled-project', undefined);
-    expect(tauCloudIntent.get('settled-project')).toBeUndefined();
+    tauCloudIntent.set(settledProject, undefined);
+    expect(tauCloudIntent.get(settledProject)).toBeUndefined();
     failingRemove.mockRestore();
-    tauCloudIntent.set('settled-project', undefined);
+    tauCloudIntent.set(settledProject, undefined);
   });
 
   beforeEach(() => {
@@ -232,10 +239,10 @@ describe('tauCloudIntent', () => {
   });
 
   it('should keep a project’s intent in storage, so a reload reads it back', () => {
-    tauCloudIntent.set('proj_aaaaaaaaaaaaaaaaaaaaa', 'default');
+    tauCloudIntent.set(migratedA, 'default');
 
     expect(localStorage.getItem('tau:tau-cloud-intent:proj_aaaaaaaaaaaaaaaaaaaaa')).toBe('default');
-    expect(tauCloudIntent.get('proj_aaaaaaaaaaaaaaaaaaaaa')).toBe('default');
+    expect(tauCloudIntent.get(migratedA)).toBe('default');
   });
 
   it('should tell subscribers when another tab changes an intent', () => {
@@ -252,21 +259,21 @@ describe('tauCloudIntent', () => {
   });
 
   it('should forget an intent that was turned off', () => {
-    tauCloudIntent.set('proj_aaaaaaaaaaaaaaaaaaaaa', 'connected');
-    tauCloudIntent.set('proj_aaaaaaaaaaaaaaaaaaaaa', undefined);
+    tauCloudIntent.set(migratedA, 'connected');
+    tauCloudIntent.set(migratedA, undefined);
 
-    expect(tauCloudIntent.get('proj_aaaaaaaaaaaaaaaaaaaaa')).toBeUndefined();
+    expect(tauCloudIntent.get(migratedA)).toBeUndefined();
   });
 
   /* W5 review obligations, W7: keys are minted now, so a key no longer names its project. */
   describe('a minted key', () => {
-    const mintedKey = 'wc_mintedintentcopy00000';
-    const projectId = 'proj_mintedintentproject00';
+    const mintedKey = workingCopyIdSchema.parse('wc_mintedintentcopy00000');
+    const projectId = projectIdSchema.parse('proj_mintedintentproject00');
     const remember = (): void => {
       rememberWorkingCopies([
         {
-          workingCopyId: workingCopyIdSchema.parse(mintedKey),
-          projectId: projectIdSchema.parse(projectId),
+          workingCopyId: mintedKey,
+          projectId,
           origin: 'created',
           backend: 'opfs',
           providerBasePath: 'p',
@@ -312,7 +319,7 @@ describe('tauCloudIntent', () => {
   it('should read a value it did not write as nothing owed', () => {
     localStorage.setItem('tau:tau-cloud-intent:proj_aaaaaaaaaaaaaaaaaaaaa', 'always');
 
-    expect(tauCloudIntent.get('proj_aaaaaaaaaaaaaaaaaaaaa')).toBeUndefined();
+    expect(tauCloudIntent.get(migratedA)).toBeUndefined();
   });
 });
 
@@ -344,7 +351,8 @@ describe('fetchCloudProjects', () => {
 });
 
 describe('useTauCloudIntentConnection', () => {
-  const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+  /* The copy's route key: project A's migrated copy. */
+  const routeKey = migratedA;
   const connectRemote = vi.fn(async (_kind: 'tau') => undefined);
   const disconnectRemote = vi.fn();
   const cancelRemote = vi.fn();
@@ -372,13 +380,13 @@ describe('useTauCloudIntentConnection', () => {
     readonly intent: TauCloudIntent;
     readonly head: string | undefined;
   }): ReactNode {
-    useTauCloudIntentConnection({ routeKey: projectId, intent, status: status(head), commands });
+    useTauCloudIntentConnection({ routeKey, intent, status: status(head), commands });
     return null;
   }
 
   /* As the project session does: the connector is mounted only while an intent is owed, read live. */
   function Session({ head }: { readonly head: string | undefined }): ReactNode {
-    const intent = useTauCloudIntent(projectId);
+    const intent = useTauCloudIntent(routeKey);
     return intent === undefined || intent === 'connected' ? null : <Connector intent={intent} head={head} />;
   }
 
@@ -394,41 +402,41 @@ describe('useTauCloudIntentConnection', () => {
 
   // ── DESIGN: the opt-out is offered before commitment ─────────────────────
   it('should expose the inline offer without a creation toast or an early connection', () => {
-    tauCloudIntent.set(projectId, 'default');
+    tauCloudIntent.set(routeKey, 'default');
     renderConnection(undefined);
-    expect(tauCloudIntent.get(projectId)).toBe('noticed');
+    expect(tauCloudIntent.get(routeKey)).toBe('noticed');
     expect(backupByDefaultNotice('noticed', entitled, remote('none'))).toBe('pending');
     expect(mockToast).not.toHaveBeenCalled();
     expect(connectRemote).not.toHaveBeenCalled();
   });
 
   it('should never connect while the intent is default and unannounced', () => {
-    tauCloudIntent.set(projectId, 'default');
+    tauCloudIntent.set(routeKey, 'default');
 
     renderHook(() => {
-      useTauCloudIntentConnection({ routeKey: projectId, intent: 'default', status: status('rev-1'), commands });
+      useTauCloudIntentConnection({ routeKey, intent: 'default', status: status('rev-1'), commands });
     });
 
     expect(connectRemote).not.toHaveBeenCalled();
-    expect(tauCloudIntent.get(projectId)).toBe('noticed');
+    expect(tauCloudIntent.get(routeKey)).toBe('noticed');
   });
 
   it('should connect nothing once the intent is cleared before the first revision', () => {
-    tauCloudIntent.set(projectId, 'default');
+    tauCloudIntent.set(routeKey, 'default');
     const { rerender } = renderConnection(undefined);
     act(() => {
-      tauCloudIntent.set(projectId, undefined);
+      tauCloudIntent.set(routeKey, undefined);
     });
     rerender({ head: 'rev-1' });
 
-    expect(tauCloudIntent.get(projectId)).toBeUndefined();
+    expect(tauCloudIntent.get(routeKey)).toBeUndefined();
     expect(connectRemote).not.toHaveBeenCalled();
     expect(disconnectRemote).not.toHaveBeenCalled();
   });
 
   // ── Acceptance 1: no Connect step on an entitled account ────────────────
   it('should connect Tau Cloud once after the first revision of a noticed project', () => {
-    tauCloudIntent.set(projectId, 'noticed');
+    tauCloudIntent.set(routeKey, 'noticed');
     const { rerender } = renderConnection(undefined);
     expect(connectRemote).not.toHaveBeenCalled();
 
@@ -437,127 +445,127 @@ describe('useTauCloudIntentConnection', () => {
 
     expect(connectRemote).toHaveBeenCalledOnce();
     expect(connectRemote).toHaveBeenCalledWith('tau');
-    expect(tauCloudIntent.get(projectId)).toBe('connected');
+    expect(tauCloudIntent.get(routeKey)).toBe('connected');
   });
 
   it("should hold a Home-created project's first backup until its first turn streams (WP-12 step 5)", async () => {
-    holdFirstTurnBackup(projectId);
-    tauCloudIntent.set(projectId, 'noticed');
+    holdFirstTurnBackup(routeKey);
+    tauCloudIntent.set(routeKey, 'noticed');
     const { rerender } = renderConnection(undefined);
     rerender({ head: 'rev-1' });
     /* Still owed while held, so the connector stays mounted for as long as the project is open. */
-    expect(tauCloudIntent.get(projectId)).toBe('noticed');
+    expect(tauCloudIntent.get(routeKey)).toBe('noticed');
     await act(async () => {
       await Promise.resolve();
     });
     expect(connectRemote).not.toHaveBeenCalled();
 
     await act(async () => {
-      releaseFirstTurnBackup(projectId);
+      releaseFirstTurnBackup(routeKey);
       await Promise.resolve();
     });
     expect(connectRemote).toHaveBeenCalledOnce();
     expect(connectRemote).toHaveBeenCalledWith('tau');
-    expect(tauCloudIntent.get(projectId)).toBe('connected');
+    expect(tauCloudIntent.get(routeKey)).toBe('connected');
   });
 
   it('should leave a held first backup to the account signed in when the hold ends, connecting once', async () => {
-    holdFirstTurnBackup(projectId);
-    tauCloudIntent.set(projectId, 'noticed');
+    holdFirstTurnBackup(routeKey);
+    tauCloudIntent.set(routeKey, 'noticed');
     const { rerender } = renderConnection(undefined);
     rerender({ head: 'rev-1' });
-    expect(tauCloudIntent.get(projectId)).toBe('noticed');
+    expect(tauCloudIntent.get(routeKey)).toBe('noticed');
 
     setRevisionSessionUser({ id: 'account-b', name: 'B' });
     await act(async () => {
-      releaseFirstTurnBackup(projectId);
+      releaseFirstTurnBackup(routeKey);
       await Promise.resolve();
     });
     /* The connect step runs again for the account signed in when the hold ends, and connects once. */
     expect(connectRemote).toHaveBeenCalledOnce();
-    expect(tauCloudIntent.get(projectId)).toBe('connected');
+    expect(tauCloudIntent.get(routeKey)).toBe('connected');
   });
 
   it('should queue no held first backup on a session that closed before the hold ended', async () => {
-    holdFirstTurnBackup(projectId);
-    tauCloudIntent.set(projectId, 'noticed');
+    holdFirstTurnBackup(routeKey);
+    tauCloudIntent.set(routeKey, 'noticed');
     const { rerender, unmount } = renderConnection(undefined);
     rerender({ head: 'rev-1' });
 
     unmount();
     await act(async () => {
-      releaseFirstTurnBackup(projectId);
+      releaseFirstTurnBackup(routeKey);
       await Promise.resolve();
     });
     /* The closed client would queue it for whoever opens the project next; the next session connects it instead. */
     expect(connectRemote).not.toHaveBeenCalled();
-    expect(tauCloudIntent.get(projectId)).toBe('noticed');
+    expect(tauCloudIntent.get(routeKey)).toBe('noticed');
   });
 
   it('should not repeat a step another tab already took', () => {
-    tauCloudIntent.set(projectId, 'connected');
+    tauCloudIntent.set(routeKey, 'connected');
 
     renderHook(() => {
-      useTauCloudIntentConnection({ routeKey: projectId, intent: 'noticed', status: status('rev-1'), commands });
+      useTauCloudIntentConnection({ routeKey, intent: 'noticed', status: status('rev-1'), commands });
     });
 
     expect(connectRemote).not.toHaveBeenCalled();
-    expect(tauCloudIntent.get(projectId)).toBe('connected');
+    expect(tauCloudIntent.get(routeKey)).toBe('connected');
   });
 
   // ── Acceptance 1: not entitled ───────────────────────────────────────────
   it('should create nothing for an account whose plan cannot sync', () => {
     account.canSyncFiles = false;
-    tauCloudIntent.set(projectId, 'noticed');
+    tauCloudIntent.set(routeKey, 'noticed');
 
     renderConnection('rev-1');
 
     expect(connectRemote).not.toHaveBeenCalled();
     expect(mockToast).not.toHaveBeenCalled();
-    expect(tauCloudIntent.get(projectId)).toBeUndefined();
+    expect(tauCloudIntent.get(routeKey)).toBeUndefined();
   });
 
   // ── D20: projects opened from the cloud ──────────────────────────────────
   it('should connect a project opened from the cloud and keep it owed until the connection lands', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json([{ id: projectId, name: 'Gearbox', role: 'owner' }])),
+      vi.fn(async () => Response.json([{ id: routeKey, name: 'Gearbox', role: 'owner' }])),
     );
-    tauCloudIntent.set(projectId, 'open');
+    tauCloudIntent.set(routeKey, 'open');
 
     renderConnection(undefined);
 
     await waitFor(() => {
       expect(connectRemote).toHaveBeenCalledWith('tau');
     });
-    expect(tauCloudIntent.get(projectId)).toBe('open');
+    expect(tauCloudIntent.get(routeKey)).toBe('open');
   });
 
   it('should keep a project opened from the cloud owed, unconnected, while signed out', () => {
     account.auth = 'anonymous';
-    tauCloudIntent.set(projectId, 'open');
+    tauCloudIntent.set(routeKey, 'open');
 
     renderConnection(undefined);
 
     expect(connectRemote).not.toHaveBeenCalled();
-    expect(tauCloudIntent.get(projectId)).toBe('open');
+    expect(tauCloudIntent.get(routeKey)).toBe('open');
   });
 
   it('should settle an unavailable open durably and not reconnect after remount', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fetchMock = vi.fn(async () => Response.json([]));
     vi.stubGlobal('fetch', fetchMock);
-    tauCloudIntent.set(projectId, 'open');
+    tauCloudIntent.set(routeKey, 'open');
     const view = renderConnection(undefined);
     await waitFor(() => {
-      expect(tauCloudIntent.get(projectId)).toBeUndefined();
+      expect(tauCloudIntent.get(routeKey)).toBeUndefined();
     });
     expect(logged).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ name: 'CloudProjectUnavailableError' }),
     );
-    expect(localStorage.getItem(`tau:tau-cloud-intent:${projectId}`)).toBeNull();
-    expect(localStorage.getItem(`tau:tau-cloud-intent:${projectId}:account`)).toBeNull();
+    expect(localStorage.getItem(`tau:tau-cloud-intent:${routeKey}`)).toBeNull();
+    expect(localStorage.getItem(`tau:tau-cloud-intent:${routeKey}:account`)).toBeNull();
     view.unmount();
     renderConnection(undefined);
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -568,15 +576,15 @@ describe('useTauCloudIntentConnection', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('offline'));
     vi.stubGlobal('fetch', fetchMock);
-    tauCloudIntent.set(projectId, 'open');
+    tauCloudIntent.set(routeKey, 'open');
     const view = renderConnection(undefined);
     await waitFor(() => {
       expect(logged).toHaveBeenCalled();
     });
-    expect(tauCloudIntent.get(projectId)).toBe('open');
+    expect(tauCloudIntent.get(routeKey)).toBe('open');
     expect(connectRemote).not.toHaveBeenCalled();
     view.unmount();
-    fetchMock.mockResolvedValue(Response.json([{ id: projectId, name: 'Kept project', role: 'write' }]));
+    fetchMock.mockResolvedValue(Response.json([{ id: routeKey, name: 'Kept project', role: 'write' }]));
     renderConnection(undefined);
     await waitFor(() => {
       expect(connectRemote).toHaveBeenCalledExactlyOnceWith('tau');
@@ -590,7 +598,7 @@ describe('useTauCloudIntentConnection', () => {
       const response = Promise.withResolvers<Response>();
       const fetchMock = vi.fn<typeof fetch>().mockReturnValue(response.promise);
       vi.stubGlobal('fetch', fetchMock);
-      tauCloudIntent.set(projectId, 'open');
+      tauCloudIntent.set(routeKey, 'open');
       const view = renderConnection(undefined);
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledOnce();
@@ -600,15 +608,15 @@ describe('useTauCloudIntentConnection', () => {
         setRevisionSessionUser({ id: 'account-b', name: 'B' });
       }
       const next = change === 'account' ? 'open' : 'connected';
-      tauCloudIntent.set(projectId, next);
+      tauCloudIntent.set(routeKey, next);
       await act(async () => {
         response.resolve(Response.json([]));
       });
       expect(logged).toHaveBeenCalled();
-      expect(tauCloudIntent.get(projectId)).toBe(next);
+      expect(tauCloudIntent.get(routeKey)).toBe(next);
       expect(connectRemote).not.toHaveBeenCalled();
       if (change === 'account') {
-        expect(localStorage.getItem(`tau:tau-cloud-intent:${projectId}:account`)).toBe('account-b');
+        expect(localStorage.getItem(`tau:tau-cloud-intent:${routeKey}:account`)).toBe('account-b');
       }
     },
   );

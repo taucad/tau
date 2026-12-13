@@ -1,5 +1,8 @@
 /**
- * This device's placement for each chat, by project (cross-device chat handoff, XD2).
+ * This device's placement for each chat, by working copy (cross-device chat handoff, XD2). The record is filed under the
+ * copy's route key (`composerRecordPaths.placements`): its path carries the key, and no field in it names a project, so
+ * two copies of one project keep their placements apart. The key is a string here because the chat session store, which
+ * reads and writes most placements, still holds its route keys as strings (branded ids ID1c).
  *
  * A chat record keeps intent and never a device-relative host; a device's non-default choice for a chat — `origin` on
  * a daemon-served page, or a `loopback:` daemon — is its entry in the project's placements record
@@ -16,16 +19,16 @@ import type { ComposerRecordClient } from '#db/composer-record-store.js';
  * this device's default placement.
  *
  * @param client - The worker filesystem client.
- * @param projectId - The project.
+ * @param routeKey - The working copy's route key.
  * @returns Each chat id → its placement.
  * @public
  */
 export const readChatPlacements = async (
   client: ComposerRecordClient,
-  projectId: string,
+  routeKey: string,
 ): Promise<Readonly<Record<string, TauAgentHostId>>> => {
   try {
-    const result = await createComposerRecordStore(client, composerRecordPaths.placements(projectId)).read();
+    const result = await createComposerRecordStore(client, composerRecordPaths.placements(routeKey)).read();
     return result.status === 'valid' ? (result.record.placements ?? {}) : {};
   } catch {
     return {};
@@ -36,8 +39,8 @@ export const readChatPlacements = async (
 const placementReadReuse = 1000;
 
 /*
- * Each project's placements as last read, by client, so one pass over a project's chats reads its record once. Every
- * write here forgets the project's read, whichever caller wrote: this module is the one write path.
+ * Each working copy's placements as last read, by client and route key, so one pass over a copy's chats reads its
+ * record once. Every write here forgets the copy's read, whichever caller wrote: this module is the one write path.
  */
 const placementReads = new WeakMap<
   ComposerRecordClient,
@@ -49,25 +52,25 @@ const placementReads = new WeakMap<
  * any placement write.
  *
  * @param client - The worker filesystem client.
- * @param projectId - The project.
+ * @param routeKey - The working copy's route key.
  * @returns Each chat id → its placement.
  * @public
  */
 export const readChatPlacementsShared = async (
   client: ComposerRecordClient,
-  projectId: string,
+  routeKey: string,
 ): Promise<Readonly<Record<string, TauAgentHostId>>> => {
   let reads = placementReads.get(client);
   if (reads === undefined) {
     reads = new Map();
     placementReads.set(client, reads);
   }
-  const cached = reads.get(projectId);
+  const cached = reads.get(routeKey);
   if (cached !== undefined && Date.now() - cached.at < placementReadReuse) {
     return cached.read;
   }
-  const read = readChatPlacements(client, projectId);
-  reads.set(projectId, { at: Date.now(), read });
+  const read = readChatPlacements(client, routeKey);
+  reads.set(routeKey, { at: Date.now(), read });
   return read;
 };
 
@@ -81,16 +84,16 @@ export const readChatPlacementsShared = async (
  */
 export const writeChatPlacement = async ({
   client,
-  projectId,
+  routeKey,
   chatId,
   placement,
 }: Readonly<{
   client: ComposerRecordClient;
-  projectId: string;
+  routeKey: string;
   chatId: string;
   placement: TauAgentHostId | undefined;
 }>): Promise<boolean> => {
-  const store = createComposerRecordStore(client, composerRecordPaths.placements(projectId));
+  const store = createComposerRecordStore(client, composerRecordPaths.placements(routeKey));
   try {
     const current = await store.read();
     if (current.status === 'valid' && current.record.placements?.[chatId] === placement) {
@@ -106,6 +109,6 @@ export const writeChatPlacement = async ({
     return false;
   } finally {
     /* Whatever this write did, a read that overlapped it or follows it reads the record again. */
-    placementReads.get(client)?.delete(projectId);
+    placementReads.get(client)?.delete(routeKey);
   }
 };

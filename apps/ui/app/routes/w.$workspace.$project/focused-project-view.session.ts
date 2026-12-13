@@ -4,6 +4,7 @@
  * With no focused session it reads the runtime's standalone project (the owned preview route) instead.
  */
 import { useSyncExternalStore } from 'react';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useSelector } from '@xstate/react';
 import { useAppRuntime } from '#runtime/app-runtime-provider.js';
 import { standaloneProjectPortOf } from '#runtime/standalone-project-port.js';
@@ -20,7 +21,8 @@ import {
 
 /** The focused project's session as the shell reads it: its id, its file manager and its runtime, once built. */
 export type FocusedProjectSession = Readonly<{
-  projectId: string;
+  /** The copy's route key (the field keeps its historical name). */
+  projectId: WorkingCopyId;
   fileManagerRef: FileManagerRef | undefined;
   runtime: ProjectRuntimeViewSource | undefined;
 }>;

@@ -646,7 +646,7 @@ describe('the in-page attach after a stale span (HA-I5)', () => {
   it('should route attach in-page once the span completes, and back off while the run stays unsettled', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const disk = createDisk({ [recordPath]: '{"id":"chat_own"}', [ownLog]: unsettledLog });
-    await writeChatPlacement({ client: disk, projectId, chatId, placement: 'loopback:serve' });
+    await writeChatPlacement({ client: disk, routeKey: projectId, chatId, placement: 'loopback:serve' });
     const { store } = createStore(disk);
     const commands: HostCommand[] = [];
     const host = quietHost(commands);

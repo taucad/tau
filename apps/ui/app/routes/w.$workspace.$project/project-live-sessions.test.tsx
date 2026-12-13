@@ -424,9 +424,9 @@ vi.mock('#runtime/project-runtime.js', async (importOriginal) => {
 vi.mock('#hooks/use-file-manager.js', () => ({
   SessionFileManagerProvider: ({
     children,
-    projectId,
+    routeKey: projectId,
     fileManagerRef,
-  }: React.PropsWithChildren<{ projectId: string; fileManagerRef: unknown }>) => {
+  }: React.PropsWithChildren<{ routeKey: string; fileManagerRef: unknown }>) => {
     fixtures.providedFileManagers.set(projectId, fileManagerRef);
     useEffect(() => {
       fixtures.order.push(`mount:${projectId}`);

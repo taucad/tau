@@ -498,6 +498,8 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
     const projectedChatIds = new Set<string>();
+    /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
+    let projectedProjectId: string | undefined;
     let status: RevisionStatusProjection | undefined;
     let channel: AgentChannelClient | undefined;
     let opening: Promise<AgentChannelClient> | undefined;
@@ -617,6 +619,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           } else if (event.kind === 'event') {
             const projected = event.value as unknown as WorkerRevisionEvent;
             if (projected.type === 'chats.projected') {
+              projectedProjectId = projected.projectId;
               for (const chatId of projected.chatIds) {
                 projectedChatIds.add(chatId);
               }
@@ -755,7 +758,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           try {
             listener({
               type: 'chats.projected',
-              projectId: input.projectId,
+              projectId: projectedProjectId ?? input.projectId,
               chatIds: [...projectedChatIds],
             });
           } catch {
@@ -1456,6 +1459,8 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
     const projectedChatIds = new Set<string>();
+    /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
+    let projectedProjectId: string | undefined;
     const pending = new Map<number, PromiseWithResolvers<WorkerRevisionResult>>();
     let status: RevisionStatusProjection | undefined;
     let nextRequestId = 0;
@@ -1486,6 +1491,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       }
       if (data.type === 'event') {
         if (data.event.type === 'chats.projected') {
+          projectedProjectId = data.event.projectId;
           for (const chatId of data.event.chatIds) {
             projectedChatIds.add(chatId);
           }
@@ -1607,7 +1613,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           try {
             listener({
               type: 'chats.projected',
-              projectId: input.projectId,
+              projectId: projectedProjectId ?? input.projectId,
               chatIds: [...projectedChatIds],
             });
           } catch {

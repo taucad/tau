@@ -26,6 +26,7 @@ import type { ChatStorage } from '#types/chat-storage.types.js';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 import { routeIdOf } from '#types/project-library.types.js';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
+import type * as CodeLoadingModule from '@taucad/ui-core/lib/code-loading';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { idPrefix } from '@taucad/ids';
@@ -97,6 +98,28 @@ const separation = vi.hoisted(() => ({
     }
   },
 }));
+
+/* The held-copy commands' load (W9), held while a test holds it, so the library can stop while it is pending. */
+const codeLoading = vi.hoisted(() => ({ held: undefined as Promise<void> | undefined, pending: 0 }));
+vi.mock('@taucad/ui-core/lib/code-loading', async (importOriginal) => {
+  const original = await importOriginal<typeof CodeLoadingModule>();
+  return {
+    ...original,
+    loadCode: async <Module>(importer: () => Promise<Module>, options?: Parameters<typeof original.loadCode>[1]) => {
+      const module = await original.loadCode(importer, options);
+      const { held } = codeLoading;
+      if (held !== undefined) {
+        codeLoading.pending += 1;
+        try {
+          await held;
+        } finally {
+          codeLoading.pending -= 1;
+        }
+      }
+      return module;
+    },
+  };
+});
 
 /* A create's storage: the Home backend, and an allocation that records the name it is asked for. */
 const creation = vi.hoisted(() => ({
@@ -375,6 +398,7 @@ afterEach(() => {
     library.stop();
   }
   logs.clear();
+  codeLoading.held = undefined;
   leases.ledElsewhere = undefined;
   leases.taken.length = 0;
   leases.released = 0;
@@ -388,6 +412,20 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).resolves.toBeUndefined();
     expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
     expect(leases.released).toBe(1);
+  });
+
+  it("should lease a minted copy's chat logs under its route key, as its chat writers lead them", async () => {
+    /* A minted copy of p1: its key is not its project id, and its writers take each chat's lock under the key. */
+    const minted = examplePrefixedId(idPrefix.workingCopy, 'leased');
+    separation.routeId = minted;
+    try {
+      logs.set('c1', logWithRun(true));
+      const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
+      await expect(library.commands.verifyProjectQuiescent(routeIdOf(minted))).resolves.toBeUndefined();
+      expect(leases.taken).toEqual([{ projectId: minted, chatIds: ['c1'] }]);
+    } finally {
+      separation.routeId = '';
+    }
   });
 
   it('should refuse a project with no live session whose chat log holds a run that has not ended', async () => {
@@ -1012,6 +1050,29 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     await copy.commands.resumeSeparations();
     expect(separation.rows.get(minted)?.['rollingBack']).toBeUndefined();
     expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+  });
+
+  /* A library stopped while the held-copy commands load resumes nothing: the row keeps what the next start finishes. */
+  it('should resume nothing for a library stopped while the commands loaded', async () => {
+    const copy = separateWith(minted);
+    separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
+    const libraryLifetime = new AbortController();
+    const commandsLoad = Promise.withResolvers<void>();
+    codeLoading.held = commandsLoad.promise;
+
+    const resumed = copy.commands.resumeSeparations({ signal: libraryLifetime.signal });
+    await vi.waitFor(() => {
+      expect(codeLoading.pending).toBe(1);
+    });
+    libraryLifetime.abort();
+    codeLoading.held = undefined;
+    commandsLoad.resolve();
+
+    await expect(resumed).rejects.toThrow(expect.objectContaining({ name: 'AbortError' }));
+
+    expect(separation.rows.get(minted)?.['rollingBack']).toEqual({ projectId: p2 });
+    await copy.commands.resumeSeparations();
+    expect(separation.rows.get(minted)?.['rollingBack']).toBeUndefined();
   });
 
   /* W10 review: an identity record the undo cannot parse names nothing it wrote: the undo goes on and its record goes. A

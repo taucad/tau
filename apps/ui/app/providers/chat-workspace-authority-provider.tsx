@@ -137,10 +137,14 @@ export function ChatWorkspaceAuthorityProvider({ children }: { readonly children
         if (event.type !== 'chats.projected') {
           return;
         }
-        invalidateProjectedChats(event.projectId, event.chatIds);
+        /*
+         * The chat queries are keyed by this copy's route key, never by the project id the event names: the client is
+         * this route's own, and a minted copy's key is not its project id (two copies of one project share it).
+         */
+        invalidateProjectedChats(routeKey, event.chatIds);
         void Promise.all(event.chatIds.map(async (chatId) => chatSessions.refreshFromStorage(chatId)));
       }),
-    [chatSessions, invalidateProjectedChats, revisions],
+    [chatSessions, invalidateProjectedChats, revisions, routeKey],
   );
   const placeChat = useCallback(
     async (chatId: string, checkoutId: string): Promise<void> => {

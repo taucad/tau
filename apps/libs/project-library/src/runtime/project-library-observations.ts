@@ -67,9 +67,14 @@ export type MetadataReadOwner<Source> = Readonly<{
   hold: () => void;
   ready: () => void;
   fail: (error: Error) => void;
-  read: <Value>(operation: (source: Source) => Promise<Value>, projectId?: string) => Promise<Value>;
-  /** Settles once the reads in flight (for one project, or all) have. */
-  settle: (projectId?: string) => Promise<void>;
+  /**
+   * A read of one working copy's chats waits for that copy's watch. `routeKey` is the copy's route key, never its project
+   * id: the owner keys its watches by the strings the chat queries and `/projects/<routeKey>` paths read back. Those
+   * come back unparsed, so the owner's keys stay strings rather than `WorkingCopyId`.
+   */
+  read: <Value>(operation: (source: Source) => Promise<Value>, routeKey?: string) => Promise<Value>;
+  /** Settles once the reads in flight (for one working copy, by its route key, or all) have. */
+  settle: (routeKey?: string) => Promise<void>;
 }>;
 
 /** Retain actual owner I/O, whose lifetime Query cancellation cannot shorten. */
@@ -104,10 +109,10 @@ export function createMetadataReadOwner<Source>(source: Source): MetadataReadOwn
       previous.resolve(undefined);
       registration.resolve(error);
     },
-    async read<Value>(operation: (source: Source) => Promise<Value>, projectId?: string): Promise<Value> {
+    async read<Value>(operation: (source: Source) => Promise<Value>, routeKey?: string): Promise<Value> {
       const owner = await connection.promise;
       owner.signal.throwIfAborted();
-      const observation = projectId === undefined ? undefined : owner.project(projectId);
+      const observation = routeKey === undefined ? undefined : owner.project(routeKey);
       const lease = observation?.acquire();
       try {
         if (lease) {
@@ -153,7 +158,7 @@ export function createMetadataReadOwner<Source>(source: Source): MetadataReadOwn
         }
         owner.signal.throwIfAborted();
         const promise = operation(source);
-        pending.set(promise, projectId);
+        pending.set(promise, routeKey);
         try {
           const value = await promise;
           owner.signal.throwIfAborted();
@@ -165,11 +170,11 @@ export function createMetadataReadOwner<Source>(source: Source): MetadataReadOwn
         lease?.release();
       }
     },
-    async settle(projectId?: string): Promise<void> {
+    async settle(routeKey?: string): Promise<void> {
       const relevant = (): Array<Promise<unknown>> => {
         const reads: Array<Promise<unknown>> = [];
         for (const [promise, id] of pending) {
-          if (projectId === undefined || id === projectId) {
+          if (routeKey === undefined || id === routeKey) {
             reads.push(promise);
           }
         }
@@ -201,8 +206,11 @@ export type LibraryObservationHost = Readonly<{
   subscribeInvalidate: (listener: () => void) => () => void;
   /** Settles once no discovery pass is in flight: a refetch never overtakes the pass it would join. */
   passSettled: () => Promise<void>;
-  /** One project's chat-metadata health; `undefined` is healthy. */
-  publishMetadataHealth: (projectId: string, error: string | undefined) => void;
+  /**
+   * One working copy's chat-metadata health, by its route key (the `/projects/<routeKey>` its watch follows); `undefined`
+   * is healthy. The key is the watch's, read back unparsed from a query key or a path, so it stays a string.
+   */
+  publishMetadataHealth: (routeKey: string, error: string | undefined) => void;
   /** Every project's chat-metadata health is unknown again: the watches were rebuilt. */
   clearMetadataHealth: () => void;
 }>;
@@ -544,20 +552,21 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
                 if (segments[0] !== 'projects') {
                   continue;
                 }
-                const projectId = segments[1]!;
+                /* `/projects/<routeKey>`: a working copy's own directory, by its route key. */
+                const routeKey = segments[1]!;
                 if (segments.length === 2 || (segments[2] === '.tau' && segments.length === 3)) {
-                  membershipChanges.add(projectId);
+                  membershipChanges.add(routeKey);
                   changed = true;
                 } else if (
                   segments[2] === '.tau' &&
                   segments[3] === 'chats' &&
                   (segments.length <= 5 || (segments[5] === 'chat.json' && segments.length === 6))
                 ) {
-                  const chats = resources.get(projectId) ?? new Set<string>();
+                  const chats = resources.get(routeKey) ?? new Set<string>();
                   if (segments[4]) {
                     chats.add(segments[4]);
                   }
-                  resources.set(projectId, chats);
+                  resources.set(routeKey, chats);
                   changed = true;
                 }
               }
@@ -608,14 +617,14 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
               const before = new Set(previous.projects.map(copyKeyOf));
               const after = new Set(next.projects.map(copyKeyOf));
               const moved = [
-                ...[...before].filter((projectId) => !after.has(projectId)),
-                ...[...after].filter((projectId) => !before.has(projectId)),
+                ...[...before].filter((routeKey) => !after.has(routeKey)),
+                ...[...after].filter((routeKey) => !before.has(routeKey)),
               ];
               if (moved.length === 0) {
                 return;
               }
-              for (const projectId of moved) {
-                membershipChanges.add(projectId);
+              for (const routeKey of moved) {
+                membershipChanges.add(routeKey);
               }
               invalidate();
             };

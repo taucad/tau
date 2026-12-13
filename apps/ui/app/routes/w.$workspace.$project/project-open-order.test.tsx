@@ -346,8 +346,8 @@ vi.mock('#cloud/commercial-features.js', () => ({
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => projectManager }));
 vi.mock('#hooks/use-file-manager.js', () => ({
   SharedWorkerGate: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
-  SessionFileManagerProvider: ({ children, projectId }: React.PropsWithChildren<{ projectId: string }>) => (
-    <div data-testid='project-session' data-project-id={projectId}>
+  SessionFileManagerProvider: ({ children, routeKey }: React.PropsWithChildren<{ routeKey: string }>) => (
+    <div data-testid='project-session' data-project-id={routeKey}>
       {children}
     </div>
   ),

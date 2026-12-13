@@ -361,7 +361,7 @@ describe('ProjectNavigation', () => {
       ...projectsResult,
       projects: Array.from({ length: 12 }, (_, index) => ({
         ...firstProject,
-        id: routeKeyFixture(`proj_${index + 1}`),
+        id: routeKeyFixture(`proj_${String(index + 1).padStart(3, '0')}`),
         name: `Project ${index + 1}`,
         lastActivityAt: index + 1,
         slugs: { workspaceSlug: 'home', projectSlug: `project-${index + 1}` },
@@ -387,7 +387,7 @@ describe('ProjectNavigation', () => {
       ...projectsResult,
       projects: Array.from({ length: 8 }, (_, index) => ({
         ...firstProject,
-        id: routeKeyFixture(`proj_${index + 1}`),
+        id: routeKeyFixture(`proj_${String(index + 1).padStart(3, '0')}`),
         name: `Project ${index + 1}`,
         lastActivityAt: index + 1,
         slugs: { workspaceSlug: 'home', projectSlug: `project-${index + 1}` },

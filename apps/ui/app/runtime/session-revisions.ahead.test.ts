@@ -193,7 +193,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
     revisionClientTestApi.adopt(projectId, worker, client);
     const { ports } = createPorts({ user: ada });
 
-    stops.push(openRevisionsAheadOfSession(ports)({ projectId, workspace, worker }));
+    stops.push(openRevisionsAheadOfSession(ports)({ routeKey: projectId, workspace, worker }));
     expect(log).toStrictEqual(['send:setDeviceId', expect.stringMatching(/^send:setActor:/u), 'setUser:usr_ada']);
     answerUser();
     await settle();
@@ -203,7 +203,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
   it('starts nothing with nobody signed in', () => {
     const log: string[] = [];
     revisionClientTestApi.adopt(projectId, worker, createClient(log).client);
-    stops.push(openRevisionsAheadOfSession(createPorts().ports)({ projectId, workspace, worker }));
+    stops.push(openRevisionsAheadOfSession(createPorts().ports)({ routeKey: projectId, workspace, worker }));
     expect(log).toStrictEqual([]);
   });
 
@@ -218,7 +218,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       expect(client.status()).toBeUndefined();
       log.length = 0;
 
-      const release = openRevisionsAheadOfSession(ports)({ projectId, workspace, worker });
+      const release = openRevisionsAheadOfSession(ports)({ routeKey: projectId, workspace, worker });
       release();
       answerUser();
       await settle();
@@ -231,7 +231,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada });
-      const release = openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker });
+      const release = openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker });
       answerUser();
       await settle();
       publish({ kind: 'tau', phase: 'connected' });
@@ -256,7 +256,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const { ports } = createPorts({ user: ada });
-      stops.push(openRevisionsAheadOfSession(ports)({ projectId, workspace, worker }));
+      stops.push(openRevisionsAheadOfSession(ports)({ routeKey: projectId, workspace, worker }));
       answerUser();
       await settle();
       const stop = startSessionChild(ports);
@@ -277,7 +277,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       answerUser();
       await settle();
       log.length = 0;
-      const release = openRevisionsAheadOfSession(ports)({ projectId, workspace, worker });
+      const release = openRevisionsAheadOfSession(ports)({ routeKey: projectId, workspace, worker });
       release();
       expect(log).toStrictEqual([]);
       second();
@@ -311,7 +311,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
     const { client, answerUser, publishStatus } = createClient(log);
     revisionClientTestApi.adopt(projectId, worker, client);
     const store = createPorts({ user: ada, cloudOpen: true });
-    stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker }));
+    stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker }));
     answerUser();
     await settle();
     const root = `/projects/${projectId}`;
@@ -346,7 +346,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
     const { client, answerUser, publishStatus } = createClient(log);
     revisionClientTestApi.adopt(projectId, worker, client);
     const store = createPorts({ user: ada, cloudOpen: true });
-    stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker }));
+    stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker }));
     answerUser();
     await settle();
     const root = `/projects/${projectId}`;
@@ -371,7 +371,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker }));
       answerUser();
       await settle();
       store.signIn(undefined);
@@ -383,7 +383,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker }));
       answerUser();
       await settle();
       store.signIn(grace);
@@ -401,7 +401,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker }));
       answerUser();
       await settle();
       log.length = 0;
@@ -417,7 +417,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker }));
       store.signIn(grace);
       answerUser();
       await settle();
@@ -436,7 +436,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker, asserted: true }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker, asserted: true }));
       answerUser();
       await settle();
       /* A session takes the client before the root answered, then closes it. */
@@ -463,7 +463,12 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      const release = openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker, asserted: true });
+      const release = openRevisionsAheadOfSession(store.ports)({
+        routeKey: projectId,
+        workspace,
+        worker,
+        asserted: true,
+      });
       answerUser();
       await settle();
       expect(log.at(-1)).toBe('open');
@@ -476,7 +481,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       publish({ kind: 'none', phase: 'none' });
       await settle();
       expect(store.continued).toHaveLength(1);
-      expect(store.continued[0]).toMatchObject({ projectId, account: ada.id, client, asserted: true });
+      expect(store.continued[0]).toMatchObject({ routeKey: projectId, account: ada.id, client, asserted: true });
       /* The session holds the connection now: nothing the gesture does ends the open it continued. */
       expect(store.continued[0]?.signal.aborted).toBe(false);
       expect(log).not.toContain('close');
@@ -488,7 +493,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker, asserted: true }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker, asserted: true }));
       answerUser();
       await settle();
       const stop = startSessionChild(store.ports);
@@ -506,7 +511,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker, asserted: true }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker, asserted: true }));
       answerUser();
       await settle();
       stops.push(startSessionChild(store.ports));
@@ -526,7 +531,12 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      const release = openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker, asserted: true });
+      const release = openRevisionsAheadOfSession(store.ports)({
+        routeKey: projectId,
+        workspace,
+        worker,
+        asserted: true,
+      });
       answerUser();
       await settle();
       release();
@@ -541,7 +551,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker, asserted: true }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker, asserted: true }));
       answerUser();
       await settle();
       client.close();
@@ -558,14 +568,14 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      stops.push(openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker, asserted: true }));
+      stops.push(openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker, asserted: true }));
       answerUser();
       await settle();
       expect(store.continued).toStrictEqual([]);
       publish({ kind: 'none', phase: 'none' });
       await settle();
       expect(store.continued).toHaveLength(1);
-      expect(store.continued[0]).toMatchObject({ projectId, account: ada.id, client, asserted: true });
+      expect(store.continued[0]).toMatchObject({ routeKey: projectId, account: ada.id, client, asserted: true });
       expect(store.continued[0]?.signal.aborted).toBe(false);
     });
 
@@ -574,7 +584,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const { client, answerUser, publish } = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, client);
       const owed = createPorts({ user: ada, cloudOpen: true });
-      stops.push(openRevisionsAheadOfSession(owed.ports)({ projectId, workspace, worker }));
+      stops.push(openRevisionsAheadOfSession(owed.ports)({ routeKey: projectId, workspace, worker }));
       answerUser();
       await settle();
       publish({ kind: 'tau', phase: 'connecting' });
@@ -587,7 +597,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const first = createClient(log);
       revisionClientTestApi.adopt(projectId, worker, first.client);
       const store = createPorts({ user: ada, cloudOpen: true });
-      const release = openRevisionsAheadOfSession(store.ports)({ projectId, workspace, worker });
+      const release = openRevisionsAheadOfSession(store.ports)({ routeKey: projectId, workspace, worker });
       first.answerUser();
       await settle();
       first.publish({ kind: 'none', phase: 'none' });
@@ -603,7 +613,7 @@ describe('an open ahead of its session (STO-25 SP6)', () => {
       const second = createClient(log);
       const other = routeKeyFixture('ahead-other');
       revisionClientTestApi.adopt(other, worker, second.client);
-      const releaseOther = openRevisionsAheadOfSession(store.ports)({ projectId: other, workspace, worker });
+      const releaseOther = openRevisionsAheadOfSession(store.ports)({ routeKey: other, workspace, worker });
       second.answerUser();
       await settle();
       second.publish({ kind: 'none', phase: 'none' });

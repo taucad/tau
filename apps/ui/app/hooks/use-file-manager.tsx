@@ -1,6 +1,7 @@
 import { observeHomeProjectSaves } from '@taucad/files-ui/filesystem/observe-home-project-saves';
 import { FileServicesProvider } from '@taucad/files-ui/hooks/use-file-services';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { FileServices } from '@taucad/files-ui/hooks/use-file-services';
 import type { ObservationWatch } from '@taucad/fs-client/observation-service';
 import { MachineSettingsStore } from '#components/print/machine-settings-store.js';
@@ -406,7 +407,7 @@ type FileManagerContextType = {
    * IDB. The persistent record is the only authority for the project ↔
    * workspace binding — the machine never carries that identity as
    * ambient state. Rejects when called outside a project route
-   * (`projectId === undefined`).
+   * (`routeKey === undefined`).
    */
   bindProjectToWorkspace: (workspaceId: string) => Promise<void>;
   /** Opaque, fully writable filesystem rooted at this provider's project. */
@@ -817,22 +818,22 @@ type FileManagerProviderCommonProps = {
 
 /**
  * Discriminated provider props that compile-time-reject `webaccess`
- * mounts without a `projectId` (Audit R15). A workspace-bound
+ * mounts without a `routeKey` (Audit R15). A workspace-bound
  * (webaccess) FM provider only makes sense inside a project route; the
  * type system surfaces violations as `TS2322` instead of failing at
  * runtime once the worker tries to mount.
  */
 export type FileManagerProviderProps = FileManagerProviderCommonProps &
   (
-    | { readonly initialBackend: 'webaccess'; readonly projectId: string }
+    | { readonly initialBackend: 'webaccess'; readonly routeKey: WorkingCopyId }
     | {
         readonly initialBackend: 'indexeddb' | 'opfs' | 'memory' | 'node';
-        readonly projectId?: string;
+        readonly routeKey?: WorkingCopyId;
       }
   );
 
 export type HomeFileManagerProviderProps = FileManagerProviderCommonProps & {
-  readonly projectId?: string;
+  readonly routeKey?: WorkingCopyId;
 };
 
 /**
@@ -854,7 +855,7 @@ export type HomeFileManagerProviderProps = FileManagerProviderCommonProps & {
 function useLeasedFileManager(spec: FileManagerSpec): LeaseEntry<FileManagerActor> {
   const runtime = useAppRuntime();
   const mount = useId();
-  const key = JSON.stringify([mount, spec.rootDirectory, spec.projectId ?? null, spec.backend]);
+  const key = JSON.stringify([mount, spec.rootDirectory, spec.routeKey ?? null, spec.backend]);
   const lease = selectRuntimeFiles(runtime).leaseFileManager(key, spec);
   const [, renew] = useReducer((generation: number) => generation + 1, 0);
   useEffect(() => {
@@ -899,13 +900,13 @@ export function RootFileManagerProvider({ children }: { readonly children: React
 export function HomeFileManagerProvider({
   children,
   rootDirectory,
-  projectId,
+  routeKey,
   shouldInitializeOnStart,
 }: HomeFileManagerProviderProps): React.ReactNode {
   const lease = useLeasedFileManager({
     backend: 'home',
     rootDirectory,
-    ...(projectId === undefined ? {} : { projectId }),
+    ...(routeKey === undefined ? {} : { routeKey }),
     ...(shouldInitializeOnStart === undefined ? {} : { shouldInitializeOnStart }),
   });
   return (
@@ -913,7 +914,7 @@ export function HomeFileManagerProvider({
       key={lease.actor.sessionId}
       fileManagerRef={lease.actor}
       rootDirectory={rootDirectory}
-      projectId={projectId}
+      routeKey={routeKey}
       owner={lease}
     >
       {children}
@@ -936,14 +937,14 @@ export function SessionFileManagerProvider({
   children,
   fileManagerRef,
   rootDirectory,
-  projectId,
+  routeKey,
   isView = false,
 }: {
   readonly children: ReactNode;
   /** The session's file manager (`selectProjectSessionFileManager`). */
   readonly fileManagerRef: FileManagerRef | undefined;
   readonly rootDirectory: string;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
   /**
    * A second view over a file manager whose session subtree already provides it (the focused project's view, A11).
    * It serves its subtree the same way but leaves the file manager's own reports (workspace telemetry, Home's save
@@ -960,7 +961,7 @@ export function SessionFileManagerProvider({
       key={opened?.key}
       fileManagerRef={fileManagerRef}
       rootDirectory={rootDirectory}
-      projectId={projectId}
+      routeKey={routeKey}
       owner={opened?.owner}
       isOwnerReporter={!isView}
     >
@@ -973,14 +974,14 @@ export function SessionFileManagerProvider({
 export function FileManagerProvider({
   children,
   rootDirectory,
-  projectId,
+  routeKey,
   initialBackend,
   shouldInitializeOnStart,
 }: FileManagerProviderProps): React.JSX.Element {
   const lease = useLeasedFileManager({
     backend: initialBackend,
     rootDirectory,
-    ...(projectId === undefined ? {} : { projectId }),
+    ...(routeKey === undefined ? {} : { routeKey }),
     ...(shouldInitializeOnStart === undefined ? {} : { shouldInitializeOnStart }),
   });
   return (
@@ -988,7 +989,7 @@ export function FileManagerProvider({
       key={lease.actor.sessionId}
       fileManagerRef={lease.actor}
       rootDirectory={rootDirectory}
-      projectId={projectId}
+      routeKey={routeKey}
       owner={lease}
     >
       {children}
@@ -1004,7 +1005,7 @@ function FileManagerScope({
   children,
   fileManagerRef,
   rootDirectory,
-  projectId,
+  routeKey,
   isRoot = false,
   owner,
   rootFacade,
@@ -1013,7 +1014,7 @@ function FileManagerScope({
   readonly children: ReactNode;
   readonly fileManagerRef: FileManagerRef;
   readonly rootDirectory: string;
-  readonly projectId?: string;
+  readonly routeKey?: WorkingCopyId;
   /** The root layout's scope over `rootFiles`, whose worker every other file manager shares. */
   readonly isRoot?: boolean;
   /**
@@ -1045,13 +1046,18 @@ function FileManagerScope({
     if (!isOwnerReporter || !contentService || !workerChangeChannel || backendType === undefined) {
       return;
     }
-    return observeHomeProjectSaves({ projectId, backend: backendType, contentService, channel: workerChangeChannel });
-  }, [isOwnerReporter, projectId, backendType, contentService, workerChangeChannel]);
+    return observeHomeProjectSaves({
+      projectId: routeKey,
+      backend: backendType,
+      contentService,
+      channel: workerChangeChannel,
+    });
+  }, [isOwnerReporter, routeKey, backendType, contentService, workerChangeChannel]);
 
   const bindProjectToWorkspace = useCallback(
     async (workspaceId: string): Promise<void> => {
-      if (!projectId) {
-        throw new Error('bindProjectToWorkspace requires a project scope (provider mounted without projectId)');
+      if (!routeKey) {
+        throw new Error('bindProjectToWorkspace requires a project scope (provider mounted without routeKey)');
       }
       const previousWorkspaceId = selectActiveWorkspaceId(fileManagerRef);
 
@@ -1073,9 +1079,9 @@ function FileManagerScope({
       proxy.disposeStorageRoot(`webaccess:${workspaceId}`);
       await proxy.configureProjectRoots(await readRootConfigurationOnly(selectSafeMode(fileManagerRef)));
       /* The route's own working-copy row, by its key: the swap re-points that row and keeps its keys (W7). */
-      const row = await getProjectFileSystemConfig(projectId);
+      const row = await getProjectFileSystemConfig(routeKey);
       if (row === undefined) {
-        throw new Error(`Project ${projectId} has no working copy on this device`);
+        throw new Error(`Project ${routeKey} has no working copy on this device`);
       }
       const discovery = await proxy.listProjectManifests();
       /* Every directory that carries the id, wherever it is: discovery reports each copy `valid` (project identity
@@ -1089,7 +1095,7 @@ function FileManagerScope({
           entry.locator.workspaceId === workspaceId,
       );
       if (copies.length !== 1 || matches.length !== 1) {
-        throw new Error(`Workspace must contain exactly one valid manifest for project ${projectId}`);
+        throw new Error(`Workspace must contain exactly one valid manifest for project ${routeKey}`);
       }
       const match = matches[0]!;
       await setProjectFileSystemConfig({
@@ -1112,7 +1118,7 @@ function FileManagerScope({
       });
       fileManagerRef.send({ type: 'reloadWorkspace' });
     },
-    [fileManagerRef, projectId, workspaceTelemetry],
+    [fileManagerRef, routeKey, workspaceTelemetry],
   );
 
   useEffect(() => {

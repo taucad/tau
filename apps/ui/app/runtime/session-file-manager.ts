@@ -17,6 +17,7 @@
  * never in a machine's context (D4).
  */
 import type { RootedContentClient } from '@taucad/fs-client/rooted-content-client';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { Topic } from '@taucad/events';
 import { FileManagerNotReadyError } from '@taucad/ui-core/filesystem/workspace-errors';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
@@ -75,39 +76,39 @@ let openings = 0;
 /**
  * The file manager a session's project is rooted at: Home's engine, which the host resolves once (row S37).
  *
- * @param projectId - The session's project.
+ * @param routeKey - The session's working copy, by its route key: the root it mounts at.
  * @returns The spec the session child builds.
  * @public
  */
-export const sessionFileManagerSpec = (projectId: string): FileManagerSpec => ({
+export const sessionFileManagerSpec = (routeKey: WorkingCopyId): FileManagerSpec => ({
   backend: 'home',
-  rootDirectory: `/projects/${projectId}`,
-  projectId,
+  rootDirectory: `/projects/${routeKey}`,
+  routeKey,
 });
 
-const releaseFailed = (projectId: string, error: unknown): void => {
-  console.error(`[sessions] releasing project ${projectId}'s file manager failed`, error);
+const releaseFailed = (routeKey: WorkingCopyId, error: unknown): void => {
+  console.error(`[sessions] releasing project ${routeKey}'s file manager failed`, error);
 };
 
 /**
  * Open a project session's file manager: build it through the host, start it, and own its connections.
  *
- * @param projectId - The session's project.
+ * @param routeKey - The session's working copy, by its route key: the root it mounts at.
  * @param ports - The host's builder and the services wait.
  * @returns The open file manager, and its close.
  * @public
  */
-export function openSessionFileManager(projectId: string, ports: SessionFileManagerPorts): SessionFileManager {
-  const built = ports.build(sessionFileManagerSpec(projectId));
+export function openSessionFileManager(routeKey: WorkingCopyId, ports: SessionFileManagerPorts): SessionFileManager {
+  const built = ports.build(sessionFileManagerSpec(routeKey));
   const fileManagerRef: FileManagerRef = built.actor;
   const drop = new AbortController();
   /* What the scope attached to the owner: each is released once, as the file manager closes, and one failing release
    * does not keep the rest from releasing what they hold. */
   const attached = new WeakSet<() => void>();
   const releases = new Topic<void>({
-    name: `sessions.${projectId}.fileManager.releases`,
+    name: `sessions.${routeKey}.fileManager.releases`,
     onError: (error) => {
-      releaseFailed(projectId, error);
+      releaseFailed(routeKey, error);
     },
   });
 
@@ -141,7 +142,7 @@ export function openSessionFileManager(projectId: string, ports: SessionFileMana
 
   let current = connections.ownerFor(fileManagerRef.getSnapshot().context.openFileSystemBridge);
   connections.install(current);
-  const changes = new Topic<void>({ name: `sessions.${projectId}.fileManager.workingCopyFiles` });
+  const changes = new Topic<void>({ name: `sessions.${routeKey}.fileManager.workingCopyFiles` });
   const workingCopyFiles: SessionFilesPort<RootedContentClient> = {
     get: () => current.files('working-copy'),
     subscribe: (listener) => changes.subscribe(listener),
@@ -163,7 +164,7 @@ export function openSessionFileManager(projectId: string, ports: SessionFileMana
   let closed = false;
   openings += 1;
   const opened: SessionFileManager = {
-    key: `${projectId}:${openings}`,
+    key: `${routeKey}:${openings}`,
     fileManagerRef,
     owner: {
       attach: (dispose) => {
@@ -194,7 +195,7 @@ export function openSessionFileManager(projectId: string, ports: SessionFileMana
         try {
           release();
         } catch (error) {
-          releaseFailed(projectId, error);
+          releaseFailed(routeKey, error);
         }
       }
       releases.emit(undefined);

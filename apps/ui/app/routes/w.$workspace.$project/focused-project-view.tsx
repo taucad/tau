@@ -70,7 +70,7 @@ export function FocusedProjectView({
     <projectOpenStartContext.Provider value={openStart}>
       <SessionFileManagerProvider
         fileManagerRef={fileManagerRef}
-        projectId={routeKey}
+        routeKey={routeKey}
         rootDirectory={`/projects/${routeKey}`}
         isView
       >

@@ -7484,7 +7484,7 @@ export class ChatSessionStore {
       }
     };
     const adoptInto = async (chatId: string, placement: TauAgentHostId): Promise<void> => {
-      await writeChatPlacement({ client: depsRef().client, projectId, chatId, placement });
+      await writeChatPlacement({ client: depsRef().client, routeKey: projectId, chatId, placement });
     };
     /* Assigned once the persistence actor exists; the load only calls it after its first await. */
     let settleAfterLoad: (placement: TauAgentHostId, adopting: string | undefined) => Promise<void> = async () =>
@@ -7654,7 +7654,12 @@ export class ChatSessionStore {
                 if (input.persist) {
                   const placement = chatPlacementOf(input.activeExecution);
                   if (placement !== undefined || input.heldPlacement === undefined) {
-                    await writeChatPlacement({ client: depsRef().client, projectId, chatId: input.chatId, placement });
+                    await writeChatPlacement({
+                      client: depsRef().client,
+                      routeKey: projectId,
+                      chatId: input.chatId,
+                      placement,
+                    });
                   }
                   /* The chat store writes it portable: a device-relative host never reaches the synced record. */
                   await depsRef()

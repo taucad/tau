@@ -2,6 +2,7 @@
  * A6c: the session's record connections wait for its file manager's services as the scope's `whenServicesReady` did
  * on main: services already bound serve, even in `error`; without them a wait that settles in `error` refuses.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createActor, setup, types } from 'xstate';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
@@ -27,7 +28,7 @@ const inError = (context: ProbeContext) =>
   ) as unknown as FileManagerActor;
 
 const openOver = (actor: FileManagerActor) =>
-  openSessionFileManager('p', {
+  openSessionFileManager(routeKeyFixture('p'), {
     build: () => ({ actor, dispose: () => undefined }),
     awaitServices: async (fileManager: FileManagerRef) => fileManager.getSnapshot(),
   });

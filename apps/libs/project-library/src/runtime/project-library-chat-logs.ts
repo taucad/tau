@@ -6,6 +6,7 @@
 import { unsettledLogRun } from '@taucad/agent-host';
 import { leaseChatLogs } from '@taucad/agent-host/browser';
 import type { Chat } from '@taucad/chat';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** A chat as a refusal names it: its name, else its id. */
 const chatLabelOf = (chats: readonly Chat[], chatId: string): string => {
@@ -13,25 +14,27 @@ const chatLabelOf = (chats: readonly Chat[], chatId: string): string => {
   return name === undefined || name.length === 0 ? `Chat ${chatId}` : `The chat "${name}"`;
 };
 
-/** A held lease over every chat log of one project. */
+/** A held lease over every chat log of one working copy. */
 export type SettledChatLogsLease = Readonly<{ lost: () => boolean; release: () => void }>;
 
 /**
  * Take every chat's log lease, so no tab can open a chat writer, and read each log while it is held. A chat another
  * tab still leads refuses, and so does a run that has not ended; a refusal holds nothing.
  *
- * @param input - The project, its stored chats, and the reader of one chat's log.
+ * @param input - The working copy's route key, its stored chats, and the reader of one chat's log. The leases are
+ * taken under the route key, as each chat's writer takes its leadership (two copies of one project lead apart).
  * @returns The held lease: `lost` once a peer stole a chat's lock, `release` to end it.
  */
 export const leaseSettledChatLogs = async (
   input: Readonly<{
-    projectId: string;
+    routeKey: WorkingCopyId;
     chats: readonly Chat[];
     readLog: (chatId: string) => Promise<Uint8Array<ArrayBuffer>>;
   }>,
 ): Promise<SettledChatLogsLease> => {
-  const { projectId, chats, readLog } = input;
-  const lease = await leaseChatLogs({ projectId, chatIds: chats.map((chat) => chat.id) });
+  const { routeKey, chats, readLog } = input;
+  /* `@taucad/agent-host` names the lock's scope `projectId`; the page's writers fill it with the copy's route key. */
+  const lease = await leaseChatLogs({ projectId: routeKey, chatIds: chats.map((chat) => chat.id) });
   if (lease.status === 'led-elsewhere') {
     throw new Error(
       `${chatLabelOf(chats, lease.chatId)} is open in another tab or window. Close the project there before deleting it.`,

@@ -379,8 +379,8 @@ const connectKernelActor = fromSafeAsync<KernelConnectedEvent, ConnectKernelInpu
   signal.throwIfAborted();
 
   const computeConnection =
-    getComputeReuseMode() === 'durable' && snapshot.context.projectId
-      ? snapshot.context.openComputeBinding?.(snapshot.context.projectId)
+    getComputeReuseMode() === 'durable' && snapshot.context.routeKey
+      ? snapshot.context.openComputeBinding?.(snapshot.context.routeKey)
       : undefined;
   if (computeConnection) {
     cleanups.push(computeConnection.dispose);

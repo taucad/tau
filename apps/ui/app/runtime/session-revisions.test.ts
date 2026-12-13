@@ -878,7 +878,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     return { guard, log, client, fake, fileManager, received, session };
   };
 
-  const setRoot = (path: string) => ({ type: 'setRoot', path, projectId });
+  const setRoot = (path: string) => ({ type: 'setRoot', path, routeKey: projectId });
 
   const onBranch = (checkoutId: string): Partial<RevisionStatusProjection> => ({
     checkoutId,

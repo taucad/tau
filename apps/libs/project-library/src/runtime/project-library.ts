@@ -519,16 +519,16 @@ export class ProjectLibrary<
       subscribeBinding: (listener: () => void) => this.#bindingChanged.subscribe(listener),
       subscribeInvalidate: (listener: () => void) => this.#invalidateRequested.subscribe(listener),
       passSettled: async () => this.#passSettled(),
-      publishMetadataHealth: (projectId: string, error: string | undefined) => {
+      publishMetadataHealth: (routeKey: string, error: string | undefined) => {
         const previous = this.#snapshot.metadataObservationErrors;
-        if (previous.get(projectId) === error) {
+        if (previous.get(routeKey) === error) {
           return;
         }
         const next = new Map(previous);
         if (error === undefined) {
-          next.delete(projectId);
+          next.delete(routeKey);
         } else {
-          next.set(projectId, error);
+          next.set(routeKey, error);
         }
         this.#publish({ ...this.#snapshot, metadataObservationErrors: next });
       },
@@ -980,8 +980,8 @@ export class ProjectLibrary<
   };
 
   /** A chat of one working copy changed: refetch its queries and the listings that show it. */
-  public readonly invalidateChatQueries = (resourceId: string, chatId: string): void => {
-    void this.queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
+  public readonly invalidateChatQueries = (routeKey: WorkingCopyId, chatId: string): void => {
+    void this.queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
     void this.queryClient.invalidateQueries({ queryKey: ['all-chats'] });
     void this.queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
   };
@@ -1029,9 +1029,8 @@ export class ProjectLibrary<
     placement: Readonly<{ routeKey: WorkingCopyId; chatId: string; execution?: CadAgentExecution }>,
   ): Promise<void> => {
     const fileManager = await this.#facade();
-    /* The placements record is filed under the copy's route key (its storage still names it `projectId`). */
-    const { routeKey, ...rest } = placement;
-    await rememberChatPlacement(fileManager.recordFiles, { ...rest, projectId: routeKey });
+    /* The placements record is filed under the copy's route key: its path, not a field, carries the key. */
+    await rememberChatPlacement(fileManager.recordFiles, placement);
   };
 
   /** The project listing changed. */
@@ -1498,12 +1497,13 @@ export class ProjectLibrary<
       const resume = async (): Promise<void> => {
         try {
           this.#syncWriteStop();
-          /* A library stopped while it waits ends the wait: nothing is resumed in it. */
+          /* A library stopped while it waits, or while the held-copy commands load, ends the wait: nothing is resumed
+           * in it. */
           await until(this.discovery, (snapshot) => snapshot.matches({ stop: 'running' }), this.#lifetime.signal);
           if (this.#stopped) {
             return;
           }
-          await this.commands.resumeSeparations();
+          await this.commands.resumeSeparations({ signal: this.#lifetime.signal });
         } catch (error) {
           if (!this.#stopped) {
             this.#services.reportFault(asError(error));
@@ -1663,7 +1663,7 @@ export class ProjectLibrary<
         const fileManager = await this.#facade();
         /* Device state of the working copy, by its row's key, where the first attempt wrote it (W7). */
         await rememberChatPlacement(fileManager.recordFiles, {
-          projectId: operation.library.workingCopyId,
+          routeKey: operation.library.workingCopyId,
           chatId: operation.chat.id,
           execution: operation.chat.activeExecution,
         });

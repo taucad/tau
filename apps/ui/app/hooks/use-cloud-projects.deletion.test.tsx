@@ -5,6 +5,7 @@ import type { PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import {
+  assertCloudCopyActive,
   assertCloudProjectActive,
   CloudProjectUnresolvedError,
   cloudProjectsQueryKeyFor,
@@ -14,7 +15,7 @@ import {
 } from '#hooks/use-cloud-projects.js';
 import { canOpenCloudProject, getCloudDeletionState, tauCloudIntent } from '#lib/tau-cloud-intent.js';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 
@@ -37,6 +38,8 @@ const project: CloudProject = {
   canDeleteCloud: true,
   cloudState: 'active',
 };
+/* The project's migrated copy: the route key its intent is kept under. */
+const projectCopy = migratedWorkingCopyId(project.id);
 let serverState: 'active' | 'deleting' | 'deleted';
 let hasLostResponse: boolean;
 let isOffline: boolean;
@@ -112,14 +115,14 @@ describe('cloud project deletion', () => {
   it('should keep a lost response pending across remount and complete only from status', async () => {
     hasLostResponse = true;
     localStorage.setItem('local-work', 'dirty files, chats, Trash metadata and other remotes');
-    tauCloudIntent.set(project.id, 'open');
+    tauCloudIntent.set(projectCopy, 'open');
     const { wrapper } = createWrapper();
     const view = renderHook(useDeleteCloudProject, { wrapper });
     await act(async () => {
       expect(await view.result.current.mutateAsync(project)).toBe('checking');
     });
     expect(getCloudDeletionState(project.id)).toBe('checking');
-    expect(canOpenCloudProject(project.id)).toBe(false);
+    expect(canOpenCloudProject(projectCopy)).toBe(false);
     view.unmount();
     const reloaded = renderHook(useCloudProjects, createWrapper());
     expect(reloaded.result.current.projects).toEqual([
@@ -135,16 +138,16 @@ describe('cloud project deletion', () => {
       expect(reloaded.result.current.projects).toEqual([]);
     });
     expect(getCloudDeletionState(project.id)).toBe('deleted');
-    expect(tauCloudIntent.get(project.id)).toBeUndefined();
-    tauCloudIntent.set(project.id, 'open');
-    expect(tauCloudIntent.get(project.id)).toBeUndefined();
+    expect(tauCloudIntent.get(projectCopy)).toBeUndefined();
+    tauCloudIntent.set(projectCopy, 'open');
+    expect(tauCloudIntent.get(projectCopy)).toBeUndefined();
     expect(localStorage.getItem('local-work')).toBe('dirty files, chats, Trash metadata and other remotes');
   });
 
   it('should clear the intent of every working copy of a deleted project (project identity W5, audit row 20)', async () => {
-    const copy = 'wc_deletedcopy0000000000';
-    const otherCopy = 'wc_otherproject000000000';
-    tauCloudIntent.set(project.id, 'open');
+    const copy = workingCopyIdSchema.parse('wc_deletedcopy0000000000');
+    const otherCopy = workingCopyIdSchema.parse('wc_otherproject000000000');
+    tauCloudIntent.set(projectCopy, 'open');
     tauCloudIntent.set(copy, 'default', project.id);
     tauCloudIntent.set(otherCopy, 'default', otherProject);
     serverState = 'deleted';
@@ -154,7 +157,7 @@ describe('cloud project deletion', () => {
     await act(async () => {
       expect(await result.current.mutateAsync(project)).toBe('deleted');
     });
-    expect(tauCloudIntent.get(project.id)).toBeUndefined();
+    expect(tauCloudIntent.get(projectCopy)).toBeUndefined();
     expect(tauCloudIntent.get(copy)).toBeUndefined();
     expect(tauCloudIntent.get(otherCopy)).toBe('default');
     /* A deleted project's copies take no new intent either. */
@@ -202,10 +205,10 @@ describe('cloud project deletion', () => {
 
   /* W7: an open continued on a route asks under the copy's minted key, which no listing row carries. */
   it("should find an active project under a minted working-copy key's project", async () => {
-    const mintedKey = 'wc_activecheckcopy000000';
+    const mintedKey = workingCopyIdSchema.parse('wc_activecheckcopy000000');
     rememberWorkingCopies([
       {
-        workingCopyId: workingCopyIdSchema.parse(mintedKey),
+        workingCopyId: mintedKey,
         projectId: projectIdSchema.parse('proj_activecheckproject000'),
         origin: 'created',
         backend: 'opfs',
@@ -214,7 +217,7 @@ describe('cloud project deletion', () => {
     ]);
     fetchMock.mockResolvedValue(Response.json([{ ...project, id: 'proj_activecheckproject000' }]));
 
-    await expect(assertCloudProjectActive(mintedKey)).resolves.toBeUndefined();
+    await expect(assertCloudCopyActive(mintedKey)).resolves.toBeUndefined();
   });
 
   /* Route-key cloud identity S11: a minted key whose row is not read yet named itself, which no listing or receipt holds. */
@@ -222,7 +225,7 @@ describe('cloud project deletion', () => {
     const copy = mintWorkingCopyFixture({ remember: false });
     fetchMock.mockResolvedValue(Response.json([{ ...project, id: copy.projectId }]));
 
-    await expect(assertCloudProjectActive(copy.routeKey)).rejects.toBeInstanceOf(CloudProjectUnresolvedError);
+    await expect(assertCloudCopyActive(copy.routeKey)).rejects.toBeInstanceOf(CloudProjectUnresolvedError);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -233,7 +236,7 @@ describe('cloud project deletion', () => {
       JSON.stringify([{ id: copy.projectId, name: 'Kept bracket', state: 'deleting' }]),
     );
 
-    await expect(assertCloudProjectActive(copy.routeKey)).rejects.toThrow('being deleted');
+    await expect(assertCloudCopyActive(copy.routeKey)).rejects.toThrow('being deleted');
     expect(canOpenCloudProject(copy.routeKey)).toBe(false);
     copy.forget();
   });
@@ -286,7 +289,7 @@ describe('cloud project deletion', () => {
       });
     });
     expect(getCloudDeletionState(project.id)).toBeUndefined();
-    expect(canOpenCloudProject(project.id)).toBe(true);
+    expect(canOpenCloudProject(projectCopy)).toBe(true);
   });
 
   it('should send no destructive request if durable recovery cannot be saved', async () => {
@@ -347,7 +350,7 @@ describe('cloud project deletion', () => {
       });
     });
     expect(getCloudDeletionState(project.id)).toBe('deleting');
-    expect(canOpenCloudProject(project.id)).toBe(false);
+    expect(canOpenCloudProject(projectCopy)).toBe(false);
   });
 
   it('should persist only completed IDs and state without names', async () => {
@@ -436,7 +439,7 @@ describe('cloud project deletion', () => {
       expect(await view.result.current.mutateAsync(project)).toBe('checking');
     });
     expect(getCloudDeletionState(project.id)).toBe('checking');
-    expect(canOpenCloudProject(project.id)).toBe(false);
+    expect(canOpenCloudProject(projectCopy)).toBe(false);
   });
 
   it('should poll a pending intent to authoritative completion and stop after unmount', async () => {

@@ -173,13 +173,14 @@ export type ProjectRuntimeProfileOptions =
     }>;
 
 export type ProjectRuntimeOptions = Readonly<{
-  projectId: string;
+  /** The open copy's route key (the field keeps its historical name): the project machine's `routeKey`. */
+  projectId: WorkingCopyId;
   fileManager: ProjectRuntimeFileManager;
   library: ProjectRuntimeLibrary;
   /** Omitted, the project runs the local kernel with the current reuse preference (the converter's case today). */
   kernelSelection?: Pick<ProjectKernelSelection, 'kernelOptionsFactory'>;
   /** The rest of the project machine's input. */
-  input?: Omit<ProjectMachineInput, 'projectId' | 'fileManagerRef' | 'fileSystemRoot' | 'kernelOptionsFactory'>;
+  input?: Omit<ProjectMachineInput, 'routeKey' | 'fileManagerRef' | 'fileSystemRoot' | 'kernelOptionsFactory'>;
   /** The chat the route asked for when the editor is created. */
   requestedChatId?: string;
   /** A preview's own parameter service: used instead of building one, and its values reach the kernel as previews. */
@@ -796,12 +797,13 @@ export const createManifestObservationLogic = (
         const observer = createProjectManifestChangeObserver({
           projectId,
           onSettled: () => {
+            const routeKey = routeIdOf(projectId);
             if (
-              isCloudProjectPending(projectId) &&
-              canOpenCloudProject(projectId) &&
+              isCloudProjectPending(routeKey) &&
+              canOpenCloudProject(routeKey) &&
               peekRevisionClient(projectId)?.status()?.sync.hasAppliedRemote === true
             ) {
-              tauCloudIntent.set(projectId, undefined);
+              tauCloudIntent.set(routeKey, undefined);
             }
           },
           getCurrent: () => {
@@ -1087,11 +1089,11 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
       const readySnapshot = await waitFor(fileManagerRef, (state) => state.matches('ready'));
       const { contentService } = readySnapshot.context;
       if (!contentService) {
-        throw new Error(`Project content service is unavailable for ${input.projectId}`);
+        throw new Error(`Project content service is unavailable for ${input.routeKey}`);
       }
       const { project, issue, bytes } = await resolveScopedProjectManifest({
         contentService,
-        projectId: input.projectId,
+        projectId: input.routeKey,
       });
       loadedManifest = issue === undefined ? { project, bytes } : undefined;
       return { type: 'projectRetrieved', project, ...(issue === undefined ? {} : { issue }) };
@@ -1182,8 +1184,8 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
           canCreateChat: () =>
             mayCreateChat(
               peekRevisionClient(input.projectId)?.status(),
-              isCloudProjectPending(input.projectId),
-              canOpenCloudProject(input.projectId),
+              isCloudProjectPending(routeIdOf(input.projectId)),
+              canOpenCloudProject(routeIdOf(input.projectId)),
             ),
           onCreatedChat: (chatId) => {
             chatSessions?.noteCreatedEmpty(input.projectId, chatId);
@@ -1236,7 +1238,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
       projectId,
       profile,
       project: {
-        projectId,
+        routeKey: projectId,
         fileManagerRef,
         fileSystemRoot,
         kernelOptionsFactory,

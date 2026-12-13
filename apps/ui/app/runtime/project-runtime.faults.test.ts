@@ -16,6 +16,7 @@ import type {
   ProjectRuntimeFileManager,
 } from '#runtime/project-runtime.js';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type * as AppRuntimeFaultsModule from '#runtime/app-runtime-faults.js';
 
 const reporter = vi.hoisted(() => ({ reportUiError: vi.fn(async () => undefined) }));
@@ -100,7 +101,12 @@ describe('the root onError of the composed machines', () => {
       {
         clock: new StepClock(),
         inspect: guard.inspect,
-        input: { projectId, fileManagerRef: createFileManager(), fileSystemRoot: '/', kernelOptionsFactory: vi.fn() },
+        input: {
+          routeKey: routeIdOf(projectId),
+          fileManagerRef: createFileManager(),
+          fileSystemRoot: '/',
+          kernelOptionsFactory: vi.fn(),
+        },
       },
     );
     actor.start();
@@ -124,7 +130,12 @@ describe('the root onError of the composed machines', () => {
       {
         clock: new StepClock(),
         inspect: guard.inspect,
-        input: { projectId, fileManagerRef: createFileManager(), fileSystemRoot: '/', kernelOptionsFactory: vi.fn() },
+        input: {
+          routeKey: routeIdOf(projectId),
+          fileManagerRef: createFileManager(),
+          fileSystemRoot: '/',
+          kernelOptionsFactory: vi.fn(),
+        },
       },
     );
     actor.start();
@@ -159,7 +170,7 @@ describe('the project runtime root', () => {
           projectId,
           profile: 'shared',
           project: {
-            projectId,
+            routeKey: routeIdOf(projectId),
             fileManagerRef: createFileManager(),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),
@@ -195,7 +206,7 @@ describe('the project runtime root', () => {
           projectId,
           profile: 'editor',
           project: {
-            projectId,
+            routeKey: routeIdOf(projectId),
             fileManagerRef: createFileManager(),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),
@@ -256,7 +267,7 @@ describe('the single D23 fault hook (A6b)', () => {
           projectId,
           profile: 'shared',
           project: {
-            projectId,
+            routeKey: routeIdOf(projectId),
             fileManagerRef: createFileManager(),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),

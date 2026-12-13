@@ -411,6 +411,12 @@ export type ProjectCommandsHost<
   releaseCopyState: (workingCopyId: WorkingCopyId) => Promise<void>;
 }>;
 
+/** What `resumeSeparations` takes (W9). */
+export type ResumeSeparationsInput = Readonly<{
+  /** The library's lifetime: one stopped while the commands load resumes nothing, and the abort is thrown. */
+  signal?: AbortSignal;
+}>;
+
 /**
  * What a held copy's line offers beyond its own two choices (project identity W9): the choice recorded for it, and its
  * copied folder's name, held copies and their number of distinct projects when the folder holds at least two.
@@ -815,9 +821,14 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     return held.makeSeparateProject(this.#heldCopyContext(), routeKey, holdRevisions);
   };
 
-  /** Finish what a crash left of **Make a separate project** (W9), at the library's start; see `held-copy-commands.ts`. */
-  public readonly resumeSeparations = async (): Promise<void> => {
+  /**
+   * Finish what a crash left of **Make a separate project** (W9), at the library's start; see `held-copy-commands.ts`.
+   *
+   * @param input - The resume's controls; see {@link ResumeSeparationsInput}.
+   */
+  public readonly resumeSeparations = async (input: ResumeSeparationsInput = {}): Promise<void> => {
     const held = await this.#heldCopyCommands();
+    input.signal?.throwIfAborted();
     await held.resumeSeparations(this.#heldCopyContext());
   };
 
@@ -1040,7 +1051,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       return { leaseSettledChatLogs };
     });
     return leaseSettledChatLogs({
-      projectId: routeKey,
+      routeKey,
       chats,
       readLog: async (chatId) =>
         this.#host.readChats(async (source) => source.readChatLog(routeId, chatId), routeId, { retry: false }),
@@ -1529,7 +1540,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (operation.chat !== undefined) {
       /* Device state of the working copy, by its row's key. */
       await rememberChatPlacement(fileManager.recordFiles, {
-        projectId: operation.library.workingCopyId,
+        routeKey: operation.library.workingCopyId,
         chatId: operation.chat.id,
         execution: seededActiveExecution,
       });

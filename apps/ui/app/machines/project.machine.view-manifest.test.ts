@@ -16,6 +16,7 @@ import {
 } from '@taucad/viewer/machines/model-interaction.machine';
 import { projectMachine } from '#machines/project.machine.js';
 import type { ProjectContext, ProjectLoadInput, ProjectRetrievedEvent } from '#machines/project.machine.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
@@ -46,7 +47,7 @@ const createProjectActor = () =>
     }),
     {
       input: {
-        projectId: 'test-project',
+        routeKey: routeKeyFixture('test-project'),
         shouldLoadModelOnStart: false,
         fileManagerRef: mock<ProjectContext['fileManagerRef']>({ send: vi.fn() }),
         fileSystemRoot: '/previews/test-project',

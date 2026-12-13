@@ -15,6 +15,7 @@ import type { Actor, ActorOptions, ActorRefFrom, AnyActorLogic, EventObject, Inp
 import type { FileSystemBackend } from '@taucad/types';
 import { getHomeStorageBackend } from '@taucad/files-ui/filesystem/handle-store';
 import type { HomeStorageBackend } from '@taucad/files-ui/filesystem/handle-store';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Analytics } from '#hooks/use-analytics.js';
 import { fileManagerMachine, releaseFileManagerResources } from '#machines/file-manager.machine.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
@@ -34,7 +35,8 @@ export type FileManagerHostRef = ActorRefFrom<typeof fileManagerHostMachine>;
 export type FileManagerSpec = Readonly<
   {
     rootDirectory: string;
-    projectId?: string;
+    /** The working copy the root serves, by its route key. */
+    routeKey?: WorkingCopyId;
     shouldInitializeOnStart?: boolean;
   } & (
     | {
@@ -186,7 +188,7 @@ export function createFileManagerHost({
   ): InputFrom<typeof fileManagerMachine> => ({
     rootDirectory: spec.rootDirectory,
     shouldInitializeOnStart: spec.shouldInitializeOnStart ?? true,
-    projectId: spec.projectId,
+    routeKey: spec.routeKey,
     sharedWorker: worker,
     onExternalPollTelemetry: telemetry.workspaceExternalPoll,
     onRootSkipped: telemetry.workspaceRootSkipped,

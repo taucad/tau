@@ -32,6 +32,7 @@ export type PendingProjectStorage =
 export type PendingCreateProjectOperation = PendingProjectStorage & {
   readonly operationId: string;
   readonly kind: 'create';
+  /** Journal data, read back unparsed: a kind only through `recoveryRouteKeys` or `projectIdSchema` (ID1). */
   readonly projectId: string;
   readonly manifest: ProjectManifest;
   readonly library: ProjectLibraryState;
@@ -62,7 +63,9 @@ export type PendingCreateProjectOperation = PendingProjectStorage & {
 export type PendingDuplicateProjectOperation = PendingProjectStorage & {
   readonly operationId: string;
   readonly kind: 'duplicate';
+  /** Journal data, as `projectId`: the duplicated project, read back unparsed. */
   readonly sourceProjectId: string;
+  /** Journal data, read back unparsed: a kind only through `recoveryRouteKeys` or `projectIdSchema` (ID1). */
   readonly projectId: string;
   readonly manifest: ProjectManifest;
   readonly library: ProjectLibraryState;
@@ -75,7 +78,10 @@ export type PendingDuplicateProjectOperation = PendingProjectStorage & {
 export type PendingPermanentDeleteProjectOperation = {
   readonly operationId: string;
   readonly kind: 'permanent-delete';
-  /** The project the deleted directory must hold: the authority verifies its identity against it. */
+  /**
+   * The project the deleted directory must hold: the authority verifies its identity against it. Journal data, read back
+   * unparsed: a kind only through `permanentDeleteRouteKeys` or `recoveryRouteKeys` (ID1).
+   */
   readonly projectId: string;
   /**
    * The route the delete addresses, beside the project id its directory is verified against (project identity
@@ -114,7 +120,8 @@ export type SoleCopyCancellation = {
   readonly operationId: string;
   /** The route of the cancelled delete: the key of the library row it was asked from (project identity W2). */
   readonly routeId: WorkingCopyId;
-  readonly projectId: string;
+  /** The project the cancelled delete was verifying, as its journal row's keys parse (`permanentDeleteRouteKeys`). */
+  readonly projectId: ProjectId;
   /**
    * `absent`: no other copy holds the id now. `unknown`: one could not be read or counted (an unavailable folder, a
    * permission not granted after a restart), so the authority could not tell (review N1).

@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 
 vi.mock('#environment.config.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -21,7 +22,8 @@ const { cloudOpenContinuationTestApi, continueCloudOpen } = await import('#hooks
 const { revisionClientTestApi } = await import('#hooks/use-revision-status.js');
 const { createSessionRevisionsAheadPorts } = await import('#runtime/session-revisions.js');
 
-const projectId = 'proj_aheadport000000000000';
+/* The project's migrated copy: the route key its open continues on. */
+const projectId = migratedWorkingCopyId(projectIdSchema.parse('proj_aheadport000000000000'));
 const worker = { name: 'shared-worker' } as unknown as Worker;
 
 beforeEach(() => {
@@ -72,7 +74,13 @@ describe('the early open’s cloud-open port (STO-25 SP6)', () => {
     }).cloudOpen;
     const ended = new AbortController();
 
-    const held = continueOpen!({ projectId, account: 'usr_ada', client, asserted: true, signal: ended.signal });
+    const held = continueOpen!({
+      routeKey: projectId,
+      account: 'usr_ada',
+      client,
+      asserted: true,
+      signal: ended.signal,
+    });
     await vi.waitFor(() => {
       expect(sent).toHaveLength(1);
     });

@@ -215,7 +215,7 @@ const startOpenAhead = (registry: ReturnType<typeof createRegistry>, host: Retur
   const released: string[] = [];
   const module = {
     openRevisionsAheadOfSession: () => (input: SessionRevisionsAheadInput) => () => {
-      released.push(input.projectId);
+      released.push(input.routeKey);
     },
     createSessionRevisionsAheadPorts: () => ({}),
   } as unknown as SessionRevisionsAheadModule;

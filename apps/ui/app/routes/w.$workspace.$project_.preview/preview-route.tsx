@@ -155,7 +155,7 @@ export function PreviewSession({
 }): React.JSX.Element {
   return (
     <SharedWorkerGate>
-      <HomeFileManagerProvider key={routeKey} projectId={routeKey} rootDirectory={`/projects/${routeKey}`}>
+      <HomeFileManagerProvider key={routeKey} routeKey={routeKey} rootDirectory={`/projects/${routeKey}`}>
         <DynamicPreviewProvider routeKey={routeKey}>{children}</DynamicPreviewProvider>
       </HomeFileManagerProvider>
     </SharedWorkerGate>

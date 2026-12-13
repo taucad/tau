@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { mock } from 'vitest-mock-extended';
 import { createActor } from 'xstate';
 import type * as FsBridge from '@taucad/fs-bridge';
@@ -785,7 +786,7 @@ describe('fileManagerMachine', () => {
     const actor = createActor(fileManagerMachine, {
       input: {
         rootDirectory: '/projects/project-a',
-        projectId: 'project-a',
+        routeKey: routeKeyFixture('project-a'),
         shouldInitializeOnStart: true,
       },
     });
@@ -827,7 +828,7 @@ describe('fileManagerMachine', () => {
     const actor = createActor(fileManagerMachine, {
       input: {
         rootDirectory: '/projects/project-a',
-        projectId: 'project-a',
+        routeKey: routeKeyFixture('project-a'),
         shouldInitializeOnStart: true,
       },
     });
@@ -838,8 +839,10 @@ describe('fileManagerMachine', () => {
     });
 
     actor.getSnapshot().context.openFileSystemBridge?.('/projects/project-a', 'working-copy');
-    expect(() => actor.getSnapshot().context.openComputeStorePort?.('workspace-candidate')).toThrow(/authority/);
-    actor.getSnapshot().context.openComputeStorePort?.('project-a');
+    expect(() => actor.getSnapshot().context.openComputeStorePort?.(routeKeyFixture('workspace-candidate'))).toThrow(
+      /authority/,
+    );
+    actor.getSnapshot().context.openComputeStorePort?.(routeKeyFixture('project-a'));
 
     /* The envelope always carries the consumer the caller named (W2, CI2). */
     expect(mockOpenFileSystemBridge).toHaveBeenCalledWith(expect.anything(), {
@@ -855,7 +858,7 @@ describe('fileManagerMachine', () => {
     });
     expect(workerTestState.instances[0]?.postMessage).toHaveBeenCalledWith(
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest's asymmetric matcher is intentionally untyped.
-      expect.objectContaining({ type: 'computeStoreConnect', projectId: 'project-a' }),
+      expect.objectContaining({ type: 'computeStoreConnect', projectId: routeKeyFixture('project-a') }),
       [expect.any(MessagePort)],
     );
     actor.stop();
@@ -865,7 +868,7 @@ describe('fileManagerMachine', () => {
     const actor = createActor(fileManagerMachine, {
       input: {
         rootDirectory: '/projects/project-a',
-        projectId: 'project-a',
+        routeKey: routeKeyFixture('project-a'),
         shouldInitializeOnStart: true,
       },
     });
@@ -878,7 +881,7 @@ describe('fileManagerMachine', () => {
     const postMessage = vi.mocked(workerTestState.instances[0]!.postMessage);
     const connects = () =>
       postMessage.mock.calls.filter(([message]) => (message as { type?: string }).type === 'computeStoreConnect');
-    const binding = actor.getSnapshot().context.openComputeBinding?.('project-a');
+    const binding = actor.getSnapshot().context.openComputeBinding?.(routeKeyFixture('project-a'));
     expect(binding?.compute.mode).toBe('durable');
     /* The runtime transport opens the authority port when it binds a client; binding alone relays nothing. */
     expect(connects()).toHaveLength(0);
@@ -980,7 +983,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/shared-proj',
           shouldInitializeOnStart: true,
-          projectId: 'shared-proj',
+          routeKey: routeKeyFixture('shared-proj'),
           sharedWorker,
         },
       });
@@ -1007,7 +1010,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/shared-proj',
           shouldInitializeOnStart: true,
-          projectId: 'shared-proj',
+          routeKey: routeKeyFixture('shared-proj'),
           sharedWorker,
         },
       });
@@ -1031,7 +1034,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/fresh-proj',
           shouldInitializeOnStart: true,
-          projectId: 'fresh-proj',
+          routeKey: routeKeyFixture('fresh-proj'),
         },
       });
       actor.start();
@@ -1061,7 +1064,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/test-id',
           shouldInitializeOnStart: true,
-          projectId: 'test-id',
+          routeKey: routeKeyFixture('test-id'),
         },
       });
       actor.start();
@@ -1081,7 +1084,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/test-id',
           shouldInitializeOnStart: true,
-          projectId: 'test-id',
+          routeKey: routeKeyFixture('test-id'),
         },
       });
       actor.start();
@@ -1103,7 +1106,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/test-id',
           shouldInitializeOnStart: true,
-          projectId: 'test-id',
+          routeKey: routeKeyFixture('test-id'),
         },
       });
       actor.start();
@@ -1142,7 +1145,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/mem-id',
           shouldInitializeOnStart: true,
-          projectId: 'mem-id',
+          routeKey: routeKeyFixture('mem-id'),
         },
       });
       actor.start();
@@ -1196,7 +1199,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-1',
           shouldInitializeOnStart: true,
-          projectId: 'proj-1',
+          routeKey: routeKeyFixture('proj-1'),
         },
       });
       actor.start();
@@ -1238,7 +1241,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-pinned',
           shouldInitializeOnStart: true,
-          projectId: 'proj-pinned',
+          routeKey: routeKeyFixture('proj-pinned'),
         },
       });
       actor.start();
@@ -1262,7 +1265,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-legacy',
           shouldInitializeOnStart: true,
-          projectId: 'proj-legacy',
+          routeKey: routeKeyFixture('proj-legacy'),
         },
       });
       actor.start();
@@ -1288,7 +1291,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-gone',
           shouldInitializeOnStart: true,
-          projectId: 'proj-gone',
+          routeKey: routeKeyFixture('proj-gone'),
         },
       });
       actor.start();
@@ -1322,7 +1325,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-disconnected',
           shouldInitializeOnStart: true,
-          projectId: 'proj-disconnected',
+          routeKey: routeKeyFixture('proj-disconnected'),
         },
       });
       actor.start();
@@ -1355,7 +1358,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-revoked',
           shouldInitializeOnStart: true,
-          projectId: 'proj-revoked',
+          routeKey: routeKeyFixture('proj-revoked'),
         },
       });
       actor.start();
@@ -1389,7 +1392,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-recover',
           shouldInitializeOnStart: true,
-          projectId: 'proj-recover',
+          routeKey: routeKeyFixture('proj-recover'),
         },
       });
       actor.start();
@@ -1450,7 +1453,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-A',
           shouldInitializeOnStart: true,
-          projectId: 'proj-A',
+          routeKey: routeKeyFixture('proj-A'),
         },
       });
       actor.start();
@@ -1466,7 +1469,7 @@ describe('fileManagerMachine', () => {
         backend: 'webaccess',
         workspaceId: 'wsp_B',
       }));
-      actor.send({ type: 'setRoot', path: '/projects/proj-B', projectId: 'proj-B' });
+      actor.send({ type: 'setRoot', path: '/projects/proj-B', routeKey: routeKeyFixture('proj-B') });
 
       await vi.waitFor(() => {
         expect(actor.getSnapshot().value).toBe('ready');
@@ -1479,7 +1482,7 @@ describe('fileManagerMachine', () => {
         projectId: 'proj-A',
         backend: 'indexeddb',
       }));
-      actor.send({ type: 'setRoot', path: '/projects/proj-A', projectId: 'proj-A' });
+      actor.send({ type: 'setRoot', path: '/projects/proj-A', routeKey: routeKeyFixture('proj-A') });
 
       await vi.waitFor(() => {
         expect(actor.getSnapshot().value).toBe('ready');
@@ -1513,7 +1516,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-B',
           shouldInitializeOnStart: true,
-          projectId: 'proj-B',
+          routeKey: routeKeyFixture('proj-B'),
         },
       });
       actor.start();
@@ -1524,12 +1527,12 @@ describe('fileManagerMachine', () => {
       expect(actor.getSnapshot().context.activeWorkspaceId).toBe('wsp_B');
       expect(actor.getSnapshot().context.activeWorkspaceName).toBe('B Workspace');
 
-      actor.send({ type: 'setRoot', path: '/projects/proj-A', projectId: 'proj-A' });
+      actor.send({ type: 'setRoot', path: '/projects/proj-A', routeKey: routeKeyFixture('proj-A') });
 
       // Inspect context BEFORE the new actor run settles. The reset
       // must be visible synchronously after `setRoot` is processed.
       const transitional = actor.getSnapshot();
-      expect(transitional.context.projectId).toBe('proj-A');
+      expect(transitional.context.routeKey).toBe(routeKeyFixture('proj-A'));
       expect(transitional.context.activeWorkspaceId).toBeUndefined();
       expect(transitional.context.activeWorkspaceName).toBeUndefined();
       expect(transitional.context.unavailableReason).toBeUndefined();
@@ -1572,7 +1575,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/test-id',
           shouldInitializeOnStart: true,
-          projectId: 'test-id',
+          routeKey: routeKeyFixture('test-id'),
         },
       });
       actor.start();
@@ -1657,7 +1660,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-a',
           shouldInitializeOnStart: true,
-          projectId: 'proj-a',
+          routeKey: routeKeyFixture('proj-a'),
         },
       });
       actor.start();
@@ -1669,7 +1672,7 @@ describe('fileManagerMachine', () => {
       resolveServices();
       mockGetProjectFileSystemConfig.mockResolvedValue(undefined);
 
-      actor.send({ type: 'setRoot', path: '/projects/proj-b', projectId: 'proj-b' });
+      actor.send({ type: 'setRoot', path: '/projects/proj-b', routeKey: routeKeyFixture('proj-b') });
       expect(actor.getSnapshot().context.rootDirectory).toBe('/projects/proj-b');
 
       await vi.waitFor(() => {
@@ -1688,7 +1691,11 @@ describe('fileManagerMachine', () => {
         return [];
       });
       const actor = createActor(fileManagerMachine, {
-        input: { rootDirectory: '/projects/proj-a', projectId: 'proj-a', shouldInitializeOnStart: true },
+        input: {
+          rootDirectory: '/projects/proj-a',
+          routeKey: routeKeyFixture('proj-a'),
+          shouldInitializeOnStart: true,
+        },
       });
       try {
         actor.start();
@@ -1725,7 +1732,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-a',
           shouldInitializeOnStart: true,
-          projectId: 'proj-a',
+          routeKey: routeKeyFixture('proj-a'),
         },
       });
 
@@ -1735,14 +1742,14 @@ describe('fileManagerMachine', () => {
         expect(mockOpenFileSystemBridge).toHaveBeenCalledTimes(2);
 
         const oldDisposals = workerTestState.rootedProxyDisposals.slice(-2);
-        actor.send({ type: 'setRoot', path: '/projects/proj-b', projectId: 'proj-b' });
+        actor.send({ type: 'setRoot', path: '/projects/proj-b', routeKey: routeKeyFixture('proj-b') });
         releaseListing();
 
         await vi.waitFor(() => {
           expect(disposeChannel).toHaveBeenCalledOnce();
           expect(oldDisposals.map((dispose) => dispose.mock.calls.length)).toEqual([1, 1]);
           expect(actor.getSnapshot().matches('ready')).toBe(true);
-          expect(actor.getSnapshot().context.projectId).toBe('proj-b');
+          expect(actor.getSnapshot().context.routeKey).toBe(routeKeyFixture('proj-b'));
         });
         expect(disposeContent).toHaveBeenCalledOnce();
         expect(disposeTree).toHaveBeenCalledOnce();
@@ -1757,7 +1764,11 @@ describe('fileManagerMachine', () => {
 
     it('should reach ready without expanding bundled type directories', async () => {
       const actor = createActor(fileManagerMachine, {
-        input: { rootDirectory: '/projects/proj-a', shouldInitializeOnStart: true, projectId: 'proj-a' },
+        input: {
+          rootDirectory: '/projects/proj-a',
+          shouldInitializeOnStart: true,
+          routeKey: routeKeyFixture('proj-a'),
+        },
       });
       actor.start();
 
@@ -1779,7 +1790,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/proj-1',
           shouldInitializeOnStart: true,
-          projectId: 'proj-1',
+          routeKey: routeKeyFixture('proj-1'),
         },
       });
       actor.start();
@@ -1788,7 +1799,7 @@ describe('fileManagerMachine', () => {
         expect(actor.getSnapshot().value).toBe('ready');
       });
 
-      actor.send({ type: 'setRoot', path: '/projects/proj-2', projectId: 'proj-2' });
+      actor.send({ type: 'setRoot', path: '/projects/proj-2', routeKey: routeKeyFixture('proj-2') });
 
       expect(mockUnmount).not.toHaveBeenCalled();
       actor.stop();
@@ -2026,7 +2037,7 @@ describe('fileManagerMachine', () => {
         input: {
           rootDirectory: '/projects/shared-proj',
           shouldInitializeOnStart: true,
-          projectId: 'shared-proj',
+          routeKey: routeKeyFixture('shared-proj'),
           sharedWorker,
         },
       });
@@ -2074,7 +2085,11 @@ describe('fileManagerMachine', () => {
 
     const open = async () => {
       const actor = createActor(fileManagerMachine, {
-        input: { rootDirectory: '/projects/proj-a', projectId: 'proj-a', shouldInitializeOnStart: true },
+        input: {
+          rootDirectory: '/projects/proj-a',
+          routeKey: routeKeyFixture('proj-a'),
+          shouldInitializeOnStart: true,
+        },
       });
       actor.start();
       await vi.waitFor(() => {
@@ -2420,7 +2435,7 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockImplementation(async () => neverSettles());
       const clock = new StepClock();
       const actor = createActor(fileManagerMachine, {
-        input: { rootDirectory: '/projects/p1', projectId: 'p1', shouldInitializeOnStart: true },
+        input: { rootDirectory: '/projects/p1', routeKey: routeKeyFixture('p1'), shouldInitializeOnStart: true },
         clock,
       });
       actor.start();

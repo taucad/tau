@@ -7,7 +7,7 @@
  * plus the collapsed `client` / `workspace` facade surface introduced
  * by the typed-client refactor:
  *   - `initialBackend` is required on `FileManagerProvider`.
- *   - `webaccess` requires `projectId` (compile-time-rejected without).
+ *   - `webaccess` requires a `routeKey` (compile-time-rejected without).
  *   - `client` is a typed proxy facade; `workspace` carries lifecycle.
  *   - The legacy `setDirectoryHandle` ambient-state hook is gone.
  *   - The deleted `*Scoped` suffix surface and top-level admin
@@ -18,10 +18,11 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type { FileManagerProviderProps, useFileManager } from '#hooks/use-file-manager.js';
 import type { WorkspaceScope } from '@taucad/filesystem';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { RootedContentClient } from '@taucad/fs-client/rooted-content-client';
 
 describe('FileManagerProvider props discriminated union', () => {
-  it('accepts indexeddb / opfs / memory without a projectId', () => {
+  it('accepts indexeddb / opfs / memory without a route key', () => {
     expectTypeOf<{
       readonly children: React.ReactNode;
       readonly rootDirectory: string;
@@ -41,15 +42,23 @@ describe('FileManagerProvider props discriminated union', () => {
     }>().toExtend<FileManagerProviderProps>();
   });
 
-  it('requires projectId when initialBackend is webaccess', () => {
+  it('requires a route key when initialBackend is webaccess', () => {
     expectTypeOf<{
       readonly children: React.ReactNode;
       readonly rootDirectory: string;
       readonly initialBackend: 'webaccess';
-      readonly projectId: string;
+      readonly routeKey: WorkingCopyId;
     }>().toExtend<FileManagerProviderProps>();
 
-    // Webaccess without projectId is structurally invalid — it must NOT
+    // A route key is a working copy's key, never a bare string.
+    expectTypeOf<{
+      readonly children: React.ReactNode;
+      readonly rootDirectory: string;
+      readonly initialBackend: 'webaccess';
+      readonly routeKey: string;
+    }>().not.toExtend<FileManagerProviderProps>();
+
+    // Webaccess without a route key is structurally invalid — it must NOT
     // be assignable to FileManagerProviderProps.
     expectTypeOf<{
       readonly children: React.ReactNode;

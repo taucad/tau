@@ -401,9 +401,9 @@ vi.mock('#hooks/use-file-manager.js', () => ({
   },
   SessionFileManagerProvider: ({
     children,
-    projectId,
+    routeKey: projectId,
     rootDirectory,
-  }: React.PropsWithChildren<{ projectId: string; rootDirectory: string }>) => {
+  }: React.PropsWithChildren<{ routeKey: string; rootDirectory: string }>) => {
     /* A11: the focused project's view re-homes this provider in the outlet; that copy is the view's, not a session. */
     const isView = useContext(focusedViewContext);
     if (!isView) {

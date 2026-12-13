@@ -16,7 +16,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteFacet } from '@taucad/revisions';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -25,6 +25,8 @@ const { cloudProjectsQueryKeyFor, isSyncReadOnly, useProjectAccessRole } = await
 const { rememberWorkingCopies } = await import('@taucad/files-ui/filesystem/working-copy-row');
 
 const openProjectId = 'proj_open00000000000000000';
+/* The project's migrated copy: the route a role is asked for. */
+const openRoute = migratedWorkingCopyId(projectIdSchema.parse(openProjectId));
 
 const wrapper = ({ children }: { readonly children: React.ReactNode }): React.JSX.Element => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -49,7 +51,7 @@ describe('useProjectAccessRole', () => {
       { id: 'proj_other0000000000000000', name: 'Other', role: 'owner' },
       { id: openProjectId, name: 'Open', role: 'read' },
     ]);
-    const { result } = renderHook(() => useProjectAccessRole(openProjectId, true), { wrapper });
+    const { result } = renderHook(() => useProjectAccessRole(openRoute, true), { wrapper });
 
     await waitFor(() => {
       expect(result.current).toBe('read');
@@ -69,7 +71,10 @@ describe('useProjectAccessRole', () => {
       },
     ]);
     answerProjects([{ id: 'proj_rolecopyproject000000', name: 'Open', role: 'owner' }]);
-    const { result } = renderHook(() => useProjectAccessRole('wc_rolecopy0000000000000', true), { wrapper });
+    const { result } = renderHook(
+      () => useProjectAccessRole(workingCopyIdSchema.parse('wc_rolecopy0000000000000'), true),
+      { wrapper },
+    );
 
     await waitFor(() => {
       expect(result.current).toBe('owner');
@@ -80,7 +85,7 @@ describe('useProjectAccessRole', () => {
      arriving at a tab that is still open — not "nothing known". */
   it('answers revoked when a listing that answered does not name the project', async () => {
     answerProjects([{ id: 'proj_other0000000000000000', name: 'Other', role: 'owner' }]);
-    const { result } = renderHook(() => useProjectAccessRole(openProjectId, true), { wrapper });
+    const { result } = renderHook(() => useProjectAccessRole(openRoute, true), { wrapper });
 
     await waitFor(() => {
       expect(result.current).toBe('revoked');
@@ -97,7 +102,7 @@ describe('useProjectAccessRole', () => {
     const seen: unknown[] = [];
     const { result, rerender } = renderHook(
       ({ connected }: { readonly connected: boolean }) => {
-        const role = useProjectAccessRole(openProjectId, connected);
+        const role = useProjectAccessRole(openRoute, connected);
         seen.push(role);
         return role;
       },
@@ -122,7 +127,7 @@ describe('useProjectAccessRole', () => {
       'fetch',
       vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })),
     );
-    const { result } = renderHook(() => useProjectAccessRole(openProjectId, true), { wrapper });
+    const { result } = renderHook(() => useProjectAccessRole(openRoute, true), { wrapper });
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalled();
@@ -134,7 +139,7 @@ describe('useProjectAccessRole', () => {
      one is a request the library never made on its behalf. */
   it('asks nothing at all when the project is not on a Tau remote', async () => {
     answerProjects([{ id: openProjectId, name: 'Open', role: 'owner' }]);
-    const { result } = renderHook(() => useProjectAccessRole(openProjectId, false), { wrapper });
+    const { result } = renderHook(() => useProjectAccessRole(openRoute, false), { wrapper });
 
     await new Promise((resolve) => {
       globalThis.setTimeout(resolve, 20);

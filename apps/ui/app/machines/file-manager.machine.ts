@@ -2,6 +2,7 @@ import { ENV } from '#environment.config.js';
 import { createCallbackLogic, setup, types } from 'xstate';
 import type { EnqueueObject, EventObject, SystemRegistry } from 'xstate';
 import type { FileSystemBackend } from '@taucad/types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { FileSystemBridgeConnection, RootedBridgeConsumer } from '@taucad/fs-bridge';
 import type * as FileSystemBridgeModule from '@taucad/fs-bridge';
 import type { ComputeBinding, ComputeStoreControl } from '@taucad/runtime';
@@ -76,24 +77,28 @@ const fileCacheMaxSingleFileBytes = 1024 * 1024;
  */
 const documentFileContentBudget = new FileContentBudget({ maxTotalBytes: fileCacheMaxTotalBytes });
 
-const computeOpeners = (worker: Worker, admittedProjectId: string | undefined) => {
-  const openComputeStorePort = (projectId: string): MessagePort => {
-    if (!admittedProjectId || projectId !== admittedProjectId) {
+/*
+ * The worker's compute and revision ports are admitted for one working copy, by its route key: the key `/projects/<key>`
+ * mounts at. The worker's messages still name the field `projectId` (a wire both sides read); it carries the route key.
+ */
+const computeOpeners = (worker: Worker, admittedRouteKey: WorkingCopyId | undefined) => {
+  const openComputeStorePort = (routeKey: WorkingCopyId): MessagePort => {
+    if (!admittedRouteKey || routeKey !== admittedRouteKey) {
       throw new Error('Compute store project authority does not match the active project.');
     }
     const channel = new MessageChannel();
-    worker.postMessage({ type: 'computeStoreConnect', projectId, port: channel.port1 }, [channel.port1]);
+    worker.postMessage({ type: 'computeStoreConnect', projectId: routeKey, port: channel.port1 }, [channel.port1]);
     return channel.port2;
   };
   /* The runtime transport opens one port per runtime binding and hands it to the kernel worker, so store
    * calls go worker to worker; this page relays none of them (geometry-cache blueprint T4). */
-  const openComputeBinding = (projectId: string) => {
+  const openComputeBinding = (routeKey: WorkingCopyId) => {
     let disposed = false;
     const store = fromComputeStoreChannel(() => {
       if (disposed) {
         throw new Error('Compute store binding was disposed.');
       }
-      return openComputeStorePort(projectId);
+      return openComputeStorePort(routeKey);
     });
     return {
       compute: { mode: 'durable', store } as const,
@@ -103,15 +108,15 @@ const computeOpeners = (worker: Worker, admittedProjectId: string | undefined) =
     };
   };
   const computeControl = <Name extends keyof ComputeStoreControl>(
-    projectId: string,
+    routeKey: WorkingCopyId,
     action: Name,
     input: Parameters<ComputeStoreControl[Name]>[0],
   ): ReturnType<ComputeStoreControl[Name]> => {
-    if (!admittedProjectId || projectId !== admittedProjectId) {
+    if (!admittedRouteKey || routeKey !== admittedRouteKey) {
       throw new Error('Compute control project authority does not match the active project.');
     }
     const channel = new MessageChannel();
-    worker.postMessage({ type: 'computeStoreControl', projectId, action, ...input, port: channel.port1 }, [
+    worker.postMessage({ type: 'computeStoreControl', projectId: routeKey, action, ...input, port: channel.port1 }, [
       channel.port1,
     ]);
     return new Promise<Awaited<ReturnType<ComputeStoreControl[Name]>>>((resolve, reject) => {
@@ -128,13 +133,17 @@ const computeOpeners = (worker: Worker, admittedProjectId: string | undefined) =
   };
   /* W8 TS-S5: a port into this project's revision root for the resident agent host, as a placement session or a
    * `revisions` tool reader. The worker serves it only once the page's own revision port has opened the root. */
-  const openRevisionSessionPort = (kind: 'placement' | 'reader', projectId: string): MessagePort => {
-    if (!admittedProjectId || projectId !== admittedProjectId) {
+  const openRevisionSessionPort = (kind: 'placement' | 'reader', routeKey: WorkingCopyId): MessagePort => {
+    if (!admittedRouteKey || routeKey !== admittedRouteKey) {
       throw new Error('Revision session project authority does not match the active project.');
     }
     const channel = new MessageChannel();
     worker.postMessage(
-      { type: kind === 'placement' ? 'placementConnect' : 'revisionsReaderConnect', projectId, port: channel.port1 },
+      {
+        type: kind === 'placement' ? 'placementConnect' : 'revisionsReaderConnect',
+        projectId: routeKey,
+        port: channel.port1,
+      },
       [channel.port1],
     );
     return channel.port2;
@@ -174,8 +183,8 @@ type FileManagerContext = {
     consumer: RootedBridgeConsumer,
     options?: Readonly<{ lane?: 'interactive' | 'background' }>,
   ) => FileSystemBridgeConnection;
-  openComputeBinding?: (projectId: string) => { compute: ComputeBinding; dispose: () => void };
-  openComputeStorePort?: (projectId: string) => MessagePort;
+  openComputeBinding?: (routeKey: WorkingCopyId) => { compute: ComputeBinding; dispose: () => void };
+  openComputeStorePort?: (routeKey: WorkingCopyId) => MessagePort;
   computeControl?: ReturnType<typeof computeOpeners>['computeControl'];
   openRevisionSessionPort?: ReturnType<typeof computeOpeners>['openRevisionSessionPort'];
   contentService: FileContentService | undefined;
@@ -199,7 +208,7 @@ type FileManagerContext = {
   unavailableReason: WorkspaceUnavailableReason | undefined;
   /**
    * `workspaceId` resolved by the most recent `initializeServicesActor`
-   * run for the current `projectId`. **Per-init output only** — this is
+   * run for the current `routeKey`. **Per-init output only** — this is
    * NEVER mutated by event handlers and is cleared by
    * `updateRootAndReset` on every project transition. The persistent
    * `ProjectFileSystemConfig.workspaceId` is the authority for the
@@ -215,7 +224,8 @@ type FileManagerContext = {
    * `activeWorkspaceId`: per-init output, cleared on every `setRoot`.
    */
   activeWorkspaceName: string | undefined;
-  projectId: string | undefined;
+  /** The working copy this root serves, by its route key; `undefined` for a root no copy owns (Home). */
+  routeKey: WorkingCopyId | undefined;
   sharedWorker: Worker | undefined;
   /** Whether this mount restarted its worker within the last liveness bound; a second death then shows the error. */
   restarted: boolean;
@@ -316,8 +326,8 @@ type WorkerConnectedEvent = {
     consumer: RootedBridgeConsumer,
     options?: Readonly<{ lane?: 'interactive' | 'background' }>,
   ) => FileSystemBridgeConnection;
-  openComputeBinding: (projectId: string) => { compute: ComputeBinding; dispose: () => void };
-  openComputeStorePort: (projectId: string) => MessagePort;
+  openComputeBinding: (routeKey: WorkingCopyId) => { compute: ComputeBinding; dispose: () => void };
+  openComputeStorePort: (routeKey: WorkingCopyId) => MessagePort;
   computeControl: ReturnType<typeof computeOpeners>['computeControl'];
   openRevisionSessionPort: ReturnType<typeof computeOpeners>['openRevisionSessionPort'];
   /** What configuring the roots reported, when this connection configured them (the root mount only). */
@@ -656,10 +666,10 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
       options?: Readonly<{ lane?: 'interactive' | 'background' }>,
     ): FileSystemBridgeConnection =>
       openFileSystemBridge(worker, { root, consumer, ...(options?.lane === undefined ? {} : { lane: options.lane }) });
-    worker.postMessage({ type: 'computeStoreAdmission', projectId: context.projectId });
+    worker.postMessage({ type: 'computeStoreAdmission', projectId: context.routeKey });
     const { openComputeBinding, openComputeStorePort, computeControl, openRevisionSessionPort } = computeOpeners(
       worker,
-      context.projectId,
+      context.routeKey,
     );
 
     return {
@@ -693,9 +703,9 @@ const initializeServicesActor = fromSafeAsync<
     throw new Error('Home storage must be resolved before starting file services.');
   }
   let projectConfig: ProjectConfigLookup;
-  if (context.projectId) {
+  if (context.routeKey) {
     signal.throwIfAborted();
-    projectConfig = await getProjectFileSystemConfig(context.projectId);
+    projectConfig = await getProjectFileSystemConfig(context.routeKey);
     backend = projectConfig?.backend ?? 'indexeddb';
   }
 
@@ -1069,10 +1079,10 @@ const fileManagerActors = {
 type FileManagerEventLifecycle =
   | { type: 'initialize' }
   | { type: 'resolveInitialBackend'; backend: Exclude<FileSystemBackend, 'webaccess'> }
-  | { type: 'setRoot'; path: string; projectId?: string }
+  | { type: 'setRoot'; path: string; routeKey?: WorkingCopyId }
   | { type: 'setBackendType'; backendType: FileSystemBackend }
   /**
-   * Re-run `initializeServicesActor` against the current `projectId`. The
+   * Re-run `initializeServicesActor` against the current `routeKey`. The
    * actor reads `ProjectFileSystemConfig` from IDB on every init, so the
    * caller writes the new persistent binding *before* dispatching this
    * event. No payload: the machine never carries workspace identity as
@@ -1168,7 +1178,8 @@ export const fileManagerIgnoredEvents: ReadonlyArray<readonly [state: string, ev
 type FileManagerInput = {
   rootDirectory: string;
   shouldInitializeOnStart?: boolean;
-  projectId?: string;
+  /** The working copy the root serves, by its route key. */
+  routeKey?: WorkingCopyId;
   sharedWorker?: Worker;
   onExternalPollTelemetry?: (aggregate: ExternalPollTelemetry) => void;
   /** Telemetry sink for workspaces the route snapshot had to skip (R13). */
@@ -1334,13 +1345,13 @@ const updateRootAndReset = (
   const { worker } = context;
   if (worker) {
     enq(() => {
-      worker.postMessage({ type: 'computeStoreAdmission', projectId: event.projectId });
+      worker.postMessage({ type: 'computeStoreAdmission', projectId: event.routeKey });
     });
   }
-  const openers = worker ? computeOpeners(worker, event.projectId) : undefined;
+  const openers = worker ? computeOpeners(worker, event.routeKey) : undefined;
   return {
     rootDirectory: event.path,
-    projectId: event.projectId,
+    routeKey: event.routeKey,
     openComputeBinding: openers?.openComputeBinding,
     openComputeStorePort: openers?.openComputeStorePort,
     computeControl: openers?.computeControl,
@@ -1364,7 +1375,7 @@ const stopPolling = (context: FileManagerContext, enq: FileManagerEnqueue): void
 };
 
 const isRootChanged = (context: FileManagerContext, event: Extract<FileManagerEvent, { type: 'setRoot' }>): boolean =>
-  event.path !== context.rootDirectory || event.projectId !== context.projectId;
+  event.path !== context.rootDirectory || event.routeKey !== context.routeKey;
 
 /** Move to a new project root: stop, tear the worker graph down, then point at the new root. */
 const changeRoot =
@@ -1431,7 +1442,7 @@ export const fileManagerMachine = setup({
     unavailableReason: undefined,
     activeWorkspaceId: undefined,
     activeWorkspaceName: undefined,
-    projectId: input.projectId,
+    routeKey: input.routeKey,
     sharedWorker: input.sharedWorker,
     restarted: false,
     onExternalPollTelemetry: input.onExternalPollTelemetry,
@@ -1485,7 +1496,7 @@ export const fileManagerMachine = setup({
             context: { backendType: event.backend },
           };
         },
-        setRoot: ({ event }) => ({ context: { rootDirectory: event.path, projectId: event.projectId } }),
+        setRoot: ({ event }) => ({ context: { rootDirectory: event.path, routeKey: event.routeKey } }),
       },
     },
 

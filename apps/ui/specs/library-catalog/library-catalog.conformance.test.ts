@@ -79,7 +79,8 @@ import type {
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 
 /** The route a cancelled delete names beside its project (project identity W2); the model's rows name no real id. */
-const cancelledRouteId = migratedWorkingCopyId(projectIdSchema.parse('proj_p00000000000000000000'));
+const cancelledProjectId = projectIdSchema.parse('proj_p00000000000000000000');
+const cancelledRouteId = migratedWorkingCopyId(cancelledProjectId);
 
 const specs = import.meta.dirname;
 const graph = readSpecGraph(path.join(specs, 'LibraryCatalog/graph.json'));
@@ -306,7 +307,13 @@ const outcomeOf = (next: SpecState, operationId: string): ReplayOutcome => {
     /* FW3: a delete the authority cancelled, nothing removed. */
     return {
       status: 'cancelled',
-      cancellation: { operationId, routeId: cancelledRouteId, projectId: 'p', reason: 'absent', unavailable: [] },
+      cancellation: {
+        operationId,
+        routeId: cancelledRouteId,
+        projectId: cancelledProjectId,
+        reason: 'absent',
+        unavailable: [],
+      },
     };
   }
   if (row?.st === 'failed' && row.why === 'terminal') {

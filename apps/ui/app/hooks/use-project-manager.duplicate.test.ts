@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -163,9 +164,9 @@ const pendingDuplicate: Extract<PendingProjectOperation, { kind: 'duplicate' }> 
   chats: [],
 };
 type PrepareDuplicateInput = {
-  readonly sourceProjectId: string;
-  readonly targetProjectId: string;
-  readonly targetWorkingCopyId: string;
+  readonly sourceProjectId: ProjectId;
+  readonly targetProjectId: ProjectId;
+  readonly targetWorkingCopyId: WorkingCopyId;
   readonly targetManifest: ProjectManifest;
   readonly files: Record<string, { readonly content: Uint8Array<ArrayBuffer> }>;
   readonly storage: PendingProjectStorage;
@@ -309,8 +310,8 @@ describe('useProjectManager.duplicateProject', () => {
     /* On the new copy's row key (W5, W7), never on the source's or on the project id. */
     expect(created.id).toBe(mockDuplicate.mock.calls[0]?.[0].targetWorkingCopyId);
     expect(tauCloudIntent.get(created.id)).toBe('default');
-    expect(tauCloudIntent.get(created.projectId)).toBeUndefined();
-    expect(tauCloudIntent.get(sourceProject.id)).toBeUndefined();
+    expect(tauCloudIntent.get(migratedWorkingCopyId(created.projectId))).toBeUndefined();
+    expect(tauCloudIntent.get(routeIdOf(sourceProject.id))).toBeUndefined();
   });
 
   /* Audit row 19: the worker journals the copy under its minted key before the page hears back, and the journal's
@@ -333,7 +334,7 @@ describe('useProjectManager.duplicateProject', () => {
    * replayed stub that lost its intent never backs up; an intent under a key nothing journaled is harmless. */
   it('should keep the duplicate’s cloud intent when the worker’s answer fails', async () => {
     globalThis.localStorage.clear();
-    let key: string | undefined;
+    let key: WorkingCopyId | undefined;
     mockDuplicate.mockImplementationOnce(async (input) => {
       key = input.targetWorkingCopyId;
       throw new Error('transport closed');

@@ -1,4 +1,6 @@
 import { createActor, waitFor } from 'xstate';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, expect, it } from 'vitest';
 import {
   deleteProjectFileSystemConfig,
@@ -332,7 +334,7 @@ it('registers a project persisted after worker boot before opening its rooted br
   activeProjectId = projectId;
   const rootDirectory = `/projects/${projectId}`;
   const actor = createActor(fileManagerMachine, {
-    input: { projectId, rootDirectory, shouldInitializeOnStart: true },
+    input: { routeKey: routeIdOf(projectId), rootDirectory, shouldInitializeOnStart: true },
   });
   actor.start();
 
@@ -384,6 +386,7 @@ it('registers a project persisted after worker boot before opening its rooted br
 
 it('owns durable compute by admitted project and preserves generation across authority recreation', async () => {
   const projectId = `proj_${crypto.randomUUID().replaceAll('-', '').slice(0, 21)}`;
+  const routeKey = routeIdOf(projectId);
   activeProjectId = projectId;
   await setProjectFileSystemConfig({
     projectId,
@@ -393,7 +396,7 @@ it('owns durable compute by admitted project and preserves generation across aut
   const start = async () => {
     const actor = createActor(fileManagerMachine, {
       input: {
-        projectId,
+        routeKey,
         rootDirectory: `/projects/${projectId}`,
         shouldInitializeOnStart: true,
       },
@@ -406,7 +409,9 @@ it('owns durable compute by admitted project and preserves generation across aut
   let clearedGeneration = 0;
   const first = await start();
   try {
-    expect(() => first.ready.context.openComputeStorePort?.('candidate-workspace')).toThrow(/authority/);
+    expect(() => first.ready.context.openComputeStorePort?.(routeKeyFixture('candidate-workspace'))).toThrow(
+      /authority/,
+    );
     await expect(
       rawComputeRequest(first.ready.context.worker!, {
         type: 'computeStoreConnect',
@@ -483,26 +488,26 @@ it('owns durable compute by admitted project and preserves generation across aut
         cursor: 'x'.repeat(1025),
       }),
     ).resolves.toEqual({ error: 'Compute collection cursor is invalid.' });
-    const leader = connectComputeStoreChannel(first.ready.context.openComputeStorePort!(projectId));
-    const follower = connectComputeStoreChannel(first.ready.context.openComputeStorePort!(projectId));
+    const leader = connectComputeStoreChannel(first.ready.context.openComputeStorePort!(routeKey));
+    const follower = connectComputeStoreChannel(first.ready.context.openComputeStorePort!(routeKey));
     leader.dispose();
     follower.dispose();
-    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(projectId));
+    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(routeKey));
     /* The editor's binding: the runtime receives the file-manager worker's own port, and a reload still hits. */
-    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(projectId), 'editor-binding', {
-      openBinding: () => first.ready.context.openComputeBinding!(projectId),
+    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(routeKey), 'editor-binding', {
+      openBinding: () => first.ready.context.openComputeBinding!(routeKey),
     });
-    const before = await first.ready.context.computeControl!(projectId, 'inspect', {});
-    const cleared = await first.ready.context.computeControl!(projectId, 'clear', {});
+    const before = await first.ready.context.computeControl!(routeKey, 'inspect', {});
+    const cleared = await first.ready.context.computeControl!(routeKey, 'clear', {});
     expect(Number(cleared.generation)).toBe(Number(before.generation) + 1);
     clearedGeneration = Number(cleared.generation);
-    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(projectId), 'after-clear');
-    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(projectId), 'editor-binding-after-clear', {
-      openBinding: () => first.ready.context.openComputeBinding!(projectId),
+    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(routeKey), 'after-clear');
+    await verifyPublicReuse(() => first.ready.context.openComputeStorePort!(routeKey), 'editor-binding-after-clear', {
+      openBinding: () => first.ready.context.openComputeBinding!(routeKey),
     });
 
     const projectB = `proj_${crypto.randomUUID().replaceAll('-', '').slice(0, 21)}`;
-    const oldA = connectComputeStoreChannel(first.ready.context.openComputeStorePort!(projectId));
+    const oldA = connectComputeStoreChannel(first.ready.context.openComputeStorePort!(routeKey));
     await verifyPublicReuse(() => rawComputePort(first.ready.context.worker!, projectId), 'project-a-before-b', {
       existingStore: oldA.store,
     });
@@ -511,7 +516,7 @@ it('owns durable compute by admitted project and preserves generation across aut
       projectId: projectB,
     });
     await verifyPublicReuse(() => rawComputePort(first.ready.context.worker!, projectB), 'project-b');
-    const stillLiveA = await first.ready.context.computeControl!(projectId, 'inspect', {});
+    const stillLiveA = await first.ready.context.computeControl!(routeKey, 'inspect', {});
     expect(Number(stillLiveA.generation)).toBe(clearedGeneration);
     await verifyPublicReuse(() => rawComputePort(first.ready.context.worker!, projectId), 'project-a-after-b', {
       existingStore: oldA.store,
@@ -566,9 +571,9 @@ it('owns durable compute by admitted project and preserves generation across aut
 
   const second = await start();
   try {
-    const restored = await second.ready.context.computeControl!(projectId, 'inspect', {});
+    const restored = await second.ready.context.computeControl!(routeKey, 'inspect', {});
     expect(Number(restored.generation)).toBe(clearedGeneration);
-    await verifyPublicReuse(() => second.ready.context.openComputeStorePort!(projectId), 'after-clear', {
+    await verifyPublicReuse(() => second.ready.context.openComputeStorePort!(routeKey), 'after-clear', {
       expectedSolves: 0,
     });
   } finally {

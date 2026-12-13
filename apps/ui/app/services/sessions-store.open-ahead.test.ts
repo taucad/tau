@@ -26,7 +26,7 @@ const compose = (options: Readonly<{ hostServesRevisions?: boolean; worker?: Wor
     openRevisionsAheadOfSession: () => (input: SessionRevisionsAheadInput) => {
       opened.push(input);
       return () => {
-        released.push(input.projectId);
+        released.push(input.routeKey);
       };
     },
     createSessionRevisionsAheadPorts: () => ({}),
@@ -91,7 +91,7 @@ describe('createSessionsOpenAhead (STO-25 SP6)', () => {
     const harness = compose();
     harness.openAhead({ routeKey: keyP1, slugs: slugsOf('one'), asserted: true });
     await settle();
-    expect(harness.opened).toStrictEqual([{ projectId: keyP1, workspace: 'acme', worker, asserted: true }]);
+    expect(harness.opened).toStrictEqual([{ routeKey: keyP1, workspace: 'acme', worker, asserted: true }]);
   });
 
   it('starts nothing where a host serves revisions or before the shared worker exists', async () => {
@@ -134,7 +134,7 @@ describe('createSessionsOpenAhead (STO-25 SP6)', () => {
     harness.openAhead({ routeKey: keyP2, slugs: slugsOf('two') });
     await settle();
     expect(harness.released).toStrictEqual([keyP1]);
-    expect(harness.opened.map((input) => input.projectId)).toStrictEqual([keyP1, keyP2]);
+    expect(harness.opened.map((input) => input.routeKey)).toStrictEqual([keyP1, keyP2]);
   });
 
   it('lets a failed navigation release its gesture, even before the module has loaded', async () => {
@@ -150,7 +150,7 @@ describe('createSessionsOpenAhead (STO-25 SP6)', () => {
     const released: string[] = [];
     const module = {
       openRevisionsAheadOfSession: () => (input: SessionRevisionsAheadInput) => () => {
-        released.push(input.projectId);
+        released.push(input.routeKey);
       },
       createSessionRevisionsAheadPorts: () => ({}),
     } as unknown as SessionRevisionsAheadModule;

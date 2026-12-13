@@ -10,6 +10,7 @@ import type {
 } from 'xstate';
 import { produce } from 'immer';
 import type { Project, ProjectManifestParseIssue } from '@taucad/types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { assertRootedPath, normalizePath } from '@taucad/utils/path';
 import { classify } from '@taucad/filesystem/path-registry';
 import { isBrowser } from '@taucad/files-ui/constants/browser.constants';
@@ -33,7 +34,11 @@ type ViewPresentation = Readonly<{ unitId: string | undefined; mediaType: string
  * Project Machine Context
  */
 export type ProjectContext = {
-  projectId: string;
+  /**
+   * The open copy's route key: the `/projects/<routeKey>` directory and every child actor id are keyed by it. A
+   * migrated copy's key reads as its project id; a minted copy's (`wc_…`) does not.
+   */
+  routeKey: WorkingCopyId;
   project: Project | undefined;
   /**
    * Why `tau.json` on disk is not the canonical manifest `project` holds (blueprint R4/R5).
@@ -101,7 +106,11 @@ export type ProjectContext = {
  * Project Machine Input
  */
 type ProjectInput = {
-  projectId: string;
+  /**
+   * The open copy's route key: the `/projects/<routeKey>` directory and every child actor id are keyed by it. A
+   * migrated copy's key reads as its project id; a minted copy's (`wc_…`) does not.
+   */
+  routeKey: WorkingCopyId;
   shouldLoadModelOnStart?: boolean;
   fileManagerRef: ActorRefFrom<typeof fileManagerMachine>;
   fileSystemRoot: string;
@@ -112,7 +121,8 @@ type ProjectInput = {
   stage?: Record<string, Uint8Array<ArrayBuffer>>;
 };
 
-export type ProjectLoadInput = { readonly projectId: string };
+/** The load names the copy by its route key, the directory it reads `tau.json` from. */
+export type ProjectLoadInput = { readonly routeKey: WorkingCopyId };
 
 export type ProjectRetrievedEvent = {
   readonly type: 'projectRetrieved';
@@ -475,7 +485,7 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
   };
 
   const gfx = enq.spawn('graphics', {
-    id: `graphics-view-${context.projectId}-${event.viewId}`,
+    id: `graphics-view-${context.routeKey}-${event.viewId}`,
     input: {
       ...graphicsSeed,
       // The view's camera is the graphics actor's child: it is seeded here, once, and lives as long as the view.
@@ -486,7 +496,7 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
 
   // The view's record session lives as long as its graphics actor: the record follows the owners, not a pane.
   const session = enq.spawn('viewRecord', {
-    id: `view-record-${context.projectId}-${event.viewId}`,
+    id: `view-record-${context.routeKey}-${event.viewId}`,
     input: { viewId: event.viewId, graphics: gfx },
   });
 
@@ -668,7 +678,7 @@ export const projectMachine = setup({
   },
   context: ({ input, spawn, actors }) => {
     const {
-      projectId,
+      routeKey,
       shouldLoadModelOnStart = true,
       fileManagerRef,
       fileSystemRoot,
@@ -678,10 +688,10 @@ export const projectMachine = setup({
     } = input;
 
     const logRef = spawn(actors.logs, {
-      id: `log-${projectId}`,
+      id: `log-${routeKey}`,
     });
     const modelInteractionRef = spawn(actors.modelInteraction, {
-      id: `model-interaction-${projectId}`,
+      id: `model-interaction-${routeKey}`,
       input: {},
     });
 
@@ -693,7 +703,7 @@ export const projectMachine = setup({
     const viewGraphics = new Map<string, ActorRefFrom<typeof graphicsMachine>>();
 
     return {
-      projectId,
+      routeKey,
       project: undefined,
       manifestIssue: undefined,
       error: undefined,
@@ -840,7 +850,7 @@ export const projectMachine = setup({
       on: {
         // Accept view graphics lifecycle events during loading.
         // These are safe to process in any state -- they only depend on
-        // context.projectId (always set) and defaultGraphicsSettings, with
+        // context.routeKey (always set) and defaultGraphicsSettings, with
         // zero dependency on context.project or any loaded data.
         createViewGraphics,
         destroyViewGraphics,
@@ -850,7 +860,7 @@ export const projectMachine = setup({
       },
       invoke: {
         src: 'loadProjectActor',
-        input: ({ context }) => ({ projectId: context.projectId }),
+        input: ({ context }) => ({ routeKey: context.routeKey }),
         onDone: ({ context, self }, enq) => ({
           target: 'ready',
           context: context.shouldLoadModelOnStart

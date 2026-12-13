@@ -249,7 +249,12 @@ export type WorkerRevisionEvent =
   | TurnConflictedEvent
   | TurnFailedEvent
   | TurnFinalizedEvent
-  | Readonly<{ type: 'chats.projected'; projectId: string; chatIds: readonly string[] }>
+  | Readonly<{
+      type: 'chats.projected';
+      /** The copy's project id, which for a minted copy is not its route key: consumers key by their own route. */
+      projectId: string;
+      chatIds: readonly string[];
+    }>
   | Readonly<{ type: 'checkout.changed'; checkoutId: string; paths: readonly string[] }>;
 
 /**

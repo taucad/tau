@@ -5,6 +5,7 @@
  * `resolveInitialBackend` and emits `homeBackendResolved` for every other pending actor. It knows whether the shared
  * worker is up, and keeps its first fault. Its composition builds actors with the backend as input and owns none.
  */
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { flush, StepClock } from '@taucad/xstate-testing/clock';
 import { recordEmitted } from '@taucad/xstate-testing/fakes';
 import { validated } from '@taucad/xstate-testing/inspect';
@@ -319,13 +320,18 @@ describe('file-manager host composition', () => {
     await flush();
     const built = host.build(
       ref,
-      { rootDirectory: '/projects/p1', projectId: 'p1', backend: 'home', shouldInitializeOnStart: false },
+      {
+        rootDirectory: '/projects/p1',
+        routeKey: routeKeyFixture('p1'),
+        backend: 'home',
+        shouldInitializeOnStart: false,
+      },
       {},
     );
     built.actor.start();
     expect(built.actor.getSnapshot().context.backendType).toBe('opfs');
     expect(built.actor.getSnapshot().context.rootDirectory).toBe('/projects/p1');
-    expect(built.actor.getSnapshot().context.projectId).toBe('p1');
+    expect(built.actor.getSnapshot().context.routeKey).toBe(routeKeyFixture('p1'));
     built.actor.stop();
     built.dispose();
   });

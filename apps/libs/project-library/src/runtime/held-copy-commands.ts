@@ -146,21 +146,27 @@ const heldCopyLock = (key: string): string => `tau:held-copy:${key}`;
  * with no separation marked, and every reverse write runs under the lock a separation's identity write takes. A row
  * marked again, or separated since, belongs to that separation: nothing of it is undone, and its next key's state is
  * never released. The record is dropped only once identity, chats and state agree, so a start resumes an undo a crash
- * or a failed write cut short (`resumeSeparations`), as an undo, never as a separation.
+ * or a failed write cut short (`resumeSeparations`), as an undo, never as a separation. A row that records an undo is
+ * never marked (`markWorkingCopySeparating`), so no separation's writes interleave with these.
+ *
+ * @param context - The commands' host and row note.
+ * @param row - The row as the caller read it.
+ * @param undo - `undone`, the separation to undo (its mark), and `expected`: `recorded` when resumed from the row's
+ *   record, `fresh` when the separation itself undoes its writes.
  */
 const rollBackSeparation = async (
   context: HeldCopyContext,
   row: WorkingCopyRow,
-  undone: SeparatingTo,
+  { undone, expected }: Readonly<{ undone: SeparatingTo; expected: 'recorded' | 'fresh' }>,
 ): Promise<void> => {
   const key = row.workingCopyId;
   const becomes = undone.projectId;
   const next = undone.workingCopyId ?? key;
   await withNamedLock(heldCopyLock(key), async () => {
-    const owned = await markWorkingCopyRollingBack(key, undone, row.projectId);
+    const owned = await markWorkingCopyRollingBack(key, undone, { from: row.projectId, expected });
     if (owned === undefined) {
-      /* Another separation owns the copy: a record a crash left of this undo goes, and nothing is written. */
-      await settleWorkingCopyRollback(key, becomes);
+      /* Another separation owns the copy (it dropped any record when it finished), the undo finished meanwhile, or the
+       * row records another undo, which its own run settles: nothing is written, and no record is dropped. */
       return;
     }
     const fileManager = await context.host.facade();
@@ -265,7 +271,7 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
    * project again; no start would finish a separation whose mark is gone (W9 review). */
   if (separated.projectId !== becomes) {
     /* A failed undo stays recorded on the row, and the next start resumes it (W10 review). */
-    await rollBackSeparation(context, row, separating).catch((error: unknown) => {
+    await rollBackSeparation(context, row, { undone: separating, expected: 'fresh' }).catch((error: unknown) => {
       console.warn('[ProjectManager] a separation kept in sync meanwhile is undone at the next start', error);
     });
     throw new Error(`This copy was kept in sync while it was being separated; open it again to choose: ${key}`);
@@ -351,9 +357,17 @@ export const makeSeparateProject = async (
   if (before.backend === 'memory') {
     throw new WorkspaceDirectoryRequiredError('unsupported');
   }
+  /* An earlier separation's undo still recorded runs first: a row recording one is never marked, so its reverse writes
+   * never interleave with this separation's (W10 review). */
+  if (before.rollingBack !== undefined) {
+    await rollBackSeparation(context, before, { undone: before.rollingBack, expected: 'recorded' });
+  }
   const proposed = before.separating?.projectId ?? generateProjectId();
   const becomes = projectKeySchema.parse((await holdRevisions(proposed)) ?? proposed);
   const marked = await markWorkingCopySeparating(routeId, becomes);
+  if (marked?.rollingBack !== undefined) {
+    throw new Error(`An earlier separation of this copy is still being undone; choose again: ${routeKey}`);
+  }
   if (marked?.separating === undefined) {
     throw new Error(`Project locator not found: ${routeKey}`);
   }
@@ -403,10 +417,11 @@ export const resumeSeparations = async (context: HeldCopyContext): Promise<void>
       failures.push(error);
     }
   };
-  /* An undo first, so a separation marked since finds the copy as the undo left it (W10 review). */
+  /* An undo first: a row recording one is never marked, so no row read here has both, and an undo that a stale read
+   * names is not run again (`markWorkingCopyRollingBack`, W10 review). */
   for (const { row, undone } of undoing) {
     // oxlint-disable-next-line no-await-in-loop -- one unfinished undo after another; there is rarely one.
-    await isolated(async () => rollBackSeparation(context, row, undone));
+    await isolated(async () => rollBackSeparation(context, row, { undone, expected: 'recorded' }));
   }
   for (const row of marked) {
     // oxlint-disable-next-line no-await-in-loop -- one unfinished separation after another; there is rarely one.
@@ -479,7 +494,8 @@ export const heldCopyChoice = async (context: HeldCopyContext, routeKey: string)
  * the directory's identity already names it: that separation is past the choice, its mark stays for the next start,
  * and the revision client refuses the release; then
  * `releaseHold` (the copy's revision client, `RevisionClient.keepInSync`) restores the copy's cloud remote and deletes
- * its hold record; then the row drops any recorded choice, so none recorded for its folder applies to it later.
+ * its hold record; then the row drops any recorded choice, so none recorded for its folder applies to it later, and
+ * any mark set since, which it records as an undo the next start runs (W10 review).
  *
  * Once the hold is released the person's choice is made: a failure of the last row step is logged, not thrown (W9
  * review N6). The row's mark is already gone, and a recorded choice applies only to a copy found held.

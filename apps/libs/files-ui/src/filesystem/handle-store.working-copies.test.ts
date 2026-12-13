@@ -521,6 +521,26 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(openedRow?.cloudHeld).toBeUndefined();
     });
 
+    /* W10 review: two holds merged keep either's unreadable mark, since an unreadable hold owes its step whatever is
+     * current. */
+    it.each([
+      { name: 'the stored hold', stored: { devices: [], unreadable: true } as const, added: { devices: ['d1'] } },
+      { name: 'the added hold', stored: { devices: ['d0'] }, added: { devices: ['d1'], unreadable: true } as const },
+    ])('should keep a hold unreadable when $name of two merged is', async ({ stored, added }) => {
+      const store = await loadStore();
+      const [fresh] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: stored },
+      ]);
+
+      await store.setWorkingCopyHolds([{ workingCopyId: fresh!.workingCopyId, cloudHeld: added }]);
+
+      const row = await store.getProjectFileSystemConfig(fresh!.workingCopyId);
+      expect(row?.cloudHeld).toEqual({
+        devices: [...new Set([...stored.devices, ...added.devices])],
+        unreadable: true,
+      });
+    });
+
     /* W7 review: an unreadable hold is marked so, never read as an empty device list, which owes its step only while no
      * device is current. */
     it('should read a stored hold it cannot parse as an unreadable hold with no devices', async () => {

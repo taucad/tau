@@ -2765,11 +2765,17 @@ export type WorkingCopyRegistered =
   | Readonly<{ status: 'existing'; row: WorkingCopyRow }>
   | Readonly<{ status: 'skipped'; occupant: WorkingCopyRow | undefined }>;
 
-/** Two holds as one: holds only ever add, so the devices seen at either detection still owe the first-open step. */
+/**
+ * Two holds as one: holds only ever add, so the devices seen at either detection still owe the first-open step, and
+ * either's unreadable mark stays, since an unreadable hold owes it whatever devices are current (W10 review).
+ */
 const mergedHold = (held: CloudHeld | undefined, added: CloudHeld | undefined): CloudHeld | undefined =>
   held === undefined || added === undefined
     ? (held ?? added)
-    : { devices: [...new Set([...held.devices, ...added.devices])] };
+    : {
+        devices: [...new Set([...held.devices, ...added.devices])],
+        ...(held.unreadable === true || added.unreadable === true ? { unreadable: true } : {}),
+      };
 
 /**
  * What a registration writes over a row of the same project already at its directory: a hold only on a copy that has

@@ -11,6 +11,7 @@
  */
 
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { z } from 'zod';
 
 import { machineFailureCodes } from '#machines/machine-actions.js';
@@ -225,7 +226,7 @@ export type MachineCheckJobInput = Readonly<{
 }>;
 
 /** Read jobs, newest first, optionally for one machine and one project. @public */
-export type MachineListJobsInput = Readonly<{ machineId?: string; projectId?: string; signal?: AbortSignal }>;
+export type MachineListJobsInput = Readonly<{ machineId?: string; projectId?: ProjectId; signal?: AbortSignal }>;
 
 /** Approve or deny one job. Approval carries what the person vouched for and the ids the host will use. @public */
 export type MachineResolveJobInput = Readonly<{

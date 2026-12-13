@@ -1,6 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { SettingsSchema, SettingsDefinition } from '#machines/settings.js';
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { z } from 'zod';
 
 import { cloneBoundedJson } from '@taucad/parameters/json';
@@ -131,8 +132,8 @@ export type MachineDatagram = Readonly<{
  * @public
  */
 export type MachineArtifactReference = Readonly<{
-  /** The project's `tau.json` id, `proj_` and 21 letters or digits. */
-  projectId: string;
+  /** The project's `tau.json` id, never a working copy's device-local key. */
+  projectId: ProjectId;
   /** Normalized project-relative path, without `.`, `..` or empty segments. */
   path: string;
   digest: ContentDigest;

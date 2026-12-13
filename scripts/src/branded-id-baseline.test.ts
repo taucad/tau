@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { workspace } from '@taucad/nx';
 import ts from 'typescript';
@@ -17,8 +17,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
  * owns each project, which a `// Debt: branded-ids <owner>` comment on every override repeats. A count may only go
  * down, and one that falls fails until its line is lowered, so the baseline always states the debt.
  * `UPDATE_BRANDED_ID_BASELINE=1` rewrites the counts and keeps the owners; it refuses to raise a count unless
- * `ALLOW_RAISE=1` is set too. `branded-id-disables.json` lists, per file, every one-off disable of these rules and of
- * `project-id-signature` and `project-id-parse-owner`; the same switch rewrites it.
+ * `ALLOW_RAISE=1` is set too. `branded-id-disables.json` lists, per file, every one-off disable (`oxlint-disable` or
+ * `eslint-disable`) of these rules and of `project-id-signature` and `project-id-parse-owner`, and every bare disable in
+ * `apps`, `libs` and `packages`; the same switches rewrite it.
  */
 
 const root = resolve(import.meta.dirname, '../..');
@@ -205,14 +206,42 @@ const commentedOwners = (): Array<{ readonly owner: string; readonly files: read
 
 const readBaseline = (): Baseline => JSON.parse(readFileSync(baselinePath, 'utf8')) as Baseline;
 
+const selfPath = relative(root, import.meta.filename);
 const disablesPath = resolve(import.meta.dirname, 'branded-id-disables.json');
 /** The rules whose one-off disables the inventory lists: the three branded-id rules and the two project-id rules. */
 const disabledRules =
   /tau-lint\/(?:branded-id-field|branded-id-signature|id-declaration|project-id-signature|project-id-parse-owner)\b/u;
-const disableComment = /oxlint-disable(?:-next-line|-line)?\b[^\n]*/gu;
+/**
+ * A disable directive: a line or block comment that opens with `oxlint-disable` or `eslint-disable` (oxlint honours
+ * both), with what follows it on the line. The comment must start the line or follow whitespace, so a directive
+ * quoted in prose or written inside a string is not one.
+ */
+const disableComment = /(?<=^|\s)(?:\/\/|\/\*)\s*(?:es|ox)lint-disable(?:-next-line|-line)?(?=\s|\*\/|$)([^\n]*)/gmu;
+/** The projects whose bare disables count: the ones the ratchet lints. */
+const lintedRoots = /^(?:apps|libs|packages)\//u;
+
+/** The rule list of a directive: what follows it, short of its `-- reason` and the block comment's end. */
+const ruleListOf = (rest: string): string => (rest.split('*/')[0] ?? '').split(/\s--\s|^--\s|\s--$/u)[0]?.trim() ?? '';
 
 /**
- * Every `oxlint-disable` comment that names a branded-id or project-id rule, counted per file. The inventory is
+ * How many listed disables `text` holds: each directive that names one of the rules, and in `apps`, `libs` and
+ * `packages` each bare one, which names no rule and so turns these rules off too.
+ */
+const disablesIn = (file: string, text: string): number =>
+  [...text.matchAll(disableComment)].filter((match) => {
+    const ruleList = ruleListOf(match[1] ?? '');
+    return ruleList === '' ? lintedRoots.test(file) : disabledRules.test(ruleList);
+  }).length;
+
+/** The files whose count in `next` is above `previous`, one line each. */
+const disableRaisesOf = (previous: Record<string, number>, next: Record<string, number>): string[] =>
+  Object.entries(next).flatMap(([file, count]) => {
+    const before = previous[file] ?? 0;
+    return count > before ? [`${file}: ${String(before)} -> ${String(count)}`] : [];
+  });
+
+/**
+ * Every disable of a branded-id or project-id rule, and every bare disable where the ratchet lints, counted per file. The inventory is
  * `branded-id-disables.json`, so a new disable is a visible line in review rather than a comment lost in a diff.
  */
 const countDisables = (): Record<string, number> => {
@@ -226,7 +255,8 @@ const countDisables = (): Record<string, number> => {
   }
   const counts: Record<string, number> = {};
   for (const file of listed.stdout.split('\0')) {
-    if (!/\.[cm]?[jt]sx?$/u.test(file) || file.startsWith('libs/oxlint/src/rules/')) {
+    // The rules' own tests and this file's examples are not disables.
+    if (!/\.[cm]?[jt]sx?$/u.test(file) || file.startsWith('libs/oxlint/src/rules/') || file === selfPath) {
       continue;
     }
     let text: string;
@@ -235,13 +265,57 @@ const countDisables = (): Record<string, number> => {
     } catch {
       continue;
     }
-    const count = (text.match(disableComment) ?? []).filter((comment) => disabledRules.test(comment)).length;
+    const count = disablesIn(file, text);
     if (count > 0) {
       counts[file] = count;
     }
   }
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
 };
+
+describe('branded-id disables inventory', () => {
+  it('should count both spellings oxlint honours, in line and block comments', () => {
+    const text = [
+      '// oxlint-disable-next-line tau-lint/id-declaration -- reason',
+      '// eslint-disable-next-line tau-lint/branded-id-field',
+      'const a = 1; // eslint-disable-line tau-lint/branded-id-signature',
+      '/* eslint-disable tau-lint/project-id-signature */',
+      '/* oxlint-disable tau-lint/project-id-parse-owner, no-console */',
+    ].join('\n');
+    expect(disablesIn('packages/a/src/a.ts', text)).toBe(5);
+  });
+
+  it('should count a bare disable that names no rule in apps, libs and packages', () => {
+    const text = [
+      '/* eslint-disable -- generated tables */',
+      '// oxlint-disable-next-line',
+      'const a = 1; // eslint-disable-line',
+      '/* oxlint-disable */',
+    ].join('\n');
+    expect(disablesIn('apps/a/src/a.ts', text)).toBe(4);
+    expect(disablesIn('libs/a/src/a.ts', text)).toBe(4);
+    expect(disablesIn('packages/a/src/a.ts', text)).toBe(4);
+    expect(disablesIn('scripts/src/a.ts', text)).toBe(0);
+  });
+
+  it('should not count other rules, prose or a directive written inside a string', () => {
+    const text = [
+      '// eslint-disable-next-line no-console',
+      '// a comment that mentions `// eslint-disable` in prose',
+      "const header = '/* eslint-disable -- generated */';",
+      '// eslint-disable-next-line tau-lint/id-declarations',
+    ].join('\n');
+    expect(disablesIn('packages/a/src/a.ts', text)).toBe(0);
+  });
+
+  it('should name each file whose count rises, so an update cannot raise one without ALLOW_RAISE', () => {
+    expect(disableRaisesOf({ 'a.ts': 2, 'b.ts': 1 }, { 'a.ts': 3, 'b.ts': 1, 'c.ts': 1 })).toEqual([
+      'a.ts: 2 -> 3',
+      'c.ts: 0 -> 1',
+    ]);
+    expect(disableRaisesOf({ 'a.ts': 2 }, { 'a.ts': 1 })).toEqual([]);
+  });
+});
 
 describe('branded-id ratchet (TypeScript policy § 14)', () => {
   /** Nx project roots, read once: the graph read takes seconds and must not race a test's default timeout. */
@@ -280,6 +354,9 @@ describe('branded-id ratchet (TypeScript policy § 14)', () => {
   it('should list every disable of a branded-id or project-id rule, so a new one shows in review', () => {
     const counts = countDisables();
     if (process.env['UPDATE_BRANDED_ID_BASELINE'] === '1') {
+      const raises = disableRaisesOf(JSON.parse(readFileSync(disablesPath, 'utf8')) as Record<string, number>, counts);
+      // A new disable is new debt, as a raised count is: only with the explicit second switch.
+      expect(process.env['ALLOW_RAISE'] === '1' ? [] : raises, 'set ALLOW_RAISE=1 to list these disables').toEqual([]);
       writeFileSync(disablesPath, `${JSON.stringify(counts, null, 2)}\n`);
     }
     // A failure names the file whose disables changed: list it in `branded-id-disables.json` with

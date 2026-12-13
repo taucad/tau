@@ -198,9 +198,8 @@ test('locates a compiler diagnostic in the author file that caused it', async ()
 test('runs a model that uses the framework APIs authors reach for', async () => {
   await openExample('boolean-shell');
   /*
-   * The browser compiles against the whole framework reference pack but runs a trimmed runtime. Each
-   * line names an API the host's own code would not keep: a `List<T>` collection expression compiles to
-   * CollectionsMarshal, and the rest are concurrent collections, Parallel, Vector128 and UTF8Encoding.
+   * Each line names an API the host's own code does not use: a `List<T>` collection expression compiles
+   * to CollectionsMarshal, and the rest are concurrent collections, Parallel, Vector128 and UTF8Encoding.
    * A framed scene with no issues proves the runtime ships every one of them.
    */
   const model = [
@@ -230,12 +229,11 @@ test('runs a model that uses the framework APIs authors reach for', async () => 
   await target.expectCount(selectors.getByRole('button', { name: /^Build failed\. Issues: /u }), 0);
 });
 
-test('runs a model that names a framework API the browser lacks only on a path it never takes', async () => {
+test('runs a model that names a framework API the browser cannot run, on a path it never takes', async () => {
   await openExample('boolean-shell');
   /*
-   * A model may keep a desktop-only fallback, such as launching a tool when a cache misses. The runtime
-   * loads a method's framework code only when that method first runs, so the untaken fallback must not
-   * refuse the build.
+   * A model may keep a desktop-only fallback, such as launching a tool when a cache misses. A browser
+   * cannot start a process, but the untaken fallback must not refuse the build.
    */
   const model = [
     'using System.Diagnostics;',
@@ -264,18 +262,29 @@ test('runs a model that names a framework API the browser lacks only on a path i
   await target.expectCount(selectors.getByRole('button', { name: /^Build failed\. Issues: /u }), 0);
 });
 
-test('refuses a framework API the browser runtime does not ship, at the line that uses it', async () => {
+test('runs a model that uses framework APIs the host itself never calls', async () => {
   await openExample('boolean-shell');
-  // Regex stays trimmed to what the host uses, so its `Matches` is missing when the model runs it.
+  /*
+   * The browser ships the whole framework untrimmed, so APIs the host never touches still run: Regex,
+   * LINQ to XML, PLINQ, immutable collections and in-memory zip archives.
+   */
   const model = [
+    'using System.Collections.Immutable;',
+    'using System.IO.Compression;',
     'using System.Numerics;',
     'using System.Text.RegularExpressions;',
+    'using System.Xml.Linq;',
     'using PicoGK;',
     '',
     'Library.Go(0.7f, () =>',
     '{',
     '    var count = Regex.Matches("24 20", "[0-9]+").Count;',
-    '    using var sphere = Voxels.voxSphere(Vector3.Zero, 10.0f * count);',
+    '    var radius = (float)XDocument.Parse("<sphere radius=\\"10\\" />").Root!.Attribute("radius")!;',
+    '    var total = ImmutableList.Create(1, 2, 3).AsParallel().Sum();',
+    '    using var buffer = new MemoryStream();',
+    '    using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true)) zip.CreateEntry("part.txt");',
+    '    var scale = count == 2 && total == 6 && buffer.Length > 0 ? 1.0f : 0.5f;',
+    '    using var sphere = Voxels.voxSphere(Vector3.Zero, radius * scale);',
     '    Library.oViewer().Add(sphere);',
     '});',
     '',
@@ -283,16 +292,7 @@ test('refuses a framework API the browser runtime does not ship, at the line tha
   await writeWorkbenchFile('main.cs', model);
   expect(await readWorkbenchTree(), 'the edit reached the project').toMatchObject({ '/main.cs': model });
   await target.reload();
-  const segment = selectors.getByRole('button', { name: /^Build failed\. Issues: /u }).first();
-  await target.expectVisible(segment, firstFrame);
-  if ((await target.getAttribute(segment, 'aria-expanded')) !== 'true') {
-    await target.click(segment);
-  }
-  const issues = selectors.getByRole('region', { name: 'Issues', exact: true });
-  await target.expectVisible(issues, 30_000);
-  await target.expectVisible(issues.getByText('is not available in the browser', { exact: false }), 30_000);
-  const reported = (await target.textContent(issues)) ?? '';
-  expect(reported).toContain("'System.Text.RegularExpressions.Regex.Matches' is not available in the browser");
-  expect(reported).toMatch(/main\.cs:7:\d+/u);
-  await target.writeArtifact('picogk-browser-runtime-gap.txt', `${reported}\n`);
+  await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), firstFrame);
+  await target.expectGeometryFramed();
+  await target.expectCount(selectors.getByRole('button', { name: /^Build failed\. Issues: /u }), 0);
 });

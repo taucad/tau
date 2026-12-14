@@ -1090,11 +1090,6 @@
     // at "warn" so the debt stays visible in editors. `scripts/src/branded-id-baseline.json` holds each file's count,
     // which may only go down, and each entry's owner. The owner deletes its entries as it migrates; the last deletes
     // the list. A project not listed here is held at "error".
-    // Debt: branded-ids ID1
-    {
-      "files": ["packages/core/project/src/revision-id.ts"],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
     // Debt: branded-ids ID2
     {
       "files": [
@@ -1109,11 +1104,7 @@
     },
     // Debt: branded-ids ID3
     {
-      "files": [
-        "packages/revisions/src/native-git-adapter.ts",
-        "packages/revisions/src/native-git.types.ts",
-        "packages/revisions/src/revision-log-order.ts"
-      ],
+      "files": ["packages/revisions/src/native-git-adapter.ts", "packages/revisions/src/revision-log-order.ts"],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
     // Debt: branded-ids ID4

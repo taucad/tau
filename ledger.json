@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T05:07:53.715Z",
+  "updatedAt": "2026-12-14T05:12:32.723Z",
   "ingested": [
     {
       "run": 46353373213,
@@ -11,32 +11,6 @@
       "conclusion": "success",
       "artifacts": 4,
       "counted": 311,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46355110347,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3088",
-      "sha": "60b0d3f69d0fd19eabe8cb5c7e5e37c820f9076e",
-      "at": "2026-11-30T05:08:42Z",
-      "conclusion": "success",
-      "artifacts": 57,
-      "counted": 50850,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46356767658,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3094",
-      "sha": "0a9da4d5c1b84b6058761882acd8cfbcfe47e5fb",
-      "at": "2026-11-30T05:10:26Z",
-      "conclusion": "success",
-      "artifacts": 6,
-      "counted": 2763,
       "replayed": 0,
       "rejected": 0
     },
@@ -21541,6 +21515,18 @@
       "rejected": 0
     },
     {
+      "run": 49214447562,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "3c1d286de5cb562170b6d876580e4fdfd60b3ef2",
+      "at": "2026-12-14T05:12:26Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 49214843996,
       "attempt": 1,
       "event": "merge_group",
@@ -21576,6 +21562,19 @@
       "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49216961925,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "3c89d8fd5109cc3db2128bd4e27e2bfc982b8740",
+      "at": "2026-12-14T05:12:23Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -21924,14 +21923,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 609,
-      "tests": 609,
+      "executions": 610,
+      "tests": 610,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T04:44:53Z",
+      "lastSeen": "2026-12-14T05:12:23Z",
       "targets": {
-        "vitest linux-x64 project=suites": 576
+        "vitest linux-x64 project=suites": 577
       }
     },
     "archive-core:test": {
@@ -188148,20 +188147,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46355110347,
-          "attempt": 1,
-          "at": "2026-11-30T05:08:42Z",
-          "hash": "8044045393298752708",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "60b0d3f69d0fd19eabe8cb5c7e5e37c820f9076e",
-          "lineage": "pr-3088",
-          "base": "dd56b448e8fef4b963f8978d441cd21d62f115e3",
-          "execution": 206,
-          "variantExecution": 206,
-          "error": "AssertionError: one pair should land in the snap window, or this row proves nothing: [{\"requestedGapMilliseconds\":400,\"timeline\":{\"firstDragMilliseconds\":4279,\"secondDragMilliseconds\":4583,\"gapMilliseconds\":876,\"longestPauseMilliseconds\":309}},{\"requestedGapMilliseconds\":24,\"timeline\":{\"firstDragMi…",
-          "shadow": true
-        },
         {
           "run": 46357759941,
           "attempt": 1,

@@ -15,6 +15,7 @@ import {
 } from '#lib/boot-watchdog.js';
 import { sentryTunnelPath } from '#lib/sentry-event.lib.js';
 import { isWorkerCache } from '#offline/pwa-caches.js';
+import * as pwaMessages from '#offline/pwa-messages.js';
 import { isEnvelopeForDsn } from '#routes/api.monitoring/route.js';
 
 /**
@@ -422,21 +423,35 @@ describe('web boot watchdog Reload under a service worker (FP5)', () => {
 
   it('should match exactly the caches isWorkerCache owns', () => {
     const pattern = new RegExp(bootWorkerCachePattern, 'u');
-    for (const name of [
-      'tau-precache-v2-https://tau.new/',
-      'tau-precache-v3-https://tau.new/',
-      'tau-runtime-https://tau.new/',
-      'tau-assets',
-      'tau-assets-v3',
-      'tau-state-v3',
-      'tau-offline-shell-3f9a2c1d0b7e',
+    // Every name `pwa-messages.ts` exports (the cache names, the version records' `versionStateCacheName` among them,
+    // and the message types, which are no cache), each prefixed cache as the worker names it, and names neither owns.
+    const exported = Object.values(pwaMessages).flatMap((value) => (typeof value === 'string' ? [value] : []));
+    const prefixed = [
+      `${pwaMessages.cachePrefix}-${pwaMessages.precacheNamePart}-https://tau.new/`,
+      `${pwaMessages.cachePrefix}-precache-v2-https://tau.new/`,
+      `${pwaMessages.cachePrefix}-runtime-https://tau.new/`,
+      `${pwaMessages.retiredCachePrefix}3f9a2c1d0b7e`,
+    ];
+    const neither = [
       'taunt',
       'tau-billing',
       'tau-assets-old',
+      'tau-versions',
+      'tau-versions-v3-old',
       'workbox-precache-v2',
       'tau-offline',
       'another-app-cache',
+    ];
+    for (const name of [
+      pwaMessages.assetCacheName,
+      pwaMessages.preFixAssetCacheName,
+      pwaMessages.stateCacheName,
+      pwaMessages.versionStateCacheName,
+      ...prefixed,
     ]) {
+      expect(isWorkerCache(name), name).toBe(true);
+    }
+    for (const name of [...exported, ...prefixed, ...neither]) {
       expect(pattern.test(name), name).toBe(isWorkerCache(name));
     }
   });

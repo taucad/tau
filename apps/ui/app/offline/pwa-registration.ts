@@ -30,8 +30,12 @@
  * failed, or the storage quota) counts as a failed install, in `localStorage` across loads; an install that completes
  * resets the count. An update check that fails before an install starts (offline, a 404) counts nothing. After
  * {@link failedInstallLimit} failed installs in a row the page unregisters and deletes the worker caches, so a browser
- * whose successor can never install is not held by its current worker. A page that finds no registration deletes the
- * worker caches nothing owns (`deleteOrphanWorkerCaches`) before it registers.
+ * whose successor can never install is not held by its current worker.
+ *
+ * **Orphan rule** (offline PWA blueprint revision 6, OW2; H3). A page that finds no registration deletes nothing: a
+ * first install that was cut short (the browser ended its event, the worker was stopped) leaves no registration, and
+ * its partial precache is what the next install skips. The worker caches go only where a restart from zero is meant: a
+ * kill switch build's page (`use-pwa.ts`), the fleet rule's retirement here, and safe mode.
  *
  * **Build floor (FP2).** Each `minBuildId` the page's own `/health/build` check (`build-skew.ts`, at the moments
  * `stale-build-navigation.ts` asks) finds is handed to the active worker (`buildFloorMessageType`), once per change: the
@@ -132,12 +136,12 @@ export const recordInstallOutcome = (
   }
 };
 
-/** Delete the worker caches nothing owns; a failure (no Cache Storage, a storage error) is left for the next load. */
-const deleteOrphans = async (): Promise<void> => {
+/** The fleet rule's sweep of every worker cache; a failure (no Cache Storage, a storage error) leaves them. */
+const deleteWorkerCaches = async (): Promise<void> => {
   try {
     await deleteOrphanWorkerCaches(globalThis.caches);
   } catch {
-    // Nothing to delete with, or storage refused: the next page that finds no registration tries again.
+    // Nothing to delete with, or storage refused: the caches stay, owned by no registration.
   }
 };
 
@@ -268,7 +272,7 @@ export const startServiceWorker = (
       // The next page load applies the rule again.
       return;
     }
-    await deleteOrphans();
+    await deleteWorkerCaches();
   };
 
   const watchInstalls = (current: ServiceWorkerRegistration): void => {
@@ -312,12 +316,8 @@ export const startServiceWorker = (
 
   const attach = async (): Promise<void> => {
     try {
+      // With no registration the worker caches stay (orphan rule): a cut install's files are the next install's start.
       const existing = await container.getRegistration();
-      if (existing === undefined) {
-        // No worker owns the worker caches: a failed install, or a retired worker's fetch that finished after it
-        // retired, left them (FP3).
-        await deleteOrphans();
-      }
       const current = options.inWorkspace ? existing : await container.register(serviceWorkerUrl);
       if (current === undefined || stopped) {
         return;

@@ -1214,6 +1214,8 @@ export type FillDeps = Readonly<{
   isStopped: () => boolean;
   /** Safe mode's stop (FP5): ends a running batch at once ({@link runBatch}). */
   stop?: AbortSignal;
+  /** Whether this worker's registration has a waiting worker: an update that waits to activate (Update rule). */
+  isUpdateWaiting?: () => boolean;
   /** Stop for the life of this worker: a quota error. */
   stopForQuota: () => void;
   /** On a quota error, purge the entries only the previous version names. */
@@ -1255,7 +1257,10 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     return { result: 'whole' };
   };
   const batch = async (): Promise<FillOutcome> => {
-    if (deps.isStopped()) {
+    /* No batch starts while an update waits: the version it would fill is being replaced, and Chrome activates the
+     * waiting worker only in a gap with no event in flight on the active one, which batches asked for back to back
+     * never leave. `stopped` ends the pages' requests until the new worker activates, and its own fill goes on. */
+    if (deps.isStopped() || deps.isUpdateWaiting?.() === true) {
       return { result: 'stopped' };
     }
     const left = remaining();

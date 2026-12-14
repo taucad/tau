@@ -641,6 +641,7 @@ const requestFill = createFill({
   },
   isStopped: () => storageCleared || caching.isStopped() || fillStoppedForQuota,
   stop: batchStop.signal,
+  isUpdateWaiting: () => scope.registration.waiting !== null,
   stopForQuota: () => {
     fillStoppedForQuota = true;
   },

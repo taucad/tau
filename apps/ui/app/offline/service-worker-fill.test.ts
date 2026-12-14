@@ -427,6 +427,17 @@ describe('gated writes (F5)', () => {
   });
 });
 
+describe('the fill while an update waits', () => {
+  it('should start no batch while a worker waits, answering stopped, and fill again once none waits', async () => {
+    const waiting = { now: true };
+    const { fill, network } = createFillHarness([entry('/assets/a.js')], { isUpdateWaiting: () => waiting.now });
+    await expect(fill()).resolves.toStrictEqual({ result: 'stopped' });
+    expect(network.fetched).toStrictEqual([]);
+    waiting.now = false;
+    await expect(fill()).resolves.toMatchObject({ result: 'stored', stored: 1 });
+  });
+});
+
 describe('the update’s diff batch decision (F6, worker side)', () => {
   const saveData = { connection: { saveData: true } };
 

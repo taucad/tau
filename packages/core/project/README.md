@@ -89,6 +89,14 @@ which parses what it generates.
 | `ChatId`, `chatIdSchema` | One chat: 1 to 128 letters, digits and `. _ : -`, never a whole `.` or `..`. Opaque, so a terminal client can name its own. |
 | `generateChatId`         | Mints a page chat id (`chat_` and 21 letters or digits).                                                                    |
 
+`@taucad/project-core/chat-history-id` declares the ids a chat's history holds, each a kind of its own (`@taucad/agent-host/wire` re-exports them). All three are opaque: 1 to 512 characters, none a control character or a line break, so every shape history already holds parses and no history row is refused for its id.
+
+| Exports                                             | Purpose                                                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `MessageId`, `messageIdSchema`, `generateMessageId` | One message. A client chooses it (the page mints `msg_` and 21 letters or digits) or the agent host mints it. |
+| `TurnId`, `turnIdSchema`, `turnIdOf`                | One turn: its user message's id (`turnIdOf`), or its run's id when it has none.                               |
+| `ToolCallId`, `toolCallIdSchema`                    | One tool call, in whatever shape the model provider gave it.                                                  |
+
 `@taucad/project-core/checkout-id` declares the two ids a checkout comparison names, as opaque kinds kept apart by their brands: `CheckoutId` and `checkoutIdSchema` (the live checkout or a linked one), and `TreeId` and `treeIdSchema` (a git tree object id). `@taucad/project-core/revision-id` brands one immutable revision: `RevisionId`, validated by `revisionId`.
 
 `@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.

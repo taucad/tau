@@ -246,6 +246,8 @@ const controlGap = 12;
 const controlEdge = 16;
 /** The column's width: one `icon-lg` control. */
 const controlSize = 40;
+/** The column's tallest extent: Close, Download and Annotate, 8px apart. */
+const controlColumnHeight = controlSize * 3 + 8 * 2;
 
 /**
  * Where the control column stands: beside the picture's top right edge (`beside`), in the viewport's top right corner
@@ -298,7 +300,11 @@ type LabelPlacement = { readonly left: number; readonly top: number; readonly ma
  * @param image - The shown picture.
  * @returns Where the label stands, or `undefined` while the picture has no size.
  */
-function placeLabel(content: HTMLElement | undefined, image: HTMLImageElement): LabelPlacement | undefined {
+function placeLabel(
+  content: HTMLElement | undefined,
+  image: HTMLImageElement,
+  controls: ControlPlacement,
+): LabelPlacement | undefined {
   const { offsetWidth: width, offsetHeight: height } = image;
   if (!content || width === 0 || height === 0) {
     return undefined;
@@ -307,11 +313,12 @@ function placeLabel(content: HTMLElement | undefined, image: HTMLImageElement): 
   const left = box.left + box.width / 2 - width / 2;
   const top = box.top + box.height / 2 - height / 2;
   const below = top + height + labelGap;
-  return {
-    left,
-    top: below + labelLine <= window.innerHeight - navReserve ? below : top - labelGap - labelLine,
-    maxWidth: Math.min(Math.max(width, labelMinWidth), window.innerWidth - left - controlEdge),
-  };
+  const labelTop = below + labelLine <= window.innerHeight - navReserve ? below : top - labelGap - labelLine;
+  // A caption wider than a slim picture stops short of the control column where the two share a row.
+  const meetsColumn =
+    controls.kind === 'beside' && labelTop < controls.top + controlColumnHeight && labelTop + labelLine > controls.top;
+  const right = meetsColumn ? controls.left - controlGap : window.innerWidth - controlEdge;
+  return { left, top: labelTop, maxWidth: Math.min(Math.max(width, labelMinWidth), right - left) };
 }
 
 /** Splits a name into the part that may truncate and the extension that stays whole. */
@@ -413,8 +420,9 @@ function ImageCarouselDialog({
         observedContent = content;
         observer?.observe(content);
       }
-      setPlacement(placeControls(content, image));
-      setLabelPlacement(placeLabel(content, image));
+      const controls = placeControls(content, image);
+      setPlacement(controls);
+      setLabelPlacement(placeLabel(content, image, controls));
     };
     observer?.observe(image);
     // A width-only resize can leave a narrow picture and the content box their size while both move.

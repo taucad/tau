@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T09:41:37.597Z",
+  "updatedAt": "2026-12-14T09:47:51.701Z",
   "ingested": [
     {
       "run": 46383558393,
@@ -21462,6 +21462,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49256921695,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "b4f95b52a54e64f642af5c47c7e76f215e77dc54",
+      "at": "2026-12-14T09:47:39Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21808,14 +21821,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 617,
-      "tests": 617,
+      "executions": 618,
+      "tests": 618,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T09:31:45Z",
+      "lastSeen": "2026-12-14T09:47:39Z",
       "targets": {
-        "vitest linux-x64 project=suites": 584
+        "vitest linux-x64 project=suites": 585
       }
     },
     "archive-core:test": {
@@ -219252,6 +219265,15 @@
         "attempt": 1,
         "at": "2026-12-10T05:05:15Z"
       }
+    },
+    "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar\",null,null,null] #371 2026-12-14": {
+      "path": "packages/agent-plugin/quarantine.json",
+      "id": "agent-plugin › e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar",
+      "since": "2026-12-14T09:47:51.701Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/filesystem/quarantine.json [\"src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch\",null,\"win32\",null] #355 2026-12-09": {
       "path": "packages/filesystem/quarantine.json",

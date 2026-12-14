@@ -30,12 +30,21 @@ describe('SearchInput', () => {
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Search…');
   });
 
-  it('should be the capsule below md and keep its corner from md up (Rule 3, OP33)', () => {
+  it('should be the capsule at every width (Rule 3, the field ruling of 2026-12-14)', () => {
     render(<SearchInput readOnly aria-label='Search' onClear={() => undefined} />);
 
     const field = screen.getByRole('searchbox', { name: 'Search' });
-    expect(field).toHaveClass('max-md:shape-round', 'rounded-md');
-    expect(field.className).not.toMatch(/(?:^|\s)(?:md:)?shape-round/);
+    expect(field).toHaveClass('shape-round', 'h-(--field-height)');
+    expect(field.className).not.toMatch(/rounded-|max-md:shape-round/);
+  });
+
+  it('should draw the dense 28px pane field from md up', () => {
+    render(<SearchInput readOnly fieldSize='dense' aria-label='Search' onClear={() => undefined} />);
+
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass(
+      '[--field-height:--spacing(7)]',
+      'md:pointer-coarse:[--field-height:--spacing(8)]',
+    );
   });
 
   it('should clear with the one-path close glyph (OP30)', () => {
@@ -70,10 +79,12 @@ describe('SearchInput', () => {
 });
 
 describe('SearchInput phone sizes', () => {
-  it('should keep the shipped classes with no control size or density', () => {
+  it('should draw the 36px field on a phone with no control size or density', () => {
     render(<SearchInput readOnly aria-label='Search' onClear={() => undefined} />);
 
-    expect(screen.getByRole('searchbox', { name: 'Search' }).className).not.toMatch(/max-md:h-/);
+    const field = screen.getByRole('searchbox', { name: 'Search' });
+    expect(field).toHaveClass('[--field-height:--spacing(8)]', 'max-md:[--field-height:var(--control-size)]');
+    expect(field.className).not.toMatch(/max-md:h-/);
   });
 
   it('should draw the 44px field with the row text in a sheet', () => {
@@ -83,8 +94,9 @@ describe('SearchInput phone sizes', () => {
       </DensityProvider>,
     );
 
+    // A page or sheet search reads its own token, so moving it to 36 is one line in tokens.css.
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass(
-      'max-md:h-(--chrome-size)',
+      'max-md:[--field-height:var(--field-search-size)]',
       'max-md:text-(length:--text-row)',
     );
   });
@@ -97,7 +109,7 @@ describe('SearchInput phone sizes', () => {
     );
 
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass(
-      'max-md:h-(--control-size)',
+      'max-md:[--field-height:var(--control-size)]',
       'max-md:text-base',
     );
   });
@@ -109,7 +121,9 @@ describe('SearchInput phone sizes', () => {
       </DensityProvider>,
     );
 
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass('max-md:h-(--chrome-size)');
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass(
+      'max-md:[--field-height:var(--field-search-size)]',
+    );
   });
 
   it('should draw the clear as a circle concentric with the field, not as a chrome surface control', () => {
@@ -120,8 +134,14 @@ describe('SearchInput phone sizes', () => {
     );
 
     const clear = screen.getByRole('button', { name: 'Clear search' });
-    // A 28px circle 8px inside the 44px capsule's end; the browser suite measures it.
-    expect(clear).toHaveClass('size-6', 'max-md:size-7', 'max-md:right-2', 'max-md:shape-round');
+    // A circle concentric with the capsule's end at every width: 28px inside a chrome search, inset from its height.
+    expect(clear).toHaveClass(
+      'size-6',
+      'shape-round',
+      'right-[calc((var(--field-height)-1.5rem)/2)]',
+      'max-md:size-7',
+      'max-md:right-[calc((var(--field-search-size)-1.75rem)/2)]',
+    );
     expect(clear.className).not.toMatch(/max-md:(?:h-|size-\(|bg-)/);
   });
 });

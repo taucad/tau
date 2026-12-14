@@ -102,7 +102,11 @@ describe('SignIn', () => {
     renderAt('/auth/sign-in');
 
     for (const name of [localization.auth.email, localization.auth.password]) {
-      expect(screen.getByLabelText(name)).toHaveClass('max-md:h-(--control-size)', 'max-md:text-base', 'h-8');
+      expect(screen.getByLabelText(name)).toHaveClass(
+        'max-md:h-(--control-size)',
+        'max-md:text-base',
+        'h-(--field-height)',
+      );
     }
     const submit = screen.getByRole('button', { name: localization.auth.signIn });
     expect(submit).toHaveClass('max-md:h-(--control-size)', 'max-md:shape-round', 'h-8');

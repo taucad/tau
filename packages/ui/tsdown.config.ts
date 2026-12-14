@@ -35,6 +35,8 @@ const baseConfig: UserConfig = {
     'src/components/drawer.tsx',
     'src/components/dropdown-menu.tsx',
     'src/components/field.tsx',
+    'src/components/field-size.variants.ts',
+    'src/components/field-trigger.tsx',
     'src/components/format-badge.tsx',
     'src/components/header-bar.tsx',
     'src/components/heading.tsx',

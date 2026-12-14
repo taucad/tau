@@ -68,7 +68,7 @@ describe('PaneSurface', () => {
     );
 
     const field = screen.getByRole('searchbox', { name: 'Filter parameters' });
-    expect(field.className).toContain('max-md:h-(--control-size)');
+    expect(field.className).toContain('max-md:[--field-height:var(--control-size)]');
     expect(field.className).toContain('max-md:text-base');
   });
 });

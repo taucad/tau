@@ -21,7 +21,7 @@ import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { Input } from '@taucad/ui/components/input';
+import { Input, phoneFieldOutlineClass } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
 import { RowLabel } from '@taucad/ui/components/row-label';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
@@ -56,6 +56,12 @@ import { InlineCode } from '@taucad/ui/components/inline-code';
 import { rjsfLayoutContext, useRjsfLayoutContext } from '#parameters/rjsf-context.js';
 import { toInstancePointer, useRenderedFieldPath } from '#parameters/rjsf-field-path.jsx';
 import type { RJSFContext, RjsfLayoutContextValue } from '#parameters/rjsf-context.js';
+
+/* A Parameters field keeps its own look, the phone capsule included, until the Parameters redesign decides it. */
+const parameterInputClass = cn(
+  'h-(--param-field-h) w-full rounded-(--param-field-radius) border-border/50 bg-muted pr-6 pl-2 text-right text-sm text-(--param-field-color) shadow-none transition-colors hover:border-border hover:text-(--param-field-color-focus) focus-visible:border-border focus-visible:text-(--param-field-color-focus)',
+  phoneFieldOutlineClass,
+);
 
 const ArrayItemRemoveAction = ({ action }: { readonly action: RjsfLayoutContextValue['arrayItemAction'] }) => {
   if (!action) {
@@ -1358,7 +1364,7 @@ function SimpleInputWidget(
       disabled={disabled}
       readOnly={readonly}
       autoFocus={autofocus}
-      className='h-(--param-field-h) w-full rounded-(--param-field-radius) border-border/50 bg-muted pr-6 pl-2 text-right text-sm text-(--param-field-color) shadow-none transition-colors hover:border-border hover:text-(--param-field-color-focus) focus-visible:border-border focus-visible:text-(--param-field-color-focus)'
+      className={parameterInputClass}
       aria-label={prettyLabel ? `Input for ${prettyLabel}` : undefined}
       onFocus={() => {
         onFocus(id, value);
@@ -1442,7 +1448,7 @@ export const templates: Partial<TemplatesType<Record<string, unknown>, RJSFSchem
       disabled={disabled}
       readOnly={readonly}
       autoFocus={autofocus}
-      className='h-(--param-field-h) w-full rounded-(--param-field-radius) border-border/50 bg-muted pr-6 pl-2 text-right text-sm text-(--param-field-color) shadow-none transition-colors hover:border-border hover:text-(--param-field-color-focus) focus-visible:border-border focus-visible:text-(--param-field-color-focus)'
+      className={parameterInputClass}
       onFocus={() => {
         onFocus(id, value);
       }}

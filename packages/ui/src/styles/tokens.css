@@ -185,6 +185,10 @@
   --touch-target: 2.75rem;
   --chrome-size: 2.75rem;
   --control-size: 2.25rem;
+  /* The field scale (Rule 2): a page or sheet search's height at phone width. It is the chrome size (OP33) until the
+     operator decides whether search joins the other fields at `--control-size`; that move is this one line, and
+     `SearchInput` computes its glyph and clear insets from it. */
+  --field-search-size: var(--chrome-size);
   /* Two type tiers, chosen by the `density` context (Rule 13): `sheet` (navigation, pickers, menus,
      settings, the sidebar) reads the row text, `pane` (workbench panes) the chat body's 14/20. From `md`
      up the row text resolves to today's 14/20, so no desktop size moves (redefined under `md` below). */
@@ -214,6 +218,9 @@
      `--background` for its own content (the workbench drawer, Rule 6a) leaves its header's circles and capsules on
      the page's white rather than its own ground. */
   --chrome-fill: var(--background);
+  /* The fill of every field (Rules 2–4): the page's background resolved here, as `--chrome-fill` is, so a field inside
+     a surface that remaps `--background` (the workbench drawer) stays a white field on its card. */
+  --field-fill: var(--background);
 }
 
 :root {
@@ -282,6 +289,7 @@
   --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
   --drawer-ground: color-mix(in oklab, var(--background) 72%, black);
   --chrome-fill: var(--background);
+  --field-fill: var(--background);
 }
 
 .black,
@@ -1359,6 +1367,9 @@
    set its value, as they do every other step's. */
 @theme {
   --radius-2xs: calc(var(--radius-xs) - 0.125rem);
+  /* Every field's one corner (Rule 3, the operator's ruling of 2026-12-14): the `rounded-md` step at every width, so
+     `rounded-field` is 11px, a 15px squircle where `corner-shape` is supported. A search field is a capsule instead. */
+  --radius-field: var(--radius-md);
 }
 
 @theme inline {

@@ -1,7 +1,6 @@
 import { hostChatIdOf } from '#services/agent-chat-id.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import { toast } from '@taucad/ui/components/sonner';
 import { useProject } from '#hooks/use-project.js';
@@ -162,7 +161,6 @@ const whenRunEnds = async ({
 export function RevisionOutcomes(): undefined {
   const client = useRevisionClient();
   const { routeKey } = useProject();
-  const queryClient = useQueryClient();
   const sessions = useOptionalChatSessionStore();
   const workspace = useProjectWorkspace({ enableNoContext: true });
   const openHistory = (): void => {
@@ -225,15 +223,7 @@ export function RevisionOutcomes(): undefined {
     };
     const unsubscribe = client.subscribeEvents((event) => {
       if (event.type === 'chats.projected') {
-        /*
-         * Keyed by this copy's route key, never by the project id the event names: the client is this route's own,
-         * and a minted copy's key is not its project id (two copies of one project share it).
-         */
-        void queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
-        void queryClient.invalidateQueries({ queryKey: ['all-chats'] });
-        for (const chatId of event.chatIds) {
-          void queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
-        }
+        /* The chat workspace authority provider rereads projected chats (`invalidateProjectedChats`), once per event. */
         return;
       }
       if (event.type === 'turn.failed' && event.code === 'TURN_RELEASED' && sessions !== undefined) {
@@ -248,7 +238,7 @@ export function RevisionOutcomes(): undefined {
       disposed = true;
       unsubscribe();
     };
-  }, [client, routeKey, queryClient, sessions]);
+  }, [client, routeKey, sessions]);
 
   return undefined;
 }

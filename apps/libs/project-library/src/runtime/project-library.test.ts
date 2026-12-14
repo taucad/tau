@@ -11,7 +11,7 @@
  * about which record client serves a call, and the observations they would wait on are the hook suites' subject.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { flush } from '@taucad/xstate-testing/clock';
 import type { Chat } from '@taucad/chat';
 import type { EditorStateInput } from '@taucad/ui-core/types/editor.types';
@@ -408,6 +408,42 @@ describe('ProjectLibrary', () => {
       ['chat', 'chat_a'],
       ['chat', 'chat_b'],
     ]);
+  });
+
+  /* Moved from the route's revision outcomes, which no longer read projections: the listing a page shows is refetched,
+   * and nothing outside this copy and the chats the fetch names is touched. */
+  it('should refetch a cached empty chat listing after a fetch projects chats into its copy, and only its own', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const library = createLibrary(queryClient);
+    const chatCopy = workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, 'p1'));
+    const otherCopy = workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, 'p2'));
+    let projected: ReadonlyArray<Readonly<{ id: string; name: string }>> = [];
+    const listing = new QueryObserver(queryClient, {
+      queryKey: ['chats', chatCopy, { includeDeleted: false }],
+      queryFn: async () => projected,
+      staleTime: Number.POSITIVE_INFINITY,
+    });
+    const shown: Array<ReadonlyArray<Readonly<{ id: string; name: string }>> | undefined> = [];
+    const unsubscribe = listing.subscribe((result) => shown.push(result.data));
+    await vi.waitFor(() => {
+      expect(shown.at(-1)).toEqual([]);
+    });
+    queryClient.setQueryData(['all-chats'], []);
+    queryClient.setQueryData(['chat', 'chat_remote'], { id: 'chat_remote', name: 'Stale name' });
+    queryClient.setQueryData(['chat', 'chat_unrelated'], { id: 'chat_unrelated' });
+    queryClient.setQueryData(['chats', otherCopy, { includeDeleted: false }], []);
+
+    projected = [{ id: 'chat_remote', name: 'Remote design' }];
+    library.invalidateProjectedChats(chatCopy, [chatIdSchema.parse('chat_remote')]);
+
+    await vi.waitFor(() => {
+      expect(shown.at(-1)).toEqual([{ id: 'chat_remote', name: 'Remote design' }]);
+    });
+    expect(queryClient.getQueryState(['all-chats'])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['chat', 'chat_remote'])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['chat', 'chat_unrelated'])?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(['chats', otherCopy, { includeDeleted: false }])?.isInvalidated).toBe(false);
+    unsubscribe();
   });
 
   describe('listing', () => {

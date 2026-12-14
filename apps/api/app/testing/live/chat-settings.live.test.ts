@@ -22,7 +22,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveChatSettings, LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, finalText, runUsage, toolCalls } from '#testing/live/live-assertions.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Chat settings said in a note (provider reasoning replay contract, ruling U10; eval evidence under ruling U16).
@@ -237,7 +237,11 @@ for (const modelId of modelIds) {
               }),
         });
         try {
-          await session.prompt({ id: `${chatId}-user-${String(index)}`, role: 'user', content: turn.prompt });
+          await session.prompt({
+            id: messageIdSchema.parse(`${chatId}-user-${String(index)}`),
+            role: 'user',
+            content: turn.prompt,
+          });
           return await session.snapshot();
         } finally {
           await session.close();

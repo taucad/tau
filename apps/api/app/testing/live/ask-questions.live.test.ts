@@ -30,7 +30,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, runUsage, toolCalls, usageBeforeFirstCall } from '#testing/live/live-assertions.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Agent questions on a live Haiku turn (agent questions blueprint W5).
@@ -167,7 +167,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
           eventLog: await createNodeEventLog({ filePath: join(root, chatId, 'events.jsonl'), access: 'write' }),
         });
         try {
-          await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: prompt });
+          await session.prompt({ id: messageIdSchema.parse(`${chatId}-user-1`), role: 'user', content: prompt });
           return await session.snapshot();
         } finally {
           await session.close();

@@ -35,7 +35,7 @@ import {
   refusal,
   toolCalls,
 } from '#testing/live/live-assertions.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Live provider matrix.
@@ -272,7 +272,11 @@ const liveThread = async (options: LiveThreadOptions): Promise<HostRunSnapshot> 
           eventLog: await createNodeEventLog({ filePath, access: 'write' }),
         });
         try {
-          await session.prompt({ id: `${chatId}-user-${String(index + 1)}`, role: 'user', content: prompt });
+          await session.prompt({
+            id: messageIdSchema.parse(`${chatId}-user-${String(index + 1)}`),
+            role: 'user',
+            content: prompt,
+          });
           snapshot = await session.snapshot();
         } finally {
           await session.close();

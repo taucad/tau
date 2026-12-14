@@ -20,7 +20,7 @@ import { expectCompleted, runUsage, toolCalls } from '#testing/live/live-asserti
 import { runL2Task } from '#testing/live/kernel-routing-l2.js';
 import type { L2Verdict } from '#testing/live/kernel-routing-l2.js';
 import { l2Tasks } from '#testing/live/kernel-routing-l2.tasks.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * L2 of the automatic kernel selection eval (blueprint AKS-3b, Appendix E): does the kernel a turn chooses then
@@ -88,7 +88,11 @@ describe.skipIf(!hasLiveCredential(modelId))(
               eventLog: await createNodeEventLog({ filePath: join(logs, chatId, 'events.jsonl'), access: 'write' }),
             });
             try {
-              await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: task.prompt });
+              await session.prompt({
+                id: messageIdSchema.parse(`${chatId}-user-1`),
+                role: 'user',
+                content: task.prompt,
+              });
               return await session.snapshot();
             } finally {
               await session.close();

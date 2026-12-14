@@ -24,7 +24,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, runUsage, textOf, toolCalls } from '#testing/live/live-assertions.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The task list on a live Haiku turn (the `task-tracking` EVAL of
@@ -96,7 +96,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
           eventLog: await createNodeEventLog({ filePath: join(root, chatId, 'events.jsonl'), access: 'write' }),
         });
         try {
-          await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: prompt });
+          await session.prompt({ id: messageIdSchema.parse(`${chatId}-user-1`), role: 'user', content: prompt });
           return await session.snapshot();
         } finally {
           await session.close();

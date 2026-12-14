@@ -14,7 +14,7 @@ import {
   startLiveGateway,
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 const modelId = 'google-gemini-4-hydrogen';
 
@@ -65,7 +65,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
         });
         try {
           await session.prompt({
-            id: `${nonce}-user-1`,
+            id: messageIdSchema.parse(`${nonce}-user-1`),
             role: 'user',
             content: `Reply with the word ${nonce} and nothing else.`,
           });

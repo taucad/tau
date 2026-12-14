@@ -32,7 +32,7 @@ const NOT_REFERENCES = new Set([
 ]);
 
 /** The helper's formats: a kind schema's argument is one of these, or a same-file const of one. */
-const FORMATS = new Set(['prefixedIdFormat', 'opaqueIdFormat', 'sha256DigestFormat']);
+const FORMATS = new Set(['prefixedIdFormat', 'opaqueIdFormat', 'sha256DigestFormat', 'gitObjectIdFormat']);
 
 /**
  * Whether a call makes one of the helper's formats.
@@ -45,6 +45,12 @@ const isFormatCall = (node) =>
 
 /** Methods that add metadata to a schema and leave its checks alone. */
 const METADATA_METHODS = new Set(['describe', 'meta']);
+
+/**
+ * Methods that add a check to a format and keep every check it had, so the result only refuses more: a kind whose
+ * format needs one more rule (a revision id that never starts with `-`, a git branch name) adds it this way.
+ */
+const NARROWING_METHODS = new Set(['regex', 'refine']);
 
 /** A type whose name says it is an id kind: it ends in `Id` or `Ids` after a lowercase letter or digit, or in `Digest`. */
 const KIND_TYPE_NAME = /[\da-z](?:Id|Ids)$|Digest$/u;
@@ -254,7 +260,7 @@ export const idDeclarationRule = {
       aliasShape:
         "`Id<…>` declares a kind only as the whole of `export type Name = Id<'Name'>` (or `Id<'Name', Base>`), with the brand equal to the alias name.",
       schemaShape:
-        '`idSchema(…)` makes a kind schema only as the initializer of a `const` annotated `IdSchema<Kind>`, with `Kind` declared in this module as `Id<…>`, over a format call (`prefixedIdFormat`, `opaqueIdFormat`, `sha256DigestFormat`) or a const of one in this module.',
+        '`idSchema(…)` makes a kind schema only as the initializer of a `const` annotated `IdSchema<Kind>`, with `Kind` declared in this module as `Id<…>`, over a format call (`prefixedIdFormat`, `opaqueIdFormat`, `sha256DigestFormat`, `gitObjectIdFormat`), optionally narrowed by `.regex()` or `.refine()`, or a const of one in this module.',
       kindName:
         '`{{name}}` is named like an id kind but is not one. Declare a kind with `Id<…>` and its schema with `idSchema(…)`, or make it a closed set (`z.enum`, a literal union).',
     },
@@ -499,12 +505,13 @@ export const idDeclarationRule = {
      */
     const isFormatArgument = (argument) => {
       let format = argument;
-      // `.describe()` and `.meta()` add metadata and keep the format's checks, so the wrapped format is still one.
+      // `.describe()` and `.meta()` add metadata and keep the format's checks, and `.regex()` and `.refine()` add a
+      // check to them, so the wrapped format is still one.
       while (
         format?.type === 'CallExpression' &&
         format.callee.type === 'MemberExpression' &&
         !format.callee.computed &&
-        METADATA_METHODS.has(format.callee.property.name)
+        (METADATA_METHODS.has(format.callee.property.name) || NARROWING_METHODS.has(format.callee.property.name))
       ) {
         format = format.callee.object;
       }

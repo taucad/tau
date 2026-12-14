@@ -205,19 +205,36 @@ const parseYaml = <T>(text: string, schema: z.ZodType<T>, name: string): T | und
   return parsed.data;
 };
 
+/** A questions record as stored: its version and each ask as written, read or not. @public */
+export type StoredQuestionsFile = Readonly<{ version: QuestionsFile['version']; asks: readonly unknown[] }>;
+
 /**
- * Read `questions.yaml` text; missing or empty text reads as no asks; invalid records are refused, and an ask that
- * does not parse is skipped with a warning so the rest of the record still reads.
+ * Read `questions.yaml` text without reading its asks, for a writer that must keep every ask it does not change.
+ * Missing or empty text reads as no asks; an invalid record or an unsupported version is refused.
  *
  * @param text - The file's text, or `undefined` when it does not exist.
- * @returns The record.
+ * @returns The record's version and its asks as stored.
  * @public
  */
-export const parseQuestionsFile = (text: string | undefined): QuestionsFile => {
-  const stored = text === undefined ? undefined : parseYaml(text, storedQuestionsFileSchema, 'questions.yaml');
-  if (stored === undefined) {
-    return emptyQuestionsFile();
-  }
+export const parseStoredQuestionsFile = (text: string | undefined): StoredQuestionsFile =>
+  (text === undefined ? undefined : parseYaml(text, storedQuestionsFileSchema, 'questions.yaml')) ?? {
+    version: 2,
+    asks: [],
+  };
+
+/** A questions record read for display, and how many of its asks this build could not read. @public */
+export type ReadQuestionsFile = Readonly<{ file: QuestionsFile; skippedAsks: number }>;
+
+/**
+ * Read `questions.yaml` text ask by ask; missing or empty text reads as no asks; invalid records are refused, and an
+ * ask that does not parse is skipped with a warning and counted, so the rest of the record still reads.
+ *
+ * @param text - The file's text, or `undefined` when it does not exist.
+ * @returns The readable asks and the number skipped.
+ * @public
+ */
+export const readQuestionsFile = (text: string | undefined): ReadQuestionsFile => {
+  const stored = parseStoredQuestionsFile(text);
   const asks = stored.asks.flatMap((entry, index) => {
     const parsed = askSchema.safeParse(entry);
     if (parsed.success) {
@@ -226,8 +243,17 @@ export const parseQuestionsFile = (text: string | undefined): QuestionsFile => {
     console.warn(`[questions] Ask ${index} of questions.yaml is not one this build reads; it is skipped.`);
     return [];
   });
-  return { version: stored.version, asks };
+  return { file: { version: stored.version, asks }, skippedAsks: stored.asks.length - asks.length };
 };
+
+/**
+ * Read `questions.yaml` text for display; an ask that does not parse is skipped ({@link readQuestionsFile}).
+ *
+ * @param text - The file's text, or `undefined` when it does not exist.
+ * @returns The record.
+ * @public
+ */
+export const parseQuestionsFile = (text: string | undefined): QuestionsFile => readQuestionsFile(text).file;
 
 /**
  * Read `answers.yaml` text; missing or empty text reads as no answers; invalid records are refused.
@@ -248,6 +274,16 @@ export const parseAnswersFile = (text: string | undefined): AnswersFile =>
  */
 export const serializeQuestionsFile = (file: QuestionsFile): string =>
   dump({ version: 2, asks: file.asks.slice(-maxRecordedAsks) }, { lineWidth: -1 });
+
+/**
+ * The bytes a stored questions record is written back as, every ask kept as it was read.
+ *
+ * @param asks - The stored asks, a new one validated before it joins them; only the newest are kept.
+ * @returns YAML text ending in one newline.
+ * @public
+ */
+export const serializeStoredQuestionsFile = (asks: readonly unknown[]): string =>
+  dump({ version: 2, asks: asks.slice(-maxRecordedAsks) }, { lineWidth: -1 });
 
 /**
  * The bytes an answers record is stored as.

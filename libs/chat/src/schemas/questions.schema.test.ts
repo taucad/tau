@@ -9,6 +9,8 @@ import {
   effectiveDeadline,
   parseAnswersFile,
   parseQuestionsFile,
+  parseStoredQuestionsFile,
+  readQuestionsFile,
   resolveAnswers,
   serializeAnswersFile,
   serializeQuestionsFile,
@@ -54,6 +56,8 @@ describe('questions record', () => {
         'id: not-an-ask',
       );
       expect(parseQuestionsFile(text).asks).toEqual([ask]);
+      expect(readQuestionsFile(text).skippedAsks).toBe(1);
+      expect(parseStoredQuestionsFile(text).asks).toHaveLength(2);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('Ask 1 of questions.yaml'));
     } finally {
       warn.mockRestore();

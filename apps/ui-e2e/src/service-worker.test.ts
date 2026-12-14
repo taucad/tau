@@ -20,6 +20,7 @@
  * pinned revision.
  */
 // @vitest-environment node
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -45,6 +46,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageNeedsConnectionCopy, settingsNeedConnectionCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 // oxlint-disable-next-line no-restricted-imports -- the registry's own list: the row opens every page it names.
 import { offlineDocumentPaths, shellSentinel } from '../../ui/app/lib/route-classes.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+// oxlint-disable-next-line no-restricted-imports -- the build's own pack mapping: the row holds the stored catalogue to it.
+import { isPackUrl, readPackSet } from '../../ui/scripts/precache-list.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+// oxlint-disable-next-line no-restricted-imports -- the worker's own message type: the rows ask it for its version state.
+import { versionStateMessageType } from '../../ui/app/offline/pwa-messages.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 
 type ServerBuild = Parameters<typeof createRequestHandler>[0]['build'];
 // oxlint-disable-next-line typescript/no-restricted-types -- Workbox's precache wire value for "no revision".
@@ -123,6 +128,51 @@ const waitForControllingWorker = async (page: Page, timeout = 60_000): Promise<v
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', undefined, {
     timeout,
     polling: 250,
+  });
+};
+
+/**
+ * Whether the controlling worker reports its version whole: every catalogue entry stored or superseded (R7's version
+ * state, `versionStateMessageType`). `false` without a controller or an answer within 5 s.
+ */
+const readVersionWhole = async (page: Page): Promise<boolean> =>
+  page.evaluate(
+    async (type) =>
+      new Promise<boolean>((resolve) => {
+        const { controller } = navigator.serviceWorker;
+        if (controller === null) {
+          resolve(false);
+          return;
+        }
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => {
+          resolve(false);
+        }, 5000);
+        channel.port1.addEventListener('message', (event: MessageEvent<{ whole?: unknown }>) => {
+          clearTimeout(timer);
+          resolve(event.data.whole === true);
+        });
+        channel.port1.start();
+        controller.postMessage({ type }, [channel.port2]);
+      }),
+    versionStateMessageType,
+  );
+
+/** Wait, with the page idle on an app page that asks for the fill (OW3), until the worker reports its version whole. */
+const waitForWhole = async (page: Page, timeout = 300_000): Promise<void> => {
+  await expect.poll(async () => readVersionWhole(page), { timeout, interval: 1000 }).toBe(true);
+};
+
+/**
+ * Keeps a context's pages from asking for the fill (OW3): `Save-Data` on, with no stored request, so a row reads the
+ * boot tier the install stored and nothing the fill added.
+ */
+const keepFillAway = async (context: BrowserContext): Promise<void> => {
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'connection', {
+      configurable: true,
+      get: () => ({ saveData: true, effectiveType: '4g', addEventListener: () => undefined }),
+    });
   });
 };
 
@@ -276,10 +326,20 @@ describe('the web app’s service worker on a built app (PL7)', () => {
   let server: Awaited<ReturnType<typeof startServer>> | undefined;
   let context: BrowserContext | undefined;
   let precache: readonly PrecacheEntry[] = [];
+  let catalogue: ReadonlyArray<{ readonly url: string; readonly group: string }> = [];
+  let packs: ReadonlySet<string> = new Set();
 
   beforeAll(async () => {
     const build = (await import(pathToFileURL(join(buildRoot, 'server/index.js')).href)) as ServerBuild;
     precache = JSON.parse(await readFile(join(buildRoot, 'service-worker-precache.json'), 'utf8')) as PrecacheEntry[];
+    catalogue = JSON.parse(await readFile(join(buildRoot, 'service-worker-catalogue.json'), 'utf8')) as Array<{
+      url: string;
+      group: string;
+    }>;
+    packs = readPackSet({
+      readText: (path) =>
+        existsSync(join(clientRoot, path)) ? readFileSync(join(clientRoot, path), 'utf8') : undefined,
+    });
     server = await startServer(build);
     browser = await chromium.launch({ executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'] });
     context = await browser.newContext();
@@ -402,6 +462,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await fresh.addInitScript(() => {
         Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
       });
+      // B1 reads the boot tier alone: its pages never ask for the fill (OW3).
+      await keepFillAway(fresh);
       await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
       const online = await fresh.newPage();
       await online.goto(`${origin()}/projects/new`);
@@ -586,10 +648,12 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     await page.close();
   }, 120_000);
 
-  it('should precache exactly the generated list, and keep no API or data response anywhere', async () => {
+  it('should store exactly the generated catalogue, S4 wasm included and no pack, and keep no API or data response anywhere', async () => {
     const page = await newPage();
     await page.goto(`${origin()}/projects`);
     await waitForControllingWorker(page);
+    // The install stores the boot tier; the fill, asked for by this idle app page, stores the rest (OW3).
+    await waitForWhole(page);
 
     const stored = await page.evaluate(async () => {
       const names = await caches.keys();
@@ -609,7 +673,12 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       );
     });
     const precached = stored.find((cache) => cache.name.startsWith('tau-precache-'));
-    expect(precached?.urls.toSorted()).toStrictEqual(precache.map((entry) => entry.url).toSorted());
+    expect(precached?.urls.toSorted()).toStrictEqual(catalogue.map((entry) => entry.url).toSorted());
+    const storedWasm = (precached?.urls ?? []).filter((url) => url.endsWith('.wasm'));
+    expect(storedWasm.length, 'S4 wasm is in the catalogue').toBeGreaterThan(0);
+    // No pack: the kernel asset index read through the mapping (`readPackSet`), and every csharp-language file.
+    expect(storedWasm.filter((url) => isPackUrl(url, packs))).toStrictEqual([]);
+    expect(packs.size, 'the build indexes kernel packs').toBeGreaterThan(0);
     expect(
       stored
         .map((cache) => cache.name)
@@ -627,6 +696,91 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     expect(precache.filter((entry) => entry.url.endsWith('.wasm'))).toStrictEqual([]);
     await page.close();
   }, 120_000);
+
+  /*
+   * F1 (offline PWA blueprint revision 6, OW3): once the fill has made the version whole, offline, a local project
+   * opens and draws its workspace, a never-visited route opens, and no same-origin request fails except packs, the
+   * API and the replicad runtime source map (Risks); no S4 file is among the failures. Before OW3 the project's lazy
+   * code was outside the precache and the open stopped at "Couldn't open this project. You're offline."
+   */
+  it('F1: should open a local project and a never-visited route offline once the fill made the version whole', async () => {
+    const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    try {
+      await fresh.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects/new`);
+      await waitForControllingWorker(online);
+      await online.locator('input#project-name').fill('Filled gearbox');
+      await online.getByRole('button', { name: /Create Project/u }).click();
+      await online.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+      await online.locator(workspace).waitFor({ timeout: 60_000 });
+      const projectUrl = online.url();
+      await online.goto(`${origin()}/projects`);
+      await waitForWhole(online);
+      // Only the precache answers offline: the first-use cache and the HTTP cache go.
+      await online.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          if (!name.startsWith('tau-precache-') && name !== 'tau-versions-v3') {
+            // oxlint-disable-next-line no-await-in-loop -- a handful of caches, deleted in turn.
+            await caches.delete(name);
+          }
+        }
+      });
+      const session = await fresh.newCDPSession(online);
+      await session.send('Network.clearBrowserCache');
+      await session.detach();
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const failed: string[] = [];
+      page.on('requestfailed', (request) => {
+        const url = new URL(request.url());
+        if (url.origin === origin()) {
+          failed.push(url.pathname);
+        }
+      });
+      const project = await readOpen(page, await page.goto(projectUrl));
+      expect(project).toStrictEqual(isolatedFromCache);
+      await page.locator(workspace).waitFor({ timeout: 60_000 });
+      const projectState = {
+        frame: await page.locator('[data-slot="workspace-frame"]').count(),
+        error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        offlineOpen: await page.getByText(/Couldn.t open this project/u).count(),
+      };
+      const settings = await readOpen(page, await page.goto(`${origin()}/projects?settings=compute`));
+      expect(settings.status).toBe(200);
+      await page.getByRole('dialog').first().waitFor({ timeout: 30_000 });
+      const settingsError = await page.getByRole('heading', { name: 'Something went wrong' }).count();
+      await page.close();
+
+      const s4 = new Set(catalogue.filter((entry) => entry.group === 'S4').map((entry) => entry.url));
+      const unexpected = [...new Set(failed)].filter(
+        (path) =>
+          !isPackUrl(path, packs) &&
+          !/^\/(?:v1|api|auth|health)\//u.test(path) &&
+          !path.endsWith('.data') &&
+          !path.endsWith('.map'),
+      );
+      expect({
+        projectState,
+        settingsError,
+        unexpected,
+        s4Failures: failed.filter((path) => s4.has(path)),
+      }).toStrictEqual({
+        projectState: { frame: 1, error: 0, offlineOpen: 0 },
+        settingsError: 0,
+        unexpected: [],
+        s4Failures: [],
+      });
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
 
   /*
    * R4 (offline PWA blueprint WP1), a guard that is green today: in a persistent profile both the HTTP cache and the

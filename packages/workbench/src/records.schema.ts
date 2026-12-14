@@ -24,7 +24,8 @@ export const workbenchIdSchema = z
  * minus `files`, which is a sidecar expressed as `filesOpen` on a file tab; V2 §3). `kernel` and `console` render as
  * a placeholder when debug mode is off; `terminal` is desktop-only, and a build or view without it drops the tab.
  * Widens to a namespaced slug (`fea.checks`) when the pane registry lands (charter D11); that change is additive
- * (blueprint B4).
+ * (blueprint B4). The enum is strict for what Tau writes and an agent asks for; a stored record that names a pane this
+ * build does not know reads without that pane instead of being refused (`workbenchRecords`).
  */
 /** @public */
 export const paneIds = [

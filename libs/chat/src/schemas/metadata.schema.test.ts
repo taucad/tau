@@ -50,6 +50,31 @@ describe('snapshotSchema', () => {
     expect(snapshotSchema.safeParse({ kernel: { ...kernel, preference: 'Auto' } }).success).toBe(false);
   });
 
+  it('drops pane ids the server does not know from a workbench snapshot an other build sent, keeping the rest', () => {
+    const workbench = {
+      layoutDigest: 'missing',
+      lanes: { chat: true, workbench: true },
+      visible: [
+        { kind: 'pane', pane: 'retired-pane' },
+        { kind: 'pane', pane: 'parameters' },
+      ],
+      views: [],
+      entries: [],
+      unavailable: ['retired-pane', 'kernel'],
+      refused: [
+        { tab: { kind: 'pane', pane: 'retired-pane' }, reason: 'debug-only' },
+        { tab: { kind: 'pane', pane: 'console' }, reason: 'debug-only' },
+      ],
+    };
+
+    expect(snapshotSchema.parse({ workbench }).workbench).toEqual({
+      ...workbench,
+      visible: [{ kind: 'pane', pane: 'parameters' }],
+      unavailable: ['kernel'],
+      refused: [{ tab: { kind: 'pane', pane: 'console' }, reason: 'debug-only' }],
+    });
+  });
+
   it('accepts a basic file when its text line count is unknown', () => {
     expect(
       snapshotSchema.safeParse({
@@ -96,7 +121,7 @@ describe('snapshotSchema', () => {
 });
 
 describe('workbench snapshot', () => {
-  it('accepts adoption and refusal facts and rejects a pane outside the approved vocabulary', () => {
+  it('accepts adoption and refusal facts and drops a pane outside the approved vocabulary', () => {
     const workbench = {
       layoutDigest: 'missing',
       lanes: { chat: true, workbench: true },
@@ -107,6 +132,9 @@ describe('workbench snapshot', () => {
       refused: [{ tab: { kind: 'pane', pane: 'kernel' }, reason: 'debug-only' }],
     };
     expect(snapshotSchema.safeParse({ workbench }).success).toBe(true);
-    expect(snapshotSchema.safeParse({ workbench: { ...workbench, unavailable: ['unknown'] } }).success).toBe(false);
+    expect(
+      snapshotSchema.parse({ workbench: { ...workbench, unavailable: ['unknown'] } }).workbench?.unavailable,
+    ).toEqual([]);
+    expect(snapshotSchema.safeParse({ workbench: { ...workbench, unavailable: 'kernel' } }).success).toBe(false);
   });
 });

@@ -108,7 +108,7 @@ import type { WorkbenchDockReady, WorkbenchDockReleased } from '#workbench-recor
 import { viewerAdapterLogic } from '#workbench-records/viewer-adapter.js';
 import type { ViewerDockReady, ViewerDockReleased } from '#workbench-records/viewer-adapter.js';
 import type { RecordRefusal } from '#workbench-records/record-sync-policy.js';
-import { layoutPolicy } from '#workbench-records/layout-policy.js';
+import { layoutPolicy, unknownPanesOf } from '#workbench-records/layout-policy.js';
 import {
   intentAdapter,
   intentOf,
@@ -1489,6 +1489,23 @@ export const createLayoutRecordLogic = (
     let observedError: string | undefined;
     /* The last arrangement read: a reviewed reset writes it. */
     let lastRead: WorkbenchLayout | undefined;
+    /* The digest whose unknown panes were last reported, so each file the store reads is reported once. */
+    let reportedDigest: string | undefined;
+    /* A pane this build does not know is dropped from the arrangement, not refused: nothing for a person to fix, so a
+     * warning rather than a record issue. */
+    const reportUnknownPanes = (bytes: Uint8Array<ArrayBuffer> | null, digest: string): void => {
+      if (bytes === null || digest === reportedDigest) {
+        return;
+      }
+      reportedDigest = digest;
+      const panes = unknownPanesOf(bytes);
+      if (panes.length > 0) {
+        console.warn('[workbench-layout] The layout names panes this build does not know; they are not shown', {
+          path: workbenchPaths.layout,
+          panes,
+        });
+      }
+    };
     let observation: ObservationService<boolean> | undefined;
     /* The record's health with the watch's error folded in, as the record host combined them: a watch that fails reads
      * nothing, so the record is unavailable until it recovers. */
@@ -1539,6 +1556,7 @@ export const createLayoutRecordLogic = (
         refusal = state.refusal === undefined ? undefined : { ...state.refusal, bytes: state.bytes };
         if (state.refusal === undefined && state.layout !== undefined) {
           lastRead = state.layout;
+          reportUnknownPanes(state.bytes, state.digest);
         }
         publishIssue();
         // Rule 8: owed when the store's intended arrangement is not what it published.

@@ -1,8 +1,8 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T09:41:37.597Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T09:47:51.701Z. Do not edit: the next run rewrites it.
 
-## Quarantined (16 of 20)
+## Quarantined (17 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
@@ -22,6 +22,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `src/native-git-port.transfer.test.ts > native LFS operation bounds > should cancel fetch without continuing the transfer or publishing a push ref` | `packages/revisions/quarantine.json` | [taucad/tau-brain#363](https://github.com/taucad/tau-brain/issues/363) | unreproduced | rifont | 2026-12-24 (10 d) |
 | `app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed` | `apps/ui/quarantine.json` | [taucad/tau-brain#353](https://github.com/taucad/tau-brain/issues/353) | unreproduced | rifont | 2026-12-25 (11 d) |
 | `specs/framework-development.spec.ts > should render non-empty geometry through the framework development server` | `apps/react-e2e/quarantine.json` | [taucad/tau-brain#347](https://github.com/taucad/tau-brain/issues/347) | unreproduced | rifont | 2026-12-25 (11 d) |
+| `e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | `packages/agent-plugin/quarantine.json` | [taucad/tau-brain#371](https://github.com/taucad/tau-brain/issues/371) | unreproduced | rifont | 2026-12-28 (14 d) |
 
 ## Not quarantined, waiting on a person
 

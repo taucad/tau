@@ -1,33 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T07:49:27.531Z",
+  "updatedAt": "2026-12-14T07:54:39.652Z",
   "ingested": [
-    {
-      "run": 46376445943,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "a3cd95b0047da64a64bc681966bdd1e7eb74dd7d",
-      "at": "2026-11-30T07:52:37Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46376568922,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3101",
-      "sha": "ec9a6da7f7b90662ac63603b5ad858c19bde3306",
-      "at": "2026-11-30T07:54:30Z",
-      "conclusion": "success",
-      "artifacts": 2,
-      "counted": 1602,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 46377130436,
       "attempt": 1,
@@ -21555,6 +21529,31 @@
       "counted": 24908,
       "replayed": 35267,
       "rejected": 0
+    },
+    {
+      "run": 49237122325,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "12eb46e0b7de28893399b8be0b3632229cbc2f96",
+      "at": "2026-12-14T07:54:32Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49238351174,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "f02ce56c138c4872f6414e1d0d73b9f2cacec569",
+      "at": "2026-12-14T07:54:29Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21901,14 +21900,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 615,
-      "tests": 615,
+      "executions": 616,
+      "tests": 616,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T07:39:51Z",
+      "lastSeen": "2026-12-14T07:54:29Z",
       "targets": {
-        "vitest linux-x64 project=suites": 582
+        "vitest linux-x64 project=suites": 583
       }
     },
     "archive-core:test": {

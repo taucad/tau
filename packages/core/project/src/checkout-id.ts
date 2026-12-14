@@ -8,7 +8,7 @@
  * - a **checkout id** is `live`, or one the revision layer derives from a branch (sixteen hex characters);
  * - a **tree id** is a git tree object id, forty or sixty-four hex characters by the repository's object format.
  */
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import { gitObjectIdFormat, idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
 /** One checkout of a project: the live one, or a linked checkout of one branch. @public */
@@ -25,8 +25,8 @@ export const checkoutIdSchema: IdSchema<CheckoutId> = idSchema(opaqueIdFormat({ 
 export type TreeId = Id<'TreeId'>;
 
 /**
- * Validates and brands a tree id: letters, digits and `. _ : -`, at most 64 characters.
+ * Validates and brands a tree id: 40 or 64 lowercase hex digits, git's object id in a SHA-1 or SHA-256 repository.
  *
  * @public
  */
-export const treeIdSchema: IdSchema<TreeId> = idSchema(opaqueIdFormat({ noun: 'tree id', maxLength: 64 }));
+export const treeIdSchema: IdSchema<TreeId> = idSchema(gitObjectIdFormat({ noun: 'tree id' }));

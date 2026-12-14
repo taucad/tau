@@ -17,7 +17,8 @@ import {
 import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
 import type { ErrorDetails } from '#lib/error-details.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
+import { Drawer, DrawerAction, DrawerBar, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
+import { Button } from '@taucad/ui/components/button';
 import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
 import { PaneHeaderFill, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import {
@@ -630,7 +631,7 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
       'max-md:size-(--chrome-size)',
       'max-md:shape-round',
       'max-md:border',
-      'max-md:bg-background',
+      'max-md:bg-(--chrome-fill)',
     );
     expect(close).not.toHaveClass('max-md:bg-background/70');
     expect(close).not.toHaveClass('max-md:backdrop-blur-lg');
@@ -657,6 +658,49 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
     const group = screen.getByRole('group');
     for (const drawn of ['border', 'max-md:border', 'max-md:rounded-full', 'max-md:bg-background/70']) {
       expect(group).not.toHaveClass(drawn);
+    }
+  });
+
+  it('should draw every header control in the one sheet-header look of a pushed page’s Back: the white chrome fill and the soft shadow', () => {
+    /* The operator's report (2026-12-14): a pane's Close and title capsule showed the drawer's grey ground while the
+       Options page's Back was white. The look is the chrome surface's, once: no header control has a fill of its own. */
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader
+          title='History'
+          titleControl={<Button variant='outline'>History</Button>}
+          actions={<FloatingPanelMenuButton aria-label='More History actions'>⋯</FloatingPanelMenuButton>}
+        />
+      </FloatingPanelContent>,
+    );
+    render(
+      <DrawerBar
+        start={
+          <DrawerAction type='button' aria-label='Back'>
+            ‹
+          </DrawerAction>
+        }
+      >
+        Options
+      </DrawerBar>,
+    );
+
+    const back = screen.getByRole('button', { name: 'Back' });
+    const controls = [
+      screen.getByRole('button', { name: 'Close History' }),
+      screen.getByRole('button', { name: 'History' }),
+      screen.getByRole('button', { name: 'More History actions' }),
+      back,
+    ];
+    const restingFill = (control: HTMLElement): string[] =>
+      [...control.classList].filter((name) => /^max-md:(?:dark:)?bg-/u.test(name));
+    for (const control of controls) {
+      expect(control.closest('[data-sheet-header]'), control.getAttribute('aria-label') ?? '').not.toBeNull();
+      expect(control).toHaveClass(
+        'max-md:bg-(--chrome-fill)',
+        'max-md:[[data-sheet-header]_&]:shadow-(--sheet-control-shadow)',
+      );
+      expect(restingFill(control)).toEqual(restingFill(back));
     }
   });
 

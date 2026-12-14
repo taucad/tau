@@ -210,6 +210,10 @@
   --drawer-row-press: color-mix(in oklch, var(--neutral) 30%, var(--drawer-card));
   /* The soft shadow under a drawer header's chrome circles (measured on the reference sheet's Close). */
   --sheet-control-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+  /* The fill of every chrome control (Rule 4): the page's background, resolved here, so a surface that remaps
+     `--background` for its own content (the workbench drawer, Rule 6a) leaves its header's circles and capsules on
+     the page's white rather than its own ground. */
+  --chrome-fill: var(--background);
 }
 
 :root {
@@ -277,6 +281,7 @@
   --control-edge: oklch(0.6 0 none);
   --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
   --drawer-ground: color-mix(in oklab, var(--background) 72%, black);
+  --chrome-fill: var(--background);
 }
 
 .black,

@@ -498,8 +498,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     const toasts = new Topic<RevisionToast>({ name: 'HostRevisionClientToasts' });
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
-    const projectedChatIds = new Set<string>();
-    /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
+    const projectedChatIds = new Set<ChatId>();
+    /*
+     * The project id the live projections named: a late subscriber's replay names the same project, not the route key.
+     * Set while a projection is held, even one with no chat ids (only refused ids), whose replay still rereads a listing.
+     */
     let projectedProjectId: string | undefined;
     let status: RevisionStatusProjection | undefined;
     let channel: AgentChannelClient | undefined;
@@ -647,6 +650,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
               channel = undefined;
               status = undefined;
               projectedChatIds.clear();
+              projectedProjectId = undefined;
               listeners.emit();
               report(new RevisionConnectionError(error, 'stream', generation));
             }
@@ -665,6 +669,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           channel = undefined;
           status = undefined;
           projectedChatIds.clear();
+          projectedProjectId = undefined;
           listeners.emit();
           const failure = new RevisionConnectionError(error, operation, generation);
           report(failure);
@@ -727,6 +732,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       channel = undefined;
       status = undefined;
       projectedChatIds.clear();
+      projectedProjectId = undefined;
       listeners.emit();
     };
 
@@ -755,11 +761,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       subscribe: (listener) => listeners.subscribe(listener),
       subscribeEvents: (listener) => {
         const unsubscribe = events.subscribe(listener);
-        if (projectedChatIds.size > 0) {
+        if (projectedProjectId !== undefined) {
           try {
             listener({
               type: 'chats.projected',
-              projectId: projectedProjectId ?? input.projectId,
+              projectId: projectedProjectId,
               chatIds: [...projectedChatIds],
             });
           } catch {
@@ -1459,8 +1465,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     const toasts = new Topic<RevisionToast>({ name: 'RevisionClientToasts' });
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
-    const projectedChatIds = new Set<string>();
-    /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
+    const projectedChatIds = new Set<ChatId>();
+    /*
+     * The project id the live projections named: a late subscriber's replay names the same project, not the route key.
+     * Set while a projection is held, even one with no chat ids (only refused ids), whose replay still rereads a listing.
+     */
     let projectedProjectId: string | undefined;
     const pending = new Map<number, PromiseWithResolvers<WorkerRevisionResult>>();
     let status: RevisionStatusProjection | undefined;
@@ -1610,11 +1619,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       subscribe: (listener) => listeners.subscribe(listener),
       subscribeEvents: (listener) => {
         const unsubscribe = events.subscribe(listener);
-        if (projectedChatIds.size > 0) {
+        if (projectedProjectId !== undefined) {
           try {
             listener({
               type: 'chats.projected',
-              projectId: projectedProjectId ?? input.projectId,
+              projectId: projectedProjectId,
               chatIds: [...projectedChatIds],
             });
           } catch {
@@ -1750,6 +1759,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         connectionGeneration += 1;
         status = undefined;
         projectedChatIds.clear();
+        projectedProjectId = undefined;
         closing.port2.postMessage({
           command: 'close',
         } satisfies WorkerRevisionRequest);
@@ -1791,6 +1801,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
             connectionGeneration += 1;
             status = undefined;
             projectedChatIds.clear();
+            projectedProjectId = undefined;
           }
           closing.port2.close();
           listeners.emit();

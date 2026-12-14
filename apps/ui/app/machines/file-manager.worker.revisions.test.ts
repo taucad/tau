@@ -51,6 +51,7 @@ import type { ReportingConsent } from '@taucad/telemetry/client';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
 const actorOptions = vi.hoisted(
@@ -3138,13 +3139,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
 /* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. */
 describe('the chats a fetch projected', () => {
-  it('should name every chat the fetch wrote, refused ids included, so the page rereads its listing', async () => {
+  it('should announce every fetch that wrote chats, naming only the ids the chat id kind admits', async () => {
     const fixture = harness(['alpha']);
     const project = fixture.service.createRootedFileSystem('/projects/alpha');
     await project.writeFile('main.ts', 'first');
     await fixture.open('alpha');
     const root = await fixture.root('alpha');
-    const projected: Array<readonly string[]> = [];
+    const projected: Array<readonly ChatId[]> = [];
     root.subscribeEvents((event) => {
       if (event.type === 'chats.projected') {
         projected.push(event.chatIds);
@@ -3156,7 +3157,8 @@ describe('the chats a fetch projected', () => {
     options?.onChatsProjected?.(['chat/legacy']);
     options?.onChatsProjected?.(['chat/legacy', 'chat_remote']);
 
-    expect(projected).toEqual([['chat/legacy'], ['chat/legacy', 'chat_remote']]);
+    /* A fetch of only refused ids is still announced, so the page rereads the listing that shows those chats. */
+    expect(projected).toEqual([[], ['chat_remote']]);
   });
 });
 

@@ -1066,6 +1066,24 @@ describe('the page client of the worker revision root', () => {
     revisionClient.close();
   });
 
+  /* Branded ids ID2 (OQ-B5): a fetch of only chats under refused ids names none; a later route still rereads its listing. */
+  it('should replay a completed chat projection that names no chat id to a later route subscriber', () => {
+    const { worker, ports } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+    revisionClient.open();
+    ports[0]?.postMessage({
+      type: 'event',
+      event: { type: 'chats.projected', projectId, chatIds: [] },
+    } satisfies WorkerRevisionResponse);
+
+    const observed: WorkerRevisionResponse[] = [];
+    const unsubscribe = revisionClient.subscribeEvents((event) => observed.push({ type: 'event', event }));
+
+    expect(observed).toEqual([{ type: 'event', event: { type: 'chats.projected', projectId, chatIds: [] } }]);
+    unsubscribe();
+    revisionClient.close();
+  });
+
   it('should replay a minted copy’s projection with the project id the worker named, not the route key', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });

@@ -182,8 +182,11 @@ export type ProjectManagerContextType = {
     chatId: ChatId,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ) => Promise<TauAgentHostId | undefined>;
-  /** A fetch projected chats into a working copy: its chat queries, by its route key, and each chat's own are reread. */
-  invalidateProjectedChats: (routeKey: WorkingCopyId, chatIds: readonly string[]) => void;
+  /**
+   * A fetch projected chats into a working copy: its chat listings, by its route key, are reread once whatever ids it
+   * names (none, when it wrote only chats under refused ids), and each named chat's own queries are reread.
+   */
+  invalidateProjectedChats: (routeKey: WorkingCopyId, chatIds: readonly ChatId[]) => void;
   deleteChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
   purgeChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
 };

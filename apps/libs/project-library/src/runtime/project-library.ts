@@ -988,6 +988,18 @@ export class ProjectLibrary<
     void this.queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
   };
 
+  /**
+   * A fetch projected chats into one working copy: its listings are refetched once, whatever ids it names, since a chat
+   * stored under an id the chat id kind refuses is listed but never named, then each named chat's own queries.
+   */
+  public readonly invalidateProjectedChats = (routeKey: WorkingCopyId, chatIds: readonly ChatId[]): void => {
+    void this.queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
+    void this.queryClient.invalidateQueries({ queryKey: ['all-chats'] });
+    for (const chatId of chatIds) {
+      void this.queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
+    }
+  };
+
   /* ---------------------------------------------------------------------------------------------------------------- */
   /* Projects. */
 

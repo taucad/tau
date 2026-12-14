@@ -28,6 +28,7 @@ import { testRootFiles } from '#runtime/project-library.fixture.js';
 import type { TestRootFiles } from '#runtime/project-library.fixture.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { generatePrefixedId, idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -387,6 +388,26 @@ describe('ProjectLibrary', () => {
     await library.invalidateChatListing(chatCopy);
 
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([['projects'], ['chats', chatCopy]]);
+  });
+
+  /* Branded ids ID2 (OQ-B5): a fetch that wrote only chats stored under refused ids names none, yet they are listed. */
+  it('should reread a copy’s chat listings once for a fetch that names no chat id, and each chat it names', () => {
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const library = createLibrary(queryClient);
+    const chatCopy = workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, 'p1'));
+
+    library.invalidateProjectedChats(chatCopy, []);
+    library.invalidateProjectedChats(chatCopy, [chatIdSchema.parse('chat_a'), chatIdSchema.parse('chat_b')]);
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      ['chats', chatCopy],
+      ['all-chats'],
+      ['chats', chatCopy],
+      ['all-chats'],
+      ['chat', 'chat_a'],
+      ['chat', 'chat_b'],
+    ]);
   });
 
   describe('listing', () => {

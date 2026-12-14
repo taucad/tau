@@ -97,29 +97,26 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, ['chat_remote']);
   });
 
-  /* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. It
-   * is still listed, so the listing is reread, but it has no live view to refresh. */
-  it('should reread the listing for a chat stored under a refused id, refreshing only the chats that parse', async () => {
+  /* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. The
+   * worker announces it with no id, since it has no live view to refresh, but it is still listed: the listing is reread. */
+  it('should reread the listing for a fetch of chats stored under refused ids, refreshing only the chats it names', async () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat/legacy'] });
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [] });
     }
     await waitFor(() => {
-      expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, ['chat/legacy']);
+      expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, []);
     });
     expect(hookState.refreshFromStorage).not.toHaveBeenCalled();
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat/legacy', 'chat_remote'] });
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
     }
     await waitFor(() => {
       expect(hookState.refreshFromStorage).toHaveBeenCalledExactlyOnceWith('chat_remote');
     });
-    expect(hookState.invalidateProjectedChats).toHaveBeenLastCalledWith(hookState.routeKey, [
-      'chat/legacy',
-      'chat_remote',
-    ]);
+    expect(hookState.invalidateProjectedChats).toHaveBeenLastCalledWith(hookState.routeKey, ['chat_remote']);
   });
 
   it("should reread a minted copy's chat lists by its route key, not the project id the fetch names", async () => {

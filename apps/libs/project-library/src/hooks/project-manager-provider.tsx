@@ -103,7 +103,7 @@ export function ProjectManagerProvider<
     dismissCancelledDelete,
     getProjectListing,
     getReadiedWorker,
-    invalidateChatQueries,
+    invalidateProjectedChats,
     refreshListingRows,
     listingQuery: projectListingQuery,
     refreshObservations: refreshFilesystemObservations,
@@ -154,15 +154,6 @@ export function ProjectManagerProvider<
     }
     return chatStore;
   }, [library]);
-
-  const invalidateProjectedChats = useCallback(
-    (routeKey: WorkingCopyId, chatIds: readonly string[]) => {
-      for (const chatId of chatIds) {
-        invalidateChatQueries(routeKey, chatId);
-      }
-    },
-    [invalidateChatQueries],
-  );
 
   const createProject = useCallback(
     async (options: CreateProjectOptions): Promise<CreatedProject> =>

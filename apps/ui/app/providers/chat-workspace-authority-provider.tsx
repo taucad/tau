@@ -7,7 +7,6 @@ import { useProjectManager } from '#hooks/use-project-manager.js';
 import { useProject } from '#hooks/use-project.js';
 import { chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
-import { hostChatIdOf } from '#services/agent-chat-id.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
@@ -144,13 +143,9 @@ export function ChatWorkspaceAuthorityProvider({ children }: { readonly children
          * this route's own, and a minted copy's key is not its project id (two copies of one project share it).
          */
         invalidateProjectedChats(routeKey, event.chatIds);
-        /* Only a chat whose stored id the chat id kind admits has a live view to refresh; a refused one is listed only. */
-        void Promise.all(
-          event.chatIds.flatMap((storedChatId) => {
-            const chatId = hostChatIdOf(storedChatId);
-            return chatId === undefined ? [] : [chatSessions.refreshFromStorage(chatId)];
-          }),
-        );
+        /* The listing is reread even for an event with no ids (a fetch of chats under refused ids, listed only); each
+         * id it names is a chat with a live view to refresh. */
+        void Promise.all(event.chatIds.map(async (chatId) => chatSessions.refreshFromStorage(chatId)));
       }),
     [chatSessions, invalidateProjectedChats, revisions, routeKey],
   );

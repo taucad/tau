@@ -575,13 +575,13 @@ describe('SettingsDialog', () => {
       expect(document.querySelector('[data-sidebar=menu-sub]')).toBeNull();
     });
 
-    it('should close the header search with Cancel and return focus to the magnifier (OP92)', async () => {
+    it('should close the header search with its X and return focus to the magnifier (OP92)', async () => {
       const user = userEvent.setup();
       render(<SettingsTestSurface />);
       await user.click(screen.getByRole('button', { name: 'Search settings' }));
       await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'theme');
 
-      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await user.click(screen.getByRole('button', { name: 'Close search' }));
 
       expect(screen.queryByRole('searchbox', { name: 'Search settings' })).not.toBeInTheDocument();
       await waitFor(() => {

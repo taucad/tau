@@ -203,8 +203,8 @@ describe('ComboBoxResponsive search per level', () => {
       fireEvent.change(field, { target: { value: 'Web 3' } });
       expect(screen.getByRole('option', { name: 'Web 3' })).toBeInTheDocument();
 
-      /* Cancel clears the search, restores the title and hands focus back to the magnifier. */
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      /* The X clears the search, restores the title and hands focus back to the magnifier. */
+      fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
       expect(screen.queryByRole('combobox')).toBeNull();
       expect(screen.getByRole('heading', { name: 'Kernel' })).toBeVisible();
       expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();

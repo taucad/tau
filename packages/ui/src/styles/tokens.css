@@ -189,6 +189,10 @@
      2026-12-14, superseding OP33's 44): search is the control size like every other field, and taps still reach 44
      through `touch-target`. `SearchInput` computes its glyph and clear insets from it. */
   --field-search-size: var(--control-size);
+  /* A header search (Rule 2's one exception, operator 2026-12-14): the search in a modal surface's header (the search
+     sheet, Settings, a picker's open search) is the chrome size, so it matches the 44 px X close beside it.
+     `HeaderSearch` and `SearchInput placement='header'` set `--field-search-size` to it; no other search reads it. */
+  --field-header-search-size: var(--chrome-size);
   /* Two type tiers, chosen by the `density` context (Rule 13): `sheet` (navigation, pickers, menus,
      settings, the sidebar) reads the row text, `pane` (workbench panes) the chat body's 14/20. From `md`
      up the row text resolves to today's 14/20, so no desktop size moves (redefined under `md` below). */

@@ -301,7 +301,7 @@ describe('browser leadership binding', () => {
     let faults = 1;
     const { host, calls } = scriptedHost({
       wakeReads: (chatId) => {
-        if (chatId === 'chat-a' && faults > 0) {
+        if (chatId === testChatId('chat-a') && faults > 0) {
           faults -= 1;
           throw new Error('A wake failed.');
         }

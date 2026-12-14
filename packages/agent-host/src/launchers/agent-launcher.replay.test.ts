@@ -968,7 +968,7 @@ describe('launcher replay source ownership', () => {
         chats: createChatStore({
           ...base,
           readBytes: async (chatId) => {
-            if (chatId === 'pinned-sibling' && ++siblingReads === 2) {
+            if (chatId === testChatId('pinned-sibling') && ++siblingReads === 2) {
               siblingAcquired.resolve();
             }
             return bytes;
@@ -1007,7 +1007,7 @@ describe('launcher replay source ownership', () => {
       await vi.waitFor(() => {
         expect(
           liveAdmission.mock.calls.some(
-            ([input]) => input.chatId === 'handed-source' && input.signal instanceof AbortSignal,
+            ([input]) => input.chatId === testChatId('handed-source') && input.signal instanceof AbortSignal,
           ),
         ).toBe(true);
       });
@@ -1259,7 +1259,7 @@ describe('launcher replay source ownership', () => {
       chats: createChatStore({
         ...base,
         readBytes: async (chatId) => {
-          if (chatId === 'small-follow') {
+          if (chatId === testChatId('small-follow')) {
             emptyAcquired.resolve();
             return new Uint8Array();
           }
@@ -1345,7 +1345,7 @@ describe('launcher replay source ownership', () => {
     launcher = createAgentLauncher({
       chats: createChatStore({
         ...base,
-        readBytes: async (chatId) => (chatId === 'normal' ? row : oversized),
+        readBytes: async (chatId) => (chatId === testChatId('normal') ? row : oversized),
         observeBytes: async (chatId) => () => {
           released.push(chatId);
         },

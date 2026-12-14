@@ -732,7 +732,7 @@ describe('createAgentLauncher', () => {
     expect(await readdir(directory)).toEqual(['chat.json']);
   });
 
-  it.each(['../escape', '..', 'a\\b'])(
+  it.each(['../escape', '..', String.raw`a\b`])(
     'refuses chat id %s, which is not one storage path segment, before a launcher is handed it',
     (chatId) => {
       expect(commandPayloads.attach.safeParse({ chatId }).success).toBe(false);

@@ -168,7 +168,7 @@ export type AgentLauncher = {
    * it. It resolves once each one under way has its answer, so a run that was refused, or whose admission threw, is not
    * among them. A drain follows them (T3). A copy.
    */
-  admittedRuns(): Promise<ReadonlyMap<string, ReadonlySet<string>>>;
+  admittedRuns(): Promise<ReadonlyMap<ChatId, ReadonlySet<string>>>;
   close(): Promise<void>;
 };
 

@@ -470,7 +470,9 @@ export type AttachmentReader = {
  * @internal
  */
 export const chatAttachmentPath = (chatId: ChatId, path: string): string => {
-  if (!chatId || chatId === '.' || chatId === '..' || /[/\\]/u.test(chatId)) {
+  /* A forged or cast id is refused here too: the path must stay one storage segment whatever the type says. */
+  const segment: string = chatId;
+  if (!segment || segment === '.' || segment === '..' || /[/\\]/u.test(segment)) {
     throw Object.assign(new Error('chatId must be one storage path segment.'), {
       code: 'STORAGE_PATH_INVALID',
     });

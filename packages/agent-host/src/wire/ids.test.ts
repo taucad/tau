@@ -103,11 +103,14 @@ describe('chat ids', () => {
   );
 
   it.each([
-    ['a space', 'my chat', 'invalid_format'],
-    ['a path', '../escape', 'invalid_format'],
-    ['an empty id', '', 'too_small'],
-    ['129 characters', 'c'.repeat(129), 'too_big'],
-  ])('should refuse a chat id with %s', (_case, chatId, code) => {
-    expect(chatIdSchema.safeParse(chatId).error?.issues[0]?.code).toBe(code);
+    ['a space', 'my chat', ['invalid_format']],
+    ['a path', '../escape', ['invalid_format']],
+    ['an empty id', '', ['too_small', 'invalid_format']],
+    ['129 characters', 'c'.repeat(129), ['too_big']],
+  ])('should refuse a chat id with %s', (_case, chatId, codes) => {
+    const result = chatIdSchema.safeParse(chatId);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.code)).toEqual(codes);
   });
 });

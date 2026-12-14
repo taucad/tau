@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { generateMessageId, messageIdSchema, toolCallIdSchema, turnIdOf, turnIdSchema } from '#chat-history-id.js';
 
-/* Every shape history already holds parses, so no stored row is refused for its id; only garbage is. */
+/* Every shape history already holds parses, so no stored row is refused for its id; only an empty or over-long one is. */
 const storedShapes = [
   ['a page message id', 'msg_PzXoIbKQbuHHjLyNr7YTb'],
   ['an agent host message id', '020fc069d2f6121bc8d59e81923112aa'],
@@ -17,7 +17,11 @@ const storedShapes = [
   ['an Anthropic tool-call id', 'toolu_01A09q90qw90lq917835lq9'],
   ['an OpenAI tool-call id', 'call_abc123'],
   ['a loopback tool-call id', 'loopback:0b6f1c1e-6a4e-4a4e-9d55-0c1f3c1e2a4b'],
-  ['512 characters', 'm'.repeat(512)],
+  ['a tab', 'msg\t1'],
+  ['a line break', 'msg_1\nmsg_2'],
+  ['a control character', 'msg\u0000'],
+  ['600 characters', 'm'.repeat(600)],
+  ['8192 characters', 'm'.repeat(8192)],
 ] as const;
 
 const schemas = [
@@ -32,10 +36,8 @@ describe.each(schemas)('%s', (_noun, schema) => {
   });
 
   it.each([
-    ['an empty id', '', ['too_small', 'invalid_format']],
-    ['513 characters', 'm'.repeat(513), ['too_big']],
-    ['a line break', 'msg_1\nmsg_2', ['invalid_format']],
-    ['a control character', 'msg\u0000', ['invalid_format']],
+    ['an empty id', '', ['too_small']],
+    ['8193 characters', 'm'.repeat(8193), ['too_big']],
   ])('should refuse %s', (_case, id, codes) => {
     const result = schema.safeParse(id);
 

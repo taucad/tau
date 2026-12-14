@@ -89,7 +89,7 @@ which parses what it generates.
 | `ChatId`, `chatIdSchema` | One chat: 1 to 128 letters, digits and `. _ : -`, never a whole `.` or `..`. Opaque, so a terminal client can name its own. |
 | `generateChatId`         | Mints a page chat id (`chat_` and 21 letters or digits).                                                                    |
 
-`@taucad/project-core/chat-history-id` declares the ids a chat's history holds, each a kind of its own (`@taucad/agent-host/wire` re-exports them). All three are opaque: 1 to 512 characters, none a control character or a line break, so every shape history already holds parses and no history row is refused for its id.
+`@taucad/project-core/chat-history-id` declares the ids a chat's history holds, each a kind of its own (`@taucad/agent-host/wire` re-exports them). All three are opaque: any characters, 1 to 8192 of them, so every id older builds stored parses and no history row is refused for its id.
 
 | Exports                                             | Purpose                                                                                                       |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |

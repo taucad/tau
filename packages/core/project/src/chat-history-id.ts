@@ -3,18 +3,20 @@
  * calls. Declared here, beside the chat id kind, because the page's chat libraries and the revisions engine name them
  * and cannot depend on the agent host. `@taucad/agent-host/wire` re-exports them.
  *
- * All three are opaque, with the printable alphabet and at most 512 characters. A message id is chosen by the client
- * that sends it (the page mints `msg_` and 21 letters or digits, a terminal client a UUID) or minted by the agent host
- * (32 hex digits, or a safeguard reminder's id, which embeds a tool name and a file path). A turn id is its user
- * message's id, or its run's id when the turn has no user message. A tool-call id is minted by the model provider, in
- * whatever shape it chooses. History already holds every one of those shapes, and a history row is never refused for
- * an id: the format refuses only empty, over-long and control-character values.
+ * All three are opaque: any characters, 1 to 8192 of them. A message id is chosen by the client that sends it (the
+ * page mints `msg_` and 21 letters or digits, a terminal client a UUID) or minted by the agent host (32 hex digits, or
+ * a reminder's id, which older builds built from a tool name and a whole file path). A turn id is its user message's
+ * id, or its run's id when the turn has no user message. A tool-call id is minted by the model provider, in whatever
+ * shape it chooses. Older builds wrote them as any non-empty string, and a history row is never refused for its id: the
+ * format refuses only an empty value and one over 8192 characters, a bound that holds a safeguard reminder's id naming
+ * a path as long as a path can be, or an answer's id naming hundreds of approval interrupts. Ids Tau mints stay short
+ * by construction.
  */
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
-/** The most characters a history id may have: the bound the agent host's wire already gives a tool-call id. */
-const historyIdMaxLength = 512;
+/** The most characters a history id may have: room for every id stored history holds. */
+const historyIdMaxLength = 8192;
 
 /**
  * One message in a chat's history: a user prompt, an assistant reply, a tool call's input or output, or a reminder the
@@ -25,12 +27,16 @@ const historyIdMaxLength = 512;
 export type MessageId = Id<'MessageId'>;
 
 /**
- * A message id: 1 to 512 characters, none a control character or a line break.
+ * A message id: any characters, 1 to 8192 of them.
  *
  * @public
  */
 export const messageIdSchema: IdSchema<MessageId> = idSchema(
-  opaqueIdFormat({ noun: 'message id', maxLength: historyIdMaxLength, alphabet: 'printable' }),
+  opaqueIdFormat({
+    noun: 'message id',
+    maxLength: historyIdMaxLength,
+    alphabet: 'any',
+  }),
 );
 
 /**
@@ -50,12 +56,16 @@ export const generateMessageId = (): MessageId => messageIdSchema.parse(generate
 export type TurnId = Id<'TurnId'>;
 
 /**
- * A turn id: 1 to 512 characters, none a control character or a line break.
+ * A turn id: any characters, 1 to 8192 of them.
  *
  * @public
  */
 export const turnIdSchema: IdSchema<TurnId> = idSchema(
-  opaqueIdFormat({ noun: 'turn id', maxLength: historyIdMaxLength, alphabet: 'printable' }),
+  opaqueIdFormat({
+    noun: 'turn id',
+    maxLength: historyIdMaxLength,
+    alphabet: 'any',
+  }),
 );
 
 /**
@@ -67,12 +77,16 @@ export const turnIdSchema: IdSchema<TurnId> = idSchema(
 export type ToolCallId = Id<'ToolCallId'>;
 
 /**
- * A tool-call id: 1 to 512 characters, none a control character or a line break.
+ * A tool-call id: any characters, 1 to 8192 of them.
  *
  * @public
  */
 export const toolCallIdSchema: IdSchema<ToolCallId> = idSchema(
-  opaqueIdFormat({ noun: 'tool-call id', maxLength: historyIdMaxLength, alphabet: 'printable' }),
+  opaqueIdFormat({
+    noun: 'tool-call id',
+    maxLength: historyIdMaxLength,
+    alphabet: 'any',
+  }),
 );
 
 /**

@@ -533,6 +533,40 @@ describe('createGatewayModelTransport', () => {
     ]);
   });
 
+  it('should show a streamed tool call live only once the provider names it, and still settle it', async () => {
+    const transport = createGatewayModelTransport({
+      baseUrl: 'https://gateway.example',
+      fetch: vi.fn(async () =>
+        responseFromChunks([
+          'data: {"id":"chatcmpl-late","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"name":"read_file","arguments":"{\\"target"}}]}}]}\n\n',
+          'data: {"id":"chatcmpl-late","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-late","function":{"arguments":"File\\":\\"main.ts\\"}"}}]}}]}\n\n',
+          'data: {"id":"chatcmpl-late","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+      ),
+    });
+
+    const events = await collect(transport.stream(request()));
+
+    expect(events.filter((event) => event.type.startsWith('tool-input'))).toEqual([
+      {
+        type: 'tool-input-delta',
+        contentIndex: 0,
+        toolCallId: testToolCallId('call-late'),
+        toolName: 'read_file',
+        delta: 'File":"main.ts"}',
+      },
+      {
+        type: 'tool-input',
+        contentIndex: 0,
+        toolCallId: testToolCallId('call-late'),
+        toolName: 'read_file',
+        input: { targetFile: 'main.ts' },
+      },
+    ]);
+    expect(events.at(-1)).toEqual({ type: 'completed', stopReason: 'toolUse' });
+  });
+
   it('should preserve a Vertex tool-call thought signature through durable replay', async () => {
     const signature = 'opaque-Gemini+/=signature';
     const bodies: unknown[] = [];

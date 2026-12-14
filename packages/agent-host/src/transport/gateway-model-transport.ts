@@ -1390,25 +1390,34 @@ const streamPiEvents = async function* (options: {
       yield* signatureEvents(event.partial, emittedSignatures);
       continue;
     }
+    /* A provider may start a tool call before it names it (the OpenAI completions adapter opens the block with an
+     * empty id and fills it in from a later chunk), so a live event whose id does not parse yet is not shown; the
+     * call's id is parsed strictly at `toolcall_end`, where the generation settles it. */
     if (event.type === 'toolcall_start') {
       const toolCall = streamedToolCall(event);
-      yield {
-        type: 'tool-input-start',
-        contentIndex: event.contentIndex,
-        toolCallId: toolCallIdSchema.parse(toolCall.id),
-        toolName: toolCall.name,
-      };
+      const toolCallId = toolCallIdSchema.safeParse(toolCall.id);
+      if (toolCallId.success) {
+        yield {
+          type: 'tool-input-start',
+          contentIndex: event.contentIndex,
+          toolCallId: toolCallId.data,
+          toolName: toolCall.name,
+        };
+      }
       continue;
     }
     if (event.type === 'toolcall_delta') {
       const toolCall = streamedToolCall(event);
-      yield {
-        type: 'tool-input-delta',
-        contentIndex: event.contentIndex,
-        toolCallId: toolCallIdSchema.parse(toolCall.id),
-        toolName: toolCall.name,
-        delta: event.delta,
-      };
+      const toolCallId = toolCallIdSchema.safeParse(toolCall.id);
+      if (toolCallId.success) {
+        yield {
+          type: 'tool-input-delta',
+          contentIndex: event.contentIndex,
+          toolCallId: toolCallId.data,
+          toolName: toolCall.name,
+          delta: event.delta,
+        };
+      }
       continue;
     }
     if (event.type === 'toolcall_end') {

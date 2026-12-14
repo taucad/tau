@@ -473,17 +473,21 @@ export const oneLine = (text: string): string =>
 
 /** Parse a typed id, so a malformed one is a usage error here rather than a host refusal. */
 const idArgument =
-  <Kind>(schema: z.ZodType<Kind, string>, code: string) =>
+  <Kind>(schema: z.ZodType<Kind, string>, code: string, hint = '') =>
   (value: string): Kind => {
     const parsed = schema.safeParse(value);
     if (parsed.success) {
       return parsed.data;
     }
-    throw cliError(code, `"${oneLine(value)}": ${parsed.error.issues[0]?.message ?? ''}`, exitCodes.usage);
+    throw cliError(code, `"${oneLine(value)}": ${parsed.error.issues[0]?.message ?? ''}${hint}`, exitCodes.usage);
   };
 
 /** @internal */
-export const asRunId: (value: string) => RunId = idArgument(runIdSchema, 'RUN_ID_INVALID');
+export const asRunId: (value: string) => RunId = idArgument(
+  runIdSchema,
+  'RUN_ID_INVALID',
+  ' Pass the run id `tau agent run` printed.',
+);
 
 /** @internal */
 export const asChatId: (value: string) => ChatId = idArgument(chatIdSchema, 'CHAT_ID_INVALID');

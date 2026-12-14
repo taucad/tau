@@ -205,8 +205,9 @@ const showCommand = defineCommand({
   },
   args: { chat: chatArgument, host: hostArgument, jsonl: jsonlArgument },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     await withChannel(args.host, async (client) => {
-      await streamChat({ client, chatId: asChatId(args.chat), from: 0, follow: false, jsonl: args.jsonl === true });
+      await streamChat({ client, chatId, from: 0, follow: false, jsonl: args.jsonl === true });
     });
   },
 });
@@ -227,6 +228,7 @@ const tailCommand = defineCommand({
     jsonl: jsonlArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const from = args.from === undefined ? 0 : Number(args.from);
     if (!Number.isInteger(from) || from < 0) {
       throw cliError(
@@ -236,7 +238,7 @@ const tailCommand = defineCommand({
       );
     }
     const { refusal } = await withChannel(args.host, async (client) =>
-      streamChat({ client, chatId: asChatId(args.chat), from, follow: true, jsonl: args.jsonl === true }),
+      streamChat({ client, chatId, from, follow: true, jsonl: args.jsonl === true }),
     );
     throwRefused(refusal);
   },
@@ -270,6 +272,7 @@ const runCommand = defineCommand({
     jsonl: jsonlArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const prompt = await readPrompt({ prompt: args.prompt, file: args.file });
     const runId = generateRunId();
     const jsonl = args.jsonl === true;
@@ -288,7 +291,7 @@ const runCommand = defineCommand({
         type: 'start',
         commandId: generateCommandId(),
         payload: {
-          chatId: asChatId(args.chat),
+          chatId,
           runId,
           trigger: 'submit',
           message: { id: randomUUID(), role: 'user', content: prompt },
@@ -325,10 +328,7 @@ const runCommand = defineCommand({
       /* The admission row's cursor is where this turn starts, so following it
        * replays this run rather than every turn the chat has ever held. */
       const from = started.effect === 'durable' ? started.cursor : 0;
-      return {
-        followed: true,
-        ...(await streamChat({ client, chatId: asChatId(args.chat), from, follow: true, jsonl })),
-      };
+      return { followed: true, ...(await streamChat({ client, chatId, from, follow: true, jsonl })) };
     });
 
     const { state } = outcome;
@@ -360,12 +360,13 @@ const cancelCommand = defineCommand({
   },
   args: { chat: chatArgument, run: runArgument, host: hostArgument, json: jsonArgument },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const runId = asRunId(args.run);
     const answer = await withChannel(args.host, async (client) =>
       sendCommand(client, {
         type: 'cancel',
         commandId: generateCommandId(),
-        payload: { chatId: asChatId(args.chat), runId },
+        payload: { chatId, runId },
       }),
     );
     await reportOperation({ operation: 'cancel', runId: args.run, answer, json: args.json === true });
@@ -395,12 +396,13 @@ const steerCommand = defineCommand({
     json: jsonArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const runId = asRunId(args.run);
     const answer = await withChannel(args.host, async (client) =>
       sendCommand(client, {
         type: 'steer',
         commandId: generateCommandId(),
-        payload: { chatId: asChatId(args.chat), runId, message: args.message },
+        payload: { chatId, runId, message: args.message },
       }),
     );
     await reportOperation({ operation: 'steer', runId: args.run, answer, json: args.json === true });
@@ -444,11 +446,12 @@ const respondCommand = defineCommand({
     json: jsonArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const outcome = asInterruptOutcome(args.outcome);
     const runId = asRunId(args.run);
 
     const answer = await withChannel(args.host, async (client) => {
-      const pending = await pendingInterrupts({ client, chatId: asChatId(args.chat) });
+      const pending = await pendingInterrupts({ client, chatId });
       if (!pending.some((request) => request.interruptId === args.interrupt)) {
         throw cliError(
           'INTERRUPT_NOT_PENDING',
@@ -460,7 +463,7 @@ const respondCommand = defineCommand({
         type: 'resolve-interrupt',
         commandId: generateCommandId(),
         payload: {
-          chatId: asChatId(args.chat),
+          chatId,
           runId,
           interruptId: args.interrupt,
           outcome,

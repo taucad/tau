@@ -192,3 +192,13 @@ it('should leave an unsupported future record untouched and refuse the new ask',
   expect(result.success).toBe(false);
   expect(fileSystem.files.get(questionsPath(chatId))).toBe(original);
 });
+
+it('should record an ask whose tool call id is longer than 256 characters', async () => {
+  const fileSystem = memoryFileSystem();
+  const toolCallId = toolCallIdSchema.parse(`call_${'x'.repeat(252)}`);
+  const result = await handleAskQuestions({ ...input(0), toolCallId }, fileSystem);
+  expect(result.success).toBe(true);
+  const [ask] = parseQuestionsFile(fileSystem.files.get(questionsPath(chatId))).asks;
+  expect(ask?.callId).toHaveLength(257);
+  expect(ask?.callId).toBe(toolCallId);
+});

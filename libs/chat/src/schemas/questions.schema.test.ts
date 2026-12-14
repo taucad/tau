@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   askStatus,
   isAnsweredLate,
@@ -44,6 +44,20 @@ describe('questions record', () => {
     expect(parseAnswersFile(serializeAnswersFile(answers))).toEqual({ ...answers, version: 2 });
     expect(parseQuestionsFile(undefined).asks).toEqual([]);
     expect(() => parseAnswersFile('version: 2')).toThrow('Invalid answers.yaml');
+  });
+
+  it('skips an ask this build does not read with a warning and keeps the rest of the record', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const text = serializeQuestionsFile({ version: 2, asks: [ask, { ...ask, id: 'ask_2' }] }).replace(
+        'id: ask_2',
+        'id: not-an-ask',
+      );
+      expect(parseQuestionsFile(text).asks).toEqual([ask]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Ask 1 of questions.yaml'));
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('reads an empty record, as a file being created is first observed, as no record', () => {

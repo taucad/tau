@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { dump, load } from 'js-yaml';
 import { z } from 'zod';
@@ -74,7 +75,7 @@ export const askSchema = z.object({
   /** The host consumes typed answers from the v2 record. Absent on legacy asks. */
   answerVersion: z.literal(2).optional(),
   /** The asking tool call, when the carrier knows it (native calls and ACP elicitations). */
-  callId: z.string().min(1).max(256).optional(),
+  callId: toolCallIdSchema.optional(),
   askedAt: isoTimestampSchema,
   /** When the recommended options are adopted; `null` waits for the person. */
   deadline: isoTimestampSchema.nullable(),
@@ -94,6 +95,12 @@ const maxRecordedAsks = 200;
 export const questionsFileSchema = z.object({
   version: z.union([z.literal(1), z.literal(2)]),
   asks: z.array(askSchema).max(maxRecordedAsks),
+});
+
+/* A stored record is read ask by ask, so one ask this build does not read leaves the others readable. */
+const storedQuestionsFileSchema = z.object({
+  version: z.union([z.literal(1), z.literal(2)]),
+  asks: z.array(z.unknown()).max(maxRecordedAsks),
 });
 
 /** A person's exact typed answer, legacy choice/text, or explicit optional skip. @public */
@@ -199,14 +206,28 @@ const parseYaml = <T>(text: string, schema: z.ZodType<T>, name: string): T | und
 };
 
 /**
- * Read `questions.yaml` text; missing or empty text reads as no asks; invalid records are refused.
+ * Read `questions.yaml` text; missing or empty text reads as no asks; invalid records are refused, and an ask that
+ * does not parse is skipped with a warning so the rest of the record still reads.
  *
  * @param text - The file's text, or `undefined` when it does not exist.
  * @returns The record.
  * @public
  */
-export const parseQuestionsFile = (text: string | undefined): QuestionsFile =>
-  (text === undefined ? undefined : parseYaml(text, questionsFileSchema, 'questions.yaml')) ?? emptyQuestionsFile();
+export const parseQuestionsFile = (text: string | undefined): QuestionsFile => {
+  const stored = text === undefined ? undefined : parseYaml(text, storedQuestionsFileSchema, 'questions.yaml');
+  if (stored === undefined) {
+    return emptyQuestionsFile();
+  }
+  const asks = stored.asks.flatMap((entry, index) => {
+    const parsed = askSchema.safeParse(entry);
+    if (parsed.success) {
+      return [parsed.data];
+    }
+    console.warn(`[questions] Ask ${index} of questions.yaml is not one this build reads; it is skipped.`);
+    return [];
+  });
+  return { version: stored.version, asks };
+};
 
 /**
  * Read `answers.yaml` text; missing or empty text reads as no answers; invalid records are refused.

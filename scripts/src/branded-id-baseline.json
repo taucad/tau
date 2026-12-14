@@ -817,7 +817,6 @@
     "libs/chat": {
       "branded-id-field:attemptId": 2,
       "branded-id-field:baseRevisionId": 1,
-      "branded-id-field:callId": 1,
       "branded-id-field:chatId": 2,
       "branded-id-field:checkoutId": 1,
       "branded-id-field:claimId": 1,
@@ -1066,7 +1065,7 @@
       "branded-id-field:requestId": 15,
       "branded-id-field:runId": 1,
       "branded-id-field:sessionId": 7,
-      "branded-id-field:toolCallId": 3,
+      "branded-id-field:toolCallId": 2,
       "branded-id-signature:actorId": 1,
       "branded-id-signature:askId": 2,
       "branded-id-signature:attemptId": 2,

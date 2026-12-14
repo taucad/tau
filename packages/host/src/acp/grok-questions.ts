@@ -1,12 +1,13 @@
 /** Grok's native question extension, projected into the shared question record. */
 import { z } from 'zod';
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { askedOptionSchema, resolveAnswers } from '@taucad/chat/schemas/questions';
 import type { Ask, AskAnswers } from '@taucad/chat';
 
 /** Validate xAI's extension at the connection boundary. @internal */
 export const grokQuestionSchema = z.object({
   sessionId: z.string().min(1),
-  toolCallId: z.string().min(1).max(256),
+  toolCallId: toolCallIdSchema,
   questions: z
     .array(
       z.object({

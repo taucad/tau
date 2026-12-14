@@ -21,6 +21,7 @@ import {
 } from '@taucad/chat/schemas/questions';
 import type { Ask, AskAnswers, AskedQuestion } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 
 type FieldKind = 'choice' | 'list' | 'boolean' | 'text' | 'number';
 
@@ -316,7 +317,8 @@ export const askOfElicitation = (
   if (!Number.isFinite(wait) || wait < 0 || !Number.isFinite(context.now + wait)) {
     return undefined;
   }
-  const toolCallId = 'toolCallId' in request ? stringOf(request.toolCallId) : undefined;
+  /* A call id this build does not read leaves the ask without one; the card then finds its ask by content. */
+  const toolCallId = 'toolCallId' in request ? toolCallIdSchema.safeParse(request.toolCallId).data : undefined;
   const result: ElicitationAsk = {
     dialect,
     fields,

@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { createAsyncLogic, setup, types } from 'xstate';
 import type { ActorRefFrom, EnqueueObject, SystemRegistry } from 'xstate';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
@@ -137,7 +138,7 @@ export type ChatTurnRelease =
 
 /** Input accepted when creating a chatSessionMachine actor; the store creates it as a root (PV-S5, L3 D10). @public */
 export type ChatSessionMachineInput = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   projectId: string;
 }>;
 
@@ -156,7 +157,7 @@ export type ChatSessionMachineInput = Readonly<{
  * @public
  */
 export type ChatSessionMachineContext = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   projectId: string;
   /** An effect or child failure no transition modelled; the actor keeps answering (MC-R12). */
   fault: string | undefined;
@@ -221,29 +222,31 @@ export type ChatSessionMachineEvent =
 
 /** What this chat tells its watchers when anything visible moved. @public */
 export type ChatSessionMachineEmitted =
-  | { readonly type: 'statusChanged'; readonly chatId: string }
+  | { readonly type: 'statusChanged'; readonly chatId: ChatId }
   /** Carry out the admitted turn. The request lifecycle owns the stream, not the turn. */
-  | { readonly type: 'startTurnRequest'; readonly chatId: string; readonly request: ChatRequest }
+  | { readonly type: 'startTurnRequest'; readonly chatId: ChatId; readonly request: ChatRequest }
   /** A gesture arrived over a live turn or run: ask it to stop so the gesture can be admitted. */
-  | { readonly type: 'stopTurnRequest'; readonly chatId: string }
+  | { readonly type: 'stopTurnRequest'; readonly chatId: ChatId }
   /** An automatic resume's wait ended: the store records it in the ledger and resumes the run. */
-  | { readonly type: 'autoResumeDue'; readonly chatId: string; readonly plan: AutoResumePlan }
+  | { readonly type: 'autoResumeDue'; readonly chatId: ChatId; readonly plan: AutoResumePlan }
   /** Ask the project for a pull of its remote now. */
-  | { readonly type: 'remotePullDue'; readonly chatId: string };
+  | { readonly type: 'remotePullDue'; readonly chatId: ChatId };
 
 /** A live chat session actor. @public */
 export type ChatSessionActorRef = ActorRefFrom<typeof chatSessionMachine>;
+
+/** What `admitTurn` is asked with: the chat, its working copy and the gesture. */
+type AdmitTurnInput = { readonly chatId: ChatId; readonly routeKey: string; readonly gesture: ChatTurnGesture };
 
 const chatSessionActors = {
   /* Also replaced by `sessions-store.ts`. The defaults refuse rather than
    * pretend: a chat whose turn host has not published its services cannot
    * admit a turn, and saying so is what puts the reason on the banner. */
-  admitTurn: fromSafeAsync<
-    { readonly type: 'turnAdmitted'; readonly turn: ChatTurn },
-    { readonly chatId: string; readonly routeKey: string; readonly gesture: ChatTurnGesture }
-  >(async ({ input }) => {
-    throw new Error(`This chat (${input.chatId}) has no turn host to admit a turn.`);
-  }),
+  admitTurn: fromSafeAsync<{ readonly type: 'turnAdmitted'; readonly turn: ChatTurn }, AdmitTurnInput>(
+    async ({ input }) => {
+      throw new Error(`This chat (${input.chatId}) has no turn host to admit a turn.`);
+    },
+  ),
   /* The attempt route's answer for a pending model attempt (`lookUpModelAttempt`); the store provides it (MC-R8). */
   lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: string }>({
     run: async () => {

@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 /**
  * RPC Handlers Browser Adapter
@@ -109,7 +110,7 @@ function extractRpcClientErrorCode(execError: unknown): RpcClientErrorCode {
  */
 export type RpcHandlerDependencies = {
   /** Active chat thread identifier (ledger + Socket.IO room correlation). */
-  chatId: string;
+  chatId: ChatId;
   /** The working copy the chat belongs to: its ledger is that copy's chat's (project identity W8). */
   routeKey: string;
   fileManager: {

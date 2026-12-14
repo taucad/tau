@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, within } from '@testing-library/react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -545,7 +546,10 @@ describe('Home early input: queued send and stored draft (C10)', () => {
     { url: '/w/acme/bracket?chat=chat-2', painted: '' },
     { url: '/w/acme/hinge', painted: '' },
   ])("should paint a project's stored draft on $url only for its own chat", ({ url, painted }) => {
-    writeDraftHint({ kind: 'project', key: 'acme/bracket' }, { text: 'Fillet the edges', chatId: 'chat-1' });
+    writeDraftHint(
+      { kind: 'project', key: 'acme/bracket' },
+      { text: 'Fillet the edges', chatId: testChatId('chat-1') },
+    );
     const previous = `${location.pathname}${location.search}`;
     history.replaceState(null, '', url);
     const { content } = adopting();

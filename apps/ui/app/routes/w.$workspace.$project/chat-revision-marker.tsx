@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { memo, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { messageRole } from '@taucad/chat/constants';
 import { cn } from '@taucad/ui/utils/cn';
@@ -51,7 +52,7 @@ function useRevisionCard(revisionId: string | undefined): RevisionCard | undefin
  * @param turnId - The turn's user-message id.
  * @returns The newest attempt's facts, or `undefined` while the log names no run for the turn.
  */
-function useTurnLog(chatId: string, turnId: string): TurnRevisionLog | undefined {
+function useTurnLog(chatId: ChatId, turnId: string): TurnRevisionLog | undefined {
   const chats = useChatSessionStore();
   const subscribe = useCallback((listener: () => void) => chats.subscribeProjection(chatId, listener), [chats, chatId]);
   const read = useCallback(() => chats.getProjection(chatId), [chats, chatId]);

@@ -8,6 +8,7 @@
  * fails before by design (the blueprint's exception to a red first row). Each drives the real store, its real session
  * machine and the machine's real admission over an in-memory device (the HA0 harness's shape); no turn is injected.
  */
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
@@ -37,7 +38,6 @@ import {
   replayed,
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Admit, Device } from '#services/chat-session-store.turn-release.fixture.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
@@ -99,7 +99,7 @@ describe('a continue reads submitted until its run reopens', () => {
       reopened: attemptRow(3, 'running', { runId: testRunId('continued'), attempt: 2 }),
     },
   ])('$name', async ({ name, before, reopened }) => {
-    await onQuietLog(`chat_w6c_continue_${name.replaceAll(' ', '_')}`, {}, async (tab, log) => {
+    await onQuietLog(testChatId(`chat_w6c_continue_${name.replaceAll(' ', '_')}`), {}, async (tab, log) => {
       log.read(before);
       await tab.store.requestTurn(tab.chatId, { kind: 'continue' });
       await vi.waitFor(() => {
@@ -137,7 +137,7 @@ describe('the session’s hold against disposal', () => {
   };
 
   it('a paused run lets an unviewed session go, though the machine keeps its turn', async () => {
-    await onQuietLog('chat_w6c_pause', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_pause'), {}, async (tab, log) => {
       await runningUnviewed(tab, log);
       log.read([lifecycleRow(2, 'paused', testRunId('r'))]);
       await vi.waitFor(() => {
@@ -148,7 +148,7 @@ describe('the session’s hold against disposal', () => {
   });
 
   it('an ended run lets an unviewed session go', async () => {
-    await onQuietLog('chat_w6c_end', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_end'), {}, async (tab, log) => {
       await runningUnviewed(tab, log);
       log.read([lifecycleRow(2, 'completed', testRunId('r'))]);
       await vi.waitFor(() => {
@@ -158,7 +158,7 @@ describe('the session’s hold against disposal', () => {
   });
 
   it('a start whose run the log does not show yet holds an unviewed session after its answer', async () => {
-    await onQuietLog('chat_w6c_awaited', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_awaited'), {}, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
@@ -177,7 +177,7 @@ describe('the session’s hold against disposal', () => {
   });
 
   it('a seed held in holding.log behind another tab’s live run keeps its session when its last view closes, and is sent once that run ends', async () => {
-    const chatId = 'chat_w6c_seed_held';
+    const chatId = testChatId('chat_w6c_seed_held');
     const tab = await openTab(seeded(chatId), chatId);
     try {
       const log = createLog(tab.store, chatId);
@@ -198,7 +198,7 @@ describe('the session’s hold against disposal', () => {
   });
 
   it('a gesture that replaces the seed’s held one in holding.log keeps the session too, and is sent once that run ends', async () => {
-    const chatId = 'chat_w6c_seed_replaced';
+    const chatId = testChatId('chat_w6c_seed_replaced');
     const tab = await openTab(seeded(chatId), chatId);
     try {
       const log = createLog(tab.store, chatId);
@@ -221,7 +221,7 @@ describe('the session’s hold against disposal', () => {
   });
 
   it('a gesture held in holding.log with no seed awaiting lets an unviewed session go', async () => {
-    await onQuietLog('chat_w6c_held_no_seed', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_held_no_seed'), {}, async (tab, log) => {
       log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
@@ -238,7 +238,7 @@ describe('the session’s hold against disposal', () => {
 describe('a Stop’s target while a command is out', () => {
   it('after L3 released its turn, the Stop stays owed to the command’s run on acceptance and sends no cancel', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_w6c_stop_l3', { answer: answers.respond, observed: true }, async (tab) => {
+    await onQuietLog(testChatId('chat_w6c_stop_l3'), { answer: answers.respond, observed: true }, async (tab) => {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
@@ -264,69 +264,77 @@ describe('a Stop’s target while a command is out', () => {
 
   it('after L3 released its turn over another tab’s live run, that run is not cancelled and the Stop stays owed', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_w6c_stop_l3_live', { answer: answers.respond, observed: true }, async (tab, log) => {
-      await tab.store.requestTurn(tab.chatId, regenerate('r'));
-      await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
-      });
-      log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
-      await settle();
-      tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'unreadable' });
-      await vi.waitFor(() => {
-        expect(runState(tab)).toBe('refused');
-      }, bound);
-      tab.store.stopRun(tab.chatId, 'stop-button');
-      await settle();
-      answers.resolve(
-        startCommandIdOf(testRunId('r')),
-        applied({ commandId: startCommandIdOf(testRunId('r')) } as HostCommand),
-      );
-      await vi.waitFor(() => {
-        expect(tab.store.getChatStatus(tab.chatId)).not.toBe('submitted');
-      }, bound);
-      await settle();
-      expect(cancels(tab)).toEqual([]);
-      expect(tab.store.isStopping(tab.chatId)).toBe(true);
-    });
+    await onQuietLog(
+      testChatId('chat_w6c_stop_l3_live'),
+      { answer: answers.respond, observed: true },
+      async (tab, log) => {
+        await tab.store.requestTurn(tab.chatId, regenerate('r'));
+        await vi.waitFor(() => {
+          expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
+        });
+        log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
+        await settle();
+        tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'unreadable' });
+        await vi.waitFor(() => {
+          expect(runState(tab)).toBe('refused');
+        }, bound);
+        tab.store.stopRun(tab.chatId, 'stop-button');
+        await settle();
+        answers.resolve(
+          startCommandIdOf(testRunId('r')),
+          applied({ commandId: startCommandIdOf(testRunId('r')) } as HostCommand),
+        );
+        await vi.waitFor(() => {
+          expect(tab.store.getChatStatus(tab.chatId)).not.toBe('submitted');
+        }, bound);
+        await settle();
+        expect(cancels(tab)).toEqual([]);
+        expect(tab.store.isStopping(tab.chatId)).toBe(true);
+      },
+    );
   });
 
   it('after L1 released its turn and L3 then refused the read, a Stop has no target: on acceptance its one cancel names the log’s live run, as at W6b (difference 14)', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_w6c_stop_l1_l3', { answer: answers.respond, observed: true }, async (tab, log) => {
-      await tab.store.requestTurn(tab.chatId, regenerate('r'));
-      await vi.waitFor(() => {
-        expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
-      });
-      log.read([
-        admitted(0, testRunId('r'), 'r'),
-        lifecycleRow(1, 'running', testRunId('r')),
-        lifecycleRow(2, 'completed', testRunId('r')),
-      ]);
-      await vi.waitFor(() => {
-        expect(runState(tab)).toBe('idle');
-      }, bound);
-      log.read([admitted(3, testRunId('run_b'), 'b'), lifecycleRow(4, 'running', testRunId('run_b'))]);
-      await settle();
-      tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'unreadable' });
-      await settle();
-      tab.store.stopRun(tab.chatId, 'stop-button');
-      await settle();
-      expect(cancels(tab)).toEqual([]);
-      answers.resolve(
-        startCommandIdOf(testRunId('r')),
-        applied({ commandId: startCommandIdOf(testRunId('r')) } as HostCommand),
-      );
-      await vi.waitFor(() => {
+    await onQuietLog(
+      testChatId('chat_w6c_stop_l1_l3'),
+      { answer: answers.respond, observed: true },
+      async (tab, log) => {
+        await tab.store.requestTurn(tab.chatId, regenerate('r'));
+        await vi.waitFor(() => {
+          expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
+        });
+        log.read([
+          admitted(0, testRunId('r'), 'r'),
+          lifecycleRow(1, 'running', testRunId('r')),
+          lifecycleRow(2, 'completed', testRunId('r')),
+        ]);
+        await vi.waitFor(() => {
+          expect(runState(tab)).toBe('idle');
+        }, bound);
+        log.read([admitted(3, testRunId('run_b'), 'b'), lifecycleRow(4, 'running', testRunId('run_b'))]);
+        await settle();
+        tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'unreadable' });
+        await settle();
+        tab.store.stopRun(tab.chatId, 'stop-button');
+        await settle();
+        expect(cancels(tab)).toEqual([]);
+        answers.resolve(
+          startCommandIdOf(testRunId('r')),
+          applied({ commandId: startCommandIdOf(testRunId('r')) } as HostCommand),
+        );
+        await vi.waitFor(() => {
+          expect(cancels(tab)).toEqual([testRunId('run_b')]);
+        }, bound);
+        await settle();
         expect(cancels(tab)).toEqual([testRunId('run_b')]);
-      }, bound);
-      await settle();
-      expect(cancels(tab)).toEqual([testRunId('run_b')]);
-    });
+      },
+    );
   });
 
   it('while its turn is held, the Stop is aimed at the command’s run and its cancel goes once the log shows it', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_w6c_stop_turn', { answer: answers.respond }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_stop_turn'), { answer: answers.respond }, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
@@ -355,7 +363,7 @@ describe('the status subscribers hear at a release', () => {
 
   it('a Stop that takes back a send kept on a wait: the told status is the status', async () => {
     await onQuietLog(
-      'chat_w6c_told_take_back',
+      testChatId('chat_w6c_told_take_back'),
       { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, unanswered) },
       async (tab) => {
         await keptOnWait(tab, 'x');
@@ -368,7 +376,7 @@ describe('the status subscribers hear at a release', () => {
 
   it('a replay of a send kept on a wait answered with nothing applied: the told status is the status', async () => {
     await onQuietLog(
-      'chat_w6c_told_nothing',
+      testChatId('chat_w6c_told_nothing'),
       { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, nothingApplied) },
       async (tab) => {
         await keptOnWait(tab, 'x');
@@ -395,7 +403,7 @@ describe('a turn whose run was let go stays let go until the next dispatch', () 
   };
 
   it('a run that paused and then runs again does not hold the session when its last view closes', async () => {
-    await onQuietLog('chat_w6c_let_go_pause', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_let_go_pause'), {}, async (tab, log) => {
       await running(tab, log);
       log.read([lifecycleRow(2, 'paused', testRunId('r'))]);
       await settle();
@@ -408,7 +416,7 @@ describe('a turn whose run was let go stays let go until the next dispatch', () 
   });
 
   it('a run another run replaced as current while it was open does not hold the session when its last view closes', async () => {
-    await onQuietLog('chat_w6c_let_go_other', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_let_go_other'), {}, async (tab, log) => {
       await running(tab, log);
       log.read([admitted(2, testRunId('run_b'), 'b')]);
       await settle();
@@ -419,7 +427,7 @@ describe('a turn whose run was let go stays let go until the next dispatch', () 
   });
 
   it('after a pause, a Stop with no target cancels the log’s current run, not the paused one', async () => {
-    await onQuietLog('chat_w6c_let_go_stop', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_let_go_stop'), {}, async (tab, log) => {
       await running(tab, log);
       log.read([lifecycleRow(2, 'paused', testRunId('r'))]);
       await settle();
@@ -435,7 +443,7 @@ describe('a turn whose run was let go stays let go until the next dispatch', () 
 
 describe('the hold waits for the log to catch up', () => {
   it('a paged read that folds a pause before the rest of the log is read keeps an unviewed session', async () => {
-    await onQuietLog('chat_w6c_paged_pause', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_paged_pause'), {}, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
@@ -483,7 +491,7 @@ describe('a run that paused while its command was out is let go only at a snapsh
 
   it('reopened by the next snapshot, it holds the session until it ends', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_w6c_paused_out_reopened', { answer: answers.respond }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_paused_out_reopened'), { answer: answers.respond }, async (tab, log) => {
       await pausedWhileOut(tab, log, answers);
       log.read([lifecycleRow(3, 'running', testRunId('r'))]);
       await settle();
@@ -497,7 +505,7 @@ describe('a run that paused while its command was out is let go only at a snapsh
 
   it('still paused at the next snapshot, it lets the session go there', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_w6c_paused_out_still', { answer: answers.respond }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_paused_out_still'), { answer: answers.respond }, async (tab, log) => {
       await pausedWhileOut(tab, log, answers);
       log.read([]);
       await vi.waitFor(() => {
@@ -519,7 +527,7 @@ describe('listed difference: a continue awaits its run at the attempt its admiss
       const turn = await defaultAdmit(gesture, chatId);
       return gesture.kind === 'continue' ? { ...turn, attempt: 2 } : turn;
     };
-    await onQuietLog('chat_w6c_continue_attempt', { admit }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_w6c_continue_attempt'), { admit }, async (tab, log) => {
       log.read([
         admitted(0, testRunId('continued'), 'c'),
         lifecycleRow(1, 'running', testRunId('continued')),

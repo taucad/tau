@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { MemoryRouter } from 'react-router';
 import { useEffect, useMemo } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -222,7 +223,10 @@ describe('FocusedChatErrorPanel', () => {
 function SessionScope({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
   const { context } = mockState.current as { context: { focusedChatId?: string } };
   return (
-    <ActiveChatProvider chatId={context.focusedChatId} projectId='p'>
+    <ActiveChatProvider
+      chatId={context.focusedChatId === undefined ? undefined : testChatId(context.focusedChatId)}
+      projectId='p'
+    >
       {children}
     </ActiveChatProvider>
   );

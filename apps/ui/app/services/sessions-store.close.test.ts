@@ -10,6 +10,8 @@
  * producer stage over `environment`'s sequencer (D26: each session registers once there); focus's leave flush (I3)
  * through the session; and the connector's release on the close and on an eviction.
  */
+import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
@@ -25,7 +27,6 @@ import { projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 import type { WorkbenchLayout } from '@taucad/workbench';
-import type { Chat } from '@taucad/chat';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
 import { projectSessionParkWindowMilliseconds } from '#machines/project-session.machine.js';
@@ -137,7 +138,7 @@ const buildRuntime = (projectId: WorkingCopyId, clock: StepClock) => {
   const library = {
     touchProject: vi.fn(async () => undefined),
     getChatRecordsForResource: vi.fn(async () => []),
-    createNavigationRepairChat: vi.fn(async () => mock<Chat>({ id: 'chat_created' })),
+    createNavigationRepairChat: vi.fn(async () => mock<CreatedChat>({ id: testChatId('chat_created') })),
     getEditorState: vi.fn(async (): Promise<EditorState | undefined> => undefined),
     updateEditorState: vi.fn(async () => undefined),
     invalidateProjectListing: vi.fn(async () => undefined),

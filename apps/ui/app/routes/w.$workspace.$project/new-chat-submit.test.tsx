@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** A newly focused chat owns its own session and chat-record writes. */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { expect, it, vi } from 'vitest';
 import { errorCategory } from '@taucad/types/constants';
 import type { ChatSessionDeps } from '#services/chat-session-store.js';
@@ -41,8 +42,8 @@ it('keeps a newly focused chat’s error write on its own chatId', async () => {
     }),
     client: emptyClient(),
   });
-  const oldSession = store.acquire('chat_old', 'project_test');
-  const newSession = store.acquire('chat_new', 'project_test');
+  const oldSession = store.acquire(testChatId('chat_old'), 'project_test');
+  const newSession = store.acquire(testChatId('chat_new'), 'project_test');
   expect(newSession).not.toBe(oldSession);
   expect(newSession.chatId).toBe('chat_new');
   await vi.waitFor(() => {
@@ -57,6 +58,6 @@ it('keeps a newly focused chat’s error write on its own chatId', async () => {
     expect(patchChat).toHaveBeenCalledWith('chat_new', 'error', error);
   });
   expect(patchChat.mock.calls.some(([chatId]) => chatId === 'chat_old')).toBe(false);
-  store.release('chat_new');
-  store.release('chat_old');
+  store.release(testChatId('chat_new'));
+  store.release(testChatId('chat_old'));
 });

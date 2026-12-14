@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   chatReadCodes,
@@ -15,11 +16,11 @@ describe('chat read reporting (HA0)', () => {
     const sink = createChatReadReporter(report);
     const session = {};
 
-    sink.report(code, { chatId: 'chat', occurrence: session });
-    sink.report(code, { chatId: 'chat', occurrence: session });
-    sink.report(code, { chatId: 'chat', occurrence: 'run_1' });
-    sink.report(code, { chatId: 'chat', occurrence: 'run_1' });
-    sink.report(code, { chatId: 'chat', occurrence: 'run_2', tags: { reason: 'lost' } });
+    sink.report(code, { chatId: testChatId('chat'), occurrence: session });
+    sink.report(code, { chatId: testChatId('chat'), occurrence: session });
+    sink.report(code, { chatId: testChatId('chat'), occurrence: 'run_1' });
+    sink.report(code, { chatId: testChatId('chat'), occurrence: 'run_1' });
+    sink.report(code, { chatId: testChatId('chat'), occurrence: 'run_2', tags: { reason: 'lost' } });
 
     expect(report).toHaveBeenCalledTimes(3);
     expect(report.mock.calls[2]).toEqual([
@@ -38,7 +39,7 @@ describe('chat read reporting (HA0)', () => {
     const sink = createChatReadReporter(report);
 
     for (const code of chatReadCodes) {
-      sink.report(code, { chatId: 'chat', occurrence: 'shared' });
+      sink.report(code, { chatId: testChatId('chat'), occurrence: 'shared' });
     }
 
     expect(report).toHaveBeenCalledTimes(chatReadCodes.length);
@@ -47,7 +48,7 @@ describe('chat read reporting (HA0)', () => {
   it('should keep its code tag over a caller tag of the same name', () => {
     const report = vi.fn();
     createChatReadReporter(report).report('own.rewrite', {
-      chatId: 'chat',
+      chatId: testChatId('chat'),
       occurrence: 'reset_1',
       tags: { 'chat.read': 'forged' },
     });
@@ -60,9 +61,9 @@ describe('chat read reporting (HA0)', () => {
     const sink = createChatReadReporter(report);
 
     for (let index = 0; index < chatReadReportLimit + 3; index++) {
-      sink.report('own.rewrite', { chatId: 'chat', occurrence: `reset_${String(index)}` });
+      sink.report('own.rewrite', { chatId: testChatId('chat'), occurrence: `reset_${String(index)}` });
     }
-    sink.report('run.unsettled.own', { chatId: 'chat', occurrence: 'run_1' });
+    sink.report('run.unsettled.own', { chatId: testChatId('chat'), occurrence: 'run_1' });
 
     expect(report).toHaveBeenCalledTimes(chatReadReportLimit + 1);
   });

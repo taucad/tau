@@ -4,6 +4,7 @@
  * `ChatHistory`, `TurnGroup`, `ChatMessage`, `ChatPart` rings and the floating panel's own boundary
  * render here; the store, the list virtualizer, the composer's editor and the leaf cards are fakes.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -18,7 +19,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import type * as AssistantMessageActivity from '@taucad/chat-ui/utils/assistant-message-activity';
 
-const chatId = 'chat_contain';
+const chatId = testChatId('chat_contain');
 
 const store = vi.hoisted(() => ({ messages: [] as MyUIMessage[] }));
 

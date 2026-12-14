@@ -11,6 +11,7 @@
  * not mirrored (the record still holds it; the first frame then shows the empty composer, as before).
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { frameHintKey } from '#lib/frame-hint.js';
 
 /** The `localStorage` key holding the draft hint. */
@@ -23,7 +24,7 @@ export const draftHintProjectLimit = 50;
 export const draftHintTextLimit = 4000;
 
 /** One remembered draft. `chatId` names the chat a project draft belongs to; Home's has none. */
-export type DraftHintEntry = Readonly<{ usedAt: number; text: string; chatId?: string }>;
+export type DraftHintEntry = Readonly<{ usedAt: number; text: string; chatId?: ChatId }>;
 
 /** The stored record. */
 export type DraftHintRecord = Readonly<{
@@ -112,7 +113,7 @@ export const readDraftHint = (scope: DraftHintScope): DraftHintEntry | undefined
  */
 export const writeDraftHint = (
   scope: DraftHintScope,
-  draft: Readonly<{ text: string; chatId?: string }>,
+  draft: Readonly<{ text: string; chatId?: ChatId }>,
   now: number = Date.now(),
 ): void => {
   const record = readRecord();
@@ -168,7 +169,7 @@ const flushWhenHidden = (): void => {
  * @param scope - Home, or a project by its URL key.
  * @param draft - The draft's text, and for a project the chat it belongs to.
  */
-export const holdDraftHint = (scope: DraftHintScope, draft: Readonly<{ text: string; chatId?: string }>): void => {
+export const holdDraftHint = (scope: DraftHintScope, draft: Readonly<{ text: string; chatId?: ChatId }>): void => {
   pendingWrite = () => {
     writeDraftHint(scope, draft);
   };

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -407,8 +408,8 @@ describe('ErrorPage', () => {
 
     expect(sessionStorage.getItem('tau.chat-observation-quarantine')).toContain('chat_shared');
     const store = new ChatSessionStore();
-    const releaseHome = store.observe('chat_shared', 'proj_a');
-    const releaseWorkspace = store.observe('chat_shared', 'proj_b');
+    const releaseHome = store.observe(testChatId('chat_shared'), 'proj_a');
+    const releaseWorkspace = store.observe(testChatId('chat_shared'), 'proj_b');
     expect(store.observedChatIdsOf('proj_a')).toEqual([]);
     expect(store.observedChatIdsOf('proj_b')).toEqual([]);
     releaseHome();

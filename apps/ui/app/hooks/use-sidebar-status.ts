@@ -30,6 +30,7 @@
  * row when that row moved, not when any of the five did.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
@@ -619,19 +620,19 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
 const projectSessionOf = (sessions: SessionsActorRef, routeKey: WorkingCopyId): ProjectSessionActorRef | undefined =>
   sessions.getSnapshot().context.refs[routeKey];
 
-const noChatRoots: ReadonlyMap<string, ChatSessionActorRef> = new Map();
+const noChatRoots: ReadonlyMap<ChatId, ChatSessionActorRef> = new Map();
 
 /* A closed project has no chat to report: its row reads the registry's reason alone. */
 const chatReferencesOf = (
   sessions: SessionsActorRef,
   chats: ChatSessionStore,
   routeKey: WorkingCopyId,
-): ReadonlyMap<string, ChatSessionActorRef> =>
+): ReadonlyMap<ChatId, ChatSessionActorRef> =>
   projectSessionOf(sessions, routeKey) === undefined ? noChatRoots : chats.chatRootsOf(routeKey);
 
 type StatusSource = {
   chats: ChatSessionStore;
-  chatId: string;
+  chatId: ChatId;
   ref: ChatSessionActorRef | undefined;
   routeKey: WorkingCopyId;
   /**
@@ -756,7 +757,7 @@ const bindProject = ({
   readonly sessions: SessionsActorRef;
   readonly chats: ChatSessionStore;
   readonly routeKey: WorkingCopyId;
-  readonly chatIds?: () => readonly string[];
+  readonly chatIds?: () => readonly ChatId[];
   readonly listener: () => void;
 }): (() => void) => {
   let bound: Array<() => void> = [];
@@ -874,25 +875,28 @@ export const useProjectSidebarRow = (routeKey: WorkingCopyId): ProjectSidebarRow
  * One chat row, repainted only when that chat moved.
  *
  * @param routeKey - The project that owns the chat.
- * @param chatId - The chat the row is about.
+ * @param chatId - The chat the row is about; `undefined` for a chat stored under an id the chat id kind refuses.
  * @param listedError - The listed record's saved error, which an unopened chat's row reads (TD4 rule 3, TQ2 C).
- * @returns What the row draws, or `undefined` when the chat has no machine.
+ * @returns What the row draws, or `undefined` when the chat has no machine or its stored id is refused.
  * @public
  */
 export const useChatSidebarStatus = (
   routeKey: WorkingCopyId,
-  chatId: string,
+  chatId: ChatId | undefined,
   listedError?: ChatError,
 ): ChatSidebarStatus | undefined => {
   const sessions = useSessions();
   const chats = useChatSessionStore();
-  const chatIds = useCallback(() => [chatId], [chatId]);
+  const chatIds = useCallback(() => (chatId === undefined ? [] : [chatId]), [chatId]);
   const subscribe = useCallback(
     (listener: () => void) => bindProject({ sessions, chats, routeKey, chatIds, listener }),
     [chatIds, chats, routeKey, sessions],
   );
   const cache = useRef<{ key: string; value: ChatSidebarStatus | undefined } | undefined>(undefined);
   const getSnapshot = useCallback((): ChatSidebarStatus | undefined => {
+    if (chatId === undefined) {
+      return undefined;
+    }
     const ref = chatReferencesOf(sessions, chats, routeKey).get(chatId);
     const status = readChatStatus({ chats, chatId, ref, routeKey, listedError });
     return keep(cache, `${routeKey}${keySeparator}${chatId}${keySeparator}${chatKey(status)}`, status);
@@ -903,7 +907,7 @@ export const useChatSidebarStatus = (
 /** The verbs a sidebar row's controls send. @public */
 export type SidebarCommands = Readonly<{
   /** *Close* on a chat: stop the run, keep the chat and its machine (P63). */
-  closeChat: (routeKey: WorkingCopyId, chatId: string) => void;
+  closeChat: (routeKey: WorkingCopyId, chatId: ChatId) => void;
   /** *Close* on a project: the user's verb, with the registry's own reason. */
   closeProject: (routeKey: WorkingCopyId) => void;
   /** Make room, then open what the budget refused. */

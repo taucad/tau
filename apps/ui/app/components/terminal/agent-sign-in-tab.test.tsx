@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { act, render as renderReact, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -83,7 +84,7 @@ const ready: AgentSignInHostFrame = { type: 'ready', commandLine: "'/Users/someo
 
 const openTab = async () => {
   /* As a chat's login card asks for it: the chat is the one a success carries on. */
-  requestAgentSignIn('acme', 'chat-1');
+  requestAgentSignIn('acme', testChatId('chat-1'));
   const signIn = createBridge();
   const { view, loadRenderer } = createView();
   const onClose = vi.fn();
@@ -97,7 +98,7 @@ const openTab = async () => {
 
 afterEach(() => {
   /* A fresh request forgets how the last sign-in ended. */
-  requestAgentSignIn('acme', 'chat-1');
+  requestAgentSignIn('acme', testChatId('chat-1'));
 });
 
 describe('AgentSignInTab', () => {
@@ -154,7 +155,7 @@ describe('AgentSignInTab', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Signed in. The chat that asked continues where acme stopped, as soon as it is open.',
     );
-    expect(takeAgentSignInSuccess('acme', 'chat-1')).toBe(true);
+    expect(takeAgentSignInSuccess('acme', testChatId('chat-1'))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -170,9 +171,9 @@ describe('AgentSignInTab', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('The sign-in ended with exit code 1.');
     expect(changes).toHaveBeenCalled();
-    expect(takeAgentSignInSuccess('acme', 'chat-1')).toBe(false);
+    expect(takeAgentSignInSuccess('acme', testChatId('chat-1'))).toBe(false);
     function Outcome(): React.JSX.Element {
-      const outcome = useAgentSignInOutcome('acme', 'chat-1');
+      const outcome = useAgentSignInOutcome('acme', testChatId('chat-1'));
       return <p data-testid='outcome'>{typeof outcome === 'object' ? String(outcome.exitCode) : String(outcome)}</p>;
     }
     render(<Outcome />);
@@ -186,7 +187,7 @@ describe('AgentSignInTab', () => {
     emit({ type: 'exited', exitCode: null, signal: '15' });
 
     expect(screen.getByRole('status')).toHaveTextContent('The sign-in ended before it finished.');
-    expect(takeAgentSignInSuccess('acme', 'chat-1')).toBe(false);
+    expect(takeAgentSignInSuccess('acme', testChatId('chat-1'))).toBe(false);
   });
 
   it('should report nothing when the tab closes before the CLI ran', async () => {
@@ -207,12 +208,12 @@ describe('AgentSignInTab', () => {
     unmount();
 
     function Outcome(): React.JSX.Element {
-      const outcome = useAgentSignInOutcome('acme', 'chat-1');
+      const outcome = useAgentSignInOutcome('acme', testChatId('chat-1'));
       return <p data-testid='outcome'>{typeof outcome === 'object' ? String(outcome.exitCode) : String(outcome)}</p>;
     }
     render(<Outcome />);
     expect(screen.getByTestId('outcome')).toHaveTextContent('undefined');
-    expect(takeAgentSignInSuccess('acme', 'chat-1')).toBe(false);
+    expect(takeAgentSignInSuccess('acme', testChatId('chat-1'))).toBe(false);
   });
 
   it('should report nothing more when the tab closes after the CLI exited', async () => {
@@ -226,7 +227,7 @@ describe('AgentSignInTab', () => {
     unsubscribe();
 
     expect(changes).not.toHaveBeenCalled();
-    expect(takeAgentSignInSuccess('acme', 'chat-1')).toBe(true);
+    expect(takeAgentSignInSuccess('acme', testChatId('chat-1'))).toBe(true);
   });
 
   it('should start a fresh sign-in when asked again after one ended', async () => {
@@ -235,7 +236,7 @@ describe('AgentSignInTab', () => {
     emit({ type: 'exited', exitCode: 1, signal: null });
 
     act(() => {
-      requestAgentSignIn('acme', 'chat-1');
+      requestAgentSignIn('acme', testChatId('chat-1'));
     });
     await act(async () => undefined);
 
@@ -250,7 +251,7 @@ describe('AgentSignInTab', () => {
     emit({ type: 'refused', code: 'cli-not-found', message: 'The CLI is gone.' });
 
     act(() => {
-      requestAgentSignIn('acme', 'chat-1');
+      requestAgentSignIn('acme', testChatId('chat-1'));
     });
     await act(async () => undefined);
 
@@ -263,7 +264,7 @@ describe('AgentSignInTab', () => {
     view.type('\r');
 
     act(() => {
-      requestAgentSignIn('acme', 'chat-2');
+      requestAgentSignIn('acme', testChatId('chat-2'));
     });
     await act(async () => undefined);
 

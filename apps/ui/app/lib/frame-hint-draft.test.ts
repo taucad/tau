@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   draftHintProjectLimit,
@@ -37,7 +38,10 @@ describe('draft hint (A15d)', () => {
 
   it("keeps Home's draft and each project's draft under the frame hint's key", () => {
     writeDraftHint({ kind: 'home' }, { text: 'A shelf bracket' });
-    writeDraftHint({ kind: 'project', key: frameHintKey('/w/acme/bracket')! }, { text: 'Fillet it', chatId: 'c1' });
+    writeDraftHint(
+      { kind: 'project', key: frameHintKey('/w/acme/bracket')! },
+      { text: 'Fillet it', chatId: testChatId('c1') },
+    );
 
     expect(readDraftHint({ kind: 'home' })).toMatchObject({ text: 'A shelf bracket' });
     expect(readDraftHint({ kind: 'project', key: 'acme/bracket' })).toMatchObject({ text: 'Fillet it', chatId: 'c1' });
@@ -106,7 +110,7 @@ describe('draft hint (A15d)', () => {
     { url: '/settings', expected: '' },
   ])('the served reader agrees with the module for $url', ({ url, expected }) => {
     writeDraftHint({ kind: 'home' }, { text: 'Home draft' });
-    writeDraftHint({ kind: 'project', key: 'acme/bracket' }, { text: 'Fillet it', chatId: 'c1' });
+    writeDraftHint({ kind: 'project', key: 'acme/bracket' }, { text: 'Fillet it', chatId: testChatId('c1') });
 
     expect(readAsScript(url)).toBe(expected);
     const key = frameHintKey(new URL(url, 'http://localhost').pathname);
@@ -127,7 +131,7 @@ describe('draft hint (A15d)', () => {
     { url: '/w/acme/bracket?chat=c2', expected: { text: '', chatId: '' } },
   ])('the served reader names the chat a painted draft belongs to, for $url', ({ url, expected }) => {
     writeDraftHint({ kind: 'home' }, { text: 'Home draft' });
-    writeDraftHint({ kind: 'project', key: 'acme/bracket' }, { text: 'Fillet it', chatId: 'c1' });
+    writeDraftHint({ kind: 'project', key: 'acme/bracket' }, { text: 'Fillet it', chatId: testChatId('c1') });
     writeDraftHint({ kind: 'project', key: 'acme/hinge' }, { text: 'Hinge it' });
 
     expect(readEntryAsScript(url)).toEqual(expected);

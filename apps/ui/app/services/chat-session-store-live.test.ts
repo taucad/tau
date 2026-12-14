@@ -58,11 +58,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         encode.encode(foreignRows.map((row) => JSON.stringify(row)).join('\n') + '\n'),
       );
       const store = createStore({ readdir: async () => (foreignRows.length === 0 ? [] : ['peer.jsonl']), readFile });
-      const session = store.acquire('chat', 'project');
+      const session = store.acquire(testChatId('chat'), 'project');
       await vi.waitFor(() => {
-        expect(store.get('chat')?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+        expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      publishLogRows(store, 'chat', [
+      publishLogRows(store, testChatId('chat'), [
         {
           ...lifecycleRow(0, 'admitted', 'local'),
           admission: {
@@ -104,17 +104,17 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         { ...lifecycleRow(3, 'completed', 'foreign'), leaderEpoch: 'peer' },
       ];
       if (phase === 'paused') {
-        publishLogRows(store, 'chat', [lifecycleRow(3, 'paused', 'local')], 3);
+        publishLogRows(store, testChatId('chat'), [lifecycleRow(3, 'paused', 'local')], 3);
         await vi.waitFor(() => {
-          expect(store.getChatStatus('chat')).toBe('ready');
+          expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
         });
       }
       const terminalCursor = phase === 'paused' ? 4 : 3;
       try {
-        await store.refreshFromStorage('chat');
+        await store.refreshFromStorage(testChatId('chat'));
         expect(readFile).not.toHaveBeenCalled();
         expect(visible(session.messages).map((message) => message.text)).toContain('Held local output');
-        publishLogRows(store, 'chat', [lifecycleRow(terminalCursor, 'completed', 'local')], terminalCursor);
+        publishLogRows(store, testChatId('chat'), [lifecycleRow(terminalCursor, 'completed', 'local')], terminalCursor);
         await vi.waitFor(() => {
           expect(visible(session.messages).map((message) => message.text)).toEqual([
             'Foreign prompt',
@@ -125,8 +125,13 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         });
         expect(readFile).toHaveBeenCalledTimes(1);
       } finally {
-        publishLogRows(store, 'chat', [lifecycleRow(terminalCursor + 1, 'completed', 'local')], terminalCursor + 1);
-        store.release('chat');
+        publishLogRows(
+          store,
+          testChatId('chat'),
+          [lifecycleRow(terminalCursor + 1, 'completed', 'local')],
+          terminalCursor + 1,
+        );
+        store.release(testChatId('chat'));
       }
     },
   );
@@ -204,8 +209,8 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         },
         close: vi.fn(async () => undefined),
       });
-      const session = store.acquire('chat', 'project');
-      const unobserve = store.observe('chat', 'project');
+      const session = store.acquire(testChatId('chat'), 'project');
+      const unobserve = store.observe(testChatId('chat'), 'project');
       const unpublish = store.publishProjectHostConnector('project', connect);
       const output = (): string =>
         session.messages
@@ -243,7 +248,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       });
       publishLogRows(
         store,
-        'chat',
+        testChatId('chat'),
         [
           logRow(
             startCursor,
@@ -262,15 +267,15 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       await vi.waitFor(() => {
         expect(output()).toBe('Prompt|BBBB');
       });
-      publishLogRows(store, 'chat', [lifecycleRow(startCursor + 1, 'completed')], startCursor + 1);
+      publishLogRows(store, testChatId('chat'), [lifecycleRow(startCursor + 1, 'completed')], startCursor + 1);
       await vi.waitFor(() => {
-        expect(store.getChatStatus('chat')).toBe('ready');
+        expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
         expect(output()).toBe('Prompt|BBBB');
       });
       expect(hostCommand).not.toHaveBeenCalled();
       unpublish();
       unobserve();
-      store.release('chat');
+      store.release(testChatId('chat'));
     },
   );
 
@@ -339,8 +344,8 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         close: vi.fn(async () => undefined),
       });
       const presented = vi.fn<(chatId: string, runId: string, at: number) => Promise<void>>(async () => undefined);
-      const session = store.acquire('chat', 'project');
-      const unobserve = store.observe('chat', 'project');
+      const session = store.acquire(testChatId('chat'), 'project');
+      const unobserve = store.observe(testChatId('chat'), 'project');
       const unpublish = store.publishProjectHostConnector('project', connect, { presented });
       await vi.waitFor(() => {
         expect(deliverLive).toBeDefined();
@@ -370,7 +375,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       }
       unpublish();
       unobserve();
-      store.release('chat');
+      store.release(testChatId('chat'));
       vi.unstubAllGlobals();
     },
   );
@@ -379,90 +384,90 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
    * re-rendered the transcript once per token. */
   it('should coalesce a burst of message updates into one leading and one trailing notification', async () => {
     const store = createStore();
-    store.acquire('chat', 'project');
+    store.acquire(testChatId('chat'), 'project');
     await vi.waitFor(() => {
-      expect(store.get('chat')?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+      expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
     /* T2: the transcript is the fold of the projection, so the burst is a run of live text deltas. */
-    publishLogRows(store, 'chat', [
+    publishLogRows(store, testChatId('chat'), [
       lifecycleRow(0, 'admitted'),
       lifecycleRow(1, 'running'),
       logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
     ]);
     const text = { chatId: testChatId('chat'), runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
-    store.receiveHostLiveEvent('chat', { type: 'text-start', ...text });
+    store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
     const listener = vi.fn();
-    const unsubscribe = store.subscribeChat('chat', listener);
+    const unsubscribe = store.subscribeChat(testChatId('chat'), listener);
     for (let index = 0; index < 20; index++) {
-      store.receiveHostLiveEvent('chat', { type: 'text-delta', ...text, delta: 'x', offset: index });
+      store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-delta', ...text, delta: 'x', offset: index });
     }
     expect(listener.mock.calls.length).toBeLessThanOrEqual(1);
     // A trailing announcement carries the burst's last delta; a timer still open from the text start may absorb the
     // leading one under load, so at most two wake the subscriber.
     await vi.waitFor(() => {
-      expect(visible(store.get('chat')!.messages).at(-1)?.text).toBe('x'.repeat(20));
+      expect(visible(store.get(testChatId('chat'))!.messages).at(-1)?.text).toBe('x'.repeat(20));
       expect(listener.mock.calls.length).toBeGreaterThanOrEqual(1);
     });
     await new Promise((resolve) => {
       setTimeout(resolve, 120);
     });
     expect(listener.mock.calls.length).toBeLessThanOrEqual(2);
-    expect(visible(store.get('chat')!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
+    expect(visible(store.get(testChatId('chat'))!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
     unsubscribe();
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 
   it('should hold the throttled transcript for a reader the projection topic wakes per live event (D-UI-10)', async () => {
     const store = createStore();
-    store.acquire('chat', 'project');
+    store.acquire(testChatId('chat'), 'project');
     await vi.waitFor(() => {
-      expect(store.get('chat')?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+      expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
-    publishLogRows(store, 'chat', [
+    publishLogRows(store, testChatId('chat'), [
       lifecycleRow(0, 'admitted'),
       lifecycleRow(1, 'running'),
       logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
     ]);
     const text = { chatId: testChatId('chat'), runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
-    store.receiveHostLiveEvent('chat', { type: 'text-start', ...text });
+    store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
     /* A `useChatSelector` reader: subscribed to both topics, reading the transcript whenever either wakes it. */
     const seen = new Set<unknown>();
     const read = (): void => {
-      seen.add(store.get('chat')!.messages);
+      seen.add(store.get(testChatId('chat'))!.messages);
     };
     read();
     seen.clear();
-    const unsubscribeChat = store.subscribeChat('chat', read);
-    const unsubscribeProjection = store.subscribeProjection('chat', read);
+    const unsubscribeChat = store.subscribeChat(testChatId('chat'), read);
+    const unsubscribeProjection = store.subscribeProjection(testChatId('chat'), read);
     for (let index = 0; index < 20; index++) {
-      store.receiveHostLiveEvent('chat', { type: 'text-delta', ...text, delta: 'x', offset: index });
+      store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-delta', ...text, delta: 'x', offset: index });
     }
     expect(seen.size).toBeLessThanOrEqual(1);
     await new Promise((resolve) => {
       setTimeout(resolve, 120);
     });
     expect(seen.size).toBeLessThanOrEqual(2);
-    expect(visible(store.get('chat')!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
+    expect(visible(store.get(testChatId('chat'))!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
     unsubscribeChat();
     unsubscribeProjection();
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 
   it('keeps durable steering between preceding and subsequent output throughout live delivery', async () => {
     const store = createStore();
-    const session = store.acquire('chat', 'project');
+    const session = store.acquire(testChatId('chat'), 'project');
     const user = { id: 'original', role: 'user', content: 'Make a part' };
     const snapshots: Array<ReturnType<typeof visible>> = [];
-    const unsubscribe = store.subscribeChat('chat', () => {
+    const unsubscribe = store.subscribeChat(testChatId('chat'), () => {
       snapshots.push(visible(session.messages));
     });
-    publishLogRows(store, 'chat', [
+    publishLogRows(store, testChatId('chat'), [
       {
         ...lifecycleRow(0, 'admitted'),
         admission: { kind: 'tau', turnId: user.id, message: user },
@@ -485,7 +490,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     });
     publishLogRows(
       store,
-      'chat',
+      testChatId('chat'),
       [
         logRow(3, {
           type: 'message.appended',
@@ -503,7 +508,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     });
     publishLogRows(
       store,
-      'chat',
+      testChatId('chat'),
       [
         logRow(4, {
           type: 'message.appended',
@@ -524,9 +529,9 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         { id: 'run_1:steer:command', text: 'After steering' },
       ]);
     });
-    publishLogRows(store, 'chat', [lifecycleRow(5, 'completed')], 5);
+    publishLogRows(store, testChatId('chat'), [lifecycleRow(5, 'completed')], 5);
     await vi.waitFor(() => {
-      expect(store.getChatStatus('chat')).toBe('ready');
+      expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
     });
     expect(snapshots.every((snapshot) => new Set(snapshot.map((message) => message.id)).size === snapshot.length)).toBe(
       true,
@@ -539,14 +544,14 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     ]);
     expect(snapshots.length).toBeGreaterThan(0);
     unsubscribe();
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 
   it('should show no answer for a new run until its canonical input is available', async () => {
     const store = createStore();
-    const session = store.acquire('chat', 'project');
+    const session = store.acquire(testChatId('chat'), 'project');
     const first = { id: 'original', role: 'user', content: 'Which printer?' };
-    publishLogRows(store, 'chat', [
+    publishLogRows(store, testChatId('chat'), [
       {
         ...lifecycleRow(0, 'admitted'),
         admission: { kind: 'tau', turnId: first.id, message: first },
@@ -568,7 +573,12 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         { id: 'run_1', text: 'Use X1C' },
       ]);
     });
-    publishLogRows(store, 'chat', [lifecycleRow(4, 'admitted', 'next'), lifecycleRow(5, 'running', 'next')], 4);
+    publishLogRows(
+      store,
+      testChatId('chat'),
+      [lifecycleRow(4, 'admitted', 'next'), lifecycleRow(5, 'running', 'next')],
+      4,
+    );
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 20);
     });
@@ -576,10 +586,10 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       { id: 'original', text: 'Which printer?' },
       { id: 'run_1', text: 'Use X1C' },
     ]);
-    expect(store.getChatStatus('chat')).toBe('streaming');
+    expect(store.getChatStatus(testChatId('chat'))).toBe('streaming');
     publishLogRows(
       store,
-      'chat',
+      testChatId('chat'),
       [
         logRow(6, {
           runId: 'next',
@@ -611,6 +621,6 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         'A1 is available',
       ]);
     });
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 });

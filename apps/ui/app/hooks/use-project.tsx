@@ -5,6 +5,7 @@
  * Home can read the project through it (progressive loading PL1).
  */
 /* oxlint-disable typescript/no-restricted-types -- Workbench record entry paths are nullable by schema. */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import { useContext, useSyncExternalStore } from 'react';
 import type { ActorRefFrom } from 'xstate';
@@ -93,7 +94,7 @@ export type ProjectContextType = {
   updateDescription: (description: string) => void;
   updateTags: (tags: string[]) => void;
   getMainFilename: () => Promise<string>;
-  setFocusedChatId: (chatId: string | undefined) => void;
+  setFocusedChatId: (chatId: ChatId | undefined) => void;
 };
 
 /**

@@ -1,9 +1,10 @@
+import { generateChatId } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectId, WorkingCopyId, ProjectManifest } from '@taucad/types';
 import { expose } from 'comlink';
 import type { PartialDeep } from 'type-fest';
-import { idPrefix } from '@taucad/types/constants';
 import type { Chat } from '@taucad/chat';
-import { generatePrefixedId } from '@taucad/utils/id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { AppUiPreferences } from '@taucad/project-library/types/project-library-io.types';
 import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/types/editor.types';
@@ -51,10 +52,10 @@ const storage = new IndexedDbStorageProvider();
  */
 // oxlint-disable-next-line tau-lint/require-public-export-jsdoc -- @internal, scoped to object-store worker
 export function pickDuplicatedFocusedChatId(args: {
-  readonly sourceFocusedChatId: string | undefined;
-  readonly chatIdMapping: Readonly<Record<string, string>>;
-  readonly clonedChats: readonly Chat[];
-}): string | undefined {
+  readonly sourceFocusedChatId: ChatId | undefined;
+  readonly chatIdMapping: Readonly<Record<string, ChatId>>;
+  readonly clonedChats: readonly CreatedChat[];
+}): ChatId | undefined {
   const { sourceFocusedChatId, chatIdMapping, clonedChats } = args;
   if (clonedChats.length === 0) {
     return undefined;
@@ -78,7 +79,7 @@ export function pickDuplicatedFocusedChatId(args: {
 const createInitialEditorState = (args: {
   readonly workingCopyId: WorkingCopyId;
   /** Absent when the project was created without a chat (review R5). */
-  readonly chatId: string | undefined;
+  readonly chatId: ChatId | undefined;
   readonly overrides?: InitialEditorState;
   readonly timestamp: number;
 }): EditorState => {
@@ -145,12 +146,12 @@ const objectStoreWorker = {
   }): Promise<PendingCreateProjectOperation> {
     const timestamp = Date.now();
     const project = options.manifest;
-    const chat: Chat | undefined =
+    const chat: CreatedChat | undefined =
       options.chat === undefined
         ? undefined
         : {
             ...options.chat,
-            id: generatePrefixedId(idPrefix.chat),
+            id: generateChatId(),
             resourceId: options.projectId,
             createdAt: timestamp,
             updatedAt: timestamp,
@@ -207,9 +208,9 @@ const objectStoreWorker = {
     const timestamp = Date.now();
     const newProject = options.targetManifest;
     const { sourceChats } = options;
-    const chatIdMapping: Record<string, string> = {};
-    const clonedChats = sourceChats.map((chat): Chat => {
-      const id = generatePrefixedId(idPrefix.chat);
+    const chatIdMapping: Record<string, ChatId> = {};
+    const clonedChats = sourceChats.map((chat): CreatedChat => {
+      const id = generateChatId();
       chatIdMapping[chat.id] = id;
       return {
         ...chat,

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -789,7 +790,7 @@ describe('ChatMessage activity composition', () => {
           type: 'tool-update_todos',
           toolCallId: 'todos-1',
           state: 'output-available',
-          input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'done' }] },
+          input: { chatId: testChatId('chat_01'), items: [{ id: 'a', title: 'Model the pyramid', status: 'done' }] },
           // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
           output: { path: '.tau/chats/chat_01/todo.yaml', counts: { pending: 0, in_progress: 0, done: 1 } },
         },
@@ -813,7 +814,7 @@ describe('ChatMessage activity composition', () => {
       type: 'tool-update_todos',
       toolCallId,
       state: 'output-available',
-      input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status }] },
+      input: { chatId: testChatId('chat_01'), items: [{ id: 'a', title: 'Model the pyramid', status }] },
       output: {
         path: '.tau/chats/chat_01/todo.yaml',
         // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
@@ -1190,7 +1191,10 @@ describe('ChatMessage older turn fold', () => {
             type: 'tool-update_todos',
             toolCallId: 'todos-1',
             state: 'output-available',
-            input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Thicken the bracket', status: 'done' }] },
+            input: {
+              chatId: testChatId('chat_01'),
+              items: [{ id: 'a', title: 'Thicken the bracket', status: 'done' }],
+            },
             // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
             output: { path: '.tau/chats/chat_01/todo.yaml', counts: { pending: 0, in_progress: 0, done: 1 } },
           },
@@ -1496,7 +1500,7 @@ describe('ChatMessage ACP session state', () => {
           toolCallId: 'todos-1',
           state: 'output-available',
           input: {
-            chatId: 'chat_01',
+            chatId: testChatId('chat_01'),
             items: [{ id: 'a', title: 'Model the pyramid', status: 'in_progress' }],
           },
           output: {

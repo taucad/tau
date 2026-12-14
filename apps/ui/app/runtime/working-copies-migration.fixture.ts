@@ -14,6 +14,8 @@
  *
  * @module
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { File } from 'node:buffer';
 import { vi } from 'vitest';
 import { projectIdSchema, serializeProjectManifest, projectToManifest } from '@taucad/types';
@@ -421,8 +423,8 @@ export const homeOnlyDirectory = (index: number): string => `home-${String(index
 export const folderOnlyDirectory = (index: number): string => `folder-${String(index).padStart(3, '0')}`;
 
 /** The chat each copy holds: one per copy, so a copy's chats name the copy. @public */
-export const chatOf = (pair: DiagnosticPair, root: 'home' | 'workspace'): string =>
-  `chat_${root}${pair.projectId.slice(-4)}`;
+export const chatOf = (pair: DiagnosticPair, root: 'home' | 'workspace'): ChatId =>
+  testChatId(`chat_${root}${pair.projectId.slice(-4)}`);
 
 /** A cloud repository URL for a project, as a `tau` remote names it. */
 const cloudUrl = (projectId: string): string => `https://api.example.test/v1/git/${projectId}.git`;

@@ -4,6 +4,7 @@
  * waiting is answered once resumed, the budget dialog's Not now answers start-failed, and a return refused by a close
  * that came back live answers refused (rule 12).
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -79,7 +80,9 @@ it('should an open that displaces the waiting one answers only itself (one slot,
   });
   port.send(open('r1', keyP1));
   await flushTasks();
-  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+  registry
+    .getSnapshot()
+    .context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: [testChatId('run')], stoppableRuns: [] });
   await flushTasks();
   port.send(open('r2', keyP2));
   await flushTasks();
@@ -119,7 +122,9 @@ it('should a queued open that lands waiting is answered when the registry resume
   });
   port.send(open('r1', keyP1));
   await flushTasks();
-  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+  registry
+    .getSnapshot()
+    .context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: [testChatId('run')], stoppableRuns: [] });
   await flushTasks();
   /* Focus answers the registry's notification of an earlier event with its next open: the registry queues it. */
   let armed = true;
@@ -173,7 +178,9 @@ it("should the person's Not now on the budget dialog answers focus's waiting ope
   });
   port.send(open('r1', keyP1));
   await flushTasks();
-  registry.getSnapshot().context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+  registry
+    .getSnapshot()
+    .context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: [testChatId('run')], stoppableRuns: [] });
   await flushTasks();
   port.send(open('r2', keyP2));
   await flushTasks();

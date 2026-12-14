@@ -8,6 +8,7 @@
  * Slugs are resolved in render by the library's slug selector, and a renamed project keeps its path's project until
  * the listing names it again (the retained route). Everything else about the route belongs to focus.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -43,7 +44,7 @@ export type ProjectRouteIntentRoute = Readonly<{
   /** The committed project route; undefined away from one. */
   committed: CommittedProjectRoute | undefined;
   /** The chat the route asked to create and focus (the `focusChatComposer` marker). */
-  createdChatId: string | undefined;
+  createdChatId: ChatId | undefined;
   /** The slugs resolved and name no project. */
   slugsMissing: boolean;
   /** The URL carries the `cloudOpen` marker. */

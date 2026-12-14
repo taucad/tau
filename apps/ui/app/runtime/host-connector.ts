@@ -27,6 +27,7 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic, setup } from 'xstate';
 import { Topic } from '@taucad/events';
@@ -147,7 +148,7 @@ export const hostConnectorCallback =
     const publish = (): (() => void) => {
       let connectorActive = true;
       /* This connector's copy's chat (audit row 22): another copy of the project may hold the same chat id. */
-      const connect = async (chatId: string, route?: HostRoute) => {
+      const connect = async (chatId: ChatId, route?: HostRoute) => {
         const stored = await chatSessions.getChatHostSettings({ routeKey, chatId }, route);
         const choices = ports.choices();
         const execution = stored?.activeExecution ?? choices.defaultExecution;

@@ -8,6 +8,7 @@
  * `packages/revisions/src/turn-placement.test.ts`.
  */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { createElement } from 'react';
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -87,7 +88,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat_remote'] });
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
     }
 
     await waitFor(() => {
@@ -102,7 +103,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat_remote'] });
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
     }
 
     await waitFor(() => {
@@ -121,7 +122,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
   it('should write a chat’s checkout once when it is placed by id', async () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
-    await act(async () => result.current.placeChat('chat_1', 'checkout-branch'));
+    await act(async () => result.current.placeChat(testChatId('chat_1'), 'checkout-branch'));
 
     expect(hookState.patchChat.mock.calls).toEqual([[hookState.projectId, 'chat_1', 'checkoutId', 'checkout-branch']]);
   });
@@ -133,7 +134,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     act(() => {
-      result.current.bindConflict('chat_fix', {
+      result.current.bindConflict(testChatId('chat_fix'), {
         revisionId: 'rev-conflicted',
         paths: ['src/bracket.ts'],
         checkoutId: 'checkout-fillet',
@@ -154,7 +155,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     act(() => {
-      result.current.bindConflict('chat_fix', {
+      result.current.bindConflict(testChatId('chat_fix'), {
         revisionId: 'rev-conflicted',
         paths: ['src/bracket.ts'],
         checkoutId: 'checkout-fillet',

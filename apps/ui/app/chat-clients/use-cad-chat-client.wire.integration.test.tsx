@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { commandPayloads, startCommandIdOf } from '@taucad/agent-host/wire';
@@ -104,7 +105,7 @@ const renderClient = (): ReturnType<typeof renderHook<ReturnType<typeof useCadCh
 
 /** The host command this chat's admission composes for a fresh turn. */
 const admittedCommand = async () => {
-  const admit = chatTurnAdmit({ routeKey: 'proj_integration', chatId: 'chat_integration' });
+  const admit = chatTurnAdmit({ routeKey: 'proj_integration', chatId: testChatId('chat_integration') });
   expect(admit).toBeDefined();
   const turn = await admit!({ kind: 'regenerate' });
   const { command } = turn.request;

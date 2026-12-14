@@ -108,7 +108,7 @@ export function ChatInterfaceSessionGate({
 
   const { editorRef, routeKey } = useProject();
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
-  const [lastValidChatId, setLastValidChatId] = useState<string | undefined>(focusedChatId);
+  const [lastValidChatId, setLastValidChatId] = useState(focusedChatId);
 
   useEffect(() => {
     if (focusedChatId !== undefined && focusedChatId !== lastValidChatId) {

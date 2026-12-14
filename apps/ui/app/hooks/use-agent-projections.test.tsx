@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
@@ -134,7 +136,7 @@ const chat = (id: string, updatedAt: number, messages: MyUIMessage[] = []): Chat
 });
 
 /** The chat's own machine: its root, whose `revision` region still carries the branch facets. */
-const driven = (chatId: string): ChatSessionActorRef => {
+const driven = (chatId: ChatId): ChatSessionActorRef => {
   const actor = createActor(chatSessionMachine, { input: { chatId, projectId: 'project-1' } });
   actor.start();
   return actor;
@@ -157,7 +159,7 @@ const buildSession = ({
       getSnapshot: () => ({ context: { activeExecution } }),
       subscribe: () => ({ unsubscribe: vi.fn() }),
     },
-    stateActorRef: driven(chatEntity.id),
+    stateActorRef: driven(testChatId(chatEntity.id)),
   }) as unknown as ChatSession;
 
 const project = {
@@ -181,9 +183,10 @@ describe('buildAgentProjection', () => {
     expect(
       buildAgentProjection({
         chat: source,
+        chatId: testChatId(source.id),
         session,
         status: statusOf(source.id, { lifecycle: 'running' }),
-        focusedChatId: source.id,
+        focusedChatId: testChatId(source.id),
         defaultModel,
         resolveModel,
         defaultWorkspace: 'tau',
@@ -210,9 +213,10 @@ describe('buildAgentProjection', () => {
     expect(
       buildAgentProjection({
         chat: source,
+        chatId: testChatId(source.id),
         session,
         status: statusOf(source.id, { lifecycle: 'completed' }, true),
-        focusedChatId: 'chat-focused',
+        focusedChatId: testChatId('chat-focused'),
         defaultModel,
         resolveModel,
         defaultWorkspace: 'tau',
@@ -230,9 +234,10 @@ describe('buildAgentProjection', () => {
     expect(
       buildAgentProjection({
         chat: source,
+        chatId: testChatId(source.id),
         session: waiting,
         status: statusOf(source.id, { lifecycle: 'running', approvals: 1 }),
-        focusedChatId: 'chat-focused',
+        focusedChatId: testChatId('chat-focused'),
         defaultModel,
         resolveModel,
         defaultWorkspace: 'tau',
@@ -247,6 +252,7 @@ describe('buildAgentProjection', () => {
     expect(
       buildAgentProjection({
         chat: failed,
+        chatId: testChatId(failed.id),
         session: buildSession({ chatEntity: failed }),
         status: statusOf(failed.id, { lifecycle: 'failed', failure: 'Solver connection failed' }),
         defaultModel,
@@ -257,6 +263,7 @@ describe('buildAgentProjection', () => {
 
     const idleProjection = buildAgentProjection({
       chat: idle,
+      chatId: testChatId(idle.id),
       session: buildSession({ chatEntity: idle }),
       status: statusOf(idle.id, {}),
       defaultModel,
@@ -272,6 +279,7 @@ describe('buildAgentProjection', () => {
     expect(
       buildAgentProjection({
         chat: record,
+        chatId: testChatId(record.id),
         history: {
           operationIds: ['operation-old'],
           lastActivityAt: 250,
@@ -294,6 +302,7 @@ describe('buildAgentProjection', () => {
     expect(
       buildAgentProjection({
         chat: record,
+        chatId: testChatId(record.id),
         defaultModel,
         resolveModel,
         defaultWorkspace: 'tau',
@@ -314,6 +323,7 @@ describe('buildAgentProjection', () => {
     };
     const running = buildAgentProjection({
       chat: source,
+      chatId: testChatId(source.id),
       history,
       session: buildSession({ chatEntity: source }),
       status: statusOf(source.id, { lifecycle: 'running' }),
@@ -325,6 +335,7 @@ describe('buildAgentProjection', () => {
 
     const settled = buildAgentProjection({
       chat: source,
+      chatId: testChatId(source.id),
       history,
       session: buildSession({ chatEntity: source }),
       status: statusOf(source.id, { lifecycle: 'completed' }),
@@ -340,6 +351,7 @@ describe('buildAgentProjection', () => {
     parked.error = { category: 'generic', title: 'Failed', message: 'Solver connection failed' };
     const parkedProjection = buildAgentProjection({
       chat: parked,
+      chatId: testChatId(parked.id),
       defaultModel,
       resolveModel,
       defaultWorkspace: 'tau',
@@ -353,13 +365,21 @@ describe('buildAgentProjection', () => {
   it('ignores a legacy hasUnreadTurn on the chat row', () => {
     const legacy = Object.assign(chat('chat-legacy', 100), { hasUnreadTurn: true });
 
-    expect(buildAgentProjection({ chat: legacy, defaultModel, resolveModel, defaultWorkspace: 'tau' })).toMatchObject({
+    expect(
+      buildAgentProjection({
+        chat: legacy,
+        chatId: testChatId(legacy.id),
+        defaultModel,
+        resolveModel,
+        defaultWorkspace: 'tau',
+      }),
+    ).toMatchObject({
       unread: false,
     });
   });
 
   it('orders attention and active work ahead of errors and idle agents', () => {
-    const agent = (chatId: string, state: AgentProjection['state'], focused = false): AgentProjection => ({
+    const agent = (chatId: ChatId, state: AgentProjection['state'], focused = false): AgentProjection => ({
       chatId,
       name: chatId,
       state,
@@ -375,10 +395,10 @@ describe('buildAgentProjection', () => {
 
     expect(
       sortAgentProjections([
-        agent('idle', 'idle'),
-        agent('running', 'running'),
-        agent('error', 'error'),
-        agent('waiting', 'waiting'),
+        agent(testChatId('idle'), 'idle'),
+        agent(testChatId('running'), 'running'),
+        agent(testChatId('error'), 'error'),
+        agent(testChatId('waiting'), 'waiting'),
       ]).map((projection) => projection.chatId),
     ).toEqual(['waiting', 'running', 'error', 'idle']);
   });
@@ -439,8 +459,8 @@ describe('useAgentProjections', () => {
       }
     });
 
-    expect(result.current.agents.find((agent) => agent.chatId === 'chat-background')?.state).toBe('idle');
-    expect(result.current.agents.find((agent) => agent.chatId === 'chat-focused')?.state).toBe('running');
+    expect(result.current.agents.find((agent) => agent.chatId === testChatId('chat-background'))?.state).toBe('idle');
+    expect(result.current.agents.find((agent) => agent.chatId === testChatId('chat-focused'))?.state).toBe('running');
   });
 
   it.each([

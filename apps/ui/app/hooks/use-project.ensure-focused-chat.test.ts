@@ -1,6 +1,7 @@
+import type { CreatedChat, ChatStorage } from '@taucad/project-library/types/chat-storage.types';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { Chat } from '@taucad/chat';
-import type { ChatStorage } from '@taucad/project-library/types/chat-storage.types';
 import { QueryClient } from '@tanstack/react-query';
 import type { ProjectReadiness, RevisionStatusProjection } from '@taucad/revisions';
 import { ensureFocusedChatForProject, isKnownChatId, mayCreateChat } from '#runtime/project-runtime.helpers.js';
@@ -14,13 +15,14 @@ const copy = {
   projectId: projectIdSchema.parse('proj_test00000000000000000'),
 };
 
-const makeChat = (overrides: Partial<Chat> & { id: string }): Chat => ({
+const makeChat = (overrides: Partial<Chat> & { id: string }): CreatedChat => ({
   resourceId: 'project_test',
   name: 'New chat',
   messages: [],
   createdAt: 1000,
   updatedAt: 1000,
   ...overrides,
+  id: testChatId(overrides.id),
 });
 
 const cloudStatus = (
@@ -127,8 +129,8 @@ describe('ensureFocusedChatForProject', () => {
 
     const result = await ensureFocusedChatForProject({
       copy,
-      requestedChatId: 'chat_requested',
-      persistedChatId: 'chat_persisted',
+      requestedChatId: testChatId('chat_requested'),
+      persistedChatId: testChatId('chat_persisted'),
       worker: {
         getChatRecordsForResource,
         createNavigationRepairChat,
@@ -144,7 +146,7 @@ describe('ensureFocusedChatForProject', () => {
 
     const result = await ensureFocusedChatForProject({
       copy,
-      requestedChatId: id,
+      requestedChatId: testChatId(id),
       persistedChatId: persisted.id,
       worker: {
         getChatRecordsForResource: vi.fn<ChatStorage['getChatRecordsForResource']>().mockResolvedValue([persisted]),
@@ -165,8 +167,8 @@ describe('ensureFocusedChatForProject', () => {
 
     const newestActivity = await ensureFocusedChatForProject({
       copy,
-      requestedChatId: 'chat_missing',
-      persistedChatId: 'chat_stale',
+      requestedChatId: testChatId('chat_missing'),
+      persistedChatId: testChatId('chat_stale'),
       worker: {
         getChatRecordsForResource: vi.fn<ChatStorage['getChatRecordsForResource']>().mockResolvedValue(chats),
         createNavigationRepairChat: vi.fn<ChatStorage['createNavigationRepairChat']>(),
@@ -204,7 +206,12 @@ describe('isKnownChatId', () => {
     const queryClient = clientWithChats([knownChat]);
 
     expect(
-      isKnownChatId({ chatId: 'chat_listed', createdChatId: undefined, projectId: 'project_test', queryClient }),
+      isKnownChatId({
+        chatId: testChatId('chat_listed'),
+        createdChatId: undefined,
+        projectId: 'project_test',
+        queryClient,
+      }),
     ).toBe(true);
   });
 
@@ -230,7 +237,12 @@ describe('isKnownChatId', () => {
     const queryClient = clientWithChats([]);
 
     expect(
-      isKnownChatId({ chatId: 'chat_created', createdChatId: 'chat_created', projectId: 'project_test', queryClient }),
+      isKnownChatId({
+        chatId: testChatId('chat_created'),
+        createdChatId: testChatId('chat_created'),
+        projectId: 'project_test',
+        queryClient,
+      }),
     ).toBe(true);
   });
 
@@ -238,10 +250,20 @@ describe('isKnownChatId', () => {
     const queryClient = clientWithChats([knownChat]);
 
     expect(
-      isKnownChatId({ chatId: 'chat_unknown', createdChatId: undefined, projectId: 'project_test', queryClient }),
+      isKnownChatId({
+        chatId: testChatId('chat_unknown'),
+        createdChatId: undefined,
+        projectId: 'project_test',
+        queryClient,
+      }),
     ).toBe(false);
     expect(
-      isKnownChatId({ chatId: 'chat_listed', createdChatId: undefined, projectId: 'project_other', queryClient }),
+      isKnownChatId({
+        chatId: testChatId('chat_listed'),
+        createdChatId: undefined,
+        projectId: 'project_other',
+        queryClient,
+      }),
     ).toBe(false);
   });
 });

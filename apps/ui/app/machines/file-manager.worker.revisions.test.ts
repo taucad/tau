@@ -12,6 +12,7 @@
  * path count (F9).
  */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIsomorphicGitRevisionPort, lfsObjectPath, lfsPointerFor, RevisionPortError } from '@taucad/revisions';
@@ -554,14 +555,14 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const alpha = await fixture.open('alpha');
     const root = await fixture.root('alpha');
 
-    await expect(root.pullRemote('chat-1')).resolves.toBe(true);
+    await expect(root.pullRemote(testChatId('chat-1'))).resolves.toBe(true);
 
     await root.placementSession();
     /* Round 28: only a remotes read that settled on none says so; one still running is no evidence. */
     await vi.waitFor(async () => {
-      await expect(root.pullRemote('chat-1')).resolves.toBe(false);
+      await expect(root.pullRemote(testChatId('chat-1'))).resolves.toBe(false);
     });
-    alpha.send({ command: 'pullRemote', chatId: 'chat-1', id: 7 });
+    alpha.send({ command: 'pullRemote', chatId: testChatId('chat-1'), id: 7 });
     await vi.waitFor(() => {
       expect(alpha.frames).toContainEqual({ type: 'result', id: 7, result: { kind: 'pulled', pulls: false } });
     });
@@ -588,7 +589,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     });
 
     await root.placementSession();
-    alpha.send({ command: 'pullRemote', chatId: 'chat-1', id: 7 });
+    alpha.send({ command: 'pullRemote', chatId: testChatId('chat-1'), id: 7 });
     await vi.waitFor(() => {
       expect(alpha.frames).toContainEqual({ type: 'result', id: 7, result: { kind: 'pulled', pulls: true } });
     });
@@ -3589,7 +3590,7 @@ describe('readiness settles without a large-object download', () => {
       expect.fail(answer.message);
     }
     expect(answer.placement.checkoutId).toBe(checkoutIdOfBranch('side'));
-    alpha.send({ command: 'followChat', chatId: key.chatId });
+    alpha.send({ command: 'followChat', chatId: testChatId(key.chatId) });
     await vi.waitFor(
       () => {
         expect(root.status().checkoutId).toBe(answer.placement.checkoutId);

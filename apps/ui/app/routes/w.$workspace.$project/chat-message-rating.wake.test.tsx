@@ -7,6 +7,7 @@
  * Page 1 ends at `endCursor = terminal`, not the probe's constant end, because the store shows the transcript only when
  * caught up: the turn must be on screen before its run ends for the control to be under it.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Chat as ChatEntity } from '@taucad/chat';
@@ -56,7 +57,7 @@ afterEach(() => {
 });
 
 const projectId = 'project_rating';
-const chatId = 'chat_rating';
+const chatId = testChatId('chat_rating');
 
 const recordedRows = recordedLog
   .trim()

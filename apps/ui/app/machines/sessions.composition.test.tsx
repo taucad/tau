@@ -24,6 +24,8 @@
 
 /* oxlint-disable eslint/no-await-in-loop, eslint/no-restricted-imports -- this composition suite is the boundary where ordered machine scripts meet their real hooks. */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
@@ -623,7 +625,7 @@ const ready = (projectId: string): ProjectRouteAccess => ({
  * @param chatId - The chat.
  * @returns The chat's machine.
  */
-const openChatRoot = (projectId: string, chatId: string) => {
+const openChatRoot = (projectId: string, chatId: ChatId) => {
   const root = createActor(chatSessionMachine, { input: { chatId, projectId } }).start();
   chatStore.logs.set(chatId, createActor(chatProjectionLogic).start());
   const roots = chatStore.roots.get(projectId) ?? new Map<string, unknown>();
@@ -975,7 +977,11 @@ describe('sessions composition — the quit flush order (S48(12))', () => {
     const session = sessionsActor.getSnapshot().context.refs[key('runtime-close-cancel')];
     try {
       await act(async () => {
-        session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+        session?.send({
+          type: 'projectedRunsChanged',
+          runs: [testChatId('chat-1')],
+          stoppableRuns: [testChatId('chat-1')],
+        });
       });
       await send({ type: 'close', routeKey: key('runtime-close-cancel'), reason: 'user' });
       expect(session?.getSnapshot().matches({ closing: 'asking' })).toBe(true);
@@ -1099,7 +1105,7 @@ describe('sessions composition — sidebar rows across eight live projects (S48(
     /* One chat per project, a root the way the store creates them. */
     for (const projectId of projectIds) {
       await act(async () => {
-        openChatRoot(projectId, `chat-${projectId}`);
+        openChatRoot(projectId, testChatId(`chat-${projectId}`));
         await Promise.resolve();
       });
     }
@@ -1114,7 +1120,7 @@ describe('sessions composition — sidebar rows across eight live projects (S48(
 
     function ChatRow({ projectId }: { readonly projectId: string }): React.JSX.Element {
       renders.push(`chat:${projectId}`);
-      const status = useChatSidebarStatus(key(projectId), `chat-${projectId}`);
+      const status = useChatSidebarStatus(key(projectId), testChatId(`chat-${projectId}`));
       return <span>{status?.state ?? 'none'}</span>;
     }
 
@@ -1152,12 +1158,12 @@ describe('sessions composition — a finished run reads Done at its terminal row
     const view = await renderRoute('finishing-project');
     let chat: ReturnType<typeof openChatRoot> | undefined;
     await act(async () => {
-      chat = openChatRoot('finishing-project', 'finishing-chat');
+      chat = openChatRoot('finishing-project', testChatId('finishing-chat'));
       await Promise.resolve();
     });
 
     function ChatRow(): React.JSX.Element {
-      const status = useChatSidebarStatus(key('finishing-project'), 'finishing-chat');
+      const status = useChatSidebarStatus(key('finishing-project'), testChatId('finishing-chat'));
       return <span>{status?.state ?? 'none'}</span>;
     }
 
@@ -1439,8 +1445,8 @@ describe('sessions composition', () => {
       await settle();
       sessionOf(projectId)?.send({
         type: 'projectedRunsChanged',
-        runs: [`chat-${index}`],
-        stoppableRuns: [`chat-${index}`],
+        runs: [testChatId(`chat-${index}`)],
+        stoppableRuns: [testChatId(`chat-${index}`)],
       });
     }
     await settle();
@@ -1477,7 +1483,11 @@ describe('sessions composition', () => {
       if (facts.runs === undefined) {
         session?.send({ type: 'revisionState', dirty: facts.dirty === true, pushed: facts.pushed !== false });
       } else {
-        session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+        session?.send({
+          type: 'projectedRunsChanged',
+          runs: [testChatId('chat-1')],
+          stoppableRuns: [testChatId('chat-1')],
+        });
       }
       await Promise.resolve();
     });
@@ -1496,7 +1506,11 @@ describe('sessions composition', () => {
     const view = await renderRoute('pin-g');
     const session = sessionOf('pin-g');
     await act(async () => {
-      session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+      session?.send({
+        type: 'projectedRunsChanged',
+        runs: [testChatId('chat-1')],
+        stoppableRuns: [testChatId('chat-1')],
+      });
       await Promise.resolve();
     });
     await send({ type: 'idleExpired', routeKey: key('pin-g') });
@@ -1522,7 +1536,11 @@ describe('sessions composition', () => {
     const session = sessionOf('pin-d');
     expect(session).toBeDefined();
     await act(async () => {
-      session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+      session?.send({
+        type: 'projectedRunsChanged',
+        runs: [testChatId('chat-1')],
+        stoppableRuns: [testChatId('chat-1')],
+      });
       await Promise.resolve();
     });
     expect(Object.keys(session?.getSnapshot().children ?? {}).length).toBeGreaterThan(0);
@@ -1727,7 +1745,11 @@ describe('sessions composition — the idle window (S48(6))', () => {
     registry.send({ type: 'open', routeKey: key('timer-busy'), request: { workspace: '' } });
     await drain(registry);
     const session = registry.getSnapshot().context.refs[key('timer-busy')];
-    session?.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+    session?.send({
+      type: 'projectedRunsChanged',
+      runs: [testChatId('chat-1')],
+      stoppableRuns: [testChatId('chat-1')],
+    });
     await drain(registry);
     expect(session?.getSnapshot().value).toEqual({ live: 'busy' });
 
@@ -2029,8 +2051,8 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
     await act(async () => {
       registry.actor.getSnapshot().context.refs[key('one-running-a')]?.send({
         type: 'projectedRunsChanged',
-        runs: ['chat-run'],
-        stoppableRuns: ['chat-run'],
+        runs: [testChatId('chat-run')],
+        stoppableRuns: [testChatId('chat-run')],
       });
       await Promise.resolve();
     });
@@ -2049,8 +2071,8 @@ describe('sessions composition — a one-project device (A0.2 item 6, B-08)', ()
     await act(async () => {
       registry.actor.getSnapshot().context.refs[key('one-running-a')]?.send({
         type: 'projectedRunsChanged',
-        runs: ['chat-run'],
-        stoppableRuns: ['chat-run'],
+        runs: [testChatId('chat-run')],
+        stoppableRuns: [testChatId('chat-run')],
       });
       await Promise.resolve();
     });

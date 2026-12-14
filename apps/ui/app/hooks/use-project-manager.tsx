@@ -13,6 +13,7 @@ import type { ProjectManagerServices } from '@taucad/project-library/hooks/proje
 import { useProjectManager as useProjectManagerContext } from '@taucad/project-library/hooks/use-project-manager';
 import type { ProjectManagerContextType } from '@taucad/project-library/hooks/use-project-manager';
 import { removeChatPermission, seedChatPermission } from '#hooks/use-permission-mode.js';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 import { useProjectNameClient } from '#chat-clients/use-project-name-client.js';
 import type { ProjectLibrary } from '#runtime/project-library.js';
 import { selectRuntimeProjectLibrary } from '#runtime/app-runtime.js';
@@ -23,7 +24,13 @@ import { loadCode } from '@taucad/ui-core/lib/code-loading';
 /** The app's services, bound to its modules; the project-name client is a hook, so the provider adds it. */
 const projectManagerServices: Omit<ProjectManagerServices, 'generateProjectName'> = {
   seedChatPermission: async (projectId, chatId) => seedChatPermission(projectId, chatId),
-  removeChatPermission: async (projectId, chatId) => removeChatPermission(projectId, chatId),
+  /* A chat stored under an id the kind refuses was never given a permission mode: there is nothing to remove. */
+  removeChatPermission: async (projectId, chatId) => {
+    const parsed = hostChatIdOf(chatId);
+    if (parsed !== undefined) {
+      await removeChatPermission(projectId, parsed);
+    }
+  },
   prepareFirstProjectTour: async (readProjectCount) =>
     prepareFirstProjectTour({
       readProjectCount,

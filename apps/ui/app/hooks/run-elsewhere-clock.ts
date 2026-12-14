@@ -1,13 +1,14 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { selectRunElsewhereRecheckDelay } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 
 /** One chat: its id alone, or a working copy's chat (project identity W8), which is read as that copy's. @internal */
-export type RunElsewhereChat = string | Readonly<{ routeKey: string; chatId: string }>;
+export type RunElsewhereChat = ChatId | Readonly<{ routeKey: string; chatId: ChatId }>;
 
 /** Where the clock reads a chat's projection and hears it change. @internal */
 export type RunElsewhereSource = Readonly<{
   getProjection: (chat: RunElsewhereChat) => ChatProjection | undefined;
-  subscribeProjection: (chatId: string, listener: () => void) => () => void;
+  subscribeProjection: (chatId: ChatId, listener: () => void) => () => void;
 }>;
 
 /**

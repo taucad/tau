@@ -7,6 +7,7 @@
  * silent on browser and desktop alike. The pin is the notice.
  */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, render, waitFor } from '@testing-library/react';
@@ -352,7 +353,7 @@ describe('RevisionOutcomes', () => {
     expect(getByTestId('chats')).toHaveTextContent('none');
 
     projectedChats = [{ id: 'remote-chat', name: 'Remote design' }];
-    publish({ type: 'chats.projected', projectId: 'p', chatIds: ['remote-chat'] });
+    publish({ type: 'chats.projected', projectId: 'p', chatIds: [testChatId('remote-chat')] });
 
     await waitFor(() => {
       expect(getByTestId('chats')).toHaveTextContent('Remote design');
@@ -378,7 +379,7 @@ describe('RevisionOutcomes', () => {
       </QueryClientProvider>,
     );
 
-    publish({ type: 'chats.projected', projectId: 'proj_minted000000000000000', chatIds: ['remote-chat'] });
+    publish({ type: 'chats.projected', projectId: 'proj_minted000000000000000', chatIds: [testChatId('remote-chat')] });
 
     expect(queryClient.getQueryState(['chats', mintedRoute, { includeDeleted: false }])?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(['all-chats'])?.isInvalidated).toBe(true);

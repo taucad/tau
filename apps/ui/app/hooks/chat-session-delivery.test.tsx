@@ -94,8 +94,8 @@ it('should deliver a reply through the retained active session without a sidebar
   let store: ChatSessionStore | undefined;
   function Transcript(): React.JSX.Element {
     store = useChatSessionStore();
-    useChatSession('mounted', 'project');
-    const messages = useChatSessionSnapshot('mounted', (session) => session?.messages);
+    useChatSession(testChatId('mounted'), 'project');
+    const messages = useChatSessionSnapshot(testChatId('mounted'), (session) => session?.messages);
     return (
       <div data-testid='transcript'>
         {messages
@@ -110,7 +110,7 @@ it('should deliver a reply through the retained active session without a sidebar
     </ChatSessionStoreProvider>,
   );
   const current = store!;
-  const session = current.get('mounted')!;
+  const session = current.get(testChatId('mounted'))!;
   const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
   liveSessions.set(keyProject, owner);
@@ -183,7 +183,7 @@ it('should deliver a reply through the retained active session without a sidebar
       await vi.waitFor(() => {
         expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      await current.requestTurn('mounted', {
+      await current.requestTurn(testChatId('mounted'), {
         kind: 'send',
         requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
@@ -192,10 +192,10 @@ it('should deliver a reply through the retained active session without a sidebar
     await vi.waitFor(() => {
       expect(screen.getByTestId('transcript')).toHaveTextContent('hi|Unique mounted reply');
     });
-    expect(current.get('mounted')).toBe(session);
+    expect(current.get(testChatId('mounted'))).toBe(session);
     expect(hostCommand).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
-    const releaseSidebar = current.observe('mounted', 'project');
+    const releaseSidebar = current.observe(testChatId('mounted'), 'project');
     releaseSidebar();
     expect(detach).not.toHaveBeenCalled();
   } finally {
@@ -229,7 +229,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
   }
   function Transcript(): React.JSX.Element {
     store = useChatSessionStore();
-    const acquired = useChatSession('mounted', 'project');
+    const acquired = useChatSession(testChatId('mounted'), 'project');
     dependencies.activeSession = acquired;
     return acquired === undefined ? <div /> : <IndexedTranscript />;
   }
@@ -239,7 +239,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
     </ChatSessionStoreProvider>,
   );
   const current = store!;
-  const session = current.get('mounted')!;
+  const session = current.get(testChatId('mounted'))!;
   const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
   liveSessions.set(keyProject, owner);
@@ -311,7 +311,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       await vi.waitFor(() => {
         expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      await current.requestTurn('mounted', {
+      await current.requestTurn(testChatId('mounted'), {
         kind: 'send',
         requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
@@ -356,15 +356,15 @@ it('should publish the first held live reasoning chunk through the actual SDK be
     await vi.waitFor(() => {
       expect(screen.getByTestId('transcript')).toHaveTextContent('hiUnique mounted held reasoning');
     });
-    const presentation = current.getMessagePresentation('mounted');
+    const presentation = current.getMessagePresentation(testChatId('mounted'));
     expect([...presentation.messagesById.values()].flatMap((entry) => entry.parts)).toContainEqual(
       expect.objectContaining({ type: 'reasoning', text: 'Unique mounted held reasoning' }),
     );
     expect(current.getLivenessSnapshot().chats['mounted']?.phase).toBe('running');
-    expect(current.get('mounted')).toBe(session);
+    expect(current.get(testChatId('mounted'))).toBe(session);
     expect(hostCommand).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
-    const releaseSidebar = current.observe('mounted', 'project');
+    const releaseSidebar = current.observe(testChatId('mounted'), 'project');
     releaseSidebar();
     expect(detach).not.toHaveBeenCalled();
   } finally {

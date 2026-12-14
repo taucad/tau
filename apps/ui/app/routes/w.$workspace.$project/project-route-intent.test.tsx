@@ -4,6 +4,7 @@
  * is on waits while a navigation the person started is in flight, and is checked again once it commits. A replace
  * sent during the move would cancel it and land the person back on the project they left.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, render } from '@testing-library/react';
 import { useState } from 'react';
@@ -108,7 +109,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     expect(router.state.navigation.state).toBe('loading');
     /* B's editor resolves its chat now, and focus, still on B, answers with B's correction. */
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-b' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-b') });
     });
     await act(async () => {
       loading.resolve();
@@ -148,7 +149,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       void router.navigate('/w/ws/b?panel=files');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-b' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-b') });
     });
     expect(router.state.location.search).toBe('');
     await act(async () => {
@@ -189,7 +190,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       void router.navigate('/w/ws/b?chat=chat-2');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-1') });
     });
     await act(async () => {
       loading.resolve();
@@ -225,12 +226,12 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     });
 
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-1') });
     });
     expect(router.state.navigation.state).toBe('loading');
     /* The person starts a new chat while the sink's own replace is loading. */
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-3' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-3') });
     });
     await act(async () => {
       loading.resolve();
@@ -259,7 +260,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       await Promise.resolve();
     }
     expect(router.state.navigation.state).toBe('idle');
-    sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
+    sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-1') });
     await act(async () => {
       await new Promise<void>((resolve) => {
         globalThis.setTimeout(resolve, 20);
@@ -295,7 +296,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       void router.navigate('/w/ws/b');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-1') });
     });
     await act(async () => {
       loading.resolve();
@@ -325,7 +326,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     /* Two moves React commits as one: away to `?x=1` and back to the same URL, a new entry with a new key. */
     void router.navigate('/w/ws/b?x=1');
     await settle('?x=1');
-    sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
+    sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-1') });
     void router.navigate('/w/ws/b');
     await settle('');
     await act(async () => {
@@ -362,11 +363,11 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     });
 
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-1') });
     });
     expect(router.state.navigation.state).toBe('loading');
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-3' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-3') });
     });
     /* The person follows a link to chat 2, which cancels the sink's replace before it lands. */
     await act(async () => {
@@ -405,7 +406,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       expect(sinks).toHaveLength(1);
     });
     await act(async () => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-1' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-1') });
       await Promise.resolve();
     });
     await vi.waitFor(() => {
@@ -423,7 +424,7 @@ describe('useRouterRouteSink under a data router (I2)', () => {
       expect(router.state.navigation.state).toBe('loading');
     });
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-3' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-3') });
     });
     await act(async () => {
       loading.resolve();
@@ -469,11 +470,11 @@ describe('useRouterRouteSink under a data router (I2)', () => {
     });
 
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-t' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-t') });
     });
     expect(router.state.navigation.state).toBe('loading');
     act(() => {
-      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: 'chat-x' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyB, chatId: testChatId('chat-x') });
     });
     /* The replace lands in the router; the person picks chat A in the list before React commits it. */
     replaceLoading.resolve();
@@ -594,7 +595,7 @@ describe('the route sink takes the cloudOpen marker (round 9)', () => {
     /* Focus emits both for one request: the marker first, then the chat it shows. */
     act(() => {
       sinks[0]?.({ type: 'cloudOpenTaken', routeKey: keyC3 });
-      sinks[0]?.({ type: 'chatShown', routeKey: keyC3, chatId: 'chat-c' });
+      sinks[0]?.({ type: 'chatShown', routeKey: keyC3, chatId: testChatId('chat-c') });
     });
     await act(async () => {
       loading.resolve();

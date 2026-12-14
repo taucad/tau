@@ -37,7 +37,7 @@ describe('ChatSessionStore.observe', () => {
   ] as const) {
     it(`retires the fenced-reader retry when its retained attachment becomes ${ending} ${sameTurn ? 'before' : 'after'} retry scheduling`, async () => {
       const store = new ChatSessionStore({ projectSessions: liveSessions });
-      const release = store.observe('chat_retry_owner', 'project_1');
+      const release = store.observe(testChatId('chat_retry_owner'), 'project_1');
       let answer: Parameters<AgentHostClient['subscribe']>[3];
       let endLive: (() => void) | undefined;
       const connect = vi.fn(async () => ({
@@ -89,7 +89,7 @@ describe('ChatSessionStore.observe', () => {
 
   it('retains live delivery while the existing retry owner recaptures a fenced reader', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
-    const release = store.observe('chat_reader_recovery', 'project_1');
+    const release = store.observe(testChatId('chat_reader_recovery'), 'project_1');
     let answer: Parameters<AgentHostClient['subscribe']>[3];
     let ended: (() => void) | undefined;
     let live: Parameters<AgentHostClient['subscribeLive']>[1] | undefined;
@@ -177,7 +177,7 @@ describe('ChatSessionStore.observe', () => {
       expect(subscribeLive).toHaveBeenCalledOnce();
       expect(stopLive).not.toHaveBeenCalled();
       expect(close).not.toHaveBeenCalled();
-      expect(chunksOf(store.getProjection('chat_reader_recovery')?.live?.chunks)).toContainEqual(
+      expect(chunksOf(store.getProjection(testChatId('chat_reader_recovery'))?.live?.chunks)).toContainEqual(
         expect.objectContaining({ type: 'text-delta', delta: 'first resumed prefix' }),
       );
     } finally {
@@ -188,8 +188,8 @@ describe('ChatSessionStore.observe', () => {
 
   it("should acquire another working copy's chat of the same id as its own session (project identity W5, audit row 22)", () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
-    const release = store.observe('shared-chat', 'original-copy');
-    const session = store.acquire('shared-chat', 'other-copy');
+    const release = store.observe(testChatId('shared-chat'), 'original-copy');
+    const session = store.acquire(testChatId('shared-chat'), 'other-copy');
     expect(session.key).toEqual({ routeKey: 'other-copy', chatId: testChatId('shared-chat') });
     expect(store.get({ routeKey: 'original-copy', chatId: testChatId('shared-chat') })).toBeUndefined();
     expect(store.observedChatIdsOf('original-copy')).toEqual(['shared-chat']);
@@ -214,7 +214,7 @@ describe('ChatSessionStore.observe', () => {
 
   it('answers a reloaded approval from the projected run without acquiring a chat or sending Start', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
-    const release = store.observe('chat_approval', 'project_1');
+    const release = store.observe(testChatId('chat_approval'), 'project_1');
     const hostCommand = vi.fn(
       async (command: HostCommand): Promise<CommandAnswer> => ({
         commandId: command.commandId,
@@ -256,11 +256,14 @@ describe('ChatSessionStore.observe', () => {
       close: async () => undefined,
     }));
     await vi.waitFor(() => {
-      expect(store.getProjection('chat_approval')?.ledger.position.cursor).toBe(4);
+      expect(store.getProjection(testChatId('chat_approval'))?.ledger.position.cursor).toBe(4);
     });
 
     expect(
-      await store.respondToProjectedApproval('chat_approval', 'interrupt-1', { approved: true, optionId: 'once' }),
+      await store.respondToProjectedApproval(testChatId('chat_approval'), 'interrupt-1', {
+        approved: true,
+        optionId: 'once',
+      }),
     ).toBe(true);
     expect(hostCommand.mock.calls.map(([command]) => command.type)).toEqual(['resolve-interrupt', 'resume']);
     expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
@@ -275,7 +278,7 @@ describe('ChatSessionStore.observe', () => {
     expect(hostCommand.mock.calls[1]?.[0]).toMatchObject({
       payload: { chatId: testChatId('chat_approval'), runId: testRunId('run-reloaded') },
     });
-    expect(store.get('chat_approval')).toBeUndefined();
+    expect(store.get(testChatId('chat_approval'))).toBeUndefined();
     unpublish();
     release();
   });
@@ -283,10 +286,10 @@ describe('ChatSessionStore.observe', () => {
   it('classifies unseen projected runs for Close without acquiring an SDK session', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
     store.setDependencies({
-      getChat: async (chatId: string) => ({ name: `Name ${chatId}` }),
+      getChat: async (chatId: ChatId) => ({ name: `Name ${chatId}` }),
     } as ChatSessionDeps);
-    const releases = ['chat_local', 'chat_foreign', 'chat_background'].map((chatId) =>
-      store.observe(chatId, 'project_close'),
+    const releases = [testChatId('chat_local'), testChatId('chat_foreign'), testChatId('chat_background')].map(
+      (chatId) => store.observe(chatId, 'project_close'),
     );
     const unpublish = store.publishProjectHostConnector(
       'project_close',
@@ -313,11 +316,15 @@ describe('ChatSessionStore.observe', () => {
       }),
       {
         stoppability: async (chatId) =>
-          chatId === 'chat_local' ? 'stoppable' : chatId === 'chat_foreign' ? 'other-build' : 'background-window',
+          chatId === testChatId('chat_local')
+            ? 'stoppable'
+            : chatId === testChatId('chat_foreign')
+              ? 'other-build'
+              : 'background-window',
       },
     );
     await vi.waitFor(() => {
-      expect(store.getProjection('chat_background')?.ledger.position.cursor).toBe(2);
+      expect(store.getProjection(testChatId('chat_background'))?.ledger.position.cursor).toBe(2);
     });
     expect(await store.getProjectClosePlan('project_close')).toEqual({
       stoppableRunCount: 1,
@@ -328,7 +335,7 @@ describe('ChatSessionStore.observe', () => {
         { id: 'run-chat_background', label: 'Name chat_background', reason: 'background-window' },
       ],
     });
-    expect(store.get('chat_local')).toBeUndefined();
+    expect(store.get(testChatId('chat_local'))).toBeUndefined();
     unpublish();
     for (const release of releases) {
       release();
@@ -337,7 +344,7 @@ describe('ChatSessionStore.observe', () => {
 
   it('cancels an unopened projected run through its host without acquiring an SDK session', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
-    const release = store.observe('chat_unseen', 'project_1');
+    const release = store.observe(testChatId('chat_unseen'), 'project_1');
     const hostCommand = vi.fn(
       async (command: HostCommand): Promise<CommandAnswer> => ({
         commandId: command.commandId,
@@ -371,11 +378,11 @@ describe('ChatSessionStore.observe', () => {
       close: async () => undefined,
     }));
     await vi.waitFor(() => {
-      expect(store.getProjection('chat_unseen')?.ledger.position.cursor).toBe(2);
+      expect(store.getProjection(testChatId('chat_unseen'))?.ledger.position.cursor).toBe(2);
     });
 
-    await store.cancelProjectedRun('chat_unseen');
-    expect(store.get('chat_unseen')).toBeUndefined();
+    await store.cancelProjectedRun(testChatId('chat_unseen'));
+    expect(store.get(testChatId('chat_unseen'))).toBeUndefined();
     expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
       type: 'cancel',
       payload: { chatId: testChatId('chat_unseen'), runId: testRunId('run-unseen') },
@@ -517,7 +524,7 @@ describe('ChatSessionStore.observe', () => {
 
   it('retains an unreadable fault without retrying the same log forever', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
-    const release = store.observe('chat_unreadable', 'project_1');
+    const release = store.observe(testChatId('chat_unreadable'), 'project_1');
     const connect = vi.fn(async () => ({
       catchUp: writerOwnedCatchUp,
       read: vi.fn(),
@@ -533,7 +540,7 @@ describe('ChatSessionStore.observe', () => {
     }));
     const unpublish = store.publishProjectHostConnector('project_1', connect);
     await vi.waitFor(() => {
-      expect(store.getProjection('chat_unreadable')?.fault).toBeDefined();
+      expect(store.getProjection(testChatId('chat_unreadable'))?.fault).toBeDefined();
     });
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 350);
@@ -585,16 +592,16 @@ describe('ChatSessionStore.observe', () => {
         close,
       }),
     );
-    const releaseA = store.observe('chat_a', 'project_1');
-    const releaseB = store.observe('chat_b', 'project_1');
-    expect(store.get('chat_a')).toBeUndefined();
+    const releaseA = store.observe(testChatId('chat_a'), 'project_1');
+    const releaseB = store.observe(testChatId('chat_b'), 'project_1');
+    expect(store.get(testChatId('chat_a'))).toBeUndefined();
     expect(store.observedChatIdsOf('project_1')).toEqual(['chat_a', 'chat_b']);
     const unpublish = store.publishProjectHostConnector('project_1', connect);
     await vi.waitFor(() => {
       expect(subscribe).toHaveBeenCalledTimes(2);
     });
-    expect(store.getProjection('chat_a')?.ledger.position.cursor).toBe(1);
-    expect(store.getProjection('chat_b')?.ledger.position.cursor).toBe(1);
+    expect(store.getProjection(testChatId('chat_a'))?.ledger.position.cursor).toBe(1);
+    expect(store.getProjection(testChatId('chat_b'))?.ledger.position.cursor).toBe(1);
     unpublish();
     expect(close).toHaveBeenCalledTimes(2);
     const unpublishAgain = store.publishProjectHostConnector('project_1', connect);
@@ -612,7 +619,7 @@ describe('ChatSessionStore.observe', () => {
   it('counts a projected run in an unopened chat before project Close', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
     const classification = Promise.withResolvers<'stoppable'>();
-    const release = store.observe('chat_unopened', keyProject2);
+    const release = store.observe(testChatId('chat_unopened'), keyProject2);
     const unpublish = store.publishProjectHostConnector(
       keyProject2,
       async () => ({
@@ -647,9 +654,9 @@ describe('ChatSessionStore.observe', () => {
       { stoppability: async () => classification.promise },
     );
     await vi.waitFor(() => {
-      expect(store.getProjection('chat_unopened')?.ledger.position.cursor).toBe(2);
+      expect(store.getProjection(testChatId('chat_unopened'))?.ledger.position.cursor).toBe(2);
     });
-    expect(store.get('chat_unopened')).toBeUndefined();
+    expect(store.get(testChatId('chat_unopened'))).toBeUndefined();
     let runs: readonly string[] = [];
     let stoppableRuns: readonly string[] = [];
     const send = vi.fn((event: { type: string; runs: readonly string[]; stoppableRuns: readonly string[] }) => {

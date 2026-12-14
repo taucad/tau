@@ -1,3 +1,5 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
@@ -73,7 +75,7 @@ const runtimeOpener: SessionRuntimeOpener = {
 };
 
 /** The editor of a project's live runtime focused `chatId`, for the chat it was last asked for. */
-const resolveFocusedChat = (projectId: WorkingCopyId, chatId: string): void => {
+const resolveFocusedChat = (projectId: WorkingCopyId, chatId: ChatId): void => {
   const runtime = runtimes.findLast((candidate) => candidate.input.routeKey === projectId && !candidate.isClosed());
   runtime?.set({ focusedChat: { requestedChatId: runtime.chats.at(-1)?.chatId, chatId } });
 };
@@ -103,14 +105,14 @@ const viewUnmounts: string[] = [];
 const fileManagerInputs: Array<{ projectId: string; rootDirectory: string }> = [];
 const projectProviderInputs: string[] = [];
 const projectProviderChatInputs: Array<{
-  requestedChatId: string | undefined;
-  createdChatId: string | undefined;
+  requestedChatId: ChatId | undefined;
+  createdChatId: ChatId | undefined;
 }> = [];
 /** A0.2: every input a project provider rendered with, by project, in render order. */
 const projectProviderRequests: Array<{
   projectId: string;
-  requestedChatId: string | undefined;
-  createdChatId: string | undefined;
+  requestedChatId: ChatId | undefined;
+  createdChatId: ChatId | undefined;
 }> = [];
 /** Mounts of the editor branch's marker (A0.2 same-project rows). */
 const editorMarker = { mounts: 0, unmounts: 0 };
@@ -692,8 +694,8 @@ const renderRouteProvider = ({
   requestedChatId,
   createdChatId,
 }: {
-  readonly requestedChatId?: string;
-  readonly createdChatId?: string;
+  readonly requestedChatId?: ChatId;
+  readonly createdChatId?: ChatId;
 } = {}): {
   Provider: React.JSXElementConstructor<React.PropsWithChildren>;
   view: ReturnType<typeof render>;
@@ -885,8 +887,8 @@ describe('project route session identity', () => {
     expect(session).toBeDefined();
     session?.send({
       type: 'projectedRunsChanged',
-      runs: ['chat-unseen', 'chat-other-build'],
-      stoppableRuns: ['chat-unseen'],
+      runs: [testChatId('chat-unseen'), testChatId('chat-other-build')],
+      stoppableRuns: [testChatId('chat-unseen')],
     });
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
@@ -902,7 +904,11 @@ describe('project route session identity', () => {
     await screen.findAllByTestId('project-session');
     const session = sessionsActor.getSnapshot().context.refs[projectA];
     expect(session).toBeDefined();
-    session?.send({ type: 'projectedRunsChanged', runs: ['chat-unseen'], stoppableRuns: ['chat-unseen'] });
+    session?.send({
+      type: 'projectedRunsChanged',
+      runs: [testChatId('chat-unseen')],
+      stoppableRuns: [testChatId('chat-unseen')],
+    });
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await waitFor(() => {
@@ -1050,8 +1056,8 @@ describe('project route session identity', () => {
   it('forwards a trusted created chat to the active project session', async () => {
     getProjectRouteAccess.mockResolvedValue(ready(projectA));
     renderRouteProvider({
-      requestedChatId: 'chat-created',
-      createdChatId: 'chat-created',
+      requestedChatId: testChatId('chat-created'),
+      createdChatId: testChatId('chat-created'),
     });
 
     await screen.findAllByTestId('project-session');
@@ -2032,7 +2038,7 @@ describe('A0.2 the same project keeps its editor (I20, D7)', () => {
     noticeKinds.length = 0;
 
     await act(async () => {
-      resolveFocusedChat(projectA, 'chat-3');
+      resolveFocusedChat(projectA, testChatId('chat-3'));
       await Promise.resolve();
     });
     await flushTasks();
@@ -2064,7 +2070,7 @@ describe('A6d the editor follows the chat the route shows (D21 round 1)', () => 
     renderHost('/w/ws/alpha');
     await flushTasks();
     await act(async () => {
-      resolveFocusedChat(projectA, 'chat-3');
+      resolveFocusedChat(projectA, testChatId('chat-3'));
       await Promise.resolve();
     });
     await flushTasks();
@@ -2072,7 +2078,7 @@ describe('A6d the editor follows the chat the route shows (D21 round 1)', () => 
 
     /* A chat focused in the editor itself (Fix with AI, a conflict's chat) reaches the URL too. */
     await act(async () => {
-      resolveFocusedChat(projectA, 'chat-4');
+      resolveFocusedChat(projectA, testChatId('chat-4'));
       await Promise.resolve();
     });
     await flushTasks();
@@ -2095,7 +2101,7 @@ describe('A6d a chatless return shows the chat the editor kept (A0.1 I2 witness,
     renderHost('/w/ws/alpha');
     await flushTasks();
     await act(async () => {
-      resolveFocusedChat(projectA, 'chat-1');
+      resolveFocusedChat(projectA, testChatId('chat-1'));
       await Promise.resolve();
     });
     await flushTasks();
@@ -2219,7 +2225,7 @@ describe('A0.2 ProjectSessionsHost (S29, S34)', () => {
     expect(globalThis.location.pathname).toBe('/w/ws/alpha');
 
     await act(async () => {
-      resolveFocusedChat(projectA, 'chat-7');
+      resolveFocusedChat(projectA, testChatId('chat-7'));
       await Promise.resolve();
     });
     await flushTasks();
@@ -2611,7 +2617,7 @@ describe('round 9: the editor corrects a chat the URL named but could not focus 
     expect(providerRequestsOf(projectA).at(-1)).toMatchObject({ requestedChatId: 'chat-gone' });
 
     await act(async () => {
-      resolveFocusedChat(projectA, 'chat-9');
+      resolveFocusedChat(projectA, testChatId('chat-9'));
       await Promise.resolve();
     });
     await flushTasks();

@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CadAgentConfigInput, CadAgentExecution, TauAgentHostId } from '@taucad/chat';
 import type { CadReference } from '@taucad/chat/references';
 import { getCadSystemPrompt, getChatStateNote, getConversationLogNote } from '@taucad/chat/prompts';
@@ -187,7 +188,7 @@ const hostModel = (agent: TauAgentConfigInput, model: ResolvedModel['model']): A
  */
 export const agentHostClientConfig = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly resolvedModel: ResolvedModel;
 }): Pick<AgentHostClientOptions, 'systemPrompt' | 'systemPromptBlocks' | 'model' | 'testingEnabled'> => {
   const { agent } = input;
@@ -208,7 +209,7 @@ export const agentHostClientConfig = (input: {
  */
 export const agentHostConfig = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: string;
   readonly resolvedModel: ResolvedModel;
   readonly references?: readonly CadReference[] | undefined;
@@ -260,7 +261,7 @@ export const agentHostConfig = (input: {
  */
 const externalAgentContext = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
 }): AgentHostExternalContext => {
   const { agent } = input;
   const prompt = getCadSystemPrompt(agent.kernel, agent.mode, agent.testingEnabled, {
@@ -280,7 +281,7 @@ const externalAgentContext = (input: {
  */
 export const hostAdmission = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly resolveModel: (modelId: string) => ResolvedModel;
   readonly trigger: TurnTrigger;
   /** The geometry references the turn's user message carries (blueprint D6). */

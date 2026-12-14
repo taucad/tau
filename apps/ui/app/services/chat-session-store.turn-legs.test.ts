@@ -4,6 +4,7 @@
  * on the same HA0-shaped harness as `chat-session-store.turn-only.test.ts`: the real store, its real session machine
  * and the machine's real admission over an in-memory device.
  */
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/chat-projection.fixture.js';
@@ -38,7 +39,6 @@ import {
   writerLocked,
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Device, Log, Respond, Tab } from '#services/chat-session-store.turn-release.fixture.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
@@ -128,7 +128,7 @@ const seeded = (chatId: string): Device => {
 
 describe('difference 6: the sidebar Stop over a held seed', () => {
   it('a seed held behind another tab’s run with its cancel sent: nothing more is sent, and it is admitted once that run ends', async () => {
-    const chatId = 'chat_sidebar_held_seed';
+    const chatId = testChatId('chat_sidebar_held_seed');
     const tab = await openTab(seeded(chatId), chatId);
     try {
       const log = createLog(tab.store, chatId);
@@ -184,7 +184,7 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
   };
 
   it('the turn released by L2 at the take-back’s record load: one cancel names the live run, after the Stop is let go', async () => {
-    await onQuietLog('chat_take_back_by_l2', { answer }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_take_back_by_l2'), { answer }, async (tab, log) => {
       await heldOver(tab, log, regenerate('e'));
       const events = machineEvents(tab);
       tab.store.stopRun(tab.chatId, 'stop-button');
@@ -201,7 +201,7 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
   });
 
   it('the turn released by withdrawTurn, the record load not yet caught up: one cancel names the live run, after the Stop is let go', async () => {
-    await onQuietLog('chat_take_back_by_withdraw', { answer }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_take_back_by_withdraw'), { answer }, async (tab, log) => {
       await heldOver(tab, log, regenerate('e'));
       /* A further page of the log is announced, so the projection is not caught up and L2 does not read it. */
       publishLogPage(tab.store, tab.chatId, [], { cursor: 2, endCursor: 3 });
@@ -236,7 +236,7 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
     'a gesture held unread before the first read, whose read lands while the take-back is written ($name): one cancel',
     async ({ second, delivered }) => {
       /* A reloaded page whose first read is pending: S's replay waits for its host, so the page holds no turn. */
-      const { tab, log } = await reloadOverWaitingSend(`chat_take_back_unread_${delivered}`, answer, {
+      const { tab, log } = await reloadOverWaitingSend(testChatId(`chat_take_back_unread_${delivered}`), answer, {
         firstRead: false,
       });
       try {
@@ -284,7 +284,7 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
     'a second gesture made inside the take-back from %s: its field is unknown, nothing is emitted, and one cancel follows the end',
     async (from) => {
       /* A reloaded page: S waits for its host and the page holds no turn for it, so the machine is idle. */
-      const { tab, log } = await reloadOverWaitingSend(`chat_take_back_from_${from}`, answer);
+      const { tab, log } = await reloadOverWaitingSend(testChatId(`chat_take_back_from_${from}`), answer);
       try {
         await vi.waitFor(() => {
           expect(tab.store.getChatStatus(tab.chatId)).toBe('submitted');
@@ -343,7 +343,7 @@ describe('the host wait with no turn: another tab’s entry replayed here', () =
     'answered with a wait and then $name, the wait ends in that step and the machine is not moved',
     async ({ name, reply }) => {
       const device = createDevice();
-      const chatId = `chat_wait_other_tab_${name.replaceAll(' ', '_')}`;
+      const chatId = testChatId(`chat_wait_other_tab_${name.replaceAll(' ', '_')}`);
       /* The owner's own re-sends keep waiting, so it never holds the delivery lock for good. */
       const owner = await openTab(device, chatId, {
         answer: answering(startCommandIdOf(testRunId('s')), writerLocked, writerLocked),
@@ -389,7 +389,7 @@ describe('the host wait with no turn: another tab’s entry replayed here', () =
 
 describe('difference 8: the remaining legs', () => {
   it('a queued send, and an edit made before the first read: nothing goes to the composer, and the send is delivered once after the edit’s run', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_queued_edit');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_queued_edit'));
     try {
       const returned = vi.fn();
       tab.store.subscribeDraftReturned(tab.chatId, returned);
@@ -421,7 +421,7 @@ describe('difference 8: the remaining legs', () => {
   });
 
   it('a queued send, and a continue made before the first read: nothing goes to the composer, and the send is delivered once after the continue’s run', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_queued_continue');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_queued_continue'));
     try {
       const returned = vi.fn();
       tab.store.subscribeDraftReturned(tab.chatId, returned);
@@ -462,7 +462,7 @@ describe('difference 8: the remaining legs', () => {
   });
 
   it('a gesture made while the read is lost over a live run asks it once, and across a projection reset is admitted when the read shows that run ended', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_lost_reset');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_lost_reset'));
     try {
       const rows = [admitted(0, testRunId('run_z'), 'z'), lifecycleRow(1, 'running', testRunId('run_z'))];
       publishLogRows(tab.store, tab.chatId, rows);

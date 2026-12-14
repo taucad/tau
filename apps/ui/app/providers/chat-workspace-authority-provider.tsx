@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ProviderCapabilities } from '@taucad/filesystem';
@@ -25,7 +26,7 @@ type ChatWorkspaceAuthorityContextValue = Readonly<{
    * Say where this chat's next turn works: write the checkout to the chat's
    * record, which the host's placement reads (TS-R12).
    */
-  placeChat: (chatId: string, checkoutId: string) => Promise<void>;
+  placeChat: (chatId: ChatId, checkoutId: string) => Promise<void>;
   /**
    * Say this chat exists to resolve one conflicted revision (S33, AC14): its
    * turns land on the checkout of the branch the decision lands on. Only the
@@ -33,7 +34,7 @@ type ChatWorkspaceAuthorityContextValue = Readonly<{
    * reads with the `revisions` tool's `conflict` action.
    */
   bindConflict: (
-    chatId: string,
+    chatId: ChatId,
     conflict: Readonly<{
       revisionId: string;
       paths: readonly string[];

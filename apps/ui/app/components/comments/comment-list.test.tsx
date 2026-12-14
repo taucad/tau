@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -35,7 +36,7 @@ describe('MessageCommentList', () => {
   it("should show a sent message's pins in the viewer from its last row, and hide them again", async () => {
     const user = userEvent.setup();
     render(
-      <ShownCommentsProvider chatId='chat-1'>
+      <ShownCommentsProvider chatId={testChatId('chat-1')}>
         <MessageCommentList messageId='msg-1' annotations={pinned} />
         <Shown />
       </ShownCommentsProvider>,
@@ -53,7 +54,7 @@ describe('MessageCommentList', () => {
 
   it('should offer no viewer row for comments pinned only on pictures, or outside a chat', () => {
     const { rerender } = render(
-      <ShownCommentsProvider chatId='chat-1'>
+      <ShownCommentsProvider chatId={testChatId('chat-1')}>
         <MessageCommentList messageId='msg-1' annotations={onPicture} />
       </ShownCommentsProvider>,
     );
@@ -66,7 +67,7 @@ describe('MessageCommentList', () => {
   it("should not show one chat's sent comments once another chat is open", async () => {
     const user = userEvent.setup();
     const { rerender } = render(
-      <ShownCommentsProvider chatId='chat-1'>
+      <ShownCommentsProvider chatId={testChatId('chat-1')}>
         <MessageCommentList messageId='msg-1' annotations={pinned} />
         <Shown />
       </ShownCommentsProvider>,
@@ -74,7 +75,7 @@ describe('MessageCommentList', () => {
     await user.click(screen.getByRole('button', { name: 'Show in viewer' }));
 
     rerender(
-      <ShownCommentsProvider chatId='chat-2'>
+      <ShownCommentsProvider chatId={testChatId('chat-2')}>
         <Shown />
       </ShownCommentsProvider>,
     );

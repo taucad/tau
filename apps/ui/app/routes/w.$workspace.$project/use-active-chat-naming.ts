@@ -1,3 +1,5 @@
+import { hostChatIdOf } from '#services/agent-chat-id.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useEffect, useRef, useState } from 'react';
 import type { MyUIMessage } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
@@ -26,7 +28,7 @@ export function useActiveChatNaming({
   readonly isChatsLoading: boolean;
   /** True while the chat's request is sent and nothing has come back yet. */
   readonly isAwaitingFirstStep?: boolean;
-  readonly applyGeneratedChatName: (chatId: string, name: string) => Promise<unknown>;
+  readonly applyGeneratedChatName: (chatId: ChatId, name: string) => Promise<unknown>;
 }): boolean {
   const client = useProjectNameClient();
   /*
@@ -61,8 +63,10 @@ export function useActiveChatNaming({
       try {
         const name = await client.generate({ projectId, text });
         const trimmed = name.trim();
-        if (trimmed) {
-          await applyGeneratedChatName(activeChat.id, trimmed);
+        /* The open chat's record names it; a record the kind refuses is never open, so it is never named here. */
+        const chatId = hostChatIdOf(activeChat.id);
+        if (trimmed && chatId !== undefined) {
+          await applyGeneratedChatName(chatId, trimmed);
         }
       } catch (error) {
         console.error('Failed to generate chat name:', error);

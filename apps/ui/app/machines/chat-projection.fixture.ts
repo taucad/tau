@@ -11,7 +11,7 @@ import { runOfStart } from '#services/agent-ids.fixture.js';
 
 type ProjectionReader = Pick<ChatSessionStore, 'receiveHostReadAnswer'>;
 /** A chat id, or one working copy's chat ({@link ChatKey}) while another copy holds the same id. */
-type ChatReference = string | ChatKey;
+type ChatReference = ChatId | ChatKey;
 
 /**
  * One durable row of a test chat's log.

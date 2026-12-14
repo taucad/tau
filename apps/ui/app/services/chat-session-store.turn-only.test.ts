@@ -6,6 +6,7 @@
  * admission over an in-memory device (the HA0 harness's shape); no turn is injected. Rows that state a difference of
  * the blueprint's table under Design points name it.
  */
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
@@ -56,7 +57,6 @@ import {
   replayed,
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Admit, Answer, Device, Log, Respond, Tab } from '#services/chat-session-store.turn-release.fixture.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
@@ -76,7 +76,7 @@ afterEach(() => {
 describe('TD3: an answer this page receives releases the turn in that step', () => {
   describe('row 1: applied and durable', () => {
     it('first dispatch: the turn is kept until the log shows its run ended (L1)', async () => {
-      await onQuietLog('chat_td3_1_first', {}, async (tab, log) => {
+      await onQuietLog(testChatId('chat_td3_1_first'), {}, async (tab, log) => {
         await tab.store.requestTurn(tab.chatId, send('x'));
         await vi.waitFor(() => {
           expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
@@ -98,7 +98,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
 
     it('replay: a re-send applied keeps the turn until the log shows its run ended (L1)', async () => {
       await onQuietLog(
-        'chat_td3_1_replay',
+        testChatId('chat_td3_1_replay'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked) },
         async (tab, log) => {
           await keptOnWait(tab, 'x');
@@ -125,7 +125,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 2: a wait code for a queued send', () => {
     it('first dispatch: the turn is kept and the host wait stands', async () => {
       await onQuietLog(
-        'chat_td3_2_first',
+        testChatId('chat_td3_2_first'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, unanswered) },
         async (tab) => {
           await keptOnWait(tab, 'x');
@@ -138,7 +138,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
 
     it('replay: a re-send answered with a wait again keeps the turn and the wait', async () => {
       await onQuietLog(
-        'chat_td3_2_replay',
+        testChatId('chat_td3_2_replay'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, writerLocked) },
         async (tab) => {
           await keptOnWait(tab, 'x');
@@ -155,7 +155,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 3: refused for good', () => {
     it('first dispatch: released to refused, stamped in the same step', async () => {
       await onQuietLog(
-        'chat_td3_3_first',
+        testChatId('chat_td3_3_first'),
         { answer: answering(startCommandIdOf(testRunId('x')), refusedForGood) },
         async (tab) => {
           await tab.store.requestTurn(tab.chatId, send('x'));
@@ -170,7 +170,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
 
     it('first dispatch of a regenerate, any refusal (a wait code too): released to refused, stamped', async () => {
       await onQuietLog(
-        'chat_td3_3_regenerate',
+        testChatId('chat_td3_3_regenerate'),
         { answer: answering(startCommandIdOf(testRunId('r')), writerLocked) },
         async (tab) => {
           await tab.store.requestTurn(tab.chatId, regenerate('r'));
@@ -185,7 +185,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
 
     it('replay: released to refused, the host wait ends in the step, and no backoff re-send follows', async () => {
       await onQuietLog(
-        'chat_td3_3_replay',
+        testChatId('chat_td3_3_replay'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, refusedForGood) },
         async (tab) => {
           await keptOnWait(tab, 'x');
@@ -208,7 +208,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 4: another throw', () => {
     it('first dispatch: released to refused, stamped', async () => {
       await onQuietLog(
-        'chat_td3_4_first',
+        testChatId('chat_td3_4_first'),
         { answer: answering(startCommandIdOf(testRunId('r')), throwing) },
         async (tab) => {
           await tab.store.requestTurn(tab.chatId, regenerate('r'));
@@ -222,7 +222,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
 
     it('replay: released to idle with nothing stamped, and the host wait ends in the step', async () => {
       await onQuietLog(
-        'chat_td3_4_replay',
+        testChatId('chat_td3_4_replay'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, throwing) },
         async (tab) => {
           await keptOnWait(tab, 'x');
@@ -241,7 +241,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 5: applied with nothing to do', () => {
     it('first dispatch naming no run: released to idle; the entry stays prepared, as built', async () => {
       await onQuietLog(
-        'chat_td3_5_first',
+        testChatId('chat_td3_5_first'),
         { answer: answering(startCommandIdOf(testRunId('x')), nothingApplied, nothingApplied) },
         async (tab) => {
           await tab.store.requestTurn(tab.chatId, send('x'));
@@ -258,7 +258,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 6: the entry leaves the outbox with no answer to this page', () => {
     it('Remove: released to idle by L2', async () => {
       await onQuietLog(
-        'chat_td3_6_remove',
+        testChatId('chat_td3_6_remove'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, unanswered) },
         async (tab) => {
           await keptOnWait(tab, 'x');
@@ -278,7 +278,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
       { name: 'thrown', reply: throwing },
     ])('$name: this tab keeps its turn, the entry still prepared', async ({ name, reply }) => {
       const device = createDevice();
-      const chatId = `chat_td3_7_${name.replaceAll(' ', '_')}`;
+      const chatId = testChatId(`chat_td3_7_${name.replaceAll(' ', '_')}`);
       const tab = await openTab(device, chatId, {
         answer: answering(startCommandIdOf(testRunId('x')), writerLocked, unanswered),
       });
@@ -313,7 +313,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 8: a Stop takes the send back', () => {
     it('the composer’s Stop over a waiting send: withdrawn, offered to the composer, the machine idle', async () => {
       await onQuietLog(
-        'chat_td3_8',
+        testChatId('chat_td3_8'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, unanswered) },
         async (tab) => {
           await keptOnWait(tab, 'x');
@@ -333,7 +333,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 9: an aborted command is not an outcome', () => {
     it('deleting the chat while its command is out aborts it: nothing is stamped and nothing is sent again', async () => {
       const device = createDevice();
-      const chatId = 'chat_td3_9';
+      const chatId = testChatId('chat_td3_9');
       const late = Promise.withResolvers<Answer>();
       const tab = await openTab(device, chatId, {
         answer: answering(startCommandIdOf(testRunId('r')), async () => late.promise),
@@ -360,7 +360,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
   describe('row 10: the chat’s read is refused for good', () => {
     it('a dispatched turn goes to refused, with nothing stamped (L3)', async () => {
       await onQuietLog(
-        'chat_td3_10',
+        testChatId('chat_td3_10'),
         { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, unanswered) },
         async (tab) => {
           await keptOnWait(tab, 'x');
@@ -376,7 +376,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
 
   describe('row 11: the host died with the run', () => {
     it('the settler’s terminal row releases the turn by L1', async () => {
-      await onQuietLog('chat_td3_11', {}, async (tab, log) => {
+      await onQuietLog(testChatId('chat_td3_11'), {}, async (tab, log) => {
         await tab.store.requestTurn(tab.chatId, regenerate('r'));
         await vi.waitFor(() => {
           expect(sent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
@@ -399,7 +399,7 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
 
 describe('TD2: the release function’s level rules', () => {
   it('L1: a pause keeps a start’s turn', async () => {
-    await onQuietLog('chat_td2_l1_pause', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_td2_l1_pause'), {}, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
         expect(sent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
@@ -419,7 +419,7 @@ describe('TD2: the release function’s level rules', () => {
   });
 
   it('L1: an end at a continue’s own attempt keeps its turn; an end above it releases it', async () => {
-    await onQuietLog('chat_td2_l1', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_td2_l1'), {}, async (tab, log) => {
       const refused = { code: 'INVALID_REQUEST', message: 'Refused.', status: 400 };
       log.read([
         admitted(0, testRunId('continued'), 'c'),
@@ -452,7 +452,7 @@ describe('TD2: the release function’s level rules', () => {
   });
 
   it('L3: a gesture held over a live run is refused when the read is refused for good', async () => {
-    await onQuietLog('chat_td2_l3', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_td2_l3'), {}, async (tab, log) => {
       log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
@@ -467,7 +467,7 @@ describe('TD2: the release function’s level rules', () => {
   });
 
   it('L4: a gesture held over a live run is admitted once when that run ends', async () => {
-    await onQuietLog('chat_td2_l4', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_td2_l4'), {}, async (tab, log) => {
       log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
@@ -482,7 +482,7 @@ describe('TD2: the release function’s level rules', () => {
   });
 
   it('L5: a gesture held unread before the first read asks the live run it then shows to stop, once', async () => {
-    const tab = await openTab(createDevice(), 'chat_td2_l5');
+    const tab = await openTab(createDevice(), testChatId('chat_td2_l5'));
     try {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
@@ -517,7 +517,7 @@ describe('TD2: the release function’s level rules', () => {
 describe('difference 6: the sidebar Stop', () => {
   it('after a reload whose replay waits, an edit parked in admission is withdrawn by the sidebar Stop and never sent', async () => {
     const { tab } = await reloadOverWaitingSend(
-      'chat_sidebar_parked_edit',
+      testChatId('chat_sidebar_parked_edit'),
       answering(startCommandIdOf(testRunId('s')), writerLocked, writerLocked),
     );
     try {
@@ -544,7 +544,7 @@ describe('difference 6: the sidebar Stop', () => {
 
   it('pressed while the command is out and then answered with a wait, it takes the send back', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('x'))]);
-    await onQuietLog('chat_sidebar_out_then_wait', { answer: answers.respond }, async (tab) => {
+    await onQuietLog(testChatId('chat_sidebar_out_then_wait'), { answer: answers.respond }, async (tab) => {
       const returned = vi.fn();
       tab.store.subscribeDraftReturned(tab.chatId, returned);
       await tab.store.requestTurn(tab.chatId, send('x'));
@@ -570,7 +570,7 @@ describe('difference 6: the sidebar Stop', () => {
     { page: 'the page that first dispatched it', reload: false },
     { page: 'a reloaded page', reload: true },
   ])('over a send waiting for its host on $page, it takes the send back and is let go', async ({ reload }) => {
-    const chatId = `chat_sidebar_waiting_${reload ? 'reload' : 'first'}`;
+    const chatId = testChatId(`chat_sidebar_waiting_${reload ? 'reload' : 'first'}`);
     const answer = answering(startCommandIdOf(testRunId('s')), writerLocked, writerLocked);
     const opened = reload
       ? await reloadOverWaitingSend(chatId, answer)
@@ -603,7 +603,7 @@ describe('difference 6: the sidebar Stop', () => {
   });
 
   it('over a regenerate held behind another tab’s run with its cancel sent, it sends nothing more and the regenerate is admitted once that run ends', async () => {
-    await onQuietLog('chat_sidebar_held_gesture', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_sidebar_held_gesture'), {}, async (tab, log) => {
       log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
@@ -623,7 +623,7 @@ describe('difference 6: the sidebar Stop', () => {
   });
 
   it('a regenerate made after the sidebar Stop over this page’s running edit is held until that run ends, then admitted', async () => {
-    await onQuietLog('chat_sidebar_then_gesture_own', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_sidebar_then_gesture_own'), {}, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('x'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
@@ -649,7 +649,7 @@ describe('difference 6: the sidebar Stop', () => {
   });
 
   it('a regenerate made after the sidebar Stop over another tab’s run is held in holding.log.asked until it ends', async () => {
-    await onQuietLog('chat_sidebar_then_gesture_observed', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_sidebar_then_gesture_observed'), {}, async (tab, log) => {
       log.read([admitted(0, testRunId('run_b'), 'b'), lifecycleRow(1, 'running', testRunId('run_b'))]);
       sidebarStop(tab);
       await vi.waitFor(() => {
@@ -677,7 +677,7 @@ describe('difference 6: the sidebar Stop', () => {
 describe('difference 7: another tab’s run opens while this page is admitting', () => {
   it('the admission proceeds and the host answers', async () => {
     await onQuietLog(
-      'chat_difference_7',
+      testChatId('chat_difference_7'),
       { answer: (command) => (command.type === 'start' ? chatRunLive(command) : applied(command)) },
       async (tab, log) => {
         armChatTurnHold('admission');
@@ -706,7 +706,7 @@ describe('difference 7: another tab’s run opens while this page is admitting',
 describe('difference 14: a Stop pressed while a command is out after L1 released its turn', () => {
   it('no cancel goes out while the command is out; on acceptance exactly one cancel, naming the live run B', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('x'))]);
-    await onQuietLog('chat_difference_14', { answer: answers.respond }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_difference_14'), { answer: answers.respond }, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('x'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
@@ -743,7 +743,7 @@ describe('difference 14: a Stop pressed while a command is out after L1 released
 
 describe('a gesture held over this page’s turn, released in a read that also shows another run live (R1’s shape)', () => {
   it('an edit whose Stop was asked after its command was accepted (an untargeted Stop): one cancel names the live run', async () => {
-    await onQuietLog('chat_r1_shape_untargeted', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_r1_shape_untargeted'), {}, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('x'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
@@ -780,7 +780,7 @@ describe('a gesture held over this page’s turn, released in a read that also s
   });
 
   it('a queued send whose targeted Stop this read lets go: one cancel names the live run, and the gesture is admitted when it ends', async () => {
-    await onQuietLog('chat_r1_shape_targeted', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_r1_shape_targeted'), {}, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, send('x'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
@@ -812,7 +812,7 @@ describe('a gesture held over this page’s turn, released in a read that also s
   });
 
   it('a fresh gesture from idle over a stale untargeted Stop is sent live, and its one cancel names the live run', async () => {
-    await onQuietLog('chat_r1_shape_stale_stop', {}, async (tab, log) => {
+    await onQuietLog(testChatId('chat_r1_shape_stale_stop'), {}, async (tab, log) => {
       log.read([admitted(0, testRunId('run_a'), 'a'), lifecycleRow(1, 'running', testRunId('run_a'))]);
       tab.store.stopRun(tab.chatId, 'stop-button');
       await vi.waitFor(() => {
@@ -867,7 +867,7 @@ describe('a Stop’s take-back of a waiting send with an edit held over its turn
   it.each(['stop-button', 'close-chat'] as const)(
     'by the %s: from the take-back’s press exactly one cancel, naming the live run, after the take-back’s Stop is let go',
     async (origin) => {
-      await onQuietLog(`chat_take_back_held_${origin}`, { answer }, async (tab, log) => {
+      await onQuietLog(testChatId(`chat_take_back_held_${origin}`), { answer }, async (tab, log) => {
         await heldOverWaitingSend(tab, log);
         const returned = vi.fn();
         tab.store.subscribeDraftReturned(tab.chatId, returned);
@@ -893,7 +893,7 @@ describe('a Stop’s take-back of a waiting send with an edit held over its turn
   );
 
   it('a second gesture made inside the take-back replaces the held one, emits nothing, and the same one cancel follows', async () => {
-    await onQuietLog('chat_take_back_second_gesture', { answer }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_take_back_second_gesture'), { answer }, async (tab, log) => {
       await heldOverWaitingSend(tab, log);
       const gate = Promise.withResolvers<void>();
       const write = queueStoreOf(tab).update.bind(queueStoreOf(tab));
@@ -923,7 +923,7 @@ describe('a Stop’s take-back of a waiting send with an edit held over its turn
 
   it('the end where another page handed the send over first: no live-run cancel while that targeted Stop is pending, then one', async () => {
     const device = createDevice();
-    const chatId = 'chat_take_back_handed_elsewhere';
+    const chatId = testChatId('chat_take_back_handed_elsewhere');
     const tab = await openTab(device, chatId, { answer });
     try {
       const log = createLog(tab.store, chatId);
@@ -998,7 +998,7 @@ describe('a Stop pressed while a replay is out, the replay then refused for good
         await replay.promise;
         return answer(command);
       };
-      await onQuietLog(`chat_unsent_${name.replaceAll(' ', '_')}`, { answer: respond }, async (tab) => {
+      await onQuietLog(testChatId(`chat_unsent_${name.replaceAll(' ', '_')}`), { answer: respond }, async (tab) => {
         await keptOnWait(tab, 's');
         await replayed(tab, startCommandIdOf(testRunId('s')));
         const returned = vi.fn();
@@ -1026,7 +1026,7 @@ describe('the host wait with no turn held ends by its command id', () => {
     'after a reload, a replay answered with a wait and then $name ends the wait in that step',
     async ({ name, reply }) => {
       const { tab } = await reloadOverWaitingSend(
-        `chat_wait_no_turn_${name.replaceAll(' ', '_')}`,
+        testChatId(`chat_wait_no_turn_${name.replaceAll(' ', '_')}`),
         answering(startCommandIdOf(testRunId('s')), writerLocked, reply),
       );
       try {
@@ -1046,7 +1046,7 @@ describe('the host wait with no turn held ends by its command id', () => {
 
   it('while such a replay is answered with a wait the chat is submitted, and the Stop takes the send back', async () => {
     const { tab } = await reloadOverWaitingSend(
-      'chat_wait_no_turn_stop',
+      testChatId('chat_wait_no_turn_stop'),
       answering(startCommandIdOf(testRunId('s')), writerLocked, writerLocked),
     );
     try {
@@ -1073,7 +1073,7 @@ describe('the host wait with no turn held ends by its command id', () => {
           ? writerLocked(command)
           : refusedForGood(command)
         : applied(command);
-    await onQuietLog('chat_wait_no_turn_retry', { answer: respond }, async (tab) => {
+    await onQuietLog(testChatId('chat_wait_no_turn_retry'), { answer: respond }, async (tab) => {
       await keptOnWait(tab, 'x');
       await vi.waitFor(() => {
         expect(runState(tab)).toBe('refused');
@@ -1097,7 +1097,7 @@ describe('the host wait with no turn held ends by its command id', () => {
 describe('difference 11: a replay answered applied-with-nothing that names its run live', () => {
   it('the entry is acknowledged, the turn kept, and the next send waits until that run ends', async () => {
     await onQuietLog(
-      'chat_difference_11',
+      testChatId('chat_difference_11'),
       { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, nothingNamingLive) },
       async (tab, log) => {
         await keptOnWait(tab, 'x');
@@ -1131,7 +1131,7 @@ describe('difference 11: a replay answered applied-with-nothing that names its r
 describe('L3 with a command out', () => {
   it('a gesture admitted while the read is refused for good goes to refused, is sent once, and its answer changes nothing', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_l3_command_out', { answer: answers.respond, observed: true }, async (tab) => {
+    await onQuietLog(testChatId('chat_l3_command_out'), { answer: answers.respond, observed: true }, async (tab) => {
       tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'unreadable' });
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
@@ -1152,7 +1152,7 @@ describe('L3 with a command out', () => {
 describe('L2’s order: a queued send’s command is in flight before the release function runs for its dispatch', () => {
   it('snapshots between the admission and the prepare write, and between that write and the answer, release nothing', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('x'))]);
-    await onQuietLog('chat_l2_order', { answer: answers.respond }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_l2_order'), { answer: answers.respond }, async (tab, log) => {
       const gate = Promise.withResolvers<void>();
       const update = queueStoreOf(tab).update.bind(queueStoreOf(tab));
       let writes = 0;
@@ -1196,7 +1196,7 @@ describe('L2’s order: a queued send’s command is in flight before the releas
 describe('difference 8: a queued send before the session’s first read waits in the queue', () => {
   it('the advance holds it with log-not-caught-up, sends the machine nothing, and a Stop takes it back', async () => {
     const info = vi.spyOn(console, 'info');
-    const tab = await openTab(createDevice(), 'chat_d8_stop');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_stop'));
     try {
       await tab.store.requestTurn(tab.chatId, send('s'));
       await vi.waitFor(() => {
@@ -1219,7 +1219,7 @@ describe('difference 8: a queued send before the session’s first read waits in
   });
 
   it('a regenerate made meanwhile leaves it queued; after a quiet first read the send is delivered once, after the regenerate’s run', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_second_gesture');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_second_gesture'));
     try {
       await tab.store.requestTurn(tab.chatId, send('s'));
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
@@ -1255,7 +1255,7 @@ describe('difference 8: a queued send before the session’s first read waits in
   ])(
     'after the first read, with the log’s last run $last, it is delivered: $delivered',
     async ({ last, rows, delivered }) => {
-      const tab = await openTab(createDevice(), `chat_d8_after_${last}`);
+      const tab = await openTab(createDevice(), testChatId(`chat_d8_after_${last}`));
       try {
         await tab.store.requestTurn(tab.chatId, send('s'));
         await settle();
@@ -1280,7 +1280,7 @@ describe('difference 8: a queued send before the session’s first read waits in
   );
 
   it('behind a live run it waits, and that run is not asked to stop', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_live');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_live'));
     try {
       await tab.store.requestTurn(tab.chatId, send('s'));
       await settle();
@@ -1298,7 +1298,7 @@ describe('difference 8: a queued send before the session’s first read waits in
   });
 
   it('a read refused for good before any read leaves it queued, neither parked nor offered', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_refused', { observed: true });
+    const tab = await openTab(createDevice(), testChatId('chat_d8_refused'), { observed: true });
     try {
       const returned = vi.fn();
       tab.store.subscribeDraftReturned(tab.chatId, returned);
@@ -1317,7 +1317,7 @@ describe('difference 8: a queued send before the session’s first read waits in
   });
 
   it('after a first read, a send whose read is then lost is delivered, as built', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_lost');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_lost'));
     try {
       const log = createLog(tab.store, tab.chatId);
       log.read([]);
@@ -1332,7 +1332,7 @@ describe('difference 8: a queued send before the session’s first read waits in
   });
 
   it('after a reset over a run last read live it stays a queued row, and is delivered once the read shows that run completed', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_reset');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_reset'));
     try {
       const rows = [admitted(0, testRunId('run_z'), 'z'), lifecycleRow(1, 'running', testRunId('run_z'))];
       publishLogRows(tab.store, tab.chatId, rows);
@@ -1359,7 +1359,7 @@ describe('difference 8: a queued send before the session’s first read waits in
 
 describe('difference 8: an edit, regenerate or continue before the session’s first read', () => {
   it('on a quiet first read it is admitted and nothing is stopped', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_gesture_quiet');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_gesture_quiet'));
     try {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
@@ -1379,7 +1379,7 @@ describe('difference 8: an edit, regenerate or continue before the session’s f
   });
 
   it('a first read of a live run asks it to stop once, and the gesture is admitted when it ends', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_gesture_live');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_gesture_live'));
     try {
       const stops = vi.fn();
       tab.session.stateActorRef.on('stopTurnRequest', stops);
@@ -1401,7 +1401,7 @@ describe('difference 8: an edit, regenerate or continue before the session’s f
   });
 
   it('a projection caught up before its first answer does not count as read', async () => {
-    const tab = await openTab(createDevice(), 'chat_d8_not_read');
+    const tab = await openTab(createDevice(), testChatId('chat_d8_not_read'));
     try {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await settle();
@@ -1414,7 +1414,7 @@ describe('difference 8: an edit, regenerate or continue before the session’s f
   });
 
   it('while a read is lost after a first read: admitted at once over a quiet log; over a live one asked once, then admitted', async () => {
-    const quiet = await openTab(createDevice(), 'chat_d8_lost_quiet');
+    const quiet = await openTab(createDevice(), testChatId('chat_d8_lost_quiet'));
     try {
       createLog(quiet.store, quiet.chatId).read([]);
       quiet.store.receiveHostReadAnswer(quiet.chatId, { status: 'refused', reason: 'identity-mismatch' });
@@ -1425,7 +1425,7 @@ describe('difference 8: an edit, regenerate or continue before the session’s f
     } finally {
       quiet.close();
     }
-    const live = await openTab(createDevice(), 'chat_d8_lost_live');
+    const live = await openTab(createDevice(), testChatId('chat_d8_lost_live'));
     try {
       const rows = [admitted(0, testRunId('run_z'), 'z'), lifecycleRow(1, 'running', testRunId('run_z'))];
       publishLogRows(live.store, live.chatId, rows);
@@ -1464,7 +1464,7 @@ describe('disposal of an unviewed session whose turn is released', () => {
       await replay.promise;
       return reply(command);
     });
-    await onQuietLog(`chat_dispose_${name.split(' ')[0]}`, { answer: respond }, async (tab) => {
+    await onQuietLog(testChatId(`chat_dispose_${name.split(' ')[0]}`), { answer: respond }, async (tab) => {
       await keptOnWait(tab, 'x');
       tab.store.release(tab.chatId);
       await settle();
@@ -1478,7 +1478,7 @@ describe('disposal of an unviewed session whose turn is released', () => {
 
   it('L2 (the send removed): disposed', async () => {
     await onQuietLog(
-      'chat_dispose_l2',
+      testChatId('chat_dispose_l2'),
       { answer: answering(startCommandIdOf(testRunId('x')), writerLocked, unanswered) },
       async (tab) => {
         await keptOnWait(tab, 'x');
@@ -1495,7 +1495,7 @@ describe('disposal of an unviewed session whose turn is released', () => {
 
   it('L1 while the command is out: disposed only after the answer, which still acknowledges the outbox entry', async () => {
     const device = createDevice();
-    const chatId = 'chat_dispose_l1_out';
+    const chatId = testChatId('chat_dispose_l1_out');
     const answers = createAnswers([startCommandIdOf(testRunId('x'))]);
     const tab = await openTab(device, chatId, { answer: answers.respond });
     try {
@@ -1540,7 +1540,7 @@ describe('disposal of an unviewed session whose turn is released', () => {
 
   it('L3 while the command is out: disposed only after the answer', async () => {
     const answers = createAnswers([startCommandIdOf(testRunId('r'))]);
-    await onQuietLog('chat_dispose_l3_out', { answer: answers.respond, observed: true }, async (tab) => {
+    await onQuietLog(testChatId('chat_dispose_l3_out'), { answer: answers.respond, observed: true }, async (tab) => {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('r'))]);
@@ -1570,7 +1570,7 @@ describe('disposal of an unviewed session whose turn is released', () => {
       }
       return defaultAdmit(gesture, chatId);
     };
-    await onQuietLog('chat_dispose_admission_out', { answer: answers.respond, admit }, async (tab, log) => {
+    await onQuietLog(testChatId('chat_dispose_admission_out'), { answer: answers.respond, admit }, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('x'));
       await vi.waitFor(() => {
         expect(turnsSent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
@@ -1641,7 +1641,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
   ])(
     '$name, with its last view closed: disposed; reopened, the chat retries the seed once',
     async ({ name, unpublish }) => {
-      const chatId = `chat_seed_${name.split(' ')[0]}`;
+      const chatId = testChatId(`chat_seed_${name.split(' ')[0]}`);
       const device = seeded(chatId);
       /* The seed starts only while an admission is published, so the unpublished refusal is its named error. */
       const tab = await openTab(device, chatId, { admit: unpublish ? unpublished : refusing });
@@ -1675,7 +1675,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
   );
 
   it('withdrawn by the sidebar Stop, with its last view closed: disposed', async () => {
-    const chatId = 'chat_seed_withdrawn';
+    const chatId = testChatId('chat_seed_withdrawn');
     const tab = await openTab(seeded(chatId), chatId);
     armChatTurnHold('admission');
     try {
@@ -1700,7 +1700,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
    * a session, then sent by the signed-in card's Send in the same session, is dispatched once and spends the seed, so
    * a later reopen does not send it a second time. */
   it('refused at admission, then sent by a manual regenerate: dispatched once, and a reopen does not replay it', async () => {
-    const chatId = 'chat_seed_sent_after_refusal';
+    const chatId = testChatId('chat_seed_sent_after_refusal');
     const device = seeded(chatId);
     let admit: Admit = refusing;
     const tab = await openTab(device, chatId, { admit: async (gesture, id) => admit(gesture, id) });
@@ -1748,7 +1748,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
   });
 
   it('held in holding.log and refused by L3 when its read is refused for good: disposed once its last view closes', async () => {
-    const chatId = 'chat_seed_held_refused';
+    const chatId = testChatId('chat_seed_held_refused');
     const tab = await openTab(seeded(chatId), chatId, { observed: true });
     try {
       createLog(tab.store, chatId).read([

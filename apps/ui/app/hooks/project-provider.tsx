@@ -5,6 +5,7 @@
  * editor or the viewer (progressive loading PL1).
  */
 /* oxlint-disable typescript/no-restricted-types -- Workbench record entry paths are nullable by schema. */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import type { ReactNode } from 'react';
 import { useMemo, useCallback, useEffect, useLayoutEffect, useReducer, useState, useSyncExternalStore } from 'react';
@@ -507,7 +508,7 @@ function ProjectRuntimeView({
   );
 
   const setFocusedChatId = useCallback(
-    (chatId: string | undefined) => {
+    (chatId: ChatId | undefined) => {
       editorRef.send({ type: 'setFocusedChatId', chatId });
     },
     [editorRef],

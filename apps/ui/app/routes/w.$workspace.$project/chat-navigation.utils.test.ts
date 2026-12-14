@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 import type { Chat } from '@taucad/chat';
 import { pickNextFocusedChatId } from '#routes/w.$workspace.$project/chat-navigation.utils.js';
@@ -18,7 +19,7 @@ describe('pickNextFocusedChatId', () => {
   it('returns the current focused chat id unchanged when a different chat is deleted', () => {
     const chats = [makeChat('chat_a', 1000), makeChat('chat_b', 2000), makeChat('chat_c', 3000)];
 
-    const next = pickNextFocusedChatId(chats, 'chat_a', 'chat_b');
+    const next = pickNextFocusedChatId(chats, testChatId('chat_a'), testChatId('chat_b'));
 
     expect(next).toBe('chat_b');
   });
@@ -26,7 +27,7 @@ describe('pickNextFocusedChatId', () => {
   it('falls through to the most-recently-active remaining chat when the focused chat is deleted', () => {
     const chats = [makeChat('chat_oldest', 1000), makeChat('chat_focused', 2000), makeChat('chat_newest', 3000)];
 
-    const next = pickNextFocusedChatId(chats, 'chat_focused', 'chat_focused');
+    const next = pickNextFocusedChatId(chats, testChatId('chat_focused'), testChatId('chat_focused'));
 
     expect(next).toBe('chat_newest');
   });
@@ -40,7 +41,7 @@ describe('pickNextFocusedChatId', () => {
       makeChat('chat_middle', 2500),
     ];
 
-    const next = pickNextFocusedChatId(chats, 'chat_focused', 'chat_focused');
+    const next = pickNextFocusedChatId(chats, testChatId('chat_focused'), testChatId('chat_focused'));
 
     expect(next).toBe('chat_recent');
   });
@@ -48,7 +49,7 @@ describe('pickNextFocusedChatId', () => {
   it('clears focus when the last remaining chat is deleted', () => {
     const chats = [makeChat('chat_only', 1000)];
 
-    const next = pickNextFocusedChatId(chats, 'chat_only', 'chat_only');
+    const next = pickNextFocusedChatId(chats, testChatId('chat_only'), testChatId('chat_only'));
 
     expect(next).toBeUndefined();
   });
@@ -56,7 +57,7 @@ describe('pickNextFocusedChatId', () => {
   it('returns undefined when nothing was focused and a chat is deleted', () => {
     const chats = [makeChat('chat_a', 1000), makeChat('chat_b', 2000)];
 
-    const next = pickNextFocusedChatId(chats, 'chat_a', undefined);
+    const next = pickNextFocusedChatId(chats, testChatId('chat_a'), undefined);
 
     expect(next).toBeUndefined();
   });
@@ -64,7 +65,7 @@ describe('pickNextFocusedChatId', () => {
   it('keeps focus untouched when the focused chat is not in the list', () => {
     const chats = [makeChat('chat_a', 1000), makeChat('chat_b', 2000)];
 
-    const next = pickNextFocusedChatId(chats, 'chat_a', 'chat_unknown');
+    const next = pickNextFocusedChatId(chats, testChatId('chat_a'), testChatId('chat_unknown'));
 
     expect(next).toBe('chat_unknown');
   });
@@ -76,7 +77,7 @@ describe('pickNextFocusedChatId', () => {
       { ...makeChat('chat_first', 3000), createdAt: 2000 },
     ];
 
-    const next = pickNextFocusedChatId(chats, 'chat_focused', 'chat_focused');
+    const next = pickNextFocusedChatId(chats, testChatId('chat_focused'), testChatId('chat_focused'));
 
     expect(next).toBe('chat_first');
   });

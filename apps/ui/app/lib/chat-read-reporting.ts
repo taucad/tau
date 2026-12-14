@@ -1,3 +1,5 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ErrorDetails } from '#lib/error-details.js';
 import { reportUiError } from '#lib/error-reporting.js';
 
@@ -40,7 +42,7 @@ export class ChatReadFailure extends Error {
 /** What one report says beyond its code. */
 export type ChatReadObservation = Readonly<{
   /** The chat the failure is about. */
-  chatId: string;
+  chatId: ChatId;
   /**
    * What makes this occurrence one: a session object, a run id, a command id. A code repeated for the same
    * occurrence is not sent again.
@@ -103,7 +105,7 @@ export const createChatReadReporter = (
 export const chatReadReporter = createChatReadReporter();
 
 /** HA4: a claim refusal the agent host worker forwards on its `telemetry` notify (`onClaimRefused`). */
-export type ForwardedClaimRefusal = Readonly<{ kind: 'claim.refused'; chatId: string; code: string }>;
+export type ForwardedClaimRefusal = Readonly<{ kind: 'claim.refused'; chatId: ChatId; code: string }>;
 
 /**
  * Report a forwarded entry that is a claim refusal as `claim.refused`; anything else is left to the caller.
@@ -119,8 +121,10 @@ export const reportForwardedClaimRefusal = (
   if (typeof entry !== 'object' || entry === null || !('kind' in entry) || entry.kind !== 'claim.refused') {
     return false;
   }
-  const { chatId, code } = entry as Partial<Record<keyof ForwardedClaimRefusal, unknown>>;
-  if (typeof chatId === 'string' && typeof code === 'string') {
+  const { chatId: forwardedChatId, code } = entry as Partial<Record<keyof ForwardedClaimRefusal, unknown>>;
+  /* The worker claims only chats the page asked for, each under a parsed id: one it forwards is parsed again here. */
+  const chatId = chatIdSchema.safeParse(forwardedChatId).data;
+  if (chatId !== undefined && typeof code === 'string') {
     /* Each forward is one refusal: the entry object is the occurrence, and the per-code cap bounds a page load. */
     reporter.report('claim.refused', { chatId, occurrence: entry, tags: { code } });
   }

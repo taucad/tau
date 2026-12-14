@@ -4,6 +4,8 @@
  * renders here with the real session gate, `useChatSession` and `ChatSessionStore`; only the provider's composer
  * contract is a double. The viewer's dock renders the real docks' stylesheet, which this document has not loaded.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, render, screen } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { Suspense, lazy, useLayoutEffect } from 'react';
@@ -97,7 +99,7 @@ vi.mock('#hooks/active-chat-provider.js', async () => {
       projectId,
     }: {
       readonly children: ReactNode;
-      readonly chatId: string;
+      readonly chatId: ChatId;
       readonly projectId: string;
     }) {
       const session = useChatSession(chatId, projectId);
@@ -214,7 +216,7 @@ describe('ChatInterfaceMobile open', () => {
     expect(await screen.findByText('Viewer')).toBeDefined();
     expect(harness.seen).not.toContain('stopped');
     expect(store.acquired).toHaveLength(1);
-    expect(store.current!.get('chat-1')).toBe(store.acquired[0]);
+    expect(store.current!.get(testChatId('chat-1'))).toBe(store.acquired[0]);
     view.unmount();
   });
 
@@ -242,7 +244,7 @@ describe('ChatInterfaceMobile open', () => {
     expect(screen.queryAllByRole('status')).toEqual([]);
     expect(harness.seen).not.toContain('stopped');
     expect(store.acquired).toHaveLength(1);
-    expect(store.current!.get('chat-1')).toBe(store.acquired[0]);
+    expect(store.current!.get(testChatId('chat-1'))).toBe(store.acquired[0]);
     view.unmount();
   });
 });

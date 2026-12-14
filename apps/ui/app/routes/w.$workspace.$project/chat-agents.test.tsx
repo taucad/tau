@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,7 @@ vi.mock('#hooks/use-agent-projections.js', async (importOriginal) => {
 });
 
 const projection = (over: Partial<AgentProjection> = {}): AgentProjection => ({
-  chatId: 'chat-1',
+  chatId: testChatId('chat-1'),
   name: 'Bracket exploration',
   state: 'running',
   focused: true,
@@ -109,11 +110,11 @@ describe('AgentList', () => {
       <MemoryRouter>
         <AgentList
           agents={[
-            projection({ chatId: 'focused', name: 'Focused agent', state: 'idle', focused: true }),
-            projection({ chatId: 'running', name: 'Running agent', state: 'running', focused: false }),
-            projection({ chatId: 'waiting', name: 'Waiting agent', state: 'waiting', focused: false }),
-            projection({ chatId: 'error', name: 'Errored agent', state: 'error', focused: false }),
-            projection({ chatId: 'idle', name: 'Idle agent', state: 'idle', focused: false }),
+            projection({ chatId: testChatId('focused'), name: 'Focused agent', state: 'idle', focused: true }),
+            projection({ chatId: testChatId('running'), name: 'Running agent', state: 'running', focused: false }),
+            projection({ chatId: testChatId('waiting'), name: 'Waiting agent', state: 'waiting', focused: false }),
+            projection({ chatId: testChatId('error'), name: 'Errored agent', state: 'error', focused: false }),
+            projection({ chatId: testChatId('idle'), name: 'Idle agent', state: 'idle', focused: false }),
           ]}
         />
       </MemoryRouter>,
@@ -152,8 +153,8 @@ describe('AgentsPanelBody', () => {
     vi.mocked(useAgentProjections).mockReturnValue({
       agents: [
         projection(),
-        projection({ chatId: 'waiting', name: 'Waiting agent', state: 'waiting', focused: false }),
-        projection({ chatId: 'idle', name: 'Idle agent', state: 'idle', focused: false, unread: true }),
+        projection({ chatId: testChatId('waiting'), name: 'Waiting agent', state: 'waiting', focused: false }),
+        projection({ chatId: testChatId('idle'), name: 'Idle agent', state: 'idle', focused: false, unread: true }),
       ],
       isLoading: false,
       error: undefined,

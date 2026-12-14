@@ -1,3 +1,5 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { projectToManifest } from '@taucad/types';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for tests
@@ -217,7 +219,7 @@ describe('IndexedDbStorageProvider', () => {
       previousLayout,
       updatedAt: 42,
     });
-    await provider.updateEditorState({ ...row!, focusedChatId: 'chat-b' });
+    await provider.updateEditorState({ ...row!, focusedChatId: testChatId('chat-b') });
     expect(await provider.getEditorState(copyOne)).toEqual({
       ...row,
       focusedChatId: 'chat-b',
@@ -423,7 +425,7 @@ describe('IndexedDbStorageProvider', () => {
         workingCopyId: copyOne,
         openFiles: [],
         activePaneId: undefined,
-        focusedChatId: 'chat_replay',
+        focusedChatId: testChatId('chat_replay'),
         panelState: defaultPanelState,
         fileSidebars: {},
         graphicsBackendPreferences: {},
@@ -659,7 +661,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
   const otherProject = projectIdSchema.parse('proj_W5OtherProjectAAAAAAA');
   const first = workingCopyIdSchema.parse('wc_W5FirstCopyAAAAAAAAAA');
   const second = workingCopyIdSchema.parse('wc_W5SecondCopyAAAAAAAAA');
-  const editorRowOf = (workingCopyId: WorkingCopyId, focusedChatId: string): EditorState => ({
+  const editorRowOf = (workingCopyId: WorkingCopyId, focusedChatId: ChatId): EditorState => ({
     workingCopyId,
     openFiles: [],
     activePaneId: undefined,
@@ -723,8 +725,8 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
 
   it('keeps one editor layout per working copy, so two open copies never share one', async () => {
     const provider = new IndexedDbStorageProvider();
-    await provider.updateEditorState(editorRowOf(first, 'chat_first'));
-    await provider.updateEditorState(editorRowOf(second, 'chat_second'));
+    await provider.updateEditorState(editorRowOf(first, testChatId('chat_first')));
+    await provider.updateEditorState(editorRowOf(second, testChatId('chat_second')));
 
     await provider.deleteEditorState(first);
 
@@ -890,7 +892,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
       projectId: project,
       manifest: projectToManifest(sampleManifest(project)),
       library: { projectId: project, lastActivityAt: 5 },
-      editorState: { ...editorRowOf(first, 'chat_legacy'), workingCopyId: undefined, projectId: project },
+      editorState: { ...editorRowOf(first, testChatId('chat_legacy')), workingCopyId: undefined, projectId: project },
       files: {},
       chats: [],
     };
@@ -904,7 +906,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
       lastActivityAt: 5,
     });
     expect(recovered?.kind === 'duplicate' && recovered.editorState).toEqual(
-      editorRowOf(migratedWorkingCopyId(project), 'chat_legacy'),
+      editorRowOf(migratedWorkingCopyId(project), testChatId('chat_legacy')),
     );
   });
 

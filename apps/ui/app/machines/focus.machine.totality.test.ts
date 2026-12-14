@@ -14,6 +14,7 @@
  * 7. `focused`: then `moduleLoaded`
  * 8. `flushFailed`: from `leaving`, a failed `leaveFlushSettled`
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { AnyMachineSnapshot } from 'xstate';
 import { describe, expect, it } from 'vitest';
@@ -43,7 +44,7 @@ const samples: Samples = {
   moduleLoaded: [{ type: 'moduleLoaded' }],
   openSettled: [{ type: 'openSettled', requestId: 'open:1', result: 'live' }],
   sessionFacts: [{ type: 'sessionFacts', routeKey: keyA, status: 'live' }],
-  focusedChatResolved: [{ type: 'focusedChatResolved', routeKey: keyA, chatId: 'c' }],
+  focusedChatResolved: [{ type: 'focusedChatResolved', routeKey: keyA, chatId: testChatId('c') }],
   openRequested: [{ type: 'openRequested', routeKey: keyA }],
   retry: [{ type: 'retry' }],
   windowFocused: [{ type: 'windowFocused' }],

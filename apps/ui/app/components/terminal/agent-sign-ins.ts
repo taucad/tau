@@ -9,6 +9,7 @@
  * in any saved layout, so a reload never reopens a sign-in.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
 import type { DesktopAgentSignInBridge } from '@taucad/types/desktop-agent-sign-in';
@@ -43,7 +44,7 @@ const changed = (): void => {
  * @param chatId - The chat asking, which carries on after an exit 0; none for a request no chat waits on.
  * @public
  */
-export const requestAgentSignIn = (agentId: string, chatId?: string): void => {
+export const requestAgentSignIn = (agentId: string, chatId?: ChatId): void => {
   if (!open.includes(agentId) || ended.has(agentId)) {
     succeeded.delete(agentId);
     failures.delete(agentId);
@@ -145,7 +146,7 @@ export const reportAgentSignInRefused = (agentId: string): void => {
  * @returns Whether a sign-in this chat asked for ended with exit 0 since the chat last took it.
  * @public
  */
-export const takeAgentSignInSuccess = (agentId: string, chatId: string): boolean =>
+export const takeAgentSignInSuccess = (agentId: string, chatId: ChatId): boolean =>
   succeeded.get(agentId)?.delete(chatId) ?? false;
 
 /**
@@ -156,7 +157,7 @@ export const takeAgentSignInSuccess = (agentId: string, chatId: string): boolean
  * @returns `succeeded` while an exit 0 this chat asked for is untaken, the failure, or `undefined`.
  * @public
  */
-export const useAgentSignInOutcome = (agentId: string, chatId: string): 'succeeded' | AgentSignInFailure | undefined =>
+export const useAgentSignInOutcome = (agentId: string, chatId: ChatId): 'succeeded' | AgentSignInFailure | undefined =>
   useSyncExternalStore(
     subscribeAgentSignIns,
     () => (succeeded.get(agentId)?.has(chatId) === true ? 'succeeded' : failures.get(agentId)),

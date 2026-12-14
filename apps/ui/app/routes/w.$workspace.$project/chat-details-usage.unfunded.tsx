@@ -1,3 +1,4 @@
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 import { useMemo } from 'react';
 import { useProjectChatUsage } from '#hooks/use-chats.js';
 import { useChatRecords } from '#hooks/use-chat-records.js';
@@ -9,7 +10,7 @@ export function ChatDetailsUsage({ enabled = true }: { readonly enabled?: boolea
   | undefined {
   const { routeKey } = useProject();
   const { chats } = useChatRecords(routeKey, { enabled });
-  const chatIds = useMemo(() => chats.map((chat) => chat.id), [chats]);
+  const chatIds = useMemo(() => chats.flatMap((chat) => hostChatIdOf(chat.id) ?? []), [chats]);
   const history = useProjectChatUsage(routeKey, chatIds, enabled);
   const tokens = useMemo(() => {
     let total = 0;

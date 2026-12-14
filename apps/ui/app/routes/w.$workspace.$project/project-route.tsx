@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createContext, Suspense, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useSelector } from '@xstate/react';
@@ -168,10 +169,10 @@ export function ProjectRouteProviders({
   createdChatId,
 }: {
   readonly children?: React.ReactNode;
-  readonly onFocusedChatResolved?: (chatId: string) => void;
+  readonly onFocusedChatResolved?: (chatId: ChatId) => void;
   readonly routeKey?: WorkingCopyId;
-  readonly requestedChatId?: string;
-  readonly createdChatId?: string;
+  readonly requestedChatId?: ChatId;
+  readonly createdChatId?: ChatId;
 }): React.ReactNode {
   const appHosted = useContext(ProjectSessionsHostContext);
   if (appHosted) {
@@ -199,10 +200,10 @@ function DetachedProjectRoute({
   createdChatId,
 }: {
   readonly children?: React.ReactNode;
-  readonly onFocusedChatResolved?: (chatId: string) => void;
+  readonly onFocusedChatResolved?: (chatId: ChatId) => void;
   readonly routeKey?: WorkingCopyId;
-  readonly requestedChatId?: string;
-  readonly createdChatId?: string;
+  readonly requestedChatId?: ChatId;
+  readonly createdChatId?: ChatId;
 }): React.ReactNode {
   const route: ProjectRouteIntentRoute = {
     committed:
@@ -274,8 +275,8 @@ function ProjectRouteGateContent({
 
 /** The latest `onFocusedChatResolved`, read when focus shows a chat. */
 function useLatestChatShown(
-  onFocusedChatResolved: ((chatId: string) => void) | undefined,
-): Readonly<{ current: ((chatId: string) => void) | undefined }> {
+  onFocusedChatResolved: ((chatId: ChatId) => void) | undefined,
+): Readonly<{ current: ((chatId: ChatId) => void) | undefined }> {
   const holder = useRef(onFocusedChatResolved);
   useLayoutEffect(() => {
     holder.current = onFocusedChatResolved;

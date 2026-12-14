@@ -5,7 +5,7 @@
     "limit": "100 kB"
   },
   {
-    "name": "manifest root closure (file-only; dependencies excluded): the root, the manifest, the project id's own module and the bundled @taucad/ids files it loads. 1.8 kB brotli (1,798 B) on Linux, 2026-11-30, measured over these six files once the project id moved into project-id-schema.ts, out of project-id.ts's working-copy code (working copies W1, review m10; 2.05 kB before it); limit 1.9 kB, lowered from the 2.1 kB this branch had raised it to from 1.5 kB; then 1.91 kB (1,909 B against 1,798 B at main e5fe7fe361, about 0.11 kB) once the checkout and tree id kinds (STO-25 E1b, checkout-id.ts) brought `opaqueIdFormat` into the bundled @taucad/ids format file this closure loads (brotli on Linux, 2026-12-01; limit raised from 1.9 kB to 2.0 kB, within the agent band of npm-policy § 7); 1.94 kB once the opaque format gained a second alphabet (ID2, message, turn and tool-call ids, any characters; brotli on Linux, 2026-12-14); 1,958 B once the prefix table gained the placement and chat startup request prefixes (ID2, R6; brotli on Linux, 2026-12-14)",
+    "name": "manifest root closure (file-only; dependencies excluded): the root, the manifest, the project id's own module and the bundled @taucad/ids files it loads. 1.8 kB brotli (1,798 B) on Linux, 2026-11-30, measured over these six files once the project id moved into project-id-schema.ts, out of project-id.ts's working-copy code (working copies W1, review m10; 2.05 kB before it); limit 1.9 kB, lowered from the 2.1 kB this branch had raised it to from 1.5 kB; then 1.91 kB (1,909 B against 1,798 B at main e5fe7fe361, about 0.11 kB) once the checkout and tree id kinds (STO-25 E1b, checkout-id.ts) brought `opaqueIdFormat` into the bundled @taucad/ids format file this closure loads (brotli on Linux, 2026-12-01; limit raised from 1.9 kB to 2.0 kB, within the agent band of npm-policy § 7); 1.94 kB once the opaque format gained a second alphabet (ID2, message, turn and tool-call ids, any characters; brotli on Linux, 2026-12-14); 1,958 B once the prefix table gained the placement and chat startup request prefixes (ID2, R6; brotli on Linux, 2026-12-14); 1,967 B once the prefix table gained the chat admission prefix (ID2, R6, 2026-12-14)",
     "path": [
       "dist/index.mjs",
       "dist/project-manifest.mjs",
@@ -17,7 +17,7 @@
     "limit": "2.0 kB"
   },
   {
-    "name": "identity closure (file-only; dependencies excluded), with the project id and the bundled @taucad/ids it loads",
+    "name": "identity closure (file-only; dependencies excluded), with the project id and the bundled @taucad/ids it loads. 5,302 B brotli on Linux, 2026-12-14, once the prefix table gained the chat admission prefix (ID2, R6)",
     "path": [
       "dist/identity.mjs",
       "dist/identity-record.mjs",
@@ -38,7 +38,7 @@
     "limit": "0.3 kB"
   },
   {
-    "name": "publication-id closure (file-only; dependencies excluded): the publication, cloud link and invitation id kinds and the bundled @taucad/ids files they load, minting included. 991 B brotli on Linux, 2026-12-13, from a clean build (ID1); 1,040 B once the prefix table gained the placement and chat startup request prefixes (ID2, R6, 2026-12-14)",
+    "name": "publication-id closure (file-only; dependencies excluded): the publication, cloud link and invitation id kinds and the bundled @taucad/ids files they load, minting included. 991 B brotli on Linux, 2026-12-13, from a clean build (ID1); 1,040 B once the prefix table gained the placement and chat startup request prefixes (ID2, R6, 2026-12-14); 1,049 B once the prefix table gained the chat admission prefix (ID2, R6, 2026-12-14)",
     "path": [
       "dist/publication-id.mjs",
       "dist/libs/ids/src/id-prefix.mjs",
@@ -49,7 +49,7 @@
     "limit": "1.1 kB"
   },
   {
-    "name": "chat-id closure (file-only; dependencies excluded): the chat id kind and the bundled @taucad/ids files it loads, minting included. 962 B brotli on Linux, 2026-12-14, from a clean build (ID2); 984 B once the opaque format gained a second alphabet (ID2, message, turn and tool-call ids, any characters); 1,043 B once the chat startup request id kind (`csr_`, strict format) joined the chat id (ID2, R6, 2026-12-14)",
+    "name": "chat-id closure (file-only; dependencies excluded): the chat id kind and the bundled @taucad/ids files it loads, minting included. 962 B brotli on Linux, 2026-12-14, from a clean build (ID2); 984 B once the opaque format gained a second alphabet (ID2, message, turn and tool-call ids, any characters); 1,043 B once the chat startup request id kind (`csr_`, strict format) joined the chat id (ID2, R6, 2026-12-14); 1,052 B once the prefix table gained the chat admission prefix (ID2, R6, 2026-12-14)",
     "path": [
       "dist/chat-id.mjs",
       "dist/libs/ids/src/id-prefix.mjs",
@@ -60,7 +60,7 @@
     "limit": "1.1 kB"
   },
   {
-    "name": "chat-history-id closure (file-only; dependencies excluded): the message, turn and tool-call id kinds and the bundled @taucad/ids files they load, minting included. 1,065 B brotli on Linux, 2026-12-14, from a clean build (ID2); 1.03 kB once the three kinds admit any characters; 1,048 B once the prefix table gained the placement and chat startup request prefixes (ID2, R6, 2026-12-14)",
+    "name": "chat-history-id closure (file-only; dependencies excluded): the message, turn and tool-call id kinds and the bundled @taucad/ids files they load, minting included. 1,065 B brotli on Linux, 2026-12-14, from a clean build (ID2); 1.03 kB once the three kinds admit any characters; 1,048 B once the prefix table gained the placement and chat startup request prefixes (ID2, R6, 2026-12-14); 1,057 B once the prefix table gained the chat admission prefix (ID2, R6, 2026-12-14)",
     "path": [
       "dist/chat-history-id.mjs",
       "dist/libs/ids/src/id-prefix.mjs",

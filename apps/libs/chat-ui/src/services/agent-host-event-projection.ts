@@ -18,6 +18,7 @@ import {
   billingInvocationStatusSchema,
   shellApprovalPayloadSchema,
   usageDataSchema,
+  withUnreadableAcpSessionIdsDropped,
 } from '@taucad/chat';
 import { errorCategoryTitles, httpStatusToCategory } from '@taucad/chat/utils';
 import { errorCategory } from '@taucad/types/constants';
@@ -530,7 +531,8 @@ const assistantChunks = (
     }
     if (value['type'] === 'acp-session') {
       const id = `${message.id}:acp-session:${String(index)}`;
-      const parsed = acpSessionDataSchema.safeParse({ ...value, id });
+      // An id this build does not read costs the session that id alone, as it does a stored part.
+      const parsed = acpSessionDataSchema.safeParse(withUnreadableAcpSessionIdsDropped({ ...value, id }));
       if (parsed.success) {
         chunks.push({ type: 'data-acp-session', id, data: parsed.data });
       }

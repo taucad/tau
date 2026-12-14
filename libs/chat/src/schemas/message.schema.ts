@@ -1,15 +1,13 @@
 import type { SafeValidateUIMessagesResult, isStaticToolUIPart } from 'ai';
 import { z } from 'zod';
 import { isRecord } from '@taucad/utils/schema';
-import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
-import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import {
   normalizeProjectPathToolInputAliases,
   normalizeProjectPathToolOutputAliases,
 } from '#schemas/tools/project-path-input-normalizer.js';
 import { messageMetadataSchema } from '#schemas/metadata.schema.js';
 import { commonReasoningMetadataSchema } from '#schemas/common-reasoning-metadata.schema.js';
-import { dataPartSchema } from '#schemas/message-data.schema.js';
+import { dataPartSchema, withUnreadableAcpSessionIdsDropped } from '#schemas/message-data.schema.js';
 import { getToolInputSchema, uiMessageTools } from '#schemas/tool-input.registry.js';
 import type { MyUIMessage } from '#types/message.types.js';
 
@@ -113,31 +111,20 @@ const normalizeToolPart = (part: RawToolLikePart, historical: boolean): RawToolL
   return normalizedPart;
 };
 
-/** The ids an ACP session part names, each optional and parsed by its kind. */
-const acpSessionPartIds = { hostId: agentHostIdSchema, sessionId: acpSessionIdSchema } as const;
-
 /**
- * A stored ACP session part with each id its kind does not parse dropped. Both are optional and the part is
- * presentation state, so like {@link withInvalidInputDemoted} the gate demotes and never repairs: one old part costs
- * itself that id alone, reported, and never refuses the messages it rides with.
+ * A stored ACP session part with each id its kind does not parse dropped from its data, by the same rule
+ * {@link withUnreadableAcpSessionIdsDropped} keeps for every reader: like {@link withInvalidInputDemoted} the gate
+ * demotes and never repairs, so one old part costs itself that id alone and never refuses the messages it rides with.
  */
-const withUnreadableAcpSessionIdsDropped = (
+const withUnreadableAcpSessionPartIdsDropped = (
   part: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> => {
   const { data } = part;
   if (!isRecord(data)) {
     return part;
   }
-  const unreadable = Object.entries(acpSessionPartIds).flatMap(([key, schema]) =>
-    data[key] === undefined || schema.safeParse(data[key]).success ? [] : [key],
-  );
-  if (unreadable.length === 0) {
-    return part;
-  }
-  console.warn(
-    `[chat] An ACP session part names a ${unreadable.join(' and ')} this build does not read; it is dropped from the part.`,
-  );
-  return { ...part, data: Object.fromEntries(Object.entries(data).filter(([key]) => !unreadable.includes(key))) };
+  const readable = withUnreadableAcpSessionIdsDropped(data);
+  return readable === data ? part : { ...part, data: readable };
 };
 
 const normalizeMessageParts = (message: RawMessageWithParts, historical: boolean): RawMessageWithParts => {
@@ -154,7 +141,7 @@ const normalizeMessageParts = (message: RawMessageWithParts, historical: boolean
 
     const normalizedPart =
       part['type'] === 'data-acp-session'
-        ? withUnreadableAcpSessionIdsDropped(part)
+        ? withUnreadableAcpSessionPartIdsDropped(part)
         : normalizeToolPart(part, historical);
     if (normalizedPart === part) {
       continue;

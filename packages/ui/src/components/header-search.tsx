@@ -5,9 +5,9 @@ import { CommandInput } from '#components/command.js';
 import { DrawerAction } from '#components/drawer.js';
 
 /*
- * A search in a header (Mobile UI Policy, Rule 2: search is the one field at 44px; operator, 2026-12-14): the search
+ * A search in a header (Mobile UI Policy, Rule 2: a header search is the one field at 44px; operator, 2026-12-14): the search
  * sheet, a picker sheet's header search and Settings search are one shape. The field is a capsule at the 44px chrome height
- * (`--field-search-size`), and an X circle at the same height closes the search. The row owns the capsule and the X,
+ * (`--field-header-search-size`), and an X circle at the same height closes the search. The row owns the capsule and the X,
  * so no site draws its own field geometry or a text Cancel.
  */
 
@@ -15,6 +15,10 @@ import { DrawerAction } from '#components/drawer.js';
    start, as `SearchInput` draws a chrome search. */
 const commandFieldWrapperClass =
   '[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]>svg]:opacity-100';
+
+/* The row sets the header search height (44px at phone width) for every field in it, so the field and its X are one
+   height by design; a page search outside a header keeps the 36px field. */
+const headerSearchSizeClass = 'max-md:[--field-search-size:var(--field-header-search-size)]';
 
 /* Every field in the row casts the sheet controls' soft shadow (OP60, OP100), as the X beside it does. */
 const fieldShadowClass =
@@ -42,7 +46,13 @@ function HeaderSearch({ className, ...properties }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot='header-search'
-      className={cn('flex min-w-0 flex-1 items-center gap-2', commandFieldWrapperClass, fieldShadowClass, className)}
+      className={cn(
+        'flex min-w-0 flex-1 items-center gap-2',
+        headerSearchSizeClass,
+        commandFieldWrapperClass,
+        fieldShadowClass,
+        className,
+      )}
       {...properties}
     />
   );

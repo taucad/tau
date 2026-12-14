@@ -31,9 +31,9 @@ const desktopHeightClass: Readonly<Record<FieldSize, string>> = {
   dense: '[--field-height:--spacing(7)] md:pointer-coarse:[--field-height:--spacing(8)]',
 };
 
-/* At phone width every field is 36 (operator, 2026-12-14: one field height on a phone), whether its slot names
-   `control` or `chrome`. The one exception is a page or sheet search: it reads `--field-search-size`, the 44 px chrome
-   size, to match the Close, Cancel or Filter beside it (operator, 2026-12-14). A pane search (`control`) stays 36. */
+/* At phone width every field is 36 (operator, 2026-12-14: one field height on a phone, superseding OP33's 44 page
+   search), whether its slot names `control` or `chrome`. A page or sheet search reads `--field-search-size`, which
+   `tokens.css` sets to the control size. */
 const phoneHeightClass: Readonly<Record<FieldKind, Readonly<Record<ControlSize, string>>>> = {
   field: {
     control: 'max-md:[--field-height:var(--control-size)]',

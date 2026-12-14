@@ -148,8 +148,9 @@ export function SettingsSheetHeader({
         data-search={isSearchOpen ? 'open' : undefined}
         className={cn(
           'min-h-15 py-2',
-          // An open search field takes the bar: no Back, title or Close beside it.
-          'data-[search=open]:grid-cols-[minmax(0,1fr)] data-[search=open]:[&>[data-slot=header-bar-start]]:hidden data-[search=open]:[&>[data-slot=header-bar-title]]:hidden',
+          /* An open search field takes the bar: no Back, title or Close beside it. It sits 16px from the header's top
+             and bottom, as far as from its sides, so the field has even space all round. */
+          'data-[search=open]:py-4 data-[search=open]:grid-cols-[minmax(0,1fr)] data-[search=open]:[&>[data-slot=header-bar-start]]:hidden data-[search=open]:[&>[data-slot=header-bar-title]]:hidden',
         )}
         start={
           back ? (
@@ -248,7 +249,7 @@ export function SettingsHeaderSearch({
           ref={inputRef}
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- the magnifier opens the field to type in.
           autoFocus
-          controlSize='chrome'
+          placement='header'
           containerClassName='min-w-0 flex-1'
           aria-label={label}
           placeholder={placeholder}

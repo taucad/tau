@@ -24,7 +24,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `PasswordInput`
 - `@taucad/ui/components/search-input`: A search field with a leading glyph and a clear control that returns focus to the field.
   - Exports: `SearchInput`
-  - Types: `SearchInputProperties`
+  - Types: `SearchInputProperties`, `SearchPlacement`
 - `@taucad/ui/components/textarea`: Render a native multiline text field with Tau focus and invalid states.
   - Exports: `Textarea`
 - `@taucad/ui-kit/components/input-tags`: _No doc comment._

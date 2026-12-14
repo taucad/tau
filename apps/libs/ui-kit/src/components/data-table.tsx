@@ -261,7 +261,7 @@ type DataTableSearchProps<Data> = {
   readonly containerClassName?: string;
   /** Keep the field in place but inert, as when there is nothing to search yet. */
   readonly isDisabled?: boolean;
-  /** Its height at phone width (Mobile UI Policy, Rule 2): `chrome` (44px) for a page's search field, `control` (36px) in a pane. */
+  /** Its type at phone width (Mobile UI Policy, Rule 2): `chrome` for a page's search field; both are 36px high. */
   readonly controlSize?: ControlSize;
 };
 
@@ -648,7 +648,7 @@ type DataTableFilterProps<Data> = {
   readonly groups?: readonly DataTableFilterGroup[];
   /** Add a Columns group of the columns a person can hide: a table view's one filter control holds them. */
   readonly hasColumns?: boolean;
-  /** The trigger's drawn height at phone width; `chrome` (44px, the default), the height of the search field beside it. */
+  /** The trigger's drawn height at phone width; `control` (36px), the height of the search field beside it. */
   readonly controlSize?: ControlSize;
   /** What the filter does, as its popover or drawer describes it; by default, sorting and showing the list. */
   readonly description?: string;
@@ -675,8 +675,8 @@ function FilterOptionLabel({ option }: { readonly option: DataTableFilterOption 
  * The one control that sorts a listed collection and changes how it is shown (Mobile UI Policy, Rule 12; OP7,
  * OP41): a button named "Filter" with the funnel glyph (OP67) that opens one `ComboBoxResponsive`, a popover from
  * `md` up and a drawer below it, holding a Sort group of the table's sortable columns, the caller's groups (View)
- * and, for a table view, a Columns group. It is a chrome control at the search field's height on a phone (44px, a search's
- * height) and 32px from `md` up, so a Filter beside a search always matches it.
+ * and, for a table view, a Columns group. It is a chrome control at the search field's height on a phone (36px, one field
+ * height) and 32px from `md` up.
  *
  * @param props - The picker, the table, the groups after Sort, whether to list the columns, the phone control size and
  *   the description.
@@ -687,7 +687,7 @@ export function DataTableFilter<Data>({
   table,
   groups = [],
   hasColumns = false,
-  controlSize = 'chrome',
+  controlSize = 'control',
   description = 'Sort the list and choose how it is shown.',
 }: DataTableFilterProps<Data>): ReactNode {
   // TanStack keeps its state on a stable `table` object, so the React Compiler would cache these reads forever.

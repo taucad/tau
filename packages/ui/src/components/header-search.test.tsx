@@ -17,6 +17,10 @@ describe('HeaderSearch', () => {
 
     const field = screen.getByPlaceholderText('Search');
     expect(field).toHaveClass('h-(--field-search-size)!', 'rounded-full');
+    // The row raises the search height to the header size for every field in it.
+    expect(field.closest('[data-slot=header-search]')).toHaveClass(
+      'max-md:[--field-search-size:var(--field-header-search-size)]',
+    );
     const close = screen.getByRole('button', { name: 'Close search' });
     expect(close).toHaveAttribute('data-slot', 'header-search-close');
     expect(close).toHaveAttribute('type', 'button');

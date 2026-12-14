@@ -290,6 +290,17 @@ const navReserve = 16 + 40 + 8;
 /** The narrowest the label is allowed, so a slim picture still shows a readable name. */
 const labelMinWidth = 256;
 
+/** The control column's top left corner in the viewport, or `undefined` while it is not yet placed. */
+function columnBox(controls: ControlPlacement): { readonly left: number; readonly top: number } | undefined {
+  if (controls.kind === 'beside') {
+    return controls;
+  }
+  // `top-4 right-4`: the corner the column falls back to.
+  return controls.kind === 'corner'
+    ? { left: window.innerWidth - controlEdge - controlSize, top: controlEdge }
+    : undefined;
+}
+
 type LabelPlacement = { readonly left: number; readonly top: number; readonly maxWidth: number };
 
 /**
@@ -314,10 +325,12 @@ function placeLabel(
   const top = box.top + box.height / 2 - height / 2;
   const below = top + height + labelGap;
   const labelTop = below + labelLine <= window.innerHeight - navReserve ? below : top - labelGap - labelLine;
-  // A caption wider than a slim picture stops short of the control column where the two share a row.
+  // The caption stops short of the control column wherever the two share a row: beside the picture, or in the
+  // viewport's corner (where a caption flipped above the picture can reach it).
+  const column = columnBox(controls);
   const meetsColumn =
-    controls.kind === 'beside' && labelTop < controls.top + controlColumnHeight && labelTop + labelLine > controls.top;
-  const right = meetsColumn ? controls.left - controlGap : window.innerWidth - controlEdge;
+    column !== undefined && labelTop < column.top + controlColumnHeight && labelTop + labelLine > column.top;
+  const right = meetsColumn ? column.left - controlGap : window.innerWidth - controlEdge;
   return { left, top: labelTop, maxWidth: Math.min(Math.max(width, labelMinWidth), right - left) };
 }
 

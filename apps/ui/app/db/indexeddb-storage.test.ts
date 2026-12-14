@@ -438,6 +438,28 @@ describe('IndexedDbStorageProvider', () => {
       expect(await provider.getEditorState(editorState.workingCopyId)).toEqual(editorState);
     });
 
+    /* Branded ids ID2 (OQ-B5): a layout an older build wrote may name its chat by an id the chat id kind refuses. */
+    it('reads a focused chat the chat id kind refuses as none, and keeps the rest of the layout', async () => {
+      const provider = new IndexedDbStorageProvider();
+      const editorState: EditorState = {
+        workingCopyId: copyOne,
+        openFiles: [],
+        activePaneId: 'pane-main',
+        focusedChatId: testChatId('chat_replay'),
+        panelState: defaultPanelState,
+        fileSidebars: {},
+        graphicsBackendPreferences: {},
+        updatedAt: 7,
+      };
+      const olderRow: unknown = { ...editorState, focusedChatId: 'chat/legacy' };
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- an older build's row, under an id no ChatId admits.
+      await provider.putEditorStateRecord(olderRow as EditorState);
+
+      const read = await provider.getEditorState(copyOne);
+      expect(read).toEqual({ ...editorState, focusedChatId: undefined });
+      expect(read?.activePaneId).toBe('pane-main');
+    });
+
     it('admits permanent deletion only while the project is atomically trashed', async () => {
       const provider = new IndexedDbStorageProvider();
       const project = await freshProject(provider);

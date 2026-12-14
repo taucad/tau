@@ -2,6 +2,7 @@ import type { CreatedChat, ChatStorage } from '@taucad/project-library/types/cha
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { Chat } from '@taucad/chat';
+import type { ChatRecord } from '@taucad/chat/schemas';
 import { QueryClient } from '@tanstack/react-query';
 import type { ProjectReadiness, RevisionStatusProjection } from '@taucad/revisions';
 import { ensureFocusedChatForProject, isKnownChatId, mayCreateChat } from '#runtime/project-runtime.helpers.js';
@@ -188,6 +189,67 @@ describe('ensureFocusedChatForProject', () => {
 
     expect(newestActivity.focusedChatId).toBe('chat_newer_activity');
     expect(deterministicTie.focusedChatId).toBe('chat_a');
+  });
+
+  /* Branded ids ID2 (OQ-B5): a chat an older build stored under an id the chat id kind refuses is listed, never
+   * focused. A refused URL or persisted selection never reaches here: each reads as no selection where it is parsed. */
+  describe('a chat stored under a refused id', () => {
+    const legacy = (id: string, recencyAt: number): ChatRecord => ({
+      id,
+      resourceId: 'project_test',
+      name: id,
+      createdAt: recencyAt,
+      updatedAt: recencyAt,
+      recencyAt,
+    });
+
+    it('passes over a more recent chat stored under a refused id', async () => {
+      const createNavigationRepairChat = vi.fn<ChatStorage['createNavigationRepairChat']>();
+      const result = await ensureFocusedChatForProject({
+        copy,
+        requestedChatId: undefined,
+        persistedChatId: undefined,
+        worker: {
+          getChatRecordsForResource: async () => [
+            legacy('chat/legacy', 9000),
+            makeChat({ id: 'chat_older', recencyAt: 1000 }),
+          ],
+          createNavigationRepairChat,
+        },
+      });
+      expect(result).toEqual({ type: 'focusedChatEnsured', focusedChatId: 'chat_older' });
+      expect(createNavigationRepairChat).not.toHaveBeenCalled();
+    });
+
+    it('makes a new chat when every listed chat is stored under a refused id, and keeps them listed', async () => {
+      const createNavigationRepairChat = vi
+        .fn<ChatStorage['createNavigationRepairChat']>()
+        .mockResolvedValue(makeChat({ id: 'chat_repaired' }));
+      const result = await ensureFocusedChatForProject({
+        copy,
+        requestedChatId: undefined,
+        persistedChatId: undefined,
+        worker: {
+          getChatRecordsForResource: async () => [legacy('chat/legacy', 9000), legacy('chat legacy', 8000)],
+          createNavigationRepairChat,
+        },
+      });
+      expect(result).toEqual({ type: 'focusedChatEnsured', focusedChatId: 'chat_repaired' });
+      expect(createNavigationRepairChat).toHaveBeenCalledExactlyOnceWith(copy.workingCopyId, copy.projectId);
+    });
+
+    it('defers when every listed chat is refused and no chat may be made yet', async () => {
+      const createNavigationRepairChat = vi.fn<ChatStorage['createNavigationRepairChat']>();
+      const result = await ensureFocusedChatForProject({
+        copy,
+        requestedChatId: undefined,
+        persistedChatId: undefined,
+        worker: { getChatRecordsForResource: async () => [legacy('chat/legacy', 9000)], createNavigationRepairChat },
+        canCreateChat: () => false,
+      });
+      expect(result).toEqual({ type: 'focusedChatDeferred' });
+      expect(createNavigationRepairChat).not.toHaveBeenCalled();
+    });
   });
 });
 

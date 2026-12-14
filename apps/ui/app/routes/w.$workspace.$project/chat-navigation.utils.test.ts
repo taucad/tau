@@ -81,4 +81,21 @@ describe('pickNextFocusedChatId', () => {
 
     expect(next).toBe('chat_first');
   });
+
+  /* Branded ids ID2 (OQ-B5): a chat stored under an id the chat id kind refuses is listed but never focused. */
+  it('passes over a more recent chat stored under a refused id', () => {
+    const chats = [makeChat('chat_focused', 5000), makeChat('chat/legacy', 4000), makeChat('chat_older', 1000)];
+
+    const next = pickNextFocusedChatId(chats, testChatId('chat_focused'), testChatId('chat_focused'));
+
+    expect(next).toBe('chat_older');
+  });
+
+  it('clears focus when only chats stored under refused ids remain', () => {
+    const chats = [makeChat('chat_focused', 5000), makeChat('chat legacy', 4000)];
+
+    const next = pickNextFocusedChatId(chats, testChatId('chat_focused'), testChatId('chat_focused'));
+
+    expect(next).toBeUndefined();
+  });
 });

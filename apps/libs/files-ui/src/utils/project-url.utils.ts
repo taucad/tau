@@ -53,6 +53,10 @@ export const projectChatUrl = (slugs: ProjectSlugs, chatId?: ChatId, search?: st
 /**
  * Requested chat id from a route search string, if one was supplied and is a chat id. The address bar is a trust
  * boundary: a value the chat id kind refuses names no chat the page can open, so it reads as no request.
+ *
+ * The fallback is silent by design (operator ruling OQ-B5: a refused id is never migrated): the project opens on its
+ * persisted or most recent openable chat. A chat an older build stored under such an id stays listed in the sidebar,
+ * where it can be renamed or deleted, so nothing is lost from view.
  */
 export const projectChatIdFromSearch = (search: string | URLSearchParams): ChatId | undefined => {
   const chatId = (typeof search === 'string' ? new URLSearchParams(search) : search).get(searchParameterName.chat);

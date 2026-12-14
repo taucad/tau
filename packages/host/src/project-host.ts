@@ -149,7 +149,7 @@ export type ProjectHostOptions = Pick<
     shell?:
       | ((
           checkouts: ShellCheckouts,
-          chatOfRun: (runId: string) => string | undefined,
+          chatOfRun: (runId: string) => ChatId | undefined,
         ) => HostToolRegistryOptions['shell'])
       | undefined;
     /**

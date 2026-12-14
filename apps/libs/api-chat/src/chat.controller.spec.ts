@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { Reflector } from '@nestjs/core';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { chatAdmissionKeySchema } from '@taucad/chat/schemas';
 import type { ChatTurnRequest } from '@taucad/chat/schemas';
 import { ChatController } from '#chat.controller.js';
 import type { ChatService } from '#chat.service.js';
@@ -16,7 +17,7 @@ const projectId = generateProjectId();
 const generatorBody = (profile: 'project_name' | 'commit_name'): ChatTurnRequest => ({
   id: 'chat_1',
   projectId,
-  admission: { version: 1, idempotencyKey: 'request_chat_1_00000000' },
+  admission: { version: 1, idempotencyKey: chatAdmissionKeySchema.parse('request_chat_1_00000000') },
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }],
   agent: { profile },
 });
@@ -25,7 +26,7 @@ const cadBody = (): ChatTurnRequest => ({
   id: 'chat_1',
   projectId,
   execution: { hostId: 'host_1', workspaceId: 'workspace_1', baseRevisionId: 'rev_1' },
-  admission: { version: 1, idempotencyKey: 'request_chat_1_00000000' },
+  admission: { version: 1, idempotencyKey: chatAdmissionKeySchema.parse('request_chat_1_00000000') },
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }],
   agent: {
     profile: 'cad',

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
 import type { Chat } from '#types/chat.types.js';
 import type { MyUIMessage } from '#types/message.types.js';
 import { chatRecordSchema, parseChatRecord, serializeChatRecord } from '#schemas/chat-record.schema.js';
@@ -55,7 +58,7 @@ describe('chat record', () => {
       ...chat,
       messages: [message, { id: 'msg_other', role: 'assistant', parts: [{ type: 'text', text: 'not durable' }] }],
       startupRequest: {
-        id: 'req_pending',
+        id: chatStartupRequestIdSchema.parse(examplePrefixedId(idPrefix.chatStartupRequest, 'pending')),
         kind: 'regenerate-tail',
         messageId: message.id,
         message,
@@ -78,7 +81,7 @@ describe('chat record', () => {
       serializeChatRecord({
         ...chat,
         startupRequest: {
-          id: 'req_old',
+          id: chatStartupRequestIdSchema.parse(examplePrefixedId(idPrefix.chatStartupRequest, 'old')),
           kind: 'regenerate-tail',
           messageId: 'msg_old',
           source: 'homepage-initial-message',

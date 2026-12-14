@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import {
   ChatAbortError,
   isChatAbortError,
@@ -9,7 +10,7 @@ import {
 
 describe('ChatAbortError', () => {
   it('should be abort-shaped while preserving chat cancellation metadata', () => {
-    const error = new ChatAbortError('chat_123');
+    const error = new ChatAbortError(chatIdSchema.parse('chat_123'));
 
     expect(error.name).toBe('AbortError');
     expect(error.message).toBe('Chat chat_123 was cancelled by client');
@@ -19,7 +20,7 @@ describe('ChatAbortError', () => {
   });
 
   it('should be an instance of Error', () => {
-    const error = new ChatAbortError('chat_123');
+    const error = new ChatAbortError(chatIdSchema.parse('chat_123'));
 
     expect(error).toBeInstanceOf(Error);
   });
@@ -27,7 +28,7 @@ describe('ChatAbortError', () => {
 
 describe('isChatAbortError', () => {
   it('should return true for ChatAbortError instances', () => {
-    const error = new ChatAbortError('chat_123');
+    const error = new ChatAbortError(chatIdSchema.parse('chat_123'));
 
     expect(isChatAbortError(error)).toBe(true);
   });
@@ -75,7 +76,7 @@ describe('isChatAbortError', () => {
 
   it('should work with AbortController.signal.reason', () => {
     const controller = new AbortController();
-    controller.abort(new ChatAbortError('chat_456'));
+    controller.abort(new ChatAbortError(chatIdSchema.parse('chat_456')));
 
     expect(isChatAbortError(controller.signal.reason)).toBe(true);
   });
@@ -108,7 +109,7 @@ describe('abort tracking', () => {
     });
 
     it('should return true for AbortError when a chat abort is tracked', () => {
-      registerChatAbort('chat_123');
+      registerChatAbort(chatIdSchema.parse('chat_123'));
 
       const error = new Error('The operation was aborted');
       error.name = 'AbortError';
@@ -117,7 +118,7 @@ describe('abort tracking', () => {
     });
 
     it('should return true for node-fetch style errors with type=aborted', () => {
-      registerChatAbort('chat_123');
+      registerChatAbort(chatIdSchema.parse('chat_123'));
 
       const error = new Error('The operation was aborted') as Error & { type: string };
       error.type = 'aborted';
@@ -126,13 +127,13 @@ describe('abort tracking', () => {
     });
 
     it('should return true for branded chat cancellation without requiring tracker state', () => {
-      const error = new ChatAbortError('chat_123');
+      const error = new ChatAbortError(chatIdSchema.parse('chat_123'));
 
       expect(isExpectedChatCancellationRejection(error)).toBe(true);
     });
 
     it('should return false for non-AbortError even when a chat abort is tracked', () => {
-      registerChatAbort('chat_123');
+      registerChatAbort(chatIdSchema.parse('chat_123'));
 
       const error = new Error('Something else went wrong');
 
@@ -140,7 +141,7 @@ describe('abort tracking', () => {
     });
 
     it('should return false for non-Error values', () => {
-      registerChatAbort('chat_123');
+      registerChatAbort(chatIdSchema.parse('chat_123'));
 
       expect(isExpectedChatCancellationRejection('AbortError')).toBe(false);
       expect(isExpectedChatCancellationRejection(null)).toBe(false);
@@ -150,7 +151,7 @@ describe('abort tracking', () => {
 
   describe('tracking lifecycle', () => {
     it('should auto-cleanup after the tracking window expires', () => {
-      registerChatAbort('chat_123');
+      registerChatAbort(chatIdSchema.parse('chat_123'));
 
       const error = new Error('The operation was aborted');
       error.name = 'AbortError';
@@ -163,11 +164,11 @@ describe('abort tracking', () => {
     });
 
     it('should extend the window when re-registering the same chat', () => {
-      registerChatAbort('chat_123');
+      registerChatAbort(chatIdSchema.parse('chat_123'));
 
       vi.advanceTimersByTime(7000);
 
-      registerChatAbort('chat_123');
+      registerChatAbort(chatIdSchema.parse('chat_123'));
 
       vi.advanceTimersByTime(7000);
 
@@ -180,8 +181,8 @@ describe('abort tracking', () => {
     });
 
     it('should track multiple chats independently', () => {
-      registerChatAbort('chat_1');
-      registerChatAbort('chat_2');
+      registerChatAbort(chatIdSchema.parse('chat_1'));
+      registerChatAbort(chatIdSchema.parse('chat_2'));
 
       const error = new Error('The operation was aborted');
       error.name = 'AbortError';
@@ -192,8 +193,8 @@ describe('abort tracking', () => {
     });
 
     it('should clear all state via clearAbortTracking', () => {
-      registerChatAbort('chat_1');
-      registerChatAbort('chat_2');
+      registerChatAbort(chatIdSchema.parse('chat_1'));
+      registerChatAbort(chatIdSchema.parse('chat_2'));
 
       clearAbortTracking();
 

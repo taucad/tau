@@ -231,6 +231,7 @@ describe('platform update transport and launch', () => {
         ),
       );
     const confirmHealthy = vi.fn(async () => true);
+    const log = vi.fn();
     mocks.fetch.mockRejectedValue(new Error('temporary offline baseline lookup'));
     try {
       const updater = await startPlatformUpdater({
@@ -244,7 +245,7 @@ describe('platform update transport and launch', () => {
         prepareToRestart: vi.fn(),
         prepareToInstall: vi.fn(),
         openExternal: vi.fn(),
-        log: vi.fn(),
+        log,
         schedule: vi.fn(),
         confirmHealthy,
       });
@@ -252,6 +253,12 @@ describe('platform update transport and launch', () => {
       expect(updater!.snapshot().phase).toBe('error');
       expect(mocks.markHealthy).not.toHaveBeenCalled();
       expect(mocks.checkForUpdates).not.toHaveBeenCalled();
+      mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+      await updater!.check();
+      expect(updater!.snapshot().phase).toBe('error');
+      expect(log).toHaveBeenCalledWith('warn', 'updater.error', {
+        message: "The installed release's update descriptor was not found (404)",
+      });
       const signedBaseline = { signed: 'immutable installed A envelope' };
       mocks.fetch.mockResolvedValue(new Response(JSON.stringify(signedBaseline)));
       await updater!.check();

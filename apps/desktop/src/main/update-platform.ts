@@ -143,11 +143,14 @@ const relaunchInstalled = async (execPath: string, args: string[], appImage: boo
 };
 
 /** Bound metadata and refuse redirects rather than giving the server another origin's authority. */
-export const fetchUpdateDescriptor = async (url: string): Promise<unknown> => {
+export const fetchUpdateDescriptor = async (
+  url: string,
+  missing = 'No update published: the update descriptor was not found (404)',
+): Promise<unknown> => {
   const response = await net.fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
   if (response.status === 404) {
     // No descriptor is promoted for this route yet: say so rather than implying a TLS or policy refusal.
-    throw new Error('No update published: the update descriptor was not found (404)');
+    throw new Error(missing);
   }
   if (!response.ok || (response.url && !allowedUpdateRequest(response.url, url))) {
     throw new Error('Update descriptor request or redirect was refused');
@@ -439,7 +442,10 @@ export const startPlatformUpdater = async (options: PlatformUpdateOptions): Prom
     // Fetch the running release's immutable identity, not the latest offered candidate. A failed
     // lookup leaves existing health untouched and is retried by the next check without restarting.
     const baselineUrl = `${origin}/releases/${encodeURIComponent(installation.tag)}/desktop-update-linux-appimage-x64.json`;
-    const document = await fetchUpdateDescriptor(baselineUrl);
+    const document = await fetchUpdateDescriptor(
+      baselineUrl,
+      "The installed release's update descriptor was not found (404)",
+    );
     /* A launch that is not healthy may still update forward (D8, B22): it authenticates the running image and leaves
      * the health record where it is, so the retained recovery image stays the last one that was healthy. */
     if (await options.confirmHealthy?.()) {

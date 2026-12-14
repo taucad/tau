@@ -138,13 +138,14 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     name: 'LED_SMD/LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm',
     footprint: new URL('../assets/kicad/LED_SMD_LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm.glb', import.meta.url),
-    // KiCad marks the encapsulated die window blue; the real part shows its lead frame through clear epoxy.
-    appearance: { materials: [{ color: [0.137, 0.402, 0.727], finish: 'leadframe' }] },
+    // KiCad marks the cup floor under the window blue; the real part shows its lead frame through clear epoxy.
+    appearance: { lens: { color: [0.137, 0.402, 0.727], form: 'window' } },
   },
   {
     name: 'LED_SMD/LED_RGB_5050-6',
     footprint: new URL('../assets/kicad/LED_SMD_LED_RGB_5050-6.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_RGB_5050-6.glb', import.meta.url),
+    appearance: { lens: { color: [0.137, 0.402, 0.727], form: 'window' } },
   },
   {
     name: 'LED_THT/LED_D3.0mm',

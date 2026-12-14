@@ -1017,10 +1017,41 @@ const bodilessFootprints = new Set<string>();
 type PartsWithoutBody = { readonly bodiless: ReadonlySet<string>; readonly failed: ReadonlySet<string> };
 
 // A part body the converter drew from nothing: when a model it was handed does not load (a GLB or STEP it cannot
-// read), it draws a translucent box in the part's place. A model the part asked to show translucent is not one.
+// read), it draws one translucent box (`createBoxMesh`) in the part's place. A model the part asked to show
+// translucent is not one, and neither is a loaded model whose own materials are translucent. The box is told apart by
+// both marks the converter gives a meshless part (circuit-json-to-gltf `addMaterialFromColor` with `makeTransparent`):
+// its material (blended, alpha 0.5, metalness 0.05, roughness 0.95, untextured) and its geometry (a single primitive
+// whose vertices are exactly the eight corners of its bounds). A loaded model keeps its own materials.
+const meshlessMaterial = { alpha: 0.5, metallic: 0.05, roughness: 0.95 } as const;
 const isUnloadedModelBox = (node: Node): boolean => {
   const primitives = node.getMesh()?.listPrimitives() ?? [];
-  return primitives.length > 0 && primitives.every((primitive) => primitive.getMaterial()?.getAlphaMode() === 'BLEND');
+  const [primitive] = primitives;
+  const material = primitive?.getMaterial();
+  const position = primitive?.getAttribute('POSITION');
+  if (
+    primitives.length !== 1 ||
+    !material ||
+    !position ||
+    material.getAlphaMode() !== 'BLEND' ||
+    material.getAlpha() !== meshlessMaterial.alpha ||
+    material.getMetallicFactor() !== meshlessMaterial.metallic ||
+    material.getRoughnessFactor() !== meshlessMaterial.roughness ||
+    material.getBaseColorTexture() !== null
+  ) {
+    return false;
+  }
+  const min = position.getMin([]);
+  const max = position.getMax([]);
+  const corners = new Set<string>();
+  const vertex: number[] = [];
+  for (let index = 0; index < position.getCount(); index++) {
+    position.getElement(index, vertex);
+    if (vertex.some((value, axis) => value !== min[axis] && value !== max[axis])) {
+      return false;
+    }
+    corners.add(vertex.join(','));
+  }
+  return corners.size === 8;
 };
 
 // The converter's part nodes: by the `cad_component_id` each carries in `extras.tscircuit`, else counted by name.

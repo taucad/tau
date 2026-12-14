@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -118,7 +119,12 @@ it('captures named schematic and PCB SVG views as one PNG each, then reads the p
   const client = await createNodeClient({ runtime, projectPath: workspaceRoot });
   const registry = createHostToolRegistry({ workspaceRoot, runtimeClient: async () => client });
   const invoke = async (toolName: string, input: Parameters<typeof registry.invoke>[0]['input']) =>
-    registry.invoke({ toolCallId: `capture-${toolName}`, toolName, input, signal: new AbortController().signal });
+    registry.invoke({
+      toolCallId: toolCallIdSchema.parse(`capture-${toolName}`),
+      toolName,
+      input,
+      signal: new AbortController().signal,
+    });
 
   try {
     const schematicResult = await invoke('screenshot', {

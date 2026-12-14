@@ -44,7 +44,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 
 import { agentChannelPort, createAgentChannelClient } from '@taucad/agent-host/channel-client';
-import { agentWireLimits, chatIdSchema, generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import {
+  agentWireLimits,
+  chatIdSchema,
+  generateCommandId,
+  generateRunId,
+  messageIdSchema,
+} from '@taucad/agent-host/wire';
 import type { ChatId, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 import { localDatabaseName } from '@taucad/utils/worktree-database';
 import type { AgentChannelClient, AgentLogEvent } from '@taucad/agent-host';
@@ -839,7 +845,7 @@ describe.skipIf(!enabled)('DS-3: the cursored tail over the relay replaces durab
           chatId,
           runId: generateRunId(),
           trigger: 'submit',
-          message: { id: 'ds3-user-1', role: 'user', content: 'Write the DS-3 fixture steps.' },
+          message: { id: messageIdSchema.parse('ds3-user-1'), role: 'user', content: 'Write the DS-3 fixture steps.' },
         },
       });
       expect(started).toMatchObject({ status: 'applied', effect: 'durable' });

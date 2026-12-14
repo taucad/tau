@@ -34,13 +34,15 @@ const draftActorRef = {
 };
 vi.mock('#hooks/active-chat-provider.js', () => ({ useChatComposer: () => ({ draftActorRef }) }));
 
-describe('Home early input', () => {
-  beforeEach(() => {
-    send.mockClear();
-    recordDraftText = '';
-    recordDraftAttachments = [];
-  });
+/* Each test starts with no sends, an empty record and no stored draft, whatever ran before it. */
+beforeEach(() => {
+  send.mockClear();
+  recordDraftText = '';
+  recordDraftAttachments = [];
+  localStorage.clear();
+});
 
+describe('Home early input', () => {
   it.each([
     { text: 'Build 🛠\na < b @part', edited: true, focused: true },
     { text: '', edited: true, focused: true },
@@ -315,11 +317,6 @@ describe('Home early input', () => {
 /* A15d, C10 (loading states UX blueprint, § Input during loading): Enter before adoption queues one send, which an edit
  * or Escape cancels, and a stored draft is the served input's value from its first frame. */
 describe('Home early input: queued send and stored draft (C10)', () => {
-  beforeEach(() => {
-    send.mockClear();
-    localStorage.clear();
-  });
-
   /** Serve the composer, run its script where it was served, and return the input and its box. */
   const serve = (content: React.JSX.Element): { container: HTMLElement; input: HandOffElement } => {
     const container = document.createElement('div');

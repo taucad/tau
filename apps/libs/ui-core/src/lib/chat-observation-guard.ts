@@ -37,18 +37,27 @@ export const chatObservationConflict = (
   return { chatId, projectId };
 };
 
+/* The last stored list as read, keyed on its raw storage string: a listing asks once per row, and the list changes only
+ * when this tab quarantines a chat. */
+let quarantineRead: { readonly raw: string; readonly chatIds: readonly ChatId[] } | undefined;
+
 /** The quarantined chats this tab stored; an entry that is no chat id names no chat to skip, so it is dropped. */
 const quarantinedChatIds = (): readonly ChatId[] => {
   const raw = readSessionStorage()?.getItem(quarantineStorageKey);
   if (raw === undefined || raw === null) {
     return [];
   }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.flatMap((id) => chatIdSchema.safeParse(id).data ?? []) : [];
-  } catch {
-    return [];
+  if (quarantineRead?.raw !== raw) {
+    let chatIds: readonly ChatId[] = [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      chatIds = Array.isArray(parsed) ? parsed.flatMap((id) => chatIdSchema.safeParse(id).data ?? []) : [];
+    } catch {
+      /* Unreadable: names no chat to skip. */
+    }
+    quarantineRead = { raw, chatIds };
   }
+  return quarantineRead.chatIds;
 };
 
 /**

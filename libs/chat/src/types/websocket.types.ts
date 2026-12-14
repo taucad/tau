@@ -9,6 +9,7 @@
  *
  * Tool-specific types are in tool.types.ts; RPC method names in rpc.types.ts.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RpcName } from '#types/rpc.types.js';
 import type { RpcInput, RpcResult } from '#schemas/rpc.schema.js';
 /**
@@ -20,7 +21,7 @@ export type RpcRequest<K extends RpcName = RpcName> = {
   [P in K]: {
     type: 'rpc_request';
     /** The chat ID this request is for */
-    chatId: string;
+    chatId: ChatId;
     /** Unique ID for this request (used to match response) */
     requestId: string;
     /** The tool call ID from the LLM */

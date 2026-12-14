@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { updateTodosInputSchema } from '#schemas/tools/update-todos.tool.schema.js';
 import { mock } from 'vitest-mock-extended';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
 import { rpcClientErrorCode } from '#schemas/rpc.schema.js';
@@ -15,7 +17,7 @@ describe('handleWriteTodos', () => {
     const fileSystem = mock<RpcFileSystem>();
     fileSystem.writeFile.mockResolvedValue();
 
-    const result = await handleWriteTodos({ chatId: 'chat_01', items }, fileSystem);
+    const result = await handleWriteTodos({ chatId: chatIdSchema.parse('chat_01'), items }, fileSystem);
 
     expect(fileSystem.writeFile).toHaveBeenCalledExactlyOnceWith(
       '.tau/chats/chat_01/todo.yaml',
@@ -33,7 +35,7 @@ describe('handleWriteTodos', () => {
     const fileSystem = mock<RpcFileSystem>();
 
     const result = await handleWriteTodos(
-      { chatId: 'chat_01', items: [items[0]!, { ...items[1]!, id: 'model-pyramid' }] },
+      { chatId: chatIdSchema.parse('chat_01'), items: [items[0]!, { ...items[1]!, id: 'model-pyramid' }] },
       fileSystem,
     );
 
@@ -42,20 +44,17 @@ describe('handleWriteTodos', () => {
     expect(fileSystem.writeFile).not.toHaveBeenCalled();
   });
 
-  it('should refuse a chat id that escapes its directory', async () => {
-    const fileSystem = mock<RpcFileSystem>();
-
-    const result = await handleWriteTodos({ chatId: '..', items }, fileSystem);
-
-    expect(result).toMatchObject({ success: false, errorCode: rpcClientErrorCode.validationError });
-    expect(fileSystem.writeFile).not.toHaveBeenCalled();
+  /* The handler takes a chat id kind, so a chat id that escapes its directory is refused where the input is parsed. */
+  it('should refuse a chat id that escapes its directory', () => {
+    expect(updateTodosInputSchema.safeParse({ chatId: '..', items }).success).toBe(false);
+    expect(updateTodosInputSchema.safeParse({ chatId: 'chat.01', items }).success).toBe(false);
   });
 
   it('should surface a write failure as a typed RPC error', async () => {
     const fileSystem = mock<RpcFileSystem>();
     fileSystem.writeFile.mockRejectedValue(Object.assign(new Error('read-only checkout'), { code: 'EROFS' }));
 
-    const result = await handleWriteTodos({ chatId: 'chat_01', items }, fileSystem);
+    const result = await handleWriteTodos({ chatId: chatIdSchema.parse('chat_01'), items }, fileSystem);
 
     expect(result).toEqual({
       success: false,

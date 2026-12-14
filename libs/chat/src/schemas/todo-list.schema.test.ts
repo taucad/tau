@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import {
   parseTodoList,
   serializeTodoList,
@@ -34,7 +35,7 @@ items:
 
 describe('todoListPath', () => {
   it('should place the list beside the chat log', () => {
-    expect(todoListPath('chat_01')).toBe('.tau/chats/chat_01/todo.yaml');
+    expect(todoListPath(chatIdSchema.parse('chat_01'))).toBe('.tau/chats/chat_01/todo.yaml');
   });
 });
 

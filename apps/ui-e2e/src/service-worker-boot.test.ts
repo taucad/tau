@@ -542,7 +542,7 @@ describe('the web app’s service worker on the boot path (PL7 staging stall)', 
       expect(await readWorkerState(page)).toMatchObject({ registered: true, waiting: false });
     }, 180_000);
 
-    it('should delete the worker caches no registration owns, such as the empty tau-assets a retired worker leaves', async () => {
+    it('should keep the worker caches when it finds no registration, so a cut install resumes (orphan rule, OW2)', async () => {
       const { same, browser: launched } = requireDeploys();
       // No deploy serves a worker, so the page's registration fails and none owns the caches below.
       const live = await startDeployServer(
@@ -555,18 +555,28 @@ describe('the web app’s service worker on the boot path (PL7 staging stall)', 
       await context.addCookies([{ name: 'tau-entry', value: 'app', url: live.origin }]);
       const page = await context.newPage();
       await page.goto(`${live.origin}/projects`, { waitUntil: 'networkidle' });
-      // On staging an in-flight fetch of the retired worker re-created an empty `tau-assets` after the kill switch had
-      // deleted every worker cache (Brain blueprint, "Not verified"); a pre-fix precache can be left the same way.
+      // What a first install cut short leaves: its partial precache and its version records, with no registration. An
+      // ordinary build's page deletes none of it (offline PWA blueprint revision 6, OW2; H3); only a kill switch
+      // build's page, the fleet rule and safe mode delete worker caches, which the kill switch and safe mode rows read.
       await page.evaluate(async () => {
-        await caches.open('tau-assets');
-        await caches.open('tau-precache-v2-orphan');
+        await caches.open('tau-precache-v3-partial');
+        await caches.open('tau-versions-v3');
         await caches.open('another-app');
       });
       await page.reload({ waitUntil: 'commit' });
       await waitForMount(page);
+      // The reloaded page has looked for a registration and tried to register: its request for the worker reached the
+      // server, after the moment a page that deleted orphans would have deleted them.
       await expect
-        .poll(async () => readWorkerState(page), { timeout: 30_000, interval: 250 })
-        .toMatchObject({ registered: false, caches: ['another-app'] });
+        .poll(() => live.requests.filter((request) => request.path === '/service-worker.js').length, {
+          timeout: 30_000,
+          interval: 250,
+        })
+        .toBeGreaterThanOrEqual(2);
+      expect(await readWorkerState(page)).toMatchObject({
+        registered: false,
+        caches: ['another-app', 'tau-precache-v3-partial', 'tau-versions-v3'],
+      });
     }, 180_000);
   });
 

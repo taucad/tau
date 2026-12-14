@@ -11,7 +11,7 @@
  * fixed point, with the next build id written into every file; its worker precaches the new names. Each deploy then
  * serves its own files, and `retain` makes the live deploy serve the previous deploy's too (`retain-previous-assets.mts`).
  *
- * The server can inject faults (`inject`): for one URL, reset the connection or answer 404, only for requests with
+ * The server can inject faults (`inject`): for one URL, reset the connection, answer 404 or hold the answer, only for requests with
  * given `Sec-Fetch-Dest` values and for the next N of them. Keyed on `Sec-Fetch-Dest: empty`, a fault fails exactly the
  * requests a service worker makes, which carry no destination, and lets the page's own (`script`, `document`) through,
  * as a content blocker's rule that exempts scripts does (Brain `research/pl7-service-worker-staging-defects-blueprint.md`,
@@ -299,8 +299,11 @@ const createRenamedClient = async ({
 export const importServerBuild = async (root: string): Promise<ServerBuild> =>
   (await import(pathToFileURL(join(root, 'index.js')).href)) as ServerBuild;
 
-/** How an injected fault answers a request it matches. */
-export type FaultAnswer = 'reset' | 'not-found';
+/**
+ * How an injected fault answers a request it matches: `hold` sends no answer until the fault is removed, then serves
+ * the request as usual.
+ */
+export type FaultAnswer = 'reset' | 'not-found' | 'hold';
 
 /** A fault the server injects (`DeployServer.inject`). */
 export type Fault = Readonly<{
@@ -323,6 +326,8 @@ export type RecordedRequest = Readonly<{
   mode: string | undefined;
   /** Whether the browser sent it as a navigation preload (`Service-Worker-Navigation-Preload`). */
   preload: boolean;
+  /** Whether it carried cookies: a page's requests do once a document set the deploy cookie; the worker's omit them. */
+  credentialed: boolean;
   /** The deploy that was live when it arrived. */
   live: Deploy;
   /** How an injected fault answered it, if one did. */
@@ -376,7 +381,7 @@ export type DeployServer = {
    * Inject a fault.
    *
    * @param fault - Which requests fail, and how.
-   * @returns Removes it.
+   * @returns Removes it, and serves the requests it held.
    */
   inject(fault: Fault): () => void;
   close(): Promise<void>;
@@ -430,7 +435,7 @@ export const startDeployServer = async (
   let buildChecks = 0;
   const documents: Deploy[] = [];
   const requests: RecordedRequest[] = [];
-  const faults = new Set<{ readonly fault: Fault; remaining: number }>();
+  const faults = new Set<{ readonly fault: Fault; remaining: number; readonly held: Array<() => void> }>();
   const held: Array<() => void> = [];
   let markHeld: () => void = () => undefined;
   const heldRequest = new Promise<void>((resolve) => {
@@ -474,6 +479,7 @@ export const startDeployServer = async (
       destination,
       mode: readHeader(request, 'sec-fetch-mode'),
       preload: request.headers['service-worker-navigation-preload'] !== undefined,
+      credentialed: request.headers.cookie !== undefined,
       live,
       ...(injected === undefined ? {} : { fault: injected.fault.answer }),
     });
@@ -482,6 +488,10 @@ export const startDeployServer = async (
       return;
     }
     injected.remaining -= 1;
+    if (injected.fault.answer === 'hold') {
+      injected.held.push(next);
+      return;
+    }
     if (injected.fault.answer === 'reset') {
       request.socket.destroy();
       return;
@@ -630,10 +640,13 @@ export const startDeployServer = async (
       }
     },
     inject(fault) {
-      const injected = { fault, remaining: fault.times ?? Number.POSITIVE_INFINITY };
+      const injected = { fault, remaining: fault.times ?? Number.POSITIVE_INFINITY, held: [] as Array<() => void> };
       faults.add(injected);
       return () => {
         faults.delete(injected);
+        for (const release of injected.held.splice(0)) {
+          release();
+        }
       };
     },
     async close() {

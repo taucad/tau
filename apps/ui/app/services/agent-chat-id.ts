@@ -1,8 +1,9 @@
 /**
  * The page's chat ids as the agent host takes them (branded ids ID2). The page holds a chat's id as its stored record
  * names it; the agent host takes a `ChatId`, so the page parses one where it hands it over. Every chat the page has
- * minted (`chat_…`) parses. A chat an older build stored under an id the schema refuses (a space, a slash) can still be
- * listed and read from its record, but no host can run, read or rate it (operator ruling OQ-B5: no fallback).
+ * minted (`chat_…`) parses. A chat an older build stored under an id the schema refuses (a space, a slash) is still
+ * listed, from its log or its record, and can be deleted, but its transcript is not shown and every command for it
+ * throws `CHAT_ID_INVALID` (operator ruling OQ-B5: no fallback).
  */
 
 import { chatIdSchema } from '@taucad/agent-host/wire';

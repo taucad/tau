@@ -619,7 +619,9 @@ export type CarriedTurns = Readonly<{ admission: number; runId: string; says: re
  */
 export const turnAheadOf = (ledger: ChatLedger, runId: string, history: readonly ProviderMessage[]): boolean => {
   const entry = ledger.runs[runId];
-  return entry?.committed !== true && !history.some((message) => turnIdOf(message.id) === entry?.turnId);
+  /* A turn is named by its user message's id: compared as text, so no message is parsed again. */
+  const turnId: string | undefined = entry?.turnId;
+  return entry?.committed !== true && !history.some((message) => message.id === turnId);
 };
 
 /**

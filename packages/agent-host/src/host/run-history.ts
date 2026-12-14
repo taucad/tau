@@ -6,7 +6,7 @@
 
 import { transportFailureDiagnosticType } from '#harness/session-record.js';
 import { isAbandonedTurn } from '#log/event-types.js';
-import { toolCallIdSchema, turnIdOf, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 import { reduceEventLog } from '#log/reducer.js';
 import type { LogRowBody } from '#log/chat-ledger.js';
@@ -170,6 +170,8 @@ export const externalSessionOf = (
   /* Reduced, not raw: `remember` records the session id by *replacing* the
    * user message's envelope, so only the reducer's view carries it. */
   const messages = reduceEventLog(events);
+  /* A turn is named by its user message's id: compared as text, so no message is parsed again. */
+  const turnIdText: string | undefined = turnId;
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!;
     if (message.role !== 'user') {
@@ -186,7 +188,7 @@ export const externalSessionOf = (
       (hostId !== undefined && marker['hostId'] !== hostId) ||
       (turnId === undefined
         ? marker['deviceId'] !== undefined && marker['deviceId'] !== deviceId
-        : turnIdOf(message.id) !== turnId)
+        : message.id !== turnIdText)
     ) {
       continue;
     }

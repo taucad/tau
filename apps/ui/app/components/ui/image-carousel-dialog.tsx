@@ -557,39 +557,37 @@ function ImageCarouselDialog({
                   </CarouselContent>
 
                   {hasMultipleItems ? (
-                    <>
-                      <ViewerLayerPortal>
-                        <div
-                          className='contents'
-                          data-image-carousel-overlay-control=''
-                          data-shortcut-scope='image-carousel'
-                          {...dialogProps}
-                        >
-                          <CarouselPrevious
-                            className={cn(
-                              imageCarouselControlClassName,
-                              'fixed top-1/2 left-4 z-2 size-10 -translate-y-1/2 disabled:opacity-40',
-                            )}
-                            size='icon-lg'
-                          />
-                          <CarouselNext
-                            className={cn(
-                              imageCarouselControlClassName,
-                              'fixed top-1/2 right-4 z-2 size-10 -translate-y-1/2 disabled:opacity-40',
-                            )}
-                            size='icon-lg'
-                          />
-                        </div>
-                      </ViewerLayerPortal>
-                      <ViewerLayerPortal>
+                    <ViewerLayerPortal>
+                      {/* Previous, count, next: one bar at the bottom, so stepping either way is a short reach. */}
+                      <div
+                        className='fixed bottom-4 left-1/2 z-2 flex -translate-x-1/2 items-center touch-gap-2'
+                        data-image-carousel-nav=''
+                        data-image-carousel-overlay-control=''
+                        data-shortcut-scope='image-carousel'
+                        {...dialogProps}
+                      >
+                        <CarouselPrevious
+                          className={cn(
+                            imageCarouselControlClassName,
+                            'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
+                          )}
+                          size='icon-lg'
+                        />
                         <div
                           data-image-carousel-count=''
-                          className='pointer-events-none fixed bottom-4 left-1/2 z-2 flex h-10 -translate-x-1/2 items-center rounded-full bg-background/90 px-4 text-sm font-medium text-foreground shadow-md'
+                          className='pointer-events-none flex h-10 min-w-16 items-center justify-center rounded-full bg-background/90 px-4 text-sm font-medium text-foreground tabular-nums shadow-md'
                         >
                           {clampedActiveIndex + 1} / {items.length}
                         </div>
-                      </ViewerLayerPortal>
-                    </>
+                        <CarouselNext
+                          className={cn(
+                            imageCarouselControlClassName,
+                            'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
+                          )}
+                          size='icon-lg'
+                        />
+                      </div>
+                    </ViewerLayerPortal>
                   ) : null}
                 </div>
               </Carousel>

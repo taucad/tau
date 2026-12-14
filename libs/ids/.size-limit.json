@@ -1,7 +1,7 @@
 [
   {
-    "name": "total (ESM JS) — measured 1.43 kB brotli on 2026-12-14 (helper, formats, the prefix table and the mints; each owner bundles only what it imports)",
+    "name": "total (ESM JS) — measured 1.43 kB brotli on 2026-12-14 (helper, formats, the prefix table and the mints; each owner bundles only what it imports), then 1.61 kB with the git object id format in its own module (branded ids ID3), so the closures that load the other formats stay as they were, 2026-12-14; limit raised from 1.5 kB to 1.7 kB",
     "path": "dist/**/*.mjs",
-    "limit": "1.5 kB"
+    "limit": "1.7 kB"
   }
 ]

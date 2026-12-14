@@ -8,6 +8,7 @@ import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEnvironmentHost } from '#runtime/environment.fixture.js';
 import type * as AppRuntimeModule from '#runtime/app-runtime.js';
+import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 
 vi.mock('#services/project-agent-host-registration.js', () => ({
   registerProjectAgentHost: async () => ({ release: async () => undefined }),
@@ -98,7 +99,7 @@ describe('the open warms the workspace layout beside the session module', () => 
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) =>
-        query === '(max-width: 767px)'
+        query === phoneMediaQuery
           ? undefined
           : { matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() },
       ),

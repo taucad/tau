@@ -16,6 +16,11 @@
  * that removes it: at 390×844 its violations must equal that list exactly, so a fix fails here until its entry goes,
  * and at the other phone widths they must stay within it. The source half is `apps/ui/app/no-tabs.policy.node.test.ts`.
  *
+ * The device boundary probe (Rule 10) opens the same arranged project with touch at 844×390, 932×430 and 667×375 (a
+ * phone held sideways: the phone shell, one thing at a time) and at 1024×768, 768×1024 and 744×1133 (a touch tablet:
+ * the compact desktop with its docks), and holds the component tree and the CSS to the same answer. The source half is
+ * `apps/ui/app/phone-viewport.policy.node.test.ts`.
+ *
  * Each probe's report and a screenshot are written under `out/test-results/mobile-ui/probe/`. Needs a built UI (`nx run
  * ui:build`); run from the workspace root:
  *
@@ -34,7 +39,7 @@ import { openState, startBuildServer } from './support/desktop-diff.ts';
 import type { BuildServer } from './support/desktop-diff.ts';
 import { buttonGlyphs, buttonRadiusRows, buttonSizeRows, probeButtons } from './support/button-probe.ts';
 import { probeControls, probeViewports, ruleViolations, unmetExpectations } from './support/mobile-probe.ts';
-import type { MobileSurface, ProbeViewport } from './support/mobile-probe.ts';
+import type { MobileSurface, ProbeViewport, SurfaceState } from './support/mobile-probe.ts';
 import { projectCardsSurface } from './support/mobile-surfaces/cards.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
@@ -367,6 +372,94 @@ describe('the Button size table probe (Page Composition Policy, Rule 9)', () => 
           glyphs: [...buttonGlyphs],
         });
         expect(report.mismatches).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    },
+    180_000,
+  );
+});
+
+/**
+ * The device boundary (Mobile UI Policy, Rule 10): a coarse pointer is a phone under 744 px wide or under 500 px tall,
+ * so a phone held sideways mounts the phone shell, and a touch tablet, whose shorter side is 744 px or more, keeps the
+ * compact touch desktop in either orientation. The component tree (`useIsMobile`) and the CSS (`max-md:`, here the
+ * phone's sheet row text, `--text-row`) must agree at each, on the project a desktop arranged.
+ */
+const deviceBoundaryViewports = [
+  { width: 844, height: 390, phone: true },
+  { width: 932, height: 430, phone: true },
+  { width: 667, height: 375, phone: true },
+  { width: 1024, height: 768, phone: false },
+  { width: 768, height: 1024, phone: false },
+  { width: 744, height: 1133, phone: false },
+] as const;
+
+/** The arranged project opened as a desktop: its docks drawn, with their strips. */
+const arrangedDesktopState: SurfaceState = {
+  name: 'desktop',
+  steps: [{ waitFor: '.dv-tabs-and-actions-container' }],
+  ready: '.dv-groupview',
+};
+
+describe('the device boundary (Mobile UI Policy, Rule 10)', () => {
+  let browser: Browser | undefined;
+  let server: BuildServer | undefined;
+
+  beforeAll(async () => {
+    server = await startBuildServer(buildRoot);
+    browser = await chromium.launch({ executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'] });
+    mkdirSync(outputRoot, { recursive: true });
+  }, 120_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await server?.close();
+  });
+
+  it.each(deviceBoundaryViewports)(
+    'should draw $width×$height with touch as a phone: $phone',
+    async (viewport) => {
+      const context = await browser!.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: 1,
+        hasTouch: true,
+        isMobile: viewport.phone,
+        serviceWorkers: 'block',
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      });
+      try {
+        const page = await context.newPage();
+        const state = viewport.phone ? desktopArrangementSurface.states[0]! : arrangedDesktopState;
+        await openState(page, server!.origin, { surface: desktopArrangementSurface, state });
+        const drawn = await page.evaluate(() => {
+          const hasBox = (element: Element | undefined): boolean => {
+            const box = element?.getBoundingClientRect();
+            return box !== undefined && box.width > 0 && box.height > 0;
+          };
+          return {
+            phoneShell: hasBox(document.querySelector('[data-slot="mobile-navigation-dock"]') ?? undefined),
+            tabStrips: [...document.querySelectorAll('.dv-tabs-and-actions-container')].filter((strip) => hasBox(strip))
+              .length,
+            rowText: getComputedStyle(document.documentElement).getPropertyValue('--text-row').trim(),
+          };
+        });
+        const found = await page.evaluate(probeOneThing);
+        const stem = `device-boundary-${String(viewport.width)}x${String(viewport.height)}-touch`;
+        writeFileSync(join(outputRoot, `${stem}.json`), JSON.stringify({ drawn, found }, undefined, 2));
+        writeFileSync(join(outputRoot, `${stem}.png`), await page.screenshot({ animations: 'disabled' }));
+
+        expect(drawn.phoneShell, 'the phone shell (useIsMobile)').toBe(viewport.phone);
+        expect(drawn.rowText, 'the sheet row text (max-md:)').toBe(viewport.phone ? '1.0625rem' : '0.875rem');
+        if (viewport.phone) {
+          /* One thing at a time: no tab, no strip, no second group and no sash (Rule 14). */
+          expect(found).toEqual([]);
+        } else {
+          /* The compact touch desktop keeps its docks and their strips. */
+          expect(drawn.tabStrips).toBeGreaterThan(1);
+          expect(found.some(({ kind }) => kind === 'tab')).toBe(true);
+        }
       } finally {
         await context.close();
       }

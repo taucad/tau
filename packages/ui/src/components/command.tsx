@@ -192,7 +192,8 @@ function CommandInput({ className, autoFocus, ref, ...properties }: CommandInput
         ref={fieldReference}
         data-slot='command-input'
         className={cn(
-          'flex h-7 w-full min-w-0 rounded-md border border-input max-md:shape-round bg-background py-1 pr-2 pl-8 text-sm shadow-xs transition-[box-shadow] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:text-base dark:bg-input/30',
+          /* A search: the capsule at every width (Rule 3). */
+          'flex h-7 w-full min-w-0 shape-round border border-input bg-(--field-fill) py-1 pr-2 pl-8 text-sm shadow-xs transition-[box-shadow] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:text-base dark:bg-input/30',
           'focus-visible:focus-outline',
           className,
         )}

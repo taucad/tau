@@ -25,6 +25,7 @@ import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settin
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
 import { deleteViewFile } from '#workbench-records/view-actions.js';
 import { exceptionsForView, viewExceptions, viewExceptionsStore } from '#workbench-records/view-exceptions.js';
+import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 
 describe('record-driven viewer adoption', () => {
   it('deletes an interim recreated view after a tool delete followed by layout close', async () => {
@@ -448,7 +449,7 @@ describe('ViewerEmptyFilePicker', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
-        matches: query === '(max-width: 767px)',
+        matches: query === phoneMediaQuery,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
       })),

@@ -2,12 +2,16 @@ import type * as React from 'react';
 import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
+import { useControlSize } from '#components/control-surface.js';
+import type { ControlSize } from '#components/control-surface.js';
+import { fieldHeightClass, fieldLookClass } from '#components/field-size.variants.js';
+import type { FieldSize } from '#components/field-size.variants.js';
 
 /**
- * A single-line field's outline at phone width (Mobile UI Policy, Rule 3): a 1px edge in the field's border colour and
- * the capsule's fully round ends. The one owner of that look: the text input's default variant and `SliderInput` (a
- * number field's slider) both draw it, so a slider row and a text row in one card share an edge and a shape. From
- * `md` up it draws nothing, and each field keeps its own corner and edge.
+ * The phone capsule outline a single-line field drew before the field scale (Mobile UI Policy, Rule 3, superseded on
+ * 2026-12-14): a 1px edge in the field's border colour and fully round ends at phone width. Only `SliderInput` and the
+ * Parameters fields still draw it, until the Parameters redesign decides them; every other field draws
+ * `--radius-field`, and a search the capsule, at every width. From `md` up it draws nothing.
  *
  * @public
  *
@@ -21,7 +25,8 @@ import { cn } from '#utils/cn.js';
 const phoneFieldOutlineClass = 'max-md:border max-md:shape-round';
 
 /**
- * Build class names for Tau input variants. `default` is the bordered field, a capsule below `md`; `inline` is an edit-in-place field with
+ * Build class names for Tau input variants. `default` is the bordered field on the field scale (`--field-height`,
+ * `--radius-field`, `--field-fill`; a `type='search'` field is a capsule instead); `inline` is an edit-in-place field with
  * no border, background, shadow, radius or padding that takes its row's height, for a rename inside a tree row or a
  * comment row. Both keep the 16 px text size under a coarse pointer and the shared focus outline; a row that draws
  * its own focus outline turns the field's off with `focus-visible:outline-none` (`outline-hidden` sorts before the
@@ -41,12 +46,9 @@ const inputVariants = cva(
   {
     variants: {
       variant: {
-        /* Rule 3: below `md` a single-line field is the capsule (`shape-round`), whatever its height; from `md` up it
-           keeps the ladder's corner. A multi-line `Textarea` keeps its corner at every width. */
-        default: cn(
-          'h-8 rounded-md border border-input bg-background px-3 py-1 shadow-xs dark:bg-input/30 aria-invalid:border-feature',
-          phoneFieldOutlineClass,
-        ),
+        /* Rules 2–3: the field scale's height (`fieldHeightClass`, set by `Input`) and look, one corner at every
+           width. A search swaps the corner for the capsule (`Input` passes `shape-round` for `type='search'`). */
+        default: cn('h-(--field-height) px-3 py-1', fieldLookClass),
         inline: 'h-full rounded-none border-0 bg-transparent p-0 shadow-none',
       },
     },
@@ -88,14 +90,32 @@ function Input({
   className,
   type,
   variant,
+  controlSize,
+  fieldSize,
   ...properties
-}: React.ComponentProps<'input'> & VariantProps<typeof inputVariants>): React.JSX.Element {
+}: React.ComponentProps<'input'> &
+  VariantProps<typeof inputVariants> & {
+    /** Its drawn height at phone width: `control` (36px, the default) or `chrome` (44px). Defaults to its container's. */
+    readonly controlSize?: ControlSize;
+    /** Its drawn height from `md` up: `default` (32px) or `dense` (28px under a fine pointer). */
+    readonly fieldSize?: FieldSize;
+  }): React.JSX.Element {
+  const contextControlSize = useControlSize();
+  const isField = variant !== 'inline';
   return (
     <input
       type={type}
       data-slot='input'
       className={cn(
         inputVariants({ variant }),
+        isField && [
+          fieldHeightClass({
+            fieldSize,
+            controlSize: controlSize ?? contextControlSize,
+            kind: type === 'search' ? 'search' : 'field',
+          }),
+          type === 'search' && 'shape-round',
+        ],
         type === 'number' && ['[&::-webkit-inner-spin-button]:appearance-none'],
         className,
       )}

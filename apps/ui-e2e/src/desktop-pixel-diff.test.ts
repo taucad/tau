@@ -35,6 +35,7 @@ import {
 import type { BuildServer, DiffRegion, ShotDiff, ShotPair } from './support/desktop-diff.ts';
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from './support/mobile-probe.ts';
 import { withButtonRadiusChanges } from './support/mobile-surfaces/button-radius.ts';
+import { withFieldScaleChanges } from './support/mobile-surfaces/field-scale.ts';
 import { projectCardsSurface } from './support/mobile-surfaces/cards.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
@@ -76,7 +77,9 @@ const surfaces: readonly MobileSurface[] = [
   viewerSurface,
   ...routeSurfaces,
 ].map((surface) =>
-  withButtonRadiusChanges(withCloseGlyphChanges(withHomeDesktopChanges(withSidebarDesktopChanges(surface)))),
+  withFieldScaleChanges(
+    withButtonRadiusChanges(withCloseGlyphChanges(withHomeDesktopChanges(withSidebarDesktopChanges(surface)))),
+  ),
 );
 const viewports = [
   { width: 1440, height: 900 },

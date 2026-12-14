@@ -4,6 +4,7 @@ import { Badge } from '@taucad/ui/components/badge';
 import type { CommandGroup } from '@taucad/ui/components/command';
 import { Command, CommandEmpty, CommandItem, CommandList } from '@taucad/ui/components/command';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
+import { fieldHeightClass, fieldLookClass } from '@taucad/ui/components/field-size.variants';
 import { cn } from '@taucad/ui/utils/cn';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 
@@ -141,8 +142,13 @@ export function TagsTrigger({
   return (
     <PopoverAnchor asChild>
       <div
+        data-slot='tags-trigger'
         className={cn(
-          'group/tags-trigger flex h-auto min-h-9 w-full cursor-text flex-wrap items-center gap-1 rounded-md border border-input bg-background p-2 text-sm shadow-xs transition-[box-shadow] outline-none dark:bg-input/30',
+          /* A field (Mobile UI Policy, Rules 2–3): the field scale's height as its least height, so an empty field is
+             32px from `md` up and 36px on a phone, and the field look with `--radius-field`. Tags wrap onto more rows. */
+          fieldLookClass,
+          fieldHeightClass(),
+          'group/tags-trigger flex h-auto min-h-(--field-height) w-full cursor-text flex-wrap items-center gap-1 px-1.5 py-1 text-sm transition-[box-shadow] outline-none',
           'has-[[data-slot=input-tags-input]:focus-visible]:focus-outline',
           disabled && 'cursor-not-allowed opacity-50',
           className,

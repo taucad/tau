@@ -73,6 +73,7 @@
     "./graphics/three/materials/infinite-grid-material": "./src/graphics/three/materials/infinite-grid-material.ts",
     "./graphics/three/materials/infinite-grid-material.node": "./src/graphics/three/materials/infinite-grid-material.node.ts",
     "./graphics/three/post-processing-settings": "./src/graphics/three/post-processing-settings.ts",
+    "./graphics/three/react/calibration-room-environment": "./src/graphics/three/react/calibration-room-environment.tsx",
     "./graphics/three/react/exact-measurement": "./src/graphics/three/react/exact-measurement.tsx",
     "./graphics/three/react/gltf-mesh": "./src/graphics/three/react/gltf-mesh.tsx",
     "./graphics/three/render-frame-timing": "./src/graphics/three/render-frame-timing.ts",
@@ -322,6 +323,11 @@
         "types": "./dist/graphics/three/post-processing-settings.d.mts",
         "import": "./dist/graphics/three/post-processing-settings.mjs",
         "default": "./dist/graphics/three/post-processing-settings.mjs"
+      },
+      "./graphics/three/react/calibration-room-environment": {
+        "types": "./dist/graphics/three/react/calibration-room-environment.d.mts",
+        "import": "./dist/graphics/three/react/calibration-room-environment.mjs",
+        "default": "./dist/graphics/three/react/calibration-room-environment.mjs"
       },
       "./graphics/three/react/exact-measurement": {
         "types": "./dist/graphics/three/react/exact-measurement.d.mts",

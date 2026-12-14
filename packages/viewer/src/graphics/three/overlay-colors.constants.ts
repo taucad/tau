@@ -4,10 +4,8 @@
  * Values are calibrated to render visibly across **both** WebGL (gamma-space canvas blend)
  * and WebGPU. Per-surface blend math now differs:
  *
- * - **Axes** (transparent `Line2NodeMaterial`) blend in **gamma space** on both backends —
- *   WebGPU routes through the in-shader `sRGBTransferOETF`/`sRGBTransferEOTF` wrap
- *   (graphics-backend-policy `CB-4`) so saturated axis tints reach perceptual parity with
- *   WebGL's sRGB-encoded framebuffer blend.
+ * - **Axes** are drawn opaque and untone-mapped ({@link viewportAxisColors}), so only their antialiased
+ *   edge blends with what is behind them.
  * - **Grid** (`infinite-grid-material.node.ts`) blends into the transparent linear frame;
  *   the frame output encodes straight colour and premultiplies after, so the page composite
  *   is gamma space on every backend. Encoding the premultiplied value instead made the
@@ -23,6 +21,7 @@
  *    WebGPU's linear blend.
  */
 
+import { Color } from 'three';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
 /**
@@ -113,15 +112,9 @@ export const gltfEdgeHoverColor = 0xff_d5_4a;
 export const gltfEdgeSelectedColor = gltfEdgeHoverColor;
 
 /**
- * Default tints for the {@link AxesHelper} XYZ axis lines. Stock Three.js axis hues,
- * desaturated slightly so they read as orientation cues rather than primary geometry.
- * Consumed verbatim by `THREE.Color`; valid in any {@linkcode @react-three/drei} `<Line>`,
- * `Line2NodeMaterial`, or other Three.js color slot.
- *
- * Axis lines are drawn untone-mapped on both backends (WebGL `toneMapped={false}`; WebGPU
- * tone-maps only its scene pass), so these are the display colours: the ACES rendering of the
- * original `rgb(125, 56, 50)` / `rgb(64, 115, 63)` / `rgb(37, 78, 136)` tints, which the axes
- * showed before the default tone mapping became Neutral.
+ * The stock XYZ axis tints, desaturated slightly so they read as orientation cues rather than primary geometry.
+ * Consumed verbatim by `THREE.Color`. They are display colours: the scene axes and the view cube triad both draw them
+ * opaque and untone-mapped. Read them per scheme through {@link viewportAxisColors}, which lifts them in dark mode.
  */
 export const axesHelperColors = {
   /* oxlint-disable tau-lint/no-hardcoded-color -- Three.js viewport axis tints */
@@ -131,27 +124,43 @@ export const axesHelperColors = {
   /* oxlint-enable tau-lint/no-hardcoded-color */
 } as const;
 
+/** The XYZ axis colours of one colour scheme, as CSS colours. */
+export type ViewportAxisColors = Readonly<{ x: string; y: string; z: string }>;
+
+/** How far the dark scheme lifts each axis tint toward its label neutral, so the axes stay legible on a dark canvas. */
+const darkAxisLift = 0.3;
+
+const neutralLinear = (lightness: number): Color => new Color().setScalar(lightness ** 3);
+
 /**
- * Default opacity for {@link AxesHelper} axis lines.
+ * The axis colours the scene axes and the view cube triad both draw, so the two look the same in every scheme.
  *
- * Both backends must honor this via `transparent: true` on the underlying material:
+ * The axes are drawn opaque and untone-mapped, so these colours do not depend on what is behind them: since the frame
+ * became opaque (taucad/tau#3481), a translucent axis blended over the backdrop, in linear light on the ambient
+ * occlusion path, and read as grey. Light keeps the stock tints; dark lifts them 0.3 toward the dark label neutral
+ * (white in high contrast). Tau Brain `research/viewer-axes-display-colour.md`.
  *
- * - **WebGL** — `Line` (drei) / `LineMaterial` (gizmo cube) must set `transparent: true`
- *   so `THREE.WebGLRenderer` enables `gl.BLEND` and the sRGB framebuffer carries the
- *   gamma-space blend. Skipping the flag silently drops `opacity` and writes the opaque
- *   source color straight to the framebuffer (CB-1).
- * - **WebGPU** — Tau's `Line2NodeMaterial` (see
- *   `apps/ui/app/components/geometry/graphics/three/materials/line2.material.ts`) sets
- *   `transparent: true` explicitly and performs the alpha mix in **sRGB space** inside the
- *   shader (CB-4 in-shader OETF/EOTF wrap), reaching perceptual parity with the WebGL
- *   gamma-space framebuffer blend even for fully saturated axis tints against dark
- *   backgrounds (the prior linear-space blend produced visibly over-saturated lines).
- *
- * Routing every viewport line through Tau's `Line2NodeMaterial` (not the stock
- * `three/webgpu` class) is what closes the seam — both the scene `AxesHelper` and the
- * gizmo cube axes import it from the same module.
+ * @param environment - The colour scheme and contrast preference.
+ * @returns The X, Y and Z colours as CSS colours.
+ * @public
  */
-export const axesHelperOpacity = 0.6;
+export const viewportAxisColors = ({
+  colorScheme,
+  isHighContrast,
+}: Readonly<{ colorScheme: 'light' | 'dark'; isHighContrast: boolean }>): ViewportAxisColors => {
+  if (colorScheme === 'light') {
+    return axesHelperColors;
+  }
+  const label = neutralLinear(isHighContrast ? 1 : 0.95);
+  const lift = (value: string): string => new Color(value).lerp(label, darkAxisLift).getStyle();
+  return { x: lift(axesHelperColors.x), y: lift(axesHelperColors.y), z: lift(axesHelperColors.z) };
+};
+
+/**
+ * The width of an axis line in CSS pixels, for the scene axes. It matches the view cube triad, which
+ * `@taulabs/three-viewport-gizmo` draws 1.5 px wide.
+ */
+export const viewportAxisLineWidthPx = 1.5;
 
 /**
  * Outline of a section cut that does not close into a loop: an open surface, a crack or a branch, where the cap is

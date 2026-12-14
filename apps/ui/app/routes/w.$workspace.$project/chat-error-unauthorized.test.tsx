@@ -78,6 +78,36 @@ describe('ChatErrorUnauthorized', () => {
     expect(screen.queryByTestId('credits-card')).not.toBeInTheDocument();
   });
 
+  /* R6: the refused message is the chat's last and the composer is empty, so the card itself sends it. */
+  it('should send the refused message once from the signed-in card', async () => {
+    const user = userEvent.setup();
+    identity.state = 'verified';
+    standing.value = { isEmpty: false };
+    renderAt('/w/home/p?chat=chat_1', false);
+
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(regenerate).toHaveBeenCalledOnce();
+    expect(continueChat).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+  });
+
+  it('should offer no Send while an account with no credits would be refused', () => {
+    identity.state = 'verified';
+    standing.value = { isEmpty: true };
+    renderAt('/w/home/p?chat=chat_1', false);
+
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+  });
+
+  it('should keep Resume, not Send, for a signed-in person whose run is paused', () => {
+    identity.state = 'verified';
+    renderAt('/w/home/p?chat=chat_1', true);
+
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+  });
+
   it('should offer sign-in first and account creation second', () => {
     renderAt('/w/home/p');
 
@@ -191,6 +221,7 @@ describe('ChatErrorUnauthorized', () => {
 
     expect(screen.getByText('Send your message to continue.')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    /* R6: its one action is the send it asks for; before it, the card asked for a send it offered no way to make. */
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Send']);
   });
 });

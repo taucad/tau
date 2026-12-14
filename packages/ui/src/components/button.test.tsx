@@ -238,6 +238,19 @@ describe('Button phone surfaces', () => {
     },
   );
 
+  it.each(['outline', 'secondary', 'neutral', 'ghost', 'muted'] as const)(
+    'should fill a %s chrome control from --chrome-fill, never the --background a drawer remaps, and cast the sheet shadow in a sheet header',
+    (variant) => {
+      for (const surface of ['chrome', 'floating'] as const) {
+        const value = classes(buttonVariants({ variant, size: 'icon', surface, controlSize: 'chrome' }));
+        expect(value).toContain('max-md:bg-(--chrome-fill)');
+        expect(value).toContain('max-md:dark:bg-(--chrome-fill)');
+        expect(value).toContain('max-md:[[data-sheet-header]_&]:shadow-(--sheet-control-shadow)');
+        expect([...value].filter((name) => /^max-md:(?:dark:)?bg-background/u.test(name))).toEqual([]);
+      }
+    },
+  );
+
   it('should never draw a round shape with a width-prefixed rounded-full', () => {
     for (const surface of surfaces) {
       expect(buttonVariants({ variant: 'outline', size: 'icon', surface })).not.toMatch(/\S+:rounded-full/);
@@ -290,7 +303,7 @@ describe('Button phone surfaces', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
       'max-md:size-(--chrome-size)',
       'max-md:shape-round',
-      'max-md:bg-background',
+      'max-md:bg-(--chrome-fill)',
     );
   });
 

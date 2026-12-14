@@ -43,10 +43,12 @@ const sizedVariants: Array<SolidVariant | SurfaceLookVariant | 'overlay'> = [
 /*
  * Rule 4, viewport looks: an outlined circle or capsule on page, sidebar or drawer chrome and over page content; plain
  * in a framed toolbar. Every class is `max-md:`, and each restates the `dark:` twin it replaces, because a `max-md:`
- * class does not outrank a `dark:` or `hover:` class by itself.
+ * class does not outrank a `dark:` or `hover:` class by itself. The chrome fill is `--chrome-fill`, the page's
+ * background resolved at the root, so a drawer that remaps `--background` to its ground still gets white controls. In
+ * a sheet header (`data-sheet-header`: `DrawerBar` and a pane's drawer header) it casts the sheet's soft shadow (OP60).
  */
 const chromeLook =
-  'max-md:border max-md:border-border max-md:bg-background max-md:text-foreground max-md:shadow-xs max-md:hover:bg-accent max-md:hover:text-accent-foreground max-md:trigger-open:bg-accent max-md:trigger-open:text-accent-foreground max-md:dark:border-border max-md:dark:bg-background max-md:dark:hover:bg-accent max-md:dark:trigger-open:bg-accent';
+  'max-md:border max-md:border-border max-md:bg-(--chrome-fill) max-md:text-foreground max-md:shadow-xs max-md:[[data-sheet-header]_&]:shadow-(--sheet-control-shadow) max-md:hover:bg-accent max-md:hover:text-accent-foreground max-md:trigger-open:bg-accent max-md:trigger-open:text-accent-foreground max-md:dark:border-border max-md:dark:bg-(--chrome-fill) max-md:dark:hover:bg-accent max-md:dark:trigger-open:bg-accent';
 const toolbarLook =
   'max-md:border-transparent max-md:bg-transparent max-md:shadow-none max-md:hover:bg-accent max-md:trigger-open:bg-accent max-md:aria-pressed:bg-accent max-md:data-[state=on]:bg-accent max-md:dark:bg-transparent max-md:dark:hover:bg-accent max-md:dark:trigger-open:bg-accent max-md:dark:aria-pressed:bg-accent';
 /*

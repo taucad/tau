@@ -145,7 +145,11 @@ const environmentSchema = z.union([
   z.enum(['studio', 'room', 'none']),
   z
     .object({
-      preset: z.enum(['studio', 'room']).describe("'room' is the neutral room; 'studio' the Tau viewer's default"),
+      preset: z
+        .enum(['studio', 'room'])
+        .describe(
+          "'room' is Three.js's neutral room; 'studio' is nanoraster's studio preset, the room in nanoraster 0.11",
+        ),
       intensity: environmentIntensitySchema,
     })
     .strict(),

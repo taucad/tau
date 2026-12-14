@@ -1,0 +1,5 @@
+---
+tscircuit: minor
+---
+
+Footprinter parts on the 3D board take a KiCad pack model by what the part is rather than by the exact footprint string. A part resolves to a pack model when the model's kind (from its KiCad library) suits the part's type, its name matches what footprinter's own parser reads from the string core wrote, and its footprint's pads land on the part's pads by pin number; the pad fit also gives the model's turn. Tokens core appends, such as `_nonpolarized` on every SMD capacitor, no longer hide a pack model, so capacitors from 0201 to 1812, 1206 fuses, SOT-89, DPAK, D2PAK, an SMA diode on a `<chip>`, thermal-pad QFNs and footprints written with standard parameters (`soic8_p1.27mm`, `dip8_w7.62mm`, or `axial_p10.16mm` on a resistor) now render with their KiCad bodies. Footprints whose land pattern is not the KiCad part's (default `tssop*`, `msop*`, `tqfp32`, `to92`, `axial`) and body-only options such as `pinrow4_female` keep tscircuit's own body. The KiCad pack is 2026.12.5, so cached board renders are converted again.

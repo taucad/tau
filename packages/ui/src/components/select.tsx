@@ -6,6 +6,9 @@ import { menuItemVariants, menuLabelVariants, menuSeparatorVariants } from '#com
 import { selectControlVariants, selectContentVariants } from '#components/select.variants.js';
 import type { SelectSize } from '#components/select.variants.js';
 import { useOverlayContainer } from '#hooks/responsive-surface.js';
+import { useControlSize } from '#components/control-surface.js';
+import type { ControlSize } from '#components/control-surface.js';
+import { fieldHeightClass } from '#components/field-size.variants.js';
 import { Badge } from '#components/badge.js';
 import { MenuBackdropContext, OverlayBackdrop } from '#components/overlay-backdrop.js';
 
@@ -136,12 +139,17 @@ function SelectValue({
 function SelectTrigger({
   className,
   children,
+  controlSize,
   onKeyDown,
   onClick,
   onBlur,
   ...properties
-}: React.ComponentProps<typeof SelectPrimitive.Trigger>): React.JSX.Element {
+}: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
+  /** At the `default` size, its drawn height at phone width: `control` (36px, the default) or `chrome` (44px). */
+  readonly controlSize?: ControlSize;
+}): React.JSX.Element {
   const size = React.useContext(SelectSizeContext);
+  const contextControlSize = useControlSize();
   // The last Space keydown, read after Radix has handled it. Radix prevents a Space that opens the list; a Space
   // inside a typeahead ("X extent") it leaves alone, so the button's own keyup activation would still click the
   // trigger, and Radix opens on any click it did not see a mouse start. That click is swallowed here.
@@ -156,7 +164,12 @@ function SelectTrigger({
       key={searchGeneration}
       data-slot='select-trigger'
       data-size={size}
-      className={cn(selectControlVariants({ size, part: 'trigger' }), className)}
+      className={cn(
+        selectControlVariants({ size, part: 'trigger' }),
+        /* The field scale (Rule 2): 32px from `md` up, 36px on a phone. `md` and `sm` keep their fixed heights. */
+        size === 'default' && fieldHeightClass({ controlSize: controlSize ?? contextControlSize }),
+        className,
+      )}
       {...properties}
       onKeyDown={(event) => {
         spaceKeyDownRef.current = event.key === ' ' ? event.nativeEvent : undefined;

@@ -102,7 +102,12 @@ describe('SignIn', () => {
     renderAt('/auth/sign-in');
 
     for (const name of [localization.auth.email, localization.auth.password]) {
-      expect(screen.getByLabelText(name)).toHaveClass('max-md:h-(--control-size)', 'max-md:text-base', 'h-8');
+      // The field scale draws the 36px phone field; the form writes no height of its own.
+      expect(screen.getByLabelText(name)).toHaveClass(
+        'h-(--field-height)',
+        'max-md:[--field-height:var(--control-size)]',
+      );
+      expect(screen.getByLabelText(name).className).not.toMatch(/max-md:h-/);
     }
     const submit = screen.getByRole('button', { name: localization.auth.signIn });
     expect(submit).toHaveClass('max-md:h-(--control-size)', 'max-md:shape-round', 'h-8');

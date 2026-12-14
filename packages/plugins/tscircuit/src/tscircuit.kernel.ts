@@ -51,6 +51,8 @@ import {
   normalizeModelUrl,
   resolveModels,
 } from '#model-resolver.js';
+import type { ResolverElement } from '#model-resolver.js';
+import type * as GenericBodyEngine from '#engine/generic-body.js';
 import { projectFileReader, projectPathOfReference, projectReferencesIn } from '#project-files.js';
 import {
   assetHosts,
@@ -1007,19 +1009,182 @@ const failingModels = async ({
   return failing.flat();
 };
 
+// Footprint strings the converter drew no body for, kept for the life of the module so a later conversion gives
+// their parts the generic body on its first pass. Learned from the converter's output only (see `partsWithoutBody`).
+const bodilessFootprints = new Set<string>();
+
+/** The parts a conversion drew no body for: by `cad_component_id`, to give a generic body or to retry as failed. */
+type PartsWithoutBody = { readonly bodiless: ReadonlySet<string>; readonly failed: ReadonlySet<string> };
+
+// A part body the converter drew from nothing: when a model it was handed does not load (a GLB or STEP it cannot
+// read), it draws one translucent box (`createBoxMesh`) in the part's place. A model the part asked to show
+// translucent is not one, and neither is a loaded model whose own materials are translucent. The box is told apart by
+// both marks the converter gives a meshless part (circuit-json-to-gltf `addMaterialFromColor` with `makeTransparent`):
+// its material (blended, alpha 0.5, metalness 0.05, roughness 0.95, untextured) and its geometry (a single primitive
+// whose vertices are exactly the eight corners of its bounds). A loaded model keeps its own materials.
+const meshlessMaterial = { alpha: 0.5, metallic: 0.05, roughness: 0.95 } as const;
+const isUnloadedModelBox = (node: Node): boolean => {
+  const primitives = node.getMesh()?.listPrimitives() ?? [];
+  const [primitive] = primitives;
+  const material = primitive?.getMaterial();
+  const position = primitive?.getAttribute('POSITION');
+  if (
+    primitives.length !== 1 ||
+    !material ||
+    !position ||
+    material.getAlphaMode() !== 'BLEND' ||
+    material.getAlpha() !== meshlessMaterial.alpha ||
+    material.getMetallicFactor() !== meshlessMaterial.metallic ||
+    material.getRoughnessFactor() !== meshlessMaterial.roughness ||
+    material.getBaseColorTexture() !== null
+  ) {
+    return false;
+  }
+  const min = position.getMin([]);
+  const max = position.getMax([]);
+  const corners = new Set<string>();
+  const vertex: number[] = [];
+  for (let index = 0; index < position.getCount(); index++) {
+    position.getElement(index, vertex);
+    if (vertex.some((value, axis) => value !== min[axis] && value !== max[axis])) {
+      return false;
+    }
+    corners.add(vertex.join(','));
+  }
+  return corners.size === 8;
+};
+
+// The converter's part nodes: by the `cad_component_id` each carries in `extras.tscircuit`, else counted by name.
+const partNodesOf = (document: Document): { byId: Map<string, Node>; byName: Map<string, number> } => {
+  const byId = new Map<string, Node>();
+  const byName = new Map<string, number>();
+  for (const node of document.getRoot().listNodes()) {
+    const metadata: unknown = node.getMesh() ? Reflect.get(node.getExtras(), 'tscircuit') : undefined;
+    const id: unknown = isRecordObject(metadata) ? metadata['cad_component_id'] : undefined;
+    if (typeof id === 'string') {
+      byId.set(id, node);
+    } else if (node.getMesh()) {
+      byName.set(node.getName(), (byName.get(node.getName()) ?? 0) + 1);
+    }
+  }
+  return { byId, byName };
+};
+
+// Whether a part with no node is one the converter was to draw from its footprint string alone (no model, no JSCAD)
+// and is not copper only: its kind has a body (`genericBodyOf`) and it is more than one lone pad or hole.
+const takesGenericBody = (
+  element: ResolverElement,
+  {
+    circuitJson,
+    ftype,
+    genericBodyOf,
+  }: {
+    circuitJson: CircuitElement[];
+    ftype: string | undefined;
+    genericBodyOf: typeof GenericBodyEngine.genericBodyOf;
+  },
+): boolean => {
+  const pcbComponentId = stringField(element, 'pcb_component_id');
+  if (
+    pcbComponentId === undefined ||
+    modelReferenceOf(element) !== undefined ||
+    Boolean(Reflect.get(element, 'model_jscad'))
+  ) {
+    return false;
+  }
+  const own = circuitJson.filter((part) => stringField(part, 'pcb_component_id') === pcbComponentId);
+  const copper = own.filter((part) => part.type === 'pcb_smtpad' || part.type === 'pcb_plated_hole').length;
+  const lonePad = copper <= 1 && !own.some((part) => part.type.startsWith('pcb_courtyard'));
+  return !lonePad && genericBodyOf(circuitJson, pcbComponentId, { ftype }) !== undefined;
+};
+
+// Compare the converter's part nodes with the circuit's `cad_component`s; a node without a `cad_component_id` counts
+// for one part of its name, so parts sharing a name are counted, not merged. A part with no node that
+// `takesGenericBody` is bodiless (and its footprint string is remembered); a part whose passed-on model did not load
+// (no node, or the converter's translucent box) is failed, so the resolver gives it a placeholder.
+const partsWithoutBody = async (
+  glb: Uint8Array<ArrayBuffer>,
+  {
+    circuitJson,
+    input,
+    passThrough,
+  }: {
+    circuitJson: CircuitElement[];
+    input: readonly ResolverElement[];
+    passThrough: ReadonlySet<string>;
+  },
+): Promise<PartsWithoutBody> => {
+  const { byId, byName } = partNodesOf(await new WebIO().registerExtensions(allExtensions).readBinary(glb));
+  const sources = new Map(
+    circuitJson
+      .filter((element) => element.type === 'source_component')
+      .map((element) => [stringField(element, 'source_component_id'), element] as const),
+  );
+  const { genericBodyOf } = await import('#engine/generic-body.js');
+  const bodiless = new Set<string>();
+  const failed = new Set<string>();
+  for (const element of input.filter((candidate) => candidate.type === 'cad_component')) {
+    const id = stringField(element, 'cad_component_id') ?? '';
+    const source = sources.get(stringField(element, 'source_component_id'));
+    const name = (source && stringField(source, 'name')) ?? '';
+    const node = byId.get(id);
+    const sameName = byName.get(name) ?? 0;
+    const reference = modelReferenceOf(element);
+    const url = reference ? normalizeModelUrl(reference.url) : undefined;
+    const passedOn = url !== undefined && passThrough.has(url);
+    if (node !== undefined || sameName > 0) {
+      if (!node) {
+        byName.set(name, sameName - 1);
+      } else if (passedOn && Reflect.get(element, 'show_as_translucent_model') !== true && isUnloadedModelBox(node)) {
+        failed.add(url);
+      }
+      continue;
+    }
+    const footprint = stringField(element, 'footprinter_string');
+    if (passedOn) {
+      failed.add(url);
+    } else if (
+      footprint &&
+      takesGenericBody(element, { circuitJson, ftype: source && stringField(source, 'ftype'), genericBodyOf })
+    ) {
+      bodiless.add(id);
+      bodilessFootprints.add(footprint);
+    }
+  }
+  return { bodiless, failed };
+};
+
+// The parts whose footprint string an earlier conversion drew no body for.
+const knownBodiless = (circuitJson: readonly CircuitElement[]): Set<string> =>
+  new Set(
+    circuitJson.flatMap((element) => {
+      const footprint = element.type === 'cad_component' ? stringField(element, 'footprinter_string') : undefined;
+      const id = stringField(element, 'cad_component_id');
+      return footprint !== undefined && id !== undefined && bodilessFootprints.has(footprint) ? [id] : [];
+    }),
+  );
+
 // Convert with every model reference made local by the resolver. A reference the resolver passed on (the `data:` URL
 // of an authored, project or stored model) can still fail: the converter drops a failed GLB or STEP silently and rejects the
 // whole board on a failed OBJ, STL or glTF. So a conversion in which one failed runs again with the failed
 // references as placeholder bodies. When the converter rejected without the guard seeing a failure, each passed-on
 // model is converted alone to find the failing ones (all of them, if none fails alone); each retry has strictly
-// fewer passed-on references, so the recursion ends.
+// fewer passed-on references, so the recursion ends. After a conversion succeeds, a part it drew no body for
+// (`partsWithoutBody`) is converted once more as a generic body or a placeholder, each with a warning; the sets only
+// grow, so that recursion ends too.
 const convert = async (
   circuitJson: CircuitElement[],
   {
     store,
     readProjectFile,
     failed = new Set(),
-  }: { store: AssetStore; readProjectFile: ReadProjectFile | undefined; failed?: ReadonlySet<string> },
+    bodiless = knownBodiless(circuitJson),
+  }: {
+    store: AssetStore;
+    readProjectFile: ReadProjectFile | undefined;
+    failed?: ReadonlySet<string>;
+    bodiless?: ReadonlySet<string>;
+  },
 ): Promise<ConverterOutput> => {
   const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
   const attempt = await withOfflineFetch(async () => {
@@ -1029,6 +1194,7 @@ const convert = async (
       storedModel: async ({ url }) => store.lookup(url),
       ...(readProjectFile ? { readProjectFile } : {}),
       failed,
+      bodiless,
     });
     try {
       // The converter never rasterizes a board texture: the presentation board is layer geometry.
@@ -1036,12 +1202,17 @@ const convert = async (
         format: 'glb',
         boardTextureResolution: 0,
       });
-      return { resolved, glb, error: undefined };
+      // Read inside the trap too: the GLB reader may try to fetch a resource the GLB names.
+      const missing =
+        glb instanceof ArrayBuffer
+          ? await partsWithoutBody(new Uint8Array(glb), { circuitJson, ...resolved })
+          : undefined;
+      return { resolved, glb, missing, error: undefined };
     } catch (error) {
-      return { resolved, glb: undefined, error };
+      return { resolved, glb: undefined, missing: undefined, error };
     }
   });
-  const { resolved, glb, error } = attempt.value;
+  const { resolved, glb, missing, error } = attempt.value;
   const failures = [...resolved.passThrough].filter((url) => attempt.failures.has(url));
   let retry = failures;
   if (failures.length === 0 && error !== undefined && resolved.passThrough.size > 0) {
@@ -1049,13 +1220,23 @@ const convert = async (
     retry = failing.length > 0 ? failing : [...resolved.passThrough];
   }
   if (retry.length > 0) {
-    return convert(circuitJson, { store, readProjectFile, failed: new Set([...failed, ...retry]) });
+    return convert(circuitJson, { store, readProjectFile, failed: new Set([...failed, ...retry]), bodiless });
   }
   if (error !== undefined) {
     throw error instanceof Error ? error : new Error('circuit-json-to-gltf failed without an error object.');
   }
-  if (!(glb instanceof ArrayBuffer)) {
+  if (!(glb instanceof ArrayBuffer) || !missing) {
     throw new TypeError('circuit-json-to-gltf did not return binary GLB bytes.');
+  }
+  const newlyBodiless = [...missing.bodiless].filter((id) => !bodiless.has(id));
+  const newlyFailed = [...missing.failed].filter((url) => !failed.has(url));
+  if (newlyBodiless.length > 0 || newlyFailed.length > 0) {
+    return convert(circuitJson, {
+      store,
+      readProjectFile,
+      failed: new Set([...failed, ...newlyFailed]),
+      bodiless: new Set([...bodiless, ...newlyBodiless]),
+    });
   }
   // The resolver names each model it replaced once, by part; the trap does not repeat those URLs.
   const networkIssues = attempt.issues.filter((issue) => {
@@ -1206,7 +1387,8 @@ export const tscircuitKernel = defineKernel({
   // 1.7: models on tscircuit's model CDN render from the project's asset store, downloaded once by default.
   // 1.7.1: silkscreen sits one ink thickness above the mask beneath it, over laminate and over copper.
   // 1.8: `kicad:` footprints outside the pack place their pads from the project's asset store, downloaded once.
-  version: `1.8.0+kicad.${kicadPackVersion}`,
+  // 1.9: a part the converter draws no body for gets the generic body or a placeholder, with a warning.
+  version: `1.9.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

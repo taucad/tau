@@ -713,6 +713,9 @@ function PaneHeader({
         )}
         data-slot='floating-panel-content-header'
         data-pane-header='drawer'
+        /* A sheet header: its chrome controls take the one drawer-header look, the white fill and the soft shadow of
+           every other sheet header's (Rule 6a, OP60), from the chrome surface itself. */
+        data-sheet-header=''
         onClickCapture={(event) => {
           // A nested drawer's portaled overlay must not activate any ancestor surface. Its content (a sheet a header
           // control opened, such as the chat switcher) and a popper's content keep their own clicks.

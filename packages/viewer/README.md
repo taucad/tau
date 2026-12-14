@@ -50,13 +50,14 @@ export function Preview({ artifact, hash }: { readonly artifact: Artifact; reado
 
 Each module is its own subpath, for example `@taucad/viewer/model-viewer`, `@taucad/viewer/cad/cad-viewer`, `@taucad/viewer/hooks/use-graphics` and `@taucad/viewer/machines/graphics.machine`. `package.json#exports` lists them all.
 
-| Seam                       | Subpath                                  | Purpose                                                       |
-| -------------------------- | ---------------------------------------- | ------------------------------------------------------------- |
-| `ViewerEnvironment`        | `environment/viewer-environment`         | Colour scheme, contrast, accent, backend preference, switches |
-| `KeyboardProvider`         | `@taucad/ui/components/keyboard`         | Required: dispatches the viewer's shortcuts, such as Escape   |
-| `ExactMeasurementProvider` | `graphics/three/react/exact-measurement` | CAD-exact body distances for the measure tool                 |
-| `ViewerSettings` props     | `cad/viewer-settings`                    | The CAD operation timeout row, when the embedder runs CAD     |
-| `debugStageBridge`         | `environment/viewer-environment`         | A debug-only component mounted in the stage under `tauDebug`  |
+| Seam                         | Subpath                                             | Purpose                                                       |
+| ---------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| `ViewerEnvironment`          | `environment/viewer-environment`                    | Colour scheme, contrast, accent, backend preference, switches |
+| `KeyboardProvider`           | `@taucad/ui/components/keyboard`                    | Required: dispatches the viewer's shortcuts, such as Escape   |
+| `ExactMeasurementProvider`   | `graphics/three/react/exact-measurement`            | CAD-exact body distances for the measure tool                 |
+| `ViewerSettings` props       | `cad/viewer-settings`                               | The CAD operation timeout row, when the embedder runs CAD     |
+| `CalibrationRoomEnvironment` | `graphics/three/react/calibration-room-environment` | Onshape calibration only: Three.js's neutral room             |
+| `debugStageBridge`           | `environment/viewer-environment`                    | A debug-only component mounted in the stage under `tauDebug`  |
 
 ## License
 

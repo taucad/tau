@@ -1,0 +1,380 @@
+[
+  {
+    "string": "res0201",
+    "entry": "Resistor_SMD/R_0201_0603Metric",
+    "rotation": 0
+  },
+  {
+    "string": "res0402",
+    "entry": "Resistor_SMD/R_0402_1005Metric",
+    "rotation": 0
+  },
+  {
+    "string": "res0603",
+    "entry": "Resistor_SMD/R_0603_1608Metric",
+    "rotation": 0
+  },
+  {
+    "string": "res0805",
+    "entry": "Resistor_SMD/R_0805_2012Metric",
+    "rotation": 0
+  },
+  {
+    "string": "res1206",
+    "entry": "Resistor_SMD/R_1206_3216Metric",
+    "rotation": 0
+  },
+  {
+    "string": "res1210",
+    "entry": "Resistor_SMD/R_1210_3225Metric",
+    "rotation": 0
+  },
+  {
+    "string": "res2010",
+    "entry": "Resistor_SMD/R_2010_5025Metric",
+    "rotation": 0
+  },
+  {
+    "string": "res2512",
+    "entry": "Resistor_SMD/R_2512_6332Metric",
+    "rotation": 0
+  },
+  {
+    "string": "cap0201",
+    "entry": "Capacitor_SMD/C_0201_0603Metric",
+    "rotation": 0
+  },
+  {
+    "string": "cap0402",
+    "entry": "Capacitor_SMD/C_0402_1005Metric",
+    "rotation": 0
+  },
+  {
+    "string": "cap0603",
+    "entry": "Capacitor_SMD/C_0603_1608Metric",
+    "rotation": 0
+  },
+  {
+    "string": "cap0805",
+    "entry": "Capacitor_SMD/C_0805_2012Metric",
+    "rotation": 0
+  },
+  {
+    "string": "cap1206",
+    "entry": "Capacitor_SMD/C_1206_3216Metric",
+    "rotation": 0
+  },
+  {
+    "string": "cap1210",
+    "entry": "Capacitor_SMD/C_1210_3225Metric",
+    "rotation": 0
+  },
+  {
+    "string": "1812",
+    "ftype": "simple_capacitor",
+    "entry": "Capacitor_SMD/C_1812_4532Metric",
+    "rotation": 0
+  },
+  {
+    "string": "0402",
+    "ftype": "simple_inductor",
+    "entry": "Inductor_SMD/L_0402_1005Metric",
+    "rotation": 0
+  },
+  {
+    "string": "0603",
+    "ftype": "simple_inductor",
+    "entry": "Inductor_SMD/L_0603_1608Metric",
+    "rotation": 0
+  },
+  {
+    "string": "0805",
+    "ftype": "simple_inductor",
+    "entry": "Inductor_SMD/L_0805_2012Metric",
+    "rotation": 0
+  },
+  {
+    "string": "1206",
+    "ftype": "simple_inductor",
+    "entry": "Inductor_SMD/L_1206_3216Metric",
+    "rotation": 0
+  },
+  {
+    "string": "0402",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_0402_1005Metric",
+    "rotation": 0
+  },
+  {
+    "string": "diode0402",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_0402_1005Metric",
+    "rotation": 0
+  },
+  {
+    "string": "0603",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_0603_1608Metric",
+    "rotation": 0
+  },
+  {
+    "string": "diode0603",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_0603_1608Metric",
+    "rotation": 0
+  },
+  {
+    "string": "0805",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_0805_2012Metric",
+    "rotation": 0
+  },
+  {
+    "string": "diode0805",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_0805_2012Metric",
+    "rotation": 0
+  },
+  {
+    "string": "1206",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_1206_3216Metric",
+    "rotation": 0
+  },
+  {
+    "string": "diode1206",
+    "ftype": "simple_led",
+    "entry": "LED_SMD/LED_1206_3216Metric",
+    "rotation": 0
+  },
+  {
+    "string": "sod123",
+    "entry": "Diode_SMD/D_SOD-123",
+    "rotation": 0
+  },
+  {
+    "string": "sod123f",
+    "entry": "Diode_SMD/D_SOD-123F",
+    "rotation": 0
+  },
+  {
+    "string": "sod323",
+    "entry": "Diode_SMD/D_SOD-323",
+    "rotation": 0
+  },
+  {
+    "string": "sod523",
+    "entry": "Diode_SMD/D_SOD-523",
+    "rotation": 0
+  },
+  {
+    "string": "sma",
+    "entry": "Diode_SMD/D_SMA",
+    "rotation": 0
+  },
+  {
+    "string": "smb",
+    "entry": "Diode_SMD/D_SMB",
+    "rotation": 0
+  },
+  {
+    "string": "smc",
+    "entry": "Diode_SMD/D_SMC",
+    "rotation": 0
+  },
+  {
+    "string": "minimelf",
+    "entry": "Diode_SMD/D_MiniMELF",
+    "rotation": 0
+  },
+  {
+    "string": "sot23",
+    "entry": "Package_TO_SOT_SMD/SOT-23",
+    "rotation": 0
+  },
+  {
+    "string": "sot23_5",
+    "entry": "Package_TO_SOT_SMD/SOT-23-5",
+    "rotation": 0
+  },
+  {
+    "string": "sot25",
+    "entry": "Package_TO_SOT_SMD/SOT-23-5",
+    "rotation": 0
+  },
+  {
+    "string": "sot23_6",
+    "entry": "Package_TO_SOT_SMD/SOT-23-6",
+    "rotation": 0
+  },
+  {
+    "string": "sot457",
+    "entry": "Package_TO_SOT_SMD/SOT-23-6",
+    "rotation": 0
+  },
+  {
+    "string": "sot323",
+    "entry": "Package_TO_SOT_SMD/SOT-323_SC-70",
+    "rotation": 0
+  },
+  {
+    "string": "sot363",
+    "entry": "Package_TO_SOT_SMD/SOT-363_SC-70-6",
+    "rotation": 0
+  },
+  {
+    "string": "sot223",
+    "entry": "Package_TO_SOT_SMD/SOT-223",
+    "rotation": 0
+  },
+  {
+    "string": "to220",
+    "entry": "Package_TO_SOT_THT/TO-220-3_Vertical",
+    "rotation": 0
+  },
+  {
+    "string": "soic8",
+    "entry": "Package_SO/SOIC-8_3.9x4.9mm_P1.27mm",
+    "rotation": 0
+  },
+  {
+    "string": "soic14",
+    "entry": "Package_SO/SOIC-14_3.9x8.7mm_P1.27mm",
+    "rotation": 0
+  },
+  {
+    "string": "soic16",
+    "entry": "Package_SO/SOIC-16_3.9x9.9mm_P1.27mm",
+    "rotation": 0
+  },
+  {
+    "string": "qfn16",
+    "entry": "Package_DFN_QFN/QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm",
+    "rotation": 0
+  },
+  {
+    "string": "qfn20",
+    "entry": "Package_DFN_QFN/QFN-20-1EP_4x4mm_P0.5mm_EP2.5x2.5mm",
+    "rotation": 0
+  },
+  {
+    "string": "qfn24",
+    "entry": "Package_DFN_QFN/QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm",
+    "rotation": 0
+  },
+  {
+    "string": "qfn32",
+    "entry": "Package_DFN_QFN/QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm",
+    "rotation": 0
+  },
+  {
+    "string": "lqfp48",
+    "entry": "Package_QFP/LQFP-48_7x7mm_P0.5mm",
+    "rotation": 0
+  },
+  {
+    "string": "tqfp48",
+    "entry": "Package_QFP/LQFP-48_7x7mm_P0.5mm",
+    "rotation": 0
+  },
+  {
+    "string": "lqfp64",
+    "entry": "Package_QFP/LQFP-64_10x10mm_P0.5mm",
+    "rotation": 0
+  },
+  {
+    "string": "tqfp64",
+    "entry": "Package_QFP/LQFP-64_10x10mm_P0.5mm",
+    "rotation": 0
+  },
+  {
+    "string": "dip8",
+    "entry": "Package_DIP/DIP-8_W7.62mm",
+    "rotation": 0
+  },
+  {
+    "string": "dip14",
+    "entry": "Package_DIP/DIP-14_W7.62mm",
+    "rotation": 0
+  },
+  {
+    "string": "dip16",
+    "entry": "Package_DIP/DIP-16_W7.62mm",
+    "rotation": 0
+  },
+  {
+    "string": "pinrow2",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x02_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow2_nopinlabels",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x02_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow3",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x03_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow3_nopinlabels",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x03_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow4",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x04_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow4_nopinlabels",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x04_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow6",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x06_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow6_nopinlabels",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x06_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow8",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x08_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow8_nopinlabels",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x08_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow10",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x10_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow10_nopinlabels",
+    "entry": "Connector_PinHeader_2.54mm/PinHeader_1x10_P2.54mm_Vertical",
+    "rotation": 90
+  },
+  {
+    "string": "pinrow2_p5.08mm",
+    "entry": "TerminalBlock_Phoenix/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
+    "rotation": 0
+  },
+  {
+    "string": "pinrow3_p5.08mm",
+    "entry": "TerminalBlock_Phoenix/TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal",
+    "rotation": 0
+  },
+  {
+    "string": "hc49",
+    "entry": "Crystal/Crystal_HC49-U_Vertical",
+    "rotation": 0
+  }
+]

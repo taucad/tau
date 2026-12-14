@@ -3,7 +3,7 @@ title: 'Rendering Pipeline Policy'
 description: 'Unified PBR defaults, material policy, tone mapping, AO, environment strategy, and performance patterns for the CAD viewer.'
 status: active
 created: '2026-02-15'
-updated: '2026-10-18'
+updated: '2026-12-13'
 related:
   - docs/research/onshape-viewer-lighting-profile.md
   - docs/research/headless-gltf-interleaved-accessor-corruption-v2.md
@@ -86,7 +86,7 @@ Section caps use the stencil overlay contract in [Graphics Backend Policy](graph
 
 ## Environment Strategy
 
-Use the renderer-owned neutral `RoomEnvironment` selected by `defaultStudioLighting`. Preserve the current camera-relative directional/ambient rig and theme adjustments. Diagnostic studio-panel and white-furnace modes remain explicit calibration inputs; they are not alternate persisted product presets.
+Use the render profile's analytic softbox studio (`viewerRenderProfile.lighting.softbox`), the only environment the viewer and its captures take: the viewer bakes it from `evaluateViewerStudioRadiance` and prefilters it, and captures send it to nanoraster card for card. Preserve the current camera-relative directional/ambient rig and theme adjustments. White-furnace and direct-only modes remain explicit calibration inputs; Three.js's neutral `RoomEnvironment` is mounted only by the Onshape calibration page (`CalibrationRoomEnvironment`), which compares against Onshape's neutral room. None of them is a profile value or a persisted product preset.
 
 Generate and prefilter environment lighting only when its radiance or resolution changes. Camera motion rotates the existing environment and updates the light direction; it must not regenerate PMREM. Keep environment resources owned by their mount, release them at teardown, and skip them in MatCap mode. Preserve the current device-tier resolution (512 normally, 256 on coarse-pointer devices) until measured image/memory evidence selects another value.
 

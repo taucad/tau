@@ -24,7 +24,7 @@ const scratchCameraForward = new THREE.Vector3();
 
 const { lighting: profileLighting } = viewerRenderProfile;
 /**
- * Low diffuse fill; metallic readability comes from the room environment.
+ * Low diffuse fill; metallic readability comes from the softbox environment.
  *
  * @public
  */
@@ -44,12 +44,13 @@ export const headlampBaseIntensity = profileLighting.headlamp.intensity;
 export const environmentBaseIntensity = profileLighting.environmentIntensity;
 
 /**
- * Explicit studio controls; material roughness and metalness remain authored properties.
+ * Explicit studio controls; material roughness and metalness remain authored properties. The environment is the
+ * profile's softbox studio; `'white'` (a white furnace) and `'none'` (direct light only) are calibration references.
  *
  * @public
  */
 export type StudioLightingSettings = {
-  environment: 'softbox' | 'room' | 'white' | 'none';
+  environment: 'softbox' | 'white' | 'none';
   ambientIntensity: number;
   headlampIntensity: number;
   environmentIntensity: number;
@@ -57,12 +58,13 @@ export type StudioLightingSettings = {
 };
 
 /**
- * Default studio lighting settings: the room environment with the base headlamp, ambient and environment intensities.
+ * Default studio lighting settings: the softbox environment with the base headlamp, ambient and environment
+ * intensities.
  *
  * @public
  */
 export const defaultStudioLighting: StudioLightingSettings = {
-  environment: profileLighting.environment,
+  environment: 'softbox',
   ambientIntensity: ambientBaseIntensity,
   headlampIntensity: headlampBaseIntensity,
   environmentIntensity: environmentBaseIntensity,

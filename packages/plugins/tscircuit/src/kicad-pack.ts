@@ -2,21 +2,24 @@
  * Tau's local KiCad model pack.
  *
  * A versioned set of KiCad footprints (as circuit JSON) and their 3D models (as GLB), built from
- * the official KiCad libraries by `build-kicad-pack.ts`. It lets `kicad:` footprints and common
- * footprinter strings render with real part bodies while the kernel stays offline. GLBs keep KiCad's
+ * the official KiCad libraries by `build-kicad-pack.ts`. It lets `kicad:` footprints and common footprinter parts
+ * render with real part bodies while the kernel stays offline: a part takes an entry's model when the entry's kind and
+ * name agree with the part and its footprint's pads fit the part's ({@link resolvePackModel}). GLBs keep KiCad's
  * native frame (Z-up millimetres, footprint origin), which circuit-json-to-gltf expects.
  *
  * The footprints and models are © KiCad library contributors, CC-BY-SA-4.0 with the KiCad
  * libraries exception (see `licenses/kicad-libraries.md`); boards made with them may use any licence.
  */
 
+import type * as packResolverModule from '#engine/pack-resolver.js';
+import type { PackPad, PadFit } from '#engine/pack-resolver.js';
 import type { KicadColorName, LensAppearance, MaterialOverride } from '#presentation-materials.js';
 
 /**
- * Bump when entries, tessellation or how their materials present change: it is part of the kernel's cache
- * identity. @public
+ * Bump when entries, tessellation, how their materials present or how parts resolve to them change: it is part of
+ * the kernel's cache identity. @public
  */
-export const kicadPackVersion = '2026.12.4';
+export const kicadPackVersion = '2026.12.6';
 
 /** The mirror the pack is built from, and where the online parts mode fetches KiCad footprints. @public */
 export const kicadFootprintCacheUrl = 'https://kicad-mod-cache.tscircuit.com';
@@ -37,30 +40,22 @@ export type KicadPackAppearance = {
   readonly colorBands?: { readonly body: KicadColorName };
 };
 
-/** A footprinter footprint the pack's model replaces the generic body of. @public */
-export type KicadPackFootprinter = {
-  /**
-   * `cad_component.footprinter_string`, as core writes it (`res0402`, `soic8`, `pinrow4`), without the parameters
-   * that never change the part ({@link footprinterCandidates}).
-   */
-  readonly string: string;
-  /** Only for source components of this `ftype`, for strings shared across kinds (`0603` LED or inductor). */
-  readonly ftype?: string;
-};
-
 /** One footprint in the pack. @public */
 export type KicadPackEntry = {
   /** KiCad `Library/Footprint` name, as written after `kicad:` in a `footprint` prop. */
   readonly name: string;
-  /** Footprinter footprints whose pads match this KiCad footprint, so they render with its model. */
-  readonly footprinters: readonly KicadPackFootprinter[];
-  /** Degrees about +Z that turn the KiCad model onto the footprinter pads (KiCad headers run along Y). */
-  readonly footprinterRotation?: number;
   readonly footprint: URL;
   readonly model: URL;
   /** Per-model material fixes and the LED lens; absent when KiCad's palette says it all. */
   readonly appearance?: KicadPackAppearance;
 };
+
+// =============================================================================
+// Lookups
+// =============================================================================
+
+/** The engine's pack resolver: entry kinds and names, pad reading and the pad fit. */
+export type PackResolver = typeof packResolverModule;
 
 /** The loaded pack: its entries and their lookups. @public */
 export type KicadPack = {
@@ -68,65 +63,28 @@ export type KicadPack = {
   /** The entry for a KiCad `Library/Footprint` name. */
   readonly entry: (name: string) => KicadPackEntry | undefined;
   /**
-   * The entry whose model replaces the generic body for a footprinter string, preferring a mapping for the source
-   * component's `ftype`; parameters that never change the part are ignored ({@link footprinterCandidates}).
+   * The entries a part's kind and name nominate, in catalogue order (`packNominator` in the engine); the pad fit
+   * decides among them ({@link resolvePackModel}).
    */
-  readonly forFootprinter: (value: string, ftype?: string) => KicadPackEntry | undefined;
+  readonly nominate: (footprinterString: string, ftype?: string) => readonly KicadPackEntry[];
   /** The entry a `tau-models:` URL names. */
   readonly ofModelUrl: (url: string) => KicadPackEntry | undefined;
+  /** Reads pads and fits them, loaded with the catalogue. */
+  readonly resolver: PackResolver;
 };
 
-const footprinterKey = (value: string, ftype?: string): string => (ftype === undefined ? value : `${ftype}:${value}`);
-
-/*
- * Footprinter parameters that never move a pad centre or change the body: colours, pin labels, hole and ring
- * diameters, a pin row's default 2.54 mm pitch, and a diode's default polarity (anode pin 1, cathode pin 2), which
- * core appends to a polarised part's footprint. Anything else (pitch, rows, `female`, `smd`) changes the part.
- */
-const cosmeticToken = /^(?:color\(.*\)|nopinlabels|pinlabel.*|id[\d.]+(?:mm)?|od[\d.]+(?:mm)?|anodepin1|cathodepin2)$/u;
-const defaultPinrowPitch = /^p2\.54(?:mm)?$/u;
-
-/**
- * The strings a footprinter string may match in the pack, most specific first: itself, then without the parameters
- * that never change the part (`0603_color(green)` is `0603`, `pinrow2_p5.08mm_id1.3mm_od2.4mm` is `pinrow2_p5.08mm`).
- *
- * @public
- */
-export const footprinterCandidates = (value: string): string[] => {
-  const [family = '', ...parameters] = value.split('_');
-  const kept = parameters.filter(
-    (token) => !cosmeticToken.test(token) && !(family.startsWith('pinrow') && defaultPinrowPitch.test(token)),
-  );
-  const normalized = [family, ...kept].join('_');
-  return normalized === value ? [value] : [value, normalized];
-};
-
-const indexPack = (entries: readonly KicadPackEntry[]): KicadPack => {
+const indexPack = (entries: readonly KicadPackEntry[], resolver: PackResolver): KicadPack => {
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
-  const byFootprinter = new Map(
-    entries.flatMap((entry) =>
-      entry.footprinters.map((footprinter) => [footprinterKey(footprinter.string, footprinter.ftype), entry] as const),
-    ),
-  );
   const modelPrefix = `${packModelScheme}kicad/`;
   return {
     entries,
     entry: (name) => byName.get(name),
-    forFootprinter: (value, ftype) => {
-      for (const candidate of footprinterCandidates(value)) {
-        const entry =
-          (ftype === undefined ? undefined : byFootprinter.get(footprinterKey(candidate, ftype))) ??
-          byFootprinter.get(candidate);
-        if (entry) {
-          return entry;
-        }
-      }
-      return undefined;
-    },
+    nominate: resolver.packNominator(entries),
     ofModelUrl: (url) =>
       url.startsWith(modelPrefix) && url.endsWith('.glb')
         ? byName.get(url.slice(modelPrefix.length, -'.glb'.length))
         : undefined,
+    resolver,
   };
 };
 
@@ -135,8 +93,11 @@ let loadedPack: KicadPack | undefined;
 /** The pack, loading its catalogue from the engine on first use. @public */
 export const loadKicadPack = async (): Promise<KicadPack> => {
   if (!loadedPack) {
-    const { kicadCatalog } = await import('#engine/kicad-catalog.js');
-    loadedPack = indexPack(kicadCatalog);
+    const [{ kicadCatalog }, resolver] = await Promise.all([
+      import('#engine/kicad-catalog.js'),
+      import('#engine/pack-resolver.js'),
+    ]);
+    loadedPack = indexPack(kicadCatalog, resolver);
   }
   return loadedPack;
 };
@@ -269,4 +230,80 @@ export const loadPackPadCentre = async (
   })();
   padCentres.set(entry, centre);
   return centre;
+};
+
+const packPads = new WeakMap<KicadPackEntry, Promise<PackPad[]>>();
+
+/** An entry's footprint pads, centred (`centredPads`). */
+const loadPackPads = async (
+  { resolver: { centredPads, padOfElement } }: KicadPack,
+  entry: KicadPackEntry,
+  fetchAsset: typeof globalThis.fetch,
+): Promise<readonly PackPad[]> => {
+  const cached = packPads.get(entry);
+  if (cached) {
+    return cached;
+  }
+  const pads = (async () => {
+    const footprint = await loadPackFootprint(entry, fetchAsset);
+    const elements = Array.isArray(footprint) ? (footprint as unknown[]) : [];
+    return centredPads(
+      elements.flatMap((element) =>
+        typeof element === 'object' && element !== null ? (padOfElement(element as Record<string, unknown>) ?? []) : [],
+      ),
+    );
+  })();
+  packPads.set(entry, pads);
+  return pads;
+};
+
+/** A part on the board as the pack resolves it. @public */
+export type PackPart = {
+  /** `cad_component.footprinter_string`, exactly as core wrote it. */
+  readonly footprinterString: string;
+  /** `source_component.ftype`. */
+  readonly ftype?: string;
+  /** The part's pads, centred, in its footprint's frame (before the component's rotation and layer flip). */
+  readonly pads: readonly PackPad[];
+  /** The pin number of the `source_port` hinted `cathode`; a diode or LED model's pad 1 pairs with it (`padsByRole`). */
+  readonly cathodePin?: string;
+};
+
+/** The pack model a part resolves to, and the turn about +Z that lands it on the part's pads. @public */
+export type PackModel = { readonly entry: KicadPackEntry } & PadFit;
+
+/**
+ * The pack model for a part: among the entries its kind and name nominate ({@link KicadPack.nominate}), the one whose
+ * pads fit the part's (`padFit`, a diode or LED model by its cathode: `padsByRole`) with the smallest centre error,
+ * then the first in catalogue order.
+ *
+ * @param pack - The loaded pack.
+ * @param part - The part's footprint string, ftype, pads and cathode pin.
+ * @param fetchAsset - Fetches the pack's bundled footprints.
+ * @returns The model and its turn, or `undefined` when no entry fits.
+ * @public
+ */
+export const resolvePackModel = async (
+  pack: KicadPack,
+  part: PackPart,
+  fetchAsset: typeof globalThis.fetch,
+): Promise<PackModel | undefined> => {
+  const nominated = pack.nominate(part.footprinterString, part.ftype);
+  const fits = await Promise.all(
+    nominated.map(async (entry) => {
+      const { padFit, padsByRole } = pack.resolver;
+      const fit = padFit(
+        padsByRole(part.pads, entry.name, part.cathodePin),
+        await loadPackPads(pack, entry, fetchAsset),
+      );
+      return fit && { entry, ...fit };
+    }),
+  );
+  let best: PackModel | undefined;
+  for (const fit of fits) {
+    if (fit && (!best || fit.centreError < best.centreError - 1e-9)) {
+      best = fit;
+    }
+  }
+  return best;
 };

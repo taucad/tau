@@ -6,6 +6,8 @@ import { Button } from '#components/button.js';
 import { useControlSize } from '#components/control-surface.js';
 import type { ControlSize } from '#components/control-surface.js';
 import { useDensity } from '#components/density-context.js';
+import { fieldHeightClass } from '#components/field-size.variants.js';
+import type { FieldSize } from '#components/field-size.variants.js';
 import { KeyShortcut } from '#components/key-shortcut.js';
 import { cn } from '#utils/cn.js';
 import { focusSearchField, useSearchFieldAutoFocus } from '#components/search-surface.js';
@@ -38,9 +40,14 @@ export type SearchInputProperties = {
    * Its drawn height at phone width (Mobile UI Policy, Rule 2): `chrome` (44px, a page or sheet search, with the row
    * text and a 20px glyph inset 12px) or `control` (36px, a pane search, 16px text and a 16px glyph inset 10px). From
    * `md` up the field keeps the desktop's size under every pointer (Rule 10, compact touch).
-   * Defaults to its container's control size, then to its density (`sheet` is chrome, `pane` control), else today's.
+   * Defaults to its container's control size, then to its density (`sheet` is chrome, `pane` control), else `control`.
    */
   readonly controlSize?: ControlSize;
+  /**
+   * Its drawn height from `md` up, on the field scale: `default` (32px, a page or dialog search) or `dense` (28px under
+   * a fine pointer, a pane search; 32px under a coarse one).
+   */
+  readonly fieldSize?: FieldSize;
 } & Omit<React.ComponentProps<typeof Input>, 'type' | 'variant'>;
 
 /* The field, its glyph and its clear button at phone width; from `md` up each keeps today's classes. A field's text is
@@ -50,23 +57,23 @@ const searchInputSizeClasses: Record<
   ControlSize,
   { readonly input: string; readonly glyph: string; readonly clear: string }
 > = {
-  /* A page or sheet search draws 44 with its 20px glyph inset 12 at phone width (OP33). From `md` up a touch tablet
-     keeps the desktop field, as a fine pointer does (Rule 10, compact touch: the 2026-12-08 decision supersedes OP33's
-     44px field on a touch tablet); its text is the field's 16px there, so iOS does not zoom on focus. */
+  /* A page or sheet search draws `--field-search-size` (44 today, OP33) with its 20px glyph inset (height − 20) / 2 at
+     phone width, so a move to 36 is that token alone. From `md` up a touch tablet keeps the desktop field, as a fine
+     pointer does (Rule 10, compact touch: the 2026-12-08 decision supersedes OP33's 44px field on a touch tablet); its
+     text is the field's 16px there, so iOS does not zoom on focus. */
   chrome: {
     input:
-      'max-md:h-(--chrome-size) max-md:pl-10 max-md:not-placeholder-shown:pr-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
-    glyph: 'max-md:left-3 max-md:size-5',
-    /* The clear is concentric with the capsule's end: a 28px circle inset (44 − 28) / 2 = 8px from the top, bottom and
-       end; the typed text stops 4px before it (8 + 28 + 4 = 40px). */
-    clear: 'max-md:right-2 max-md:size-7',
+      'max-md:pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] max-md:not-placeholder-shown:pr-[calc((var(--field-search-size)-1.75rem)/2+2.25rem)] max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
+    glyph: 'max-md:left-[calc((var(--field-search-size)-1.25rem)/2)] max-md:size-5',
+    /* The clear is concentric with the capsule's end: a 28px circle inset (height − 28) / 2 from the top, bottom and
+       end (8px at 44); the typed text stops 4px before it. */
+    clear: 'max-md:right-[calc((var(--field-search-size)-1.75rem)/2)] max-md:size-7',
   },
   control: {
-    input:
-      'max-md:h-(--control-size) max-md:pl-8.5 max-md:not-placeholder-shown:pr-9 max-md:text-base max-md:placeholder:text-base',
+    input: 'max-md:pl-8.5 max-md:not-placeholder-shown:pr-9 max-md:text-base max-md:placeholder:text-base',
     glyph: 'max-md:left-2.5',
-    /* A 24px circle inset (36 − 24) / 2 = 6px; the typed text stops 6px before it (6 + 24 + 6 = 36px). */
-    clear: 'max-md:right-1.5',
+    /* A 24px circle inset (36 − 24) / 2 = 6px, from the field height; the typed text stops 6px before it. */
+    clear: '',
   },
 };
 
@@ -90,6 +97,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
     keyboardShortcut,
     variant = 'default',
     controlSize,
+    fieldSize,
     autoFocus,
     ...properties
   },
@@ -99,7 +107,9 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
   const density = useDensity();
   const resolvedControlSize =
     controlSize ?? contextControlSize ?? (density === 'sheet' ? 'chrome' : density === 'pane' ? 'control' : undefined);
-  const sizeClasses = resolvedControlSize ? searchInputSizeClasses[resolvedControlSize] : undefined;
+  const sizeClasses = searchInputSizeClasses[resolvedControlSize ?? 'control'];
+  /* The field scale's height, set on the host too, so the clear can sit concentric with the capsule's end. */
+  const heightClass = fieldHeightClass({ fieldSize, controlSize: resolvedControlSize, kind: 'search' });
   const inputReference = React.useRef<HTMLInputElement>(null);
   React.useImperativeHandle(reference, () => inputReference.current!);
   const fieldReference = useSearchFieldAutoFocus(autoFocus, inputReference);
@@ -110,11 +120,13 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
 
   return (
     /* The field's tap host (Rule 1): a tap on it or its reach focuses the field. */
-    <InputHost className={cn('relative w-full', containerClassName)}>
+    <InputHost className={cn('relative w-full', heightClass, containerClassName)}>
       <Input
         ref={fieldReference}
         autoComplete='off'
         type='search'
+        controlSize={resolvedControlSize}
+        fieldSize={fieldSize}
         placeholder={placeholder}
         value={value}
         className={cn(
@@ -122,7 +134,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
           'peer/search-input pr-2 pl-8 not-placeholder-shown:pr-8 placeholder:text-sm placeholder-shown:truncate focus:placeholder:opacity-0 [&::-webkit-search-cancel-button]:appearance-none',
           keyboardShortcut && 'placeholder-shown:pr-14',
           variant === 'transparent' && 'bg-transparent dark:bg-transparent',
-          sizeClasses?.input,
+          sizeClasses.input,
           className,
         )}
         {...properties}
@@ -130,7 +142,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
       <Search
         className={cn(
           'pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground',
-          sizeClasses?.glyph,
+          sizeClasses.glyph,
         )}
       />
       {keyboardShortcut ? (
@@ -144,12 +156,13 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         glyph='sm'
         /* The field's own inset control keeps its size inside a chrome or sheet surface. */
         surface='none'
-        /* Below `md` the field is `Input`'s capsule (Rule 3), so the clear is a circle concentric with its end: as far
-           from the end as from the top and bottom (4px in today's 32px field, 6 at `control`, 8 at `chrome`). From `md`
-           up it keeps today's corner and inset. */
+        shape='round'
+        /* A search is the capsule at every width (Rule 3), so the clear is a circle concentric with its end: as far
+           from the end as from the top and bottom, (height − 24) / 2 (4px in a 32px field, 2 in a 28px one, 6 at
+           `control`), and 8 at `chrome` for its 28px circle. */
         className={cn(
-          'absolute top-1/2 right-1 -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground max-md:shape-round',
-          sizeClasses?.clear,
+          'absolute top-1/2 right-[calc((var(--field-height)-1.5rem)/2)] -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground',
+          sizeClasses.clear,
         )}
         type='button'
         aria-label='Clear search'

@@ -147,7 +147,7 @@ describe('PluginsRoute', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToString(content);
     document.body.append(container);
-    const input = within(container).getByRole<HTMLInputElement>('textbox', { name: 'Search plugins' });
+    const input = within(container).getByRole<HTMLInputElement>('searchbox', { name: 'Search plugins' });
     input.value = 'zz-early-plugin-no-match';
     input.focus();
     input.setSelectionRange(3, 7);
@@ -155,7 +155,7 @@ describe('PluginsRoute', () => {
     const root = hydrateRoot(container, content, { onRecoverableError });
     try {
       expect(await within(container).findByText('No plugins match “zz-early-plugin-no-match”')).toBeInTheDocument();
-      expect(within(container).getByRole('textbox', { name: 'Search plugins' })).toBe(input);
+      expect(within(container).getByRole('searchbox', { name: 'Search plugins' })).toBe(input);
       expect(input).toHaveValue('zz-early-plugin-no-match');
       expect(input).toHaveFocus();
       expect([input.selectionStart, input.selectionEnd]).toEqual([3, 7]);
@@ -511,7 +511,7 @@ describe('PluginsRoute', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Plugins');
     expect(screen.queryByRole('main')).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Search plugins' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search plugins' })).toBeInTheDocument();
   });
 
   it('reports malformed manifest bytes and prevents a default-state install write', async () => {
@@ -653,7 +653,7 @@ describe('PluginsRoute', () => {
   it('should show no-match instead of empty sections and restore every section from Clear filters', async () => {
     const user = userEvent.setup();
     renderRoute();
-    const search = screen.getByRole('textbox', { name: 'Search plugins' });
+    const search = screen.getByRole('searchbox', { name: 'Search plugins' });
 
     await user.type(search, 'github');
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Featured']);

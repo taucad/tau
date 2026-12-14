@@ -1,6 +1,48 @@
 /* Dependency source may still contain this legacy Tailwind token. Never emit it. */
 @source not inline('cursor-pointer');
 
+/* PHONE (Mobile UI Policy, Rules 2, 10 and 14) — the one test for "phone". A fine pointer is a phone under 768 px wide,
+   as before. A coarse pointer is a phone under 744 px wide, or under 500 px tall: a phone held sideways (844×390,
+   932×430, 667×375) is one, and a touch tablet, whose shorter side is 744 px or more (an iPad mini is 744×1133), keeps
+   the compact touch desktop in either orientation; 500 px sits between a sideways phone's 440 and a tablet's landscape
+   viewport under its browser bars. `max-md:` is a phone and `md:` is everything else; `useIsMobile()`
+   (`phoneMediaQuery` in `@taucad/ui/utils/phone-viewport`) reads the same condition, and
+   `apps/ui/app/phone-viewport.policy.node.test.ts` holds the two equal and complementary.
+
+   Both variants keep their built-in cascade slot, so the order between a phone class and a `sm:`, `dark:`,
+   `pointer-coarse:` or container class on one element is unchanged. `md` is a built-in name, and redefining it keeps
+   its place. `max-md` is not: Tailwind derives it from `--breakpoint-md`, and a new custom variant sorts after every
+   built-in one. The `--breakpoint-max-md` key below registers a `max-md` variant in the breakpoint group, at the head
+   of it (0px sorts before every breakpoint and every `min-[…]` length), and the custom variant then replaces its media
+   query in that place. `max-sm`, which follows `max-md`, moves the same way to stay after it, unchanged. The keys also
+   give `container` 0px and 1px steps, so that utility is never emitted. */
+@theme {
+  --breakpoint-max-md: 0px;
+  --breakpoint-max-sm: 1px;
+}
+
+@custom-variant max-md {
+  @media (width < 48rem) and (not (pointer: coarse)),
+    (pointer: coarse) and (width < 744px),
+    (pointer: coarse) and (height < 500px) {
+    @slot;
+  }
+}
+
+@custom-variant md {
+  @media (width >= 48rem) and (not (pointer: coarse)), (pointer: coarse) and (width >= 744px) and (height >= 500px) {
+    @slot;
+  }
+}
+
+@custom-variant max-sm {
+  @media (width < 40rem) {
+    @slot;
+  }
+}
+
+@source not inline('{!,}container{!,}');
+
 :root {
   --radius-4xl: calc(var(--radius-3xl) + 0.5rem);
   --radius-3xl: calc(var(--radius-2xl) + 0.5rem);
@@ -143,6 +185,10 @@
   --touch-target: 2.75rem;
   --chrome-size: 2.75rem;
   --control-size: 2.25rem;
+  /* The field scale (Rule 2): a page or sheet search's height at phone width. It is the chrome size (OP33) until the
+     operator decides whether search joins the other fields at `--control-size`; that move is this one line, and
+     `SearchInput` computes its glyph and clear insets from it. */
+  --field-search-size: var(--chrome-size);
   /* Two type tiers, chosen by the `density` context (Rule 13): `sheet` (navigation, pickers, menus,
      settings, the sidebar) reads the row text, `pane` (workbench panes) the chat body's 14/20. From `md`
      up the row text resolves to today's 14/20, so no desktop size moves (redefined under `md` below). */
@@ -168,10 +214,17 @@
   --drawer-row-press: color-mix(in oklch, var(--neutral) 30%, var(--drawer-card));
   /* The soft shadow under a drawer header's chrome circles (measured on the reference sheet's Close). */
   --sheet-control-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+  /* The fill of every chrome control (Rule 4): the page's background, resolved here, so a surface that remaps
+     `--background` for its own content (the workbench drawer, Rule 6a) leaves its header's circles and capsules on
+     the page's white rather than its own ground. */
+  --chrome-fill: var(--background);
+  /* The fill of every field (Rules 2–4): the page's background resolved here, as `--chrome-fill` is, so a field inside
+     a surface that remaps `--background` (the workbench drawer) stays a white field on its card. */
+  --field-fill: var(--background);
 }
 
-@media (width < 48rem) {
-  :root {
+:root {
+  @variant max-md {
     --text-row: 1.0625rem;
     --text-row--line-height: 1.5rem;
   }
@@ -235,6 +288,8 @@
   --control-edge: oklch(0.6 0 none);
   --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
   --drawer-ground: color-mix(in oklab, var(--background) 72%, black);
+  --chrome-fill: var(--background);
+  --field-fill: var(--background);
 }
 
 .black,
@@ -655,7 +710,7 @@
     @slot;
   }
 
-  @media (width < 48rem) {
+  @variant max-md {
     &:where([data-composer-rest]:not(:focus-within):has(textarea:placeholder-shown)) {
       @slot;
     }
@@ -1312,6 +1367,9 @@
    set its value, as they do every other step's. */
 @theme {
   --radius-2xs: calc(var(--radius-xs) - 0.125rem);
+  /* Every field's one corner (Rule 3, the operator's ruling of 2026-12-14): the `rounded-md` step at every width, so
+     `rounded-field` is 11px, a 15px squircle where `corner-shape` is supported. A search field is a capsule instead. */
+  --radius-field: var(--radius-md);
 }
 
 @theme inline {

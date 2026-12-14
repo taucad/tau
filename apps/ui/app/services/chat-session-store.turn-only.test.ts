@@ -1696,6 +1696,57 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
     }
   });
 
+  /* R6 (Brain `research/signed-out-first-prompt-project-closed.md`): a first prompt refused at admission for want of
+   * a session, then sent by the signed-in card's Send in the same session, is dispatched once and spends the seed, so
+   * a later reopen does not send it a second time. */
+  it('refused at admission, then sent by a manual regenerate: dispatched once, and a reopen does not replay it', async () => {
+    const chatId = 'chat_seed_sent_after_refusal';
+    const device = seeded(chatId);
+    let admit: Admit = refusing;
+    const tab = await openTab(device, chatId, { admit: async (gesture, id) => admit(gesture, id) });
+    let unadmitReopened = (): void => undefined;
+    try {
+      const log = createLog(tab.store, chatId);
+      log.read([]);
+      await vi.waitFor(() => {
+        expect(runState(tab)).toBe('refused');
+      }, bound);
+      expect(turnsSent(tab)).toEqual([]);
+
+      admit = defaultAdmit;
+      await tab.store.requestTurn(chatId, { kind: 'regenerate' });
+      await vi.waitFor(() => {
+        expect(turnsSent(tab)).toHaveLength(1);
+      }, bound);
+      await vi.waitFor(() => {
+        expect(device.records.get(chatId)?.startupRequest).toBeUndefined();
+      }, bound);
+      const [runId = ''] = tab.hostCommand.mock.calls.flatMap(([command]) =>
+        command.type === 'start' ? [command.payload.runId] : [],
+      );
+      log.read([admitted(0, runId, 'x'), lifecycleRow(1, 'running', runId), lifecycleRow(2, 'completed', runId)]);
+      await vi.waitFor(() => {
+        expect(runState(tab)).toBe('idle');
+      }, bound);
+
+      tab.store.release(chatId);
+      await vi.waitFor(() => {
+        expect(tab.store.get(chatId)).toBeUndefined();
+      }, bound);
+      const admissions = vi.fn(defaultAdmit);
+      tab.store.acquire(chatId, projectId);
+      unadmitReopened = publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) =>
+        admissions(gesture, chatId),
+      );
+      publishLogRows(tab.store, chatId, []);
+      await settle();
+      expect(admissions).not.toHaveBeenCalled();
+    } finally {
+      unadmitReopened();
+      tab.close();
+    }
+  });
+
   it('held in holding.log and refused by L3 when its read is refused for good: disposed once its last view closes', async () => {
     const chatId = 'chat_seed_held_refused';
     const tab = await openTab(seeded(chatId), chatId, { observed: true });

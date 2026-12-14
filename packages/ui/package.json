@@ -69,6 +69,8 @@
     "./components/drawer": "./src/components/drawer.tsx",
     "./components/dropdown-menu": "./src/components/dropdown-menu.tsx",
     "./components/field": "./src/components/field.tsx",
+    "./components/field-size.variants": "./src/components/field-size.variants.ts",
+    "./components/field-trigger": "./src/components/field-trigger.tsx",
     "./components/format-badge": "./src/components/format-badge.tsx",
     "./components/header-bar": "./src/components/header-bar.tsx",
     "./components/heading": "./src/components/heading.tsx",
@@ -146,6 +148,7 @@
     "./utils/keys": "./src/utils/keys.ts",
     "./utils/label": "./src/utils/label.ts",
     "./utils/number": "./src/utils/number.ts",
+    "./utils/phone-viewport": "./src/utils/phone-viewport.ts",
     "./utils/platform": "./src/utils/platform.ts",
     "./utils/pointer-capture": "./src/utils/pointer-capture.ts",
     "./utils/wait-timing": "./src/utils/wait-timing.ts",
@@ -303,6 +306,16 @@
         "types": "./dist/components/field.d.mts",
         "import": "./dist/components/field.mjs",
         "default": "./dist/components/field.mjs"
+      },
+      "./components/field-size.variants": {
+        "types": "./dist/components/field-size.variants.d.mts",
+        "import": "./dist/components/field-size.variants.mjs",
+        "default": "./dist/components/field-size.variants.mjs"
+      },
+      "./components/field-trigger": {
+        "types": "./dist/components/field-trigger.d.mts",
+        "import": "./dist/components/field-trigger.mjs",
+        "default": "./dist/components/field-trigger.mjs"
       },
       "./components/format-badge": {
         "types": "./dist/components/format-badge.d.mts",
@@ -656,6 +669,11 @@
         "types": "./dist/utils/number.d.mts",
         "import": "./dist/utils/number.mjs",
         "default": "./dist/utils/number.mjs"
+      },
+      "./utils/phone-viewport": {
+        "types": "./dist/utils/phone-viewport.d.mts",
+        "import": "./dist/utils/phone-viewport.mjs",
+        "default": "./dist/utils/phone-viewport.mjs"
       },
       "./utils/platform": {
         "types": "./dist/utils/platform.d.mts",

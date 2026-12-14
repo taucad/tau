@@ -314,8 +314,12 @@ export const exportCommand = defineCommand({
         );
       }
 
+      // A successful export can still carry errors (a part core could not place, a footprint it could not make):
+      // print them with the warnings; the exit code stays 0 because the artifact was written.
       for (const issue of result.issues) {
-        if (issue.severity === 'warning') {
+        if (issue.severity === 'error') {
+          output.error(sanitize(issue.message));
+        } else if (issue.severity === 'warning') {
           output.warn(sanitize(issue.message));
         }
       }

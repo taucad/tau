@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react';
-import { ChevronDown, Folder } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import { useDirectoryListing } from '@taucad/fs-client/react/use-directory-listing';
 import { classifyDirectoryListingError } from '@taucad/fs-client/directory-listing';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
@@ -26,7 +26,7 @@ import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { usePushPageHost } from '@taucad/ui/components/view-stack';
 import { Slot as SlotPrimitive } from 'radix-ui';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
-import { Button } from '@taucad/ui/components/button';
+import { FieldTrigger } from '@taucad/ui/components/field-trigger';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { cn } from '@taucad/ui/utils/cn';
 import { Loader } from '@taucad/ui/components/loader';
@@ -238,28 +238,24 @@ export function FileSelector({
 
   const selectedLabel = triggerLabel(selectedFile, shouldShowDirectoriesOnly, rootLabel);
 
+  /* A field-shaped picker (Mobile UI Policy, Rule 4): the field look under either pointer, never a card's fill. */
   const triggerButton = children ?? (
-    <Button
+    <FieldTrigger
       id={id}
       aria-labelledby={ariaLabelledBy}
-      variant='outline'
-      className={cn('w-full justify-between', className)}
+      className={className}
       disabled={isDisabled || isLoading}
+      isPlaceholder={selectedLabel === undefined}
     >
-      <div className='flex min-w-0 flex-1 items-center gap-2'>
-        {isLoading ? (
-          <Loader />
-        ) : shouldShowDirectoriesOnly ? (
-          <Folder className='shrink-0' />
-        ) : selectedFile ? (
-          <FileExtensionIcon filename={selectedFile} className='shrink-0' />
-        ) : undefined}
-        <span className={cn('truncate', selectedLabel === undefined && 'font-normal text-muted-foreground')}>
-          {selectedLabel ?? placeholder}
-        </span>
-      </div>
-      <ChevronDown className='shrink-0' />
-    </Button>
+      {isLoading ? (
+        <Loader />
+      ) : shouldShowDirectoriesOnly ? (
+        <Folder />
+      ) : selectedFile ? (
+        <FileExtensionIcon filename={selectedFile} />
+      ) : undefined}
+      <span className='truncate'>{selectedLabel ?? placeholder}</span>
+    </FieldTrigger>
   );
 
   const isSearching = browser.searchQuery.length > 0;

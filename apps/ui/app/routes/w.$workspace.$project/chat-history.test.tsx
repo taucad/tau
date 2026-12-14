@@ -171,6 +171,12 @@ vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
       Reading files
     </div>
   ),
+  useChatActivity: () => ({
+    cue: undefined,
+    placement: { at: 'none' },
+    startedAt: undefined,
+  }),
+  ChatMessageFailedLiveLine: () => null,
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-message.js', () => ({

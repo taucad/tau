@@ -22,6 +22,7 @@
  * @module
  */
 import { createCallbackLogic } from 'xstate';
+import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 import type { ActorOptions, ActorRefFrom, AnyActorLogic, CallbackActorLogic } from 'xstate';
 import type { WorkbenchLayout, WorkbenchLaneNode, WorkbenchTab, WorkbenchView, ViewerNode } from '@taucad/workbench';
 import type { PreviousWorkbenchLayout } from '@taucad/ui-core/types/editor.types';
@@ -85,13 +86,11 @@ export type ProjectLayoutHost = Readonly<{
   setFacts: (facts: ProjectLayoutFacts) => void;
 }>;
 
-/** Before any shell has reported: no route, and the device the viewport says. */
+/** Before any shell has reported: no route, and the device the viewport says (`useIsMobile`'s query). */
 const initialFacts = (): ProjectLayoutFacts => ({
   routeKey: '',
   device:
-    typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(max-width: 767px)').matches
-      ? 'phone'
-      : 'desktop',
+    typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(phoneMediaQuery).matches ? 'phone' : 'desktop',
 });
 
 /**

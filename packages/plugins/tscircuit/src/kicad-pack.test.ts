@@ -4,7 +4,17 @@ import { fp } from '@tscircuit/footprinter';
 import { describe, expect, it } from 'vitest';
 
 import {
-  footprinterCandidates,
+  centredPads,
+  entryKind,
+  entryNameKey,
+  familyLinks,
+  kicadCathodePin,
+  padFit,
+  padOfElement,
+  padsByRole,
+} from '#engine/pack-resolver.js';
+import type { PackPad } from '#engine/pack-resolver.js';
+import {
   kicadFootprintCacheUrl,
   kicadNameOfModelUrl,
   loadKicadPack,
@@ -13,10 +23,17 @@ import {
   loadPackPadCentre,
   packFootprintElements,
   packModelUrl,
+  resolvePackModel,
 } from '#kicad-pack.js';
 
 const pack = await loadKicadPack();
 const kicadPack = pack.entries;
+
+/** A footprinter row of the catalogue as it was before the resolver (`fixtures/kicad-pack/`). */
+type LegacyRow = { string: string; ftype?: string; entry: string; rotation: number };
+const legacyRows = JSON.parse(
+  await readFile(new URL('fixtures/kicad-pack/legacy-footprinter-rows.json', import.meta.url), 'utf8'),
+) as LegacyRow[];
 
 const noFetch: typeof globalThis.fetch = async () => {
   throw new Error('pack assets load from disk in Node');
@@ -33,63 +50,15 @@ describe('KiCad pack', () => {
     expect(tooLong).toEqual([]);
   });
 
-  it('names each footprint and footprinter mapping once', () => {
+  it('names each footprint once and lists no footprinter strings or turns', () => {
     const names = kicadPack.map((entry) => entry.name);
     expect(new Set(names).size).toBe(names.length);
-    const aliases = kicadPack.flatMap((entry) =>
-      entry.footprinters.map((footprinter) => `${footprinter.ftype ?? ''}:${footprinter.string}`),
-    );
-    expect(new Set(aliases).size).toBe(aliases.length);
+    for (const entry of kicadPack) {
+      expect(Object.keys(entry).sort(), entry.name).toEqual(
+        ['appearance', 'footprint', 'model', 'name'].filter((key) => key in entry),
+      );
+    }
   });
-
-  // A mapped model sits on the footprinter's pads only when the KiCad pads, centred and turned by
-  // `footprinterRotation`, land on the footprinter pads of the same number.
-  it.each(kicadPack.flatMap((entry) => entry.footprinters.map((footprinter) => [footprinter.string, entry] as const)))(
-    'fits the %s footprinter pads to the KiCad footprint',
-    async (value, entry) => {
-      type Pad = {
-        type: string;
-        x?: number;
-        y?: number;
-        points?: Array<{ x: number; y: number }>;
-        port_hints?: string[];
-      };
-      const padsOf = (elements: Pad[]) =>
-        elements
-          .filter((element) => element.type === 'pcb_smtpad' || element.type === 'pcb_plated_hole')
-          .map((element) => {
-            const points = element.points ?? [{ x: element.x ?? 0, y: element.y ?? 0 }];
-            return {
-              number: element.port_hints?.find((hint) => /^\d+$/u.test(hint)),
-              x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
-              y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
-            };
-          });
-      const centred = (pads: ReturnType<typeof padsOf>) => {
-        const xs = pads.map((pad) => pad.x);
-        const ys = pads.map((pad) => pad.y);
-        const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-        const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-        return pads.map((pad) => ({ ...pad, x: pad.x - cx, y: pad.y - cy }));
-      };
-      const generated = centred(padsOf(fp.string(value).circuitJson() as Pad[]));
-      const angle = ((entry.footprinterRotation ?? 0) * Math.PI) / 180;
-      const [cos, sin] = [Math.round(Math.cos(angle)), Math.round(Math.sin(angle))];
-      const kicad = centred(padsOf((await loadPackFootprint(entry, noFetch)) as Pad[])).map((pad) => ({
-        ...pad,
-        x: cos * pad.x - sin * pad.y,
-        y: sin * pad.x + cos * pad.y,
-      }));
-      for (const pad of generated) {
-        const distances = kicad
-          .filter((candidate) => candidate.number === pad.number)
-          .map((candidate) => Math.hypot(candidate.x - pad.x, candidate.y - pad.y));
-        expect(distances.length, `pad ${pad.number}`).toBeGreaterThan(0);
-        // Footprinter and KiCad differ by IPC land-pattern density, never by more than half a millimetre.
-        expect(Math.min(...distances), `pad ${pad.number}`).toBeLessThan(0.5);
-      }
-    },
-  );
 
   it.each(kicadPack.map((entry) => [entry.name, entry] as const))(
     'ships %s as a footprint and a GLB',
@@ -113,70 +82,161 @@ describe('KiCad pack', () => {
     },
   );
 
-  it('maps KiCad names, model URLs and footprinter strings to entries', () => {
+  it('maps KiCad names and model URLs to entries', () => {
     const name = 'Package_SO/SOIC-8_3.9x4.9mm_P1.27mm';
     const entry = pack.entry(name);
     expect(entry?.name).toBe(name);
     expect(kicadNameOfModelUrl(`${kicadFootprintCacheUrl}/${name}.step`)).toBe(name);
     expect(kicadNameOfModelUrl(`${kicadFootprintCacheUrl}/${encodeURIComponent('Lib/A,B')}.wrl?x=1`)).toBe('Lib/A,B');
     expect(kicadNameOfModelUrl('https://example.com/Package_SO/x.step')).toBeUndefined();
-    expect(pack.forFootprinter('soic8')).toBe(entry);
-    expect(pack.forFootprinter('soic8', 'simple_chip')).toBe(entry);
-    expect(pack.forFootprinter('soic8_w5.3mm')).toBeUndefined();
-    // Bare sizes are shared by LEDs and inductors, so they resolve only with the source ftype.
-    expect(pack.forFootprinter('0603')).toBeUndefined();
-    expect(pack.forFootprinter('0603', 'simple_led')?.name).toBe('LED_SMD/LED_0603_1608Metric');
-    // Core names an LED's bare size by its diode family and appends its default polarity.
-    expect(pack.forFootprinter('diode0603', 'simple_led')?.name).toBe('LED_SMD/LED_0603_1608Metric');
-    expect(pack.forFootprinter('diode0603_anodepin1_cathodepin2', 'simple_led')?.name).toBe(
-      'LED_SMD/LED_0603_1608Metric',
-    );
-    expect(pack.forFootprinter('diode0603_anodepin2_cathodepin1', 'simple_led')).toBeUndefined();
-    expect(pack.forFootprinter('0603', 'simple_inductor')?.name).toBe('Inductor_SMD/L_0603_1608Metric');
-    expect(pack.forFootprinter('res0603', 'simple_resistor')?.name).toBe('Resistor_SMD/R_0603_1608Metric');
     expect(pack.ofModelUrl(packModelUrl(entry!))).toBe(entry);
     expect(pack.ofModelUrl('tau-models:kicad/Unknown/Part.glb')).toBeUndefined();
-  });
-
-  it.each([
-    ['soic8', ['soic8']],
-    ['0603_color(green)', ['0603_color(green)', '0603']],
-    ['pinrow2_nopinlabels', ['pinrow2_nopinlabels', 'pinrow2']],
-    ['pinrow2_p2.54mm_id1mm_od1.5mm', ['pinrow2_p2.54mm_id1mm_od1.5mm', 'pinrow2']],
-    ['pinrow2_p5.08mm_id1.3mm_od2.4mm', ['pinrow2_p5.08mm_id1.3mm_od2.4mm', 'pinrow2_p5.08mm']],
-    // Parameters that change the part stay: a female or SMD row is not a vertical pin header.
-    ['pinrow4_female_nopinlabels', ['pinrow4_female_nopinlabels', 'pinrow4_female']],
-    ['soic8_p1.27mm', ['soic8_p1.27mm']],
-    ['diode0603_anodepin1_cathodepin2', ['diode0603_anodepin1_cathodepin2', 'diode0603']],
-  ])('matches %s by what it means', (value, candidates) => {
-    expect(footprinterCandidates(value)).toEqual(candidates);
-  });
-
-  it('ignores colours, pin labels, ring sizes and the default pitch when it maps a footprinter string', () => {
-    expect(pack.forFootprinter('0603_color(green)', 'simple_led')?.name).toBe('LED_SMD/LED_0603_1608Metric');
-    expect(pack.forFootprinter('pinrow2_p2.54mm_nopinlabels')?.name).toBe(
-      'Connector_PinHeader_2.54mm/PinHeader_1x02_P2.54mm_Vertical',
-    );
-    expect(pack.forFootprinter('pinrow2_p5.08mm_id1.3mm_od2.4mm')?.name).toBe(
-      'TerminalBlock_Phoenix/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal',
-    );
-    expect(pack.forFootprinter('pinrow3_p5.08mm')?.name).toBe(
-      'TerminalBlock_Phoenix/TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal',
-    );
-    // A pitch the pack has no part for, or a different part, still gets tscircuit's own body.
-    expect(pack.forFootprinter('pinrow2_p3.5mm')).toBeUndefined();
-    expect(pack.forFootprinter('pinrow4_female')).toBeUndefined();
   });
 
   it('finds the pad centre of a KiCad footprint whose origin is pin 1', async () => {
     const header = pack.entry('Connector_PinHeader_2.54mm/PinHeader_1x02_P2.54mm_Vertical')!;
     expect(await loadPackPadCentre(header, noFetch)).toEqual({ x: 0, y: -1.27 });
-    const terminal = pack.forFootprinter('pinrow2_p5.08mm')!;
+    const terminal = pack.entry('TerminalBlock_Phoenix/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal')!;
     expect(await loadPackPadCentre(terminal, noFetch)).toEqual({ x: 2.54, y: 0 });
     // A centred SMD footprint keeps its origin.
     const soic = await loadPackPadCentre(pack.entry('Package_SO/SOIC-8_3.9x4.9mm_P1.27mm')!, noFetch);
     expect(soic.x).toBeCloseTo(0, 6);
     expect(soic.y).toBeCloseTo(0, 6);
+  });
+});
+
+/** A footprinter string's own pads, centred, as footprinter draws them. */
+const padsOfString = (value: string): PackPad[] =>
+  centredPads(
+    (fp.string(value).circuitJson() as Array<Record<string, unknown>>).flatMap(
+      (element) => padOfElement(element) ?? [],
+    ),
+  );
+
+const resolveString = async (footprinterString: string, ftype?: string, cathodePin?: string) =>
+  resolvePackModel(
+    pack,
+    {
+      footprinterString,
+      pads: padsOfString(footprinterString),
+      ...(ftype === undefined ? {} : { ftype }),
+      ...(cathodePin === undefined ? {} : { cathodePin }),
+    },
+    noFetch,
+  );
+
+/** Core hints an `<led>`'s and a `<diode>`'s pin 2 `cathode` (`diode-orientation.test.ts` renders them through core). */
+const coreCathodePin = '2';
+
+describe('pack resolution by kind, name and pad fit', () => {
+  // Acceptance 1. The 73 footprinter rows the catalogue listed by hand before the resolver (string, ftype, entry and
+  // `footprinterRotation`), frozen from it. A row without an ftype applied to any part, so it resolves as a <chip>.
+  // The eight LED rows turn by role: with core's cathode on pin 2, the model's pad 1 (KiCad's cathode) turns onto it.
+  it.each(legacyRows.map((row) => [row.string, row.ftype ?? 'simple_chip', row] as const))(
+    'keeps the legacy mapping of %s as %s',
+    async (value, ftype, row) => {
+      const led = ftype === 'simple_led';
+      const resolved = await resolveString(value, ftype, led ? coreCathodePin : undefined);
+      expect(resolved?.entry.name).toBe(row.entry);
+      expect(resolved?.turn).toBe(led ? (row.rotation + 180) % 360 : row.rotation);
+    },
+  );
+
+  it('pairs a diode or LED model by the cathode and every other model by pin number', () => {
+    const pads: PackPad[] = [
+      { tht: false, pin: '1', x: -1, y: 0, width: 1, height: 1 },
+      { tht: false, pin: '2', x: 1, y: 0, width: 1, height: 1 },
+    ];
+    const pins = (entry: string, cathode?: string) => padsByRole(pads, entry, cathode).map((pad) => pad.pin);
+    expect(kicadCathodePin).toBe('1');
+    expect(pins('Diode_SMD/D_SOD-123', '2')).toEqual(['2', '1']);
+    expect(pins('LED_SMD/LED_0603_1608Metric', '2')).toEqual(['2', '1']);
+    expect(pins('Diode_SMD/D_SOD-123', '1')).toEqual(['1', '2']);
+    expect(pins('Diode_SMD/D_SOD-123')).toEqual(['1', '2']);
+    expect(pins('Capacitor_SMD/CP_Elec_6.3x5.4', '2')).toEqual(['1', '2']);
+    expect(pins('Package_TO_SOT_SMD/SOT-23', '2')).toEqual(['1', '2']);
+  });
+
+  it('froze all 73 legacy rows', () => {
+    expect(legacyRows).toHaveLength(73);
+  });
+
+  // Acceptance 5. Parameters footprinter accepts that move no pad leave the result as it was, and Tau keeps no list
+  // of footprinter tokens: the parser reads the string.
+  it.each([
+    ['res0603', 'simple_resistor'],
+    ['0603', 'simple_led'],
+    ['soic8', 'simple_chip'],
+    ['pinrow4', 'simple_pin_header'],
+  ])('resolves %s the same whatever pad-neutral parameters follow it', async (value, ftype) => {
+    const base = await resolveString(value, ftype);
+    expect(base).toBeDefined();
+    for (const suffix of ['_nopinlabels', '_color(red)', '_pinlabeltextalignleft']) {
+      // oxlint-disable-next-line no-await-in-loop -- one comparison per suffix.
+      const resolved = await resolveString(`${value}${suffix}`, ftype);
+      expect({ entry: resolved?.entry.name, turn: resolved?.turn }, suffix).toEqual({
+        entry: base?.entry.name,
+        turn: base?.turn,
+      });
+    }
+  });
+
+  it('holds no footprinter token list, per-string rows or hand-set turns', async () => {
+    const sources = await Promise.all(
+      ['kicad-pack.ts', 'model-resolver.ts', 'engine/kicad-catalog.ts', 'engine/pack-resolver.ts'].map(async (path) =>
+        readFile(new URL(path, import.meta.url), 'utf8'),
+      ),
+    );
+    for (const source of sources) {
+      for (const token of ['nopinlabels', 'pinlabel', 'nonpolarized', 'anodepin', 'cathodepin', 'color(', 'od[']) {
+        expect(source).not.toContain(token);
+      }
+      expect(source).not.toMatch(/footprinters\s*:|footprinterRotation|forFootprinter|cosmeticToken/u);
+    }
+  });
+
+  // Acceptance 7.
+  it('gives a string footprinter cannot parse no pack model, without throwing', async () => {
+    const pads = padsOfString('res0603');
+    await expect(
+      resolvePackModel(pack, { footprinterString: 'notafootprint_x', ftype: 'simple_chip', pads }, noFetch),
+    ).resolves.toBeUndefined();
+    expect(pack.nominate('', 'simple_chip')).toEqual([]);
+  });
+
+  it('refuses body-only options no family link declares', async () => {
+    expect(await resolveString('pinrow4', 'simple_pin_header')).toBeDefined();
+    expect(await resolveString('pinrow4_female', 'simple_pin_header')).toBeUndefined();
+    expect(await resolveString('pinrow4_rightangle', 'simple_pin_header')).toBeUndefined();
+    expect(familyLinks.flatMap((link) => link.options ?? [])).toEqual([]);
+  });
+
+  it('reads an entry kind from its library and its name from the KiCad name', () => {
+    expect(entryKind('Capacitor_SMD/CP_Elec_6.3x5.4')).toBe('polarized-capacitor');
+    expect(entryKind('Capacitor_SMD/C_0603_1608Metric')).toBe('capacitor');
+    expect(entryKind('Crystal/Crystal_HC49-U_Vertical')).toBe('package');
+    expect(entryNameKey('Capacitor_SMD/C_1812_4532Metric')).toMatchObject({ size: '1812' });
+    expect(entryNameKey('Package_DFN_QFN/QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm').functions).toContain('qfn');
+    expect(entryNameKey('Diode_SMD/D_SOD-123').functions).toEqual(['sod123']);
+    expect(entryNameKey('Package_TO_SOT_SMD/TO-252-2').functions).toContain('dpak');
+  });
+
+  it('fits SMD pads by mutual centre-within-copper and through-hole pads by a quarter of the hole', () => {
+    const smd = (x: number, pin: string, width = 1): PackPad => ({ tht: false, pin, x, y: 0, width, height: 1 });
+    const tht = (x: number, pin: string): PackPad => ({ tht: true, pin, x, y: 0, width: 1.7, height: 1.7, hole: 1 });
+    expect(padFit([smd(-1, '1'), smd(1, '2')], [smd(-1.4, '1'), smd(1.4, '2')])).toMatchObject({ turn: 0 });
+    expect(padFit([smd(-1, '1'), smd(1, '2')], [smd(-1.6, '1'), smd(1.6, '2')])).toBeUndefined();
+    // Numbers must agree: reversed pads fit only half a turn round.
+    expect(padFit([smd(-1, '1'), smd(1, '2')], [smd(1, '1'), smd(-1, '2')])).toMatchObject({ turn: 180 });
+    expect(padFit([tht(-1.27, '1'), tht(1.27, '2')], [tht(-1.5, '1'), tht(1.5, '2')])).toBeDefined();
+    expect(padFit([tht(-1, '1'), tht(1, '2')], [tht(-1.27, '1'), tht(1.27, '2')])).toBeUndefined();
+    // A model pad with no partner is allowed; a part pad with none is not.
+    expect(padFit([smd(-1, '1'), smd(1, '2')], [smd(-1, '1'), smd(1, '2'), smd(0, '3')])).toBeDefined();
+    expect(padFit([smd(-1, '1'), smd(1, '2'), smd(0, '3')], [smd(-1, '1'), smd(1, '2')])).toBeUndefined();
+    // A part pad with no pin number takes the nearest model pad left over.
+    expect(
+      padFit([smd(-1, '1'), smd(1, '2'), { ...smd(0, '0'), pin: undefined }], [smd(-1, '1'), smd(1, '2'), smd(0, '9')]),
+    ).toBeDefined();
   });
 });
 

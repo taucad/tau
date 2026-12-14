@@ -144,13 +144,8 @@ describe('buildViewerCaptureImageOptions', () => {
     }
   });
 
-  it('should send the softbox studio card for card when it is the viewer environment', () => {
-    const profile = structuredClone(viewerRenderProfile);
-    (profile.lighting as { environment: string }).environment = 'softbox';
-    const { environment } = buildViewerCaptureImageOptions(
-      { width: 768, height: 576, colorScheme: 'dark' },
-      profile,
-    ).lighting;
+  it('should send the softbox studio card for card', () => {
+    const { environment } = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme: 'dark' }).lighting;
     const { softbox } = viewerRenderProfile.lighting;
     expect(environment).toStrictEqual({
       surround: softbox.surround,
@@ -302,7 +297,7 @@ const setLeaf = (root: unknown, path: string, value: unknown): void => {
 const perturb = (value: unknown): unknown =>
   typeof value === 'number' ? (value === 0 ? 0.5 : value * 1.25) : typeof value === 'string' ? `${value}?` : {};
 
-/** Every presentation a capture can ask for, under both environments the viewer can take by default. */
+/** Every presentation a capture can ask for. */
 const captureInputs = ['light', 'dark'].flatMap((colorScheme) =>
   [true, false].flatMap((shadows) =>
     [true, false].flatMap((lightsOn) =>
@@ -322,12 +317,6 @@ const captureInputs = ['light', 'dark'].flatMap((colorScheme) =>
     ),
   ),
 );
-const baseProfiles = ['room', 'softbox'].map((environment) => {
-  const profile = structuredClone(viewerRenderProfile);
-  setLeaf(profile, 'lighting.environment', environment);
-  return profile;
-});
-
 const build = (input: (typeof captureInputs)[number], profile: ViewerRenderProfile): unknown => {
   try {
     return buildViewerCaptureImageOptions(input, profile);
@@ -337,12 +326,11 @@ const build = (input: (typeof captureInputs)[number], profile: ViewerRenderProfi
 };
 
 /** Whether some capture changes when the leaf changes: the builder reads it. */
-const isRead = (path: string, value: unknown): boolean =>
-  baseProfiles.some((base) => {
-    const changed = structuredClone(base);
-    setLeaf(changed, path, perturb(value));
-    return captureInputs.some((input) => !isDeepStrictEqual(build(input, base), build(input, changed)));
-  });
+const isRead = (path: string, value: unknown): boolean => {
+  const changed = structuredClone(viewerRenderProfile);
+  setLeaf(changed, path, perturb(value));
+  return captureInputs.some((input) => !isDeepStrictEqual(build(input, viewerRenderProfile), build(input, changed)));
+};
 
 describe('viewer render profile coverage', () => {
   const leaves = profileLeaves(viewerRenderProfile);

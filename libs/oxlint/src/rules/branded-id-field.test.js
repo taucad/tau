@@ -252,6 +252,16 @@ describe('branded-id-field', () => {
         },
         { code: 'z.object({ executionId: z.uuid() })', errors: [{ messageId: 'inlineId' }] },
         { code: 'z.object({ machineId: identitySchema })', errors: [{ messageId: 'notAKind' }] },
+        {
+          code: 'z.object({ runId: textSchema.min(1) })',
+          errors: [{ messageId: 'notAKind' }],
+          name: 'a bounded schema that is not a kind',
+        },
+        {
+          code: 'z.object({ messageId: messageIdSchema.max(64) })',
+          errors: [{ messageId: 'notAKind' }],
+          name: 'a bounded kind schema, which accepts less than its kind',
+        },
         { code: 'requestSchema.extend({ jobId: z.string().min(1) })', errors: [{ messageId: 'inlineId' }] },
         { code: 'z.object({ id: z.string() })', errors: [{ messageId: 'inlineId' }] },
         // Beyond the blueprint's cases:

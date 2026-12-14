@@ -56,6 +56,11 @@ describe('id-declaration', () => {
           filename: owner,
           name: 'an array of a kind',
         },
+        {
+          code: 'export const projectIdsSchema = z.array(projectIdSchema).min(1).optional();',
+          filename: owner,
+          name: 'a bounded array of a kind',
+        },
         { code: 'export const chatIdSchema = wire.chatIdSchema;', filename: owner, name: 'a re-bound kind schema' },
         {
           code: "export const modeIdSchema = z.union([z.literal('a'), z.literal('b')]);",
@@ -489,6 +494,12 @@ describe('id-declaration', () => {
           code: 'export const projectIdSchema = identitySchema;',
           filename: owner,
           errors: [{ messageId: 'kindName' }],
+        },
+        {
+          code: 'export const shortMessageIdSchema = messageIdSchema.max(64);',
+          filename: owner,
+          errors: [{ messageId: 'kindName' }],
+          name: 'a bounded kind schema, which accepts less than its kind',
         },
         {
           code: 'declare const brand: unique symbol; export type RevisionId = string & { readonly [brand]: true };',

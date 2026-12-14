@@ -25,6 +25,8 @@ import { errorCategory } from '@taucad/types/constants';
 import type { TurnConflictedEvent, TurnFailedEvent, TurnFinalizedEvent } from '@taucad/revisions/revision-effects';
 import { isRecord } from '@taucad/utils/schema';
 import { turnIdOf } from '@taucad/project-core/chat-history-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import { externalToolOutputText } from '#utils/external-tool-output.js';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
 import { imageUrlsOf } from '#chat-clients/turn-intent.js';
@@ -804,6 +806,9 @@ export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | Tu
 export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSettlement | undefined => {
   switch (event.type) {
     case 'turn.finalized': {
+      /* A stored revision or tree id that is not one drops only that field: the card still shows the settled turn. */
+      const revision = event.revisionId === undefined ? undefined : revisionIdSchema.safeParse(event.revisionId);
+      const tree = event.treeId === undefined ? undefined : treeIdSchema.safeParse(event.treeId);
       return {
         type: 'turn.finalized',
         turnId: event.turnId,
@@ -811,10 +816,10 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
         chatId: event.chatId,
         projectId: event.projectId,
         checkoutId: event.checkoutId,
-        ...(event.revisionId === undefined ? {} : { revisionId: event.revisionId }),
+        ...(revision?.success === true ? { revisionId: revision.data } : {}),
         ...(event.branch === undefined ? {} : { branch: event.branch }),
         changedPaths: event.changedPaths,
-        ...(event.treeId === undefined ? {} : { treeId: event.treeId }),
+        ...(tree?.success === true ? { treeId: tree.data } : {}),
         trigger: 'turn',
         runIds: event.runIds,
       };

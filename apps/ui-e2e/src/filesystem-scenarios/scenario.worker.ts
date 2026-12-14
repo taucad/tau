@@ -52,7 +52,7 @@ import {
 } from '@taucad/revisions/algorithms';
 import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
 import type { Checkout, RevisionCaptureIdentity } from '@taucad/revisions';
-import { createRevisionActors } from '@taucad/revisions/revision-effects';
+import { createRevisionActors, revisionTreeId } from '@taucad/revisions/revision-effects';
 import type { RevisionActors, RevisionFileSystem } from '@taucad/revisions/revision-effects';
 import { createActor } from 'xstate';
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
@@ -273,11 +273,7 @@ const checkoutMaterializer = (projectId: string) => {
     policy: tauPathPolicy,
     withCheckoutFence: async (_checkoutId, operation) => operation(),
     /* Read only when an apply fails and must restore the prior tree. */
-    checkoutTreeId: async (_checkoutId, tree) =>
-      tree
-        .entries()
-        .map((entry) => `${entry.path}:${String(entry.content.byteLength)}:${entry.mode}`)
-        .join('\n'),
+    checkoutTreeId: async (_checkoutId, tree) => revisionTreeId(tree, 'sha1'),
     temporarySibling: (path, role) => {
       const separator = path.lastIndexOf('/');
       return `${path.slice(0, separator + 1)}.${path.slice(separator + 1)}.tau-${role}.${randomUuid()}.tmp`;

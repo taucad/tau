@@ -48,6 +48,7 @@ import { WorkspacePathResolver } from '@taucad/fs-client/workspace-path-resolver
 import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { headlessVisibilityProvider } from '@taucad/fs-client/visibility-provider';
 import { captureRevisionTree, ImmutableRevisionTree } from '@taucad/revisions/algorithms';
+import { revisionTreeId } from '@taucad/revisions/revision-effects';
 import { createApplyTreeEffects } from '@taucad/revisions/apply-tree';
 import type { Checkout } from '@taucad/revisions';
 import { projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/types';
@@ -291,7 +292,7 @@ const materialize = async (service: WorkspaceFileService, target: ImmutableRevis
     onApplyingTree: undefined,
     policy: tauPathPolicy,
     withCheckoutFence: async (_checkoutId, operation) => operation(),
-    checkoutTreeId: async () => 'tree',
+    checkoutTreeId: async (_checkoutId, tree) => revisionTreeId(tree, 'sha1'),
     /* The production spelling (`revision-effects.ts`): a dot-prefixed sibling named by a UUID. */
     temporarySibling: (path, role) => {
       const separator = path.lastIndexOf('/');

@@ -20,6 +20,7 @@ import {
 } from '#routes/w.$workspace.$project/revision-outcomes.js';
 import { revisionFailureCopy } from '@taucad/ui-core/lib/revision-failure-copy';
 import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const listeners = new Set<(event: WorkerRevisionEvent) => void>();
 const publish = (event: WorkerRevisionEvent): void => {
@@ -307,7 +308,7 @@ describe('RevisionOutcomes', () => {
       chatId: 'chat-1',
       projectId: 'p',
       checkoutId: 'live',
-      revisionId: 'rev-1',
+      revisionId: revisionId('rev-1'),
       changedPaths: [],
       trigger: 'turn',
       runIds: ['run-3'],

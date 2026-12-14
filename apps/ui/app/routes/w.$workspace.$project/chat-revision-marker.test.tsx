@@ -20,6 +20,7 @@ import { requestRevisionReveal } from '@taucad/project-workspace/utils/revision-
 import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const chatState = vi.hoisted(() => ({
   messagesById: new Map<string, { role: string }>([
@@ -200,7 +201,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   revisionStatusHarness.reset();
   revisionListeners.clear();
-  revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4', dirty: true };
+  revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4'), dirty: true };
   chatState.status = 'ready';
   chatState.error = undefined;
   chatState.persistedError = undefined;
@@ -351,7 +352,11 @@ describe('ChatRevisionMarker', () => {
     setLog(changed());
     expect(screen.getByRole('status').textContent).toBe('Working…');
 
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, dirty: false, headRevisionId: 'rev-5' };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      dirty: false,
+      headRevisionId: revisionId('rev-5'),
+    };
     setLog([...changed(), lifecycleRow(4, 'completed')]);
     expect(screen.getByRole('status').textContent).toBe('Saving…');
     setRevisions({ revisions: [revision()] });
@@ -375,7 +380,11 @@ describe('ChatRevisionMarker', () => {
     revisionStatusHarness.status = { ...revisionStatusHarness.status, checkoutId: 'other', dirty: true };
     const { container } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(container.firstChild).toBeNull();
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, checkoutId: 'live', headRevisionId: 'rev-3' };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      checkoutId: 'live',
+      headRevisionId: revisionId('rev-3'),
+    };
     refreshRevisionStatus();
     expect(container.firstChild).toBeNull();
     revisionStatusHarness.connected = false;
@@ -507,7 +516,11 @@ describe('ChatRevisionMarker', () => {
        the graph attaches a card to a turn that has saved nothing yet — on a new
        project that card is the scaffold, minted as Rev 1. */
     setLog(placed('rev-1'));
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1', dirty: false };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      headRevisionId: revisionId('rev-1'),
+      dirty: false,
+    };
     setRevisions({
       revisions: [revision({ revisionId: 'rev-1', n: 1, turnId: 'u1' })],
       byTurnId: new Map([['u1', revision({ revisionId: 'rev-1', n: 1 })]]),

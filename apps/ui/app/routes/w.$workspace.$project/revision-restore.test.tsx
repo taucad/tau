@@ -13,6 +13,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import type { RevisionRow } from '@taucad/revisions';
 import { RevisionRestore } from '#routes/w.$workspace.$project/revision-restore.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 type ToastOptions = { description?: string; action?: { label: string; onClick: () => void } };
 const toastSuccess = vi.hoisted(() => vi.fn<(title: string, options?: ToastOptions) => void>());
@@ -113,7 +114,9 @@ describe('RevisionRestore', () => {
   });
 
   it('names what a restore brought back, and its Undo is Undo restore', async () => {
-    revisionStatusHarness.rows = [revisionRow({ revisionId: 'rev-2', revisionNumber: 2, summary: 'Add vent slots' })];
+    revisionStatusHarness.rows = [
+      revisionRow({ revisionId: revisionId('rev-2'), revisionNumber: 2, summary: 'Add vent slots' }),
+    ];
     render(<RevisionRestore />);
 
     emit({ type: 'restored', mode: 'restore', revisionId: 'rev-2', revisionNumber: 2 });
@@ -142,7 +145,7 @@ describe('RevisionRestore', () => {
   it('names a restored version by its number, and a target it cannot read without a number (A9)', async () => {
     revisionStatusHarness.rows = [
       revisionRow({
-        revisionId: 'rev-9',
+        revisionId: revisionId('rev-9'),
         revisionNumber: 9,
         tags: ['Ready for print'],
         versions: [{ name: 'Ready for print', number: 3 }],

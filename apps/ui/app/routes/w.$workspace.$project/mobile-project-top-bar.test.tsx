@@ -25,6 +25,7 @@ import { publishRecordIssue } from '#workbench-records/record-issues.js';
 import type { RecordIssue } from '#workbench-records/record-issues.js';
 import { selectRevisionFacts } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 import type { RevisionWhere } from '#routes/w.$workspace.$project/revision-vocabulary.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 let focusedChatId: string | undefined = 'chat-1';
 let panelState: { mobileActiveTab?: string } = {};
@@ -98,12 +99,12 @@ const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Elem
 
 const status = (over: Partial<RevisionStatusProjection> = {}): RevisionStatusProjection => ({
   ...revisionStatusHarness.status,
-  headRevisionId: 'rev-12',
+  headRevisionId: revisionId('rev-12'),
   ...over,
 });
 const onMain: RevisionWhere = { branch: 'main', head: 12, isDirty: false };
 const conflict: RevisionStatusProjection['conflicts'][number] = {
-  revisionId: 'rev-13',
+  revisionId: revisionId('rev-13'),
   branch: 'main',
   into: 'main',
   foreign: false,
@@ -162,7 +163,7 @@ beforeEach(() => {
   /* At Rev 12 on main: the resting state the canvas frames start from. */
   revisionStatusHarness.rows = [
     {
-      revisionId: 'rev-12',
+      revisionId: revisionId('rev-12'),
       revisionNumber: 12,
       changeId: 'change-rev-12',
       who: { kind: 'recorded', identity: { kind: 'user', id: 'You' } },
@@ -174,7 +175,7 @@ beforeEach(() => {
       tags: [],
     },
   ];
-  revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-12' };
+  revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-12') };
   openPanel.mockClear();
   focusedChatId = 'chat-1';
   panelState = {};

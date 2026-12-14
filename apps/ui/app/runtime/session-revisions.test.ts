@@ -42,6 +42,7 @@ import type {
 } from '#runtime/session-revisions.js';
 import type { ChatRevisionFacts } from '#services/chat-session-store.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
@@ -949,7 +950,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     const factsBefore = fake.chatFacts.length;
 
     /* A projection whose facets moved, but none the facts are read from. */
-    client.setStatus({ headRevisionId: 'revision-2', attention: 1 });
+    client.setStatus({ headRevisionId: revisionId('revision-2'), attention: 1 });
     client.setStatus({ sync: { ...revisionStatusHarness.status.sync } });
     expect(states().length).toBe(statesBefore);
     expect(fake.chatFacts.length).toBe(factsBefore);

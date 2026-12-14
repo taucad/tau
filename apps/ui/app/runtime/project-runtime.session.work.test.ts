@@ -15,6 +15,7 @@ import type { editorMachine } from '#machines/editor.machine.js';
 import { EditorDocumentSession, isRecordingEditorConflict } from '@taucad/editor-ui/lib/editor-document-session';
 import { sessionRuntimeWork } from '#runtime/project-runtime.session.js';
 import type { SessionRuntimeFlushKind } from '#services/sessions-store.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /** One flush of the runtime's parts, as its session's `project` child asks it. */
 const flushOf =
@@ -207,7 +208,7 @@ describe('sessionRuntimeWork — the close flush (A7c, S6)', () => {
       projectId: 'proj-recording',
       recordEditorConflict: async () => {
         await gate.promise;
-        return { status: 'recorded', revisionId: 'r1', line: 'main', into: 'main' };
+        return { status: 'recorded', revisionId: revisionId('r1'), line: 'main', into: 'main' };
       },
     });
     try {

@@ -31,6 +31,10 @@ import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { EditorDocument } from '@taucad/editor-ui/lib/editor-document';
 import type * as UseFeatureModule from '#flags/use-feature.js';
+import { revisionId } from '@taucad/revisions/algorithms';
+import type { RevisionId } from '@taucad/revisions/algorithms';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 const projectSnapshot = { context: { project: { syncChats: true } } };
 const projectRef = {
@@ -284,13 +288,13 @@ describe('Revisions pane', () => {
 
   it('renders exactly one "Current" for a projection with two branches', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-4', revisionNumber: 4 }),
-      row({ revisionId: 'rev-3', revisionNumber: 3 }),
+      row({ revisionId: revisionId('rev-4'), revisionNumber: 4 }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3 }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-4',
+      headRevisionId: revisionId('rev-4'),
       branches: [
         { name: 'main', head: 'rev-4', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
         {
@@ -338,7 +342,7 @@ describe('Revisions pane', () => {
       ],
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'bracket-fillet',
           into: 'main',
           foreign: false,
@@ -385,7 +389,7 @@ describe('Revisions pane', () => {
       ],
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'bracket-fillet',
           into: 'main',
           foreign: false,
@@ -427,7 +431,7 @@ describe('Revisions pane', () => {
       ],
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'bracket-fillet',
           into: 'main',
           foreign: false,
@@ -466,7 +470,7 @@ describe('Revisions pane', () => {
       ],
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'bracket-fillet',
           into: 'main',
           foreign: false,
@@ -543,7 +547,7 @@ describe('Revisions pane', () => {
       ],
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'bracket-fillet',
           into: 'main',
           foreign: false,
@@ -640,8 +644,8 @@ describe('Revisions pane', () => {
       ],
     };
 
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1' };
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
 
     renderPane();
     await openNewBranch(user);
@@ -654,11 +658,11 @@ describe('Revisions pane', () => {
   /* C3: the composer offers no branch, so a one-line project makes its second here. */
   it('offers New branch at one line, from the branch chip', async () => {
     const user = userEvent.setup();
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-1',
+      headRevisionId: revisionId('rev-1'),
     };
 
     renderPane();
@@ -690,8 +694,8 @@ describe('Revisions pane', () => {
         },
       ],
     };
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1' };
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
     const refusing = refuseCreateBranch('enclosure-v2');
 
     renderPane();
@@ -708,11 +712,11 @@ describe('Revisions pane', () => {
 
   it('says the checkout has changes that are not in a revision yet, and offers to drop them', async () => {
     const user = userEvent.setup();
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-4', revisionNumber: 4 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-4'), revisionNumber: 4 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-4',
+      headRevisionId: revisionId('rev-4'),
       dirty: true,
     };
 
@@ -729,14 +733,20 @@ describe('Revisions pane', () => {
   /* D1 + RA4: a restore is a new row on the line, so there is nothing to return to. */
   it('names the line and the restore row after a restore, and offers no Return to latest', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-5', revisionNumber: 5, summary: 'Restore', source: 'restore', restoredFrom: 'rev-3' }),
-      row({ revisionId: 'rev-4', revisionNumber: 4 }),
-      row({ revisionId: 'rev-3', revisionNumber: 3 }),
+      row({
+        revisionId: revisionId('rev-5'),
+        revisionNumber: 5,
+        summary: 'Restore',
+        source: 'restore',
+        restoredFrom: 'rev-3',
+      }),
+      row({ revisionId: revisionId('rev-4'), revisionNumber: 4 }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3 }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-5',
+      headRevisionId: revisionId('rev-5'),
       /* This device's restore minted the head, so the machine holds its undo target. */
       restore: { ...revisionStatusHarness.status.restore, undoable: true },
     };
@@ -755,11 +765,11 @@ describe('Revisions pane', () => {
 
   it('offers Back up on the backup line, not in the header (C2)', async () => {
     const user = userEvent.setup();
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-1',
+      headRevisionId: revisionId('rev-1'),
     };
 
     renderPane();
@@ -775,11 +785,11 @@ describe('Revisions pane', () => {
   });
 
   it('names no git word in what a person reads (A18, I12)', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-4', revisionNumber: 4 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-4'), revisionNumber: 4 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-4',
+      headRevisionId: revisionId('rev-4'),
       branches: [
         { name: 'main', head: 'rev-4', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
         {
@@ -813,7 +823,7 @@ describe('Revisions pane closeout', () => {
       branches: [{ name: 'main', head: 'rev-c', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'main',
           into: 'main',
           foreign: false,
@@ -844,8 +854,12 @@ describe('Revisions pane closeout', () => {
   });
 
   it('compares the head row against the working copy while the checkout is dirty (C39)', async () => {
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, dirty: true, headRevisionId: 'rev-1' };
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      dirty: true,
+      headRevisionId: revisionId('rev-1'),
+    };
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.diff = [{ path: 'src/main.scad', kind: 'modified' }];
 
     const user = userEvent.setup();
@@ -865,10 +879,10 @@ describe('Revisions pane closeout', () => {
 
   it('asks for no diff it does not render, and shows twelve rows before Show older (C52)', async () => {
     const rows = Array.from({ length: 40 }, (_, index) =>
-      row({ revisionId: `rev-${String(index)}`, revisionNumber: 40 - index, capture: 'save' }),
+      row({ revisionId: revisionId(`rev-${String(index)}`), revisionNumber: 40 - index, capture: 'save' }),
     );
     revisionStatusHarness.rows = rows;
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-0' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-0') };
 
     renderPane();
 
@@ -882,11 +896,11 @@ describe('Revisions pane closeout', () => {
   });
 
   it('names every live region the pane owns (C43)', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       attention: 2,
-      headRevisionId: 'rev-1',
+      headRevisionId: revisionId('rev-1'),
       remote: {
         ...revisionStatusHarness.status.remote,
         kind: 'tau',
@@ -926,17 +940,17 @@ describe('Revisions pane closeout', () => {
       row({
         ...turn,
         summary: 'Agent change',
-        revisionId: 'rev-4',
+        revisionId: revisionId('rev-4'),
         revisionNumber: 4,
         source: 'agent',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'agent' } },
         turnCut: 'result',
       }),
-      row({ ...turn, summary: 'Autosave', revisionId: 'rev-3', revisionNumber: 3, turnCut: 'base' }),
-      row({ revisionId: 'rev-2', revisionNumber: 2, capture: 'idle' }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, capture: 'save' }),
+      row({ ...turn, summary: 'Autosave', revisionId: revisionId('rev-3'), revisionNumber: 3, turnCut: 'base' }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, capture: 'idle' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, capture: 'save' }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4') };
 
     renderPane();
 
@@ -960,7 +974,7 @@ describe('History over a long line (B2)', () => {
   const long = Array.from({ length: 120 }, (_, index) => {
     const n = 120 - index;
     return row({
-      revisionId: `rev-${String(n)}`,
+      revisionId: revisionId(`rev-${String(n)}`),
       revisionNumber: n,
       createdAt: 1_788_220_800_000 + n * 60_000,
       summary: `Change ${String(n)}`,
@@ -972,7 +986,7 @@ describe('History over a long line (B2)', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-120',
+      headRevisionId: revisionId('rev-120'),
       branches: [{ name: 'main', head: 'rev-120', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
       ...over,
     };
@@ -1025,8 +1039,8 @@ describe('History over a long line (B2)', () => {
     });
     onLongLine();
     revisionStatusHarness.rowsByBranch.set('fillet', [
-      row({ revisionId: 'fillet-2', revisionNumber: 2, summary: 'Fillet work', parent: 'fillet-1' }),
-      row({ revisionId: 'fillet-1', revisionNumber: 1, summary: 'Fillet start' }),
+      row({ revisionId: revisionId('fillet-2'), revisionNumber: 2, summary: 'Fillet work', parent: 'fillet-1' }),
+      row({ revisionId: revisionId('fillet-1'), revisionNumber: 1, summary: 'Fillet start' }),
     ]);
     act(() => {
       requestRevisionReveal(routeKey, 'rev-7');
@@ -1052,10 +1066,10 @@ describe('History over a long line (B2)', () => {
   });
 
   it('names what a restore brought back even when that revision is older than the page', async () => {
-    onLongLine({ headRevisionId: 'rev-121' });
+    onLongLine({ headRevisionId: revisionId('rev-121') });
     revisionStatusHarness.rows = [
       row({
-        revisionId: 'rev-121',
+        revisionId: revisionId('rev-121'),
         revisionNumber: 121,
         source: 'restore',
         capture: 'restore',
@@ -1070,10 +1084,10 @@ describe('History over a long line (B2)', () => {
   });
 
   it('offers no Undo restore on a restore head the restore machine did not mint (a reload, another device)', async () => {
-    onLongLine({ headRevisionId: 'rev-121' });
+    onLongLine({ headRevisionId: revisionId('rev-121') });
     revisionStatusHarness.rows = [
       row({
-        revisionId: 'rev-121',
+        revisionId: revisionId('rev-121'),
         revisionNumber: 121,
         source: 'restore',
         capture: 'restore',
@@ -1110,14 +1124,14 @@ describe('History lanes past the first page (D2)', () => {
     const mainRows = Array.from({ length: 70 }, (_, index) => {
       const n = 70 - index;
       return row({
-        revisionId: `rev-${String(n)}`,
+        revisionId: revisionId(`rev-${String(n)}`),
         createdAt: 1_788_220_800_000 + n * 60_000,
         summary: `Change ${String(n)}`,
         ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
       });
     });
     const fix = row({
-      revisionId: 'fix-1',
+      revisionId: revisionId('fix-1'),
       createdAt: 1_788_220_800_000 + 5 * 60_000 + 30_000,
       summary: 'Patch the lid',
       parent: 'rev-5',
@@ -1130,14 +1144,14 @@ describe('History lanes past the first page (D2)', () => {
         { name: 'old-fix', head: 'fix-1' },
       ],
       rows: all.map((entry) => {
-        const line = entry.revisionId === 'fix-1' ? 'old-fix' : 'main';
+        const line = entry.revisionId === revisionId('fix-1') ? 'old-fix' : 'main';
         return { ...entry, line, branch: line };
       }),
     };
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-70',
+      headRevisionId: revisionId('rev-70'),
       branches: revisionStatusHarness.graph.branches.map((branch) => ({
         ...branch,
         checkoutId: branch.name,
@@ -1172,7 +1186,7 @@ describe('History lanes past the first page (D2)', () => {
 
 describe('Revisions pane vocabulary and History', () => {
   const conflicted = {
-    revisionId: 'rev-c',
+    revisionId: revisionId('rev-c'),
     branch: 'bracket-fillet',
     into: 'main',
     foreign: false,
@@ -1191,8 +1205,8 @@ describe('Revisions pane vocabulary and History', () => {
     'says one sentence %s, identical in the header’s name, its tooltip and the strip (RA11)',
     async (_, over, sentence) => {
       const user = userEvent.setup();
-      revisionStatusHarness.rows = [row({ revisionId: 'rev-4', revisionNumber: 4 })];
-      revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4', ...over };
+      revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-4'), revisionNumber: 4 })];
+      revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4'), ...over };
 
       render(
         <TooltipProvider>
@@ -1218,7 +1232,7 @@ describe('Revisions pane vocabulary and History', () => {
   /* The pane's host is the History landmark (the phone surface, the Workbench tab), so the list is a named group:
      a second `region` called History fails axe's landmark-unique on the phone sheet. */
   it('names its History card as a group, never a second History landmark', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
 
     renderPane();
 
@@ -1291,19 +1305,27 @@ describe('Revisions pane vocabulary and History', () => {
    */
   describe('stored ids (B5)', () => {
     const oid = (digit: string): string => digit.repeat(40);
+    const revisionOid = (digit: string): RevisionId => revisionId(oid(digit));
+    const treeOid = (digit: string): TreeId => treeIdSchema.parse(oid(digit));
     const openEverything = async (): Promise<HTMLElement> => {
       const user = userEvent.setup();
       revisionStatusHarness.rows = [
-        row({ revisionId: oid('a'), revisionNumber: 2, treeId: oid('b'), parent: oid('c'), capture: 'save' }),
         row({
-          revisionId: oid('c'),
+          revisionId: revisionOid('a'),
+          revisionNumber: 2,
+          treeId: treeOid('b'),
+          parent: revisionOid('c'),
+          capture: 'save',
+        }),
+        row({
+          revisionId: revisionOid('c'),
           revisionNumber: 1,
-          treeId: oid('d'),
+          treeId: treeOid('d'),
           capture: 'save',
           who: { kind: 'recorded', identity: { kind: 'user', id: 'anon:3fa9c1d2', anonymous: true } },
         }),
       ];
-      revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: oid('a') };
+      revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionOid('a') };
       renderPane();
       for (const name of [/^Thicker base 2 · /u, /^Thicker base 1 · /u]) {
         // oxlint-disable-next-line no-await-in-loop -- one row opens at a time, as a person opens them.
@@ -1345,9 +1367,9 @@ describe('Revisions pane vocabulary and History', () => {
 
   it('keeps the revision you are on in view, however far down it is (round 4)', async () => {
     revisionStatusHarness.rows = Array.from({ length: 20 }, (_, index) =>
-      row({ revisionId: `rev-${String(20 - index)}`, revisionNumber: 20 - index, capture: 'save' }),
+      row({ revisionId: revisionId(`rev-${String(20 - index)}`), revisionNumber: 20 - index, capture: 'save' }),
     );
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-3' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-3') };
 
     renderPane();
 
@@ -1358,12 +1380,12 @@ describe('Revisions pane vocabulary and History', () => {
   it('folds consecutive autosaves into one row that opens to them', async () => {
     const user = userEvent.setup();
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-4', revisionNumber: 4, capture: 'save' }),
-      row({ revisionId: 'rev-3', revisionNumber: 3, capture: 'idle' }),
-      row({ revisionId: 'rev-2', revisionNumber: 2, capture: 'idle' }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, capture: 'save' }),
+      row({ revisionId: revisionId('rev-4'), revisionNumber: 4, capture: 'save' }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, capture: 'idle' }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, capture: 'idle' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, capture: 'save' }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4') };
 
     renderPane();
 
@@ -1377,14 +1399,14 @@ describe('Revisions pane vocabulary and History', () => {
     /* The canvas's `state-offline`: rev-1 is on Tau Cloud; rev-2 (an autosave) and rev-3 are not. */
     const offline = (remoteHead: string | undefined): void => {
       revisionStatusHarness.rows = [
-        row({ revisionId: 'rev-3', summary: 'Tighten lid tolerance', capture: 'save' }),
-        row({ revisionId: 'rev-2', summary: 'Add strain relief', capture: 'idle' }),
-        row({ revisionId: 'rev-1', summary: 'Reroute the USB-C cutout', capture: 'idle' }),
-        row({ revisionId: 'rev-0', summary: 'Start', capture: 'idle' }),
+        row({ revisionId: revisionId('rev-3'), summary: 'Tighten lid tolerance', capture: 'save' }),
+        row({ revisionId: revisionId('rev-2'), summary: 'Add strain relief', capture: 'idle' }),
+        row({ revisionId: revisionId('rev-1'), summary: 'Reroute the USB-C cutout', capture: 'idle' }),
+        row({ revisionId: revisionId('rev-0'), summary: 'Start', capture: 'idle' }),
       ];
       revisionStatusHarness.status = {
         ...revisionStatusHarness.status,
-        headRevisionId: 'rev-3',
+        headRevisionId: revisionId('rev-3'),
         sync: { ...revisionStatusHarness.status.sync, state: 'queued', online: false, pendingCount: 1 },
         branches: [
           {
@@ -1437,15 +1459,15 @@ describe('Revisions pane vocabulary and History', () => {
   it("shows Tau's setup entries as one compact line, and Current on the newest entry that is not setup", async () => {
     const user = userEvent.setup();
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-4', revisionNumber: 4, capture: 'idle', isSetup: true }),
-      row({ revisionId: 'rev-3', revisionNumber: 3, capture: 'idle', isSetup: true }),
-      row({ revisionId: 'rev-2', revisionNumber: 2, capture: 'save', summary: 'Add vent slots' }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, capture: 'save' }),
+      row({ revisionId: revisionId('rev-4'), revisionNumber: 4, capture: 'idle', isSetup: true }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, capture: 'idle', isSetup: true }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, capture: 'save', summary: 'Add vent slots' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, capture: 'save' }),
     ].map((entry, index, all) => {
       const parent = all[index + 1]?.revisionId;
       return parent === undefined ? entry : { ...entry, parent };
     });
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4') };
 
     renderPane();
 
@@ -1466,8 +1488,8 @@ describe('Revisions pane vocabulary and History', () => {
 
   it('lists Tau’s setup files last, under a plain Project setup label (A4)', async () => {
     const user = userEvent.setup();
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-2', revisionNumber: 2, capture: 'save' })];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-2' };
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-2'), revisionNumber: 2, capture: 'save' })];
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-2') };
     revisionStatusHarness.diff = [
       { path: '.gitattributes', kind: 'added' },
       { path: 'main.scad', kind: 'modified' },
@@ -1489,11 +1511,11 @@ describe('Revisions pane vocabulary and History', () => {
   it('is one Tab stop, on the row you are on, and moves by arrow keys (A1 item 14)', async () => {
     const user = userEvent.setup();
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-3', revisionNumber: 3, capture: 'save' }),
-      row({ revisionId: 'rev-2', revisionNumber: 2, capture: 'save' }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, capture: 'save' }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, capture: 'save' }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, capture: 'save' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, capture: 'save' }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-2' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-2') };
 
     renderPane();
 
@@ -1510,11 +1532,11 @@ describe('Revisions pane vocabulary and History', () => {
   });
 
   it('keeps a removed collaborator calm: the strip and Sync say Backup unavailable and what to do (HQ3)', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-4', revisionNumber: 4 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-4'), revisionNumber: 4 })];
     revisionStatusHarness.role = 'revoked';
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-4',
+      headRevisionId: revisionId('rev-4'),
       remote: { ...revisionStatusHarness.status.remote, kind: 'tau', phase: 'connected' },
       sync: { ...revisionStatusHarness.status.sync, state: 'failed', reason: 'forbidden' },
     };
@@ -1539,9 +1561,9 @@ describe('Revisions pane vocabulary and History', () => {
     ['zip', 'Version · imported from a zip'],
   ] as const)('reads a new project’s first entry as V1 · Start, %s, before any turn', async (start, fact) => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-1', revisionNumber: 1, summary: 'Project created', capture: 'create', start }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, summary: 'Project created', capture: 'create', start }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
 
     renderPane();
 
@@ -1554,10 +1576,22 @@ describe('Revisions pane vocabulary and History', () => {
 
   it('keeps Start under the agent’s first entry, and the agent’s entry its own Rev', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2, summary: 'Add vent slots', source: 'agent', capture: 'turn' }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, summary: 'Agent change', capture: 'turn', start: 'created' }),
+      row({
+        revisionId: revisionId('rev-2'),
+        revisionNumber: 2,
+        summary: 'Add vent slots',
+        source: 'agent',
+        capture: 'turn',
+      }),
+      row({
+        revisionId: revisionId('rev-1'),
+        revisionNumber: 1,
+        summary: 'Agent change',
+        capture: 'turn',
+        start: 'created',
+      }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-2' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-2') };
 
     renderPane();
 
@@ -1568,18 +1602,18 @@ describe('Revisions pane vocabulary and History', () => {
   it('never renders an actor id, and names the agent (HQ4)', async () => {
     revisionStatusHarness.rows = [
       row({
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         revisionNumber: 2,
         who: { kind: 'recorded', identity: { kind: 'user', id: 'claude-opus-4' } },
         source: 'agent',
       }),
       row({
-        revisionId: 'rev-1',
+        revisionId: revisionId('rev-1'),
         revisionNumber: 1,
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user_2abc' } },
       }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-2' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-2') };
 
     const { container } = render(<RevisionsPanelBody />, { wrapper });
 
@@ -1610,10 +1644,10 @@ describe('Backup by default (D19)', () => {
 
   it('reads Saved · Backed up after the default connection, with no Connect step and no line', async () => {
     tauCloudIntent.set(routeKey, 'connected');
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-1',
+      headRevisionId: revisionId('rev-1'),
       remote: { ...revisionStatusHarness.status.remote, kind: 'tau', phase: 'connected' },
       sync: { ...revisionStatusHarness.status.sync, state: 'backedUp' },
     };
@@ -1639,12 +1673,12 @@ describe('History header (C2)', () => {
     sync: { ...revisionStatusHarness.status.sync, state: 'backedUp' },
   } as const;
   const version = row({
-    revisionId: 'rev-3',
+    revisionId: revisionId('rev-3'),
     revisionNumber: 3,
     summary: 'Ready for print',
     versions: [{ number: 3, name: 'Ready for print' }],
   });
-  const entry = row({ revisionId: 'rev-4', revisionNumber: 4, summary: 'Thicker base', parent: 'rev-3' });
+  const entry = row({ revisionId: revisionId('rev-4'), revisionNumber: 4, summary: 'Thicker base', parent: 'rev-3' });
   const states = [
     { id: 'at-rest', status: { headRevisionId: 'rev-4' }, sentence: 'Saved · Backed up', verbs: [] },
     {
@@ -1763,7 +1797,11 @@ describe('History header (C2)', () => {
   it('discards at once, as a restore of the entry the files are at', async () => {
     const user = userEvent.setup();
     revisionStatusHarness.rows = [entry];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4', dirty: true };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      headRevisionId: revisionId('rev-4'),
+      dirty: true,
+    };
 
     renderPane();
     const header = await screen.findByRole('region', { name: 'Where you are' });
@@ -1778,7 +1816,7 @@ describe('History header (C2)', () => {
     revisionStatusHarness.rows = [entry];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-4',
+      headRevisionId: revisionId('rev-4'),
       branches: [
         { name: 'main', head: 'rev-4', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
         { name: 'enclosure-v2', head: 'rev-4', checkoutId: 'co-2', checkoutRoot: '/checkouts/co-2', leaseChatIds: [] },
@@ -1792,7 +1830,7 @@ describe('History header (C2)', () => {
       ],
       conflicts: [
         {
-          revisionId: 'merge-1',
+          revisionId: revisionId('merge-1'),
           branch: 'conflicts/main/device-2',
           into: 'main',
           foreign: true,
@@ -1821,7 +1859,7 @@ describe('History header (C2)', () => {
   it('opens the branch menu or New branch… when the palette asks', async () => {
     const user = userEvent.setup();
     revisionStatusHarness.rows = [entry];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4') };
 
     renderPane();
     await screen.findByRole('button', { name: 'Branch: main. Switch branch' });
@@ -1838,7 +1876,7 @@ describe('History header (C2)', () => {
 
   it('presses the toolbar chip while History is on screen', async () => {
     revisionStatusHarness.rows = [entry];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4') };
     const view = render(
       <TooltipProvider>
         <RevisionStatusAction />

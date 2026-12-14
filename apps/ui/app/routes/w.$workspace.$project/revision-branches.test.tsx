@@ -24,6 +24,7 @@ import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-co
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const projectSnapshot = { context: { project: { syncChats: true } } };
 const editorSnapshot = { context: { focusedChatId: undefined } };
@@ -80,7 +81,7 @@ vi.mock('@taucad/revisions-ui/components/revisions/revision-conflict-editor', ()
 
 const line = 'conflicts/main/device-b';
 const foreign: RevisionConflictFacet = {
-  revisionId: 'rev-c',
+  revisionId: revisionId('rev-c'),
   branch: line,
   into: 'main',
   foreign: true,

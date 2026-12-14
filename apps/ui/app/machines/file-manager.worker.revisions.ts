@@ -1746,13 +1746,15 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         /* The root invokes `restore` as a child and forwards none of its five
          * verbs, so the page reaches it where it lives. */
         case 'restore': {
-          actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: command.revisionId });
+          actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: revisionId(command.revisionId) });
           return;
         }
         case 'undoMerge': {
-          actor
-            .getSnapshot()
-            .children.restore?.send({ type: 'undoMerge', revisionId: command.revisionId, before: command.before });
+          actor.getSnapshot().children.restore?.send({
+            type: 'undoMerge',
+            revisionId: revisionId(command.revisionId),
+            before: command.before,
+          });
           return;
         }
         /* Routed by the root to its `remote` child, so the page still speaks
@@ -1834,7 +1836,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         case 'resolve': {
           actor.send({
             type: 'resolution',
-            revisionId: command.revisionId,
+            revisionId: revisionId(command.revisionId),
             event: { type: command.side === 'mine' ? 'keepMine' : 'keepTheirs', path: command.path },
           });
           return;
@@ -1842,7 +1844,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         case 'resolveInEditor': {
           actor.send({
             type: 'resolution',
-            revisionId: command.revisionId,
+            revisionId: revisionId(command.revisionId),
             event: { type: 'openInEditor', path: command.path },
           });
           return;
@@ -1850,21 +1852,21 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         case 'resolvedInEditor': {
           actor.send({
             type: 'resolution',
-            revisionId: command.revisionId,
+            revisionId: revisionId(command.revisionId),
             event: { type: 'resolvedInEditor', path: command.path, content: command.content },
           });
           return;
         }
         case 'finishResolution': {
-          actor.send({ type: 'resolution', revisionId: command.revisionId, event: { type: 'finish' } });
+          actor.send({ type: 'resolution', revisionId: revisionId(command.revisionId), event: { type: 'finish' } });
           return;
         }
         case 'abandonResolution': {
-          actor.send({ type: 'resolution', revisionId: command.revisionId, event: { type: 'abandon' } });
+          actor.send({ type: 'resolution', revisionId: revisionId(command.revisionId), event: { type: 'abandon' } });
           return;
         }
         case 'askChatToResolve': {
-          actor.send({ type: 'resolution', revisionId: command.revisionId, event: { type: 'askChat' } });
+          actor.send({ type: 'resolution', revisionId: revisionId(command.revisionId), event: { type: 'askChat' } });
           return;
         }
         /* Routed by the root to its `publish` child (A38): the dialog drives a
@@ -1876,7 +1878,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
               type: 'publish',
               requestId: randomUuid(),
               ...(command.tag === undefined ? {} : { tag: command.tag }),
-              ...(command.revisionId === undefined ? {} : { revisionId: command.revisionId }),
+              ...(command.revisionId === undefined ? {} : { revisionId: revisionId(command.revisionId) }),
             },
           });
           return;

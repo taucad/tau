@@ -31,6 +31,7 @@ import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
 import { selectProjectFacts } from '#hooks/use-sidebar-status.js';
 import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import type { RevisionToast, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /** The two things M11 forbids in copy. */
 const forbidden = [/\bRev \d/u, /\brevisions?\b/iu] as const;
@@ -152,31 +153,31 @@ const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): Revi
 /* A line with every kind of entry History draws: a version, a restore, autosaves, an agent change, Start. */
 const line: readonly RevisionRow[] = [
   row({
-    revisionId: 'rev-6',
+    revisionId: revisionId('rev-6'),
     revisionNumber: 6,
     summary: 'Restore',
     source: 'restore',
     capture: 'restore',
     restoredFrom: 'rev-3',
   }),
-  row({ revisionId: 'rev-5', revisionNumber: 5, summary: 'Saved changes (idle)', capture: 'idle' }),
-  row({ revisionId: 'rev-4', revisionNumber: 4, summary: 'Saved changes (hidden)', capture: 'hidden' }),
+  row({ revisionId: revisionId('rev-5'), revisionNumber: 5, summary: 'Saved changes (idle)', capture: 'idle' }),
+  row({ revisionId: revisionId('rev-4'), revisionNumber: 4, summary: 'Saved changes (hidden)', capture: 'hidden' }),
   row({
-    revisionId: 'rev-3',
+    revisionId: revisionId('rev-3'),
     revisionNumber: 3,
     summary: 'Add vent slots',
     tags: ['Ready for print'],
     versions: [{ name: 'Ready for print', number: 2 }],
   }),
   row({
-    revisionId: 'rev-2',
+    revisionId: revisionId('rev-2'),
     revisionNumber: 2,
     summary: 'Agent change',
     source: 'agent',
     turnId: 't-1',
     capture: 'turn',
   }),
-  row({ revisionId: 'rev-1', revisionNumber: 1, summary: 'Set up this project', start: 'created' }),
+  row({ revisionId: revisionId('rev-1'), revisionNumber: 1, summary: 'Set up this project', start: 'created' }),
 ];
 
 const base = (): RevisionStatusProjection => revisionStatusHarness.status;
@@ -258,7 +259,7 @@ describe('History copy (C8, M11)', () => {
     'the History pane and the toolbar chip say no save number and no “revision” when %s',
     async (_, over) => {
       revisionStatusHarness.rows = [...line];
-      revisionStatusHarness.status = { ...base(), headRevisionId: 'rev-6', ...over() };
+      revisionStatusHarness.status = { ...base(), headRevisionId: revisionId('rev-6'), ...over() };
 
       render(
         <>

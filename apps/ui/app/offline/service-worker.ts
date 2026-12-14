@@ -4,13 +4,16 @@
  * `research/pl7-service-worker-staging-defects-blueprint.md`).
  *
  * Built by `scripts/build-service-worker.ts` into `build/client/service-worker.js`: bundled with Google Workbox's
- * precache bookkeeping, its precache list injected at `self.__WB_MANIFEST` by `workbox-build`'s `injectManifest`, and
- * each answered class's closure at `self.__TAU_PRECACHE_CLASSES`. The list is the boot tier of the catalogue (offline
- * PWA blueprint revision 6, OW1), generated from the route-class registry: each answered class's document and the
- * interactive tier (T1) its document loads, the modules the registry holds beyond them (`workerHeldRoots`: Settings),
- * and the file service's two workers with their static imports (`bootWorkers`), which join no class's closure; never a
- * pack (kernel wasm, the C# bundle). The rest of the catalogue (`build/service-worker-catalogue.json`) is not fetched
- * yet. Registered by `pwa-registration.ts` in web builds only; the desktop and `tau serve` builds never register it.
+ * precache bookkeeping, its list injected at `self.__WB_MANIFEST` by `workbox-build`'s `injectManifest`, each answered
+ * class's closure at `self.__TAU_PRECACHE_CLASSES`, and each catalogue entry's group and size at
+ * `self.__TAU_CATALOGUE`. The list is the whole catalogue (offline PWA blueprint revision 6, OW3): every file of the
+ * client output less maps, `.data`, metadata, the worker scripts, twins and packs (kernel wasm, the C# bundle). Its boot
+ * tier (each answered class's document and the interactive tier (T1) its document loads, `workerHeldRoots` and the file
+ * service's two workers, `bootWorkers`) is installed; the rest is filled after activation, one bounded batch per page
+ * request (`createFill`), held while any page's project open runs, and an update to a device that holds a whole version
+ * stores its diff in its install event, after the boot tier (I4). Every write goes through one handle per batch and
+ * the `caching.write` gate (H4). Registered by `pwa-registration.ts` in web builds only; the desktop and `tau serve`
+ * builds never register it.
  *
  * **The rule.** The worker answers only from what it holds and never re-issues a request: a request the worker makes
  * is not the page's (it has no destination, and a content blocker or a policy keyed on request type may refuse it where
@@ -43,6 +46,7 @@
  * `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy` and the CSP come back as the origin served them; no
  * document is ever synthesised.
  */
+import { randomUuid } from '@taucad/ids';
 import { setCacheNameDetails } from 'workbox-core';
 import { CacheExpiration } from 'workbox-expiration';
 import { PrecacheController } from 'workbox-precaching';
@@ -63,24 +67,44 @@ import {
 import {
   activateVersion,
   completeDocuments,
+  createFill,
+  createFillTracker,
+  createGatedWriter,
+  fetchCatalogueFile,
   fillFromHttpCache,
+  fillOrder,
   installPrecache,
+  pruneInstallRecords,
+  readBootTierStored,
+  readHolds,
   readStoredBuildFloor,
   createBuildFloorWriter,
   readStoredUrls,
+  readVersionList,
+  readVersionPointers,
   readVersionState,
+  readVersionWhole,
+  revisionOfCacheKey,
+  runBatch,
+  runsDiffBatch,
   storeVersionList,
   subresourceKey,
+  versionRecordKeys,
 } from '#offline/service-worker-store.js';
+import type { CatalogueGroup, FillClock, FillEntry, FillOutcome, GatedWrite } from '#offline/service-worker-store.js';
 import {
   assetCacheName,
   cachePrefix,
+  fillHoldLease,
+  fillHoldMessageType,
+  fillMessageType,
   kernelPacksOnWeb,
   precacheNamePart,
   stateCacheName,
   stopCachingMessageType,
   versionStateCacheName,
 } from '#offline/pwa-messages.js';
+import { saveDataBlocksFill } from '#offline/offline-request.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
 import {
   collectKernelPacks,
@@ -96,7 +120,7 @@ import type { KernelRoute, KernelRoutes } from '#offline/kernel-pack-route.js';
 import { kernelPackChannelName } from '#offline/kernel-pack-store.js';
 import type { KernelPackEvent, KernelPackIndex } from '#offline/kernel-pack-store.js';
 import { isPreFixWorkerCache, isRetiredWorkerCache } from '#offline/pwa-caches.js';
-import type { ServiceWorkerMessage } from '#offline/pwa-messages.js';
+import type { FillAnswer, ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
 /** A `FetchEvent`, which the DOM library does not declare. */
 type FetchEventLike = LifecycleEvent & {
@@ -107,7 +131,13 @@ type FetchEventLike = LifecycleEvent & {
 /** The worker global, as far as this file uses it (the DOM library has no `ServiceWorkerGlobalScope`). */
 type WorkerScope = {
   readonly location: { readonly origin: string };
-  readonly navigator: { readonly onLine: boolean; readonly locks: LockManager };
+  readonly navigator: {
+    readonly onLine: boolean;
+    readonly locks: LockManager;
+    readonly storage?: { estimate(): Promise<{ usage?: number; quota?: number }> };
+  };
+  /** This worker (`ServiceWorkerGlobalScope.serviceWorker`): its lifecycle state gates every write (H4). */
+  readonly serviceWorker?: { readonly state: string };
   readonly crossOriginIsolated: boolean;
   readonly registration: {
     readonly installing: unknown;
@@ -141,8 +171,11 @@ type InjectedGlobal = {
   /** The build id of the deploy this worker belongs to, as its documents publish it (`TAU_BUILD_ID`), or `0`. */
   // oxlint-disable-next-line @typescript-eslint/naming-convention -- An injection point, beside Workbox's.
   readonly __TAU_BUILD_ID: number;
+  /** The catalogue in fill order: each entry's URL, group and size in bytes on the device (OW3). */
+  // oxlint-disable-next-line @typescript-eslint/naming-convention -- An injection point, beside Workbox's.
+  readonly __TAU_CATALOGUE: ReadonlyArray<readonly [url: string, group: CatalogueGroup, bytes: number]>;
 };
-type ClientLike = { postMessage(message: ServiceWorkerMessage): void };
+type ClientLike = { postMessage(message: ServiceWorkerMessage | FillAnswer): void };
 /** An `ExtendableEvent` (install, activate, fetch), which the DOM library does not declare. */
 type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void };
 
@@ -158,6 +191,7 @@ precache.addToCacheList((globalThis as unknown as InjectedGlobal).__WB_MANIFEST)
 const precacheName = precache.strategy.cacheName;
 const classes = (globalThis as unknown as InjectedGlobal).__TAU_PRECACHE_CLASSES;
 const workerBuildId = (globalThis as unknown as InjectedGlobal).__TAU_BUILD_ID;
+const catalogueMeta = (globalThis as unknown as InjectedGlobal).__TAU_CATALOGUE;
 const assetExpiration = new CacheExpiration(assetCacheName, {
   maxAgeSeconds: 30 * 24 * 60 * 60,
   maxEntries: 2000,
@@ -170,6 +204,36 @@ const cacheKeyFor = (url: string): string | undefined => {
     return undefined;
   }
 };
+
+/**
+ * The catalogue as the worker fills it (offline PWA blueprint revision 6, OW3): each entry's URL, cache key, group, size
+ * and, for a non-hashed entry, its revision. The install holds the boot tier; the diff batch and the fill the rest.
+ */
+const catalogue: readonly FillEntry[] = catalogueMeta.flatMap(([url, group, bytes]) => {
+  const cacheKey = cacheKeyFor(url);
+  if (cacheKey === undefined) {
+    return [];
+  }
+  const revision = cacheKey === new URL(url, scope.location.origin).href ? undefined : revisionOfCacheKey(cacheKey);
+  return [{ url, cacheKey, group, bytes, ...(revision === undefined ? {} : { revision }) }];
+});
+/** Every catalogue entry's URL and cache key, for the version-state answer (R7). */
+const catalogueKeys: ReadonlyArray<readonly [string, string]> = catalogue.map((entry) => [entry.url, entry.cacheKey]);
+
+/** The fill's clock: wall time, and a timer, so a hold's lease (epoch milliseconds) and the bounds share one clock. */
+const fillClock: FillClock = {
+  now: () => Date.now(),
+  setTimer: (milliseconds, run) => {
+    const timer = setTimeout(run, milliseconds);
+    return () => {
+      clearTimeout(timer);
+    };
+  },
+};
+
+/** Whether this worker is in the state its writes need: installing for its install event's, activated for the rest. */
+const isInState = (state: 'installing' | 'activated'): boolean =>
+  scope.serviceWorker === undefined || scope.serviceWorker.state === state;
 
 /**
  * The index: the key of every response the precache holds and the URL of every file cached on first use. Loaded when
@@ -250,7 +314,7 @@ if (kernelPacksOnWeb && typeof BroadcastChannel !== 'undefined') {
   });
 }
 
-const postToPages = async (message: ServiceWorkerMessage): Promise<void> => {
+const postToPages = async (message: ServiceWorkerMessage | FillAnswer): Promise<void> => {
   for (const client of await scope.clients.matchAll({ includeUncontrolled: true })) {
     client.postMessage(message);
   }
@@ -300,6 +364,56 @@ const keepBuildFloor = async (floor: number | undefined): Promise<void> => {
   });
 };
 
+/** Live holds on the fill (H1): each page's lease end, by hold id, in epoch milliseconds. */
+const holds = new Map<string, number>();
+const isHeld = (): boolean => {
+  const now = fillClock.now();
+  return [...holds.values()].some((until) => until > now);
+};
+const heldUntil = (): number | undefined => {
+  const now = fillClock.now();
+  const live = [...holds.values()].filter((until) => until > now);
+  return live.length === 0 ? undefined : Math.max(...live);
+};
+/** Read the holds the version records keep, which pages sent to the active worker (an installing worker sees them too). */
+const refreshHolds = async (): Promise<void> => {
+  const state = await openExisting(versionStateCacheName);
+  if (state === undefined) {
+    return;
+  }
+  for (const hold of await readHolds(state, scope.location.origin, fillClock.now())) {
+    holds.set(hold.id, Math.max(holds.get(hold.id) ?? 0, hold.until));
+  }
+};
+
+/** A gated writer over one cache handle, in the state its writes need; its first refusal stops this worker's writes. */
+const gatedWriter = (cacheName: string, cache: Cache, state: 'installing' | 'activated'): GatedWrite =>
+  createGatedWriter({
+    cacheName,
+    cache,
+    caches: scope.caches,
+    mayWrite: () => !storageCleared && !caching.isStopped() && isInState(state),
+    gate: async (write) => caching.write(write),
+    onStopped: () => {
+      storageCleared = true;
+    },
+  });
+
+/** Every entry of the catalogue stored or superseded. */
+const isCatalogueStored = (superseded: ReadonlySet<string>): boolean =>
+  catalogue.every((entry) => precached.has(entry.cacheKey) || superseded.has(entry.url));
+
+/** Write this version's whole record through a gated writer, and tell the pages. */
+const recordWhole = async (write: GatedWrite, superseded: readonly string[]): Promise<void> => {
+  const written = await write(
+    versionRecordKeys.whole(scope.location.origin, workerBuildId),
+    Response.json({ superseded }),
+  );
+  if (written === 'stored') {
+    await postToPages({ type: fillMessageType, result: 'whole', buildId: workerBuildId });
+  }
+};
+
 scope.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -310,34 +424,102 @@ scope.addEventListener('install', (event) => {
       // A new worker writes again, whatever stop an earlier worker of this origin stored (FP5).
       await caching.clear();
       await indexReady;
+      const { origin } = scope.location;
+      // The version records and the precache are each opened once, here, and written only through these handles (H4).
+      const versions = await scope.caches.open(versionStateCacheName);
+      const writeRecord = gatedWriter(versionStateCacheName, versions, 'installing');
+      // H3: "install started", with this install's nonce, before any fetch.
+      const nonce = randomUuid();
+      await settle(
+        writeRecord(
+          versionRecordKeys.installStarted(origin),
+          Response.json({ nonce, buildId: workerBuildId, time: Date.now() }),
+        ),
+      );
+      // A "boot tier stored" record of this build already written: an earlier install of this build was cut, so this
+      // retry runs no diff batch (Two phases).
+      const retry = (await settle(readBootTierStored(versions, origin, workerBuildId))) !== undefined;
       // This version's list, for the activation after this one to keep as the previous version's (H2). Never fails the
       // install: without it that activation deletes nothing.
       await settle(
-        (async () => {
-          await storeVersionList({
-            state: await scope.caches.open(versionStateCacheName),
-            origin: scope.location.origin,
-            buildId: workerBuildId,
-            cacheKeys: precache.getURLsToCacheKeys().values(),
-          });
-        })(),
+        storeVersionList({
+          state: {
+            put: async (key: RequestInfo | URL, response: Response) => {
+              await writeRecord(String(key instanceof Request ? key.url : key), response);
+            },
+          },
+          origin,
+          buildId: workerBuildId,
+          cacheKeys: precache.getURLsToCacheKeys().values(),
+        }),
       );
       const cache = await scope.caches.open(precacheName);
+      const write = gatedWriter(precacheName, cache, 'installing');
       const report = await installPrecache({
-        items: [...precache.getURLsToCacheKeys()].map(([url, cacheKey]) => ({
-          url,
-          cacheKey,
-          revisioned: cacheKey !== url,
-        })),
+        items: catalogue
+          .filter((entry) => entry.group === 'boot')
+          .map((entry) => ({ url: entry.url, cacheKey: entry.cacheKey, revisioned: entry.revision !== undefined })),
         stored: precached,
         fetchFile: async (request) => scope.fetch(request),
         cache,
-        origin: scope.location.origin,
+        origin,
+        write,
       });
       for (const key of report.stored) {
         precached.add(key);
       }
       complete = completeDocuments(classes, cacheKeyFor, precached);
+      // H3: the boot tier is stored, whatever follows; the page's fleet rule never counts this install as failed.
+      const bootTierStored = { nonce, buildId: workerBuildId };
+      if (
+        (await settle(
+          writeRecord(versionRecordKeys.bootTierStored(origin, workerBuildId), Response.json({ nonce })),
+        )) === 'stored'
+      ) {
+        await postToPages({ ...installMessage(), bootTierStored });
+      }
+      // I4: an update to a device that holds a whole version stores its diff here, after the boot tier, unless this is a
+      // retry of a cut install of this build or `Save-Data` is on without the person's request.
+      const pointers = await settle(readVersionPointers(versions, origin));
+      const activeWhole =
+        pointers?.active !== undefined &&
+        pointers.active !== workerBuildId &&
+        (await settle(readVersionWhole(versions, origin, pointers.active))) !== undefined;
+      if (
+        await runsDiffBatch({
+          retry,
+          activeWhole,
+          saveDataBlocks: async () => saveDataBlocksFill(scope.navigator, scope.indexedDB),
+        })
+      ) {
+        const tracker = createFillTracker();
+        await settle(refreshHolds());
+        const refresh = setInterval(() => {
+          // async-iife: bootstrap -- a timer cannot await; the next tick reads the holds again.
+          void settle(refreshHolds());
+        }, 1000);
+        try {
+          const diff = await runBatch({
+            entries: fillOrder(catalogue).filter((entry) => !precached.has(entry.cacheKey)),
+            clock: fillClock,
+            isHeld,
+            fetchEntry: async (entry, signal) =>
+              fetchCatalogueFile(async (request) => scope.fetch(request), { origin, entry }, signal),
+            write,
+          });
+          tracker.record(diff.outcomes);
+          for (const outcome of diff.outcomes) {
+            if (outcome.kind === 'stored') {
+              precached.add(outcome.entry.cacheKey);
+            }
+          }
+          if (isCatalogueStored(tracker.superseded())) {
+            await settle(recordWhole(writeRecord, [...tracker.superseded()]));
+          }
+        } finally {
+          clearInterval(refresh);
+        }
+      }
       // The install completes either way: a class with a missing file is never served from the cache, and the page
       // shows the outcome (`offline-shell.tsx`).
       const failure =
@@ -374,6 +556,16 @@ scope.addEventListener('activate', (event) => {
           if (cleanup.status === 'kept') {
             console.warn(`Service worker kept every precache entry on activation: ${cleanup.reason}`);
           }
+          // H3: the install records of builds that never activated go with their lists, except the install under way.
+          const versions = await openExisting(versionStateCacheName);
+          if (versions !== undefined) {
+            await pruneInstallRecords({
+              state: versions,
+              origin: scope.location.origin,
+              activated: [workerBuildId, ...(cleanup.previous === undefined ? [] : [cleanup.previous])],
+              now: Date.now(),
+            });
+          }
         }),
       );
       const names = await scope.caches.keys();
@@ -401,6 +593,102 @@ scope.addEventListener('activate', (event) => {
   );
 });
 
+/** Set by a quota error: the fill stops for the life of this worker (Headroom and quota). */
+let fillStoppedForQuota = false;
+/** What this worker start remembers of the catalogue's failures (Retry). */
+const fillTracker = createFillTracker();
+
+/** The fill (offline PWA blueprint revision 6, OW3): one batch per page request, in the active worker only. */
+const requestFill = createFill({
+  entries: catalogue,
+  isStored: (cacheKey) => precached.has(cacheKey),
+  markStored: (cacheKeys) => {
+    for (const key of cacheKeys) {
+      precached.add(key);
+    }
+    complete = completeDocuments(classes, cacheKeyFor, precached);
+  },
+  clock: fillClock,
+  tracker: fillTracker,
+  isHeld,
+  heldUntil,
+  refreshHolds,
+  estimate: async () => settle(scope.navigator.storage?.estimate() ?? Promise.resolve(undefined)),
+  fetchEntry: async (entry, signal) =>
+    fetchCatalogueFile(async (request) => scope.fetch(request), { origin: scope.location.origin, entry }, signal),
+  openWriter: async () => {
+    await indexReady;
+    if (storageCleared || caching.isStopped() || fillStoppedForQuota) {
+      return undefined;
+    }
+    const cache = await openExisting(precacheName);
+    if (cache === undefined) {
+      storageCleared = true;
+      return undefined;
+    }
+    return gatedWriter(precacheName, cache, 'activated');
+  },
+  isStopped: () => storageCleared || caching.isStopped() || fillStoppedForQuota,
+  stopForQuota: () => {
+    fillStoppedForQuota = true;
+  },
+  purgePreviousOnly: async () => {
+    // The only purge a quota error permits: entries only the previous version names (never first-use kernels).
+    const [versions, cache] = await Promise.all([openExisting(versionStateCacheName), openExisting(precacheName)]);
+    if (versions === undefined || cache === undefined) {
+      return;
+    }
+    const { previous } = await readVersionPointers(versions, scope.location.origin);
+    const previousList =
+      previous === undefined ? undefined : await readVersionList(versions, scope.location.origin, previous);
+    const current = new Set(precache.getURLsToCacheKeys().values());
+    const purged = (previousList ?? []).filter((key) => !current.has(key));
+    await Promise.all(purged.map(async (key) => cache.delete(key)));
+    for (const key of purged) {
+      precached.delete(key);
+    }
+  },
+  recordWhole: async (superseded) => {
+    const versions = await openExisting(versionStateCacheName);
+    if (versions !== undefined) {
+      await recordWhole(gatedWriter(versionStateCacheName, versions, 'activated'), superseded);
+    }
+  },
+});
+
+/** Whether a page asks for the next fill batch. */
+const isFillRequest = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && (data as { type?: unknown }).type === fillMessageType;
+
+/** A page's hold on the fill (H1), or `undefined` for another message. */
+const readHoldMessage = (data: unknown): Readonly<{ id: string; until: number }> | undefined => {
+  if (typeof data !== 'object' || data === null || (data as { type?: unknown }).type !== fillHoldMessageType) {
+    return undefined;
+  }
+  const { id, until } = data as { id?: unknown; until?: unknown };
+  return typeof id === 'string' && typeof until === 'number' ? { id, until } : undefined;
+};
+
+/** Keep a hold, capped at its lease, in memory and in the version records (an installing worker reads them there). */
+const keepHold = async (hold: Readonly<{ id: string; until: number }>): Promise<void> => {
+  const until = Math.min(hold.until, fillClock.now() + fillHoldLease);
+  const key = versionRecordKeys.hold(scope.location.origin, hold.id);
+  const versions = await openExisting(versionStateCacheName);
+  if (until <= fillClock.now()) {
+    holds.delete(hold.id);
+    await versions?.delete(key);
+    return;
+  }
+  holds.set(hold.id, until);
+  if (versions !== undefined) {
+    await caching.write(async () => {
+      if (await scope.caches.has(versionStateCacheName)) {
+        await versions.put(key, Response.json({ until }));
+      }
+    });
+  }
+};
+
 /** Whether a page sent the safe-mode stop (FP5). */
 const isStopCachingMessage = (data: unknown): boolean =>
   typeof data === 'object' && data !== null && 'type' in data && data.type === stopCachingMessageType;
@@ -417,21 +705,39 @@ scope.addEventListener('message', (event) => {
     return;
   }
   if (isVersionStateQuery(event.data)) {
-    // R7: tells the page reporting a failed code load whether this worker's precache list is fully stored, and which
-    // build it is, since the page may be another build's. Read from the precache as it is now, not the index, so it
-    // never waits for an index load (the page's wait for it is short).
+    // R7: tells the page reporting a failed code load whether this worker's catalogue is stored (every entry stored or
+    // superseded), and which build it is, since the page may be another build's. Read from the precache as it is now,
+    // not the index, so it never waits for an index load (the page's wait for it is short).
     event.waitUntil(
       settle(
         (async () => {
-          const answer = await readVersionState(
-            await openExisting(precacheName),
-            precache.getURLsToCacheKeys().values(),
-            workerBuildId,
-          );
+          const versions = await openExisting(versionStateCacheName);
+          const whole =
+            versions === undefined ? undefined : await readVersionWhole(versions, scope.location.origin, workerBuildId);
+          const answer = await readVersionState(await openExisting(precacheName), catalogueKeys, {
+            buildId: workerBuildId,
+            superseded: new Set([...(whole?.superseded ?? []), ...fillTracker.superseded()]),
+          });
           event.ports?.[0]?.postMessage(answer);
         })(),
       ),
     );
+    return;
+  }
+  if (isFillRequest(event.data)) {
+    // Fill: one batch per request, under this event's own `waitUntil`; a request during a batch joins it.
+    event.waitUntil(
+      (async () => {
+        const outcome: FillOutcome = isInState('activated') ? await requestFill() : { result: 'stopped' };
+        const answer: FillAnswer = { type: fillMessageType, ...outcome, buildId: workerBuildId };
+        event.ports?.[0]?.postMessage(answer);
+      })(),
+    );
+    return;
+  }
+  const hold = readHoldMessage(event.data);
+  if (hold !== undefined) {
+    event.waitUntil(settle(keepHold(hold)));
     return;
   }
   if (activatesWorker(event.data, workerBuildId)) {

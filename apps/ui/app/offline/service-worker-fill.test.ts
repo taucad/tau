@@ -1,0 +1,414 @@
+/**
+ * The fill's worker side (offline PWA blueprint revision 6, OW3; rows F5 and F6): batches over an ordered, bounded
+ * pool on a fake clock, the hold, retry and solo rules, headroom and quota, gated writes, and the update's diff batch
+ * decision. The page side is in `pwa-registration.test.ts`.
+ */
+import { IDBFactory } from 'fake-indexeddb';
+import { describe, expect, it, vi } from 'vitest';
+import { saveDataBlocksFill, writeOfflineRequest } from '#offline/offline-request.js';
+import { createCachingStop } from '#offline/service-worker-stop.js';
+import {
+  contentRevision,
+  createFill,
+  createFillTracker,
+  createGatedWriter,
+  fillAbortAfter,
+  fillBatchEntries,
+  fillNoNewFetchAfter,
+  fillOrder,
+  headroomMinimumBytes,
+  runBatch,
+  runsDiffBatch,
+} from '#offline/service-worker-store.js';
+import type { FillClock, FillDeps, FillEntry, GatedWrite } from '#offline/service-worker-store.js';
+
+const origin = 'https://tau.new';
+
+const entry = (
+  url: string,
+  group: FillEntry['group'] = 'S1',
+  options: Readonly<{ bytes?: number; revision?: string }> = {},
+): FillEntry => ({
+  url,
+  group,
+  bytes: options.bytes ?? 10,
+  cacheKey: options.revision === undefined ? `${origin}${url}` : `${origin}${url}?__WB_REVISION__=${options.revision}`,
+  ...(options.revision === undefined ? {} : { revision: options.revision }),
+});
+
+const settle = async (): Promise<void> => {
+  for (let turn = 0; turn < 20; turn += 1) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each turn lets one more microtask settle.
+    await Promise.resolve();
+  }
+};
+
+/** A fake clock whose timers run on `advance`, in time order. */
+const createClock = (): FillClock & { advance: (milliseconds: number) => Promise<void> } => {
+  let now = 0;
+  let timers: Array<{ at: number; run: () => void }> = [];
+  return {
+    now: () => now,
+    setTimer: (milliseconds, run) => {
+      const timer = { at: now + milliseconds, run };
+      timers.push(timer);
+      return () => {
+        timers = timers.filter((other) => other !== timer);
+      };
+    },
+    advance: async (milliseconds) => {
+      const end = now + milliseconds;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= end).toSorted((left, right) => left.at - right.at)[0];
+        if (due === undefined) {
+          break;
+        }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.run();
+        // oxlint-disable-next-line eslint/no-await-in-loop -- each timer's effects settle before the next runs.
+        await settle();
+      }
+      now = end;
+      await settle();
+    },
+  };
+};
+
+type Behaviour = 'ok' | 'network' | 'not-found' | 'hold' | Readonly<{ after: number }>;
+
+/** A network double: each URL answers by its behaviour; `hold` answers only when aborted. */
+const createNetwork = (clock: FillClock, behaviours: Record<string, Behaviour> = {}) => {
+  const fetched: string[] = [];
+  const fetchEntry = vi.fn(async (target: FillEntry, signal: AbortSignal): Promise<Response> => {
+    fetched.push(target.url);
+    const behaviour = behaviours[target.url] ?? 'ok';
+    if (behaviour === 'network') {
+      throw new TypeError('Failed to fetch');
+    }
+    if (behaviour === 'not-found') {
+      return new Response('missing', { status: 404 });
+    }
+    return new Promise<Response>((resolve, reject) => {
+      const abort = (): void => {
+        reject(new DOMException('aborted', 'AbortError'));
+      };
+      if (signal.aborted) {
+        abort();
+        return;
+      }
+      signal.addEventListener('abort', abort);
+      if (behaviour === 'ok') {
+        resolve(new Response('file'));
+      } else if (typeof behaviour === 'object') {
+        clock.setTimer(behaviour.after, () => {
+          resolve(new Response('file'));
+        });
+      }
+    });
+  });
+  return { fetched, fetchEntry };
+};
+
+/** A precache double behind a gated write. */
+const createStore = () => {
+  const stored = new Set<string>();
+  const write = vi.fn<GatedWrite>(async (cacheKey) => {
+    stored.add(cacheKey);
+    return 'stored';
+  });
+  return { stored, write };
+};
+
+const createFillHarness = (
+  entries: readonly FillEntry[],
+  overrides: Partial<FillDeps> & { behaviours?: Record<string, Behaviour> } = {},
+) => {
+  const clock = createClock();
+  const network = createNetwork(clock, overrides.behaviours);
+  const store = createStore();
+  const tracker = createFillTracker();
+  const recordWhole = vi.fn(async () => undefined);
+  const stopForQuota = vi.fn();
+  const purgePreviousOnly = vi.fn(async () => undefined);
+  const holds = { until: undefined as number | undefined };
+  const deps: FillDeps = {
+    entries,
+    isStored: (cacheKey) => store.stored.has(cacheKey),
+    markStored: () => undefined,
+    clock,
+    tracker,
+    isHeld: () => holds.until !== undefined && holds.until > clock.now(),
+    heldUntil: () => holds.until,
+    estimate: async () => undefined,
+    fetchEntry: network.fetchEntry,
+    openWriter: async () => store.write,
+    isStopped: () => false,
+    stopForQuota,
+    purgePreviousOnly,
+    recordWhole,
+    digest: async (bytes) => contentRevision(bytes),
+    ...overrides,
+  };
+  return {
+    clock,
+    network,
+    store,
+    tracker,
+    recordWhole,
+    stopForQuota,
+    purgePreviousOnly,
+    holds,
+    fill: createFill(deps),
+  };
+};
+
+const fileRevision = await contentRevision(new TextEncoder().encode('file').buffer);
+
+describe('the fill’s order (F6)', () => {
+  it('should take the non-hashed entries first, then S1, S4, S2 and S3', () => {
+    const order = fillOrder([
+      entry('/assets/s3.js', 'S3'),
+      entry('/assets/s2.js', 'S2'),
+      entry('/assets/s4.wasm', 'S4'),
+      entry('/assets/s1.js', 'S1'),
+      entry('/warm.json', 'S2', { revision: 'abc' }),
+      entry('/icon.png', 'S2', { revision: 'def' }),
+    ]);
+    expect(order.map(({ url }) => url)).toStrictEqual([
+      '/warm.json',
+      '/icon.png',
+      '/assets/s1.js',
+      '/assets/s4.wasm',
+      '/assets/s2.js',
+      '/assets/s3.js',
+    ]);
+  });
+});
+
+describe('a batch’s bounds on a fake clock (F6)', () => {
+  it(`should end at ${String(fillBatchEntries)} entries`, async () => {
+    const entries = Array.from({ length: fillBatchEntries + 50 }, (_, index) => entry(`/assets/f${String(index)}.js`));
+    const { fill, network } = createFillHarness(entries);
+    await expect(fill()).resolves.toStrictEqual({ result: 'stored', stored: fillBatchEntries });
+    expect(network.fetched).toHaveLength(fillBatchEntries);
+  });
+
+  it('should start no fetch after 120 s and abort the fetches still running at 150 s', async () => {
+    const clock = createClock();
+    const behaviours: Record<string, Behaviour> = {
+      '/assets/a.js': { after: 50_000 },
+      '/assets/b.js': { after: 50_000 },
+      '/assets/c.js': 'hold',
+      '/assets/d.js': 'ok',
+    };
+    const network = createNetwork(clock, behaviours);
+    const { write } = createStore();
+    const report = runBatch({
+      entries: Object.keys(behaviours).map((url) => entry(url)),
+      concurrency: 1,
+      clock,
+      fetchEntry: network.fetchEntry,
+      write,
+    });
+    await clock.advance(fillNoNewFetchAfter);
+    // A and B at 0 and 50 s, C at 100 s; at 120 s no fetch starts, so D never does.
+    expect(network.fetched).toStrictEqual(['/assets/a.js', '/assets/b.js', '/assets/c.js']);
+    await clock.advance(fillAbortAfter - fillNoNewFetchAfter);
+    const { outcomes, ended } = await report;
+    expect(ended).toBe('time');
+    expect(outcomes.map(({ kind }) => kind)).toStrictEqual(['stored', 'stored', 'aborted']);
+    expect(clock.now()).toBe(fillAbortAfter);
+  });
+
+  it('should abort an in-flight fetch at 150 s, and a hold during the batch does not move that deadline', async () => {
+    const clock = createClock();
+    const network = createNetwork(clock, { '/assets/held.js': 'hold', '/assets/next.js': 'ok' });
+    const { write } = createStore();
+    const held = { now: false };
+    const report = runBatch({
+      entries: [entry('/assets/held.js'), entry('/assets/next.js')],
+      concurrency: 1,
+      clock,
+      isHeld: () => held.now,
+      fetchEntry: network.fetchEntry,
+      write,
+    });
+    await clock.advance(10_000);
+    held.now = true;
+    await clock.advance(fillAbortAfter - 10_000 - 1);
+    expect(network.fetchEntry.mock.results).toHaveLength(1);
+    await clock.advance(1);
+    const { outcomes } = await report;
+    expect(clock.now()).toBe(fillAbortAfter);
+    expect(outcomes.map(({ kind }) => kind)).toStrictEqual(['aborted']);
+    expect(network.fetched).toStrictEqual(['/assets/held.js']);
+  });
+});
+
+describe('the fill’s answers (F6, worker side)', () => {
+  it('should run one batch at a time across two callers, both getting its answer', async () => {
+    const { fill, network } = createFillHarness([entry('/assets/a.js'), entry('/assets/b.js')]);
+    const [first, second] = await Promise.all([fill(), fill()]);
+    expect(first).toStrictEqual({ result: 'stored', stored: 2 });
+    expect(second).toBe(first);
+    expect(network.fetched).toStrictEqual(['/assets/a.js', '/assets/b.js']);
+  });
+
+  it('should answer held with the lease’s end while another client’s hold is live, and fetch nothing', async () => {
+    const harness = createFillHarness([entry('/assets/a.js')]);
+    harness.holds.until = 60_000;
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'held', until: 60_000 });
+    expect(harness.network.fetched).toStrictEqual([]);
+  });
+
+  it('should start no batch when the estimate leaves less than the headroom, measured with the per-entry sizes', async () => {
+    const quota = 4 * headroomMinimumBytes;
+    const harness = createFillHarness([entry('/assets/big.wasm', 'S4', { bytes: 50 })], {
+      estimate: async () => ({ quota, usage: quota - headroomMinimumBytes - 49 }),
+    });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'no-headroom' });
+    expect(harness.network.fetched).toStrictEqual([]);
+  });
+
+  it('should stop the fill on a quota error and purge only the entries unique to the previous version', async () => {
+    const harness = createFillHarness([entry('/assets/a.js'), entry('/assets/b.js')], {
+      openWriter: async () => async () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+    });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stopped' });
+    expect(harness.stopForQuota).toHaveBeenCalledOnce();
+    expect(harness.purgePreviousOnly).toHaveBeenCalledOnce();
+  });
+
+  it('should answer network when a batch cut at its first fetch stored nothing', async () => {
+    const harness = createFillHarness([entry('/assets/a.js'), entry('/assets/b.js')], {
+      behaviours: { '/assets/a.js': 'network', '/assets/b.js': 'network' },
+    });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'network' });
+  });
+
+  it('should answer stored 0 for a first 404, then after the one retry nothing-storable, and stay not whole', async () => {
+    const harness = createFillHarness([entry('/assets/gone.js')], { behaviours: { '/assets/gone.js': 'not-found' } });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'nothing-storable' });
+    expect(harness.network.fetched).toStrictEqual(['/assets/gone.js', '/assets/gone.js']);
+    expect(harness.recordWhole).not.toHaveBeenCalled();
+  });
+
+  it('should record a non-hashed entry whose bytes do not match its revision as superseded, and reach whole', async () => {
+    const harness = createFillHarness([
+      entry('/warm.json', 'S2', { revision: '0'.repeat(32) }),
+      entry('/icon.png', 'S2', { revision: fileRevision }),
+    ]);
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    expect([...harness.tracker.superseded()]).toStrictEqual(['/warm.json']);
+    expect(harness.recordWhole).toHaveBeenCalledWith(['/warm.json']);
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+  });
+
+  it('should fetch an entry aborted twice alone at the head of the next batch, and skip it when that is aborted too', async () => {
+    const harness = createFillHarness([entry('/assets/slow.js'), entry('/assets/b.js')], {
+      behaviours: { '/assets/slow.js': 'hold', '/assets/b.js': 'hold' },
+    });
+    for (let batch = 0; batch < 2; batch += 1) {
+      const answer = harness.fill();
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the batch starts its fetches before the clock moves.
+      await settle();
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each batch reaches its abort bound before the next starts.
+      await harness.clock.advance(fillAbortAfter);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each batch is answered before the next starts.
+      await answer;
+    }
+    expect(harness.tracker.soloCandidate()).toBe('/assets/slow.js');
+    const solo = harness.fill();
+    await settle();
+    await harness.clock.advance(fillAbortAfter);
+    await solo;
+    expect(harness.network.fetched.slice(4, 5)).toStrictEqual(['/assets/slow.js']);
+    expect(harness.tracker.isSkipped('/assets/slow.js')).toBe(true);
+  });
+
+  it('should answer stopped once the worker writes no more', async () => {
+    const harness = createFillHarness([entry('/assets/a.js')], { isStopped: () => true });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stopped' });
+    expect(harness.network.fetched).toStrictEqual([]);
+  });
+});
+
+describe('gated writes (F5)', () => {
+  it('should put nothing after safe mode’s stop is acknowledged, for a fetch that was held across it', async () => {
+    const clock = createClock();
+    const network = createNetwork(clock, { '/assets/held.js': { after: 5000 } });
+    const stop = createCachingStop(undefined);
+    const put = vi.fn(async () => undefined);
+    const write = createGatedWriter({
+      cacheName: 'tau-precache-v3-test',
+      cache: { put },
+      caches: { has: async () => true },
+      mayWrite: () => !stop.isStopped(),
+      gate: stop.write,
+      onStopped: () => undefined,
+    });
+    const report = runBatch({ entries: [entry('/assets/held.js')], clock, fetchEntry: network.fetchEntry, write });
+    await settle();
+    await stop.stop();
+    await clock.advance(5000);
+    const { stopped } = await report;
+    expect(stopped).toBe(true);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('should stop every later write once has() finds the cache deleted, and never write through caches.open', async () => {
+    const put = vi.fn(async () => undefined);
+    const present = { now: true };
+    const open = vi.fn();
+    const onStopped = vi.fn();
+    // The storage double also offers `open`, which a gated write must never call.
+    const storage: Pick<CacheStorage, 'has'> & { open: typeof open } = { has: async () => present.now, open };
+    const write = createGatedWriter({
+      cacheName: 'tau-precache-v3-test',
+      cache: { put },
+      caches: storage,
+      mayWrite: () => true,
+      gate: async (run) => run(),
+      onStopped,
+    });
+    await expect(write(`${origin}/a.js`, new Response('a'))).resolves.toBe('stored');
+    present.now = false;
+    await expect(write(`${origin}/b.js`, new Response('b'))).resolves.toBe('stopped');
+    present.now = true;
+    await expect(write(`${origin}/c.js`, new Response('c'))).resolves.toBe('stopped');
+    expect(put).toHaveBeenCalledOnce();
+    expect(onStopped).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('the update’s diff batch decision (F6, worker side)', () => {
+  const saveData = { connection: { saveData: true } };
+
+  it('should run under Save-Data only with the stored request, and none once the request is removed', async () => {
+    const factory = new IDBFactory();
+    const decide = async () =>
+      runsDiffBatch({
+        retry: false,
+        activeWhole: true,
+        saveDataBlocks: async () => saveDataBlocksFill(saveData, factory),
+      });
+    await expect(decide()).resolves.toBe(false);
+    await writeOfflineRequest(factory, true);
+    await expect(decide()).resolves.toBe(true);
+    await writeOfflineRequest(factory, false);
+    await expect(decide()).resolves.toBe(false);
+  });
+
+  it('should run none on a retry of a cut install of the same build, nor when the active version is not whole', async () => {
+    const off = async () => false;
+    await expect(runsDiffBatch({ retry: true, activeWhole: true, saveDataBlocks: off })).resolves.toBe(false);
+    await expect(runsDiffBatch({ retry: false, activeWhole: false, saveDataBlocks: off })).resolves.toBe(false);
+    await expect(runsDiffBatch({ retry: false, activeWhole: true, saveDataBlocks: off })).resolves.toBe(true);
+  });
+});

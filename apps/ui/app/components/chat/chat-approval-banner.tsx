@@ -1,4 +1,5 @@
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { getToolPartName, isAnyToolPart } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { admitToolPart, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
@@ -326,7 +327,7 @@ export function ChatApprovalBanner(): React.JSX.Element | undefined {
     const refusingHost =
       attachedHostId ?? (activeExecution === undefined ? undefined : daemonPlacementOf(activeExecution));
     const signsInHere =
-      workspace !== undefined && desktopAgentSignInBridge() !== undefined && refusingHost === 'desktop';
+      workspace !== undefined && desktopAgentSignInBridge() !== undefined && refusingHost === desktopAgentHostId;
     return (
       <AgentLoginCard
         key={login.agentId}

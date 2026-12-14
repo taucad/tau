@@ -41,6 +41,7 @@ import {
   selectLiveAnchor,
   selectRunPhase,
   selectTranscript,
+  selectDisplayedTurnTerminal,
   selectTranscriptSource,
   selectToolsInFlight,
   selectTurnRevision,
@@ -739,6 +740,60 @@ describe('chatProjectionLogic (PV-S7)', () => {
     const remote = reduceChatProjection(initialChatProjection, { type: 'remote', at: 0, segments: [segment] }).state;
 
     expect(selectTranscriptSource(remote).map((view) => view.runId)).toEqual(['run_z', 'run_a']);
+  });
+
+  describe('selectDisplayedTurnTerminal', () => {
+    const user = { id: testMessageId('original-user'), role: 'user', content: 'Original prompt' } as const;
+    const steering = { id: testMessageId('steer:command-1'), role: 'user', content: 'Real steering' } as const;
+    const rows = (terminal: string, runId = 'run_1') => [
+      { ...lifecycleRow(0, 'admitted', runId), admission: { kind: 'tau', turnId: user.id, message: user } },
+      lifecycleRow(1, 'running', runId),
+      logRow(2, { runId, type: 'message.appended', message: user }),
+      logRow(3, {
+        runId,
+        type: 'message.appended',
+        message: { id: 'answer-1', role: 'assistant', content: 'Working' },
+      }),
+      lifecycleRow(4, terminal, runId),
+    ];
+
+    it('reads the ending of the run whose request starts the displayed turn', () => {
+      expect(selectDisplayedTurnTerminal(project(rows('cancelled'), 5), 'original-user')).toBe('cancelled');
+      expect(selectDisplayedTurnTerminal(project(rows('completed'), 5), 'original-user')).toBe('completed');
+      expect(selectDisplayedTurnTerminal(project(rows('completed'), 5), 'someone-else')).toBeUndefined();
+    });
+
+    it('reads a steered run’s ending at its steering input, and none at the segment the steering sealed', () => {
+      const steered = [
+        ...rows('cancelled').slice(0, 4),
+        logRow(4, { type: 'message.appended', message: steering }),
+        logRow(5, { type: 'message.appended', message: { id: 'answer-2', role: 'assistant', content: 'After' } }),
+        lifecycleRow(6, 'cancelled'),
+      ];
+      const projection = project(steered, steered.length);
+
+      expect(selectDisplayedTurnTerminal(projection, 'steer:command-1')).toBe('cancelled');
+      expect(selectDisplayedTurnTerminal(projection, 'original-user')).toBeUndefined();
+    });
+
+    it('reads a run another device ran', () => {
+      const remote = reduceChatProjection(initialChatProjection, {
+        type: 'remote',
+        at: 0,
+        segments: [
+          {
+            deviceId: 'other-device',
+            bytes: new TextEncoder().encode(
+              rows('cancelled', 'run_remote')
+                .map((row) => JSON.stringify(row))
+                .join('\n'),
+            ),
+          },
+        ],
+      }).state;
+
+      expect(selectDisplayedTurnTerminal(remote, 'original-user')).toBe('cancelled');
+    });
   });
 
   it('refolds same-length remote bytes when an earlier row changes but the tail key does not', async () => {

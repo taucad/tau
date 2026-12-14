@@ -1675,6 +1675,24 @@ export const selectTranscriptSource = (
   return runs;
 };
 
+/**
+ * How the run behind a displayed turn ended, by the user message that starts the turn in the transcript.
+ *
+ * A turn starts at its run's request or, once the person steered the run, at the steering input, whose segment is the
+ * run's last; both this device's runs and other devices' are read, as the transcript draws them. A segment a steering
+ * input sealed ended by being steered, not stopped, and reads as no ending.
+ *
+ * @param projection - The chat's projection.
+ * @param userMessageId - The id of the user message that starts the displayed turn.
+ * @returns `completed`, `failed` or `cancelled`, or `undefined` while the run is open or for no run.
+ * @public
+ */
+export const selectDisplayedTurnTerminal = (
+  projection: TranscriptProjection,
+  userMessageId: string,
+): RunView['terminal'] =>
+  selectTranscriptSource(projection).find((run) => (run.steering ?? run.user)?.id === userMessageId)?.terminal;
+
 /** What the transcript is folded from: this device's views and live overlay, and other devices' views. @public */
 export type TranscriptProjection = Pick<ChatProjection, 'views' | 'remote' | 'live'>;
 

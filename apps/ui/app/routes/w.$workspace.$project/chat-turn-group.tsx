@@ -8,7 +8,7 @@ import { ChatMessageDividers } from '#routes/w.$workspace.$project/chat-transcri
 import { ChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { useChatSelector } from '#hooks/use-chat.js';
 import type { CombinedChatState } from '#hooks/use-chat.js';
-import { selectTurnRevision } from '#machines/chat-projection.logic.js';
+import { selectDisplayedTurnTerminal } from '#machines/chat-projection.logic.js';
 
 /**
  * The transcript's spacing scale, the one place it is set, the same on every surface. Within a turn its parts (a
@@ -28,8 +28,9 @@ export const ChatTurnGroup = memo(function ({
   readonly messageIds: readonly string[];
   readonly isLast: boolean;
 }) {
-  /* The turn's ending is the log's: its newest attempt's terminal row (`completed`, `failed` or `cancelled`). A turn the
-   * person stopped, or that failed, never completed, so it never folds under a "Worked for" line. */
+  /* The turn's ending is its run's terminal row (`completed`, `failed` or `cancelled`), read from the runs the transcript
+   * draws: this device's and other devices', by the request or steering input that starts the turn. A turn the person
+   * stopped, or that failed, never completed, so it never folds under a "Worked for" line. */
   const isStopped = useChatSelector(
     useCallback(
       (state: CombinedChatState): boolean => {
@@ -37,7 +38,7 @@ export const ChatTurnGroup = memo(function ({
         if (turnId === undefined || state.projection === undefined) {
           return false;
         }
-        const terminal = selectTurnRevision(state.projection, turnId)?.terminal;
+        const terminal = selectDisplayedTurnTerminal(state.projection, turnId);
         return terminal === 'failed' || terminal === 'cancelled';
       },
       [messageIds],

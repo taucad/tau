@@ -1,3 +1,4 @@
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import { commandOf, turnIntentOf } from '#chat-clients/turn-intent.js';
@@ -14,7 +15,10 @@ const refusedSecondTurn = [message('u1', 'user'), message('a1', 'assistant'), me
 
 describe('turnIntentOf', () => {
   it('should admit a fresh send as a submit that leases its own message', () => {
-    expect(turnIntentOf([], { kind: 'send', messageId: 'u1' })).toEqual({ trigger: 'submit', leaseTurnId: 'u1' });
+    expect(turnIntentOf([], { kind: 'send', messageId: messageIdSchema.parse('u1') })).toEqual({
+      trigger: 'submit',
+      leaseTurnId: 'u1',
+    });
   });
 
   it('should admit a seeded first turn as a submit', () => {
@@ -48,7 +52,7 @@ describe('turnIntentOf', () => {
   });
 
   it('should retain nothing when the first message is edited', () => {
-    expect(turnIntentOf(refusedSecondTurn, { kind: 'edit', messageId: 'u1' })).toEqual({
+    expect(turnIntentOf(refusedSecondTurn, { kind: 'edit', messageId: messageIdSchema.parse('u1') })).toEqual({
       trigger: 'edit',
       leaseTurnId: 'u1',
       retainedMessageIds: [],
@@ -56,11 +60,19 @@ describe('turnIntentOf', () => {
   });
 
   it('should retain the whole prefix when a later message is edited', () => {
-    expect(turnIntentOf(refusedSecondTurn, { kind: 'edit', messageId: 'u2' })).toEqual({
+    expect(turnIntentOf(refusedSecondTurn, { kind: 'edit', messageId: messageIdSchema.parse('u2') })).toEqual({
       trigger: 'edit',
       leaseTurnId: 'u2',
       retainedMessageIds: ['u1', 'a1'],
     });
+  });
+
+  it('should refuse a rewind over an earlier message whose id no message id parses', () => {
+    /* The transcript holds the AI SDK's text ids; a prefix naming one the host cannot read is refused here, at the
+     * gesture, rather than admitted and refused by the host. */
+    expect(() =>
+      turnIntentOf([message('', 'user'), message('a1', 'assistant'), message('u2', 'user')], { kind: 'regenerate' }),
+    ).toThrow();
   });
 
   /* T3-D5: an edit is admitted seconds after the gesture — a reattach rebuilds
@@ -69,7 +81,7 @@ describe('turnIntentOf', () => {
    * exist, and the dispatcher then returned silently: lifecycle wedged in
    * `invoking`, lease held forever. A turn with no rewind point is refused. */
   it('should refuse an edit for a message the transcript no longer holds', () => {
-    expect(() => turnIntentOf(refusedSecondTurn, { kind: 'edit', messageId: 'gone' })).toThrow(
+    expect(() => turnIntentOf(refusedSecondTurn, { kind: 'edit', messageId: messageIdSchema.parse('gone') })).toThrow(
       /no longer in this chat/u,
     );
   });
@@ -110,7 +122,9 @@ describe('commandOf', () => {
   } as const;
 
   it('sends one keyed start from a fresh user message', () => {
-    expect(commandOf({ kind: 'send', messageId: 'u1' }, [message('u1', 'user')], context)).toEqual({
+    expect(
+      commandOf({ kind: 'send', messageId: messageIdSchema.parse('u1') }, [message('u1', 'user')], context),
+    ).toEqual({
       type: 'start',
       commandId: startCommandIdOf(runId),
       payload: {
@@ -125,7 +139,9 @@ describe('commandOf', () => {
   });
 
   it('uses the edited transcript and preserves the rewind prefix', () => {
-    expect(commandOf({ kind: 'edit', messageId: 'u2' }, refusedSecondTurn, context)).toMatchObject({
+    expect(
+      commandOf({ kind: 'edit', messageId: messageIdSchema.parse('u2') }, refusedSecondTurn, context),
+    ).toMatchObject({
       type: 'start',
       commandId: startCommandIdOf(runId),
       payload: {
@@ -166,6 +182,8 @@ describe('commandOf', () => {
   });
 
   it('refuses a command whose user message no longer exists', () => {
-    expect(() => commandOf({ kind: 'send', messageId: 'missing' }, [], context)).toThrow(/no longer in this chat/u);
+    expect(() => commandOf({ kind: 'send', messageId: messageIdSchema.parse('missing') }, [], context)).toThrow(
+      /no longer in this chat/u,
+    );
   });
 });

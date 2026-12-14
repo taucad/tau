@@ -1,3 +1,4 @@
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
@@ -592,7 +593,7 @@ describe('draftMachine', () => {
       actor.start();
       actor.send({
         type: 'startEditingMessage',
-        messageId: 'msg-1',
+        messageId: messageIdSchema.parse('msg-1'),
         originalMessage: originalMessage('original text'),
       });
       expect(actor.getSnapshot().context.activeEditMessageId).toBe('msg-1');
@@ -632,7 +633,7 @@ describe('draftMachine', () => {
       };
       const { actor } = createHarness();
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: sent });
+      actor.send({ type: 'startEditingMessage', messageId: messageIdSchema.parse('msg-1'), originalMessage: sent });
 
       const { context } = actor.getSnapshot();
       expect(context.editDraftAttachments.map((attachment) => attachment.hash)).toEqual(['a'.repeat(64)]);
@@ -646,7 +647,11 @@ describe('draftMachine', () => {
     it('should set edit draft text', () => {
       const { actor } = createHarness();
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'setEditDraftText', text: 'edited text' });
       expect(actor.getSnapshot().context.editDraftText).toBe('edited text');
       actor.stop();
@@ -655,7 +660,11 @@ describe('draftMachine', () => {
     it('should exit edit mode and save to messageEdits', () => {
       const { actor } = createHarness();
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'setEditDraftText', text: 'edited' });
       actor.send({ type: 'exitEditMode' });
 
@@ -672,7 +681,11 @@ describe('draftMachine', () => {
     it('saves a pending edit under its own message id when the box closes', async () => {
       const { actor, edits } = createHarness();
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       // Exit inside the 200 ms debounce: the save is still pending here.
       actor.send({ type: 'setEditDraftText', text: 'edited' });
       actor.send({ type: 'exitEditMode' });
@@ -687,11 +700,15 @@ describe('draftMachine', () => {
     it('should clear message edit', () => {
       const { actor } = createHarness();
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'exitEditMode' });
       expect(actor.getSnapshot().context.messageEdits['msg-1']).toBeDefined();
 
-      actor.send({ type: 'clearMessageEdit', messageId: 'msg-1' });
+      actor.send({ type: 'clearMessageEdit', messageId: messageIdSchema.parse('msg-1') });
       expect(actor.getSnapshot().context.messageEdits['msg-1']).toBeUndefined();
       actor.stop();
     });
@@ -701,7 +718,7 @@ describe('draftMachine', () => {
       actor.start();
       actor.send({
         type: 'startEditingMessage',
-        messageId: 'msg-1',
+        messageId: messageIdSchema.parse('msg-1'),
         originalMessage: userMessage([
           { type: 'text', text: 'see image' },
           { type: 'file', url: `attachments/${hashB}.jpg`, mediaType: 'image/jpeg' },
@@ -722,11 +739,19 @@ describe('draftMachine', () => {
         },
       });
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('first') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('first'),
+      });
       actor.send({ type: 'addEditDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
       await waitFor(actor, () => stored.length === 1);
       actor.send({ type: 'exitEditMode' });
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-2', originalMessage: originalMessage('second') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-2'),
+        originalMessage: originalMessage('second'),
+      });
       release?.();
       await settled(actor);
       expect(actor.getSnapshot().context.activeEditMessageId).toBe('msg-2');
@@ -757,7 +782,11 @@ describe('draftMachine', () => {
       actor.start();
       actor.send({ type: 'setDraftText', text: 'typed' });
       actor.send({ type: 'setDraftMode', mode: 'plan' });
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'initializeFromChat' });
       const { context } = actor.getSnapshot();
       expect(context).toMatchObject({
@@ -967,7 +996,11 @@ describe('draftMachine', () => {
         },
       });
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('edit') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('edit'),
+      });
       actor.send({ type: 'addEditDraftAttachment', dataUrl: pdf, model: imageAndPdfModel });
       await waitFor(actor, (snapshot) => snapshot.matches({ attachmentProcessing: 'storing' }));
 
@@ -986,10 +1019,18 @@ describe('draftMachine', () => {
     it('should apply stored edits only for messages the user has not edited', () => {
       const { actor } = createHarness();
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('local edit') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('local edit'),
+      });
       actor.send({ type: 'exitEditMode' });
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-3', originalMessage: originalMessage('open edit') });
-      actor.send({ type: 'clearMessageEdit', messageId: 'msg-4' });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-3'),
+        originalMessage: originalMessage('open edit'),
+      });
+      actor.send({ type: 'clearMessageEdit', messageId: messageIdSchema.parse('msg-4') });
       actor.send({
         type: 'hydrateDraft',
         messageEdits: {
@@ -1054,7 +1095,11 @@ describe('draftMachine', () => {
     it('should append to editDraftAttachments when addEditDraftAttachment triggers the queue', async () => {
       const { actor } = createHarness({ resize: async () => jpegResized });
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'addEditDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
       await waitFor(actor, (snap) => snap.context.editDraftAttachments.length === 1);
       const snapshot = actor.getSnapshot();
@@ -1106,7 +1151,11 @@ describe('draftMachine', () => {
         },
       });
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'addDraftAttachment', dataUrl: pngA, model: imageAndPdfModel });
       actor.send({ type: 'addDraftAttachment', dataUrl: pdf, filename: 'spec.pdf', model: imageAndPdfModel });
       actor.send({ type: 'addEditDraftAttachment', dataUrl: pngB, model: imageAndPdfModel });
@@ -1332,7 +1381,11 @@ describe('draftMachine', () => {
         },
       });
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'addDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
       actor.send({ type: 'addEditDraftAttachment', dataUrl: pngB, model: imageOnlyModel });
       await waitFor(actor, () => stored.length === 1);
@@ -1438,7 +1491,11 @@ describe('draftMachine', () => {
     it('should list an edit image only for the edit that is open', () => {
       const { actor } = createHarness({ resize: pendingForever });
       actor.start();
-      actor.send({ type: 'startEditingMessage', messageId: 'msg-1', originalMessage: originalMessage('original') });
+      actor.send({
+        type: 'startEditingMessage',
+        messageId: messageIdSchema.parse('msg-1'),
+        originalMessage: originalMessage('original'),
+      });
       actor.send({ type: 'addEditDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
 
       expect(pendingDraftImages(actor.getSnapshot().context, 'edit')).toEqual([{ isConverting: false }]);
@@ -1464,10 +1521,10 @@ describe('draftMachine — the machine contract (PV-S5, MC-R17)', () => {
       { type: 'loadDraftFromMessageTransient', draft: message },
       { type: 'setEditDraftText', text: 'b' },
       { type: 'removeEditDraftAttachment', index: 0 },
-      { type: 'startEditingMessage', messageId: 'm' },
+      { type: 'startEditingMessage', messageId: messageIdSchema.parse('m') },
       { type: 'exitEditMode' },
       { type: 'clearEditDraft' },
-      { type: 'clearMessageEdit', messageId: 'm' },
+      { type: 'clearMessageEdit', messageId: messageIdSchema.parse('m') },
       { type: 'flushNow' },
     ] satisfies Array<EventFromLogic<typeof draftMachine>>;
     expect(

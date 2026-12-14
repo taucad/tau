@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { RpcClientErrorCode } from '@taucad/chat';
@@ -23,40 +24,40 @@ describe('rpcLedger', () => {
   });
 
   it('isolates chats by chatId', () => {
-    recordRpcOutcome(c1, 't1', { kind: 'success', output: { a: 1 } });
-    recordRpcOutcome(c2, 't1', { kind: 'success', output: { b: 2 } });
+    recordRpcOutcome(c1, toolCallIdSchema.parse('t1'), { kind: 'success', output: { a: 1 } });
+    recordRpcOutcome(c2, toolCallIdSchema.parse('t1'), { kind: 'success', output: { b: 2 } });
 
-    expect(getRpcOutcome(c1, 't1')).toEqual({ kind: 'success', output: { a: 1 } });
-    expect(getRpcOutcome(c2, 't1')).toEqual({ kind: 'success', output: { b: 2 } });
+    expect(getRpcOutcome(c1, toolCallIdSchema.parse('t1'))).toEqual({ kind: 'success', output: { a: 1 } });
+    expect(getRpcOutcome(c2, toolCallIdSchema.parse('t1'))).toEqual({ kind: 'success', output: { b: 2 } });
   });
 
   it('isolates two working copies’ chats that share a chat id', () => {
-    recordRpcOutcome(c1, 't1', { kind: 'success', output: 'copy A' });
+    recordRpcOutcome(c1, toolCallIdSchema.parse('t1'), { kind: 'success', output: 'copy A' });
 
-    expect(getRpcOutcome(c1InCopyB, 't1')).toBeUndefined();
-    recordRpcOutcome(c1InCopyB, 't1', { kind: 'success', output: 'copy B' });
+    expect(getRpcOutcome(c1InCopyB, toolCallIdSchema.parse('t1'))).toBeUndefined();
+    recordRpcOutcome(c1InCopyB, toolCallIdSchema.parse('t1'), { kind: 'success', output: 'copy B' });
     clearLedger(c1InCopyB);
-    expect(getRpcOutcome(c1, 't1')).toEqual({ kind: 'success', output: 'copy A' });
+    expect(getRpcOutcome(c1, toolCallIdSchema.parse('t1'))).toEqual({ kind: 'success', output: 'copy A' });
   });
 
   it('drops entries older than the 10s TTL on read', () => {
-    recordRpcOutcome(c1, 't_old', { kind: 'success', output: {} });
+    recordRpcOutcome(c1, toolCallIdSchema.parse('t_old'), { kind: 'success', output: {} });
 
     vi.advanceTimersByTime(10_001);
-    expect(getRpcOutcome(c1, 't_old')).toBeUndefined();
+    expect(getRpcOutcome(c1, toolCallIdSchema.parse('t_old'))).toBeUndefined();
   });
 
   it('keeps entries within the 10s TTL window on read', () => {
-    recordRpcOutcome(c1, 't_fresh', { kind: 'success', output: { x: true } });
+    recordRpcOutcome(c1, toolCallIdSchema.parse('t_fresh'), { kind: 'success', output: { x: true } });
 
     vi.advanceTimersByTime(9000);
-    expect(getRpcOutcome(c1, 't_fresh')).toEqual({ kind: 'success', output: { x: true } });
+    expect(getRpcOutcome(c1, toolCallIdSchema.parse('t_fresh'))).toEqual({ kind: 'success', output: { x: true } });
   });
 
   it('clearLedger removes chat namespace', () => {
-    recordRpcOutcome(c1, 'tx', { kind: 'success', output: null });
+    recordRpcOutcome(c1, toolCallIdSchema.parse('tx'), { kind: 'success', output: null });
     clearLedger(c1);
-    expect(getRpcOutcome(c1, 'tx')).toBeUndefined();
+    expect(getRpcOutcome(c1, toolCallIdSchema.parse('tx'))).toBeUndefined();
   });
 
   // T2.5: compile-only assertion that `RpcOutcome.errorCode` is the typed

@@ -34,6 +34,7 @@ import { assertEvent, createAsyncLogic, setup, types } from 'xstate';
 import type { EnqueueObject, SystemRegistry } from 'xstate';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import type { MyUIMessage, ModelInputModality, ModelSupport } from '@taucad/chat';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import { modelSupportsInput } from '@taucad/chat';
 import type { ChatMode } from '@taucad/chat/constants';
 import { base64ToUint8Array } from 'uint8array-extras';
@@ -72,7 +73,7 @@ export type DraftTarget = 'main' | 'edit';
 type AttachmentQueueEntry = {
   readonly target: DraftTarget;
   /** The edit an `edit` entry belongs to; its attachment is dropped if that edit is no longer open. */
-  readonly editMessageId?: string;
+  readonly editMessageId?: MessageId;
   readonly mediaType: string;
   readonly filename?: string;
   /** An image awaiting `resizing`. */
@@ -108,12 +109,12 @@ export type DraftMachineContext = {
   draftMode: ChatMode;
   // Edit draft state
   messageEdits: Record<string, MyUIMessage>;
-  activeEditMessageId?: string;
+  activeEditMessageId?: MessageId;
   /**
    * The message an edit save writes to. Kept through `exitEditMode`, which
    * clears `activeEditMessageId` while a debounced save may still be pending.
    */
-  savingEditMessageId?: string;
+  savingEditMessageId?: MessageId;
   editDraftText: string;
   editDraftAttachments: DraftAttachment[];
   editDraftAnnotations?: MessageAnnotations;
@@ -259,7 +260,7 @@ const queueEntryFor = (
   source: AttachmentInput,
   options: {
     target: DraftTarget;
-    editMessageId?: string;
+    editMessageId?: MessageId;
     filename?: string;
     preserveOriginal: boolean;
     declaredType?: string;
@@ -358,7 +359,7 @@ const loadMessage = (message: MyUIMessage | undefined): LoadedDraft => {
 const legacyEntries = (
   legacy: readonly string[],
   target: DraftTarget,
-  editMessageId?: string,
+  editMessageId?: MessageId,
 ): AttachmentQueueEntry[] =>
   legacy.flatMap((dataUrl) => {
     // Already processed when it was first attached, so it is kept byte for byte.
@@ -399,7 +400,7 @@ const touch = (
   editIds: editId === undefined || touched.editIds.includes(editId) ? touched.editIds : [...touched.editIds, editId],
 });
 
-const withoutEdit = (edits: Record<string, MyUIMessage>, messageId: string): Record<string, MyUIMessage> =>
+const withoutEdit = (edits: Record<string, MyUIMessage>, messageId: MessageId): Record<string, MyUIMessage> =>
   Object.fromEntries(Object.entries(edits).filter(([id]) => id !== messageId));
 
 /**
@@ -474,12 +475,12 @@ type DraftMachineEvents =
   | { type: 'removeEditDraftAttachment'; index: number }
   | {
       type: 'startEditingMessage';
-      messageId: string;
+      messageId: MessageId;
       originalMessage?: MyUIMessage;
     }
   | { type: 'exitEditMode' }
   | { type: 'clearEditDraft' }
-  | { type: 'clearMessageEdit'; messageId: string }
+  | { type: 'clearMessageEdit'; messageId: MessageId }
   // Flush pending state immediately (bypasses debounce, used on tab close)
   | { type: 'flushNow' }
   // Emitted by `resizeImageActor` when the queue head finishes resizing.
@@ -496,7 +497,13 @@ const persistDraftActor = createAsyncLogic<void, { draft: MyUIMessage }>({
   },
 });
 
-const persistEditDraftActor = createAsyncLogic<void, { messageId: string; draft: MyUIMessage }>({
+/** What an edit's save writes: the edited message's id and its draft. */
+export type PersistEditDraftInput = { messageId: MessageId; draft: MyUIMessage };
+
+/** The message whose edit is cleared. */
+export type ClearMessageEditInput = { messageId: MessageId };
+
+const persistEditDraftActor = createAsyncLogic<void, PersistEditDraftInput>({
   run: async () => {
     throw new Error('draftMachine: the persistEditDraftActor actor was not provided.');
   },
@@ -509,7 +516,7 @@ const persistSelectionActor = createAsyncLogic<void, { toolChoice?: string | str
   },
 });
 
-const clearMessageEditActor = createAsyncLogic<void, { messageId: string }>({
+const clearMessageEditActor = createAsyncLogic<void, ClearMessageEditInput>({
   run: async () => {
     throw new Error('draftMachine: the clearMessageEditActor actor was not provided.');
   },

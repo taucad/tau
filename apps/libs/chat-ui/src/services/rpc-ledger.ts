@@ -9,6 +9,7 @@
  * the real outcome instead of stamping `USER_INTERRUPTED` over a real success
  * or a real RPC-side failure.
  */
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RpcClientErrorCode } from '@taucad/chat';
 
@@ -37,9 +38,9 @@ type LedgerEntry = { outcome: RpcOutcome; settledAt: number };
 export type RpcLedgerChat = Readonly<{ routeKey: string; chatId: ChatId }>;
 
 /* By route key, then chat id. */
-const ledgerByChat = new Map<string, Map<ChatId, Map<string, LedgerEntry>>>();
+const ledgerByChat = new Map<string, Map<ChatId, Map<ToolCallId, LedgerEntry>>>();
 
-function ledgerOf(chat: RpcLedgerChat): Map<string, LedgerEntry> | undefined {
+function ledgerOf(chat: RpcLedgerChat): Map<ToolCallId, LedgerEntry> | undefined {
   return ledgerByChat.get(chat.routeKey)?.get(chat.chatId);
 }
 
@@ -70,7 +71,7 @@ function pruneExpiredEntries(chat: RpcLedgerChat): void {
 }
 
 /** Records the outcome of an RPC tied to {@link toolCallId} in one working copy's chat. */
-export function recordRpcOutcome(chat: RpcLedgerChat, toolCallId: string, outcome: RpcOutcome): void {
+export function recordRpcOutcome(chat: RpcLedgerChat, toolCallId: ToolCallId, outcome: RpcOutcome): void {
   pruneExpiredEntries(chat);
   let ledger = ledgerOf(chat);
   if (!ledger) {
@@ -87,7 +88,7 @@ export function recordRpcOutcome(chat: RpcLedgerChat, toolCallId: string, outcom
 }
 
 /** Lookup a recorded outcome after pruning stale entries for the copy's chat. */
-export function getRpcOutcome(chat: RpcLedgerChat, toolCallId: string): RpcOutcome | undefined {
+export function getRpcOutcome(chat: RpcLedgerChat, toolCallId: ToolCallId): RpcOutcome | undefined {
   pruneExpiredEntries(chat);
   return ledgerOf(chat)?.get(toolCallId)?.outcome;
 }

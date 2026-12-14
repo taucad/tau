@@ -8,7 +8,7 @@ import { ChatMessageDividers } from '#routes/w.$workspace.$project/chat-transcri
 import { ChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { useChatSelector } from '#hooks/use-chat.js';
 import type { CombinedChatState } from '#hooks/use-chat.js';
-import { selectDisplayedTurnTerminal } from '#machines/chat-projection.logic.js';
+import { selectDisplayedTurnTerminals } from '#machines/chat-projection.logic.js';
 
 /**
  * The transcript's spacing scale, the one place it is set, the same on every surface. Within a turn its parts (a
@@ -38,7 +38,7 @@ export const ChatTurnGroup = memo(function ({
         if (turnId === undefined || state.projection === undefined) {
           return false;
         }
-        const terminal = selectDisplayedTurnTerminal(state.projection, turnId);
+        const terminal = selectDisplayedTurnTerminals(state.projection).get(turnId);
         return terminal === 'failed' || terminal === 'cancelled';
       },
       [messageIds],

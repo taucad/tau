@@ -41,7 +41,7 @@ import {
   selectLiveAnchor,
   selectRunPhase,
   selectTranscript,
-  selectDisplayedTurnTerminal,
+  selectDisplayedTurnTerminals,
   selectTranscriptSource,
   selectToolsInFlight,
   selectTurnRevision,
@@ -742,7 +742,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     expect(selectTranscriptSource(remote).map((view) => view.runId)).toEqual(['run_z', 'run_a']);
   });
 
-  describe('selectDisplayedTurnTerminal', () => {
+  describe('selectDisplayedTurnTerminals', () => {
     const user = { id: testMessageId('original-user'), role: 'user', content: 'Original prompt' } as const;
     const steering = { id: testMessageId('steer:command-1'), role: 'user', content: 'Real steering' } as const;
     const rows = (terminal: string, runId = 'run_1') => [
@@ -758,9 +758,9 @@ describe('chatProjectionLogic (PV-S7)', () => {
     ];
 
     it('reads the ending of the run whose request starts the displayed turn', () => {
-      expect(selectDisplayedTurnTerminal(project(rows('cancelled'), 5), 'original-user')).toBe('cancelled');
-      expect(selectDisplayedTurnTerminal(project(rows('completed'), 5), 'original-user')).toBe('completed');
-      expect(selectDisplayedTurnTerminal(project(rows('completed'), 5), 'someone-else')).toBeUndefined();
+      expect(selectDisplayedTurnTerminals(project(rows('cancelled'), 5)).get('original-user')).toBe('cancelled');
+      expect(selectDisplayedTurnTerminals(project(rows('completed'), 5)).get('original-user')).toBe('completed');
+      expect(selectDisplayedTurnTerminals(project(rows('completed'), 5)).get('someone-else')).toBeUndefined();
     });
 
     it('reads a steered run’s ending at its steering input, and none at the segment the steering sealed', () => {
@@ -772,8 +772,8 @@ describe('chatProjectionLogic (PV-S7)', () => {
       ];
       const projection = project(steered, steered.length);
 
-      expect(selectDisplayedTurnTerminal(projection, 'steer:command-1')).toBe('cancelled');
-      expect(selectDisplayedTurnTerminal(projection, 'original-user')).toBeUndefined();
+      expect(selectDisplayedTurnTerminals(projection).get('steer:command-1')).toBe('cancelled');
+      expect(selectDisplayedTurnTerminals(projection).get('original-user')).toBeUndefined();
     });
 
     it('reads a run another device ran', () => {
@@ -792,7 +792,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
         ],
       }).state;
 
-      expect(selectDisplayedTurnTerminal(remote, 'original-user')).toBe('cancelled');
+      expect(selectDisplayedTurnTerminals(remote).get('original-user')).toBe('cancelled');
     });
   });
 

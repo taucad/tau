@@ -1675,23 +1675,38 @@ export const selectTranscriptSource = (
   return runs;
 };
 
+const displayedTurnTerminals = new WeakMap<TranscriptProjection, ReadonlyMap<string, RunView['terminal']>>();
+
 /**
- * How the run behind a displayed turn ended, by the user message that starts the turn in the transcript.
+ * How the run behind each displayed turn ended, keyed by the user message that starts the turn in the transcript.
  *
  * A turn starts at its run's request or, once the person steered the run, at the steering input, whose segment is the
  * run's last; both this device's runs and other devices' are read, as the transcript draws them. A segment a steering
- * input sealed ended by being steered, not stopped, and reads as no ending.
+ * input sealed ended by being steered, not stopped, and has no entry. The map is built once per projection.
  *
  * @param projection - The chat's projection.
- * @param userMessageId - The id of the user message that starts the displayed turn.
- * @returns `completed`, `failed` or `cancelled`, or `undefined` while the run is open or for no run.
+ * @returns `completed`, `failed` or `cancelled` per starting user message; a run still open maps to `undefined`.
  * @public
  */
-export const selectDisplayedTurnTerminal = (
+export const selectDisplayedTurnTerminals = (
   projection: TranscriptProjection,
-  userMessageId: string,
-): RunView['terminal'] =>
-  selectTranscriptSource(projection).find((run) => (run.steering ?? run.user)?.id === userMessageId)?.terminal;
+): ReadonlyMap<string, RunView['terminal']> => {
+  const cached = displayedTurnTerminals.get(projection);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const terminals = new Map<string, RunView['terminal']>();
+  for (const run of selectTranscriptSource(projection)) {
+    const start = run.steering ?? run.user;
+    if (start !== undefined) {
+      terminals.set(start.id, run.terminal);
+    }
+  }
+
+  displayedTurnTerminals.set(projection, terminals);
+  return terminals;
+};
 
 /** What the transcript is folded from: this device's views and live overlay, and other devices' views. @public */
 export type TranscriptProjection = Pick<ChatProjection, 'views' | 'remote' | 'live'>;

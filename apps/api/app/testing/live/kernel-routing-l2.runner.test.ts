@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +17,12 @@ import type { L2ModelFile } from '#testing/live/kernel-routing-l2.tasks.js';
  */
 
 const call = async (registry: ToolRegistry, name: string, input: JsonValue) =>
-  registry.invoke({ toolCallId: `scripted-${name}`, toolName: name, input, signal: new AbortController().signal });
+  registry.invoke({
+    toolCallId: toolCallIdSchema.parse(`scripted-${name}`),
+    toolName: name,
+    input,
+    signal: new AbortController().signal,
+  });
 
 const scripted =
   (file: L2ModelFile, library?: L2ModelFile): L2Agent =>
@@ -128,7 +134,7 @@ describe('findL2Entry', () => {
    * each loaded model's source revision kept. */
   const compactTestModel = (lineageStatus: 'complete' | 'unavailable'): L2CadCall => ({
     invocation: {
-      toolCallId: 'compact-test-model',
+      toolCallId: toolCallIdSchema.parse('compact-test-model'),
       toolName: toolName.testModel,
       input: { files: ['parts/check.geospec.ts'] },
       signal: new AbortController().signal,
@@ -166,7 +172,7 @@ describe('findL2Entry', () => {
     const projectRoot = await createL2Project({ id: 'first-adopted' });
     const evaluate: L2CadCall = {
       invocation: {
-        toolCallId: 'evaluate-after-load',
+        toolCallId: toolCallIdSchema.parse('evaluate-after-load'),
         toolName: toolName.evaluateModel,
         input: { targetFile: 'main.scad' },
         signal: new AbortController().signal,

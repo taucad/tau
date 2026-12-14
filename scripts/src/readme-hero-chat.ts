@@ -29,7 +29,7 @@ import type {
   TurnPlacementPort,
 } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
-import { chatIdSchema, runIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, runIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import {
   createFileInputSchema,
   createFileOutputSchema,
@@ -494,7 +494,7 @@ class ScriptedTransport implements ModelTransport {
       yield {
         type: 'tool-input',
         contentIndex,
-        toolCallId: call.id,
+        toolCallId: toolCallIdSchema.parse(call.id),
         toolName: call.name,
         input: call.input as JsonValue,
       };
@@ -611,7 +611,12 @@ try {
     chatId,
     runId: runIdSchema.parse('run_hero10000000000000000'),
     trigger: 'submit',
-    message: { id: 'msg_hero_user_1', role: 'user', content: prompt, metadata: { timestamp: clock } },
+    message: {
+      id: messageIdSchema.parse('msg_hero_user_1'),
+      role: 'user',
+      content: prompt,
+      metadata: { timestamp: clock },
+    },
     config: {
       systemPrompt: '',
       toolChoice: 'auto',

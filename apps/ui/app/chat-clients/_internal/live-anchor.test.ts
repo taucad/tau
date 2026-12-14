@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceLiveEvent } from '@taucad/agent-host';
 import { createLiveAnchor } from '#chat-clients/_internal/live-anchor.js';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
 
 const block = (runId = 'run_1', sourceGeneration = 'host-a') =>
-  ({ chatId: testChatId('chat_1'), runId, messageId: 'assistant_1', contentIndex: 0, sourceGeneration }) as const;
+  ({
+    chatId: testChatId('chat_1'),
+    runId,
+    messageId: testMessageId('assistant_1'),
+    contentIndex: 0,
+    sourceGeneration,
+  }) as const;
 const orphan = (runId?: string, generation?: string): SourceLiveEvent => ({
   type: 'text-delta',
   ...block(runId, generation),
@@ -21,9 +27,9 @@ describe('createLiveAnchor (D6)', () => {
           type: 'tool-input-delta',
           chatId: testChatId('chat_1'),
           runId: 'run_1',
-          messageId: 'assistant_1',
+          messageId: testMessageId('assistant_1'),
           contentIndex: 1,
-          toolCallId: 'c',
+          toolCallId: testToolCallId('c'),
           toolName: 't',
           delta: '{',
           sourceGeneration: 'g',

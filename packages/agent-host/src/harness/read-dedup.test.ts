@@ -1,3 +1,4 @@
+import { testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { JsonObject, ProviderMessage } from '#log/event-types.js';
@@ -9,11 +10,17 @@ import { readUnchangedMarker, withReadDedup } from '#harness/read-dedup.js';
 const body = (content: string) => ({ content, size: content.length, contentKind: 'text', totalLines: 1 });
 
 const priorRead = (toolCallId: string, input: JsonObject, content: string): ProviderMessage[] => [
-  { id: `in-${toolCallId}`, role: 'tool-input', toolCallId, toolName: 'read_file', content: input },
   {
-    id: `out-${toolCallId}`,
+    id: testMessageId(`in-${toolCallId}`),
+    role: 'tool-input',
+    toolCallId: testToolCallId(toolCallId),
+    toolName: 'read_file',
+    content: input,
+  },
+  {
+    id: testMessageId(`out-${toolCallId}`),
     role: 'tool-output',
-    toolCallId,
+    toolCallId: testToolCallId(toolCallId),
     toolName: 'read_file',
     isError: false,
     content: body(content),
@@ -26,7 +33,7 @@ const registryReturning = (result: HostToolResult): ToolRegistry & { invoke: Ret
 });
 
 const call = (input: JsonObject, toolName = 'read_file'): HostToolInvocation => ({
-  toolCallId: 'call-now',
+  toolCallId: testToolCallId('call-now'),
   toolName,
   input,
   signal: new AbortController().signal,

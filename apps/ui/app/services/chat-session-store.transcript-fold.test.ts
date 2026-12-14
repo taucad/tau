@@ -22,7 +22,7 @@ import {
 import type { ChatRequest, ChatTurnGesture } from '#machines/chat-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testToolCallId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
@@ -228,15 +228,21 @@ const runD = prestartedSkillPairRows();
 /** A single prestarted call: checkpoint, input, final envelope, input envelope at execution start, output. */
 const singleCallRows = (isError = false): Array<Record<string, unknown>> => {
   const call = { type: 'toolCall', id: 'skill-a', name: 'use_skill', arguments: { name: 'cad-replicad' } };
-  const input = { id: 'input-a', role: 'tool-input', toolCallId: 'skill-a', toolName: 'use_skill', content: {} };
+  const input = {
+    id: testMessageId('input-a'),
+    role: 'tool-input',
+    toolCallId: testToolCallId('skill-a'),
+    toolName: 'use_skill',
+    content: {},
+  };
   const fields: Array<Record<string, unknown>> = [
     { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
     { type: 'run.lifecycle', state: 'running', attempt: 1 },
-    { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Build it.' } },
+    { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Build it.' } },
     {
       type: 'message.appended',
       message: {
-        id: 'step-1',
+        id: testMessageId('step-1'),
         role: 'assistant',
         content: [call],
         metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } },
@@ -245,20 +251,20 @@ const singleCallRows = (isError = false): Array<Record<string, unknown>> => {
     { type: 'message.appended', message: input },
     {
       type: 'message.envelope-replaced',
-      messageId: 'step-1',
-      replacement: { id: 'step-1', role: 'assistant', content: [call] },
+      messageId: testMessageId('step-1'),
+      replacement: { id: testMessageId('step-1'), role: 'assistant', content: [call] },
     },
     {
       type: 'message.envelope-replaced',
-      messageId: 'input-a',
+      messageId: testMessageId('input-a'),
       replacement: { ...input, content: { name: 'cad-replicad' } },
     },
     {
       type: 'message.appended',
       message: {
-        id: 'output-a',
+        id: testMessageId('output-a'),
         role: 'tool-output',
-        toolCallId: 'skill-a',
+        toolCallId: testToolCallId('skill-a'),
         toolName: 'use_skill',
         content: isError ? 'Skill not found' : 'instructions',
         isError,
@@ -284,9 +290,16 @@ describe('displayed transcript replay cases (T2)', () => {
       });
 
       await reader.run([
-        { live: { type: 'text-start', runId: 'run_1', messageId: 'step-2', contentIndex: 0 } },
+        { live: { type: 'text-start', runId: 'run_1', messageId: testMessageId('step-2'), contentIndex: 0 } },
         {
-          live: { type: 'text-delta', runId: 'run_1', messageId: 'step-2', contentIndex: 0, delta: 'Buil', offset: 0 },
+          live: {
+            type: 'text-delta',
+            runId: 'run_1',
+            messageId: testMessageId('step-2'),
+            contentIndex: 0,
+            delta: 'Buil',
+            offset: 0,
+          },
         },
       ]);
       expect(textOf(reader.session.messages)).toBe('Buil');
@@ -357,7 +370,13 @@ describe('displayed transcript replay cases (T2)', () => {
   it('should show the latest preliminary output of a call after the last rewrite', async () => {
     const reader = await openReader();
     const rows = singleCallRows();
-    const tool = { runId: 'run_1', messageId: 'step-1', contentIndex: 0, toolCallId: 'skill-a', toolName: 'use_skill' };
+    const tool = {
+      runId: 'run_1',
+      messageId: testMessageId('step-1'),
+      contentIndex: 0,
+      toolCallId: testToolCallId('skill-a'),
+      toolName: 'use_skill',
+    };
     try {
       await reader.run([
         ...rowsOf([0, 1, 2, 3, 4, 5, 6], rows),
@@ -403,22 +422,22 @@ describe('displayed transcript replay cases (T2)', () => {
     const checkpoint = { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } };
     const callA = { type: 'toolCall', id: 'skill-a', name: 'use_skill', arguments: { name: 'cad-replicad' } };
     const callB = { type: 'toolCall', id: 'skill-b', name: 'use_skill', arguments: { name: 'geospec-authoring' } };
-    const text = { runId: 'run_1', messageId: 'step-1', contentIndex: 0 };
+    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
     const toolC = {
       runId: 'run_1',
-      messageId: 'step-1',
+      messageId: testMessageId('step-1'),
       contentIndex: 3,
-      toolCallId: 'skill-c',
+      toolCallId: testToolCallId('skill-c'),
       toolName: 'use_skill',
     };
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Build it.' } },
+      { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Build it.' } },
       {
         type: 'message.appended',
         message: {
-          id: 'step-1',
+          id: testMessageId('step-1'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Loading' }, callA],
           metadata: checkpoint,
@@ -426,13 +445,19 @@ describe('displayed transcript replay cases (T2)', () => {
       },
       {
         type: 'message.appended',
-        message: { id: 'input-a', role: 'tool-input', toolCallId: 'skill-a', toolName: 'use_skill', content: {} },
+        message: {
+          id: testMessageId('input-a'),
+          role: 'tool-input',
+          toolCallId: testToolCallId('skill-a'),
+          toolName: 'use_skill',
+          content: {},
+        },
       },
       {
         type: 'message.envelope-replaced',
-        messageId: 'step-1',
+        messageId: testMessageId('step-1'),
         replacement: {
-          id: 'step-1',
+          id: testMessageId('step-1'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Loading' }, callA, callB],
           metadata: checkpoint,
@@ -471,15 +496,15 @@ describe('displayed transcript replay cases (T2)', () => {
 
   it('should keep text shown before a steering input folds with the message it ends', async () => {
     const reader = await openReader();
-    const text = { runId: 'run_1', messageId: 'step-1', contentIndex: 0 };
+    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Make a cube.' } },
+      { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Make a cube.' } },
       {
         type: 'message.appended',
         message: {
-          id: 'step-1',
+          id: testMessageId('step-1'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Drafting' }],
           metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } },
@@ -487,10 +512,14 @@ describe('displayed transcript replay cases (T2)', () => {
       },
       {
         type: 'message.envelope-replaced',
-        messageId: 'step-1',
-        replacement: { id: 'step-1', role: 'assistant', content: [{ type: 'text', text: 'Drafting a cube.' }] },
+        messageId: testMessageId('step-1'),
+        replacement: {
+          id: testMessageId('step-1'),
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Drafting a cube.' }],
+        },
       },
-      { type: 'message.appended', message: { id: 'steer:1', role: 'user', content: 'Make it red.' } },
+      { type: 'message.appended', message: { id: testMessageId('steer:1'), role: 'user', content: 'Make it red.' } },
     ].map((row, sequence) => logRow(sequence, row));
     try {
       await reader.run([
@@ -517,20 +546,24 @@ describe('displayed transcript replay cases (T2)', () => {
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Make a cube.' } },
+      { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Make a cube.' } },
       {
         type: 'message.appended',
-        message: { id: 'step-1', role: 'assistant', content: [{ type: 'text', text: 'Drafting.' }] },
+        message: { id: testMessageId('step-1'), role: 'assistant', content: [{ type: 'text', text: 'Drafting.' }] },
       },
-      { type: 'message.appended', message: { id: 'steer:1', role: 'user', content: 'Make it red.' } },
+      { type: 'message.appended', message: { id: testMessageId('steer:1'), role: 'user', content: 'Make it red.' } },
       {
         type: 'message.appended',
-        message: { id: 'step-2', role: 'assistant', content: [{ type: 'text', text: 'Red cube.' }] },
+        message: { id: testMessageId('step-2'), role: 'assistant', content: [{ type: 'text', text: 'Red cube.' }] },
       },
       {
         type: 'message.envelope-replaced',
-        messageId: 'step-1',
-        replacement: { id: 'step-1', role: 'assistant', content: [{ type: 'text', text: 'Drafting a cube.' }] },
+        messageId: testMessageId('step-1'),
+        replacement: {
+          id: testMessageId('step-1'),
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Drafting a cube.' }],
+        },
       },
     ].map((row, sequence) => logRow(sequence, row));
     try {
@@ -569,22 +602,32 @@ describe('displayed transcript replay cases (T2)', () => {
     const reader = await openReader();
     const call = { type: 'toolCall', id: 'skill-a', name: 'use_skill', arguments: { name: 'cad-replicad' } };
     const checkpoint = { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } };
-    const step = (text: string) => ({ id: 'step-1', role: 'assistant', content: [{ type: 'text', text }, call] });
+    const step = (text: string) => ({
+      id: testMessageId('step-1'),
+      role: 'assistant',
+      content: [{ type: 'text', text }, call],
+    });
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Build it.' } },
+      { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Build it.' } },
       { type: 'message.appended', message: { ...step('Draft'), metadata: checkpoint } },
       {
         type: 'message.appended',
-        message: { id: 'input-a', role: 'tool-input', toolCallId: 'skill-a', toolName: 'use_skill', content: {} },
+        message: {
+          id: testMessageId('input-a'),
+          role: 'tool-input',
+          toolCallId: testToolCallId('skill-a'),
+          toolName: 'use_skill',
+          content: {},
+        },
       },
       {
         type: 'message.appended',
         message: {
-          id: 'output-a',
+          id: testMessageId('output-a'),
           role: 'tool-output',
-          toolCallId: 'skill-a',
+          toolCallId: testToolCallId('skill-a'),
           toolName: 'use_skill',
           content: 'instructions',
           isError: false,
@@ -592,7 +635,7 @@ describe('displayed transcript replay cases (T2)', () => {
       },
       ...['Draft 1', 'Draft 1 2', 'Draft 1 2 3', 'Draft 1 2 3 4'].map((text) => ({
         type: 'message.envelope-replaced',
-        messageId: 'step-1',
+        messageId: testMessageId('step-1'),
         replacement: { ...step(text), metadata: checkpoint },
       })),
     ].map((row, sequence) => logRow(sequence, row));
@@ -674,7 +717,7 @@ describe('displayed transcript replay cases (T2)', () => {
         payload: {
           chatId,
           runId,
-          message: { id: 'user-2', role: 'user', content: 'Make it red.' },
+          message: { id: testMessageId('user-2'), role: 'user', content: 'Make it red.' },
           trigger: admitted.kind === 'edit' ? 'edit' : 'submit',
         },
       };
@@ -687,13 +730,21 @@ describe('displayed transcript replay cases (T2)', () => {
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Build it.' } },
-      { type: 'message.appended', message: { id: 'step-1', role: 'assistant', content: 'Built.' } },
+      { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Build it.' } },
+      { type: 'message.appended', message: { id: testMessageId('step-1'), role: 'assistant', content: 'Built.' } },
       { type: 'run.lifecycle', state: 'completed', attempt: 1 },
       { runId: 'run_2', type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { runId: 'run_2', type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { runId: 'run_2', type: 'message.appended', message: { id: 'user-2', role: 'user', content: 'Make it blue.' } },
-      { runId: 'run_2', type: 'message.appended', message: { id: 'step-2', role: 'assistant', content: 'Blue.' } },
+      {
+        runId: 'run_2',
+        type: 'message.appended',
+        message: { id: testMessageId('user-2'), role: 'user', content: 'Make it blue.' },
+      },
+      {
+        runId: 'run_2',
+        type: 'message.appended',
+        message: { id: testMessageId('step-2'), role: 'assistant', content: 'Blue.' },
+      },
       { runId: 'run_2', type: 'run.lifecycle', state: 'completed', attempt: 1 },
     ].map((row, sequence) => logRow(sequence, row));
     try {
@@ -724,7 +775,7 @@ describe('displayed transcript replay cases (T2)', () => {
 
   it('should truncate at the edited message and show its text once the host accepts an edit', async () => {
     const { logged, shown } = await acceptGesture(
-      { kind: 'edit', messageId: 'user-2', text: 'Make it red.' },
+      { kind: 'edit', messageId: testMessageId('user-2'), text: 'Make it red.' },
       'durable',
     );
 
@@ -801,15 +852,15 @@ describe('frame clock (WP-06, LiveOverlay FrameClock)', () => {
         frames.splice(frames.indexOf(callback), 1);
       };
     });
-    const text = { runId: 'run_1', messageId: 'step-1', contentIndex: 0 };
+    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Make a cube.' } },
+      { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Make a cube.' } },
       {
         type: 'message.appended',
         message: {
-          id: 'step-1',
+          id: testMessageId('step-1'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Drafting' }],
           metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } },

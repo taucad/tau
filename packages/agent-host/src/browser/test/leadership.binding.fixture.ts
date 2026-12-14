@@ -10,7 +10,7 @@ import type { LeadershipHost, LeadershipPort } from '#launchers/chat-store.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
@@ -75,7 +75,7 @@ export const startCommand = (commandId: CommandId, chatId: ChatId): HostCommand 
     trigger: 'submit',
     chatId,
     runId: testRunId('run-1'),
-    message: { id: 'user-1', role: 'user', content: 'Go.' },
+    message: { id: testMessageId('user-1'), role: 'user', content: 'Go.' },
   },
 });
 

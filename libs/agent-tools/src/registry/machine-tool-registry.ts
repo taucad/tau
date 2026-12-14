@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- tool identifiers are an external wire contract */
+import type { ToolCallId } from '@taucad/agent-host/wire';
 import type {
   HostToolApprovalAnswer,
   HostToolExecutionMode,
@@ -140,7 +141,7 @@ export type MachinePrintPlanner = (
   input: Readonly<
     {
       /** The tool call, for a deterministic artifact directory across retries. */
-      toolCallId: string;
+      toolCallId: ToolCallId;
       /** The machine the job is for, as the directory currently observes it. */
       machine: MachineDirectoryEntry;
       preset?: 'fast' | 'standard' | 'fine' | undefined;

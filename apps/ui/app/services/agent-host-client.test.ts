@@ -31,7 +31,7 @@ import {
 } from '#services/agent-host-client.js';
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
 import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#workers/agent-host.contract.js';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /* R21: the session the default principal reads, as the auth client answers it; `$sessionSignal` is the atom it toggles
  * on a sign-in, a sign-out or a session change. */
@@ -358,7 +358,7 @@ class FakeResidentWorker {
     this.snapshots.set(payload.chatId, {
       chatId: chatIdSchema.parse(payload.chatId),
       runId,
-      turnId: `turn-${runId}`,
+      turnId: testTurnId(`turn-${runId}`),
       state,
       messages: [],
     });
@@ -500,7 +500,7 @@ const startRun = async (client: TestClient, chatId: ChatId, runId: RunId, messag
       chatId,
       runId,
       trigger: 'submit',
-      message: { id: `user-${runId}`, role: 'user', content: message },
+      message: { id: testMessageId(`user-${runId}`), role: 'user', content: message },
     },
   });
 const cancelRun = async (client: TestClient, chatId: ChatId, runId: RunId) =>
@@ -559,7 +559,7 @@ describe('createBrowserAgentHostClient', () => {
       type: 'text-delta',
       chatId: testChatId('chat-preview'),
       runId: testRunId('run-preview'),
-      messageId: 'assistant-1',
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       sourceGeneration: 'writer-preview',

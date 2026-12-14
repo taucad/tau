@@ -16,7 +16,7 @@ import {
   retireWorkers,
 } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { generateCommandId, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
 
@@ -27,7 +27,7 @@ it('should release settlement waits on abort and after a fact wakes them', async
   const facts: TurnPlacementFact[] = [
     {
       kind: 'leaseHeld',
-      key: { chatId: testChatId('chat'), turnId: 'turn', runId: testRunId('run'), attempt: 1 },
+      key: { chatId: testChatId('chat'), turnId: testTurnId('turn'), runId: testRunId('run'), attempt: 1 },
       checkoutId: 'checkout',
     },
   ];
@@ -370,7 +370,7 @@ it('should use registered durable compute before and after a project-host rebrid
           chatId: testChatId('chat-durable-compute'),
           runId,
           trigger: 'submit',
-          message: { id: `user-${runId}`, role: 'user', content: 'Evaluate main.scad.' },
+          message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'Evaluate main.scad.' },
         },
       };
       const started = await vi.waitUntil(
@@ -538,7 +538,7 @@ it.each(['rebridge', 'isolated'] as const)(
           chatId: testChatId('chat-recovery'),
           runId: testRunId('run-recovery'),
           trigger: 'submit',
-          message: { id: 'user-recovery', role: 'user', content: 'Hello.' },
+          message: { id: testMessageId('user-recovery'), role: 'user', content: 'Hello.' },
         },
       } as const;
       await expect(client.hostCommand(command)).resolves.toMatchObject({ status: 'applied' });

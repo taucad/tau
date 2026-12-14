@@ -72,7 +72,14 @@ import {
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import {
+  testChatId,
+  testCommandId,
+  testMessageId,
+  testRunId,
+  testToolCallId,
+  testTurnId,
+} from '#services/agent-ids.fixture.js';
 import { chatIdSchema, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProjA = routeKeyFixture('proj_a');
@@ -353,7 +360,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   // seed a new response safely from an earlier assistant.
   const runningUserRows = (runId: string, from = 0): Array<Record<string, unknown>> => {
     const message = {
-      id: `user_${runId}`,
+      id: testMessageId(`user_${runId}`),
       role: 'user',
       content: 'Continue this turn',
     };
@@ -398,9 +405,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     });
     store.setDependencies(deps);
     const prepared = {
-      id: 'saved_message',
+      id: testMessageId('saved_message'),
       requestId: testRunId('saved_request'),
-      message: { id: 'saved_message', role: 'user', parts: [{ type: 'text', text: 'saved' }] },
+      message: { id: testMessageId('saved_message'), role: 'user', parts: [{ type: 'text', text: 'saved' }] },
       command: {
         type: 'start',
         commandId: startCommandIdOf(testRunId('saved_request')),
@@ -408,7 +415,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           chatId,
           runId: testRunId('saved_request'),
           trigger: 'submit',
-          message: { id: 'saved_message', role: 'user', content: 'saved' },
+          message: { id: testMessageId('saved_message'), role: 'user', content: 'saved' },
         },
       },
     };
@@ -634,7 +641,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     await vi.waitFor(() => {
       expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
-    const message = { id: 'user_approval', role: 'user', content: 'Build a cube' };
+    const message = { id: testMessageId('user_approval'), role: 'user', content: 'Build a cube' };
     publishLogRows(store, chatId, [
       { ...lifecycleRow(0, 'admitted', runId), admission: { kind: 'external', turnId: message.id, message } },
       lifecycleRow(1, 'running', runId),
@@ -710,7 +717,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       type: 'text-delta',
       chatId,
       runId: testRunId('run_live_drop'),
-      messageId: 'assistant-live',
+      messageId: testMessageId('assistant-live'),
       contentIndex: 0,
       delta: 'Preview',
       offset: 0,
@@ -746,7 +753,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     });
     publishLogRows(store, session.chatId, [
       lifecycleRow(0, 'admitted'),
-      logRow(1, { type: 'message.appended', message: { id: 'old-message', role: 'user', content: 'Original' } }),
+      logRow(1, {
+        type: 'message.appended',
+        message: { id: testMessageId('old-message'), role: 'user', content: 'Original' },
+      }),
       lifecycleRow(2, 'completed'),
     ]);
     const prepared = store.preparePresentation(session.chatId, new AbortController().signal);
@@ -761,7 +771,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         logRow(4, {
           runId: testRunId('run_2'),
           type: 'message.appended',
-          message: { id: 'new-message', role: 'user', content: 'Updated' },
+          message: { id: testMessageId('new-message'), role: 'user', content: 'Updated' },
         }),
         lifecycleRow(5, 'completed', testRunId('run_2')),
       ],
@@ -1054,7 +1064,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const chatId = testChatId('chat_cold_project_seed');
     const projectId = 'project_cold_seed';
     const seed: MyUIMessage = {
-      id: 'msg_cold_seed',
+      id: testMessageId('msg_cold_seed'),
       role: 'user',
       parts: [{ type: 'text', text: 'Make a cube' }],
       metadata: { status: 'pending' },
@@ -1090,7 +1100,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const projectId = 'project_remote_seed';
     const path = `/projects/${projectId}/.tau/chats/${chatId}/events/other-device.jsonl`;
     const seed: MyUIMessage = {
-      id: 'msg_remote_seed',
+      id: testMessageId('msg_remote_seed'),
       role: 'user',
       parts: [{ type: 'text', text: 'Make a cube' }],
       metadata: { status: 'pending' },
@@ -1104,7 +1114,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           logRow(1, {
             runId: testRunId('req_remote_seed'),
             type: 'message.appended',
-            message: { id: seed.id, role: 'user', content: 'Make a cube' },
+            message: { id: testMessageId(seed.id), role: 'user', content: 'Make a cube' },
           }),
           lifecycleRow(2, 'completed', testRunId('req_remote_seed')),
         ]
@@ -1159,7 +1169,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           payload: {
             chatId,
             runId: gesture.requestId,
-            message: { id: seed.id, role: 'user', content: 'Make a cube' },
+            message: { id: testMessageId(seed.id), role: 'user', content: 'Make a cube' },
             trigger: 'submit',
           },
         },
@@ -1200,7 +1210,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     async (localLogFile) => {
       const deps = createStubDeps();
       const seed: MyUIMessage = {
-        id: 'msg_seed_waiting_ack',
+        id: testMessageId('msg_seed_waiting_ack'),
         role: 'user',
         parts: [{ type: 'text', text: 'Make a cube' }],
         metadata: { status: 'pending' },
@@ -1285,7 +1295,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
                 payload: {
                   chatId: testChatId('chat_seed_waiting_ack'),
                   runId,
-                  message: { id: seed.id, role: 'user', content: 'Make a cube' },
+                  message: { id: testMessageId(seed.id), role: 'user', content: 'Make a cube' },
                   trigger: 'submit',
                 },
               },
@@ -1318,7 +1328,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       const chatId = testChatId(`chat_seed_${failure}`);
       const projectId = `project_seed_${failure}`;
       const seed: MyUIMessage = {
-        id: `msg_seed_${failure}`,
+        id: testMessageId(`msg_seed_${failure}`),
         role: 'user',
         parts: [{ type: 'text', text: 'Make a cube' }],
         metadata: { status: 'pending' },
@@ -1381,7 +1391,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
             payload: {
               chatId,
               runId: gesture.requestId,
-              message: { id: seed.id, role: 'user', content: 'Make a cube' },
+              message: { id: testMessageId(seed.id), role: 'user', content: 'Make a cube' },
               trigger: 'submit',
             },
           },
@@ -1419,7 +1429,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       const chatId = testChatId('chat_seed_host_load');
       const projectId = 'project_seed_host_load';
       const seed: MyUIMessage = {
-        id: 'msg_seed_host_load',
+        id: testMessageId('msg_seed_host_load'),
         role: 'user',
         parts: [{ type: 'text', text: 'Make a cube' }],
         metadata: { status: 'pending' },
@@ -1479,7 +1489,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
             payload: {
               chatId,
               runId: gesture.requestId,
-              message: { id: seed.id, role: 'user', content: 'Make a cube' },
+              message: { id: testMessageId(seed.id), role: 'user', content: 'Make a cube' },
               trigger: 'submit',
             },
           },
@@ -1513,7 +1523,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const chatId = testChatId('chat_stale_seed_read');
     const projectId = 'project_stale_seed_read';
     const seed: MyUIMessage = {
-      id: 'msg_stale_seed_read',
+      id: testMessageId('msg_stale_seed_read'),
       role: 'user',
       parts: [{ type: 'text', text: 'New design' }],
       metadata: { status: 'pending' },
@@ -1532,7 +1542,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       logRow(1, {
         runId: testRunId('req_old_log'),
         type: 'message.appended',
-        message: { id: 'msg_old_log', role: 'user', content: 'Old design' },
+        message: { id: testMessageId('msg_old_log'), role: 'user', content: 'Old design' },
       }),
       lifecycleRow(2, 'completed', testRunId('req_old_log')),
     ]);
@@ -1576,7 +1586,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const chatId = testChatId('chat_seed_before_start');
     const projectId = 'project_seed_before_start';
     const seed: MyUIMessage = {
-      id: 'msg_seed_before_start',
+      id: testMessageId('msg_seed_before_start'),
       role: 'user',
       parts: [{ type: 'text', text: 'Make a cube' }],
       metadata: { status: 'pending' },
@@ -1613,7 +1623,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       logRow(1, {
         runId: testRunId('req_seed_before_start'),
         type: 'message.appended',
-        message: { id: seed.id, role: 'user', content: 'Make a cube' },
+        message: { id: testMessageId(seed.id), role: 'user', content: 'Make a cube' },
       }),
       lifecycleRow(2, 'completed', testRunId('req_seed_before_start')),
     ]);
@@ -1713,13 +1723,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const chatId = testChatId('chat_seed_superseded');
     const projectId = 'project_seed_superseded';
     const seed: MyUIMessage = {
-      id: 'msg_seed_superseded',
+      id: testMessageId('msg_seed_superseded'),
       role: 'user',
       parts: [{ type: 'text', text: 'First request' }],
       metadata: { status: 'pending' },
     };
     const manual: MyUIMessage = {
-      id: 'msg_manual_after_seed',
+      id: testMessageId('msg_manual_after_seed'),
       role: 'user',
       parts: [{ type: 'text', text: 'New request' }],
       metadata: { status: 'pending' },
@@ -1776,7 +1786,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           chatId,
           runId: requestId,
           message: {
-            id: seeded ? seed.id : manual.id,
+            id: testMessageId(seeded ? seed.id : manual.id),
             role: 'user',
             content: seeded ? 'First request' : 'New request',
           },
@@ -1842,7 +1852,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       logRow(1, {
         runId: testRunId('req_manual_after_seed'),
         type: 'message.appended',
-        message: { id: manual.id, role: 'user', content: 'New request' },
+        message: { id: testMessageId(manual.id), role: 'user', content: 'New request' },
       }),
       lifecycleRow(2, 'completed', testRunId('req_manual_after_seed')),
     ];
@@ -1905,7 +1915,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       payload: {
         chatId,
         runId: testRunId('req_live_command'),
-        message: { id: 'msg_live_command', role: 'user', content: 'Make a cube' },
+        message: { id: testMessageId('msg_live_command'), role: 'user', content: 'Make a cube' },
         trigger: 'submit',
       },
     };
@@ -1926,12 +1936,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     publishLogRows(store, chatId, []);
     publishAdmission({ routeKey: projectId, chatId }, () => ({
       kind: 'send',
-      message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
+      message: { id: testMessageId('msg_live_command'), role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
       command,
     }));
     const requested = store.requestTurn(chatId, {
       kind: 'send',
-      message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
+      message: { id: testMessageId('msg_live_command'), role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
     });
     await vi.waitFor(() => {
       expect(hostCommand).toHaveBeenCalledExactlyOnceWith(command);
@@ -1961,7 +1971,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       payload: {
         chatId,
         runId: testRunId('req_live_command'),
-        message: { id: 'msg_live_command', role: 'user', content: 'Make a cube' },
+        message: { id: testMessageId('msg_live_command'), role: 'user', content: 'Make a cube' },
         trigger: 'submit',
       },
     };
@@ -1982,12 +1992,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     publishLogRows(store, chatId, []);
     publishAdmission({ routeKey: projectId, chatId }, () => ({
       kind: 'send',
-      message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
+      message: { id: testMessageId('msg_live_command'), role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
       command,
     }));
     const requested = store.requestTurn(chatId, {
       kind: 'send',
-      message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
+      message: { id: testMessageId('msg_live_command'), role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
     });
     await vi.waitFor(() => {
       expect(hostCommand).toHaveBeenCalledExactlyOnceWith(command);
@@ -2030,7 +2040,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       payload: {
         chatId,
         runId: testRunId('req_live_command'),
-        message: { id: 'msg_live_command', role: 'user', content: 'Make a cube' },
+        message: { id: testMessageId('msg_live_command'), role: 'user', content: 'Make a cube' },
         trigger: 'submit',
       },
     };
@@ -2051,12 +2061,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     store.receiveHostReadAnswer(chatId, { status: 'refused', reason: 'unreadable' });
     publishAdmission({ routeKey: projectId, chatId }, () => ({
       kind: 'send',
-      message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
+      message: { id: testMessageId('msg_live_command'), role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
       command,
     }));
     const requested = store.requestTurn(chatId, {
       kind: 'send',
-      message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
+      message: { id: testMessageId('msg_live_command'), role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
     });
     await settle();
     /* No run will fold from a log this page cannot read: nothing is sent, busy or held. */
@@ -2090,7 +2100,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           chatId,
           runId: id,
           trigger: 'submit',
-          message: { id: `user_${id}`, role: 'user', content: id },
+          message: { id: testMessageId(`user_${id}`), role: 'user', content: id },
         },
       });
       const firstCommand = command(testRunId('dispatch-first'));
@@ -2459,7 +2469,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       logRow(2, {
         runId: testRunId('run_recovered_connection'),
         type: 'message.appended',
-        message: { id: 'msg_recovered_reply', role: 'assistant', content: 'Resumed output' },
+        message: { id: testMessageId('msg_recovered_reply'), role: 'assistant', content: 'Resumed output' },
       }),
       lifecycleRow(3, 'completed', testRunId('run_recovered_connection')),
     ];
@@ -3146,7 +3156,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
         logRow(2, {
           runId,
           type: 'message.appended',
-          message: { id: 'mounted-reply', role: 'assistant', content },
+          message: { id: testMessageId('mounted-reply'), role: 'assistant', content },
         }),
         lifecycleRow(3, 'completed', runId),
       ];
@@ -3294,7 +3304,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
             logRow(2, {
               runId,
               type: 'message.appended',
-              message: { id: 'zero-reply', role: 'assistant', content: 'New zero reply' },
+              message: { id: testMessageId('zero-reply'), role: 'assistant', content: 'New zero reply' },
             }),
             lifecycleRow(3, 'completed', runId),
           ]
@@ -3450,7 +3460,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       logRow(2, {
         runId,
         type: 'message.appended',
-        message: { id: 'msg_validated_warm', role: 'assistant', content: 'Canonical warm reply' },
+        message: { id: testMessageId('msg_validated_warm'), role: 'assistant', content: 'Canonical warm reply' },
       }),
       lifecycleRow(3, 'completed', runId),
     ];
@@ -3467,7 +3477,11 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
               logRow(2, {
                 runId,
                 type: 'message.appended',
-                message: { id: 'msg_validated_warm', role: 'assistant', content: 'Fresh validated warm reply' },
+                message: {
+                  id: testMessageId('msg_validated_warm'),
+                  role: 'assistant',
+                  content: 'Fresh validated warm reply',
+                },
               }),
               lifecycleRow(3, 'completed', runId),
             ];
@@ -3673,7 +3687,12 @@ describe('ChatSessionStore — run phase from the log (PV-S7, G02)', () => {
     publishLogRows(
       store,
       testChatId('chat_pages'),
-      [logRow(2, { type: 'message.appended', message: { id: 'm2', role: 'assistant', content: 'Hi.' } })],
+      [
+        logRow(2, {
+          type: 'message.appended',
+          message: { id: testMessageId('m2'), role: 'assistant', content: 'Hi.' },
+        }),
+      ],
       2,
     );
     /* The run is the log's to report (TD1): the machine keeps no copy of it, so it stays idle. */
@@ -3697,14 +3716,14 @@ describe('ChatSessionStore — historical host outcomes from the projection (PV-
       logRow(3, {
         type,
         runId,
-        turnId: 'turn_history',
+        turnId: testTurnId('turn_history'),
         chatId,
         ...(type === 'turn.failed' ? { reason: 'revision cut failed' } : {}),
       }),
     ]);
 
     expect(store.getProjection(chatId)?.ledger.runs[runId]?.settlements).toMatchObject([
-      { event: { type, runId, turnId: 'turn_history', chatId } },
+      { event: { type, runId, turnId: testTurnId('turn_history'), chatId } },
     ]);
     expect(store.get(chatId)).toBeUndefined();
     stopObserving();
@@ -3788,7 +3807,10 @@ describe('ChatSessionStore', () => {
   describe('bounded inactive projection retention (D25)', () => {
     const completedRows = (text = 'Completed') => [
       ...runningRows(),
-      logRow(2, { type: 'message.appended', message: { id: 'answer', role: 'assistant', content: text } }),
+      logRow(2, {
+        type: 'message.appended',
+        message: { id: testMessageId('answer'), role: 'assistant', content: text },
+      }),
       lifecycleRow(3, 'completed'),
     ];
     const retire = (store: StoreType, chatId: ChatId, options: { projectId?: string; text?: string } = {}) => {
@@ -3889,14 +3911,18 @@ describe('ChatSessionStore', () => {
       const store = createStore();
       const chatId = testChatId('background_retention');
       const projectId = routeKeyFixture(keyProjectRetention);
-      const message: MyUIMessage = { id: 'background_message', role: 'user', parts: [{ type: 'text', text: 'Work' }] };
+      const message: MyUIMessage = {
+        id: testMessageId('background_message'),
+        role: 'user',
+        parts: [{ type: 'text', text: 'Work' }],
+      };
       const command: HostCommand = {
         type: 'start',
         commandId: testCommandId('background_command'),
         payload: {
           chatId,
           runId: testRunId('background_run'),
-          message: { id: message.id, role: 'user', content: 'Work' },
+          message: { id: testMessageId(message.id), role: 'user', content: 'Work' },
           trigger: 'submit',
         },
       };
@@ -4236,12 +4262,12 @@ describe('ChatSessionStore', () => {
           logRow(sequence + 1, {
             runId,
             type: 'message.appended',
-            message: { id: `user_${name}`, role: 'user', content: `Question ${name}` },
+            message: { id: testMessageId(`user_${name}`), role: 'user', content: `Question ${name}` },
           }),
           logRow(sequence + 2, {
             runId,
             type: 'message.appended',
-            message: { id: `assistant_${name}`, role: 'assistant', content: `Answer ${name}` },
+            message: { id: testMessageId(`assistant_${name}`), role: 'assistant', content: `Answer ${name}` },
           }),
           lifecycleRow(sequence + 3, 'completed', runId),
         ];
@@ -4270,8 +4296,12 @@ describe('ChatSessionStore', () => {
           logRow(12, {
             runId: 'run_middle',
             type: 'message.envelope-replaced',
-            messageId: 'assistant_middle',
-            replacement: { id: 'assistant_middle', role: 'assistant', content: 'Corrected durable answer' },
+            messageId: testMessageId('assistant_middle'),
+            replacement: {
+              id: testMessageId('assistant_middle'),
+              role: 'assistant',
+              content: 'Corrected durable answer',
+            },
           }),
         ],
         12,
@@ -4341,7 +4371,10 @@ describe('ChatSessionStore', () => {
     replaceTail([acp('next')]);
     expect(presented.agentInvocations).toBe('/next');
 
-    messages = [...messages, { id: 'new-user', role: 'user', parts: [{ type: 'text', text: 'next turn' }] }];
+    messages = [
+      ...messages,
+      { id: testMessageId('new-user'), role: 'user', parts: [{ type: 'text', text: 'next turn' }] },
+    ];
     const appended = presentMessages(messages, presented);
     expect(appended.order.at(-1)).toBe('new-user');
     expect(appended.groups.at(-1)?.messageIds).toEqual(['new-user']);
@@ -4357,7 +4390,7 @@ describe('ChatSessionStore', () => {
       logRow(2, {
         type: 'message.appended',
         message: {
-          id: 'assistant-usage',
+          id: testMessageId('assistant-usage'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Done' }],
           metadata: {
@@ -4462,7 +4495,7 @@ describe('ChatSessionStore', () => {
     const client = createMemoryClient();
     const path = '/projects/project/.tau/chats/chat_foreign/events/peer.jsonl';
     const bytes = (text: string): Uint8Array<ArrayBuffer> => {
-      const message = { id: 'user', role: 'user', content: text };
+      const message = { id: testMessageId('user'), role: 'user', content: text };
       return new TextEncoder().encode(
         [
           {
@@ -4605,7 +4638,7 @@ describe('ChatSessionStore', () => {
 
     publishLogRows(store, testChatId('chat_tool_name'), [
       ...runningRows(),
-      toolRow(2, { role: 'tool-input', toolCallId: 'tool_1', toolName: 'search' }),
+      toolRow(2, { role: 'tool-input', toolCallId: testToolCallId('tool_1'), toolName: 'search' }),
     ]);
     expect(tools()).toEqual({ count: 1, toolName: 'search' });
 
@@ -4613,8 +4646,8 @@ describe('ChatSessionStore', () => {
       store,
       testChatId('chat_tool_name'),
       [
-        toolRow(3, { role: 'tool-output', toolCallId: 'tool_1', toolName: 'search' }),
-        toolRow(4, { role: 'tool-input', toolCallId: 'tool_2', toolName: 'edit_file' }),
+        toolRow(3, { role: 'tool-output', toolCallId: testToolCallId('tool_1'), toolName: 'search' }),
+        toolRow(4, { role: 'tool-input', toolCallId: testToolCallId('tool_2'), toolName: 'edit_file' }),
       ],
       3,
     );
@@ -5288,7 +5321,7 @@ describe('ChatSessionStore', () => {
             runId: gesture.requestId,
             trigger: 'submit',
             message: {
-              id: gesture.message.id,
+              id: testMessageId(gesture.message.id),
               role: 'user',
               content: gesture.message.parts
                 .filter((part) => part.type === 'text')
@@ -5338,10 +5371,14 @@ describe('ChatSessionStore', () => {
                   ? []
                   : [
                       {
-                        id: 'new_host_message',
+                        id: testMessageId('new_host_message'),
                         requestId: testRunId('req_new_host_message'),
                         commandPlacement: preparedOn,
-                        message: { id: 'new_host_message', role: 'user', parts: [{ type: 'text', text: 'saved' }] },
+                        message: {
+                          id: testMessageId('new_host_message'),
+                          role: 'user',
+                          parts: [{ type: 'text', text: 'saved' }],
+                        },
                         command: {
                           type: 'start',
                           commandId: startCommandIdOf(testRunId('req_new_host_message')),
@@ -5349,7 +5386,7 @@ describe('ChatSessionStore', () => {
                             chatId,
                             runId: testRunId('req_new_host_message'),
                             trigger: 'submit',
-                            message: { id: 'new_host_message', role: 'user', content: 'saved' },
+                            message: { id: testMessageId('new_host_message'), role: 'user', content: 'saved' },
                           },
                         },
                       },
@@ -6473,14 +6510,14 @@ describe('ChatSessionStore', () => {
               logRow(4, {
                 runId: testRunId('req_first'),
                 type: 'message.appended',
-                message: { id: 'first', role: 'user', content: [{ type: 'text', text: 'first' }] },
+                message: { id: testMessageId('first'), role: 'user', content: [{ type: 'text', text: 'first' }] },
               }),
               lifecycleRow(5, 'running', testRunId('req_first')),
               lifecycleRow(6, 'admitted', testRunId('req_nudge')),
               logRow(7, {
                 runId: testRunId('req_nudge'),
                 type: 'message.appended',
-                message: { id: 'nudge', role: 'user', content: [{ type: 'text', text: 'nudge' }] },
+                message: { id: testMessageId('nudge'), role: 'user', content: [{ type: 'text', text: 'nudge' }] },
               }),
             ],
             3,
@@ -6767,9 +6804,13 @@ describe('ChatSessionStore', () => {
                 version: 1,
                 items: [
                   {
-                    id: 'dup',
+                    id: testMessageId('dup'),
                     requestId: testRunId('req_dup'),
-                    message: { id: 'dup', role: 'user', parts: [{ type: 'text', text: 'make it taller' }] },
+                    message: {
+                      id: testMessageId('dup'),
+                      role: 'user',
+                      parts: [{ type: 'text', text: 'make it taller' }],
+                    },
                   },
                 ],
               }),
@@ -7698,7 +7739,11 @@ describe('ChatSessionStore', () => {
             logRow(2, {
               runId: testRunId('taken'),
               type: 'message.appended',
-              message: { id: 'msg_taken', role: 'user', content: [{ type: 'text', text: 'Take me back' }] },
+              message: {
+                id: testMessageId('msg_taken'),
+                role: 'user',
+                content: [{ type: 'text', text: 'Take me back' }],
+              },
             }),
           ]);
           store.stopRun(chatId, 'stop-button');
@@ -7741,7 +7786,7 @@ describe('ChatSessionStore', () => {
         logRow(2, {
           runId: testRunId('taken'),
           type: 'message.appended',
-          message: { id: 'msg_taken', role: 'user', content: parts },
+          message: { id: testMessageId('msg_taken'), role: 'user', content: parts },
         }),
       ];
       const takenBackEnd = logRow(3, {
@@ -7971,7 +8016,7 @@ describe('ChatSessionStore', () => {
               logRow(5, {
                 runId: testRunId('req_first'),
                 type: 'message.appended',
-                message: { id: 'first', role: 'user', content: [{ type: 'text', text: 'first' }] },
+                message: { id: testMessageId('first'), role: 'user', content: [{ type: 'text', text: 'first' }] },
               }),
             ],
             3,
@@ -8000,7 +8045,11 @@ describe('ChatSessionStore', () => {
             logRow(2, {
               runId: testRunId('taken'),
               type: 'message.appended',
-              message: { id: 'msg_taken', role: 'user', content: [{ type: 'text', text: 'Take me back' }] },
+              message: {
+                id: testMessageId('msg_taken'),
+                role: 'user',
+                content: [{ type: 'text', text: 'Take me back' }],
+              },
             }),
           ]);
           store.stopRun(chatId, 'stop-button');
@@ -8115,7 +8164,11 @@ describe('ChatSessionStore', () => {
             logRow(2, {
               runId: testRunId('taken'),
               type: 'message.appended',
-              message: { id: 'msg_taken', role: 'user', content: [{ type: 'text', text: 'Take me back' }] },
+              message: {
+                id: testMessageId('msg_taken'),
+                role: 'user',
+                content: [{ type: 'text', text: 'Take me back' }],
+              },
             }),
           ]);
           await store.requestTurn(chatId, queuedGesture('later'));
@@ -8280,7 +8333,7 @@ describe('ChatSessionStore', () => {
               logRow(5, {
                 runId: testRunId('req_first'),
                 type: 'message.appended',
-                message: { id: 'first', role: 'user', content: [{ type: 'text', text: 'first' }] },
+                message: { id: testMessageId('first'), role: 'user', content: [{ type: 'text', text: 'first' }] },
               }),
               lifecycleRow(6, 'completed', testRunId('req_first')),
             ],
@@ -8537,7 +8590,7 @@ describe('ChatSessionStore', () => {
         await store.requestTurn(testChatId('chat_queue'), {
           kind: 'send',
           message: {
-            id: 'msg_followup',
+            id: testMessageId('msg_followup'),
             role: 'user',
             parts: [{ type: 'text', text: 'There is no scope too large here' }],
           },
@@ -8561,7 +8614,7 @@ describe('ChatSessionStore', () => {
           runId,
           type: 'message.appended',
           message: {
-            id: 'msg_projected_cancel',
+            id: testMessageId('msg_projected_cancel'),
             role: 'user',
             content: [
               { type: 'text', text: 'Keep my prompt' },
@@ -8633,12 +8686,12 @@ describe('ChatSessionStore', () => {
         logRow(2, {
           runId,
           type: 'message.appended',
-          message: { id: 'msg_partial_user', role: 'user', content: 'Keep working' },
+          message: { id: testMessageId('msg_partial_user'), role: 'user', content: 'Keep working' },
         }),
         logRow(3, {
           runId,
           type: 'message.appended',
-          message: { id: 'msg_partial_assistant', role: 'assistant', content: 'Partial answer' },
+          message: { id: testMessageId('msg_partial_assistant'), role: 'assistant', content: 'Partial answer' },
         }),
       ]);
 
@@ -8699,7 +8752,7 @@ describe('ChatSessionStore', () => {
           request:
             gesture.kind === 'send'
               ? { kind: 'send', message: gesture.message }
-              : { kind: 'edit', messageId: 'msg_edit', content: 'edited' },
+              : { kind: 'edit', messageId: testMessageId('msg_edit'), content: 'edited' },
         };
       });
 
@@ -8739,7 +8792,7 @@ describe('ChatSessionStore', () => {
           request:
             gesture.kind === 'send'
               ? { kind: 'send', message: gesture.message }
-              : { kind: 'edit', messageId: 'msg_edit', content: 'edited' },
+              : { kind: 'edit', messageId: testMessageId('msg_edit'), content: 'edited' },
         };
       });
 
@@ -8750,7 +8803,7 @@ describe('ChatSessionStore', () => {
       await Promise.resolve();
       const edited = store.requestTurn(testChatId('chat_send_then_edit'), {
         kind: 'edit',
-        messageId: 'msg_edit',
+        messageId: testMessageId('msg_edit'),
         text: 'edited',
       });
       admitted.resolve();
@@ -8769,7 +8822,7 @@ describe('ChatSessionStore', () => {
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps();
       const previous: MyUIMessage = {
-        id: 'obsolete-user',
+        id: testMessageId('obsolete-user'),
         role: 'user',
         parts: [{ type: 'text', text: 'Old source' }],
       };
@@ -8833,7 +8886,7 @@ describe('ChatSessionStore', () => {
           logRow(2, {
             runId,
             type: 'message.appended',
-            message: { id: 'deferred-reply', role: 'assistant', content: 'The bracket is ready.' },
+            message: { id: testMessageId('deferred-reply'), role: 'assistant', content: 'The bracket is ready.' },
           }),
           lifecycleRow(3, 'completed', runId),
         ]);
@@ -8889,7 +8942,7 @@ describe('ChatSessionStore', () => {
           logRow(2, {
             runId: testRunId('run_retried'),
             type: 'message.appended',
-            message: { id: 'retried-reply', role: 'assistant', content: 'Back again.' },
+            message: { id: testMessageId('retried-reply'), role: 'assistant', content: 'Back again.' },
           }),
           lifecycleRow(3, 'completed', testRunId('run_retried')),
         ]);
@@ -8929,7 +8982,7 @@ describe('ChatSessionStore', () => {
           logRow(2, {
             runId: testRunId('run_created'),
             type: 'message.appended',
-            message: { id: 'created-reply', role: 'assistant', content: 'Hello.' },
+            message: { id: testMessageId('created-reply'), role: 'assistant', content: 'Hello.' },
           }),
           lifecycleRow(3, 'completed', testRunId('run_created')),
         ]);
@@ -9307,7 +9360,7 @@ describe('ChatSessionStore', () => {
             logRow(2, {
               runId: testRunId('run_partial'),
               type: 'message.appended',
-              message: { id: 'partial-reply', role: 'assistant', content: 'Part.' },
+              message: { id: testMessageId('partial-reply'), role: 'assistant', content: 'Part.' },
             }),
           ],
           { cursor: 0, endCursor: 50 },
@@ -9400,7 +9453,7 @@ describe('ChatSessionStore', () => {
             logRow(2, {
               runId: testRunId('run_rescan_failed'),
               type: 'message.appended',
-              message: { id: 'rescan-reply', role: 'assistant', content: 'Part.' },
+              message: { id: testMessageId('rescan-reply'), role: 'assistant', content: 'Part.' },
             }),
           ],
           { cursor: 0, endCursor: 50 },
@@ -9418,7 +9471,7 @@ describe('ChatSessionStore', () => {
       store.setDependencies(deps);
 
       const pendingUserMessage: MyUIMessage = {
-        id: 'msg_orphan_pending',
+        id: testMessageId('msg_orphan_pending'),
         role: 'user',
         parts: [{ type: 'text', text: 'do not auto run' }],
         metadata: { createdAt: 1, status: 'pending' },
@@ -9737,7 +9790,10 @@ describe('ChatSessionStore — composer records (W7)', () => {
       composerPath(projectId, chatId),
       /* The composer record holds the editor's raw text, which `buildUserMessage` would trim. */
       new TextEncoder().encode(
-        JSON.stringify({ version: 1, draft: { id: '', role: 'user', parts: [{ type: 'text', text: draft }] } }),
+        JSON.stringify({
+          version: 1,
+          draft: { id: '', role: 'user', parts: [{ type: 'text', text: draft }] },
+        }),
       ),
     );
     await client.writeFile(
@@ -10089,7 +10145,7 @@ describe('ChatSessionStore — unread restore and live-record deletion (W8)', ()
     const { store } = openStore(client);
     const session = store.acquire(chatId, projectId);
     const draft = (text: string): MyUIMessage => ({
-      id: 'draft',
+      id: testMessageId('draft'),
       role: 'user',
       metadata: { createdAt: 1, status: 'pending' },
       parts: [{ type: 'text', text }],
@@ -10530,9 +10586,9 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       seedPlacement(deps, chatId, placement);
       deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
       const prepared = {
-        id: 'queued_message',
+        id: testMessageId('queued_message'),
         requestId: testRunId('queued_request'),
-        message: { id: 'queued_message', role: 'user', parts: [{ type: 'text', text: 'queued' }] },
+        message: { id: testMessageId('queued_message'), role: 'user', parts: [{ type: 'text', text: 'queued' }] },
         command: {
           type: 'start',
           commandId: startCommandIdOf(testRunId('queued_request')),
@@ -10540,7 +10596,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
             chatId,
             runId: testRunId('queued_request'),
             trigger: 'submit',
-            message: { id: 'queued_message', role: 'user', content: 'queued' },
+            message: { id: testMessageId('queued_message'), role: 'user', content: 'queued' },
           },
         },
       };

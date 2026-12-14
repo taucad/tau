@@ -17,6 +17,7 @@ import type {
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** W1: ordered, durable event-log port owned by the active host. @public */
 export type DurableEventLog = EventLogAppender;
@@ -73,20 +74,20 @@ export type ModelStreamEvent =
   | {
       readonly type: 'tool-input-start';
       readonly contentIndex?: number | undefined;
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly toolName: string;
     }
   | {
       readonly type: 'tool-input-delta';
       readonly contentIndex: number;
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly toolName: string;
       readonly delta: string;
     }
   | {
       readonly type: 'tool-input';
       readonly contentIndex?: number | undefined;
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly toolName: string;
       readonly input: JsonValue;
       readonly thoughtSignature?: string | undefined;
@@ -98,7 +99,7 @@ export type ModelStreamEvent =
 type AgentLiveEventBase = {
   readonly chatId: ChatId;
   readonly runId: string;
-  readonly messageId: string;
+  readonly messageId: MessageId;
   readonly contentIndex: number;
 };
 
@@ -135,24 +136,24 @@ export type AgentLiveEvent =
     })
   | (AgentLiveEventBase & {
       readonly type: 'tool-input-start';
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly toolName: string;
     })
   | (AgentLiveEventBase & {
       readonly type: 'tool-input-delta';
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly toolName: string;
       readonly delta: string;
     })
   | (AgentLiveEventBase & {
       readonly type: 'tool-input-end';
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly toolName: string;
       readonly input: JsonValue;
     })
   | (AgentLiveEventBase & {
       readonly type: 'tool-output-update';
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly toolName: string;
       readonly output: JsonValue;
       readonly isError: boolean;
@@ -322,7 +323,7 @@ export type ModelInvocationBinding = {
 /** Input for one direct in-host tool dispatch. @public */
 export type HostToolInvocation = {
   /** Stable model-issued tool-call identity. */
-  readonly toolCallId: string;
+  readonly toolCallId: ToolCallId;
   /** Registered tool name. */
   readonly toolName: string;
   /** Validated tool input. */
@@ -509,7 +510,7 @@ export type HostRun = {
   /** Client-generated execution identity. */
   readonly runId: string;
   /** User-message identity that serves as the turn id. */
-  readonly turnId: string;
+  readonly turnId: TurnId;
   /** Current durable lifecycle state. */
   readonly state: RunLifecycleState;
 };
@@ -539,17 +540,18 @@ export type HostRunSnapshot = HostRun & {
 };
 
 /** One attempt of one agent run against one checkout (I9, D15). `turnId` is the user message id. @public */
-export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: string; runId: string; attempt: number }>;
+export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: string; attempt: number }>;
 
 /**
  * An attempt key as the placement answers it. The placement stores the key in its lease records, and
- * `@taucad/revisions` declares it again without the chat id kind it cannot import, so the chat id it answers is text:
- * a consumer reads it against the chat it asked about, or parses it and leaves the one lease that does not parse.
+ * `@taucad/revisions` declares it again without the chat and turn id kinds, so the chat and turn ids it answers are
+ * text: a consumer reads them against the attempt it asked about, or parses them and leaves the one lease that does not
+ * parse.
  *
  * @public
  */
 export type PlacedAttemptKey = {
-  readonly [Field in keyof TurnAttemptKey]: Field extends 'chatId' ? string : TurnAttemptKey[Field];
+  readonly [Field in keyof TurnAttemptKey]: Field extends 'chatId' | 'turnId' ? string : TurnAttemptKey[Field];
 };
 
 /** What every verb that addresses one attempt takes: the request id every answer echoes (D14), and the key. @public */
@@ -598,10 +600,10 @@ export type TurnSettlementRow = Readonly<{ runId: string; attempt: number }> &
     | (Omit<TurnFailedLogEvent, keyof LogEventBase> & Readonly<{ code?: string | undefined }>)
   );
 
-/** A settlement row as the placement answers it: its chat id is text, as in {@link PlacedAttemptKey}. @public */
+/** A settlement row as the placement answers it: its chat and turn ids are text, as in {@link PlacedAttemptKey}. @public */
 export type PlacedSettlementRow = TurnSettlementRow extends infer Row
   ? Row extends unknown
-    ? Omit<Row, 'chatId'> & Readonly<{ chatId: string }>
+    ? Omit<Row, 'chatId' | 'turnId'> & Readonly<{ chatId: string; turnId: string }>
     : never
   : never;
 

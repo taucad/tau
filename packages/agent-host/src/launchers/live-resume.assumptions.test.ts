@@ -38,7 +38,7 @@ import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
@@ -147,7 +147,7 @@ const checkpointedModel = (): {
       yield {
         type: 'tool-input',
         contentIndex: 1,
-        toolCallId: 'call-live-resume',
+        toolCallId: testToolCallId('call-live-resume'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
       } as const;
@@ -268,7 +268,7 @@ const start = async (host: AgentLauncher): ReturnType<AgentLauncher['execute']> 
       chatId,
       runId: testRunId('run-live-resume'),
       trigger: 'submit',
-      message: { id: 'user-1', role: 'user', content: 'hello' },
+      message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
     },
   });
 
@@ -341,7 +341,7 @@ const twoStepModel = (): { modelTransport: ModelTransport; secondStarted: Promis
         yield {
           type: 'tool-input',
           contentIndex: 1,
-          toolCallId: 'call-first-step',
+          toolCallId: testToolCallId('call-first-step'),
           toolName: 'read_file',
           input: { targetFile: 'main.ts' },
         } as const;
@@ -436,16 +436,20 @@ describe('LiveResume host assumption: a late subscriber', () => {
 describe('LiveResume host assumption: a relaying worker (W3)', () => {
   afterEach(closeRelayFixture);
 
-  const textStart = (messageId: string): AgentLiveEventPayload => ({ type: 'text-start', messageId, contentIndex: 0 });
+  const textStart = (messageId: string): AgentLiveEventPayload => ({
+    type: 'text-start',
+    messageId: testMessageId(messageId),
+    contentIndex: 0,
+  });
   const textDelta = (messageId: string, delta: string): AgentLiveEventPayload => ({
     type: 'text-delta',
-    messageId,
+    messageId: testMessageId(messageId),
     contentIndex: 0,
     delta,
   });
   const textEnd = (messageId: string, content: string): AgentLiveEventPayload => ({
     type: 'text-end',
-    messageId,
+    messageId: testMessageId(messageId),
     contentIndex: 0,
     content,
   });

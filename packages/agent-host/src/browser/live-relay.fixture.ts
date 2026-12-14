@@ -17,7 +17,7 @@ import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -148,7 +148,7 @@ export const startTurn = async (
       chatId,
       runId: testRunId(runId),
       trigger: 'submit',
-      message: { id: `user-${runId}`, role: 'user', content: 'Go.' },
+      message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'Go.' },
       config: { systemPrompt: 'You are Tau.', toolChoice: 'none', agent: { kind: 'acp', id: 'stub-agent' } },
     },
   });

@@ -7,6 +7,7 @@
  * text checkpoint is E23) lives inside the `lentTurn` actor for exactly one lend.
  */
 
+import { messageIdSchema } from '@taucad/agent-host/wire';
 import { createAsyncLogic, createCallbackLogic } from 'xstate';
 
 import type { ExternalAgentLogEvent, ProviderMessage } from '@taucad/agent-host';
@@ -213,7 +214,7 @@ export const provideAcpSession = (effects: AcpSessionEffects): typeof acpSession
               {
                 type: 'message.appended',
                 message: {
-                  id: effects.createId(),
+                  id: messageIdSchema.parse(effects.createId()),
                   role: 'assistant',
                   content: [{ type: 'text', text: input.opening.notice }],
                   metadata: { tauInternal: { kind: 'external-tool', origin: 'external', agentId: input.adapter.id } },

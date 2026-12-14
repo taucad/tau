@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
 import type { ChatId } from '@taucad/project-core/chat-id';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -250,7 +250,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
               chatId: defaultTestChatId,
               runId: gesture.requestId!,
               trigger: 'submit',
-              message: { id: gesture.message.id, role: 'user', content: 'activity' },
+              message: { id: testMessageId(gesture.message.id), role: 'user', content: 'activity' },
             },
           },
         }
@@ -524,7 +524,11 @@ describe('hooks resolution rules', () => {
         [
           logRow(2, {
             type: 'message.appended',
-            message: { id: 'assistant_1', role: 'assistant', content: [{ type: 'text', text: 'Streaming' }] },
+            message: {
+              id: testMessageId('assistant_1'),
+              role: 'assistant',
+              content: [{ type: 'text', text: 'Streaming' }],
+            },
           }),
         ],
         2,
@@ -653,8 +657,12 @@ describe('hooks resolution rules', () => {
         input,
       }) as unknown as MyUIMessage['parts'][number];
     const list = { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }] };
-    const older: MyUIMessage = { id: 'older', role: 'assistant', parts: [update('todos-1', list)] };
-    const newer: MyUIMessage = { id: 'newer', role: 'assistant', parts: [update('todos-2', { chatId: 'chat_01' })] };
+    const older: MyUIMessage = { id: testMessageId('older'), role: 'assistant', parts: [update('todos-1', list)] };
+    const newer: MyUIMessage = {
+      id: testMessageId('newer'),
+      role: 'assistant',
+      parts: [update('todos-2', { chatId: 'chat_01' })],
+    };
 
     const first = presentMessages([older, newer]);
     // The newer update's input is malformed, so the card stays on the older one.
@@ -676,11 +684,18 @@ describe('hooks resolution rules', () => {
     await waitFor(() => {
       expect(result.current.store.get(testChatId('chat_middle_replace'))).toBeDefined();
     });
-    const assistant = (text: string) => ({ id: 'step-1', role: 'assistant', content: [{ type: 'text', text }] });
+    const assistant = (text: string) => ({
+      id: testMessageId('step-1'),
+      role: 'assistant',
+      content: [{ type: 'text', text }],
+    });
     act(() => {
       publishLogRows(result.current.store, testChatId('chat_middle_replace'), [
         ...runningRows(),
-        logRow(2, { type: 'message.appended', message: { id: 'first', role: 'user', content: 'first' } }),
+        logRow(2, {
+          type: 'message.appended',
+          message: { id: testMessageId('first'), role: 'user', content: 'first' },
+        }),
         logRow(3, { type: 'message.appended', message: assistant('old') }),
         lifecycleRow(4, 'completed'),
         lifecycleRow(5, 'admitted', testRunId('run_2')),
@@ -688,7 +703,7 @@ describe('hooks resolution rules', () => {
         logRow(7, {
           runId: testRunId('run_2'),
           type: 'message.appended',
-          message: { id: 'last', role: 'user', content: 'last' },
+          message: { id: testMessageId('last'), role: 'user', content: 'last' },
         }),
       ]);
     });
@@ -701,7 +716,13 @@ describe('hooks resolution rules', () => {
       publishLogRows(
         result.current.store,
         testChatId('chat_middle_replace'),
-        [logRow(8, { type: 'message.envelope-replaced', messageId: 'step-1', replacement: assistant('new') })],
+        [
+          logRow(8, {
+            type: 'message.envelope-replaced',
+            messageId: testMessageId('step-1'),
+            replacement: assistant('new'),
+          }),
+        ],
         8,
       );
     });

@@ -8,7 +8,7 @@ import { parseLogEvent } from '#log/event-schema.js';
 import { parseEventLog, serializeLogEvent } from '#log/serialization.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type { AgentLogEvent, LogEventBase, MessageAppendedEvent, ProviderMessage } from '#log/event-types.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const base = (sequence: number): LogEventBase => ({
   version: 1,
@@ -28,24 +28,24 @@ const lifecycleRow = (sequence: number): AgentLogEvent => ({
 const messageFor = (index: number): ProviderMessage => {
   const role = index % 4;
   if (role === 0) {
-    return { id: `message-${index}`, role: 'user', content: { index } };
+    return { id: testMessageId(`message-${index}`), role: 'user', content: { index } };
   }
   if (role === 1) {
-    return { id: `message-${index}`, role: 'assistant', content: [{ type: 'text', text: `${index}` }] };
+    return { id: testMessageId(`message-${index}`), role: 'assistant', content: [{ type: 'text', text: `${index}` }] };
   }
   if (role === 2) {
     return {
-      id: `message-${index}`,
+      id: testMessageId(`message-${index}`),
       role: 'tool-input',
-      toolCallId: `call-${index}`,
+      toolCallId: testToolCallId(`call-${index}`),
       toolName: 'inspect',
       content: { index },
     };
   }
   return {
-    id: `message-${index}`,
+    id: testMessageId(`message-${index}`),
     role: 'tool-output',
-    toolCallId: `call-${index - 1}`,
+    toolCallId: testToolCallId(`call-${index - 1}`),
     toolName: 'inspect',
     content: { index },
     isError: false,
@@ -129,7 +129,7 @@ describe('event-log reducer properties', () => {
 
   it('keeps a committed projection prefix byte-stable', () => {
     const events = appendEvents(3);
-    const projected: ProviderMessage = { id: 'message-3', role: 'user', content: 'next turn' };
+    const projected: ProviderMessage = { id: testMessageId('message-3'), role: 'user', content: 'next turn' };
     const projection: AgentLogEvent = {
       ...base(3),
       type: 'turn.history-projection-committed',
@@ -147,7 +147,7 @@ describe('event-log reducer properties', () => {
   it('applies replacement, snapshot refresh, and compaction without reordering survivors', () => {
     const [user, tool, assistant] = appendEvents(3);
     const replacement = { ...tool!.message, content: { persistedAt: '.tau/tool-output.txt' } };
-    const summary: ProviderMessage = { id: 'summary-1', role: 'user', content: 'summary' };
+    const summary: ProviderMessage = { id: testMessageId('summary-1'), role: 'user', content: 'summary' };
     const events: AgentLogEvent[] = [
       user!,
       tool!,
@@ -406,8 +406,8 @@ describe('event-log appender durability', () => {
       log.append({
         ...base(1),
         type: 'message.envelope-replaced',
-        messageId: 'missing-message',
-        replacement: { id: 'missing-message', role: 'user', content: 'replacement' },
+        messageId: testMessageId('missing-message'),
+        replacement: { id: testMessageId('missing-message'), role: 'user', content: 'replacement' },
       }),
     ).rejects.toMatchObject({ name: 'EventLogError', code: 'HISTORY_INVALID' });
     expect(append).not.toHaveBeenCalled();
@@ -440,11 +440,11 @@ describe('event-log appender durability', () => {
     await Promise.all([
       record.append({
         type: 'message.appended',
-        message: { id: 'concurrent-1', role: 'user', content: 'first' },
+        message: { id: testMessageId('concurrent-1'), role: 'user', content: 'first' },
       }),
       record.append({
         type: 'message.appended',
-        message: { id: 'concurrent-2', role: 'user', content: 'second' },
+        message: { id: testMessageId('concurrent-2'), role: 'user', content: 'second' },
       }),
     ]);
 
@@ -576,7 +576,7 @@ describe('event-log appender durability', () => {
     const large = (sequence: number): AgentLogEvent => ({
       ...base(sequence),
       type: 'message.appended',
-      message: { id: `large-${sequence}`, role: 'user', content: 'x'.repeat(400_000) },
+      message: { id: testMessageId(`large-${sequence}`), role: 'user', content: 'x'.repeat(400_000) },
     });
     for (const event of [large(0), large(1), large(2)]) {
       // oxlint-disable-next-line no-await-in-loop -- the fixture preserves physical append order.

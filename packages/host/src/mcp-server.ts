@@ -57,8 +57,15 @@ import { createMcpViewerPartThumbnails } from '#mcp-viewer-thumbnails.js';
 import type { ViewerThumbnailRuntime } from '#mcp-viewer-thumbnails.js';
 import type { SourceSnapshotter } from '#mcp-viewer-share.js';
 import { prepareKernelToolName } from '#prepare-kernel-tool.js';
-import type { ChatId } from '@taucad/agent-host/wire';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, ToolCallId } from '@taucad/agent-host/wire';
+
+/* An MCP client names its own call: its id is parsed where the call reaches the registry, and one no tool-call id
+ * parses is refused there rather than recorded. */
+const refusedToolCallId: TauMcpRpcFailure = {
+  errorCode: 'INVALID_TOOL_CALL_ID',
+  message: 'The call names no tool-call id Tau accepts: 1 to 8192 characters.',
+};
 
 /**
  * Milliseconds a host-minted capability may live.
@@ -714,8 +721,12 @@ export const createHostMcpEndpoint = (options: HostMcpEndpointOptions): HostMcpE
           message: 'This ACP session has no active Tau turn.',
         };
       }
+      const toolCallId = toolCallIdSchema.safeParse(dispatchOptions.toolCallId);
+      if (!toolCallId.success) {
+        return refusedToolCallId;
+      }
       const pending = options.registry.invoke({
-        toolCallId: dispatchOptions.toolCallId,
+        toolCallId: toolCallId.data,
         toolName: tool,
         /* The run this capability was minted for. A candidate turn reopens its
          * vendor session — and remints — in its own checkout (`acp/run.ts`
@@ -992,7 +1003,7 @@ export const serveLocalHostMcp = async (
     readonly tool: HostMcpAllowedTool;
     readonly args: Readonly<Record<string, unknown>>;
     readonly call: {
-      readonly toolCallId: string;
+      readonly toolCallId: ToolCallId;
       readonly signal?: AbortSignal | undefined;
       readonly progress?: TauMcpDispatchOptions['progress'];
     };
@@ -1021,11 +1032,15 @@ export const serveLocalHostMcp = async (
     if ('errorCode' in route) {
       return route;
     }
+    const toolCallId = toolCallIdSchema.safeParse(dispatchOptions.toolCallId);
+    if (!toolCallId.success) {
+      return refusedToolCallId;
+    }
     const result = await invokeIn({
       workspaceRoot,
       tool: route.tool,
       args: route.args,
-      call: dispatchOptions,
+      call: { ...dispatchOptions, toolCallId: toolCallId.data },
     });
     const presented = await present({ save, signals: [dispatchOptions.signal] }, route.tool, result).catch(
       (error: unknown) => hostFault(route.tool, error),

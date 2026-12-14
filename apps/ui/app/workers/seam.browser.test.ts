@@ -30,7 +30,7 @@ import { openBrowserProjectHost } from '#workers/agent-host.impl.js';
 import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { livePlacementPort } from '#workers/test/agent-host-resident.fixture.js';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 
 /** Which fault the owner suffers on its next `start`. */
 type Fault = 'none' | 'die-before-effect' | 'die-after-effect' | 'hang' | 'slow';
@@ -367,7 +367,7 @@ const start = async (seam: Harness): Promise<CommandAnswer> => {
       chatId,
       runId: testRunId('run-1'),
       trigger: 'submit',
-      message: { id: 'user-1', role: 'user', content: 'hello' },
+      message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
     },
   });
   if (answer.status === 'refused') {

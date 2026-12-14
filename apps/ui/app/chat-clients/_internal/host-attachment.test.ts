@@ -18,7 +18,7 @@ import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chunksOf, chatProjectionLogic } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment, remoteReadRetryMilliseconds } from '#chat-clients/_internal/host-attachment.js';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId } from '#services/agent-ids.fixture.js';
 
 const healthy = { historyIntact: true, newerHistory: false, quarantined: false };
 const lifecycleFact = (
@@ -55,7 +55,7 @@ describe('hostAttachment', () => {
         logRow(index + 1, {
           runId: 'new-run',
           type: 'message.appended',
-          message: { id: `reply-${index}`, role: 'assistant', content: `Replacement ${index}` },
+          message: { id: testMessageId(`reply-${index}`), role: 'assistant', content: `Replacement ${index}` },
         }),
       ),
       lifecycleRow(256, 'completed', 'new-run'),
@@ -211,7 +211,7 @@ describe('hostAttachment', () => {
         chatId: testChatId('chat_1'),
         sourceGeneration: 'new-writer',
         runId: 'run_1',
-        messageId: 'new-reply',
+        messageId: testMessageId('new-reply'),
         contentIndex: 0,
         delta: 'first live prefix',
         offset: 0,
@@ -1237,7 +1237,7 @@ describe('hostAttachment', () => {
         chatId: testChatId('chat_1'),
         sourceGeneration: 'writer-source',
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'only first prefix',
         offset: 0,
@@ -1347,7 +1347,7 @@ describe('hostAttachment', () => {
         chatId: testChatId('chat_1'),
         sourceGeneration: 'new-source',
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'held live prefix',
         offset: 0,
@@ -1505,7 +1505,7 @@ describe('hostAttachment', () => {
           type: 'text-delta',
           chatId: testChatId('chat_1'),
           runId: 'run_1',
-          messageId: 'assistant-1',
+          messageId: testMessageId('assistant-1'),
           contentIndex: 0,
           delta: 'replacement',
         },
@@ -1657,7 +1657,7 @@ describe('hostAttachment', () => {
         sourceGeneration: 'writer-1',
         chatId: testChatId('chat_1'),
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'Projection reasoning alpha.',
         offset: 0,
@@ -1726,7 +1726,7 @@ describe('hostAttachment', () => {
       sourceGeneration: 'writer-1',
       chatId: testChatId('chat_1'),
       runId: 'run_1',
-      messageId: 'assistant-1',
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       offset: 0,
@@ -1789,7 +1789,7 @@ describe('hostAttachment', () => {
       sourceGeneration: 'writer-1',
       chatId: testChatId('chat_1'),
       runId: 'run_1',
-      messageId: 'assistant-1',
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       offset: 0,
@@ -1812,7 +1812,7 @@ describe('hostAttachment', () => {
           runId: 'run_1',
           type: 'message.appended',
           message: {
-            id: 'assistant-1',
+            id: testMessageId('assistant-1'),
             role: 'assistant',
             content: [{ type: 'text', text: 'Partial' }],
           },
@@ -1883,7 +1883,7 @@ describe('hostAttachment', () => {
       sourceGeneration: 'writer-1',
       chatId: testChatId('chat_1'),
       runId: 'run_1',
-      messageId: 'assistant-1',
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       offset: 0,
@@ -2348,7 +2348,7 @@ const stagedAttachment = async () => {
     live: (sourceGeneration: string, runId: string, delta: string): void => {
       const block = {
         chatId: testChatId('chat_1'),
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         sourceGeneration,
         runId,

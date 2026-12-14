@@ -18,6 +18,7 @@
  *
  * @module
  */
+import type { ToolCallId } from '@taucad/agent-host/wire';
 import { toolName } from '@taucad/chat/constants';
 import { slugifyTargetFile, writeArtifactSet } from '@taucad/chat/rpc';
 import type { RpcFileSystem } from '@taucad/chat/rpc';
@@ -76,7 +77,7 @@ export const toolResultLimit = (name: string): number => perToolLimit[name] ?? d
  * @returns The project-relative path.
  * @public
  */
-export const retainedResultPath = (toolCallId: string): string =>
+export const retainedResultPath = (toolCallId: ToolCallId): string =>
   `.tau/artifacts/${slugifyTargetFile(toolCallId)}__tool-result-txt/result.txt`;
 
 const isJsonObject = (value: JsonValue): value is JsonObject =>

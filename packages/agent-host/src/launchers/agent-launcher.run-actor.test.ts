@@ -17,7 +17,7 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type { ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
@@ -158,7 +158,12 @@ const execute = async (launcher: AgentLauncher, command: Omit<HostCommand, 'comm
 const startRun = async (launcher: AgentLauncher, chatId: ChatId, runId: RunId): Promise<CommandAnswer> =>
   execute(launcher, {
     type: 'start',
-    payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
+    payload: {
+      chatId,
+      runId,
+      trigger: 'submit',
+      message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'hello' },
+    },
   });
 
 /** Poll a condition over the durable rows. */
@@ -190,7 +195,7 @@ const completedTurn = (runId: RunId): ReadonlyArray<Record<string, unknown>> => 
     runId,
     type: 'turn.history-projection-committed',
     retainedMessageIds: [],
-    message: { id: `user-${runId}`, role: 'user', content: 'First.' },
+    message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'First.' },
     context: {
       version: 1,
       systemPrompt: 'You are Tau.',
@@ -204,7 +209,7 @@ const completedTurn = (runId: RunId): ReadonlyArray<Record<string, unknown>> => 
   {
     runId,
     type: 'message.appended',
-    message: { id: `assistant-${runId}`, role: 'assistant', content: [{ type: 'text', text: 'Done.' }] },
+    message: { id: testMessageId(`assistant-${runId}`), role: 'assistant', content: [{ type: 'text', text: 'Done.' }] },
   },
   { runId, type: 'run.lifecycle', state: 'completed', attempt: 1 },
 ];
@@ -466,7 +471,7 @@ describe('the run actor on the daemon (W7)', () => {
         runId: testRunId('run-2'),
         trigger: 'edit',
         retainedMessageIds: [],
-        message: { id: 'user-run-1', role: 'user', content: 'First, edited.' },
+        message: { id: testMessageId('user-run-1'), role: 'user', content: 'First, edited.' },
         config: { systemPrompt: 'You are Tau.', toolChoice: 'auto', agent: { kind: 'acp', id: 'missing-agent' } },
       },
     });
@@ -510,7 +515,7 @@ describe('the run actor on the daemon (W7)', () => {
    */
   it('should answer a replayed start with its admission, and resume the abandoned run without committing its turn again', async () => {
     const root = await makeRoot();
-    const message = { id: 'user-uncommitted', role: 'user', content: 'Journaled.' } as const;
+    const message = { id: testMessageId('user-uncommitted'), role: 'user', content: 'Journaled.' } as const;
     await seed(root, testChatId('chat-journal'), [
       {
         runId: testRunId('run-journal'),

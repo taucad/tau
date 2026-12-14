@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { defineCommand } from 'citty';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import { generateCommandId, generateMessageId, generateRunId } from '@taucad/agent-host/wire';
 import type { ChatId, CommandAnswer } from '@taucad/agent-host/wire';
 
 import {
@@ -294,7 +293,7 @@ const runCommand = defineCommand({
           chatId,
           runId,
           trigger: 'submit',
-          message: { id: randomUUID(), role: 'user', content: prompt },
+          message: { id: generateMessageId(), role: 'user', content: prompt },
           ...(args.agent === undefined
             ? {}
             : {

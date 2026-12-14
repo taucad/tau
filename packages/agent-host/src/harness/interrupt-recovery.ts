@@ -1,3 +1,5 @@
+import type { MessageId, ToolCallId } from '@taucad/project-core/chat-history-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import type { JsonObject, JsonValue, ProviderMessage, UserProviderMessage } from '#log/event-types.js';
 
 const interruptCauses = ['USER_INTERRUPTED', 'CLIENT_DISCONNECTED', 'STREAM_ERROR'] as const;
@@ -42,7 +44,13 @@ const toolCalls = (message: ProviderMessage | undefined) =>
       )
     : [];
 
-const shortHash = async (value: string): Promise<string> => {
+/**
+ * The first 16 hex digits of a value's SHA-256: a short, stable name for text that may be long.
+ *
+ * @param value - The text to name.
+ * @returns 16 lowercase hex digits.
+ */
+export const shortHash = async (value: string): Promise<string> => {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, '0'))
@@ -119,8 +127,8 @@ const isEmptyEndedReply = (message: ProviderMessage | undefined): boolean =>
  * @returns The `tool-output` message that answers the call.
  */
 export const interruptedToolOutput = (input: {
-  readonly id: string;
-  readonly toolCallId: string;
+  readonly id: MessageId;
+  readonly toolCallId: ToolCallId;
   readonly toolName: string;
   readonly timestamp: number;
 }): Extract<ProviderMessage, { readonly role: 'tool-output' }> => ({
@@ -201,7 +209,7 @@ export const createInterruptRecoveryMessage = async (input: {
       causeCount = count;
     }
   }
-  const byCall = new Map(outputs.map((output) => [output.toolCallId, output]));
+  const byCall = new Map<string, (typeof outputs)[number]>(outputs.map((output) => [output.toolCallId, output]));
   const completedCount = calls.filter((call) => {
     const output = byCall.get(call.id);
     return output !== undefined && interruptCause(output) === undefined;
@@ -217,7 +225,7 @@ export const createInterruptRecoveryMessage = async (input: {
       .toSorted((left, right) => left.localeCompare(right))
       .join(':');
   const signature = await shortHash(`${seed}:${ending ?? cause}`);
-  const id = `tau:interrupt-recovery:${signature}`;
+  const id = messageIdSchema.parse(`tau:interrupt-recovery:${signature}`);
   if (input.messages.some((message) => message.id === id)) {
     return undefined;
   }

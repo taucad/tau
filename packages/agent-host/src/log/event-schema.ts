@@ -5,6 +5,7 @@ import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import type { AgentLogEvent, FileRefContentBlock, JsonValue } from '#log/event-types.js';
 import { modelAttemptIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema, toolCallIdSchema, turnIdOf, turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 const nonEmptyString = z.string().min(1);
 const opaqueInvocationId = z
@@ -55,7 +56,7 @@ const compactionTraceSchema = z.looseObject({
   summary: z.enum(['generated', 'placeholder']).optional(),
   overBudget: z.boolean().optional(),
   discardedOverflowError: z.string().optional(),
-  anchor: z.object({ messageId: z.string(), tokens: z.number().nonnegative() }).optional(),
+  anchor: z.object({ messageId: messageIdSchema, tokens: z.number().nonnegative() }).optional(),
 });
 const metadataSchema = z
   .object({
@@ -111,7 +112,7 @@ export const fileRefBlockSchema: z.ZodType<FileRefContentBlock> = z.strictObject
   byteLength: z.number().int().nonnegative().optional(),
   filename: nonEmptyString.optional(),
 });
-const messageBase = { id: nonEmptyString };
+const messageBase = { id: messageIdSchema };
 const messageContent = { content: jsonValueSchema, metadata: metadataSchema.optional() };
 /*
  * The emitter's own tool-call facts. `kind` and `status` are open strings on
@@ -120,7 +121,7 @@ const messageContent = { content: jsonValueSchema, metadata: metadataSchema.opti
  */
 const toolCallProjectionSchema = z
   .object({
-    toolCallId: nonEmptyString,
+    toolCallId: toolCallIdSchema,
     kind: z.string().optional(),
     title: z.string().optional(),
     status: z.string().optional(),
@@ -150,7 +151,7 @@ export const providerMessageSchema = z.discriminatedUnion('role', [
   z.looseObject({
     ...messageBase,
     role: z.literal('tool-input'),
-    toolCallId: nonEmptyString,
+    toolCallId: toolCallIdSchema,
     toolName: nonEmptyString,
     call: toolCallProjectionSchema.optional(),
     ...messageContent,
@@ -158,7 +159,7 @@ export const providerMessageSchema = z.discriminatedUnion('role', [
   z.looseObject({
     ...messageBase,
     role: z.literal('tool-output'),
-    toolCallId: nonEmptyString,
+    toolCallId: toolCallIdSchema,
     toolName: nonEmptyString,
     call: toolCallProjectionSchema.optional(),
     content: jsonValueSchema,
@@ -261,7 +262,7 @@ const lifecycleEventSchema = z.looseObject({
 const committedHistoryEventSchema = z.looseObject({
   ...eventBase,
   type: z.literal('turn.history-projection-committed'),
-  retainedMessageIds: z.array(nonEmptyString),
+  retainedMessageIds: z.array(messageIdSchema),
   message: userProviderMessageSchema,
   context: turnContextSchema,
 });
@@ -269,24 +270,24 @@ const sharedEventShapes = {
   messageAppended: { type: z.literal('message.appended'), message: providerMessageSchema },
   messageEnvelopeReplaced: {
     type: z.literal('message.envelope-replaced'),
-    messageId: nonEmptyString,
+    messageId: messageIdSchema,
     replacement: providerMessageSchema,
     details: compactionTraceSchema.optional(),
   },
   historyCompacted: {
     type: z.literal('history.compacted'),
-    evictedMessageIds: z.array(nonEmptyString).min(1),
+    evictedMessageIds: z.array(messageIdSchema).min(1),
     summary: providerMessageSchema,
     details: compactionTraceSchema.optional(),
   },
   historyRewound: {
     type: z.literal('history.rewound'),
     trigger: z.enum(['retry', 'edit', 'regenerate']),
-    retainedMessageIds: z.array(nonEmptyString),
+    retainedMessageIds: z.array(messageIdSchema),
   },
   snapshotContextRefreshed: {
     type: z.literal('snapshot-context.refreshed'),
-    messageId: nonEmptyString,
+    messageId: messageIdSchema,
     content: jsonValueSchema,
   },
   safeguardRecordedNudge: {
@@ -313,19 +314,19 @@ const sharedEventShapes = {
     type: z.literal('approval.spent'),
     phase: z.enum(['spent', 'released']),
     interruptId: nonEmptyString,
-    toolCallId: nonEmptyString,
+    toolCallId: toolCallIdSchema,
     approvalKey: nonEmptyString,
   },
   turnChanged: {
     type: z.literal('turn.changed'),
-    turnId: nonEmptyString,
+    turnId: turnIdSchema,
     chatId: chatIdSchema,
     attempt: z.number().int().positive(),
     checkoutId: nonEmptyString,
   },
   turnFinalized: {
     type: z.literal('turn.finalized'),
-    turnId: nonEmptyString,
+    turnId: turnIdSchema,
     chatId: chatIdSchema,
     projectId: nonEmptyString,
     checkoutId: nonEmptyString.optional(),
@@ -338,13 +339,13 @@ const sharedEventShapes = {
   },
   turnConflicted: {
     type: z.literal('turn.conflicted'),
-    turnId: nonEmptyString,
+    turnId: turnIdSchema,
     chatId: chatIdSchema,
     checkoutId: nonEmptyString.optional(),
   },
   turnFailed: {
     type: z.literal('turn.failed'),
-    turnId: nonEmptyString,
+    turnId: turnIdSchema,
     chatId: chatIdSchema,
     checkoutId: nonEmptyString.optional(),
     reason: z.string(),
@@ -441,12 +442,12 @@ export const projectionEffectSchemas = [
       admission: z
         .strictObject({
           kind: z.enum(['tau', 'external']),
-          turnId: nonEmptyString,
+          turnId: turnIdSchema,
           message: userProviderMessageSchema,
         })
-        .refine((admission) => admission.turnId === admission.message.id)
+        .refine((admission) => admission.turnId === turnIdOf(admission.message.id))
         .optional(),
-      rewind: z.strictObject({ retainedMessageIds: z.array(z.string()) }).optional(),
+      rewind: z.strictObject({ retainedMessageIds: z.array(messageIdSchema) }).optional(),
     }),
   committedHistoryEventSchema.pick({ type: true, message: true }).strip(),
 ] as const;

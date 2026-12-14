@@ -10,7 +10,7 @@ import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.js';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId } from '#services/agent-ids.fixture.js';
 
 const chatId = testChatId('chat_local');
 const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } };
@@ -27,7 +27,7 @@ const delta = (text: string, sourceGeneration: string, runId = 'run_1'): SourceL
   type: 'text-delta',
   chatId,
   runId,
-  messageId: 'assistant_1',
+  messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   delta: text,
   sourceGeneration,
@@ -38,7 +38,7 @@ const openBlock: SourceLiveEvent = {
   type: 'text-start',
   chatId,
   runId: 'run_1',
-  messageId: 'assistant_1',
+  messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   sourceGeneration: 'host-a',
 };
@@ -48,7 +48,7 @@ const tailDelta = (text: string): SourceLiveEvent => ({
   type: 'text-delta',
   chatId,
   runId: 'run_1',
-  messageId: 'assistant_1',
+  messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   delta: text,
   offset: 0,

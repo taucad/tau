@@ -11,7 +11,7 @@ import type { LiveTail } from '#launchers/live-tail.js';
 import type { EventLogAppendOutcome } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const chatId = testChatId('chat-tail');
 const runId = 'run-tail';
@@ -21,7 +21,7 @@ const at = (generation: string) => ({ chatId, runId, sourceGeneration: generatio
 const start = (messageId: string, generation = 'g1'): SourceLiveEvent => ({
   ...at(generation),
   type: 'text-start',
-  messageId,
+  messageId: testMessageId(messageId),
 });
 
 const delta = (
@@ -31,7 +31,7 @@ const delta = (
 ): SourceLiveEvent => ({
   ...at(generation),
   type: 'text-delta',
-  messageId,
+  messageId: testMessageId(messageId),
   delta: text,
   ...(offset === undefined ? {} : { offset }),
 });
@@ -48,7 +48,7 @@ const lifecycle = (state: RunLifecycleState): AgentLogEvent => ({ ...base, type:
 
 const assistant = (id: string, checkpoint = false): AgentLogEvent => {
   const message: ProviderMessage = {
-    id,
+    id: testMessageId(id),
     role: 'assistant',
     content: [{ type: 'text', text: 'whatever' }],
     ...(checkpoint ? { metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } } } : {}),
@@ -75,7 +75,12 @@ const holding = (text: string): LiveTail => {
   tail.begin(chatId, 'g1');
   tail.observe(start('msg-a'));
   tail.observe(delta('msg-a', text));
-  const call = { ...at('g1'), messageId: 'msg-tool', toolName: 'read', toolCallId: 'call-streaming' } as const;
+  const call = {
+    ...at('g1'),
+    messageId: testMessageId('msg-tool'),
+    toolName: 'read',
+    toolCallId: testToolCallId('call-streaming'),
+  } as const;
   tail.observe({ ...call, type: 'tool-input-start' });
   tail.observe({ ...call, type: 'tool-input-delta', delta: '{"a"' });
   return tail;
@@ -97,7 +102,7 @@ describe('createLiveTail', () => {
 
     expect(tail.snapshot(chatId).events).toEqual([
       start('msg-a'),
-      { ...at('g1'), type: 'text-delta', messageId: 'msg-a', delta: 'Hello, world', offset: 0 },
+      { ...at('g1'), type: 'text-delta', messageId: testMessageId('msg-a'), delta: 'Hello, world', offset: 0 },
     ]);
   });
 
@@ -119,7 +124,13 @@ describe('createLiveTail', () => {
     tail.kill(chatId, 'fenced');
     tail.observe(delta('msg-a', ' after'));
     tail.observe(start('msg-b'));
-    tail.observe({ ...at('g1'), type: 'tool-input-start', messageId: 'msg-b', toolCallId: 'call-1', toolName: 'read' });
+    tail.observe({
+      ...at('g1'),
+      type: 'tool-input-start',
+      messageId: testMessageId('msg-b'),
+      toolCallId: testToolCallId('call-1'),
+      toolName: 'read',
+    });
 
     expect(tail.snapshot(chatId)).toEqual({ events: [], withheldInputs: new Set(['call-1']) });
     expect(tail.bytes).toBe(0);
@@ -198,7 +209,7 @@ describe('createLiveTail', () => {
 
   it("should charge a block's retained phase or reasoning summary against the chat cap", () => {
     const tail = opened();
-    const thinking = { ...at('g1'), messageId: 'msg-summary', contentIndex: 0 } as const;
+    const thinking = { ...at('g1'), messageId: testMessageId('msg-summary'), contentIndex: 0 } as const;
     tail.observe(start('msg-small'));
     tail.observe(delta('msg-small', 'small'));
     tail.observe({ ...thinking, type: 'thinking-start', reasoningSummary: 's'.repeat(20) });
@@ -207,7 +218,9 @@ describe('createLiveTail', () => {
     tail.observe({ ...thinking, type: 'thinking-delta', delta: 'x', reasoningSummary: 'r'.repeat(40) });
 
     /* Its text is one unit, but the summaries it holds pass the 100-byte cap: the block is dropped. */
-    expect(tail.snapshot(chatId).events.filter((event) => event.messageId === 'msg-summary')).toEqual([]);
+    expect(tail.snapshot(chatId).events.filter((event) => event.messageId === testMessageId('msg-summary'))).toEqual(
+      [],
+    );
     expect(sent(tail)).toEqual(['msg-small:small']);
     expect(tail.bytes).toBe('small'.length * 2);
   });
@@ -216,7 +229,7 @@ describe('createLiveTail', () => {
     /* At the default caps: the summary fits the chat cap and, on the wire, the subscriber budget. */
     const tail = createLiveTail();
     tail.begin(chatId, 'g1');
-    const thinking = { ...at('g1'), messageId: 'msg-summary' } as const;
+    const thinking = { ...at('g1'), messageId: testMessageId('msg-summary') } as const;
     const summary = 's'.repeat(30_000);
     tail.observe({ ...thinking, type: 'thinking-start' });
     tail.observe({ ...thinking, type: 'thinking-delta', delta: '', offset: 0, reasoningSummary: summary });
@@ -246,21 +259,33 @@ describe('createLiveTail', () => {
 
   it('should replay a tool call as its start and end, its latest progress, and withhold a streaming input', () => {
     const tail = opened();
-    const call = { ...at('g1'), messageId: 'msg-tool', toolName: 'read' } as const;
-    tail.observe({ ...call, type: 'tool-input-start', toolCallId: 'call-done' });
-    tail.observe({ ...call, type: 'tool-input-delta', toolCallId: 'call-done', delta: '{}' });
-    tail.observe({ ...call, type: 'tool-input-end', toolCallId: 'call-done', input: {} });
-    tail.observe({ ...call, type: 'tool-output-update', toolCallId: 'call-done', output: 1, isError: false });
-    tail.observe({ ...call, type: 'tool-output-update', toolCallId: 'call-done', output: 2, isError: false });
-    tail.observe({ ...call, type: 'tool-input-start', toolCallId: 'call-streaming' });
-    tail.observe({ ...call, type: 'tool-input-delta', toolCallId: 'call-streaming', delta: '{"a"' });
+    const call = { ...at('g1'), messageId: testMessageId('msg-tool'), toolName: 'read' } as const;
+    tail.observe({ ...call, type: 'tool-input-start', toolCallId: testToolCallId('call-done') });
+    tail.observe({ ...call, type: 'tool-input-delta', toolCallId: testToolCallId('call-done'), delta: '{}' });
+    tail.observe({ ...call, type: 'tool-input-end', toolCallId: testToolCallId('call-done'), input: {} });
+    tail.observe({
+      ...call,
+      type: 'tool-output-update',
+      toolCallId: testToolCallId('call-done'),
+      output: 1,
+      isError: false,
+    });
+    tail.observe({
+      ...call,
+      type: 'tool-output-update',
+      toolCallId: testToolCallId('call-done'),
+      output: 2,
+      isError: false,
+    });
+    tail.observe({ ...call, type: 'tool-input-start', toolCallId: testToolCallId('call-streaming') });
+    tail.observe({ ...call, type: 'tool-input-delta', toolCallId: testToolCallId('call-streaming'), delta: '{"a"' });
 
     expect(tail.snapshot(chatId)).toEqual({
       events: [
-        { ...call, type: 'tool-input-start', toolCallId: 'call-done' },
-        { ...call, type: 'tool-input-end', toolCallId: 'call-done', input: {} },
-        { ...call, type: 'tool-output-update', toolCallId: 'call-done', output: 2, isError: false },
-        { ...call, type: 'tool-input-start', toolCallId: 'call-streaming' },
+        { ...call, type: 'tool-input-start', toolCallId: testToolCallId('call-done') },
+        { ...call, type: 'tool-input-end', toolCallId: testToolCallId('call-done'), input: {} },
+        { ...call, type: 'tool-output-update', toolCallId: testToolCallId('call-done'), output: 2, isError: false },
+        { ...call, type: 'tool-input-start', toolCallId: testToolCallId('call-streaming') },
       ],
       withheldInputs: new Set(['call-streaming']),
     });

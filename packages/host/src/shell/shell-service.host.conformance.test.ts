@@ -30,7 +30,7 @@ import type { HostShell, ShellCheckout, ShellInput, ShellOutput } from '@taucad/
 import { createHostToolRegistry } from '#agent-tools.js';
 import { placementOver, scriptedTransport } from '#shell/tau-host.fixture.js';
 import type { ScriptedResponse } from '#shell/tau-host.fixture.js';
-import { testChatId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 
 const enabled = process.env['TAU_SHELL_CONFORMANCE'] === '1';
 const row = process.env['TAU_SHELL_CONFORMANCE_ROW'] ?? 'unnamed';
@@ -65,7 +65,12 @@ const checkouts = new Map<string, ShellCheckout>();
 let mode: 'ask' | 'bypass' = 'ask';
 
 const run = async (input: ShellInput, signal = new AbortController().signal): Promise<ShellOutput> =>
-  shell.run({ toolCallId: `call-${String(results.length + 1)}`, runId: testRunId('run-conformance'), signal, input });
+  shell.run({
+    toolCallId: testToolCallId(`call-${String(results.length + 1)}`),
+    runId: testRunId('run-conformance'),
+    signal,
+    input,
+  });
 
 const completed = (output: ShellOutput): Extract<ShellOutput, { status: 'completed' }> => {
   if (output.status !== 'completed') {
@@ -223,7 +228,12 @@ describe.runIf(enabled)('host shell conformance', () => {
       now: () => new Date(Date.UTC(2026, 9, 24, 0, 0, tick++)),
     });
     const admit = async (content: string) =>
-      host.admit({ chatId, runId, trigger: 'submit', message: { id: `turn-${label}`, role: 'user', content } });
+      host.admit({
+        chatId,
+        runId,
+        trigger: 'submit',
+        message: { id: testMessageId(`turn-${label}`), role: 'user', content },
+      });
     const outputOf = async (toolCallId: string) => {
       const snapshot = await host.snapshot(chatId);
       const message = snapshot.messages.find(

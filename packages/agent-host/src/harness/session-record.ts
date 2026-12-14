@@ -24,6 +24,8 @@ import {
   storeScreenshotImages,
 } from '#harness/screenshot-attachments.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { messageIdSchema, toolCallIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, ToolCallId } from '@taucad/project-core/chat-history-id';
 
 type WithoutBase<Event> = Event extends LogEventBase ? Omit<Event, Exclude<keyof LogEventBase, 'attempt'>> : never;
 
@@ -39,7 +41,7 @@ type WithoutBase<Event> = Event extends LogEventBase ? Omit<Event, Exclude<keyof
  * @param toolName - The tool's canonical name.
  * @returns The `call` projection, or `undefined` for a tool with no known kind.
  */
-const tauCallFacts = (toolCallId: string, toolName: string): ToolInputProviderMessage['call'] => {
+const tauCallFacts = (toolCallId: ToolCallId, toolName: string): ToolInputProviderMessage['call'] => {
   const kind = tauToolKinds.get(toolName);
   return kind === undefined ? undefined : { toolCallId, kind, nativeName: toolName };
 };
@@ -133,7 +135,7 @@ export const createProviderMetadataDiagnostic = (
 
 /** Carry the live stream id through pi's immutable message copies without persisting the marker. @internal */
 export const createLiveMessageIdentityDiagnostic = (
-  messageId: string,
+  messageId: MessageId,
   timestamp: number,
 ): AssistantMessageDiagnostic => ({
   type: liveMessageIdentityDiagnosticType,
@@ -143,11 +145,12 @@ export const createLiveMessageIdentityDiagnostic = (
 
 const liveMessageIdFromDiagnostics = (
   diagnostics: readonly AssistantMessageDiagnostic[] | undefined,
-): string | undefined => {
+): MessageId | undefined => {
   const value = diagnostics?.findLast((diagnostic) => diagnostic.type === liveMessageIdentityDiagnosticType)?.details?.[
     'messageId'
   ];
-  return typeof value === 'string' ? value : undefined;
+  const parsed = messageIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 };
 
 const providerMetadataFromDiagnostics = (
@@ -234,7 +237,7 @@ export type SessionRecord = {
 
 /** Stable provider-message identities for pi messages, which do not carry ids. @public */
 export class MessageIdentities {
-  readonly #ids = new WeakMap<AgentMessage, string>();
+  readonly #ids = new WeakMap<AgentMessage, MessageId>();
   readonly #metadata = new WeakMap<AgentMessage, ProviderMessageMetadata>();
   readonly #createId: () => string;
 
@@ -242,16 +245,16 @@ export class MessageIdentities {
     this.#createId = createId;
   }
 
-  public get(message: AgentMessage): string | undefined {
+  public get(message: AgentMessage): MessageId | undefined {
     return this.#ids.get(message);
   }
 
-  public id(message: AgentMessage): string {
+  public id(message: AgentMessage): MessageId {
     const current = this.#ids.get(message);
     if (current) {
       return current;
     }
-    const created = this.#createId();
+    const created = messageIdSchema.parse(this.#createId());
     this.#ids.set(message, created);
     return created;
   }
@@ -260,7 +263,7 @@ export class MessageIdentities {
     return this.#metadata.get(message);
   }
 
-  public set(message: AgentMessage, id: string, metadata?: ProviderMessageMetadata): void {
+  public set(message: AgentMessage, id: MessageId, metadata?: ProviderMessageMetadata): void {
     this.#ids.set(message, id);
     if (metadata) {
       this.#metadata.set(message, metadata);
@@ -708,11 +711,13 @@ export const piMessageToProvider = (message: AgentMessage, identities: MessageId
     throw new TypeError(`Unsupported pi session message role: ${String(message.role)}`);
   }
   const details = message.details as HostToolExecutionDetails | undefined;
-  const call = tauCallFacts(message.toolCallId, message.toolName);
+  // The provider minted the call's id: it is parsed here, where pi's message becomes Tau's.
+  const toolCallId = toolCallIdSchema.parse(message.toolCallId);
+  const call = tauCallFacts(toolCallId, message.toolName);
   return {
     id,
     role: 'tool-output',
-    toolCallId: message.toolCallId,
+    toolCallId,
     toolName: message.toolName,
     content: toJsonValue(details?.content ?? message.content),
     isError: message.isError,
@@ -728,8 +733,8 @@ export const piMessageToProvider = (message: AgentMessage, identities: MessageId
 
 /** Build the explicit tool-input row that pi otherwise keeps in an assistant block. @public */
 export const toolInputToProvider = (options: {
-  readonly id: string;
-  readonly toolCallId: string;
+  readonly id: MessageId;
+  readonly toolCallId: ToolCallId;
   readonly toolName: string;
   readonly input: unknown;
 }): ToolInputProviderMessage => {

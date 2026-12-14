@@ -16,7 +16,7 @@ import { createFakeShellProvider } from '@taucad/native-process-core/shell';
 
 import { createPermissionStore, permissionModeOfRun, recordShellCall } from '#permission-store.js';
 import type { PermissionLogEntry } from '#permission-store.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId } from '@taucad/agent-host/wire';
 
 let base = '';
@@ -226,7 +226,7 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
       permissionModeOf: permissionModeOfRun(store, project, (runId) => chats.get(runId)),
     });
     const call = (runId: string, approve?: HostToolApproval) => ({
-      toolCallId: `call-${runId}`,
+      toolCallId: toolCallIdSchema.parse(`call-${runId}`),
       runId,
       signal: new AbortController().signal,
       approve,

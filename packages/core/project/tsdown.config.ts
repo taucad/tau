@@ -10,6 +10,7 @@ const baseConfig: UserConfig = {
     'src/revision-id.ts',
     'src/checkout-id.ts',
     'src/chat-id.ts',
+    'src/chat-history-id.ts',
     'src/cloud-path.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',

@@ -57,7 +57,7 @@ import {
   fixtureRun,
   fixtureTimestamp,
 } from '#registry/machine.fixture.js';
-import { chatIdSchema, generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateRunId, messageIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 
 const machineRunId = generateRunId();
 
@@ -326,7 +326,7 @@ const run = async (
     machineSettings: emptySettings,
     confirmation: { pollInterval: 1, pollTimeout: 5 },
     now: () => Date.parse('2026-10-05T00:00:01.000Z'),
-  }).invoke({ toolCallId: 'call-1', signal: new AbortController().signal, ...call });
+  }).invoke({ toolCallId: toolCallIdSchema.parse('call-1'), signal: new AbortController().signal, ...call });
 
 const approveWith = (outcome: InterruptResolution['outcome'], before?: () => void) =>
   vi.fn<NonNullable<HostToolInvocation['approve']>>(async () => {
@@ -381,7 +381,12 @@ describe('machine tool registry', () => {
       testingEnabled: false,
     });
     const check = async (input: JsonValue) =>
-      registry.invoke({ toolCallId: 'call-1', toolName: 'check_job', input, signal: new AbortController().signal });
+      registry.invoke({
+        toolCallId: toolCallIdSchema.parse('call-1'),
+        toolName: 'check_job',
+        input,
+        signal: new AbortController().signal,
+      });
 
     expect(registry.list().map(({ name }) => name)).toEqual(expect.arrayContaining(['request_job', 'check_job']));
     /* The content, not just the flag: an unexpected throw would surface as MACHINE_TOOL_ERROR. */
@@ -1509,7 +1514,7 @@ describe('machine tool registry', () => {
         chatId: chatIdSchema.parse('chat-machine'),
         runId: machineRunId,
         trigger: 'submit',
-        message: { id: 'turn-machine', role: 'user', content: 'Do it.' },
+        message: { id: messageIdSchema.parse('turn-machine'), role: 'user', content: 'Do it.' },
       });
       const [pending] = await host.pendingInterrupts(machineRunId);
       return { fixture, host, transport, interruptId: pending!.interruptId };
@@ -1614,7 +1619,7 @@ describe('machine tool registry', () => {
         ...(provider === undefined ? {} : { providers: [provider] }),
       });
       return createMachineToolRegistry(client, { bambuStudio, machineSettings: emptySettings }).invoke({
-        toolCallId: 'call-1',
+        toolCallId: toolCallIdSchema.parse('call-1'),
         toolName: 'get_print_profiles',
         input: {},
         signal: new AbortController().signal,
@@ -1709,7 +1714,12 @@ describe('request_job slicer options through the chat registry', () => {
       testingEnabled: false,
     });
     const requestJob = async (toolCallId: string, input: JsonValue) =>
-      registry.invoke({ toolCallId, toolName: 'request_job', input, signal: new AbortController().signal });
+      registry.invoke({
+        toolCallId: toolCallIdSchema.parse(toolCallId),
+        toolName: 'request_job',
+        input,
+        signal: new AbortController().signal,
+      });
     return { exportModel, machines, registry, requestJob };
   };
 

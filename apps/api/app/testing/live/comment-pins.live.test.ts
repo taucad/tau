@@ -23,7 +23,7 @@ import {
   gradeBenchmark,
 } from '#testing/live/comment-pins.benchmark.js';
 import type { BenchmarkArm, BenchmarkGrade } from '#testing/live/comment-pins.benchmark.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /*
  * Comment pins benchmark (charter W7): the same three comments sent with pins (picture and annotations block) and as
@@ -82,7 +82,11 @@ describe.skipIf(runnable.length === 0)(
           session.abort();
         }, runTimeout);
         try {
-          await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: benchmarkContent(arm) });
+          await session.prompt({
+            id: messageIdSchema.parse(`${chatId}-user-1`),
+            role: 'user',
+            content: benchmarkContent(arm),
+          });
           return await session.snapshot();
         } finally {
           clearTimeout(timer);

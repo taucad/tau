@@ -55,6 +55,13 @@ export { commandAnswerSchema, commandPayloads } from '#wire/commands.schema.js';
 export { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';
 export type { ChatId } from '@taucad/project-core/chat-id';
 export {
+  generateMessageId,
+  messageIdSchema,
+  toolCallIdSchema,
+  turnIdSchema,
+} from '@taucad/project-core/chat-history-id';
+export type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+export {
   commandIdSchema,
   generateCommandId,
   generateRunId,

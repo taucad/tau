@@ -26,7 +26,7 @@ import { serveAgentChannel } from '#launchers/agent-channel.js';
 import type { AgentLiveEvent } from '#waist/ports.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 type RecordingLauncher = AgentLauncher & {
   readonly seen: HostCommand[];
@@ -415,7 +415,7 @@ describe('createAgentChannelClient', () => {
                   type: 'text-delta',
                   chatId: testChatId('chat-legacy'),
                   runId: testRunId('run-legacy'),
-                  messageId: 'assistant-legacy',
+                  messageId: testMessageId('assistant-legacy'),
                   contentIndex: 0,
                   delta: 'untagged legacy content',
                 },

@@ -80,7 +80,7 @@ import type { AttachmentReader, MessageIdentities, SessionLogEvent, SessionRecor
 import { createToolCallGate } from '#harness/tool-call-gate.js';
 import { applyHostToolResult, createAgentTools, normalizeToolInput, toPiToolContent } from '#harness/tools.js';
 import type { HostToolExecutionDetails, ToolResultSubstituter } from '#harness/tools.js';
-import { createInterruptRecoveryMessage } from '#harness/interrupt-recovery.js';
+import { createInterruptRecoveryMessage, shortHash } from '#harness/interrupt-recovery.js';
 import { createEventLogRecentSkills } from '#harness/recent-skills.js';
 import { withReadDedup } from '#harness/read-dedup.js';
 import { createToolResultBatchBudget } from '#harness/tool-result-budget.js';
@@ -94,6 +94,8 @@ import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import type { ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import { modelAttemptIdSchema } from '#wire/ids.js';
 
 const zeroUsage: Usage = {
@@ -187,7 +189,7 @@ const providerHistory = (
   messages: readonly AgentMessage[],
   options: {
     readonly identities: MessageIdentities;
-    readonly toolInputIds: Map<string, string>;
+    readonly toolInputIds: Map<string, MessageId>;
     readonly createId: () => string;
   },
 ): ProviderMessage[] =>
@@ -200,12 +202,12 @@ const providerHistory = (
       if (block.type !== 'toolCall') {
         return [];
       }
-      const id = options.toolInputIds.get(block.id) ?? options.createId();
+      const id = options.toolInputIds.get(block.id) ?? messageIdSchema.parse(options.createId());
       options.toolInputIds.set(block.id, id);
       return [
         toolInputToProvider({
           id,
-          toolCallId: block.id,
+          toolCallId: toolCallIdSchema.parse(block.id),
           toolName: block.name,
           input: normalizeToolInput(block.name, block.arguments),
         }),
@@ -221,13 +223,13 @@ const providerHistory = (
  * @public
  */
 export type CommittedTurnContext = Readonly<{
-  anchorId: string;
+  anchorId: MessageId;
   context: TurnContextSnapshot;
   /**
    * The summaries the turn's own run recorded after its commit, oldest first: once compaction has evicted the turn's
    * message, its context rides after the last of these the history still holds, where that run's requests placed it.
    */
-  summaryIds: readonly string[];
+  summaryIds: readonly MessageId[];
 }>;
 
 /**
@@ -242,8 +244,8 @@ export type CommittedTurnContext = Readonly<{
  * @internal
  */
 export const committedTurnContexts = (events: readonly AgentLogEvent[]): readonly CommittedTurnContext[] => {
-  type Turn = { readonly context: TurnContextSnapshot; readonly runId: string; readonly summaryIds: string[] };
-  const byAnchor = new Map<string, Turn>();
+  type Turn = { readonly context: TurnContextSnapshot; readonly runId: string; readonly summaryIds: MessageId[] };
+  const byAnchor = new Map<MessageId, Turn>();
   const known = new Set<string>();
   const copied = new Set<string>();
   const copiedKey = (runId: string, messageId: string): string => JSON.stringify([runId, messageId]);
@@ -435,7 +437,7 @@ type CreateTransportStreamOptions = {
   readonly providerKind?: ModelProviderKind | undefined;
   readonly reasoning?: ModelReasoningConfig | undefined;
   readonly identities: MessageIdentities;
-  readonly toolInputIds: Map<string, string>;
+  readonly toolInputIds: Map<string, MessageId>;
   readonly createId: () => string;
   /** The side table for the messages this request carries (D15). */
   readonly documents?: (() => ReadonlyMap<string, MaterializedDocument>) | undefined;
@@ -450,7 +452,7 @@ type CreateTransportStreamOptions = {
     | ((
         toolCall: ToolCall,
         contentIndex: number,
-        messageId: string,
+        messageId: MessageId,
         partial: AssistantMessage,
         signal: AbortSignal,
       ) => Promise<void>)
@@ -748,7 +750,7 @@ export const createTransportStreamFunction =
   (model, context, streamOptions) => {
     const output = createAssistantMessageEventStream();
     const signal = streamOptions?.signal ?? new AbortController().signal;
-    const messageId = options.createId();
+    const messageId = messageIdSchema.parse(options.createId());
     const pump = async (): Promise<void> => {
       let partial = createPartial(model);
       let legacyActive: { readonly kind: 'text' | 'thinking'; readonly index: number } | undefined;
@@ -1284,7 +1286,7 @@ const compactionModelsWithTransport = (options: {
   readonly providerKind?: ModelProviderKind | undefined;
   readonly reasoning?: ModelReasoningConfig | undefined;
   readonly identities: MessageIdentities;
-  readonly toolInputIds: Map<string, string>;
+  readonly toolInputIds: Map<string, MessageId>;
   readonly createId: () => string;
   readonly prepareInvocation?: CreateTransportStreamOptions['prepareInvocation'];
   readonly runAttemptId?: CreateTransportStreamOptions['runAttemptId'];
@@ -1519,7 +1521,7 @@ export type AgentSession = {
    * @param message - The steering text.
    * @param id - The durable message id, `steer:<commandId>` for a keyed steer, so its owner can answer on its row.
    */
-  steer(message: string, id?: string): void;
+  steer(message: string, id?: MessageId): void;
   abort(): void;
   snapshot(): Promise<HostRunSnapshot>;
   close(): Promise<void>;
@@ -1550,7 +1552,7 @@ const sameToolOutput = (left: ProviderMessage, right: ProviderMessage): boolean 
 const appendAgentEvent = async (options: {
   readonly event: AgentEvent;
   readonly record: SessionRecord;
-  readonly toolInputIds: Map<string, string>;
+  readonly toolInputIds: Map<string, MessageId>;
   /** The output each call recorded as it completed, keyed by its call id (EQ6). */
   readonly toolOutputs: Map<string, ProviderMessage>;
   readonly committedMessageIds: Set<string>;
@@ -1595,11 +1597,11 @@ const appendAgentEvent = async (options: {
     return;
   }
   if (event.type === 'tool_execution_start') {
-    const id = options.toolInputIds.get(event.toolCallId) ?? options.createId();
+    const id = options.toolInputIds.get(event.toolCallId) ?? messageIdSchema.parse(options.createId());
     options.toolInputIds.set(event.toolCallId, id);
     const message = toolInputToProvider({
       id,
-      toolCallId: event.toolCallId,
+      toolCallId: toolCallIdSchema.parse(event.toolCallId),
       toolName: event.toolName,
       input: normalizeToolInput(event.toolName, event.args),
     });
@@ -1748,7 +1750,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
   const initialMessages = hydrateHistory(await materializeHistory(initialHistory));
   const committedMessageIds = new Set(initialHistory.map((message) => message.id));
   const toolOutputs = new Map<string, ProviderMessage>();
-  const toolInputIds = new Map(
+  const toolInputIds = new Map<string, MessageId>(
     initialHistory.flatMap((message) =>
       message.role === 'tool-input' ? [[message.toolCallId, message.id] as const] : [],
     ),
@@ -1776,8 +1778,10 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         throw new TypeError('A safeguard nudge must commit the exact user reminder it delivers.');
       }
       /* A signature is reminded once per window, not once per chat: a later turn that repeats the loop is reminded
-       * again, so the reminder's id is its own, and the signature stays its anchor. */
-      const id = `tau:safeguard:${decision.signature}:${createId()}`;
+       * again, so the reminder's id is its own, and the signature stays its anchor. The id names the signature, which
+       * can hold a long file path, by its hash, so it stays short; its random tail keeps it unique, and `anchorId`
+       * keeps the whole signature. */
+      const id = messageIdSchema.parse(`tau:safeguard:${await shortHash(decision.signature)}:${createId()}`);
       const metadata = {
         tauInternal: {
           kind: 'safeguard',
@@ -2142,11 +2146,11 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
           tauInternal: { kind: 'stream-checkpoint', ...provider.metadata?.tauInternal, streamState: 'checkpoint' },
         },
       };
-      const inputId = toolInputIds.get(toolCall.id) ?? createId();
+      const inputId = toolInputIds.get(toolCall.id) ?? messageIdSchema.parse(createId());
       toolInputIds.set(toolCall.id, inputId);
       const inputMessage = toolInputToProvider({
         id: inputId,
-        toolCallId: toolCall.id,
+        toolCallId: toolCallIdSchema.parse(toolCall.id),
         toolName: toolCall.name,
         input: normalizeToolInput(toolCall.name, input),
       });
@@ -2182,7 +2186,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
                     runId: options.runId,
                     messageId,
                     contentIndex,
-                    toolCallId: toolCall.id,
+                    toolCallId: toolCallIdSchema.parse(toolCall.id),
                     toolName: toolCall.name,
                     output: details.content,
                     isError: details.isError,
@@ -2307,7 +2311,8 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
   ]);
 
   let state: RunLifecycleState = 'admitted';
-  let turnId = initialHistory.findLast((message) => message.role === 'user')?.id ?? options.runId;
+  /* A turn is named by its user message, or by its run when its history holds none. */
+  let turnId = turnIdSchema.parse(initialHistory.findLast((message) => message.role === 'user')?.id ?? options.runId);
   let ran = false;
   let lastFinal: AgentMessage | undefined;
   const runAbortController = new AbortController();
@@ -2458,7 +2463,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
   return {
     agent,
     prompt: async (message, onCommitted) => {
-      turnId = message.id;
+      turnId = turnIdSchema.parse(message.id);
       let told = false;
       const tell = (): void => {
         if (!told) {

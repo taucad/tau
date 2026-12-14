@@ -23,7 +23,7 @@ import type { BrowserProjectHost, ResidentWorkerContext } from '#workers/agent-h
 import type { FileSystemProvider } from '@taucad/filesystem';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- The browser vitest config reads this same composed source fixture until FIX-PROJ adds the UI package dependency.
 import { authoritativeGatewayWireFixtures } from '../../../../packages/agent-host/src/transport/gateway-wire.fixture.js';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 let provider: FileSystemProvider | undefined;
 
@@ -49,7 +49,13 @@ const startBrowserRun = async (
   client.hostCommand({
     type: 'start',
     commandId: startCommandIdOf(runId),
-    payload: { chatId, runId, trigger, message, ...(trigger === 'regenerate' ? { retainedMessageIds: [] } : {}) },
+    payload: {
+      chatId,
+      runId,
+      trigger,
+      message: { ...message, id: testMessageId(message.id) },
+      ...(trigger === 'regenerate' ? { retainedMessageIds: [] } : {}),
+    },
   });
 
 const completedBrowserSnapshot = async (
@@ -242,7 +248,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
   try {
     await expect(
       startBrowserRun(client, testChatId('chat-browser-fixture'), testRunId('run-browser-fixture'), {
-        id: 'user-browser-fixture',
+        id: testMessageId('user-browser-fixture'),
         role: 'user',
         content: 'Confirm the browser launcher.',
       }),
@@ -360,7 +366,7 @@ it('refuses initialization when the persisted project root is missing', async ()
 
   await expect(
     startBrowserRun(client, testChatId('missing-chat'), testRunId('missing-run'), {
-      id: 'user-missing',
+      id: testMessageId('user-missing'),
       role: 'user',
       content: 'Do not create it.',
     }),
@@ -393,7 +399,7 @@ it('reclaims an abandoned transactional writer lock after winning attach takeove
       event(1, {
         type: 'turn.history-projection-committed',
         retainedMessageIds: [],
-        message: { id: 'user-recovery', role: 'user', content: 'Recover the terminal run.' },
+        message: { id: testMessageId('user-recovery'), role: 'user', content: 'Recover the terminal run.' },
         context: {
           version: 1,
           systemPrompt: 'Browser launcher fixture.',
@@ -404,7 +410,7 @@ it('reclaims an abandoned transactional writer lock after winning attach takeove
       event(2, { type: 'run.lifecycle', state: 'running' }),
       event(3, {
         type: 'message.appended',
-        message: { id: 'assistant-recovery', role: 'assistant', content: 'Recovered.' },
+        message: { id: testMessageId('assistant-recovery'), role: 'assistant', content: 'Recovered.' },
       }),
       event(4, { type: 'run.lifecycle', state: 'completed' }),
     ].join(''),
@@ -503,7 +509,7 @@ it('records the run a dead leader left as abandoned, observed on the stream', as
         event(1, {
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
-          message: { id: 'follower-turn', role: 'user', content: 'Recover without another command.' },
+          message: { id: testMessageId('follower-turn'), role: 'user', content: 'Recover without another command.' },
           context: {
             version: 1,
             systemPrompt: 'Browser launcher fixture.',
@@ -607,7 +613,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
           chatId: testChatId('chat-file-tools'),
           runId: testRunId('run-file-tools'),
           trigger: 'submit',
-          message: { id: 'user-file-tools', role: 'user', content: 'Exercise the file tools.' },
+          message: { id: testMessageId('user-file-tools'), role: 'user', content: 'Exercise the file tools.' },
         },
       }),
     ).resolves.toMatchObject({ status: 'applied', effect: 'durable' });
@@ -684,7 +690,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
           chatId: testChatId('chat-external-agent'),
           runId: testRunId('run-external-agent'),
           trigger: 'submit',
-          message: { id: 'user-external-agent', role: 'user', content: 'Run this on Codex.' },
+          message: { id: testMessageId('user-external-agent'), role: 'user', content: 'Run this on Codex.' },
           config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
         },
       }),
@@ -801,7 +807,7 @@ it('records an attached run whose driver is gone as abandoned instead of resumin
       {
         type: 'turn.history-projection-committed',
         retainedMessageIds: [],
-        message: { id: 'user-abandoned', role: 'user', content: 'Build it.' },
+        message: { id: testMessageId('user-abandoned'), role: 'user', content: 'Build it.' },
         context: {
           version: 1,
           systemPrompt: 'Browser takeover fixture.',
@@ -862,7 +868,7 @@ it('leaves an attached paused run paused and republishes its pending interrupt',
       {
         type: 'turn.history-projection-committed',
         retainedMessageIds: [],
-        message: { id: 'user-paused', role: 'user', content: 'Ask me first.' },
+        message: { id: testMessageId('user-paused'), role: 'user', content: 'Ask me first.' },
         context: {
           version: 1,
           systemPrompt: 'Browser takeover fixture.',
@@ -920,7 +926,7 @@ it('attaches to a chat whose log holds records but no admitted run', async () =>
       {
         type: 'turn.failed',
         chatId,
-        turnId: 'user-runless',
+        turnId: testTurnId('user-runless'),
         reason: 'The turn ended before it recorded a revision.',
       },
     ],
@@ -1007,7 +1013,7 @@ const startPayload = (chatId: ChatId, runId: string) => ({
   chatId,
   runId,
   trigger: 'submit',
-  message: { id: `user-${runId}`, role: 'user', content: 'Build it.' },
+  message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'Build it.' },
 });
 
 /** A seeded IndexedDB project for the in-page host rows. */
@@ -1045,8 +1051,16 @@ it('should serve two chats of one project over two connections in one worker', a
 
   try {
     const [a, b] = await Promise.all([
-      startBrowserRun(first, testChatId('chat-a'), testRunId('run-a'), { id: 'user-a', role: 'user', content: 'A.' }),
-      startBrowserRun(second, testChatId('chat-b'), testRunId('run-b'), { id: 'user-b', role: 'user', content: 'B.' }),
+      startBrowserRun(first, testChatId('chat-a'), testRunId('run-a'), {
+        id: testMessageId('user-a'),
+        role: 'user',
+        content: 'A.',
+      }),
+      startBrowserRun(second, testChatId('chat-b'), testRunId('run-b'), {
+        id: testMessageId('user-b'),
+        role: 'user',
+        content: 'B.',
+      }),
     ]);
     expect(a).toMatchObject({ status: 'applied' });
     expect(b).toMatchObject({ status: 'applied' });
@@ -1277,7 +1291,7 @@ const runningRows = (runId: string) => [
   {
     type: 'turn.history-projection-committed',
     retainedMessageIds: [],
-    message: { id: `user-${runId}`, role: 'user', content: 'Build it.' },
+    message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'Build it.' },
     context: { version: 1, systemPrompt: 'Browser takeover fixture.', initialMessages: [], postCompactionMessages: [] },
   },
   { type: 'run.lifecycle', state: 'running' },

@@ -24,7 +24,7 @@ import { runHeartbeatMilliseconds } from '@taucad/agent-host';
 import { ChatSessionStore, selectChatTranscript } from '#services/chat-session-store.js';
 import type { ChatSessionDeps, HostRoute } from '#services/chat-session-store.js';
 import type * as OwnSegmentSourceModule from '#services/chat-own-segment-source.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
+import { testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
@@ -182,11 +182,14 @@ const open = (store: ChatSessionStore, connect: (chatId: string, route?: HostRou
   };
 };
 
-const user = logRow(2, { type: 'message.appended', message: { id: 'user_1', role: 'user', content: 'Make a gear' } });
-const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } };
+const user = logRow(2, {
+  type: 'message.appended',
+  message: { id: testMessageId('user_1'), role: 'user', content: 'Make a gear' },
+});
+const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: testTurnId('user_1') } };
 const reply = logRow(3, {
   type: 'message.appended',
-  message: { id: 'assistant_1', role: 'assistant', content: [{ type: 'text', text: 'Gear made.' }] },
+  message: { id: testMessageId('assistant_1'), role: 'assistant', content: [{ type: 'text', text: 'Gear made.' }] },
 });
 const settledLog = jsonl([admitted, lifecycleRow(1, 'running'), user, reply, lifecycleRow(4, 'completed')]);
 const unsettledLog = jsonl([admitted, lifecycleRow(1, 'running'), user]);
@@ -310,7 +313,7 @@ const queueAdmission = () =>
             chatId,
             runId: gesture.requestId,
             trigger: 'submit',
-            message: { id: gesture.message.id, role: 'user', content: 'Behind' },
+            message: { id: testMessageId(gesture.message.id), role: 'user', content: 'Behind' },
           },
         },
         queueId: gesture.queueId,
@@ -544,17 +547,24 @@ describe('the own source decides locality and follows the file (HA-I1)', () => {
         expect(chat.text()).toContain('Gear made.');
       }, bound);
       const second = jsonl([
-        { ...lifecycleRow(5, 'admitted', testRunId('run_2')), admission: { kind: 'tau', turnId: 'user_2' } },
+        {
+          ...lifecycleRow(5, 'admitted', testRunId('run_2')),
+          admission: { kind: 'tau', turnId: testTurnId('user_2') },
+        },
         lifecycleRow(6, 'running', testRunId('run_2')),
         logRow(7, {
           runId: testRunId('run_2'),
           type: 'message.appended',
-          message: { id: 'user_2', role: 'user', content: 'Another' },
+          message: { id: testMessageId('user_2'), role: 'user', content: 'Another' },
         }),
         logRow(8, {
           runId: testRunId('run_2'),
           type: 'message.appended',
-          message: { id: 'assistant_2', role: 'assistant', content: [{ type: 'text', text: 'Second gear.' }] },
+          message: {
+            id: testMessageId('assistant_2'),
+            role: 'assistant',
+            content: [{ type: 'text', text: 'Second gear.' }],
+          },
         }),
         lifecycleRow(9, 'completed', testRunId('run_2')),
       ]);

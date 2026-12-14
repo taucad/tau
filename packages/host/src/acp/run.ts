@@ -19,6 +19,7 @@
  * a chat asks for it, a revision checkout rather than the authority root.
  */
 
+import { messageIdSchema } from '@taucad/agent-host/wire';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -60,7 +61,7 @@ import type { AcpWireFrame } from '#acp/spawn.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { defaultConfigDirectory } from '#credential-store.js';
-import type { ChatId } from '@taucad/agent-host/wire';
+import type { ChatId, MessageId } from '@taucad/agent-host/wire';
 
 /** Name the daemon's own MCP server carries inside an agent session. @public */
 export const tauMcpServerName = 'tau';
@@ -718,7 +719,7 @@ const limitField = (state: JsonObject | undefined): AcpLimitReset | undefined =>
 };
 
 /** The replaceable ACP session-state envelope already present in this chat. */
-const committedSessionMessageId = (turn: Pick<ExternalAgentTurn, 'history' | 'agentId'>): string | undefined => {
+const committedSessionMessageId = (turn: Pick<ExternalAgentTurn, 'history' | 'agentId'>): MessageId | undefined => {
   for (const message of reduceEventLog(turn.history).toReversed()) {
     if (
       message.role === 'assistant' &&
@@ -964,7 +965,7 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
           ...(acpSessionId === undefined ? {} : { acpSessionId }),
           ...(priorUsage === undefined ? {} : { priorUsage }),
           ...(limit === undefined ? {} : { limit }),
-          sessionMessageId: sessionMessageId ?? createId(),
+          sessionMessageId: sessionMessageId ?? messageIdSchema.parse(createId()),
           sessionCommitted: sessionMessageId !== undefined,
           cwdMoved,
           /* The checkout word a direct turn's record carries, where this host has a revision tree. */
@@ -1043,7 +1044,7 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
           ...(acpSessionId === undefined ? {} : { acpSessionId }),
           ...(priorUsage === undefined ? {} : { priorUsage }),
           ...(limit === undefined ? {} : { limit }),
-          sessionMessageId: sessionMessageId ?? createId(),
+          sessionMessageId: sessionMessageId ?? messageIdSchema.parse(createId()),
           sessionCommitted: sessionMessageId !== undefined,
           cwdMoved,
           ...(checkout?.mode === undefined ? {} : { mode: checkout.mode }),

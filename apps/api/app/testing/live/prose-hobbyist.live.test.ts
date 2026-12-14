@@ -20,7 +20,7 @@ import { expectCompleted, finalText, runUsage, toolCalls } from '#testing/live/l
 import { createL2Project, createL2ToolRegistry, startTauMcp } from '#testing/live/kernel-routing-l2.js';
 import { hobbyistChats } from '#testing/live/prose-hobbyist.tasks.js';
 import type { HobbyistChat } from '#testing/live/prose-hobbyist.tasks.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The hobbyist arm of the prose evaluation (agent prose policy rule 17): each chat of the hobbyist set runs on the
@@ -97,7 +97,11 @@ describe.skipIf(!hasLiveCredential(modelId))(
         try {
           for (const [index, turn] of chat.turns.entries()) {
             // oxlint-disable-next-line no-await-in-loop -- a chat's turns are sent in order, each after the last ends
-            await session.prompt({ id: `${chatId}-user-${String(index + 1)}`, role: 'user', content: turn.prompt });
+            await session.prompt({
+              id: messageIdSchema.parse(`${chatId}-user-${String(index + 1)}`),
+              role: 'user',
+              content: turn.prompt,
+            });
             // oxlint-disable-next-line no-await-in-loop -- a turn that did not complete ends the chat
             const snapshot = await session.snapshot();
             if (snapshot.state !== 'completed') {

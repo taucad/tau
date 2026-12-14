@@ -18,7 +18,7 @@ import {
   logRow as fixtureLogRow,
   writerOwnedCatchUp,
 } from '#machines/chat-projection.fixture.js';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
@@ -183,7 +183,7 @@ const recordedRows = recordedTurn
 
 /** An own log whose run is still open: admitted and running, never settled. */
 const unsettledLog = `${[
-  logRow(0, { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } }),
+  logRow(0, { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: testTurnId('user_1') } }),
   lifecycleRow(1, 'running'),
 ]
   .map((row) => JSON.stringify(row))
@@ -336,7 +336,7 @@ const delta = (text: string, sourceGeneration: string): SourceLiveEvent => ({
   type: 'text-delta',
   chatId,
   runId,
-  messageId: 'assistant_1',
+  messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   delta: text,
   sourceGeneration,
@@ -373,7 +373,7 @@ describe('host attachment regression harness (HA2 rows)', () => {
         type: 'text-start',
         chatId,
         runId,
-        messageId: 'assistant_1',
+        messageId: testMessageId('assistant_1'),
         contentIndex: 0,
         sourceGeneration: 'writer-a',
       });
@@ -479,7 +479,13 @@ describe('host attachment regression harness (HA2 rows)', () => {
 
   /* D6, D7: a change of holder on a relaying worker re-sends the new holder's tail on the stream that is already open,
    * and the attachment's own resubscription follows no loss. Neither ends the stream, so neither starts the cue. */
-  const block = { chatId, runId, messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'writer-a' };
+  const block = {
+    chatId,
+    runId,
+    messageId: testMessageId('assistant_1'),
+    contentIndex: 0,
+    sourceGeneration: 'writer-a',
+  };
 
   it('should show a holder change on the open stream once, with no loss and no "Reconnecting…"', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

@@ -25,7 +25,7 @@ import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 
 /** The run a `continue` resumes. */
 const continuedRunId = testRunId('continued');
@@ -191,7 +191,7 @@ export const defaultAdmit: Admit = (gesture, chatId) => {
         commandId: startCommandIdOf(requestId),
         runId: requestId,
         chatId: testChatId(chatId),
-        messageId: gesture.message.id,
+        messageId: testMessageId(gesture.message.id),
       });
     return {
       runId: requestId,
@@ -229,7 +229,7 @@ export const defaultAdmit: Admit = (gesture, chatId) => {
           chatId: testChatId(chatId),
           runId: requestId,
           trigger: 'submit',
-          message: { id: `user_${requestId}`, role: 'user', content: requestId },
+          message: { id: testMessageId(`user_${requestId}`), role: 'user', content: requestId },
         },
       },
     },

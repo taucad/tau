@@ -28,6 +28,7 @@ import type {
   TurnReconcileInput,
 } from '#waist/ports.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -110,7 +111,7 @@ type TurnPlacementProtocol = {
 const text = z.string().min(1);
 const keySchema = z.strictObject({
   chatId: chatIdSchema,
-  turnId: text,
+  turnId: turnIdSchema,
   runId: text,
   attempt: z.number().int().positive(),
 });
@@ -129,10 +130,10 @@ const requests = {
 /* Answers and facts are the session's own; the client checks only what it routes on. */
 const answerSchema = z.looseObject({ requestId: text, status: z.enum(['applied', 'replayed', 'refused']) });
 /*
- * A fact's key is read from a lease record, so its chat id stays text (`PlacedAttemptKey`): the facts replay on every
- * subscribe, and one lease whose chat id does not parse must not end the listen for every other lease.
+ * A fact's key is read from a lease record, so its chat and turn ids stay text (`PlacedAttemptKey`): the facts replay on
+ * every subscribe, and one lease whose chat or turn id does not parse must not end the listen for every other lease.
  */
-const placedKeySchema = keySchema.extend({ chatId: text });
+const placedKeySchema = keySchema.extend({ chatId: text, turnId: text });
 const factSchema = z.discriminatedUnion('kind', [
   z.looseObject({ kind: z.literal('settled'), key: placedKeySchema }),
   z.looseObject({ kind: z.literal('leaseHeld'), key: placedKeySchema, checkoutId: text }),

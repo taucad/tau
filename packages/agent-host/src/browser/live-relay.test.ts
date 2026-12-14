@@ -28,16 +28,20 @@ import { parseLeadershipFrame } from '#launchers/leadership/frames.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLiveEventPayload, SourceLiveEvent } from '#waist/ports.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 afterEach(closeRelayFixture);
 
-const start = (messageId: string): AgentLiveEventPayload => ({ type: 'text-start', messageId, contentIndex: 0 });
+const start = (messageId: string): AgentLiveEventPayload => ({
+  type: 'text-start',
+  messageId: testMessageId(messageId),
+  contentIndex: 0,
+});
 
 /** A native delta: it states no offset. */
 const delta = (messageId: string, text: string): AgentLiveEventPayload => ({
   type: 'text-delta',
-  messageId,
+  messageId: testMessageId(messageId),
   contentIndex: 0,
   delta: text,
 });
@@ -45,7 +49,7 @@ const delta = (messageId: string, text: string): AgentLiveEventPayload => ({
 /** A replayed delta: it states offset 0. */
 const atZero = (messageId: string, text: string): AgentLiveEventPayload => ({
   type: 'text-delta',
-  messageId,
+  messageId: testMessageId(messageId),
   contentIndex: 0,
   delta: text,
   offset: 0,
@@ -53,12 +57,17 @@ const atZero = (messageId: string, text: string): AgentLiveEventPayload => ({
 
 const end = (messageId: string, content: string): AgentLiveEventPayload => ({
   type: 'text-end',
-  messageId,
+  messageId: testMessageId(messageId),
   contentIndex: 0,
   content,
 });
 
-const call = { messageId: 'msg-1', contentIndex: 0, toolCallId: 'call-1', toolName: 'edit' } as const;
+const call = {
+  messageId: testMessageId('msg-1'),
+  contentIndex: 0,
+  toolCallId: testToolCallId('call-1'),
+  toolName: 'edit',
+} as const;
 
 const inputStart = (): AgentLiveEventPayload => ({ type: 'tool-input-start', ...call });
 
@@ -117,12 +126,12 @@ describe('the relay asks the holder for its tail (D7)', () => {
     const later = await readUntil(subscription, isEndOf('msg-1'));
 
     expect(tail.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-1' },
-      { type: 'text-delta', messageId: 'msg-1', delta: 'Hello world', offset: 0 },
+      { type: 'text-start', messageId: testMessageId('msg-1') },
+      { type: 'text-delta', messageId: testMessageId('msg-1'), delta: 'Hello world', offset: 0 },
     ]);
     expect(later.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-delta', messageId: 'msg-1', delta: '!' },
-      { type: 'text-end', messageId: 'msg-1', content: 'Hello world!' },
+      { type: 'text-delta', messageId: testMessageId('msg-1'), delta: '!' },
+      { type: 'text-end', messageId: testMessageId('msg-1'), content: 'Hello world!' },
     ]);
   });
 
@@ -143,11 +152,11 @@ describe('the relay asks the holder for its tail (D7)', () => {
     const tail = await readUntil(subscription, isTailOf('msg-1'));
 
     expect(registered.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-delta', messageId: 'msg-1', delta: ' there' },
+      { type: 'text-delta', messageId: testMessageId('msg-1'), delta: ' there' },
     ]);
     expect(tail.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-1' },
-      { type: 'text-delta', messageId: 'msg-1', delta: 'Hello there', offset: 0 },
+      { type: 'text-start', messageId: testMessageId('msg-1') },
+      { type: 'text-delta', messageId: testMessageId('msg-1'), delta: 'Hello there', offset: 0 },
     ]);
   });
 
@@ -156,7 +165,12 @@ describe('the relay asks the holder for its tail (D7)', () => {
     const holder = relayTab(fileSystem, 'tab-a');
     const relaying = relayTab(fileSystem, 'tab-b');
     const { turn } = await startTurn(holder, testChatId('relay-tool-input'), 'run-1');
-    const call = { messageId: 'msg-call', contentIndex: 0, toolCallId: 'call-1', toolName: 'read_file' } as const;
+    const call = {
+      messageId: testMessageId('msg-call'),
+      contentIndex: 0,
+      toolCallId: testToolCallId('call-1'),
+      toolName: 'read_file',
+    } as const;
     await turn.publishLive!({ type: 'tool-input-start', ...call });
     await turn.publishLive!({ type: 'tool-input-delta', ...call, delta: '{"targetFile":' });
     await hearHolder(relaying.launcher, testChatId('relay-tool-input'));
@@ -168,10 +182,15 @@ describe('the relay asks the holder for its tail (D7)', () => {
     const later = await readUntil(subscription, (event) => event.type === 'tool-input-end');
 
     expect(tail.map((event) => shapeOf(event))).toEqual([
-      { type: 'tool-input-start', messageId: 'msg-call', toolCallId: 'call-1' },
+      { type: 'tool-input-start', messageId: testMessageId('msg-call'), toolCallId: testToolCallId('call-1') },
     ]);
     expect(later.map((event) => shapeOf(event))).toEqual([
-      { type: 'tool-input-end', messageId: 'msg-call', toolCallId: 'call-1', input: { targetFile: 'a.ts' } },
+      {
+        type: 'tool-input-end',
+        messageId: testMessageId('msg-call'),
+        toolCallId: testToolCallId('call-1'),
+        input: { targetFile: 'a.ts' },
+      },
     ]);
   });
 
@@ -186,8 +205,8 @@ describe('the relay asks the holder for its tail (D7)', () => {
     const shown = await readUntil(subscription, (event) => event.type === 'text-delta');
 
     expect(shown.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-1' },
-      { type: 'text-delta', messageId: 'msg-1', delta: 'From the start' },
+      { type: 'text-start', messageId: testMessageId('msg-1') },
+      { type: 'text-delta', messageId: testMessageId('msg-1'), delta: 'From the start' },
     ]);
     expect(later.asks).toEqual([]);
   });
@@ -215,14 +234,16 @@ describe('the relay across holders (D7)', () => {
     const later = await readUntil(subscription, (event) => event.type === 'text-delta' && event.offset === undefined);
 
     expect(before.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-1' },
-      { type: 'text-delta', messageId: 'msg-1', delta: 'Parked', offset: 0 },
+      { type: 'text-start', messageId: testMessageId('msg-1') },
+      { type: 'text-delta', messageId: testMessageId('msg-1'), delta: 'Parked', offset: 0 },
     ]);
     expect(after.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-2' },
-      { type: 'text-delta', messageId: 'msg-2', delta: 'Resumed', offset: 0 },
+      { type: 'text-start', messageId: testMessageId('msg-2') },
+      { type: 'text-delta', messageId: testMessageId('msg-2'), delta: 'Resumed', offset: 0 },
     ]);
-    expect(later.map((event) => shapeOf(event))).toEqual([{ type: 'text-delta', messageId: 'msg-2', delta: ' on' }]);
+    expect(later.map((event) => shapeOf(event))).toEqual([
+      { type: 'text-delta', messageId: testMessageId('msg-2'), delta: ' on' },
+    ]);
     expect(first.asks.map(({ epoch }) => epoch)).toEqual([1, 2]);
     expect(subscription.ended).toBe(false);
   });
@@ -245,8 +266,8 @@ describe('the relay across holders (D7)', () => {
 
     expect(old.asks[1]!.corr).toBe(next.asks[0]!.corr);
     expect(shown.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-new' },
-      { type: 'text-delta', messageId: 'msg-new', delta: 'Current', offset: 0 },
+      { type: 'text-start', messageId: testMessageId('msg-new') },
+      { type: 'text-delta', messageId: testMessageId('msg-new'), delta: 'Current', offset: 0 },
     ]);
   });
 
@@ -267,8 +288,8 @@ describe('the relay across holders (D7)', () => {
 
     expect(old.asks[0]!.corr).not.toBe(next.asks[0]!.corr);
     expect(shown.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-new' },
-      { type: 'text-delta', messageId: 'msg-new', delta: 'Current', offset: 0 },
+      { type: 'text-start', messageId: testMessageId('msg-new') },
+      { type: 'text-delta', messageId: testMessageId('msg-new'), delta: 'Current', offset: 0 },
     ]);
   });
 
@@ -337,9 +358,9 @@ describe('the relay across holders (D7)', () => {
     const shown = await readUntil(subscription, isEndOf('msg-b'));
 
     expect(shown.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-b' },
-      { type: 'text-delta', messageId: 'msg-b', delta: 'Mine' },
-      { type: 'text-end', messageId: 'msg-b', content: 'Mine' },
+      { type: 'text-start', messageId: testMessageId('msg-b') },
+      { type: 'text-delta', messageId: testMessageId('msg-b'), delta: 'Mine' },
+      { type: 'text-end', messageId: testMessageId('msg-b'), content: 'Mine' },
     ]);
   });
 
@@ -360,8 +381,8 @@ describe('the relay across holders (D7)', () => {
     const shown = await readUntil(subscription, (event) => event.type === 'text-delta');
 
     expect(shown.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-later' },
-      { type: 'text-delta', messageId: 'msg-later', delta: 'Later' },
+      { type: 'text-start', messageId: testMessageId('msg-later') },
+      { type: 'text-delta', messageId: testMessageId('msg-later'), delta: 'Later' },
     ]);
   });
 });
@@ -394,11 +415,11 @@ describe('the relay un-anchors on lt what the tail does not hold (D7, C15)', () 
     const subscription = await unanchored(testChatId('relay-dropped'), [start('msg-2'), atZero('msg-2', 'Kept')]);
 
     expect(subscription.read.map((event) => shapeOf(event))).toEqual([
-      { type: 'text-start', messageId: 'msg-1' },
-      { type: 'text-delta', messageId: 'msg-1', delta: 'A' },
-      { type: 'text-start', messageId: 'msg-2' },
-      { type: 'text-delta', messageId: 'msg-2', delta: 'Kept', offset: 0 },
-      { type: 'text-end', messageId: 'msg-1', content: 'ABC' },
+      { type: 'text-start', messageId: testMessageId('msg-1') },
+      { type: 'text-delta', messageId: testMessageId('msg-1'), delta: 'A' },
+      { type: 'text-start', messageId: testMessageId('msg-2') },
+      { type: 'text-delta', messageId: testMessageId('msg-2'), delta: 'Kept', offset: 0 },
+      { type: 'text-end', messageId: testMessageId('msg-1'), content: 'ABC' },
     ]);
   });
 });
@@ -422,9 +443,19 @@ describe('the relay withholds what an lt leaves a gap in (D7, C15)', () => {
     await readUntil(subscription, (event) => event.type === 'tool-input-end');
 
     expect(subscription.read.map((event) => shapeOf(event))).toEqual([
-      { type: 'tool-input-start', messageId: 'msg-1', toolCallId: 'call-1' },
-      { type: 'tool-input-delta', messageId: 'msg-1', toolCallId: 'call-1', delta: '{"a":' },
-      { type: 'tool-input-end', messageId: 'msg-1', toolCallId: 'call-1', input: { a: 1, b: 2 } },
+      { type: 'tool-input-start', messageId: testMessageId('msg-1'), toolCallId: testToolCallId('call-1') },
+      {
+        type: 'tool-input-delta',
+        messageId: testMessageId('msg-1'),
+        toolCallId: testToolCallId('call-1'),
+        delta: '{"a":',
+      },
+      {
+        type: 'tool-input-end',
+        messageId: testMessageId('msg-1'),
+        toolCallId: testToolCallId('call-1'),
+        input: { a: 1, b: 2 },
+      },
     ]);
   });
 
@@ -533,7 +564,8 @@ describe('what the relay keeps and claims', () => {
     /* Boundaries never merge: past 1,024 unread, the subscriber has stopped reading. */
     const tail = Array.from({ length: 1100 }, (_, index) => start(`msg-${String(index)}`));
     holder.answer(holder.asks[0]!, tail);
-    const last = (event: SourceLiveEvent): boolean => event.type === 'text-start' && event.messageId === 'msg-1099';
+    const last = (event: SourceLiveEvent): boolean =>
+      event.type === 'text-start' && event.messageId === testMessageId('msg-1099');
 
     await expect(readUntil(subscription, last)).rejects.toThrow(/fell too far behind/u);
   });

@@ -37,7 +37,7 @@ import {
 import type { HostRevisionEvent, ProjectRevisions, TurnCheckout, TurnFinalizedEvent } from '#revisions.js';
 import type { RevisionOpenOutcome } from '#index.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#wire-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const model = {
@@ -343,7 +343,7 @@ const startTurn = async (
       /* The person's placement choice (TS-R12); absent, the chat's last checkout, then the live one. */
       ...(turn.checkoutId === undefined ? {} : { checkoutId: turn.checkoutId }),
       message: {
-        id: `message-${turn.runId}`,
+        id: testMessageId(`message-${turn.runId}`),
         role: 'user',
         content: 'Double the size.',
       },

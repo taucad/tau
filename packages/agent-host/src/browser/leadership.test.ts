@@ -34,7 +34,7 @@ import {
   start,
   until,
 } from '#browser/leadership.fixture.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
 afterEach(closeLaunchers);
@@ -357,7 +357,7 @@ describe('browser leadership binding', () => {
     const gate = port.relayLive!(testChatId('chat-r'), { replay: () => undefined }, []);
     const event = {
       type: 'text-start',
-      messageId: 'msg-1',
+      messageId: testMessageId('msg-1'),
       contentIndex: 0,
       chatId: testChatId('chat-r'),
       runId: testRunId('run-1'),

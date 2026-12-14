@@ -4,6 +4,7 @@
  * `validated(...)` under `guardActors` (MC-R30, EA-A17).
  */
 
+import { testMessageId } from '#wire-ids.fixture.js';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { AnyEventObject, AnyMachineSnapshot } from 'xstate';
 import type { ContentBlock } from '@agentclientprotocol/sdk';
@@ -48,7 +49,7 @@ const input = (overrides: Partial<AcpSessionInput> = {}): AcpSessionInput => ({
     adapter,
     cwd: '/work',
     mcpServers: [],
-    sessionMessageId: 'session-message',
+    sessionMessageId: testMessageId('session-message'),
     sessionCommitted: false,
     notices: true,
   },

@@ -14,7 +14,7 @@ import type { AgentLogEvent, TurnContextSnapshot, UserProviderMessage } from '#l
 import type { ChatLogSegment } from '#log/segments.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ToolRegistry } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
 
 const encoder = new TextEncoder();
 const bytesOf = (events: readonly AgentLogEvent[]): Uint8Array<ArrayBuffer> =>
@@ -33,8 +33,12 @@ const desktopContext: TurnContextSnapshot = {
     { type: 'text', text: desktopSkillsBlock, cacheControl: { type: 'ephemeral' } },
     { type: 'text', text: 'dynamic' },
   ],
-  initialMessages: [{ id: 'tau:snapshot-context:run-desktop', role: 'user', content: 'desktop snapshot' }],
-  postCompactionMessages: [{ id: 'tau:snapshot-context:run-desktop', role: 'user', content: 'desktop snapshot' }],
+  initialMessages: [
+    { id: testMessageId('tau:snapshot-context:run-desktop'), role: 'user', content: 'desktop snapshot' },
+  ],
+  postCompactionMessages: [
+    { id: testMessageId('tau:snapshot-context:run-desktop'), role: 'user', content: 'desktop snapshot' },
+  ],
 };
 
 const desktopRow = (
@@ -52,7 +56,7 @@ const desktopCommit: AgentLogEvent = {
   ...desktopRow(0, '2026-10-23T08:00:00.000Z'),
   type: 'turn.history-projection-committed',
   retainedMessageIds: [],
-  message: { id: 'u-desktop', role: 'user', content: 'desktop asks' },
+  message: { id: testMessageId('u-desktop'), role: 'user', content: 'desktop asks' },
   context: desktopContext,
 };
 
@@ -60,7 +64,7 @@ const desktopAnswer: AgentLogEvent = {
   ...desktopRow(1, '2026-10-23T08:00:01.000Z'),
   type: 'message.appended',
   message: {
-    id: 'a-desktop',
+    id: testMessageId('a-desktop'),
     role: 'assistant',
     content: [{ type: 'text', text: 'desktop answered' }],
     metadata: { stopReason: 'stop', model: 'stub', provider: 'anthropic', api: 'anthropic-messages', timestamp: 1 },
@@ -107,7 +111,7 @@ const phoneSession = async (
     toolRegistry,
     eventLog: log,
     clientContext: { skills: [{ name: 'phone-skill', description: 'Phone catalog' }] },
-    contextMessages: [{ id: `tau:snapshot-context:${runId}`, role: 'user', content: 'phone snapshot' }],
+    contextMessages: [{ id: testMessageId(`tau:snapshot-context:${runId}`), role: 'user', content: 'phone snapshot' }],
   });
 
 describe('I1 across devices: turns another device committed', () => {
@@ -117,7 +121,7 @@ describe('I1 across devices: turns another device committed', () => {
     expect(history.map((message) => message.id)).toEqual(['u-desktop', 'a-desktop']);
     const requests: ModelStreamRequest[] = [];
     const session = await phoneSession(log, 'run-phone', requests);
-    const outcome = await session.prompt({ id: 'u-phone', role: 'user', content: 'phone asks' });
+    const outcome = await session.prompt({ id: testMessageId('u-phone'), role: 'user', content: 'phone asks' });
     await session.close();
     expect(outcome.outcome).toBe('completed');
 
@@ -130,7 +134,7 @@ describe('I1 across devices: turns another device committed', () => {
       desktopSkillsBlock,
       'dynamic',
     ]);
-    expect(ids.filter((id) => id === 'tau:skills-update')).toHaveLength(1);
+    expect(ids.filter((id) => id === testMessageId('tau:skills-update'))).toHaveLength(1);
   });
 
   it('should resume a run the desktop admitted with the context that run committed', async () => {
@@ -163,11 +167,11 @@ describe('committedTurnContexts reads the rows by the history’s rule (XD3)', (
     recordedAt: '2026-10-24T00:00:00.000Z',
     runId,
   });
-  const turn: UserProviderMessage = { id: 'u1', role: 'user', content: 'the person’s words' };
+  const turn: UserProviderMessage = { id: testMessageId('u1'), role: 'user', content: 'the person’s words' };
   const contextOf = (tag: string): TurnContextSnapshot => ({
     version: 1,
     systemPrompt: tag,
-    initialMessages: [{ id: `ctx-${tag}`, role: 'user', content: tag }],
+    initialMessages: [{ id: testMessageId(`ctx-${tag}`), role: 'user', content: tag }],
     postCompactionMessages: [],
   });
   const commit = (runId: string, tag: string, sequence: number): AgentLogEvent => ({

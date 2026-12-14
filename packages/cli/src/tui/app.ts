@@ -12,11 +12,9 @@
  * typecheck globs, and no second lint dialect for one component tree.
  */
 
-import { randomUUID } from 'node:crypto';
-
 import type { AgentLogEvent, ProjectionSourceHealth } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
+import { generateCommandId, generateMessageId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId, RunId } from '@taucad/agent-host/wire';
 import { Box, Text, render, useApp, useInput, useStdin, useStdout } from 'ink';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
@@ -467,7 +465,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
                   chatId,
                   runId: started,
                   trigger: 'submit',
-                  message: { id: randomUUID(), role: 'user', content: prompt },
+                  message: { id: generateMessageId(), role: 'user', content: prompt },
                   /* The same literal `tau agent run --agent` sends: the host routes
                    * on `agent` before it composes anything, so the two Tau fields
                    * beside it are inert for this turn. */

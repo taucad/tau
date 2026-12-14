@@ -1,5 +1,5 @@
 /**
- * Well-formed chat, run, command and model attempt ids for tests (testing policy: fixtures parse `examplePrefixedId`). A
+ * Well-formed chat, run, command, model attempt, message, turn and tool-call ids for tests (testing policy: fixtures parse `examplePrefixedId`). A
  * fixture names an id by a readable seed, such as `testRunId('run-1')`: one seed always gives one id, and two seeds
  * that differ only in punctuation give the same one.
  */
@@ -10,6 +10,8 @@ import { commandIdSchema, modelAttemptIdSchema, runIdSchema } from '#wire/ids.js
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** A short, stable tag for a seed too long to keep whole. */
 const tagOf = (seed: string): string => {
@@ -60,3 +62,27 @@ export const testModelAttemptId = (name: string): ModelAttemptId => modelAttempt
  * @returns The chat id.
  */
 export const testChatId = (name: string): ChatId => chatIdSchema.parse(name);
+
+/**
+ * A message id. A message id is opaque, so a readable name such as `'u1'` is itself well formed; this parses it.
+ *
+ * @param name - The message's id, such as `'u1'`.
+ * @returns The message id.
+ */
+export const testMessageId = (name: string): MessageId => messageIdSchema.parse(name);
+
+/**
+ * A turn id. A turn id is opaque, so a readable name such as `'turn-1'` is itself well formed; this parses it.
+ *
+ * @param name - The turn's id, such as `'turn-1'`.
+ * @returns The turn id.
+ */
+export const testTurnId = (name: string): TurnId => turnIdSchema.parse(name);
+
+/**
+ * A tool-call id. A tool-call id is opaque, so a readable name such as `'call-1'` is itself well formed; this parses it.
+ *
+ * @param name - The call's id, such as `'call-1'`.
+ * @returns The tool-call id.
+ */
+export const testToolCallId = (name: string): ToolCallId => toolCallIdSchema.parse(name);

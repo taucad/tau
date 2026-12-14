@@ -20,6 +20,9 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { toolName } from '@taucad/chat/constants';
+import type * as TauMcp from '@taucad/mcp';
+import type { TauMcpDispatch } from '@taucad/mcp';
 import { screenshotMcpOutputSchema } from '@taucad/chat/schemas/tools/screenshot';
 import { testModelOutputSchema } from '@taucad/chat/schemas/tools/test-model';
 
@@ -56,6 +59,26 @@ import {
 import { connectMcpOverFetch } from '#acp/fixtures/mcp-fetch-client.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
 import { testChatId } from '#wire-ids.fixture.js';
+
+/* The dispatch each mounted request hands the real handler, so a test can call it with an id no client would send. */
+const mounted = vi.hoisted(() => ({ dispatch: undefined as TauMcpDispatch | undefined }));
+
+vi.mock('@taucad/mcp', async (importOriginal) => {
+  const original = await importOriginal<typeof TauMcp>();
+  return {
+    ...original,
+    createTauMcpHttpHandler: (...args: Parameters<typeof original.createTauMcpHttpHandler>) => {
+      const handler = original.createTauMcpHttpHandler(...args);
+      return {
+        ...handler,
+        handle: async (input: Parameters<typeof handler.handle>[0]) => {
+          mounted.dispatch = input.dispatch;
+          return handler.handle(input);
+        },
+      };
+    },
+  };
+});
 
 const token = 'agent-server-token-with-at-least-32-characters';
 const secret = randomBytes(32).toString('base64url');
@@ -570,6 +593,37 @@ describe('the mounted /mcp route', () => {
     expect(idle.isError).toBe(true);
     expect(JSON.stringify(idle)).toContain('MCP_RUN_INACTIVE');
     expect(invocations).toHaveLength(1);
+  }, 30_000);
+
+  it('should refuse a call whose id no tool-call id parses, before the registry records it', async () => {
+    endpoint = createHostMcpEndpoint({ secret, workspaceRoot, registry });
+    server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
+    await server.ready;
+    const capability = endpoint.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
+    const release = endpoint.activate({
+      token: capability.token,
+      runId: 'run-1',
+      chatId: testChatId('chat-1'),
+      signal: new AbortController().signal,
+    });
+    try {
+      const client = await connectMcpOverFetch({
+        url: new URL('mcp', server.url()).href,
+        headers: { authorization: `Bearer ${capability.token}` },
+      });
+      await client.callTool('test_model', {});
+      expect(invocations).toHaveLength(1);
+
+      const refused = await mounted.dispatch?.(
+        { toolName: toolName.testModel, args: {} },
+        { toolCallId: '', signal: new AbortController().signal },
+      );
+
+      expect(refused).toMatchObject({ errorCode: 'INVALID_TOOL_CALL_ID' });
+      expect(invocations).toHaveLength(1);
+    } finally {
+      await release();
+    }
   }, 30_000);
 
   it.each([false, true])(

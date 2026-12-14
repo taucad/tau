@@ -35,7 +35,14 @@ import type { CommandAnswer, CommandPayload } from '#wire/commands.schema.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { ReadAnswer } from '#wire/frames.schema.js';
 import type * as TauAgentHostModule from '#host/tau-agent-host.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import {
+  testChatId,
+  testCommandId,
+  testMessageId,
+  testRunId,
+  testToolCallId,
+  testTurnId,
+} from '#test/wire-ids.fixture.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
@@ -173,7 +180,11 @@ const start = async (
   host.execute({
     type: 'start',
     commandId: key(),
-    payload: { trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'hello' }, ...payload },
+    payload: {
+      trigger: 'submit',
+      message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
+      ...payload,
+    },
   });
 
 const attach = async (host: AgentLauncher, chatId: ChatId): Promise<AttachDetails> => {
@@ -232,7 +243,12 @@ describe('createAgentLauncher', () => {
           calls += 1;
           if (calls === 1) {
             yield { type: 'text-delta', text: 'Retained before failure.' };
-            yield { type: 'tool-input', toolCallId: 'resume-tool', toolName: 'fixture_tool', input: {} };
+            yield {
+              type: 'tool-input',
+              toolCallId: testToolCallId('resume-tool'),
+              toolName: 'fixture_tool',
+              input: {},
+            };
             yield { type: 'completed', stopReason: 'toolUse' };
             return;
           }
@@ -294,7 +310,7 @@ describe('createAgentLauncher', () => {
           chatId: testChatId('chat-resume-live'),
           runId: testRunId('run-resume-live'),
           trigger: 'submit',
-          message: { id: 'resume-user', role: 'user', content: 'Fail then Resume.' },
+          message: { id: testMessageId('resume-user'), role: 'user', content: 'Fail then Resume.' },
         },
       });
       const failed = await settle(host, testChatId('chat-resume-live'), { states: ['failed'] });
@@ -372,7 +388,12 @@ describe('createAgentLauncher', () => {
           calls += 1;
           if (calls === 1) {
             yield { type: 'text-delta', text: 'Retained before failure.' };
-            yield { type: 'tool-input', toolCallId: 'resume-tool', toolName: 'fixture_tool', input: {} };
+            yield {
+              type: 'tool-input',
+              toolCallId: testToolCallId('resume-tool'),
+              toolName: 'fixture_tool',
+              input: {},
+            };
             yield { type: 'completed', stopReason: 'toolUse' };
             return;
           }
@@ -437,7 +458,7 @@ describe('createAgentLauncher', () => {
           chatId: testChatId('chat-resume-live'),
           runId: testRunId('run-resume-live'),
           trigger: 'submit',
-          message: { id: 'resume-user', role: 'user', content: 'Fail then Resume.' },
+          message: { id: testMessageId('resume-user'), role: 'user', content: 'Fail then Resume.' },
         },
       });
       const failed = await settle(host, testChatId('chat-resume-live'), { states: ['failed'] });
@@ -660,7 +681,7 @@ describe('createAgentLauncher', () => {
       start(host, {
         chatId: testChatId('chat-conflict'),
         runId: testRunId('run-second'),
-        message: { id: 'user-2', role: 'user', content: 'again' },
+        message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
       }),
     ).resolves.toMatchObject({ status: 'refused', effect: 'not-applied', code: 'CHAT_RUN_LIVE' });
   });
@@ -675,7 +696,7 @@ describe('createAgentLauncher', () => {
         chatId: testChatId('chat-replayed'),
         runId: testRunId('run-replayed'),
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
       },
     } as const;
     const first = await host.execute(command);
@@ -1075,7 +1096,7 @@ describe('createAgentLauncher', () => {
       await start(launcher, {
         chatId: testChatId('chat-live'),
         runId: testRunId('run-live'),
-        message: { id: 'user-1', role: 'user', content: 'Say ready.' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'Say ready.' },
       });
       const attached = await settle(launcher, testChatId('chat-live'), {
         states: ['completed', 'failed'],
@@ -1253,7 +1274,7 @@ describe('createAgentLauncher', () => {
         chatId: testChatId('chat-live'),
         runId: testRunId('run-live'),
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
       },
     } as const;
     const applied = await launcher.execute(first);
@@ -1269,7 +1290,7 @@ describe('createAgentLauncher', () => {
       start(launcher, {
         chatId: testChatId('chat-live'),
         runId: testRunId('run-second'),
-        message: { id: 'user-2', role: 'user', content: 'again' },
+        message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
       }),
     ).resolves.toMatchObject({ status: 'refused', code: 'CHAT_RUN_LIVE' });
     await expect(
@@ -1316,7 +1337,7 @@ describe('createAgentLauncher', () => {
           chatId: testChatId('chat-fwd'),
           runId,
           trigger: 'submit',
-          message: { id: messageId, role: 'user', content: 'hello' },
+          message: { id: testMessageId(messageId), role: 'user', content: 'hello' },
         },
       }) as const;
 
@@ -1524,7 +1545,7 @@ describe('createAgentLauncher', () => {
           sequence: 1,
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
-          message: { id: 'user-1', role: 'user', content: 'hello' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
           context: {
             version: 1,
             systemPrompt: 'You are Tau.',
@@ -1591,7 +1612,7 @@ describe('createAgentLauncher', () => {
           sequence: 1,
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
-          message: { id: 'user-1', role: 'user', content: 'hello' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
           context: {
             version: 1,
             systemPrompt: 'You are Tau.',
@@ -1681,7 +1702,12 @@ describe('createAgentLauncher', () => {
     const atOpen = await seed(testChatId('chat-held'));
     const onFact = await seed(testChatId('chat-fact'));
     const facts = new Set<(fact: TurnPlacementFact) => void>();
-    const key = (chatId: ChatId) => ({ chatId, turnId: 'user-1', runId: testRunId(`run-${chatId}`), attempt: 1 });
+    const key = (chatId: ChatId) => ({
+      chatId,
+      turnId: testTurnId('user-1'),
+      runId: testRunId(`run-${chatId}`),
+      attempt: 1,
+    });
     const turnPlacement: TurnPlacementPort = {
       admit: async ({ requestId }) => ({ requestId, status: 'refused', code: 'REVISIONS_UNAVAILABLE', message: 'No.' }),
       complete: async ({ requestId, key: completed }) => {

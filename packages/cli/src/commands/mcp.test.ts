@@ -5,6 +5,7 @@
  * `mcp.integration.test.ts`.
  */
 
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { PassThrough } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -274,7 +275,7 @@ describe('mcpCommand', () => {
     const server = await serve([]);
     const call = async (runId?: string) =>
       server.registry.invoke({
-        toolCallId: 'call-1',
+        toolCallId: toolCallIdSchema.parse('call-1'),
         toolName: 'evaluate_model',
         ...(runId === undefined ? {} : { runId }),
         input: {},
@@ -308,7 +309,7 @@ describe('mcpCommand', () => {
 
     server.checkouts.set(`mcp:${project}`, { cwd: project });
     await server.registry.invoke({
-      toolCallId: 'call-1',
+      toolCallId: toolCallIdSchema.parse('call-1'),
       toolName: 'evaluate_model',
       runId: `mcp:${project}`,
       input: {},

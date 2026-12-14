@@ -163,7 +163,8 @@ export type ShellApprovalPayload = JsonObject & {
   readonly kind: 'shell';
   /** The host's shell, so the card names the language the person is approving. */
   readonly shell: ShellKind;
-  readonly toolCallId: string;
+  /** The call the person approves, by the kind the host invocation names it with. */
+  readonly toolCallId: HostToolInvocation['toolCallId'];
   readonly command: string;
   /** `sha256:<hex>` of the exact command text. */
   readonly commandDigest: string;

@@ -6,6 +6,7 @@ import type {
 } from '@earendil-works/pi-agent-core';
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { util as zodUtility } from 'zod';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import type {
   HostToolApproval,
   HostToolExecutionMode,
@@ -289,7 +290,8 @@ export const createAgentTools = (options: CreateAgentToolsOptions): HostAgentToo
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
     execute: async (toolCallId, input, signal, onUpdate): Promise<AgentToolResult<HostToolExecutionDetails>> => {
       const invocation: HostToolInvocation = {
-        toolCallId,
+        // Pi hands over the id the provider minted; it becomes Tau's here.
+        toolCallId: toolCallIdSchema.parse(toolCallId),
         toolName: definition.name,
         input: input as JsonValue,
         signal: signal ?? new AbortController().signal,

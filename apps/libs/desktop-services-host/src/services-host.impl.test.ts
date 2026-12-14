@@ -28,7 +28,7 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createServicesHost, refusedRuntimePortMessage } from '#services-host.impl.js';
 import type { AgentHostConfig, ServicesHostOptions, UtilityMessage, UtilityPort } from '#services-host.impl.js';
 import { recordingTelemetryApi } from '#runtime-telemetry.fixture.js';
-import { chatIdSchema, generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId } from '@taucad/agent-host/wire';
 
 const cmdDirectCommandId = generateCommandId();
@@ -1244,7 +1244,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         trigger: 'submit',
         chatId: chatIdSchema.parse(`chat-${agentId}`),
         runId: generateRunId(),
-        message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
+        message: { id: messageIdSchema.parse('message-1'), role: 'user', content: 'Model a bracket.' },
         config: {
           agent: { kind: 'acp', id: agentId },
           systemPrompt: 'You are Tau.',
@@ -2625,7 +2625,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         trigger: 'submit',
         chatId: chatIdSchema.parse('chat-revision'),
         runId: runRevisionRunId,
-        message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
+        message: { id: messageIdSchema.parse('message-1'), role: 'user', content: 'Model a bracket.' },
         config: {
           systemPrompt: 'You are Tau.',
           toolChoice: 'auto',
@@ -2813,7 +2813,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         trigger: 'submit',
         chatId: chatIdSchema.parse('chat-direct'),
         runId: runDirectRunId,
-        message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
+        message: { id: messageIdSchema.parse('message-1'), role: 'user', content: 'Model a bracket.' },
         config: {
           systemPrompt: 'You are Tau.',
           toolChoice: 'auto',

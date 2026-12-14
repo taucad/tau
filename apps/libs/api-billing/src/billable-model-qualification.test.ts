@@ -15,7 +15,7 @@ import type {
   QualifiedBillableInvocation,
 } from '#billable-model-invocation.types.js';
 import { createGatewayModelTransport } from '@taucad/agent-host';
-import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
+import { messageIdSchema, modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { isModelListEntryEnabled, LlmGatewayError, modelList } from '@taucad/api-llm-gateway';
 
 const adapter = mock<BillableModelProviderAdapter>();
@@ -834,7 +834,7 @@ describe('funded route admission of the request the host sends', () => {
           maxTokens: row.details.maxTokens,
           contextWindow: row.details.contextWindow,
           systemPrompt: 'static',
-          messages: [{ id: 'user-1', role: 'user', content: 'hello' }],
+          messages: [{ id: messageIdSchema.parse('user-1'), role: 'user', content: 'hello' }],
           tools: [],
           signal: new AbortController().signal,
         }),

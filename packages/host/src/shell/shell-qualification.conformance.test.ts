@@ -81,7 +81,7 @@ import {
   treeDigestOf,
 } from '#shell/qualification.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 import type { ChatId } from '@taucad/agent-host/wire';
 
 const enabled = process.env['TAU_SHELL_CONFORMANCE'] === '1';
@@ -357,7 +357,12 @@ const agentHostOver = async (
   });
   openHosts.add(host);
   const admit = async (content = `Qualification row ${label}.`) =>
-    host.admit({ chatId, runId, trigger: 'submit', message: { id: `turn-${label}`, role: 'user', content } });
+    host.admit({
+      chatId,
+      runId,
+      trigger: 'submit',
+      message: { id: testMessageId(`turn-${label}`), role: 'user', content },
+    });
   const toolOutput = async (toolCallId: string) => {
     const snapshot = await host.snapshot(chatId);
     const message = snapshot.messages.find((entry) => entry.role === 'tool-output' && entry.toolCallId === toolCallId);
@@ -1318,7 +1323,7 @@ describe.runIf(enabled)('shell qualification', () => {
             chatId,
             runId,
             ...(checkoutId === undefined ? {} : { checkoutId }),
-            message: { id: 'turn-t12c', role: 'user', content: 'Qualification row t12c.' },
+            message: { id: testMessageId('turn-t12c'), role: 'user', content: 'Qualification row t12c.' },
           },
         });
         expect(started.status, JSON.stringify(started)).not.toBe('refused');
@@ -1488,7 +1493,12 @@ describe.runIf(enabled)('shell qualification', () => {
       ]);
       const { shell } = await serviceOver({ checkouts, mode: () => mode, counting });
       const call = async (id: string, input: ShellInput) =>
-        shell.run({ toolCallId: id, runId: testRunId('run-t19'), signal: new AbortController().signal, input });
+        shell.run({
+          toolCallId: testToolCallId(id),
+          runId: testRunId('run-t19'),
+          signal: new AbortController().signal,
+          input,
+        });
 
       expect(await call('t19-ask-forbidden', { command: 'true', access: forbidden })).toMatchObject({
         status: 'not-started',
@@ -1594,7 +1604,7 @@ describe.runIf(enabled)('shell qualification', () => {
       const { signal } = new AbortController();
       expect(
         await shell.run({
-          toolCallId: 'e02-foreign',
+          toolCallId: testToolCallId('e02-foreign'),
           runId: testRunId('run-foreign'),
           signal,
           input: { command: 'pwd' },
@@ -1605,7 +1615,7 @@ describe.runIf(enabled)('shell qualification', () => {
       });
       /* Between the approval and the spawn, the approved folder is replaced by a link to another one. */
       const raced = await shell.run({
-        toolCallId: 'e02-swap',
+        toolCallId: testToolCallId('e02-swap'),
         runId: testRunId('run-e02'),
         signal,
         input: { command: `cat ${join(swapped, 'part.step')}`, access: { reason: 'Read the part', read: [swapped] } },
@@ -1618,7 +1628,12 @@ describe.runIf(enabled)('shell qualification', () => {
       expect(raced).toMatchObject({ status: 'not-started', code: 'root-changed' });
       checkouts.delete(testRunId('run-e02'));
       expect(
-        await shell.run({ toolCallId: 'e02-released', runId: testRunId('run-e02'), signal, input: { command: 'pwd' } }),
+        await shell.run({
+          toolCallId: testToolCallId('e02-released'),
+          runId: testRunId('run-e02'),
+          signal,
+          input: { command: 'pwd' },
+        }),
       ).toMatchObject({
         status: 'not-started',
         code: 'checkout-unavailable',
@@ -1739,7 +1754,7 @@ describe.runIf(enabled)('shell qualification', () => {
       const descriptors = `for fd in {3..255}; do [[ -e ${table}/$fd ]] && printf '%s ' "$fd"; done; echo`;
       const output = ok(
         await shell.run({
-          toolCallId: 'e05-environment',
+          toolCallId: testToolCallId('e05-environment'),
           runId: testRunId('run-e05'),
           signal: new AbortController().signal,
           input: { command: `env; echo FDS; ${descriptors}` },
@@ -1916,14 +1931,19 @@ describe.runIf(enabled)('shell qualification', () => {
     const read = `printf ready > e07-ready; while [ ! -f e07-release ]; do sleep 0.02; done; cat ${join(supplier, 'part.step')}`;
     const pending = [
       shell.run({
-        toolCallId: 'e07-a',
+        toolCallId: testToolCallId('e07-a'),
         runId: testRunId('run-e07-approved'),
         signal,
         input: { command: read, access: { reason: 'Read the part', read: [supplier] } },
       }),
-      shell.run({ toolCallId: 'e07-b', runId: testRunId('run-e07-plain'), signal, input: { command: read } }),
       shell.run({
-        toolCallId: 'e07-c',
+        toolCallId: testToolCallId('e07-b'),
+        runId: testRunId('run-e07-plain'),
+        signal,
+        input: { command: read },
+      }),
+      shell.run({
+        toolCallId: testToolCallId('e07-c'),
         runId: testRunId('run-e07-plain'),
         signal,
         input: { command: read, access: { reason: 'Read the part', read: [supplier] } },
@@ -2001,7 +2021,7 @@ describe.runIf(enabled)('shell qualification', () => {
         approvalEntered = resolve;
       });
       const pendingApproval = shell.run({
-        toolCallId: 'e09-approval',
+        toolCallId: testToolCallId('e09-approval'),
         runId: testRunId('run-e09'),
         signal: awaiting.signal,
         input: { command: `cat ${join(supplier, 'part.step')}`, access: { reason: 'Read the part', read: [supplier] } },
@@ -2018,7 +2038,7 @@ describe.runIf(enabled)('shell qualification', () => {
       expect(await pendingApproval).toMatchObject({ status: 'cancelled' });
 
       const holder = shell.run({
-        toolCallId: 'e09-holder',
+        toolCallId: testToolCallId('e09-holder'),
         runId: testRunId('run-e09'),
         signal: new AbortController().signal,
         input: { command: 'sleep 2; printf held' },
@@ -2026,7 +2046,7 @@ describe.runIf(enabled)('shell qualification', () => {
       expect(await eventually(() => counting.launches.length === 1, 10_000)).toBe(true);
       const queued = new AbortController();
       const waiting = shell.run({
-        toolCallId: 'e09-queued',
+        toolCallId: testToolCallId('e09-queued'),
         runId: testRunId('run-e09'),
         signal: queued.signal,
         input: { command: 'printf QUEUED > data/e09-queued.txt' },
@@ -3143,7 +3163,7 @@ describe.runIf(enabled)('shell qualification', () => {
           const { shell } = await serviceOver({ checkouts });
           const controller = new AbortController();
           const running = shell.run({
-            toolCallId: `s02-${String(cycle)}`,
+            toolCallId: testToolCallId(`s02-${String(cycle)}`),
             runId: testRunId('run-s02'),
             signal: controller.signal,
             input: { command: `(while :; do : ${marker}; sleep 0.05; done) & sleep 30 # ${marker}` },
@@ -3190,7 +3210,7 @@ describe.runIf(enabled)('shell qualification', () => {
           // oxlint-disable-next-line no-loop-func -- each interleaving is fully joined before the next mode change.
           const widening = async () => {
             const settled = await shell.run({
-              toolCallId: `s03-${String(iteration)}`,
+              toolCallId: testToolCallId(`s03-${String(iteration)}`),
               runId: testRunId('run-s03'),
               signal: controller.signal,
               input: {
@@ -3212,7 +3232,7 @@ describe.runIf(enabled)('shell qualification', () => {
           const ready = join(project, `s03-${String(attempt)}-${String(iteration)}.ready`);
           const release = join(project, `s03-${String(attempt)}-${String(iteration)}.release`);
           const plain = shell.run({
-            toolCallId: `s03-plain-${String(iteration)}`,
+            toolCallId: testToolCallId(`s03-plain-${String(iteration)}`),
             runId: testRunId('run-s03'),
             signal: new AbortController().signal,
             input: { command: `printf ready > ${ready}; while [ ! -f ${release} ]; do sleep 0.02; done; printf plain` },
@@ -3304,7 +3324,7 @@ describe.runIf(enabled)('shell qualification', () => {
           const own = index % 2 === 0 ? project : second;
           const other = index % 2 === 0 ? second : project;
           return shell.run({
-            toolCallId: `s04-${String(attempt)}-${String(index)}`,
+            toolCallId: testToolCallId(`s04-${String(attempt)}-${String(index)}`),
             runId: index % 2 === 0 ? testRunId('run-s04-a') : testRunId('run-s04-b'),
             signal: controller.signal,
             input: {

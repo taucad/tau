@@ -34,6 +34,7 @@ import {
   chatIdSchema,
   generateCommandId,
   generateRunId,
+  messageIdSchema,
   startCommandIdOf,
 } from '@taucad/agent-host/wire';
 
@@ -330,7 +331,7 @@ describe('tau serve --agent-port (always-on agent channel)', () => {
         chatId: chatIdSchema.parse('chat-1'),
         runId,
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello daemon' },
+        message: { id: messageIdSchema.parse('user-1'), role: 'user', content: 'hello daemon' },
       },
     });
     expect(started).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -554,7 +555,7 @@ describe.skipIf(!containerImage)('tau serve in the launcher-3 container image', 
         chatId: chatIdSchema.parse('chat-1'),
         runId,
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello cloud host' },
+        message: { id: messageIdSchema.parse('user-1'), role: 'user', content: 'hello cloud host' },
       },
     });
     expect(started).toMatchObject({ status: 'applied', effect: 'durable' });

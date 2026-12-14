@@ -18,7 +18,7 @@ import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
-import { chatIdSchema, generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 
 import { agentCommand } from '#commands/agent.js';
@@ -36,7 +36,7 @@ describe('sendCommand settling admission', () => {
       chatId: chatIdSchema.parse('chat-1'),
       runId,
       trigger: 'submit',
-      message: { id: 'message-1', role: 'user', content: 'make a plate' },
+      message: { id: messageIdSchema.parse('message-1'), role: 'user', content: 'make a plate' },
     },
   };
   const settling: CommandAnswer = {
@@ -217,9 +217,9 @@ describe('eventLine', () => {
     const line = eventLine({
       ...base,
       type: 'message.envelope-replaced',
-      messageId: 'm6',
+      messageId: messageIdSchema.parse('m6'),
       replacement: {
-        id: 'm6',
+        id: messageIdSchema.parse('m6'),
         role: 'assistant',
         content: 'Filleted the top edge.',
         metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex', model: 'gpt-5.3-codex' } },

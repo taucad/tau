@@ -5,7 +5,7 @@ import type { ChatId, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 import { chatToReport, startRunReporter } from '#run-reporter.js';
 import type { RunReporter } from '#run-reporter.js';
 import type { HostControlOutbound } from '#host.schemas.js';
-import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#wire-ids.fixture.js';
 
 type Row = Readonly<{ chatId: ChatId; event: AgentLogEvent }>;
 
@@ -36,7 +36,7 @@ const message = (chatId: ChatId, runId: string, sequence: number): Row => ({
     recordedAt: new Date(sequence * 1000).toISOString(),
     runId,
     type: 'message.appended',
-    message: { id: 'msg-1', role: 'assistant', content: 'the whole transcript' },
+    message: { id: testMessageId('msg-1'), role: 'assistant', content: 'the whole transcript' },
   },
 });
 

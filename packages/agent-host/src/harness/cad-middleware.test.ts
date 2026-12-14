@@ -12,7 +12,7 @@ import { MessageIdentities, piMessageToProvider, providerMessageToPi } from '#ha
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { chatStateMessage } from '#log/event-types.js';
 import type { JsonObject, UserProviderMessage } from '#log/event-types.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
 
 const model: Model<Api> = {
   id: 'stub',
@@ -679,7 +679,11 @@ describe('TurnContextSnapshot skills pin', () => {
 });
 
 describe('TurnContextSnapshot state note', () => {
-  const workspace: UserProviderMessage = { id: 'tau:snapshot-context:run-1', role: 'user', content: 'workspace' };
+  const workspace: UserProviderMessage = {
+    id: testMessageId('tau:snapshot-context:run-1'),
+    role: 'user',
+    content: 'workspace',
+  };
   const plan = chatStateMessage({ text: 'plan mode', isDefault: false });
   const defaults = chatStateMessage({ text: 'defaults', isDefault: true });
   const contents = (messages: readonly UserProviderMessage[]): unknown[] => messages.map((message) => message.content);

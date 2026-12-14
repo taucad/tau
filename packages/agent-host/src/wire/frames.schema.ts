@@ -13,6 +13,7 @@ import type { JsonValue } from '#log/event-types.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 import { commandAnswerSchema, commandFrameSchema, commandVerbs } from '#wire/commands.schema.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema, toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CommandAnswer, CommandFrame, CommandVerb } from '#wire/commands.schema.js';
 
@@ -96,10 +97,10 @@ export type ReadAnswer = z.infer<typeof readAnswerSchema>;
 const liveEventBase = {
   chatId: chatIdSchema,
   runId: z.string().min(1),
-  messageId: z.string().min(1),
+  messageId: messageIdSchema,
   contentIndex: z.number().int().nonnegative(),
 };
-const liveToolEventBase = { ...liveEventBase, toolCallId: z.string().min(1), toolName: z.string().min(1) };
+const liveToolEventBase = { ...liveEventBase, toolCallId: toolCallIdSchema, toolName: z.string().min(1) };
 
 /** One immutable catch-up stream request; cursor and source are captured by its owner. @public */
 export const catchUpRequestSchema = readRequestSchema.pick({ chatId: true, limit: true, maxBytes: true });

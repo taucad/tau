@@ -1,4 +1,5 @@
 /* oxlint-disable tau-lint/no-time-unit-suffix -- `timeoutMs` and `durationMs` are the shell tool's wire fields (API guide). */
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { RpcFileSystem } from '@taucad/chat/rpc';
@@ -28,7 +29,7 @@ const registryWith = (shell?: ShellClient) =>
   createChatToolRegistry({ fileSystemFor: () => fileSystem, testingEnabled: false, ...(shell ? { shell } : {}) });
 
 const call = (input: unknown, extra: { runId?: string; approve?: HostToolApproval; signal?: AbortSignal } = {}) => ({
-  toolCallId: 'call-shell-1',
+  toolCallId: toolCallIdSchema.parse('call-shell-1'),
   toolName: 'shell',
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- tests exercise unvalidated JSON shapes.
   input: input as JsonValue,
@@ -101,7 +102,7 @@ describe('shell invocation', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
       runId: 'run-1',
-      toolCallId: 'call-shell-1',
+      toolCallId: toolCallIdSchema.parse('call-shell-1'),
       approve,
       input: { command: 'npm view simplex-noise version', access: { domains: ['registry.npmjs.org'] } },
     });

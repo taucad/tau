@@ -7,7 +7,7 @@ import { agentLogEventSchema, projectionFactSchema } from '@taucad/agent-host';
 import type { ProjectionFact } from '@taucad/agent-host';
 import type { CatchUpFrame, ChatId, HostCommand } from '@taucad/agent-host/wire';
 import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
-import { runOfStart } from '#services/agent-ids.fixture.js';
+import { runOfStart, testMessageId } from '#services/agent-ids.fixture.js';
 
 type ProjectionReader = Pick<ChatSessionStore, 'receiveHostReadAnswer'>;
 /** A chat id, or one working copy's chat ({@link ChatKey}) while another copy holds the same id. */
@@ -197,6 +197,10 @@ export const startCommand = (fields: Readonly<StartFields>): StartCommand => ({
     chatId: fields.chatId,
     runId: fields.runId ?? runOfStart(fields.commandId),
     trigger: 'submit',
-    message: { id: fields.messageId ?? fields.commandId, role: 'user', content: fields.messageId ?? fields.commandId },
+    message: {
+      id: fields.messageId ?? testMessageId(fields.commandId),
+      role: 'user',
+      content: fields.messageId ?? fields.commandId,
+    },
   },
 });

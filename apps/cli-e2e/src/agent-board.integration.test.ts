@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -50,7 +51,12 @@ it('serves real board issues and pinned BOM/netlist through the current host too
   const client = await createNodeClient({ runtime, projectPath: workspaceRoot });
   const registry = createHostToolRegistry({ workspaceRoot, runtimeClient: async () => client });
   const invoke = async (toolName: string, input: Record<string, string>) =>
-    registry.invoke({ toolCallId: `board-${toolName}`, toolName, input, signal: new AbortController().signal });
+    registry.invoke({
+      toolCallId: toolCallIdSchema.parse(`board-${toolName}`),
+      toolName,
+      input,
+      signal: new AbortController().signal,
+    });
 
   try {
     const rawEvaluation = await invoke('evaluate_model', { targetFile: 'main.tsx' });

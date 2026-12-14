@@ -5,7 +5,7 @@ import type { MyUIMessage } from '@taucad/chat';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { lifecycleRow, logRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const visible = (messages: readonly MyUIMessage[]): Array<{ id: string; text: string }> =>
   messages.map((message) => ({
@@ -67,15 +67,19 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           ...lifecycleRow(0, 'admitted', 'local'),
           admission: {
             kind: 'tau',
-            turnId: 'local-u',
-            message: { id: 'local-u', role: 'user', content: 'Local prompt' },
+            turnId: testTurnId('local-u'),
+            message: { id: testMessageId('local-u'), role: 'user', content: 'Local prompt' },
           },
         },
         lifecycleRow(1, 'running', 'local'),
         logRow(2, {
           runId: 'local',
           type: 'message.appended',
-          message: { id: 'local-a', role: 'assistant', content: [{ type: 'text', text: 'Held local output' }] },
+          message: {
+            id: testMessageId('local-a'),
+            role: 'assistant',
+            content: [{ type: 'text', text: 'Held local output' }],
+          },
         }),
       ]);
       await vi.waitFor(() => {
@@ -88,8 +92,8 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           recordedAt: '2026-09-27T00:00:00.000Z',
           admission: {
             kind: 'tau',
-            turnId: 'peer-u',
-            message: { id: 'peer-u', role: 'user', content: 'Foreign prompt' },
+            turnId: testTurnId('peer-u'),
+            message: { id: testMessageId('peer-u'), role: 'user', content: 'Foreign prompt' },
           },
         },
         { ...lifecycleRow(1, 'running', 'foreign'), leaderEpoch: 'peer' },
@@ -97,7 +101,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           ...logRow(2, {
             runId: 'foreign',
             type: 'message.appended',
-            message: { id: 'peer-a', role: 'assistant', content: [{ type: 'text', text: 'Unique foreign answer' }] },
+            message: {
+              id: testMessageId('peer-a'),
+              role: 'assistant',
+              content: [{ type: 'text', text: 'Unique foreign answer' }],
+            },
           }),
           leaderEpoch: 'peer',
         },
@@ -147,7 +155,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       const store = createStore();
       const startCursor = checkpoint ? 3 : 2;
       const canonical: Extract<ProviderMessage, { role: 'assistant' }> = {
-        id: 'assistant-1',
+        id: testMessageId('assistant-1'),
         role: 'assistant',
         content: [kind === 'text' ? { type: 'text', text: 'BBBB' } : { type: 'thinking', thinking: 'BBBB' }],
       };
@@ -173,7 +181,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
                   ? [
                       {
                         ...lifecycleRow(0, 'admitted'),
-                        admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'Prompt' } },
+                        admission: {
+                          kind: 'tau',
+                          turnId: testTurnId('u'),
+                          message: { id: testMessageId('u'), role: 'user', content: 'Prompt' },
+                        },
                       },
                       lifecycleRow(1, 'running'),
                       ...(checkpoint
@@ -226,7 +238,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         sourceGeneration: 'writer-live',
         chatId: testChatId('chat'),
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
       };
       deliverLive?.(testChatId('chat'), {
@@ -315,7 +327,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
                   ? [
                       {
                         ...lifecycleRow(0, 'admitted'),
-                        admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'Prompt' } },
+                        admission: {
+                          kind: 'tau',
+                          turnId: testTurnId('u'),
+                          message: { id: testMessageId('u'), role: 'user', content: 'Prompt' },
+                        },
                       },
                       lifecycleRow(1, 'running'),
                       /* A page that opens mid-run finds text it did not see arrive. */
@@ -324,7 +340,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
                             logRow(2, {
                               type: 'message.appended',
                               message: {
-                                id: 'assistant-0',
+                                id: testMessageId('assistant-0'),
                                 role: 'assistant',
                                 content: [{ type: 'text', text: 'Earlier' }],
                               },
@@ -355,7 +371,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         sourceGeneration: 'writer-live',
         chatId: testChatId('chat'),
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
       };
       const before = Date.now();
@@ -392,9 +408,14 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     publishLogRows(store, testChatId('chat'), [
       lifecycleRow(0, 'admitted'),
       lifecycleRow(1, 'running'),
-      logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
+      logRow(2, { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Go.' } }),
     ]);
-    const text = { chatId: testChatId('chat'), runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
+    const text = {
+      chatId: testChatId('chat'),
+      runId: 'run_1',
+      messageId: testMessageId('step-1'),
+      contentIndex: 0,
+    } as const;
     store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
@@ -429,9 +450,14 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     publishLogRows(store, testChatId('chat'), [
       lifecycleRow(0, 'admitted'),
       lifecycleRow(1, 'running'),
-      logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
+      logRow(2, { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Go.' } }),
     ]);
-    const text = { chatId: testChatId('chat'), runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
+    const text = {
+      chatId: testChatId('chat'),
+      runId: 'run_1',
+      messageId: testMessageId('step-1'),
+      contentIndex: 0,
+    } as const;
     store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
@@ -462,7 +488,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
   it('keeps durable steering between preceding and subsequent output throughout live delivery', async () => {
     const store = createStore();
     const session = store.acquire(testChatId('chat'), 'project');
-    const user = { id: 'original', role: 'user', content: 'Make a part' };
+    const user = { id: testMessageId('original'), role: 'user', content: 'Make a part' };
     const snapshots: Array<ReturnType<typeof visible>> = [];
     const unsubscribe = store.subscribeChat(testChatId('chat'), () => {
       snapshots.push(visible(session.messages));
@@ -476,7 +502,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       logRow(2, {
         type: 'message.appended',
         message: {
-          id: 'before',
+          id: testMessageId('before'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Before steering' }],
         },
@@ -494,7 +520,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       [
         logRow(3, {
           type: 'message.appended',
-          message: { id: 'steer:command', role: 'user', content: 'Use PETG' },
+          message: { id: testMessageId('steer:command'), role: 'user', content: 'Use PETG' },
         }),
       ],
       3,
@@ -513,7 +539,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         logRow(4, {
           type: 'message.appended',
           message: {
-            id: 'after',
+            id: testMessageId('after'),
             role: 'assistant',
             content: [{ type: 'text', text: 'After steering' }],
           },
@@ -550,7 +576,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
   it('should show no answer for a new run until its canonical input is available', async () => {
     const store = createStore();
     const session = store.acquire(testChatId('chat'), 'project');
-    const first = { id: 'original', role: 'user', content: 'Which printer?' };
+    const first = { id: testMessageId('original'), role: 'user', content: 'Which printer?' };
     publishLogRows(store, testChatId('chat'), [
       {
         ...lifecycleRow(0, 'admitted'),
@@ -560,7 +586,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       logRow(2, {
         type: 'message.appended',
         message: {
-          id: 'before',
+          id: testMessageId('before'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Use X1C' }],
         },
@@ -595,7 +621,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           runId: 'next',
           type: 'message.appended',
           message: {
-            id: 'next-user',
+            id: testMessageId('next-user'),
             role: 'user',
             content: 'What other printers?',
           },
@@ -604,7 +630,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           runId: 'next',
           type: 'message.appended',
           message: {
-            id: 'after',
+            id: testMessageId('after'),
             role: 'assistant',
             content: [{ type: 'text', text: 'A1 is available' }],
           },

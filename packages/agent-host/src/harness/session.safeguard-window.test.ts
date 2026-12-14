@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 type Step = (request: ModelStreamRequest) => AsyncGenerator<ModelStreamEvent>;
 
@@ -38,7 +38,7 @@ const failingExport = (id: string): Step =>
   async function* () {
     yield {
       type: 'tool-input',
-      toolCallId: id,
+      toolCallId: testToolCallId(id),
       toolName: 'export_model',
       input: { targetFile: 'main.ts', to: 'step' },
     };
@@ -72,7 +72,7 @@ describe('safeguards across turns', () => {
       toolRegistry: failingRegistry,
       eventLog: await file.open(),
     });
-    await stopped.prompt({ id: 'user-1', role: 'user', content: 'Export the part.' });
+    await stopped.prompt({ id: testMessageId('user-1'), role: 'user', content: 'Export the part.' });
     await stopped.close();
     /* The safeguard ended the first run at its sixth identical failure. */
     expect(looping.requests).toHaveLength(6);
@@ -88,7 +88,7 @@ describe('safeguards across turns', () => {
       toolRegistry: failingRegistry,
       eventLog: await file.open(),
     });
-    await next.prompt({ id: 'user-2', role: 'user', content: 'Never mind the export. What is 2 + 2?' });
+    await next.prompt({ id: testMessageId('user-2'), role: 'user', content: 'Never mind the export. What is 2 + 2?' });
     const snapshot = await next.snapshot();
     await next.close();
 
@@ -120,7 +120,7 @@ describe('safeguards across turns', () => {
       // oxlint-disable-next-line no-await-in-loop -- one turn after the other, on one chat.
       const turn = await session(runId, looping);
       // oxlint-disable-next-line no-await-in-loop -- one turn after the other, on one chat.
-      await turn.prompt({ id: `user-${String(index)}`, role: 'user', content: 'Export the part.' });
+      await turn.prompt({ id: testMessageId(`user-${String(index)}`), role: 'user', content: 'Export the part.' });
       // oxlint-disable-next-line no-await-in-loop -- one turn after the other, on one chat.
       await turn.close();
       expect(looping.requests).toHaveLength(6);
@@ -134,7 +134,7 @@ describe('safeguards across turns', () => {
     expect(safeguards).toEqual(['run-1:nudge', 'run-1:terminate', 'run-2:nudge', 'run-2:terminate']);
     const answering = scriptedTransport([]);
     const next = await session('run-3', answering);
-    await next.prompt({ id: 'user-3', role: 'user', content: 'What is 2 + 2?' });
+    await next.prompt({ id: testMessageId('user-3'), role: 'user', content: 'What is 2 + 2?' });
     await next.close();
     expect(answering.requests).toHaveLength(1);
   });

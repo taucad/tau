@@ -42,6 +42,7 @@ import type { AgentLiveEvent, HostRunSnapshot } from '#waist/ports.js';
 import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 const text = z.string().min(1);
 const batchRows = 16;
@@ -66,7 +67,11 @@ const startBase = {
 /** Every v1 request, as `@taucad/cli@0.1.0-beta.0` and the v1 page send it. @internal */
 export const v1RequestSchema = z.union([
   z.strictObject({ ...startBase, trigger: z.literal('submit') }),
-  z.strictObject({ ...startBase, trigger: z.enum(['retry', 'edit', 'regenerate']), retainedMessageIds: z.array(text) }),
+  z.strictObject({
+    ...startBase,
+    trigger: z.enum(['retry', 'edit', 'regenerate']),
+    retainedMessageIds: z.array(messageIdSchema),
+  }),
   z.strictObject({ chatId: chatIdSchema, type: z.literal('steer'), runId: text, message: z.string() }),
   z.strictObject({ chatId: chatIdSchema, type: z.literal('cancel'), runId: text }),
   z.strictObject({ chatId: chatIdSchema, type: z.literal('resume') }),
@@ -99,7 +104,7 @@ export type V1Request = z.infer<typeof v1RequestSchema>;
 const snapshotSchema = z.strictObject({
   chatId: chatIdSchema,
   runId: text,
-  turnId: text,
+  turnId: turnIdSchema,
   state: z.enum(['admitted', 'running', 'paused', 'completed', 'failed', 'cancelled']),
   messages: z.array(providerMessageSchema),
   failure: z

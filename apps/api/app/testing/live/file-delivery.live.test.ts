@@ -29,7 +29,7 @@ import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, refusal, runUsage, toolCalls } from '#testing/live/live-assertions.js';
 import { deliveryProject, deliveryTasks } from '#testing/live/file-delivery.tasks.js';
 import type { DeliveryTask } from '#testing/live/file-delivery.tasks.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * File delivery on live models (chat file delivery blueprint, G1 to G4; the `EVAL(send-files)` entries of
@@ -396,7 +396,11 @@ for (const modelId of modelIds) {
           if (task.earlier !== undefined) {
             const earlier = await open(`${id}-run-earlier`);
             try {
-              await earlier.prompt({ id: `${id}-user-earlier`, role: 'user', content: task.earlier });
+              await earlier.prompt({
+                id: messageIdSchema.parse(`${id}-user-earlier`),
+                role: 'user',
+                content: task.earlier,
+              });
               const settled = await earlier.snapshot();
               if (settled.state !== 'completed') {
                 return settled;
@@ -408,7 +412,7 @@ for (const modelId of modelIds) {
           }
           const session = await open(`${id}-run`);
           try {
-            await session.prompt({ id: userId, role: 'user', content: task.prompt });
+            await session.prompt({ id: messageIdSchema.parse(userId), role: 'user', content: task.prompt });
             return await session.snapshot();
           } finally {
             await session.close();

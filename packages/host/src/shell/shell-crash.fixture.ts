@@ -6,6 +6,7 @@
  *
  * Configuration arrives in `TAU_CRASH_*` variables set by the row; this process never exits on its own.
  */
+import { messageIdSchema } from '@taucad/agent-host/wire';
 import { join } from 'node:path';
 
 import { createTauAgentHost } from '@taucad/agent-host';
@@ -85,5 +86,5 @@ await host.admit({
   chatId: testChatId('chat-e11'),
   runId,
   trigger: 'submit',
-  message: { id: 'turn-e11', role: 'user', content: 'Start the long job.' },
+  message: { id: messageIdSchema.parse('turn-e11'), role: 'user', content: 'Start the long job.' },
 });

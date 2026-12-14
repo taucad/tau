@@ -44,7 +44,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 
 import type { JsonObject, JsonValue } from '@taucad/agent-host';
-import type { ExternalAgentStop } from '@taucad/agent-host/wire';
+import type { ExternalAgentStop, MessageId } from '@taucad/agent-host/wire';
 
 import {
   advertised,
@@ -175,7 +175,7 @@ export type AcpOpening = {
   readonly priorUsage?: AcpUsage | undefined;
   readonly limit?: AcpLimitReset | undefined;
   /** The chat's replaceable `acp-session` envelope. */
-  readonly sessionMessageId: string;
+  readonly sessionMessageId: MessageId;
   readonly sessionCommitted: boolean;
   /** The record named a directory this child does not run in (r1 risk 7). */
   readonly cwdMoved?: boolean | undefined;
@@ -272,7 +272,7 @@ export type AcpLentTurnInput = {
   readonly adapter: AcpAdapter;
   readonly cwd: string;
   readonly skillDirectories: readonly string[];
-  readonly sessionMessageId: string;
+  readonly sessionMessageId: MessageId;
   readonly sessionCommitted: boolean;
   readonly presentation: AcpSessionPresentation;
   readonly priorUsage?: AcpUsage | undefined;
@@ -305,7 +305,7 @@ export type AcpLentTurnCommand =
 export type AcpPresentationInput = {
   readonly key: string;
   readonly agentId: string;
-  readonly sessionMessageId: string;
+  readonly sessionMessageId: MessageId;
   readonly sessionCommitted: boolean;
   readonly presentation: AcpSessionPresentation;
 };

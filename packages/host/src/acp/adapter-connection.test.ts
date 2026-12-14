@@ -1,3 +1,4 @@
+import { testMessageId } from '#wire-ids.fixture.js';
 import { ChildProcess } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -248,7 +249,7 @@ describe('ACP adapter connection', () => {
             },
             cwd: '/work',
             mcpServers: [],
-            sessionMessageId: 'session-message',
+            sessionMessageId: testMessageId('session-message'),
             sessionCommitted: false,
             notices: true,
           },

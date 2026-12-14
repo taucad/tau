@@ -1,3 +1,4 @@
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -245,7 +246,7 @@ describe('the cross-device run fence (XD3)', () => {
       recordedAt: '2026-10-23T10:00:00.000Z',
       runId: 'run-taken',
       type: 'message.appended',
-      message: abandonedTurnOf({ id: 'user-taken', role: 'user', content: 'taken over' }),
+      message: abandonedTurnOf({ id: testMessageId('user-taken'), role: 'user', content: 'taken over' }),
     } as const satisfies AgentLogEvent;
 
     const [alone] = unsettledForeignRuns([segment('device-desktop', open)], now);
@@ -264,7 +265,7 @@ describe('the cross-device run fence (XD3)', () => {
   it('should carry an external turn’s words as its session named them, and keep its marker on the copy', () => {
     const marker = { kind: 'external-agent', runKind: 'acp', agentId: 'claude', hostId: 'desktop', deviceId: 'd1' };
     const message: UserProviderMessage = {
-      id: 'user-ext',
+      id: testMessageId('user-ext'),
       role: 'user',
       content: 'go',
       metadata: { tauInternal: marker },
@@ -282,7 +283,13 @@ describe('the cross-device run fence (XD3)', () => {
     const rows: AgentLogEvent[] = [
       lifecycle('run-ext', 0, { state: 'admitted', at: '2026-10-23T09:59:00.000Z' }),
       { ...base, sequence: 1, type: 'message.appended', message },
-      { ...base, sequence: 2, type: 'message.envelope-replaced', messageId: 'user-ext', replacement: named },
+      {
+        ...base,
+        sequence: 2,
+        type: 'message.envelope-replaced',
+        messageId: testMessageId('user-ext'),
+        replacement: named,
+      },
     ];
     const [external] = unsettledForeignRuns([segment('device-desktop', rows)], now);
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 
 /**
  * Provider-owned permission choices, separate from a Tau authority receipt.
@@ -23,7 +24,7 @@ export type ProviderPermission = z.infer<typeof providerPermissionSchema>;
 
 const observationFields = {
   version: z.literal(1),
-  toolCallId: z.string().min(1).max(512),
+  toolCallId: toolCallIdSchema,
   requestedScope: z.literal('persistent'),
   stored: z.enum(['present', 'absent', 'unknown']),
   preexisting: z.union([z.boolean(), z.literal('unknown')]),

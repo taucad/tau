@@ -64,7 +64,7 @@ import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { createNodeLauncher } from '#node-launcher.fixture.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 /* The model is not decoration: the `codex` pin carries one (`registry.ts`), an
@@ -272,7 +272,7 @@ const runTurn = async (
       trigger: 'submit',
       chatId: input.chatId,
       runId: input.runId,
-      message: { id: input.messageId ?? `user-${input.runId}`, role: 'user', content: input.text },
+      message: { id: testMessageId(input.messageId ?? `user-${input.runId}`), role: 'user', content: input.text },
       config: {
         agent: { kind: 'acp', id: input.agentId ?? 'codex' },
         systemPrompt: '',
@@ -454,7 +454,7 @@ const durableChat = (
         chatId,
         runId,
         attempt: 1,
-        message: { id: `user-${runId}`, role: 'user', content: text },
+        message: { id: testMessageId(`user-${runId}`), role: 'user', content: text },
         ...(state === undefined ? {} : { state: { ...state } }),
         /* The record is the marker; the port's history fallbacks read envelopes this fake does not mint. */
         history: [],
@@ -827,7 +827,7 @@ describe('the external agent run kind', () => {
             trigger: 'submit',
             chatId,
             runId,
-            message: { id: 'user-1', role: 'user', content: 'write the file and run mcp' },
+            message: { id: testMessageId('user-1'), role: 'user', content: 'write the file and run mcp' },
             config: {
               agent: { kind: 'acp', id: agentId },
               systemPrompt: '',
@@ -938,7 +938,7 @@ describe('the external agent run kind', () => {
           trigger: 'submit',
           chatId,
           runId,
-          message: { id: 'user-1', role: 'user', content: 'write the file' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'write the file' },
           config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
         },
       });
@@ -977,9 +977,9 @@ describe('the external agent run kind', () => {
       const result = messagesOf(events).findLast((message) => message.role === 'tool-output');
       expect(JSON.stringify(result?.content)).toContain(`"optionId":"${optionId}"`);
       // The same tool-call facts reach the log in the shared vocabulary (N11).
-      expect(result).toMatchObject({ call: { toolCallId: 'write-1' } });
+      expect(result).toMatchObject({ call: { toolCallId: testToolCallId('write-1') } });
       expect(messagesOf(events).find((message) => message.role === 'tool-input')).toMatchObject({
-        call: { toolCallId: 'write-1', title: 'write hello.txt' },
+        call: { toolCallId: testToolCallId('write-1'), title: 'write hello.txt' },
       });
       // The chosen option is durable, so a restart replays the decision that was made.
       const resolved = events.findLast((event) => event.type === 'interrupt.recorded' && event.phase === 'resolved');
@@ -1000,7 +1000,7 @@ describe('the external agent run kind', () => {
     const output = messagesOf(await readLog(harness.workspaceRoot, testChatId('chat-empty-title'))).findLast(
       (message) => message.role === 'tool-output',
     );
-    expect(output).toMatchObject({ call: { toolCallId: 'write-1', title: '' } });
+    expect(output).toMatchObject({ call: { toolCallId: testToolCallId('write-1'), title: '' } });
   }, 30_000);
 
   it('refuses filesystem requests carrying another ACP session identity', async () => {
@@ -1032,7 +1032,7 @@ describe('the external agent run kind', () => {
         trigger: 'submit',
         chatId,
         runId,
-        message: { id: 'user-1', role: 'user', content: 'go slow please' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'go slow please' },
         config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
       },
     });
@@ -1116,7 +1116,7 @@ describe('the external agent run kind', () => {
         trigger: 'submit',
         chatId,
         runId,
-        message: { id: 'user-1', role: 'user', content: 'noask' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'noask' },
         config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
       },
     });
@@ -1145,7 +1145,7 @@ describe('the external agent run kind', () => {
           sequence: 1,
           type: 'message.appended',
           message: {
-            id: 'user-1',
+            id: testMessageId('user-1'),
             role: 'user',
             content: 'write the file',
             metadata: {
@@ -1457,7 +1457,7 @@ describe('the external agent run kind', () => {
           sequence: 1,
           type: 'message.appended',
           message: {
-            id: 'user-1',
+            id: testMessageId('user-1'),
             role: 'user',
             content: 'write the file',
             metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex', acpSessionId: 'fake-session-1' } },
@@ -1611,7 +1611,7 @@ describe('the external agent run kind', () => {
         trigger: 'submit',
         chatId,
         runId,
-        message: { id: 'user-1', role: 'user', content: 'write the file' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'write the file' },
         config: { agent: { kind: 'acp', id: 'claude' }, systemPrompt: '', toolChoice: 'auto' },
       },
     });
@@ -1649,7 +1649,7 @@ describe('the external agent run kind', () => {
           trigger: 'submit',
           chatId: testChatId('chat-external-missing'),
           runId: testRunId('run-external-missing'),
-          message: { id: 'user-1', role: 'user', content: 'hello' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
           config: { agent: { kind: 'acp', id: 'gemini' }, systemPrompt: '', toolChoice: 'auto' },
         },
       }),
@@ -2509,7 +2509,7 @@ describe('one ACP session per chat', () => {
     ).toEqual(['mcp-arrange-1', 'mcp-arrange-conflict-2']);
     expect(arrangementOutputs).toMatchObject([
       {
-        call: { toolCallId: 'mcp-arrange-1' },
+        call: { toolCallId: testToolCallId('mcp-arrange-1') },
         isError: false,
         content: {
           status: 'written',
@@ -2520,7 +2520,7 @@ describe('one ACP session per chat', () => {
         },
       },
       {
-        call: { toolCallId: 'mcp-arrange-conflict-2' },
+        call: { toolCallId: testToolCallId('mcp-arrange-conflict-2') },
         isError: true,
         content: { errorCode: 'RECORD_CONFLICT', message: 'The workbench arrangement changed.' },
       },
@@ -2765,7 +2765,7 @@ describe('restoring a session a cold start lost', () => {
       chatId: testChatId('chat-lost'),
       runId: testRunId('run-lost'),
       attempt: 1,
-      message: { id: 'user-1', role: 'user', content: 'noask' },
+      message: { id: testMessageId('user-1'), role: 'user', content: 'noask' },
       state: { agentId: 'codex', acpSessionId: 'a-session-this-vendor-forgot' },
       history: [],
       signal: new AbortController().signal,
@@ -3241,7 +3241,7 @@ describe('authentication, initialize and prompt content', () => {
           chatId,
           runId,
           attempt: 1,
-          message: { id: `user-${runId}`, role: 'user', content: text },
+          message: { id: testMessageId(`user-${runId}`), role: 'user', content: text },
           config: { systemPrompt: '', toolChoice: 'auto' },
           state,
           history: [],
@@ -3317,7 +3317,7 @@ describe('authentication, initialize and prompt content', () => {
         chatId: testChatId('chat-style-lost'),
         runId: testRunId('run-style-lost'),
         attempt: 1,
-        message: { id: 'user-1', role: 'user', content: 'noask' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'noask' },
         config: { systemPrompt: '', toolChoice: 'auto' },
         state: { agentId: 'codex', acpSessionId: forgotten, [replyStyleSessionField]: forgotten },
         history: [],
@@ -3372,14 +3372,14 @@ describe('authentication, initialize and prompt content', () => {
           {
             sequence: turn * 2,
             type: 'message.appended',
-            message: { id: `phone-user-${String(turn)}`, role: 'user', content: question },
+            message: { id: testMessageId(`phone-user-${String(turn)}`), role: 'user', content: question },
             at,
           },
           {
             sequence: turn * 2 + 1,
             type: 'message.appended',
             message: {
-              id: `phone-answer-${String(turn)}`,
+              id: testMessageId(`phone-answer-${String(turn)}`),
               role: 'assistant',
               content: [{ type: 'text', text: answer }],
             },
@@ -3498,7 +3498,7 @@ describe('authentication, initialize and prompt content', () => {
       runId: testRunId('run-placed'),
       attempt: 1,
       root: placedRoot,
-      message: { id: 'user-placed', role: 'user', content: 'noask' },
+      message: { id: testMessageId('user-placed'), role: 'user', content: 'noask' },
       history: [],
       signal: new AbortController().signal,
       append: async () => undefined,
@@ -3533,7 +3533,7 @@ describe('authentication, initialize and prompt content', () => {
       runId: testRunId('run-resource'),
       attempt: 1,
       message: {
-        id: 'user-resource',
+        id: testMessageId('user-resource'),
         role: 'user',
         content: [
           {
@@ -3565,7 +3565,7 @@ describe('authentication, initialize and prompt content', () => {
       runId: testRunId('run-image'),
       attempt: 1,
       message: {
-        id: 'user-image',
+        id: testMessageId('user-image'),
         role: 'user',
         content: [
           { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
@@ -3620,7 +3620,7 @@ describe('authentication, initialize and prompt content', () => {
         runId: testRunId('run-mixed-media'),
         attempt: 1,
         message: {
-          id: 'user-mixed-media',
+          id: testMessageId('user-mixed-media'),
           role: 'user',
           content: [
             { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
@@ -4127,7 +4127,7 @@ describe('ACP session ownership', () => {
         trigger: 'submit',
         chatId,
         runId: testRunId('run-expiry'),
-        message: { id: 'user-1', role: 'user', content: `noask mcp mcp-when:${gate}` },
+        message: { id: testMessageId('user-1'), role: 'user', content: `noask mcp mcp-when:${gate}` },
         config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
       },
     });

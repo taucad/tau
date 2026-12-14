@@ -12,6 +12,7 @@
  * does (`host-daemon.ts`, `agentRuntimes`).
  */
 
+import { testToolCallId } from '#wire-ids.fixture.js';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -149,7 +150,7 @@ describe('runtime child render (built, sandboxed)', () => {
         });
 
         const outcome = await registry.invoke({
-          toolCallId: 'built-screenshot',
+          toolCallId: testToolCallId('built-screenshot'),
           toolName: 'screenshot',
           input: { targetFile: 'main.ts', angles: ['isometric'] },
           signal: new AbortController().signal,

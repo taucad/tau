@@ -1,4 +1,5 @@
 import type { Agent, AgentContext, AgentMessage, StreamFn } from '@earendil-works/pi-agent-core';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import { estimateContextTokens, estimateMessageTokens as estimateTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { agentHistory } from '#harness/agent-context.js';
 import { summarizeCompaction } from '#harness/compaction-summary.js';
@@ -535,7 +536,7 @@ export const installCompaction = (
     };
   };
 
-  const projectionId = (message: AgentMessage): string => {
+  const projectionId = (message: AgentMessage): MessageId => {
     const id = options.record.messages.get(message);
     if (!id) {
       throw new Error('Compaction received a message outside its durable projection.');

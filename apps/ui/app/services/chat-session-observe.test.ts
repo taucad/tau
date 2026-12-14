@@ -8,7 +8,7 @@ import { compactRow, lifecycleRow, writerOwnedCatchUp } from '#machines/chat-pro
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -164,7 +164,7 @@ describe('ChatSessionStore.observe', () => {
           runId: 'same-run',
           sourceGeneration: 'replacement-writer',
           type: 'text-delta',
-          messageId: 'assistant-1',
+          messageId: testMessageId('assistant-1'),
           contentIndex: 0,
           delta: 'first resumed prefix',
           offset: 0,

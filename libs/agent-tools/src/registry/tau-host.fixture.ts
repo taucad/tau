@@ -2,6 +2,7 @@
  * A Tau agent host's two collaborators for this package's tests that drive one: a scripted model and W8's placement
  * port. The host package keeps its own fixtures off its export map, so the same shapes live here.
  */
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import type {
   JsonValue,
   ModelStreamEvent,
@@ -45,7 +46,12 @@ export const scriptedTransport = (
         yield { type: 'text-delta', text: response.text };
       }
       for (const call of response.toolCalls ?? []) {
-        yield { type: 'tool-input', toolCallId: call.id, toolName: call.name, input: call.input };
+        yield {
+          type: 'tool-input',
+          toolCallId: toolCallIdSchema.parse(call.id),
+          toolName: call.name,
+          input: call.input,
+        };
       }
       yield {
         type: 'usage',

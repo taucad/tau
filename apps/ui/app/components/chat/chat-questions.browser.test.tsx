@@ -1,3 +1,4 @@
+import { testToolCallId } from '#services/agent-ids.fixture.js';
 import '#styles/global.css';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -188,7 +189,7 @@ it('should wrap provider readback status at 320px with enlarged text', async () 
             version: 1,
             provider: 'codex',
             optionId: 'allow_always',
-            toolCallId: 'call-1',
+            toolCallId: testToolCallId('call-1'),
             requestedScope: 'persistent',
             stored: 'present',
             effective: 'overridden',

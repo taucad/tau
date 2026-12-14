@@ -13,6 +13,7 @@ import type {
   RunId,
 } from '@taucad/agent-host/wire';
 import { isRecord } from '@taucad/utils/schema';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
 
 /**
@@ -218,7 +219,7 @@ export const userProviderMessageOf = <Message extends UIMessage>(messages: reado
     ...(hasAnnotations(annotations) ? { annotations: structuredClone(annotations) } : {}),
   };
   return {
-    id: message.id,
+    id: messageIdSchema.parse(message.id),
     role: 'user',
     content: textOnly && typeof first['text'] === 'string' ? first['text'] : content,
     ...(Object.keys(metadata).length === 0 ? {} : { metadata }),
@@ -304,7 +305,9 @@ export const commandOf = (
       runId: context.runId,
       message: userProviderMessageOf([message]),
       trigger: intent.trigger,
-      ...(intent.trigger === 'submit' ? {} : { retainedMessageIds: [...intent.retainedMessageIds] }),
+      ...(intent.trigger === 'submit'
+        ? {}
+        : { retainedMessageIds: intent.retainedMessageIds.map((id) => messageIdSchema.parse(id)) }),
       ...(context.config === undefined ? {} : { config: context.config }),
       ...(context.checkoutId === undefined ? {} : { checkoutId: context.checkoutId }),
     },

@@ -26,7 +26,7 @@ import type {
   ChatTurn,
   ChatTurnGesture,
 } from './chat-session.machine.js';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
@@ -308,7 +308,7 @@ describe('chatSessionMachine run ownership', () => {
       commandId: testCommandId('cmd-1'),
       chatId: testChatId('chat-1'),
       runId: testRunId('run-1'),
-      messageId: 'user-1',
+      messageId: testMessageId('user-1'),
     });
     const commanded = (): ChatTurn => ({
       ...turnOf(testRunId('run-1'), 'user-1'),

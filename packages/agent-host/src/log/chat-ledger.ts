@@ -43,6 +43,8 @@ import type {
 } from '#log/event-types.js';
 import type { ModelAttemptId } from '#wire/ids.js';
 import { modelAttemptIdSchema } from '#wire/ids.js';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 
 /** A row before its envelope is stamped. @internal */
 export type LogRowBody = AgentLogEvent extends infer Event
@@ -120,7 +122,7 @@ const cacheOutcomeOf = (usage: ProviderMessageMetadata['usage']): LedgerPrefixBr
 export type RunEntry = Readonly<{
   kind: 'tau' | 'external';
   /** The run's user-message id; absent only when a legacy log cannot name it. */
-  turnId?: string;
+  turnId?: TurnId;
   /** 1 at `admitted`; explicit afterwards. */
   attempt: number;
   lifecycle?: RunLifecycleState;
@@ -413,7 +415,7 @@ const createFold = (ledger: ChatLedger) => {
       entry.externalPrompted = typeof prompted === 'string' && prompted.startsWith(`${runId}:`);
     }
     if (entry.turnId === undefined && kind !== 'interrupt-recovery') {
-      entry.turnId = message.id;
+      entry.turnId = turnIdSchema.parse(message.id);
     }
   };
 
@@ -949,7 +951,7 @@ export const foldReadAnswer = (ledger: ChatLedger, answer: LedgerReadAnswer): Re
  */
 export const unsettledAttempts = (
   ledger: ChatLedger,
-): ReadonlyArray<Readonly<{ runId: string; turnId?: string; attempt: number }>> =>
+): ReadonlyArray<Readonly<{ runId: string; turnId?: TurnId; attempt: number }>> =>
   Object.entries(ledger.runs).flatMap(([runId, entry]) =>
     entry.appendState === 'terminal'
       ? [{ runId, attempt: entry.attempt, ...(entry.turnId === undefined ? {} : { turnId: entry.turnId }) }]

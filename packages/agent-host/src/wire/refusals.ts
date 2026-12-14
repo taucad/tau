@@ -278,6 +278,8 @@ export const refusals = {
   ADAPTER_NO_BIN: { owner: 'external', retry: 'never' },
   MCP_RUN_INACTIVE: { owner: 'external', retry: 'never' },
   TOOL_NOT_ALLOWED: { owner: 'external', retry: 'never' },
+  /** A host-local MCP client named its call by an id no tool-call id parses: an empty one, or one over the bound. */
+  INVALID_TOOL_CALL_ID: { owner: 'external', retry: 'never' },
 
   // ── revisions (type-tested in packages/host; W5, W8) ────────────────────────────────────────
   BRANCH_NEEDS_REVISION: { owner: 'revisions', retry: 'never' },

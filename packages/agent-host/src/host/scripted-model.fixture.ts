@@ -1,3 +1,4 @@
+import { testToolCallId } from '#test/wire-ids.fixture.js';
 import type { JsonValue } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#waist/ports.js';
 
@@ -82,7 +83,7 @@ export class ScriptedParityModelTransport implements ModelTransport {
     for (const call of response.toolCalls ?? []) {
       yield {
         type: 'tool-input',
-        toolCallId: call.id,
+        toolCallId: testToolCallId(call.id),
         toolName: call.name,
         input: call.input,
       };

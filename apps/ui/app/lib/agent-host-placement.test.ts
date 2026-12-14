@@ -317,6 +317,41 @@ describe('listAgentHostPlacements', () => {
     ]);
   });
 
+  /* The listing is read per device: a paired computer whose id no agent host id parses is reported and left out, and
+   * every other device is still listed. */
+  it('leaves out and reports a paired device whose id does not parse, and lists the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const device = (id: string, label: string) => ({
+        id,
+        label,
+        createdAt: new Date(0),
+        lastSeenAt: null,
+        revokedAt: null,
+        online: true,
+        agent: { workspaceRoot: '/srv/tau' },
+      });
+      await expect(
+        listAgentHostPlacements({
+          discoverOrigin: async () => undefined,
+          listHosts: async () => [device('h'.repeat(257), 'unreadable'), device('device-agent', 'workshop')],
+          desktop: false,
+        }),
+      ).resolves.toEqual([
+        {
+          hostId: agentHostIdSchema.parse('device-agent'),
+          rung: 2,
+          label: 'workshop',
+          workspaceRoot: '/srv/tau',
+          online: true,
+        },
+      ]);
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('marks a cloud host with the project it was provisioned for', async () => {
     await expect(
       listAgentHostPlacements({

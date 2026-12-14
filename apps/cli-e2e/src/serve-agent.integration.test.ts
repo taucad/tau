@@ -29,7 +29,13 @@ import type { RawData } from 'ws';
 import type { HostRunSnapshot } from '@taucad/agent-host';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { agentWireLimits, generateCommandId, generateRunId, startCommandIdOf } from '@taucad/agent-host/wire';
+import {
+  agentWireLimits,
+  chatIdSchema,
+  generateCommandId,
+  generateRunId,
+  startCommandIdOf,
+} from '@taucad/agent-host/wire';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolvePath(here, '../../..');
@@ -254,7 +260,7 @@ const attachedSnapshot = async (agent: AgentClient): Promise<HostRunSnapshot | u
   const answer = await agent.client.execute({
     type: 'attach',
     commandId: generateCommandId(),
-    payload: { chatId: 'chat-1' },
+    payload: { chatId: chatIdSchema.parse('chat-1') },
   });
   if (answer.status !== 'applied' || answer.effect !== 'not-applied') {
     throw new Error(`attach must answer with its details, not ${JSON.stringify(answer)}`);
@@ -321,7 +327,7 @@ describe('tau serve --agent-port (always-on agent channel)', () => {
       type: 'start',
       commandId: startCommandIdOf(runId),
       payload: {
-        chatId: 'chat-1',
+        chatId: chatIdSchema.parse('chat-1'),
         runId,
         trigger: 'submit',
         message: { id: 'user-1', role: 'user', content: 'hello daemon' },
@@ -347,7 +353,7 @@ describe('tau serve --agent-port (always-on agent channel)', () => {
 
     // And the same transcript replays from a cursor on the reconnected client.
     const replayed = await second.client.read({
-      chatId: 'chat-1',
+      chatId: chatIdSchema.parse('chat-1'),
       cursor: 0,
       limit: agentWireLimits.batchRows,
       maxBytes: agentWireLimits.batchBytes,
@@ -545,7 +551,7 @@ describe.skipIf(!containerImage)('tau serve in the launcher-3 container image', 
       type: 'start',
       commandId: startCommandIdOf(runId),
       payload: {
-        chatId: 'chat-1',
+        chatId: chatIdSchema.parse('chat-1'),
         runId,
         trigger: 'submit',
         message: { id: 'user-1', role: 'user', content: 'hello cloud host' },

@@ -46,6 +46,7 @@ import { gatewayProviderKinds } from '#wire/admission.schema.js';
 import { attemptReceiptSchema, gatewayErrorCodes } from '#wire/gateway.js';
 import type { GatewayErrorCode, GatewayHostLabels, GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
 import type { ChatId, ModelAttemptId } from '#wire/ids.js';
 
 const openAiGatewayPath = 'v1/llm/openai/v1';
@@ -1463,7 +1464,7 @@ const providerTransport = (options: GatewayModelTransportOptions): ModelTranspor
   /* No gateway ledger here: the billing layer replaces this facet with its funded one for a funded run. */
   funding: { type: 'unfunded' },
   async *stream(request) {
-    if (!request.attemptId || request.attemptId.length > 128 || !/^[\u0021-\u007E]+$/u.test(request.attemptId)) {
+    if (!modelAttemptIdSchema.safeParse(request.attemptId).success) {
       throw new GatewayModelTransportError({
         code: 'INVALID_REQUEST',
         message: 'Invalid Tau invocation attempt identity.',

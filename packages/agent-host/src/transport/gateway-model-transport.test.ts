@@ -2048,6 +2048,22 @@ describe('createGatewayModelTransport', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it.each(['a/b', 'a b', 'a'.repeat(129)])(
+    'refuses %j as an attempt id before fetch, as the gateway would',
+    async (attemptId) => {
+      const fetchSpy = vi.fn();
+      const transport = createGatewayModelTransport({ baseUrl: 'https://gateway.example', fetch: fetchSpy });
+
+      /* An id no host mints, as a caller that skipped the kind could still hand it over. */
+      const malformed: unknown = { ...request(), attemptId };
+      await expect(collect(transport.stream(malformed as ModelStreamRequest))).rejects.toMatchObject({
+        code: 'INVALID_REQUEST',
+        message: 'Invalid Tau invocation attempt identity.',
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
   it('refuses unsupported Vertex max reasoning before fetch', async () => {
     const fetchSpy = vi.fn();
     const transport = createGatewayModelTransport({ baseUrl: 'https://gateway.example', fetch: fetchSpy });

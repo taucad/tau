@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Bambu Studio setting keys are its own wire vocabulary */
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { JsonObject } from '@taucad/agent-host';
@@ -160,7 +161,7 @@ const plan = async (
   call: Partial<Pick<PlanCall, 'plate' | 'preset' | 'options' | 'profiles' | 'settings' | 'preferences'>> = {},
 ) =>
   createMachinePrintPlanner(deps)({
-    toolCallId: 'call-1',
+    toolCallId: toolCallIdSchema.parse('call-1'),
     targetFile: 'main.ts',
     machine: entry,
     ...call,
@@ -231,7 +232,7 @@ describe('machine print planner', () => {
     await expect(plan(deps)).rejects.toThrow(/names no project/u);
     await expect(
       createMachinePrintPlanner(deps)({
-        toolCallId: 'call-2',
+        toolCallId: toolCallIdSchema.parse('call-2'),
         artifact: artifactPath,
         machine: machine(loaded),
         signal: new AbortController().signal,
@@ -322,7 +323,12 @@ describe('machine print planner', () => {
     const planner = createMachinePrintPlanner(deps);
     const { signal } = new AbortController();
 
-    const result = await planner({ toolCallId: 'call-1', artifact: 'cam/part.nc', machine: router, signal });
+    const result = await planner({
+      toolCallId: toolCallIdSchema.parse('call-1'),
+      artifact: 'cam/part.nc',
+      machine: router,
+      signal,
+    });
 
     expect(deps.exportModel).not.toHaveBeenCalled();
     expect(result).toEqual({
@@ -340,14 +346,19 @@ describe('machine print planner', () => {
     });
     /* A printer takes print-ready containers only. */
     await expect(
-      planner({ toolCallId: 'call-2', artifact: 'cam/part.nc', machine: machine(loaded), signal }),
+      planner({
+        toolCallId: toolCallIdSchema.parse('call-2'),
+        artifact: 'cam/part.nc',
+        machine: machine(loaded),
+        signal,
+      }),
     ).rejects.toThrow(
       'Workshop X1C accepts additive.fff (application/vnd.bambulab.gcode-3mf); cam/part.nc is not one of them.',
     );
     /* A project file that is no program is never named G-code for the machine to refuse later. */
-    await expect(planner({ toolCallId: 'call-3', artifact: 'main.scad', machine: router, signal })).rejects.toThrow(
-      'main.scad is not one of them.',
-    );
+    await expect(
+      planner({ toolCallId: toolCallIdSchema.parse('call-3'), artifact: 'main.scad', machine: router, signal }),
+    ).rejects.toThrow('main.scad is not one of them.');
   });
 
   it('names a finished program by the extensions its container declares', async () => {
@@ -358,9 +369,11 @@ describe('machine print planner', () => {
 
     /* `.gc` is Grbl's, declared on the container; no table in Tau names it. */
     await expect(
-      planner({ toolCallId: 'call-1', artifact: 'cam/PART.GC', machine: router, signal }),
+      planner({ toolCallId: toolCallIdSchema.parse('call-1'), artifact: 'cam/PART.GC', machine: router, signal }),
     ).resolves.toMatchObject({ artifact: { mediaType: 'text/x.gcode', selectedMember: 'cam/PART.GC' } });
-    await expect(planner({ toolCallId: 'call-2', artifact: 'cam/part.xyz', machine: router, signal })).rejects.toThrow(
+    await expect(
+      planner({ toolCallId: toolCallIdSchema.parse('call-2'), artifact: 'cam/part.xyz', machine: router, signal }),
+    ).rejects.toThrow(
       'Workshop mill accepts subtractive.milling (text/x.gcode: .gcode, .gc, .nc, .tap, .cnc); cam/part.xyz is not one of them.',
     );
   });
@@ -554,7 +567,7 @@ describe('machine print planner', () => {
     it("keeps a stated plate out of a finished program's configuration, which the provider completes", async () => {
       const deps = generic();
       const result = await createMachinePrintPlanner(deps)({
-        toolCallId: 'call-1',
+        toolCallId: toolCallIdSchema.parse('call-1'),
         artifact: 'out/part.gcode',
         plate: 'cool',
         machine: fixtureEntry({ generic: true, run: false, plate: false }),
@@ -567,7 +580,7 @@ describe('machine print planner', () => {
   describe('a plate stated for a finished program', () => {
     const finished = async (entry: MachineDirectoryEntry, plate: string, deps = dependencies()) =>
       createMachinePrintPlanner(deps)({
-        toolCallId: 'call-1',
+        toolCallId: toolCallIdSchema.parse('call-1'),
         artifact: artifactPath,
         plate,
         machine: entry,
@@ -598,7 +611,7 @@ describe('machine print planner', () => {
     await expect(plan(deps)).rejects.toThrow('This host cannot slice; name a finished program with artifact.');
     await expect(
       createMachinePrintPlanner(deps)({
-        toolCallId: 'call-1',
+        toolCallId: toolCallIdSchema.parse('call-1'),
         artifact: artifactPath,
         machine: machine(loaded),
         signal: new AbortController().signal,

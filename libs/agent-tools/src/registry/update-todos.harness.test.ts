@@ -11,7 +11,7 @@ import { serializeTodoList, todoListPath } from '@taucad/chat';
 
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { placementOver, scriptedTransport } from '#registry/tau-host.fixture.js';
-import { chatIdSchema, generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
 
 const runTodoRunId = generateRunId();
 
@@ -118,7 +118,11 @@ describe('update_todos through createTauAgentHost', () => {
         chatId,
         runId: runTodoRunId,
         trigger: 'submit',
-        message: { id: 'turn-todo', role: 'user', content: 'Model the pyramid, slice it and request the print.' },
+        message: {
+          id: messageIdSchema.parse('turn-todo'),
+          role: 'user',
+          content: 'Model the pyramid, slice it and request the print.',
+        },
       });
 
       expect(files.get(todoListPath(chatId))).toBe(serializeTodoList({ version: 1, items: [...advanced] }));

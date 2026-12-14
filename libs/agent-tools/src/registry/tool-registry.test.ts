@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { createHash } from 'node:crypto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -76,7 +77,7 @@ const invoke = async (
   call: { readonly input: unknown; readonly signal?: AbortSignal },
 ) =>
   registry.invoke({
-    toolCallId: 'call-1',
+    toolCallId: toolCallIdSchema.parse('call-1'),
     toolName,
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- tests intentionally exercise unvalidated JSON shapes.
     input: call.input as JsonValue,
@@ -1332,7 +1333,7 @@ describe('createChatToolRegistry freshness gate', () => {
     const reported: unknown[] = [];
 
     await registry.invoke({
-      toolCallId: 'call-1',
+      toolCallId: toolCallIdSchema.parse('call-1'),
       toolName: 'test_model',
       input: {},
       signal: new AbortController().signal,

@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { JsonValue } from '@taucad/agent-host';
@@ -34,7 +35,7 @@ const registryWith = (web?: WebResearchClient) =>
 
 const invoke = async (web: WebResearchClient, name: string, input: unknown) =>
   registryWith(web).invoke({
-    toolCallId: 'call-1',
+    toolCallId: toolCallIdSchema.parse('call-1'),
     toolName: name,
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- tests exercise unvalidated JSON.
     input: input as JsonValue,

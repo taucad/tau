@@ -115,7 +115,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
         `[todos-live] metric ${JSON.stringify({
           row: 'todos-multi-step',
           modelId,
-          path: todoListPath(chatId),
+          path: todoListPath(chatIdSchema.parse(chatId)),
           items: firstWritten?.items.map((item) => item.title) ?? null,
           tools: toolCalls(snapshot.messages).map((call) => call.toolName),
           ...runUsage(snapshot),

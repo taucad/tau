@@ -68,7 +68,8 @@ const memoryRecord = (): QuestionRecordFileSystem & { readonly files: Map<string
 };
 
 /** Answers every open ask's questions with their second option, as a person clicking B would. */
-const answerWithSecondOption = (record: ReturnType<typeof memoryRecord>, chatId: string): void => {
+const answerWithSecondOption = (record: ReturnType<typeof memoryRecord>, chat: string): void => {
+  const chatId = chatIdSchema.parse(chat);
   const { asks } = parseQuestionsFile(record.files.get(questionsPath(chatId)));
   const at = new Date().toISOString();
   const answers = Object.fromEntries(

@@ -7,6 +7,7 @@ import type { RuntimeAgentClient, RuntimeAgentImageExporter } from '#runtime/run
 import { glbChunks } from '#runtime/glb-chunks.js';
 import { planetaryGlb } from '#runtime/planetary-glb.fixture.js';
 import type { CaptureWorkbenchView } from '@taucad/chat/rpc';
+import { parameterRequestIdSchema } from '@taucad/chat/schemas/tools/parameter';
 import type {
   Description,
   Evaluation,
@@ -1186,7 +1187,7 @@ describe('createRuntimeParameterAgentClient', () => {
     const request = {
       action: 'propose',
       targetFile: 'main.py',
-      requestId: 'agent:1',
+      requestId: parameterRequestIdSchema.parse('agent:1'),
       expected: current.identity,
       pressure: 'final',
       operation: { kind: 'replace-group-values', group: 'default', values: { width: 5 } },
@@ -1214,7 +1215,7 @@ describe('createRuntimeParameterAgentClient', () => {
       adapter.applyParameterOperation({
         action: 'propose',
         targetFile: 'main.py',
-        requestId: 'agent:unbound',
+        requestId: parameterRequestIdSchema.parse('agent:unbound'),
         expected: current.identity,
         pressure: 'final',
         operation: { kind: 'native-value', group: 'default', pointer: '/label', value: 'rail' },
@@ -1265,8 +1266,13 @@ describe('createRuntimeParameterAgentClient', () => {
       (['confirm', 'cancel'] as const).map(async (action) => {
         const result = await adapter.applyParameterOperation(
           action === 'confirm'
-            ? { action, targetFile: 'main.py', requestId: action, planFingerprint: 'unknown' }
-            : { action, targetFile: 'main.py', requestId: action },
+            ? {
+                action,
+                targetFile: 'main.py',
+                requestId: parameterRequestIdSchema.parse(action),
+                planFingerprint: 'unknown',
+              }
+            : { action, targetFile: 'main.py', requestId: parameterRequestIdSchema.parse(action) },
         );
         expect(result).toMatchObject({ success: true, outcome: { status: 'rejected', requestId: action } });
       }),
@@ -1299,7 +1305,7 @@ describe('createRuntimeParameterAgentClient', () => {
     const proposed = await adapter.applyParameterOperation({
       action: 'propose',
       targetFile: 'main.py',
-      requestId: 'agent:unit',
+      requestId: parameterRequestIdSchema.parse('agent:unit'),
       expected: read.current.identity,
       pressure: 'final',
       operation: {
@@ -1340,7 +1346,7 @@ describe('createRuntimeParameterAgentClient', () => {
       adapter.applyParameterOperation({
         action: 'confirm',
         targetFile: 'main.py',
-        requestId: 'agent:unit',
+        requestId: parameterRequestIdSchema.parse('agent:unit'),
         planFingerprint,
       }),
     ).resolves.toMatchObject({ success: true, outcome: { status: 'committed', requestId: 'agent:unit' } });
@@ -1400,7 +1406,7 @@ describe('createRuntimeParameterAgentClient', () => {
       adapter.applyParameterOperation({
         action: 'confirm',
         targetFile: 'main.py',
-        requestId: 'agent:unit',
+        requestId: parameterRequestIdSchema.parse('agent:unit'),
         planFingerprint,
       }),
     ).resolves.toMatchObject({ success: true, outcome: { status: 'rejected', code: 'STALE_PLAN' } });

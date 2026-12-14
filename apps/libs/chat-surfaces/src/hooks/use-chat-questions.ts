@@ -13,6 +13,7 @@ import {
   lateAnswers,
 } from '@taucad/chat';
 import type { AnswersFile, Ask, AskAnswers, QuestionReply } from '@taucad/chat';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
 import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-manager-context';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
@@ -118,7 +119,7 @@ const editableAsk = (asks: readonly Ask[], askId: string): Ask => {
  * @returns The record and the person's actions on it.
  * @public
  */
-export function useChatQuestions(chatId: string, deliver: (text: string) => Promise<void>): ChatQuestions {
+export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Promise<void>): ChatQuestions {
   const { readFile, writeFile, exists } = useQuestionFiles();
   const questionsContent = useFileContent(questionsPath(chatId));
   const answersContent = useFileContent(answersPath(chatId));

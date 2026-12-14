@@ -31,10 +31,35 @@ describe('Input inline variant', () => {
     render(<Input aria-label='Model name' />);
 
     expect(screen.getByRole('textbox', { name: 'Model name' })).toHaveClass(
-      'h-8',
+      'h-(--field-height)',
+      '[--field-height:--spacing(8)]',
+      'max-md:[--field-height:var(--control-size)]',
+      'rounded-field',
+      'bg-(--field-fill)',
       'border',
       'px-3',
       'aria-invalid:border-feature',
     );
+  });
+
+  it('should take one corner at every width, and the capsule only as a search (Rule 3)', () => {
+    render(<Input aria-label='Model name' />);
+
+    expect(screen.getByRole('textbox', { name: 'Model name' }).className).not.toMatch(/shape-round/);
+  });
+
+  it('should take the dense 28px height and a chrome phone height when asked', () => {
+    render(<Input aria-label='Model name' fieldSize='dense' controlSize='chrome' />);
+
+    expect(screen.getByRole('textbox', { name: 'Model name' })).toHaveClass(
+      '[--field-height:--spacing(7)]',
+      'max-md:[--field-height:var(--chrome-size)]',
+    );
+  });
+
+  it('should let a site height replace the scale', () => {
+    render(<Input aria-label='Model name' className='h-6' />);
+
+    expect(screen.getByRole('textbox', { name: 'Model name' }).className).not.toMatch(/h-\(--field-height\)/);
   });
 });

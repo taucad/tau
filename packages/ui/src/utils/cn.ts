@@ -12,7 +12,8 @@ const isSpacingStep = (value: string): boolean => /^\d+(?:\.\d+)?$/.test(value);
  */
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { spacing: ['touch-row'] },
+    /* `rounded-field` is the field scale's one corner (`--radius-field`), so a site's `rounded-*` replaces it. */
+    theme: { spacing: ['touch-row'], radius: ['field'] },
     classGroups: {
       gap: [{ 'touch-gap': [isSpacingStep] }],
       'gap-y': [{ 'touch-gap-y': [isSpacingStep] }],

@@ -11,6 +11,7 @@ import { toUcumLengthCode } from '#constants/length-units.js';
 import type { RJSFContext } from '#parameters/rjsf-context.js';
 import { toInstancePointer, useRenderedFieldPath } from '#parameters/rjsf-field-path.jsx';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@taucad/ui/components/input-group';
+import { phoneFieldOutlineClass } from '@taucad/ui/components/input';
 import { validateParameterInputValue } from '#parameters/parameter-field.js';
 import { toast } from '@taucad/ui/components/sonner';
 import { useFieldEdits } from '#parameters/use-field-edits.js';
@@ -193,7 +194,8 @@ export function ParametersWidget(
       if (!Number.isFinite(numericValue)) {
         // An unset field still shows its unit and takes what is typed in that unit.
         return (
-          <InputGroup className='h-8'>
+          /* A Parameters field keeps its own look (no fill, the phone capsule) until the Parameters redesign. */
+          <InputGroup className={`h-8 bg-transparent ${phoneFieldOutlineClass}`}>
             <InputGroupInput
               id={id}
               type='number'

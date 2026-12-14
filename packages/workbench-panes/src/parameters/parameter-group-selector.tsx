@@ -4,9 +4,13 @@ import type { ReactNode } from 'react';
 import type { ParameterManifest } from '@taucad/parameters';
 import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
-import { Input } from '@taucad/ui/components/input';
+import { Input, phoneFieldOutlineClass } from '@taucad/ui/components/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import type { ParameterGroupOperations } from '#parameters/parameters-source.js';
+
+/* A Parameters field keeps its own look, the page fill and the phone capsule included, until the Parameters redesign
+   decides it (Mobile UI Policy, Rule 2's field scale exempts it). */
+const groupNameFieldClass = `h-6 bg-background text-xs pointer-coarse:h-10 md:pointer-coarse:h-7 ${phoneFieldOutlineClass}`;
 
 type ParameterGroupItem = {
   name: string;
@@ -156,7 +160,7 @@ export function ParameterGroupSelector({
                 autoFocus
                 autoComplete='off'
                 value={createValue}
-                className='h-6 text-xs pointer-coarse:h-10 md:pointer-coarse:h-7'
+                className={groupNameFieldClass}
                 onChange={(event) => {
                   setCreateValue(event.target.value);
                 }}
@@ -208,7 +212,7 @@ export function ParameterGroupSelector({
               autoFocus
               autoComplete='off'
               value={renameValue}
-              className='h-6 text-xs pointer-coarse:h-10 md:pointer-coarse:h-7'
+              className={groupNameFieldClass}
               onChange={(event) => {
                 setRenameValue(event.target.value);
               }}

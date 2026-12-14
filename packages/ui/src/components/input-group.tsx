@@ -7,6 +7,8 @@ import { Button } from '#components/button.js';
 import { useControlSize } from '#components/control-surface.js';
 import type { ControlSize } from '#components/control-surface.js';
 import { Input, fieldHostAttributes, fieldHostClass, focusHostField } from '#components/input.js';
+import { fieldHeightClass, fieldLookClass } from '#components/field-size.variants.js';
+import type { FieldSize } from '#components/field-size.variants.js';
 import { Textarea } from '#components/textarea.js';
 
 /*
@@ -15,12 +17,10 @@ import { Textarea } from '#components/textarea.js';
  * width only: from `md` up the addon keeps today's 12px (no intended desktop change names it). Tailwind reads these
  * classes from the source, so each is written out whole.
  */
-/** The drawn height of an input group at phone width (Mobile UI Policy, Rule 2); from `md` up it is unchanged. */
-const inputGroupControlSizeClass: Record<ControlSize, string> = {
-  chrome:
-    'max-md:h-(--chrome-size) max-md:has-[>textarea]:h-auto max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((var(--chrome-size)-1rem)/2-1px)]',
-  control:
-    'max-md:h-(--control-size) max-md:has-[>textarea]:h-auto max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((var(--control-size)-1rem)/2-1px)]',
+/** The leading icon's inset at phone width (OP6), from the group's phone height; from `md` up it is unchanged. */
+const inputGroupLeadingInsetClass: Record<ControlSize, string> = {
+  chrome: 'max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((var(--chrome-size)-1rem)/2-1px)]',
+  control: 'max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((var(--control-size)-1rem)/2-1px)]',
 };
 
 /**
@@ -38,14 +38,17 @@ const inputGroupControlSizeClass: Record<ControlSize, string> = {
 function InputGroup({
   className,
   controlSize,
+  fieldSize,
   onClick,
   ...props
 }: React.ComponentProps<'div'> & {
-  /** Its drawn height at phone width: `chrome` (44px) or `control` (36px). Defaults to its container's, else unchanged. */
+  /** Its drawn height at phone width: `chrome` (44px) or `control` (36px). Defaults to its container's, else `control`. */
   readonly controlSize?: ControlSize;
+  /** Its drawn height from `md` up, on the field scale: `default` (32px) or `dense` (28px under a fine pointer). */
+  readonly fieldSize?: FieldSize;
 }): React.JSX.Element {
   const contextControlSize = useControlSize();
-  const resolvedControlSize = controlSize ?? contextControlSize;
+  const resolvedControlSize = controlSize ?? contextControlSize ?? 'control';
   return (
     <div
       data-slot='input-group'
@@ -55,12 +58,13 @@ function InputGroup({
       className={cn(
         /* The field's tap host (Rule 1): a tap on the group or its reach focuses its control. */
         fieldHostClass,
-        'group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30',
-        'h-9 min-w-0 has-[>textarea]:h-auto',
-        /* Rule 3: below `md` a single-line group is the capsule, like `Input`; a group that wraps a textarea or stacks a
-           block addon keeps its corner (`rounded-md`, or the site's). */
-        'max-md:not-has-[>textarea]:not-has-[>[data-align^=block]]:shape-round',
-        'max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((--spacing(9)-1rem)/2-1px)]',
+        'group/input-group relative flex w-full items-center transition-[color,box-shadow] outline-none',
+        /* Rules 2–3: the field scale's height and look, one corner at every width; a group that hosts a search is
+           the capsule, as `SearchInput` is. A textarea or a block addon lets the group grow. */
+        fieldLookClass,
+        fieldHeightClass({ fieldSize, controlSize: resolvedControlSize }),
+        'h-(--field-height) min-w-0 has-[>textarea]:h-auto',
+        'has-[>input[type=search]]:shape-round',
 
         /* Variants based on alignment. The input reads the addon beside it from either side, never through a
            `:has()` on the group (no non-subject `:has()`: app styling performance, I7). */
@@ -75,7 +79,7 @@ function InputGroup({
         // Error state.
         'has-[[data-slot][aria-invalid=true]]:border-feature',
 
-        resolvedControlSize && inputGroupControlSizeClass[resolvedControlSize],
+        inputGroupLeadingInsetClass[resolvedControlSize],
         className,
       )}
       onClick={(event) => {
@@ -227,7 +231,7 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<'input'>)
       data-slot='input-group-control'
       className={cn(
         // The group draws the field's edge and corner, so the control inside has none at any width.
-        'flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:outline-none dark:bg-transparent max-md:rounded-none',
+        'h-full flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:outline-none dark:bg-transparent',
         className,
       )}
       {...props}

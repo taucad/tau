@@ -13,7 +13,7 @@ index b1a0fdda8a14f71dd62d21325f3eb59afc45f1d0..f47c7245914e4e7a0f657af220df1781
  				if ( Array.isArray( renderTargetProperties.__webglFramebuffer[ i ] ) ) {
  
 diff --git a/build/three.webgpu.js b/build/three.webgpu.js
-index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef50800ea9 100644
+index da6128d25f3443904c6be038b761365b7c884168..7d283e99840d1f0bb837a33b67b3093fde2e957a 100644
 --- a/build/three.webgpu.js
 +++ b/build/three.webgpu.js
 @@ -155,6 +155,7 @@ class NodeMaterialObserver {
@@ -167,8 +167,37 @@ index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef
  		if ( bindingsData.layout ) {
  
  			bindingsData.layout.usedTimes --;
+@@ -78991,6 +79058,8 @@ class WebGPUPipelineUtils {
+ 
+ 			pipelineData.pipeline = device.createRenderPipeline( pipelineDescriptor );
+ 
++			// The scope's promise rejects (OperationError) when the device or instance is dropped before it settles, for
++			// example a renderer disposed while pipelines compile. Without a handler that is an unhandled rejection.
+ 			device.popErrorScope().then( ( err ) => {
+ 
+ 				if ( err !== null ) {
+@@ -79001,7 +79070,7 @@ class WebGPUPipelineUtils {
+ 
+ 				}
+ 
+-			} );
++			}, () => {} );
+ 
+ 		} else {
+ 
+@@ -79013,7 +79082,9 @@ class WebGPUPipelineUtils {
+ 
+ 				} catch ( err ) { }
+ 
+-				const errorScope = await device.popErrorScope();
++				// Rejects when the device or instance is dropped before the scope settles: resolve anyway so nothing awaiting
++				// this compile hangs, and leave no unhandled rejection behind.
++				const errorScope = await device.popErrorScope().catch( () => null );
+ 
+ 				if ( errorScope !== null ) {
+ 
 diff --git a/build/three.webgpu.nodes.js b/build/three.webgpu.nodes.js
-index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb988445d1 100644
+index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..de061e36ca852e6ab37e6d863bbbaf2e609f8306 100644
 --- a/build/three.webgpu.nodes.js
 +++ b/build/three.webgpu.nodes.js
 @@ -155,6 +155,7 @@ class NodeMaterialObserver {
@@ -322,6 +351,35 @@ index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb
  		if ( bindingsData.layout ) {
  
  			bindingsData.layout.usedTimes --;
+@@ -78991,6 +79058,8 @@ class WebGPUPipelineUtils {
+ 
+ 			pipelineData.pipeline = device.createRenderPipeline( pipelineDescriptor );
+ 
++			// The scope's promise rejects (OperationError) when the device or instance is dropped before it settles, for
++			// example a renderer disposed while pipelines compile. Without a handler that is an unhandled rejection.
+ 			device.popErrorScope().then( ( err ) => {
+ 
+ 				if ( err !== null ) {
+@@ -79001,7 +79070,7 @@ class WebGPUPipelineUtils {
+ 
+ 				}
+ 
+-			} );
++			}, () => {} );
+ 
+ 		} else {
+ 
+@@ -79013,7 +79082,9 @@ class WebGPUPipelineUtils {
+ 
+ 				} catch ( err ) { }
+ 
+-				const errorScope = await device.popErrorScope();
++				// Rejects when the device or instance is dropped before the scope settles: resolve anyway so nothing awaiting
++				// this compile hangs, and leave no unhandled rejection behind.
++				const errorScope = await device.popErrorScope().catch( () => null );
+ 
+ 				if ( errorScope !== null ) {
+ 
 diff --git a/src/materials/nodes/manager/NodeMaterialObserver.js b/src/materials/nodes/manager/NodeMaterialObserver.js
 index 29e26ebd184194778f88326ca6a3d47da3b94c8d..1da9f405c5486e703aa6780fbfe36ba40db18dfc 100644
 --- a/src/materials/nodes/manager/NodeMaterialObserver.js
@@ -507,3 +565,36 @@ index 2f9488d22deacc333c2c68dd7facfdf61c8daa38..b66595840329589183d3d1dc035a29ae
  		if ( bindingsData.layout ) {
  
  			bindingsData.layout.usedTimes --;
+diff --git a/src/renderers/webgpu/utils/WebGPUPipelineUtils.js b/src/renderers/webgpu/utils/WebGPUPipelineUtils.js
+index 75a947b416e45dfded687691d7d4eaa9f4681f59..383f67bc8768420536bbe57468a229ce0ec71a1d 100644
+--- a/src/renderers/webgpu/utils/WebGPUPipelineUtils.js
++++ b/src/renderers/webgpu/utils/WebGPUPipelineUtils.js
+@@ -276,6 +276,8 @@ class WebGPUPipelineUtils {
+ 
+ 			pipelineData.pipeline = device.createRenderPipeline( pipelineDescriptor );
+ 
++			// The scope's promise rejects (OperationError) when the device or instance is dropped before it settles, for
++			// example a renderer disposed while pipelines compile. Without a handler that is an unhandled rejection.
+ 			device.popErrorScope().then( ( err ) => {
+ 
+ 				if ( err !== null ) {
+@@ -286,7 +288,7 @@ class WebGPUPipelineUtils {
+ 
+ 				}
+ 
+-			} );
++			}, () => {} );
+ 
+ 		} else {
+ 
+@@ -298,7 +300,9 @@ class WebGPUPipelineUtils {
+ 
+ 				} catch ( err ) { }
+ 
+-				const errorScope = await device.popErrorScope();
++				// Rejects when the device or instance is dropped before the scope settles: resolve anyway so nothing awaiting
++				// this compile hangs, and leave no unhandled rejection behind.
++				const errorScope = await device.popErrorScope().catch( () => null );
+ 
+ 				if ( errorScope !== null ) {
+ 

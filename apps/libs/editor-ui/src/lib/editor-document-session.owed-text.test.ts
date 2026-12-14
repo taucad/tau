@@ -20,6 +20,7 @@ import type {
   EditorTextScope,
   OwedEditorText,
 } from '#lib/editor-document-session.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /*
  * A7e (I6, B7): text a document had not confirmed on disk when the page went is recorded at `pagehide`, synchronously,
@@ -61,7 +62,12 @@ function service(initial: string): MockProxy<FileContentService> {
   return content;
 }
 
-const recorded: EditorConflictOutcome = { status: 'recorded', revisionId: 'r1', line: 'main', into: 'main' };
+const recorded: EditorConflictOutcome = {
+  status: 'recorded',
+  revisionId: revisionId('r1'),
+  line: 'main',
+  into: 'main',
+};
 
 /** One closing document: an edit whose save had not answered when the page went. */
 async function closeWithUnsavedEdit(

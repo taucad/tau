@@ -6,17 +6,18 @@ import type {
   WorkerRevisionResult,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { createPortRevisionsClient } from '#workers/agent-host-revisions.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 type RevisionRow = Extract<WorkerRevisionResult, { kind: 'log' }>['rows'][number];
 
-const row = (revisionNumber: number, revisionId: string): RevisionRow => ({
+const row = (revisionNumber: number, revision: string): RevisionRow => ({
   revisionNumber,
-  revisionId,
-  changeId: `change-${revisionId}`,
+  revisionId: revisionId(revision),
+  changeId: `change-${revision}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'person' } },
   source: 'user',
   createdAt: 0,
-  summary: revisionId,
+  summary: revision,
   conflicted: false,
   turnId: undefined,
   tags: [],

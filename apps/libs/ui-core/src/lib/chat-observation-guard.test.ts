@@ -51,7 +51,9 @@ describe('chat-observation-guard', () => {
   });
 
   it('should parse the stored list once per storage read, and again only when it changes', () => {
-    globalThis.sessionStorage.setItem(quarantineStorageKey, JSON.stringify(['chat_kept']));
+    /* The module caches its last read by the raw stored string, across tests: a raw string no other test stores, so
+     * this one's first read parses whatever ran before it. */
+    globalThis.sessionStorage.setItem(quarantineStorageKey, '[ "chat_kept" ]');
     const parse = vi.spyOn(JSON, 'parse');
 
     expect(isUnownedChatObservation(kept)).toBe(true);

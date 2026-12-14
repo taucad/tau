@@ -80,9 +80,13 @@ import {
   listClientFiles,
   precacheListFile,
   readNamedFiles,
-  readWasmSources,
+  readKernelAssetIndex,
+  readPackSet,
+  moduleGraphFile,
 } from './precache-list.ts';
-import type { CatalogueEntry, ClientBuildView, PrecacheDocument, WasmSources } from './precache-list.ts';
+import type { CatalogueEntry, ClientBuildView, PackSet, PrecacheDocument } from './precache-list.ts';
+import { checkPackRule } from './pack-rule.ts';
+import type { ModuleGraphDocument } from './kernel-asset-index.ts';
 import { isWarmableHref, parseWarmManifest, warmHrefs, warmManifestFile } from '../app/lib/warm-manifest.ts';
 import type { WarmManifest } from '../app/lib/warm-manifest.ts';
 /* oxlint-enable no-restricted-imports */
@@ -414,7 +418,7 @@ type PrecacheEntryContext = Readonly<{
   assets: ReadonlySet<string>;
   catalogue: ReadonlySet<string> | undefined;
   bootWorkerFiles: ReadonlySet<string>;
-  wasmSources: WasmSources | undefined;
+  packs: PackSet | undefined;
 }>;
 
 /**
@@ -426,7 +430,7 @@ type PrecacheEntryContext = Readonly<{
  */
 const precacheEntryProblems = (entry: WrittenPrecacheEntry, context: PrecacheEntryContext): string[] => {
   const problems: string[] = [];
-  const excluded = catalogueExclusion(entry.url, context.wasmSources);
+  const excluded = catalogueExclusion(entry.url, context.packs);
   if (excluded === 'pack') {
     problems.push(`precache: ${entry.url} is a pack, which the kernel pack store keeps, never the precache`);
   } else if (excluded !== undefined) {
@@ -496,8 +500,8 @@ export const findPrecacheProblems = (input: {
   named?: ReadonlyMap<string, readonly string[]>;
   /** The catalogue's URLs: every install entry must be one (offline PWA blueprint revision 6, OW1). */
   catalogue?: ReadonlySet<string>;
-  /** The build's wasm sources (`readWasmSources`), which tell a kernel wasm from a tool wasm sharing its name stem. */
-  wasmSources?: WasmSources;
+  /** The build's packs (`readPackSet`: the kernel asset index through the mapping). */
+  packs?: PackSet;
 }): string[] => {
   if (input.entries === undefined) {
     return [`precache: build/${precacheListFile} is missing`];
@@ -539,7 +543,7 @@ export const findPrecacheProblems = (input: {
     assets: new Set(input.moduleIds.assets.map((asset) => asset.fileName)),
     catalogue: input.catalogue,
     bootWorkerFiles: input.bootWorkerFiles ?? new Set(),
-    wasmSources: input.wasmSources,
+    packs: input.packs,
   };
   return [...problems, ...input.entries.flatMap((entry) => precacheEntryProblems(entry, context))];
 };
@@ -562,8 +566,8 @@ export const findCatalogueProblems = (input: {
   budget: CatalogueBudget | undefined;
   limits: CatalogueLimits;
   killSwitch?: boolean;
-  /** The build's wasm sources (`readWasmSources`). */
-  wasmSources?: WasmSources;
+  /** The build's packs (`readPackSet`). */
+  packs?: PackSet;
   /** `--write`: the run records the measured sizes, so only they go unchecked. */
   write?: boolean;
 }): string[] => {
@@ -584,8 +588,18 @@ export const findCatalogueProblems = (input: {
       .filter((entry) => !expected.has(key(entry)))
       .map((entry) => `catalogue: ${entry.url} is in the written catalogue but not generated from the build output`),
     ...input.written
-      .filter((entry) => isPackUrl(entry.url, input.wasmSources))
+      .filter((entry) => isPackUrl(entry.url, input.packs))
       .map((entry) => `catalogue: ${entry.url} is a pack, which the kernel pack store keeps, never the catalogue`),
+    ...input.written.flatMap((entry) => {
+      const { bytes } = entry as { bytes?: unknown };
+      const generated = input.expected.find((candidate) => candidate.url === entry.url)?.bytes;
+      if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 0) {
+        return [`catalogue: ${entry.url} records no size in bytes, which the worker's headroom rule sums`];
+      }
+      return generated !== undefined && generated !== bytes
+        ? [`catalogue: ${entry.url} records ${String(bytes)} bytes, but the file has ${String(generated)}`]
+        : [];
+    }),
   ];
   const { budget, measure, limits } = input;
   if (input.write === true) {
@@ -767,14 +781,43 @@ const main = (): void => {
     roots: workerClass.routeClass.interactive ?? [],
   }));
   const bootTier = collectPrecacheFiles(precacheDocuments, clientView, { heldRoots: workerHeldRoots, bootWorkers });
-  const wasmSources = readWasmSources(clientView);
-  const catalogue = collectCatalogueFiles(clientView.files ?? [], bootTier, wasmSources);
+  const packs = readPackSet(clientView);
+  const catalogue = collectCatalogueFiles(clientView.files ?? [], bootTier, {
+    packs,
+    sizeOf: (relativePath) => readFileSync(join(clientDirectory, relativePath)).length,
+  });
+  // The pack rule (offline PWA blueprint revision 6, OW3): the index, read through the mapping, against the definition.
+  if (!killSwitch) {
+    const index = readKernelAssetIndex(clientView);
+    if (index === undefined) {
+      problems.push('pack rule: the build wrote no kernel asset index (tau-kernel-assets.json), so no wasm is a pack');
+    }
+    const packRule = checkPackRule({
+      graphs: (clientView.files ?? [])
+        .filter((file) => moduleGraphFile.test(file))
+        .map((file) => JSON.parse(clientView.readText(file) ?? '{}') as ModuleGraphDocument),
+      index,
+      files: clientView.files ?? [],
+      readText: clientView.readText,
+      catalogue: new Set(catalogue.map((entry) => entry.url)),
+    });
+    problems.push(...packRule.problems);
+    console.info(
+      `Pack rule: ${String(packRule.sourcePacks.size)} packs by the index through the mapping; wasm packs ${[
+        ...packRule.sourcePacks,
+      ]
+        .filter((url) => url.endsWith('.wasm'))
+        .map((url) => url.replace(/^\/assets\//u, ''))
+        .toSorted()
+        .join(', ')}`,
+    );
+  }
   problems.push(
     ...findPrecacheProblems({
       entries: precache,
       expected: bootTier,
       catalogue: new Set(catalogue.map((entry) => entry.url)),
-      wasmSources,
+      packs,
       closures,
       workerClassIds: workerClasses.map((workerClass) => workerClass.routeClass.id),
       manifest,
@@ -806,7 +849,7 @@ const main = (): void => {
       budget: budgetFile.catalogue,
       limits: budgetFile.catalogueLimits,
       killSwitch,
-      wasmSources,
+      packs,
       write,
     }),
   );

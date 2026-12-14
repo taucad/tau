@@ -135,16 +135,17 @@ const runMachineMutant = async (
         env: mutantEnv(context.env),
       }),
     );
-    const failed = result.output.split('\n').filter((line) => /^\s*(?:×|FAIL)\s/.test(line));
+    const lines = result.output.split('\n').map((line) => line.trim());
+    const failed = lines.filter((line) => /^(?:×|FAIL)\s/.test(line));
+    /* A run that fails with no failing test (an unhandled error, a crash, its timeout) says why in its last errors. */
+    const errors = lines.filter((line) => /error|unhandled/i.test(line));
+    const exit = result.status === undefined ? 'without a status' : String(result.status);
     return result.status === 0
       ? { id: mutant.id, verdict: 'survived' }
       : {
           id: mutant.id,
           verdict: 'caught',
-          detail: failed
-            .slice(0, 3)
-            .map((line) => line.trim())
-            .join(' | '),
+          detail: (failed.length > 0 ? failed.slice(0, 3) : [`vitest exited ${exit}`, ...errors.slice(-3)]).join(' | '),
         };
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -155,7 +156,8 @@ const baselineKey = (mutant: Mutant): string => `${mutant.file}|${mutant.test ??
 
 /**
  * The control run: each machine test, unmutated but through the same alias, must pass, or every
- * mutant would look caught. Returns the file and test pairs whose control fails.
+ * mutant would look caught. Returns the file and test pairs whose control fails, each with the tests that
+ * failed in it, so a stale verdict names them.
  */
 const failingBaselines = async (
   context: FormalContext,
@@ -164,7 +166,7 @@ const failingBaselines = async (
     mutants,
     slots,
   }: { readonly projectRoot: string; readonly mutants: readonly Mutant[]; readonly slots: Slots },
-): Promise<Set<string>> => {
+): Promise<Map<string, string | undefined>> => {
   const controls = [...new Map(mutants.filter((mutant) => mutant.test).map((mutant) => [baselineKey(mutant), mutant]))];
   const verdicts = await Promise.all(
     controls.map(async ([, mutant]) =>
@@ -176,7 +178,11 @@ const failingBaselines = async (
       }),
     ),
   );
-  return new Set(controls.filter((_control, index) => verdicts[index]?.verdict !== 'survived').map(([key]) => key));
+  return new Map(
+    controls.flatMap(([key], index) =>
+      verdicts[index]?.verdict === 'survived' ? [] : [[key, verdicts[index]?.detail] as const],
+    ),
+  );
 };
 
 /** The keys of one shard's mutants, dealt over every `mutants.json` of the project. */
@@ -240,7 +246,7 @@ export const runMutants = async (
     files.map(async (mutants) => failingBaselines(context, { projectRoot: options.projectRoot, mutants, slots })),
   );
   const planned = files.flatMap((mutants, file) =>
-    mutants.map((mutant) => ({ mutant, controls: failing[file] ?? new Set<string>() })),
+    mutants.map((mutant) => ({ mutant, controls: failing[file] ?? new Map<string, string | undefined>() })),
   );
   const done: Array<MutantResult | undefined> = Array.from({ length: planned.length });
   let logged = 0;
@@ -261,7 +267,13 @@ export const runMutants = async (
       mutated === undefined
         ? { id: mutant.id, verdict: 'stale' }
         : controls.has(baselineKey(mutant))
-          ? { id: mutant.id, verdict: 'stale', detail: `${mutant.test ?? ''} fails without the mutant` }
+          ? {
+              id: mutant.id,
+              verdict: 'stale',
+              detail: [`${mutant.test ?? ''} fails without the mutant`, controls.get(baselineKey(mutant))]
+                .filter(Boolean)
+                .join(': '),
+            }
           : mutant.test
             ? await runMachineMutant(context, { projectRoot: options.projectRoot, mutant, mutated, slots })
             : ((await options.lean?.(mutant, mutated, slots)) ?? { id: mutant.id, verdict: 'stale' });

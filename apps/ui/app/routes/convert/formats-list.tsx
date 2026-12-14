@@ -28,6 +28,8 @@ export function FormatsList({ formats, isLoading }: FormatsListProps): React.JSX
       <SearchInput
         aria-label='Search input formats'
         controlSize='chrome'
+        /* 4 px of block reach makes the 36 px field a 44 px tap (Rule 1). */
+        containerClassName='touch-reach-y-1'
         placeholder='Find a format…'
         value={searchQuery}
         onClear={() => {

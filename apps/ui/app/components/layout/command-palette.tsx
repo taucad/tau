@@ -367,7 +367,7 @@ export function CommandPaletteResults({
       {inputAction ? (
         /* OP100: the shared sheet header, the chrome capsule field in its title place and Close at its end; no hairline
            under it. The field is the list's own, so arrows and Enter drive the rows. */
-        <DrawerBar className='[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]>svg]:opacity-100'>
+        <DrawerBar className='[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]]:touch-reach-y-1 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]>svg]:opacity-100'>
           <CommandInput
             autoFocus
             placeholder={searchSheetPlaceholder}

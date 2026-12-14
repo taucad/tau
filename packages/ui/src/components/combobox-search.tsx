@@ -178,7 +178,7 @@ export function ComboBoxSearchHeader({
         {/* The list's own field, so arrows and Enter drive the rows; drawn as the chrome search (36 px, the one
             phone field height, row text, a 20 px glyph inset 8); its height outranks the drawer's touch-row
             height for command fields (`!`). */}
-        <div className='min-w-0 flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5'>
+        <div className='min-w-0 flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]]:touch-reach-y-1 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5'>
           <CommandInput
             autoFocus
             aria-label={placeholder}

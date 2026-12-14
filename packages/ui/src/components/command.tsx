@@ -12,6 +12,7 @@ import {
   menuShortcutClass,
 } from '#components/menu.variants.js';
 import { useSearchFieldAutoFocus } from '#components/search-surface.js';
+import { InputHost } from '#components/input.js';
 
 type PrimitiveDivProps = React.ComponentPropsWithRef<'div'> & { readonly asChild?: boolean };
 type CommandProps = PrimitiveDivProps &
@@ -186,7 +187,8 @@ function CommandDialog({
 function CommandInput({ className, autoFocus, ref, ...properties }: CommandInputProps): React.JSX.Element {
   const fieldReference = useSearchFieldAutoFocus(autoFocus, ref);
   return (
-    <div data-slot='command-input-wrapper' className={menuSearchWrapperClass}>
+    /* The field's tap host: a tap on the reach a header gives it (`touch-reach-*`) focuses the field. */
+    <InputHost data-slot='command-input-wrapper' className={menuSearchWrapperClass}>
       <SearchIcon className='pointer-events-none absolute top-1/2 left-3 size-4 shrink-0 -translate-y-1/2 opacity-50' />
       <CommandPrimitive.Input
         ref={fieldReference}
@@ -199,7 +201,7 @@ function CommandInput({ className, autoFocus, ref, ...properties }: CommandInput
         )}
         {...properties}
       />
-    </div>
+    </InputHost>
   );
 }
 

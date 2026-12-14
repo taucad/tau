@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { generateRunId } from '@taucad/agent-host/wire';
 
-import { asRunId } from '#commands/agent.js';
+import { asChatId, asRunId } from '#commands/agent/client.js';
 import { exitCodes } from '#output.js';
 
 describe('asRunId', () => {
@@ -16,6 +16,24 @@ describe('asRunId', () => {
     'should refuse %s as a usage error, before any host is asked',
     (value) => {
       expect(() => asRunId(value)).toThrow(expect.objectContaining({ code: 'RUN_ID_INVALID', exit: exitCodes.usage }));
+    },
+  );
+});
+
+describe('asChatId', () => {
+  it.each(['chat-1', 'chat_V1StGXR8Z5jdHi6BmyTzz', '3b241101-e2bb-4255-8caf-4136c566a962'])(
+    'should take %s, a chat id a client chose or a page minted',
+    (value) => {
+      expect(asChatId(value)).toBe(value);
+    },
+  );
+
+  it.each(['my chat', '../escape', '', 'c'.repeat(129)])(
+    'should refuse %j as a usage error, before any host is asked',
+    (value) => {
+      expect(() => asChatId(value)).toThrow(
+        expect.objectContaining({ code: 'CHAT_ID_INVALID', exit: exitCodes.usage }),
+      );
     },
   );
 });

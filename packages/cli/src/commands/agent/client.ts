@@ -14,8 +14,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { AgentLogEvent, ChatLedger, ProjectionSourceHealth, ProviderMessage } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { generateCommandId } from '@taucad/agent-host/wire';
-import type { CommandAnswer, ExternalAgentLogin, HostCommand, RetryClass } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, runIdSchema } from '@taucad/agent-host/wire';
+import type {
+  ChatId,
+  CommandAnswer,
+  ExternalAgentLogin,
+  HostCommand,
+  RetryClass,
+  RunId,
+} from '@taucad/agent-host/wire';
+import type { z } from 'zod';
 
 import { cliError, exitCodes, sanitize } from '#output.js';
 import type { CliError } from '#output.js';
@@ -251,7 +259,7 @@ export const answerLine = (answer: Exclude<CommandAnswer, { status: 'refused' }>
  * @param chatId - The chat to open.
  * @returns The chat's end cursor at attach time.
  */
-export const attachChat = async (client: AgentChannelClient, chatId: string): Promise<number> => {
+export const attachChat = async (client: AgentChannelClient, chatId: ChatId): Promise<number> => {
   const answer = await sendCommand(client, { type: 'attach', commandId: generateCommandId(), payload: { chatId } });
   const end = answer.effect === 'not-applied' ? answer.details['endCursor'] : undefined;
   return typeof end === 'number' ? end : 0;
@@ -266,7 +274,7 @@ export const attachChat = async (client: AgentChannelClient, chatId: string): Pr
  */
 export const readNext = async (input: {
   readonly client: AgentChannelClient;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly ledger: ChatLedger;
   readonly sourceHealth?: ProjectionSourceHealth | undefined;
   readonly signal?: AbortSignal | undefined;
@@ -368,7 +376,7 @@ const sinkAlive = async (): Promise<boolean> =>
  */
 export const replayChat = async (input: {
   readonly client: AgentChannelClient;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly from: number;
   readonly follow: boolean;
   readonly onEvent: (event: AgentLogEvent) => Promise<void>;
@@ -431,7 +439,7 @@ export const replayChat = async (input: {
  */
 export const pendingInterrupts = async (input: {
   readonly client: AgentChannelClient;
-  readonly chatId: string;
+  readonly chatId: ChatId;
 }): Promise<ReadonlyArray<{ readonly interruptId: string; readonly runId: string; readonly reason: string }>> => {
   const rows = new Map<string, AgentLogEvent>();
   const { ledger } = await replayChat({
@@ -462,6 +470,23 @@ export const oneLine = (text: string): string =>
   sanitize(text)
     .replaceAll(/[\t\n\r]+/gu, ' ')
     .trim();
+
+/** Parse a typed id, so a malformed one is a usage error here rather than a host refusal. */
+const idArgument =
+  <Kind>(schema: z.ZodType<Kind, string>, code: string) =>
+  (value: string): Kind => {
+    const parsed = schema.safeParse(value);
+    if (parsed.success) {
+      return parsed.data;
+    }
+    throw cliError(code, `"${oneLine(value)}": ${parsed.error.issues[0]?.message ?? ''}`, exitCodes.usage);
+  };
+
+/** @internal */
+export const asRunId: (value: string) => RunId = idArgument(runIdSchema, 'RUN_ID_INVALID');
+
+/** @internal */
+export const asChatId: (value: string) => ChatId = idArgument(chatIdSchema, 'CHAT_ID_INVALID');
 
 /**
  * Whether a decoded JSON value can be read by key.

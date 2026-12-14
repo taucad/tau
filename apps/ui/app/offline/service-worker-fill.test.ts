@@ -362,6 +362,45 @@ describe('gated writes (F5)', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
+  it('should end a batch at safe mode’s stop, aborting its held fetch and starting none, so its event ends', async () => {
+    const clock = createClock();
+    const network = createNetwork(clock, { '/assets/held.js': 'hold' });
+    const store = createStore();
+    const stop = new AbortController();
+    const report = runBatch({
+      entries: [entry('/assets/held.js'), entry('/assets/next-1.js'), entry('/assets/next-2.js')],
+      concurrency: 1,
+      clock,
+      stop: stop.signal,
+      fetchEntry: network.fetchEntry,
+      write: store.write,
+    });
+    await settle();
+    expect(network.fetched).toStrictEqual(['/assets/held.js']);
+    stop.abort();
+    const { stopped, ended, outcomes } = await report;
+    expect({ stopped, ended, kinds: outcomes.map(({ kind }) => kind) }).toStrictEqual({
+      stopped: true,
+      ended: 'stopped',
+      kinds: ['aborted'],
+    });
+    expect(network.fetched).toStrictEqual(['/assets/held.js']);
+    expect(store.write).not.toHaveBeenCalled();
+  });
+
+  it('should answer a fill request stopped by safe mode during its batch with stopped', async () => {
+    const stop = new AbortController();
+    const { fill, store } = createFillHarness([entry('/assets/held.js'), entry('/assets/next.js')], {
+      behaviours: { '/assets/held.js': 'hold', '/assets/next.js': 'hold' },
+      stop: stop.signal,
+    });
+    const answer = fill();
+    await settle();
+    stop.abort();
+    await expect(answer).resolves.toMatchObject({ result: 'stopped' });
+    expect(store.write).not.toHaveBeenCalled();
+  });
+
   it('should stop every later write once has() finds the cache deleted, and never write through caches.open', async () => {
     const put = vi.fn(async () => undefined);
     const present = { now: true };

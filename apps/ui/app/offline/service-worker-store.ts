@@ -736,9 +736,11 @@ export type GatedWrite = (cacheKey: string, response: Response) => Promise<'stor
  * in order; no fetch starts once `maxEntries` have started, `noNewFetchAfter` has passed, a hold is live or a write was
  * refused; every fetch still running at `abortAfter` is aborted. The clock is absolute from the batch's start: a hold
  * never pauses it. A non-hashed entry is stored only when its bytes' revision equals the one its list gives it. Shared
- * by the install (its boot tier), an update's diff batch and the fill.
+ * by the install (its boot tier), an update's diff batch and the fill. A `stop` signal (safe mode's stop, FP5) ends the
+ * batch at once: no fetch starts after it, and every fetch still running is aborted, so a held fetch never keeps the
+ * worker's event, and with it an install that blocks the page's unregistration, alive.
  *
- * @param input - The entries in order, the bounds, the clock, the hold, the fetch, and the gated write.
+ * @param input - The entries in order, the bounds, the clock, the hold, the stop, the fetch, and the gated write.
  * @returns Each started entry's outcome. Never rejects.
  */
 export const runBatch = async (
@@ -750,6 +752,7 @@ export const runBatch = async (
     abortAfter?: number;
     clock: FillClock;
     isHeld?: () => boolean;
+    stop?: AbortSignal;
     fetchEntry: (entry: FillEntry, signal: AbortSignal) => Promise<Response>;
     write: GatedWrite;
     digest?: (bytes: ArrayBuffer, length: number) => Promise<string>;
@@ -765,9 +768,14 @@ export const runBatch = async (
   const cancelAbort = input.clock.setTimer(abortAfter, () => {
     controller.abort();
   });
+  let stopped = input.stop?.aborted === true;
+  const onStop = (): void => {
+    stopped = true;
+    controller.abort();
+  };
+  input.stop?.addEventListener('abort', onStop, { once: true });
   const outcomes: EntryOutcome[] = [];
   let next = 0;
-  let stopped = false;
   let quota = false;
   let ended: BatchReport['ended'] | undefined;
   const mayStart = (): boolean => {
@@ -852,6 +860,7 @@ export const runBatch = async (
     await Promise.all(Array.from({ length: Math.max(1, concurrency) }, async () => lane()));
   } finally {
     cancelAbort();
+    input.stop?.removeEventListener('abort', onStop);
   }
   return { outcomes, stopped, ended: ended ?? 'done' };
 };
@@ -1203,6 +1212,8 @@ export type FillDeps = Readonly<{
   openWriter: () => Promise<GatedWrite | undefined>;
   /** Whether this worker writes no more (safe mode, a kill switch, a deleted cache, a quota error). */
   isStopped: () => boolean;
+  /** Safe mode's stop (FP5): ends a running batch at once ({@link runBatch}). */
+  stop?: AbortSignal;
   /** Stop for the life of this worker: a quota error. */
   stopForQuota: () => void;
   /** On a quota error, purge the entries only the previous version names. */
@@ -1278,6 +1289,7 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     const common = {
       clock: deps.clock,
       isHeld: deps.isHeld,
+      ...(deps.stop === undefined ? {} : { stop: deps.stop }),
       fetchEntry: deps.fetchEntry,
       write,
       ...(deps.digest === undefined ? {} : { digest: deps.digest }),

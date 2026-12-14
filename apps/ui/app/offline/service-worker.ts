@@ -261,6 +261,8 @@ let indexLoaded = false;
 let storageCleared = false;
 /** FP5: a page in safe mode stops this worker's cache writes for the rest of its life. */
 const caching = createCachingStop(scope.indexedDB);
+/** Aborted by safe mode's stop (FP5): ends this worker's running batch, the diff batch's or the fill's, at once. */
+const batchStop = new AbortController();
 
 /** A cache that exists, opened; never creates one. */
 const openExisting = async (cacheName: string): Promise<Cache | undefined> =>
@@ -511,6 +513,7 @@ scope.addEventListener('install', (event) => {
             entries: fillOrder(catalogue).filter((entry) => !precached.has(entry.cacheKey)),
             clock: fillClock,
             isHeld,
+            stop: batchStop.signal,
             fetchEntry: async (entry, signal) =>
               fetchCatalogueFile(async (request) => scope.fetch(request), { origin, entry }, signal),
             write,
@@ -637,6 +640,7 @@ const requestFill = createFill({
     return gatedWriter(precacheName, cache, 'activated');
   },
   isStopped: () => storageCleared || caching.isStopped() || fillStoppedForQuota,
+  stop: batchStop.signal,
   stopForQuota: () => {
     fillStoppedForQuota = true;
   },
@@ -705,6 +709,7 @@ scope.addEventListener('message', (event) => {
   if (isStopCachingMessage(event.data)) {
     event.waitUntil(
       (async () => {
+        batchStop.abort();
         await caching.stop();
         // Answered once no write of this worker can follow, so the page's sweep is the last word (FP5).
         event.ports?.[0]?.postMessage({ type: stopCachingMessageType });

@@ -11,7 +11,11 @@ import { connectAgentWorkerChannel, serveTurnPlacementChannel } from '@taucad/ag
 import type { TurnPlacementFact } from '@taucad/agent-host';
 import type { createBrowserAgentHostClient } from '#services/agent-host-client.js';
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
-import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#workers/agent-host.contract.js';
+import {
+  agentHostWorkerProtocolSchemas,
+  generateAgentHostSessionId,
+  parseAgentHostWorkerConnect,
+} from '#workers/agent-host.contract.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { randomUuid } from '@taucad/utils/id';
 
@@ -159,7 +163,7 @@ export const opfsProject = async (label: string): Promise<ReturnType<typeof proj
 /** The worker's control channel, opened the way the page's resident opens it. */
 export const controlOf = (worker: Worker): ReturnType<typeof connectAgentWorkerChannel<AgentHostWorkerProtocol>> => {
   const { port1, port2 } = new MessageChannel();
-  const sessionId = randomUuid();
+  const sessionId = generateAgentHostSessionId();
   worker.postMessage(parseAgentHostWorkerConnect({ type: 'agent-host/connect', sessionId, port: port1 }), [port1]);
   return connectAgentWorkerChannel<AgentHostWorkerProtocol>(port2, {
     sessionKey: sessionId,

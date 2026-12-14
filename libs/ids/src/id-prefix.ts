@@ -59,6 +59,11 @@ export const idPrefix = {
   /** An agent run id: one turn's run, minted by the client that starts it and named by every command about it. */
   run: 'run',
   /**
+   * An agent-host session id: the page's one connection to the agent-host worker (`AgentHostWorkerConnect.sessionId`),
+   * minted by the page on each connect and never stored.
+   */
+  agentHostSession: 'ahs',
+  /**
    * A project library operation id: one journaled create, duplicate or permanent delete, an import's staging, or a
    * workspace selection. Never a request, which has its own prefix (branded-ids blueprint R6).
    */

@@ -9,6 +9,8 @@ import type {
   WireProtocolSchemas,
 } from '@taucad/agent-host';
 import type { AgentHostId } from '@taucad/project-core/agent-host-id';
+import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
 import { jsonValueSchema, userProviderMessageSchema } from '@taucad/agent-host';
 import {
   agentChannelModelSchema,
@@ -311,9 +313,28 @@ export type AgentHostWorkerProtocol = {
   readonly listens: Record<never, never>;
 };
 
+/**
+ * One connection of the page to the agent-host worker: the page mints a fresh one each time it boots the worker, and
+ * the worker's control channel is keyed by it. Both ends are one build, and the id is never stored.
+ */
+export type AgentHostSessionId = Id<'AgentHostSessionId'>;
+
+/** An agent-host session id: `ahs_` and 21 letters or digits. */
+export const agentHostSessionIdSchema: IdSchema<AgentHostSessionId> = idSchema(
+  prefixedIdFormat({ prefix: idPrefix.agentHostSession, noun: 'agent-host session id' }),
+);
+
+/**
+ * Mint an agent-host session id.
+ *
+ * @returns A fresh `ahs_` id.
+ */
+export const generateAgentHostSessionId = (): AgentHostSessionId =>
+  agentHostSessionIdSchema.parse(generatePrefixedId(idPrefix.agentHostSession));
+
 export type AgentHostWorkerConnect = {
   readonly type: 'agent-host/connect';
-  readonly sessionId: string;
+  readonly sessionId: AgentHostSessionId;
   readonly port: MessagePort;
 };
 
@@ -534,7 +555,7 @@ export const agentHostWorkerProtocolSchemas = {
 
 const agentHostWorkerConnectSchema = z.strictObject({
   type: z.literal('agent-host/connect'),
-  sessionId: nonEmptyString,
+  sessionId: agentHostSessionIdSchema,
   port: messagePortSchema,
 });
 

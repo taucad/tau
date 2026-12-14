@@ -537,6 +537,30 @@ describe('createBrowserAgentHostClient', () => {
     }
   });
 
+  it('should connect the worker under a minted agent-host session id and refuse any other session id', async () => {
+    const worker = new FakeResidentWorker();
+    const client = createTestClient(workerOf(worker));
+    try {
+      for await (const _frame of client.catchUp({ chatId: testChatId('chat-session'), limit: 1, maxBytes: 1024 })) {
+        /* Drain: the read only opens the worker. */
+      }
+      const [connect] = worker.postMessage.mock.calls[0] ?? [];
+      expect(parseAgentHostWorkerConnect(connect).sessionId).toMatch(/^ahs_[\dA-Za-z]{21}$/u);
+      const { port1, port2 } = new MessageChannel();
+      expect(() =>
+        parseAgentHostWorkerConnect({
+          type: 'agent-host/connect',
+          sessionId: '0b7f6f8e-3c1d-4c55-9a43-2f3e8c1b9d10',
+          port: port1,
+        }),
+      ).toThrow('agent-host session id');
+      port1.close();
+      port2.close();
+    } finally {
+      await client.close();
+    }
+  });
+
   it('exposes only keyed commands and durable reads, with no page run map', async () => {
     const client = createTestClient(workerOf(new FakeResidentWorker()));
     expect(Object.keys(client).sort()).toEqual([

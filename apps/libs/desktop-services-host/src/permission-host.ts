@@ -39,7 +39,9 @@ type ParsedOperation =
       : never);
 
 /**
- * Parse the operation's chat id; undefined when it is no chat id, which refuses the request.
+ * Parse the operation's chat id; undefined when it is no chat id, which refuses the request. `permissionOperationOf`
+ * has already admitted only `[\w-]{1,128}`, the only chat ids any build stored an entry under, and the chat id kind
+ * accepts each of them, so this never strands an entry `remove-chat` should drop.
  *
  * @param operation - The operation main forwarded.
  * @returns The operation with its chat id parsed.

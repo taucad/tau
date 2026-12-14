@@ -4,8 +4,11 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { ApplyParameterOperationInput, ApplyParameterOperationOutput, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
+import { parameterRequestIdSchema } from '@taucad/chat/schemas/tools/parameter';
 import { ChatMessageToolApplyParameterOperation } from '#routes/w.$workspace.$project/chat-message-tool-apply-parameter-operation.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+
+const requestId = parameterRequestIdSchema.parse('req-1');
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
   ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action: string }) => (
@@ -30,14 +33,14 @@ type Operation = NonNullable<Extract<ApplyParameterOperationInput, { action: 'pr
 const propose = (operation: Operation): ApplyParameterOperationInput => ({
   action: 'propose',
   targetFile: 'main.scad',
-  requestId: 'req-1',
+  requestId,
   expected: { manifestRevision: 'rev-1' },
   pressure: 'final',
   operation,
 });
 
 const committed: ApplyParameterOperationOutput = {
-  outcome: { status: 'committed', requestId: 'req-1', revision: { manifestRevision: 'rev-2' }, write: 'applied' },
+  outcome: { status: 'committed', requestId, revision: { manifestRevision: 'rev-2' }, write: 'applied' },
 };
 
 const settled = (input: ApplyParameterOperationInput, output: ApplyParameterOperationOutput): Invocation => ({
@@ -119,7 +122,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
     renderSettled(propose({ kind: 'native-value', group: 'Default', pointer: '/height', value: 120 }), {
       outcome: {
         status: 'committed',
-        requestId: 'req-1',
+        requestId,
         revision: { manifestRevision: 'rev-1' },
         write: 'durable-no-op',
       },
@@ -161,7 +164,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
       {
         outcome: {
           status: 'confirmation-required',
-          requestId: 'req-1',
+          requestId,
           proposed: {
             entry: { activeGroup: 'Default', groups: { Default: { values: {} } } },
             identity: { manifestRevision: 'rev-2' },
@@ -179,7 +182,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
     renderSettled(propose({ kind: 'native-value', group: 'Default', pointer: '/height', value: 900 }), {
       outcome: {
         status: 'rejected',
-        requestId: 'req-1',
+        requestId,
         code: 'OUT_OF_RANGE',
         message: 'Height must be at most 300.',
       },
@@ -198,7 +201,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
   it('should show the code only with the debug setting on', async () => {
     isDebug = true;
     renderSettled(propose({ kind: 'native-value', group: 'Default', pointer: '/height', value: 900 }), {
-      outcome: { status: 'rejected', requestId: 'req-1', code: 'OUT_OF_RANGE', message: 'Height must be at most 300.' },
+      outcome: { status: 'rejected', requestId, code: 'OUT_OF_RANGE', message: 'Height must be at most 300.' },
     });
 
     await userEvent.click(screen.getByRole('button', { name: /^Couldn’t set Height to 900/u }));
@@ -209,7 +212,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
 
   it('should say a change was not applied when the host gives only its code', async () => {
     renderSettled(propose({ kind: 'native-value', group: 'Default', pointer: '/height', value: 900 }), {
-      outcome: { status: 'rejected', requestId: 'req-1', code: 'OUT_OF_RANGE', message: 'OUT_OF_RANGE' },
+      outcome: { status: 'rejected', requestId, code: 'OUT_OF_RANGE', message: 'OUT_OF_RANGE' },
     });
 
     await userEvent.click(screen.getByRole('button', { name: 'Couldn’t set Height to 900 · not applied' }));
@@ -219,7 +222,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
 
   it('should keep an unconfirmed outcome open', () => {
     renderSettled(propose(batch), {
-      outcome: { status: 'indeterminate', requestId: 'req-1', code: 'WRITE_TIMEOUT', message: 'WRITE_TIMEOUT' },
+      outcome: { status: 'indeterminate', requestId, code: 'WRITE_TIMEOUT', message: 'WRITE_TIMEOUT' },
     });
 
     expect(phraseOf('Not confirmed')).toBe('Not confirmed · set 3 parameters');
@@ -231,10 +234,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
     const { rerender } = render(
       <ChatMessageToolApplyParameterOperation
         part={admittedForTest(
-          settled(
-            { action: 'confirm', targetFile: 'main.scad', requestId: 'req-1', planFingerprint: 'plan-1' },
-            committed,
-          ),
+          settled({ action: 'confirm', targetFile: 'main.scad', requestId, planFingerprint: 'plan-1' }, committed),
         )}
       />,
     );
@@ -244,8 +244,8 @@ describe('ChatMessageToolApplyParameterOperation', () => {
       <ChatMessageToolApplyParameterOperation
         part={admittedForTest(
           settled(
-            { action: 'cancel', targetFile: 'main.scad', requestId: 'req-1' },
-            { outcome: { status: 'cancelled-before-apply', requestId: 'req-1' } },
+            { action: 'cancel', targetFile: 'main.scad', requestId },
+            { outcome: { status: 'cancelled-before-apply', requestId } },
           ),
         )}
       />,

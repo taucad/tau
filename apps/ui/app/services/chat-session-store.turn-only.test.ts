@@ -1721,7 +1721,9 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
       await vi.waitFor(() => {
         expect(device.records.get(chatId)?.startupRequest).toBeUndefined();
       }, bound);
-      const runId = turnsSent(tab)[0] ?? '';
+      const [runId = ''] = tab.hostCommand.mock.calls.flatMap(([command]) =>
+        command.type === 'start' ? [command.payload.runId] : [],
+      );
       log.read([admitted(0, runId, 'x'), lifecycleRow(1, 'running', runId), lifecycleRow(2, 'completed', runId)]);
       await vi.waitFor(() => {
         expect(runState(tab)).toBe('idle');

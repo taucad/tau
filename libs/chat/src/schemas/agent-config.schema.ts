@@ -1,6 +1,7 @@
 // oxlint-disable-next-line eslint-plugin-import/no-named-as-default -- standard zod default import
 import z from 'zod';
 import { kernelPreferences } from '@taucad/types/constants';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { chatModes } from '#constants/chat-mode.constants.js';
 import { personGoals, personLanguages } from '#constants/person.constants.js';
 import { reasoningLevels } from '#constants/model.constants.js';
@@ -15,8 +16,8 @@ import { snapshotSchema } from '#schemas/metadata.schema.js';
  */
 export const toolChoiceSchema = z.union([z.enum(toolModes), z.array(z.enum(toolNames))]);
 
-/**
- * Which host runs a Tau turn.
+/*
+ * Which host runs a Tau turn: an `AgentHostId` (`@taucad/project-core/agent-host-id`).
  *
  * Two literals are reserved: `origin` is the daemon that *served this page*
  * (rung 1, discovered same-origin at `/.well-known/tau-host`), and `desktop`
@@ -33,17 +34,14 @@ export const toolChoiceSchema = z.union([z.enum(toolModes), z.array(z.enum(toolN
  * worker on the web. A device keeps its own non-default placement for a chat
  * outside the chat record. Records written before this rule may still carry
  * a device-relative id; they parse unchanged and read as absent.
- *
- * @public
  */
-export type TauAgentHostId = 'origin' | 'desktop' | (string & {});
 
 /**
  * Tau-owned LangGraph/model execution for one CAD turn.
  *
  * The same shape is a chat's persisted `activeExecution`, where it records the
  * chat's intent (model, effort and any paired-device placement) and never a
- * device-relative host; see {@link TauAgentHostId}.
+ * device-relative host; see the agent host notes above.
  *
  * @public
  */
@@ -52,11 +50,11 @@ export const tauAgentExecutionSchema = z
     kind: z.literal('tau'),
     model: z.string().min(1),
     /**
-     * See {@link TauAgentHostId}. On a turn, absent is the sending page's own
+     * An `AgentHostId`. On a turn, absent is the sending page's own
      * worker; in a persisted chat record, absent is local placement on the
      * reading device, and only a paired device id is kept.
      */
-    hostId: z.string().min(1).optional(),
+    hostId: agentHostIdSchema.optional(),
     /**
      * The chat's chosen reasoning level. Absent means the model's catalog
      * default. It survives a model change and is clamped to the model's
@@ -86,12 +84,12 @@ export const acpAgentExecutionSchema = z
   .object({
     kind: z.literal('acp'),
     /**
-     * See {@link TauAgentHostId}; `origin`, `desktop`, or a paired device id.
+     * An `AgentHostId`: `origin`, `desktop`, or a paired device id.
      * Kept as written in a persisted chat record, device-relative or not: the
      * adapter is a process on that machine, so a device that cannot reach it
      * refuses the turn rather than moving the chat.
      */
-    hostId: z.string().min(1),
+    hostId: agentHostIdSchema,
     /** Registry agent id the daemon advertised, e.g. `claude` or `codex`. */
     agentId: z.string().min(1).max(64),
     /** Adapter-specific model id; absent takes the adapter's own default. */

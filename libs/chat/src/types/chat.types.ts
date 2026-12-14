@@ -42,7 +42,7 @@ export type Chat = {
   /**
    * Chat-scoped execution target; opaque ids only, never credentials. The chat
    * owns its intent and each device its placement: a persisted Tau execution
-   * holds no device-relative host (see `TauAgentHostId`).
+   * holds no device-relative host (see `AgentHostId`, `@taucad/project-core/agent-host-id`).
    */
   activeExecution?: CadAgentExecution;
   /**

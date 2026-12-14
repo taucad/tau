@@ -1,5 +1,7 @@
 // oxlint-disable-next-line eslint-plugin-import/no-named-as-default -- standard zod default import
 import z from 'zod';
+import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 
 /**
  * Durable identifier minted by the funded-invocation boundary.
@@ -257,10 +259,10 @@ const acpSubagentSchema = z.object({
 /** Durable latest-value presentation state for one ACP session. @public */
 export const acpSessionDataSchema = z.object({
   type: z.literal('acp-session'),
-  hostId: z.string().min(1).max(256).optional(),
+  hostId: agentHostIdSchema.optional(),
   id: z.string(),
   agentId: z.string(),
-  sessionId: z.string().optional(),
+  sessionId: acpSessionIdSchema.optional(),
   title: z.string().optional(),
   plan: acpPlanSchema.optional(),
   commands: z.array(acpCommandSchema),

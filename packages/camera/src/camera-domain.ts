@@ -453,9 +453,26 @@ export const orthographicCameraDistance = ({
 };
 
 /**
- * Derives tight positive clip planes from camera-relative bounds depths.
+ * The least near clip distance, as a fraction of the camera's distance to its target.
  *
- * @param options - Bounds, target, camera direction, and camera distance.
+ * A perspective camera dollied into or right up to its bounds has no bounds corner in front of it to fit the near plane
+ * to. Without a floor the near plane fell to 1e-9 of the distance, and the depth that ambient occlusion and other depth
+ * effects reconstruct (forward depth `1 - near / z` in float32) rounded to the background everywhere. At 1% the target
+ * keeps about 6e-6 relative depth precision at any distance, and only geometry within 1% of the target distance can be
+ * cut, which needs the camera inside the bounds. Orthographic depth is linear in view depth, so an orthographic frame
+ * keeps its 1e-9 floor.
+ *
+ * @public
+ */
+export const cameraNearClipDistanceFraction = 0.01;
+
+/**
+ * Derives tight positive clip planes from camera-relative bounds depths. The near plane sits a margin in front of the
+ * nearest bounds corner. A perspective near plane also never comes closer than {@link cameraNearClipDistanceFraction}
+ * of the target distance or, with every corner in front of the camera, half the nearest corner's depth, so it never
+ * cuts the bounds it was fitted to.
+ *
+ * @param options - Bounds, target, camera direction, camera distance, and projection kind (default perspective).
  * @returns Positive near and far clip planes.
  * @public
  */
@@ -464,7 +481,11 @@ export const clipPlanesForCameraBounds = ({
   target,
   direction,
   distance,
-}: Pick<CameraView, 'bounds' | 'direction' | 'target'> & { distance: number }): CameraClipPlanes => {
+  projection = 'perspective',
+}: Pick<CameraView, 'bounds' | 'direction' | 'target'> & {
+  distance: number;
+  projection?: CameraProjection['kind'];
+}): CameraClipPlanes => {
   const validBounds = validateBounds(bounds);
   const validTarget = vector(target, 'target');
   const validDirection = normalize(direction, 'direction');
@@ -474,8 +495,15 @@ export const clipPlanesForCameraBounds = ({
   );
   const diagonal = boundsDiagonal(validBounds);
   const margin = Math.max(diagonal * 0.05, distance * 1e-6);
-  const minimumNear = Math.max(distance * 1e-9, Number.MIN_VALUE);
-  const near = Math.max(Math.min(...depths) - margin, minimumNear);
+  const nearest = Math.min(...depths);
+  // In front of every corner the nearest corner bounds the geometry: the floor never passes it, at most halving it.
+  const floor =
+    projection === 'orthographic'
+      ? distance * 1e-9
+      : nearest > 0
+        ? Math.min(distance * cameraNearClipDistanceFraction, nearest / 2)
+        : distance * cameraNearClipDistanceFraction;
+  const near = Math.max(nearest - margin, floor, Number.MIN_VALUE);
   const minimumDepthRange = Math.max(diagonal, distance) * 1e-9;
   return { near, far: Math.max(Math.max(...depths) + margin, near + minimumDepthRange) };
 };
@@ -509,7 +537,7 @@ export const resolveCameraFrame = ({
     projection,
     zoom: projection.kind === 'perspective' ? validView.perspectiveZoom : 1,
     distance,
-    clipping: clipPlanesForCameraBounds({ ...validView, distance }),
+    clipping: clipPlanesForCameraBounds({ ...validView, distance, projection: projection.kind }),
     ...(projection.kind === 'orthographic'
       ? { frustum: orthographicFrustumForVerticalSpan({ verticalSpan: validView.verticalSpan, aspect }) }
       : {}),

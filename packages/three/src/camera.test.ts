@@ -1,7 +1,13 @@
 import { OrthographicCamera, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createActor, SimulatedClock } from 'xstate';
-import { createCameraView, frameCameraBounds, maximumProjectedPixelDelta, resolveCameraState } from '@taucad/camera';
+import {
+  cameraNearClipDistanceFraction,
+  createCameraView,
+  frameCameraBounds,
+  maximumProjectedPixelDelta,
+  resolveCameraState,
+} from '@taucad/camera';
 import type { CameraVector, CameraView } from '@taucad/camera';
 import type { RenderFrame } from '@taucad/spatial';
 import {
@@ -118,7 +124,11 @@ const expectedPresentationNear = ({
   readonly viewport: Readonly<{ width: number; height: number; pixelRatio: number }>;
 }): Readonly<{ floor: number; near: number; oracle: ReturnType<typeof presentationPlaneGuardOracle> }> => {
   const oracle = presentationPlaneGuardOracle({ camera, normal, offset, viewport });
-  const floor = camera.position.distanceTo(new Vector3(...target)) * 1e-9;
+  const distance = camera.position.distanceTo(new Vector3(...target));
+  const floor =
+    camera instanceof PerspectiveCamera
+      ? Math.min(distance * cameraNearClipDistanceFraction, boundsNear)
+      : distance * 1e-9;
   const near = Math.min(boundsNear, oracle.requiredDepth);
   return {
     floor,
@@ -1060,7 +1070,7 @@ describe('createThreeCameraRig', () => {
     rig.dispose();
   });
 
-  it('uses the relative positive floor when the guarded plane depth is smaller', () => {
+  it('keeps the perspective near floor when the guarded plane depth is smaller', () => {
     const rig = createThreeCameraRig({ initialView });
     const camera = rig.perspectiveCamera;
     const raycaster = new Raycaster();
@@ -1074,7 +1084,7 @@ describe('createThreeCameraRig', () => {
 
     rig.setClipPlanes(presentationClipPlanes(initialView.up, planeOffsetMeters));
 
-    expect(camera.near).toBeCloseTo(cameraDistance * 1e-9, 12);
+    expect(camera.near).toBeCloseTo(cameraDistance * cameraNearClipDistanceFraction, 12);
     rig.dispose();
   });
 

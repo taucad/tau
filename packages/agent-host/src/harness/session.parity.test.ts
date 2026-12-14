@@ -868,7 +868,7 @@ describe('pi full-turn parity fixture', () => {
       safeguardEvents[0]?.type === 'safeguard.recorded' && safeguardEvents[0].action === 'nudge'
         ? safeguardEvents[0].message.id
         : '',
-    ).toMatch(/^tau:safeguard:/u);
+    ).toMatch(/^tau:safeguard:[\da-f]{16}:/u);
     expect(safeguardMessage?.role).toBe('user');
     expect(JSON.stringify(safeguardMessage?.metadata?.tauInternal)).toContain('"kind":"safeguard"');
     expect(JSON.stringify(safeguardMessage?.metadata?.tauInternal)).toContain('"pruning":"preserve-until-compaction"');

@@ -80,7 +80,7 @@ import type { AttachmentReader, MessageIdentities, SessionLogEvent, SessionRecor
 import { createToolCallGate } from '#harness/tool-call-gate.js';
 import { applyHostToolResult, createAgentTools, normalizeToolInput, toPiToolContent } from '#harness/tools.js';
 import type { HostToolExecutionDetails, ToolResultSubstituter } from '#harness/tools.js';
-import { createInterruptRecoveryMessage } from '#harness/interrupt-recovery.js';
+import { createInterruptRecoveryMessage, shortHash } from '#harness/interrupt-recovery.js';
 import { createEventLogRecentSkills } from '#harness/recent-skills.js';
 import { withReadDedup } from '#harness/read-dedup.js';
 import { createToolResultBatchBudget } from '#harness/tool-result-budget.js';
@@ -1778,10 +1778,10 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         throw new TypeError('A safeguard nudge must commit the exact user reminder it delivers.');
       }
       /* A signature is reminded once per window, not once per chat: a later turn that repeats the loop is reminded
-       * again, so the reminder's id is its own, and the signature stays its anchor. The id names at most the first 256
-       * characters of a signature, which can hold a long file path, so it stays within a message id's 512; its random
-       * tail keeps it unique, and `anchorId` keeps the whole signature. */
-      const id = messageIdSchema.parse(`tau:safeguard:${decision.signature.slice(0, 256)}:${createId()}`);
+       * again, so the reminder's id is its own, and the signature stays its anchor. The id names the signature, which
+       * can hold a long file path, by its hash, so it stays short; its random tail keeps it unique, and `anchorId`
+       * keeps the whole signature. */
+      const id = messageIdSchema.parse(`tau:safeguard:${await shortHash(decision.signature)}:${createId()}`);
       const metadata = {
         tauInternal: {
           kind: 'safeguard',

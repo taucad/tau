@@ -44,7 +44,13 @@ const toolCalls = (message: ProviderMessage | undefined) =>
       )
     : [];
 
-const shortHash = async (value: string): Promise<string> => {
+/**
+ * The first 16 hex digits of a value's SHA-256: a short, stable name for text that may be long.
+ *
+ * @param value - The text to name.
+ * @returns 16 lowercase hex digits.
+ */
+export const shortHash = async (value: string): Promise<string> => {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, '0'))

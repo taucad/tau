@@ -1,7 +1,12 @@
 import { OrthographicCamera, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import type { Actor } from 'xstate';
 import { createCallbackLogic } from 'xstate';
-import { createCameraState, createCameraView, resolveCameraState } from '@taucad/camera';
+import {
+  cameraNearClipDistanceFraction,
+  createCameraState,
+  createCameraView,
+  resolveCameraState,
+} from '@taucad/camera';
 import type { CameraState, CameraVector, CameraView } from '@taucad/camera';
 import type { RenderFrame } from '@taucad/spatial';
 import { cameraMachine, createCameraActor, selectCameraDriverSnapshot } from '@taucad/camera/machine';
@@ -224,7 +229,15 @@ const resolveNativeNear = ({
     const denominator = normalX * rayDirectionX + normalY * rayDirectionY + normalZ * rayDirectionZ;
     return { denominator, depth: signedDistance / denominator, signedDistance };
   });
-  const minimumNear = Math.max(distance * 1e-9, Number.MIN_VALUE);
+  // A perspective camera keeps the bounds' near floor (or the bounds' own nearer plane) while it pulls the near plane in
+  // front of the presentation plane; orthographic depth is linear in view depth, so its near plane may come as close to
+  // the plane as it needs.
+  const minimumNear = Math.max(
+    state.projection.kind === 'perspective'
+      ? Math.min(distance * cameraNearClipDistanceFraction, state.clipping.near)
+      : distance * 1e-9,
+    Number.MIN_VALUE,
+  );
   const minimumPlaneSignedDistance = Math.min(...planeSamples.map(({ signedDistance }) => signedDistance));
   const maximumPlaneSignedDistance = Math.max(...planeSamples.map(({ signedDistance }) => signedDistance));
   const orthographicPlaneDenominator = planeSamples[0]!.denominator;

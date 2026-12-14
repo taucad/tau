@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import * as cameraModule from '#index.js';
 
 import {
+  cameraNearClipDistanceFraction,
   cameraProjectionForVerticalFieldOfView,
+  clipPlanesForCameraBounds,
   createCameraState,
   createCameraView,
   findPerspectiveHandoffVerticalFieldOfView,
@@ -86,6 +88,7 @@ const projectedPoint = ({
 describe('@taucad/camera', () => {
   it('publishes only the consumed runtime surface', () => {
     expect(Object.keys(cameraModule).sort()).toEqual([
+      'cameraNearClipDistanceFraction',
       'createCameraState',
       'createCameraView',
       'frameCameraBounds',
@@ -346,6 +349,101 @@ describe('@taucad/camera', () => {
         baseDelta,
         8,
       );
+    }
+  });
+});
+
+describe('clipPlanesForCameraBounds', () => {
+  const cube = { min: [-1, -1, -1], max: [1, 1, 1] } as const;
+  const target = [0, 0, 0] as const;
+  const direction = normalize([1, -1, 0.7]);
+  const clip = (distance: number) => clipPlanesForCameraBounds({ bounds: cube, target, direction, distance });
+  const nearestCornerDepth = (distance: number): number =>
+    Math.min(
+      ...[-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => distance - dot([x, y, z], direction)))),
+    );
+
+  it('should fit the near plane a margin before the nearest corner while the camera stands clear of the bounds', () => {
+    const distance = 12;
+    const margin = Math.hypot(2, 2, 2) * 0.05;
+
+    expect(clip(distance).near).toBeCloseTo(nearestCornerDepth(distance) - margin, 12);
+    expect(clip(distance).near).toBeGreaterThan(distance * cameraNearClipDistanceFraction);
+  });
+
+  it('should keep the near plane at the distance floor when the camera is inside the bounds', () => {
+    const distance = 0.3;
+    const { near, far } = clip(distance);
+
+    expect(nearestCornerDepth(distance)).toBeLessThan(0);
+    expect(near).toBe(distance * cameraNearClipDistanceFraction);
+    expect(near).toBeLessThan(distance);
+    expect(far).toBeGreaterThan(distance);
+    // The old 1e-9 floor left far / near near 1e10, past float32 forward depth.
+    expect(far / near).toBeLessThan(1e3);
+  });
+
+  it('should never place the near plane behind the floor or past the target as the camera dollies in', () => {
+    for (let distance = 20; distance > 1e-6; distance *= 0.8) {
+      const { near, far } = clip(distance);
+      const nearest = nearestCornerDepth(distance);
+      const floor = distance * cameraNearClipDistanceFraction;
+
+      expect(near).toBeGreaterThanOrEqual(nearest > 0 ? Math.min(floor, nearest / 2) : floor);
+      if (nearest > 0) {
+        expect(near).toBeLessThan(nearest);
+      }
+      expect(near).toBeLessThan(distance);
+      expect(far).toBeGreaterThan(near);
+    }
+  });
+
+  it('should not cut the bounds when the nearest corner is closer than the distance floor', () => {
+    // A rod framed end-on: its near end sits about 0.3% of the target distance in front of the camera.
+    const rod = { min: [0, 0, 0], max: [0.001, 0.6, 0.001] } as const;
+    const distance = 0.3005;
+    const { near } = clipPlanesForCameraBounds({
+      bounds: rod,
+      target: [0.0005, 0.3, 0.0005],
+      direction: [0, 1, 0],
+      distance,
+    });
+
+    expect(near).toBeCloseTo(0.0005 / 2, 12);
+  });
+
+  it('should keep a positive depth range when every corner lies behind the camera', () => {
+    const { near, far } = clipPlanesForCameraBounds({ bounds: cube, target: [-3, 3, -2.1], direction, distance: 0.5 });
+
+    expect(near).toBe(0.5 * cameraNearClipDistanceFraction);
+    expect(far).toBeGreaterThan(near);
+  });
+
+  it('should not reach the floor for an orthographic endpoint', () => {
+    for (const verticalSpan of [0.001, 1, 600, 1e5]) {
+      for (const offset of [-1e4, 0, 1e4]) {
+        const view = createView();
+        const viewTarget = view.target.map((coordinate, index) => coordinate + view.direction[index]! * offset) as [
+          number,
+          number,
+          number,
+        ];
+        const frame = resolveCameraFrame({
+          view: { ...view, target: viewTarget, verticalSpan, requestedVerticalFieldOfView: 0 },
+        });
+
+        expect(frame.clipping.near).toBeGreaterThan(frame.distance * cameraNearClipDistanceFraction);
+      }
+    }
+  });
+
+  it('should keep a perspective camera dollied to 2x through 8x of its fit at a usable depth ratio', () => {
+    const view = frameCameraBounds({ view: createView(), bounds: volumetricBounds });
+    for (const magnification of [2, 3, 4, 8]) {
+      const frame = resolveCameraFrame({ view: { ...view, verticalSpan: view.verticalSpan / magnification } });
+
+      expect(frame.clipping.near).toBeGreaterThanOrEqual(frame.distance * cameraNearClipDistanceFraction);
+      expect(frame.clipping.far / frame.clipping.near).toBeLessThan(1e3);
     }
   });
 });

@@ -636,7 +636,7 @@ const stringField = (state: JsonObject | undefined, name: string): string | unde
 /**
  * A stored host or session id, parsed by its kind. A record is read per field: an id that is text but does not parse is
  * reported and read as absent, as one that is not text always has been, so the turn opens a fresh session rather than
- * fail.
+ * fail. An unreadable host id also leaves the record unowned (`recordedSession`).
  */
 const parsedField = <Kind extends string>(
   value: JsonValue | undefined,
@@ -776,9 +776,14 @@ const recordedSession = (
   cwdMoved: boolean;
   acpSessionId: AcpSessionId | undefined;
 }> => {
-  /* A vendor session and its permission selections belong to the admitted host. */
-  const hostId = parsedField(turn.agent['hostId'], agentHostIdSchema, 'host');
-  const ownedState = hostId === undefined || turn.state?.['hostId'] === hostId ? turn.state : undefined;
+  /* A vendor session and its permission selections belong to the admitted host. A host id that is text but does not
+   * parse names a host this build cannot read: the record is that host's, so nothing of it is restored here, where
+   * reading the host as absent would accept every host's record. */
+  const recordedHost = turn.agent['hostId'];
+  const hostId = parsedField(recordedHost, agentHostIdSchema, 'host');
+  const hostUnreadable = typeof recordedHost === 'string' && hostId === undefined;
+  const ownedState =
+    !hostUnreadable && (hostId === undefined || turn.state?.['hostId'] === hostId) ? turn.state : undefined;
   const rememberedCwd = stringField(ownedState, 'cwd');
   const cwdMoved = rememberedCwd !== undefined && rememberedCwd !== cwd;
   return {

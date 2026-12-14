@@ -1939,7 +1939,12 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     }>,
   ): Promise<JsonObject | undefined> => {
     const { agentId, agent, admission } = run;
-    const hostId = selectedHostOf(agent);
+    const host = selectedHostOf(agent);
+    if (!host.readable) {
+      /* A stored selector whose host this build cannot read names another host's session, never this one's. */
+      return undefined;
+    }
+    const { hostId } = host;
     const device = await deviceOf();
     const externalMessageId = externalTurnOf(events)?.messageId;
     const turnId = admission?.turnId ?? (externalMessageId === undefined ? undefined : turnIdOf(externalMessageId));
@@ -2839,10 +2844,10 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
         /* The chat's own session (VSC3). A rewind keeps the selection and drops the vendor session, which holds a
          * turn Tau has just retracted. */
         const { deviceId } = await deviceForExternalTurn();
-        const remembered = externalSessionOf(events, agent.id, {
-          hostId: selectedHostOf(agent),
-          deviceId,
-        });
+        const host = selectedHostOf(agent);
+        const remembered = host.readable
+          ? externalSessionOf(events, agent.id, { hostId: host.hostId, deviceId })
+          : undefined;
         let state: JsonObject | undefined = remembered;
         if (rewind !== undefined) {
           await closeExternalChat(chatId);

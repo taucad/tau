@@ -79,15 +79,22 @@ describe('external session host ownership', () => {
 
 describe('selected external agent host', () => {
   it('parses the host an agent selector names', () => {
-    expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: 'desktop' })).toBe(desktopAgentHostId);
-    expect(selectedHostOf({ kind: 'acp', id: 'grok' })).toBeUndefined();
-    expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: 7 })).toBeUndefined();
+    expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: 'desktop' })).toEqual({
+      readable: true,
+      hostId: desktopAgentHostId,
+    });
+    expect(selectedHostOf({ kind: 'acp', id: 'grok' })).toEqual({ readable: true, hostId: undefined });
+    expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: 7 })).toEqual({ readable: true, hostId: undefined });
   });
-  /* The admission refuses such a host id, so a stored one is reported and read as naming no host. */
-  it('reports a stored host id that does not parse and reads it as no host', () => {
+  /* The admission refuses such a host id, so a stored one is reported and read as another host's: naming no host
+   * instead would match every host's records. */
+  it.each([
+    { label: 'empty', hostId: '' },
+    { label: 'too long', hostId: 'h'.repeat(257) },
+  ])('reports a stored host id that does not parse ($label) and reads it as unreadable', ({ hostId }) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: '' })).toBeUndefined();
+      expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId })).toEqual({ readable: false });
       expect(warn).toHaveBeenCalledOnce();
     } finally {
       warn.mockRestore();

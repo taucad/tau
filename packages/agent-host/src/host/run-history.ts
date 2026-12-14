@@ -144,26 +144,29 @@ export const externalTurnOf = (
 };
 
 /**
- * The host an external run's agent selector names (`config.agent.hostId`), parsed. The admission refuses a host id
- * that does not parse, so a stored one that does not is reported and read as naming no host, as one that is not text
- * always has been.
+ * The host an external run's agent selector names (`config.agent.hostId`), parsed. A selector with no host id, or one
+ * that is not text, names no host, as always. One whose host id is text this build does not read is unreadable: the
+ * admission refuses such a host id, so only a stored selector carries one. It is reported, and its run is read as
+ * another host's, never as naming no host, which would match every host's records.
  *
  * @param agent - The run's agent selector, as admitted or stored.
- * @returns The host it names, or `undefined`.
+ * @returns Whether its host is readable, and the host it names, if any.
  */
-export const selectedHostOf = (agent: Readonly<Record<string, JsonValue | undefined>>): AgentHostId | undefined => {
+export const selectedHostOf = (
+  agent: Readonly<Record<string, JsonValue | undefined>>,
+): Readonly<{ readable: true; hostId: AgentHostId | undefined }> | Readonly<{ readable: false }> => {
   const { hostId } = agent;
   if (typeof hostId !== 'string') {
-    return undefined;
+    return { readable: true, hostId: undefined };
   }
   const parsed = agentHostIdSchema.safeParse(hostId);
   if (!parsed.success) {
     console.warn(
-      `[agent-host] An external agent's selector names a host id this build does not read; it names no host.`,
+      `[agent-host] An external agent's selector names a host id this build does not read; it remembers no session.`,
     );
-    return undefined;
+    return { readable: false };
   }
-  return parsed.data;
+  return { readable: true, hostId: parsed.data };
 };
 
 /**

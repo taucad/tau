@@ -2843,6 +2843,53 @@ describe('restoring a session a cold start lost', () => {
       warn.mockRestore();
     }
   }, 30_000);
+
+  /* A recorded host id no agent host id parses names a host this build cannot read: the record is that host's, so its
+   * session is never restored here (reading the host as absent would accept every host's record), and the turn opens a
+   * fresh session and reports the host id. */
+  it.each([
+    { label: 'empty', hostId: '' },
+    { label: 'too long', hostId: 'h'.repeat(257) },
+  ])(
+    'opens a fresh session and reports a recorded host id that does not parse ($label)',
+    async ({ hostId }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-unreadable-host-'));
+        roots.push(workspaceRoot);
+        const frames: AcpWireFrame[] = [];
+        const port = createAcpExternalAgentPort({
+          agents: [fakeAgent],
+          workspaceRoot,
+          createId: () => randomUUID(),
+          onFrame: (frame) => frames.push(frame),
+        });
+
+        await port.run({
+          agentId: 'codex',
+          agent: { kind: 'acp', id: 'codex', hostId },
+          chatId: testChatId('chat-unreadable-host'),
+          runId: testRunId('run-unreadable-host'),
+          attempt: 1,
+          message: { id: testMessageId('user-1'), role: 'user', content: 'noask' },
+          state: { agentId: 'codex', acpSessionId: 'session-of-another-host' },
+          history: [],
+          signal: new AbortController().signal,
+          append: async () => undefined,
+          remember: async () => undefined,
+          approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+        });
+        await port.closeChat?.(testChatId('chat-unreadable-host'));
+
+        expect(sent(frames, 'session/resume') + sent(frames, 'session/load')).toBe(0);
+        expect(sent(frames, 'session/new')).toBe(1);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('host id does not parse'));
+      } finally {
+        warn.mockRestore();
+      }
+    },
+    30_000,
+  );
 });
 
 /** Every event of one kind, narrowed, in log order. */

@@ -173,42 +173,72 @@ describe('the placement session channel', () => {
   });
 
   /* Branded ids R6: a build that composed its request ids from the verb, chat and run (`reconcile:…`) is refused as
-   * unreadable, one request at a time: the session is never called, and the next request of a reloaded page reads. */
-  it('should answer a request id composed by an older build FRAME_UNREADABLE and never call the session', async () => {
-    const served = session();
-    const { port1, port2 } = new MessageChannel();
-    serveTurnPlacementChannel({ port: port1, projectId: 'project-1', session: served });
-    type OlderClient = {
-      readonly hello: Readonly<{ projectId: string }>;
-      readonly calls: {
-        readonly reconcile: { args: unknown; wireArgs: unknown; result: unknown; wireResult: unknown };
+   * unreadable, one request at a time and on every verb: the session is never called, and the next request of a
+   * reloaded page reads. */
+  it.each([
+    { verb: 'admit', olderRequestId: 'admit:chat-1:run-1:1', args: { key }, status: 'applied' },
+    { verb: 'complete', olderRequestId: 'complete:run-1:1', args: { key, cut: true }, status: 'applied' },
+    { verb: 'abandon', olderRequestId: 'abandon:run-1:1', args: { key }, status: 'replayed' },
+    { verb: 'reconcile', olderRequestId: 'reconcile:chat-1:epoch-1', args: {}, status: 'applied' },
+    { verb: 'acknowledge', olderRequestId: 'acknowledge:run-1:1', args: { key }, status: 'applied' },
+    { verb: 'publish', olderRequestId: 'publish:chat-1', args: { chatId: key.chatId }, status: 'applied' },
+    { verb: 'pull', olderRequestId: 'pull:chat-1', args: { chatId: key.chatId }, status: 'applied' },
+  ] as const)(
+    'should answer $verb with a request id composed by an older build FRAME_UNREADABLE and never call the session',
+    async ({ verb, olderRequestId, args, status }) => {
+      const served = {
+        ...session(),
+        publish: vi.fn<NonNullable<TurnPlacementSession['publish']>>(async ({ requestId }) => ({
+          requestId,
+          status: 'applied',
+        })),
+        pull: vi.fn<NonNullable<TurnPlacementSession['pull']>>(async ({ requestId }) => ({
+          requestId,
+          status: 'applied',
+        })),
       };
-      readonly notifies: Record<never, never>;
-      readonly listens: Record<never, never>;
-    };
-    const older = connectAgentWorkerChannel<OlderClient>(port2, {
-      sessionKey: 'turn-placement:project-1',
-      protocolSchemas: {
-        hello: z.strictObject({ projectId: z.string() }),
-        calls: { reconcile: anyCall },
-        notifies: {},
-        listens: {},
-      },
-      label: 'turn-placement-client',
-    });
-    closers.push(() => {
-      older.close();
-      port1.close();
-    });
+      const { port1, port2 } = new MessageChannel();
+      serveTurnPlacementChannel({ port: port1, projectId: 'project-1', session: served });
+      type OlderCall = { args: unknown; wireArgs: unknown; result: unknown; wireResult: unknown };
+      type OlderClient = {
+        readonly hello: Readonly<{ projectId: string }>;
+        readonly calls: Readonly<Record<typeof verb, OlderCall>>;
+        readonly notifies: Record<never, never>;
+        readonly listens: Record<never, never>;
+      };
+      const older = connectAgentWorkerChannel<OlderClient>(port2, {
+        sessionKey: 'turn-placement:project-1',
+        protocolSchemas: {
+          hello: z.strictObject({ projectId: z.string() }),
+          calls: {
+            admit: anyCall,
+            complete: anyCall,
+            abandon: anyCall,
+            reconcile: anyCall,
+            acknowledge: anyCall,
+            publish: anyCall,
+            pull: anyCall,
+          },
+          notifies: {},
+          listens: {},
+        },
+        label: 'turn-placement-client',
+      });
+      closers.push(() => {
+        older.close();
+        port1.close();
+      });
 
-    await expect(older.call('reconcile', { requestId: 'reconcile:chat-1:epoch-1' })).rejects.toMatchObject({
-      code: 'FRAME_UNREADABLE',
-    });
-    await expect(older.call('reconcile', { requestId: testPlacementRequestId('reconcile-1') })).resolves.toMatchObject({
-      status: 'applied',
-    });
-    expect(served.reconcile).toHaveBeenCalledOnce();
-  });
+      await expect(older.call(verb, { requestId: olderRequestId, ...args })).rejects.toMatchObject({
+        code: 'FRAME_UNREADABLE',
+      });
+      expect(served[verb]).not.toHaveBeenCalled();
+      await expect(
+        older.call(verb, { requestId: testPlacementRequestId(`${verb}-1`), ...args }),
+      ).resolves.toHaveProperty('status', status);
+      expect(served[verb]).toHaveBeenCalledOnce();
+    },
+  );
 
   it('should stream the settlement facts and tell the server when the client lets go', async () => {
     const fact: TurnPlacementFact = { kind: 'leaseHeld', key, checkoutId: 'live' };

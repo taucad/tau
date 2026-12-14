@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -179,7 +180,7 @@ test('uses the daemon provider fallback only for an explicit unsupported checked
     const registry = createHostToolRegistry({ workspaceRoot: root, geospecRunner: false });
     const invoke = async (input: Parameters<typeof registry.invoke>[0]['input']) =>
       registry.invoke({
-        toolCallId: 'arrange-daemon',
+        toolCallId: toolCallIdSchema.parse('arrange-daemon'),
         toolName: 'arrange_workbench',
         input,
         signal: new AbortController().signal,
@@ -252,7 +253,7 @@ test('refuses an arrangement when the desktop authority fences a concurrent chec
     });
     const registry = createHostToolRegistry({ workspaceRoot: root, filesystem: () => first, geospecRunner: false });
     const result = await registry.invoke({
-      toolCallId: 'arrange-authority-race',
+      toolCallId: toolCallIdSchema.parse('arrange-authority-race'),
       toolName: 'arrange_workbench',
       input: {
         basedOn: `sha256:${createHash('sha256').update(before).digest('hex')}`,

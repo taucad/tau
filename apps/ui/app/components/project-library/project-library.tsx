@@ -1417,7 +1417,7 @@ function UnifiedProjectList({
 
   return (
     <div className='space-y-4'>
-      {/* OP33, OP7: the search field and the one Filter control, both 44px on a phone and 8px apart. */}
+      {/* OP7: the search field and the one Filter control, both 36px on a phone (one field height) and 8px apart. */}
       <div role='group' aria-label='Project controls' className='flex flex-wrap items-center justify-between gap-2'>
         <DataTableSearch
           table={table}

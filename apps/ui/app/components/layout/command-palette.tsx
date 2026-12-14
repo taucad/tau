@@ -219,11 +219,12 @@ function CommandPaletteItemLabel({
 const searchSheetPlaceholder = 'Search projects and commands';
 
 /*
- * OP33 with OP100: the sheet header's search field is the chrome capsule (44 px), the row text, and a 20 px glyph inset
- * 12 px, as the shared `SearchInput` draws it in a `sheet`; the field is cmdk's own so the list keeps its keyboard.
+ * OP100: the sheet header's search field is the chrome capsule at the one phone field height (36 px, 2026-12-14), the
+ * row text, and a 20 px glyph inset 8 px, as the shared `SearchInput` draws it in a `sheet`; the field is cmdk's own so
+ * the list keeps its keyboard. Its height outranks the drawer's touch-row height for command fields (`!`).
  */
 const searchSheetFieldClass =
-  'h-(--field-search-size) rounded-full pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] text-(length:--text-row) text-ellipsis [box-shadow:var(--sheet-control-shadow)] placeholder:text-(length:--text-row) pointer-coarse:text-(length:--text-row)';
+  'h-(--field-search-size)! rounded-full pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] text-(length:--text-row) text-ellipsis [box-shadow:var(--sheet-control-shadow)] placeholder:text-(length:--text-row) pointer-coarse:text-(length:--text-row)';
 
 const commandValue = (item: CommandPaletteItem): string => `${item.searchValue ?? item.label} ${item.id}`;
 
@@ -366,7 +367,7 @@ export function CommandPaletteResults({
       {inputAction ? (
         /* OP100: the shared sheet header, the chrome capsule field in its title place and Close at its end; no hairline
            under it. The field is the list's own, so arrows and Enter drive the rows. */
-        <DrawerBar className='[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]>svg]:opacity-100'>
+        <DrawerBar className='[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]]:touch-reach-y-1 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]>svg]:opacity-100'>
           <CommandInput
             autoFocus
             placeholder={searchSheetPlaceholder}

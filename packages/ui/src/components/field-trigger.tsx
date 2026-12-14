@@ -12,7 +12,7 @@ import type { FieldSize } from '#components/field-size.variants.js';
  * @public
  */
 type FieldTriggerProperties = React.ComponentProps<'button'> & {
-  /** Its drawn height at phone width: `control` (36px, the default) or `chrome` (44px). Defaults to its container's. */
+  /** Its phone-width slot: `control` (the default) or `chrome`; both draw the one 36px field. Defaults to its container's. */
   readonly controlSize?: ControlSize;
   /** Its drawn height from `md` up: `default` (32px) or `dense` (28px under a fine pointer). */
   readonly fieldSize?: FieldSize;
@@ -64,9 +64,22 @@ function FieldTrigger({
     </span>
   );
   if (isReadOnly) {
-    const { 'aria-label': ariaLabel, id } = properties;
+    const {
+      'aria-label': ariaLabel,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      id,
+    } = properties;
     return (
-      <div role='group' id={id} aria-label={ariaLabel} data-slot='field-trigger' className={cn(fieldClass, className)}>
+      <div
+        role='group'
+        id={id}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        data-slot='field-trigger'
+        className={cn(fieldClass, className)}
+      >
         {value}
       </div>
     );

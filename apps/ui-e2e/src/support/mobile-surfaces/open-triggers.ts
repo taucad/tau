@@ -209,10 +209,15 @@ export const openTriggersSettingsSurface: MobileSurface = {
   scope: 'body',
   widths: { min: 1024 },
   states: [
-    opened('theme', '[role="dialog"] [data-slot="popover-trigger"]', '[data-radix-popper-content-wrapper]'),
+    /* The pickers are `FieldTrigger`s, which keep their own slot over the opener's. */
+    opened(
+      'theme',
+      '[role="dialog"] :is([data-slot="popover-trigger"], [data-slot="field-trigger"])',
+      '[data-radix-popper-content-wrapper]',
+    ),
     opened(
       'accent',
-      '[role="dialog"] [data-slot="popover-trigger"]:has-text("Hue")',
+      '[role="dialog"] :is([data-slot="popover-trigger"], [data-slot="field-trigger"]):has-text("Hue")',
       '[data-radix-popper-content-wrapper]',
     ),
   ],

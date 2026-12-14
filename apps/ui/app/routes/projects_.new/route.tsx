@@ -231,6 +231,8 @@ export default function ProjectsNew(): React.JSX.Element {
         void handleCreateProject();
       }
     }, [isCreateButtonDisabled, handleCreateProject]),
+    /* Enter in the multi-line Description inserts a newline; it creates the project from any other field. */
+    { enabled: () => !(document.activeElement instanceof HTMLTextAreaElement) },
   );
 
   return (

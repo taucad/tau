@@ -128,7 +128,7 @@ function ConnectedMachines({ client }: { readonly client: MachineClient }): Reac
           }
         />
         <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
-          {/* A page search: 44px with the row text at phone width (OP33). */}
+          {/* A page search: the one 36px phone field height, with the row text. */}
           <SearchInput
             controlSize='chrome'
             aria-label='Search machines'

@@ -181,7 +181,7 @@ catalog:
   '@types/semver': ^7.5.8
   '@types/three': ^0.184.1
   '@typescript/native-preview': 7.0.0-dev.20260223.1
-  '@vitejs/plugin-react': 6.1.1
+  '@vitejs/plugin-react': 6.3.1
   '@vitest/coverage-v8': 5.1.2
   '@vitest/browser-playwright': 5.1.2
   '@vitest/ui': 5.1.2
@@ -254,7 +254,7 @@ catalog:
   oxfmt: 0.39.0
   oxlint: ^1.80.0
   oxlint-tsgolint: ^0.16.0
-  oxc-transform-react: 0.148.0
+  oxc-transform-react: 0.158.0
   pdf-parse: 2.4.5
   polygon-clipping: ^0.15.7
   replicad: npm:@taulabs/replicad@1.2.1-taulabs.0

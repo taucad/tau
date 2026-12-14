@@ -1026,7 +1026,8 @@ const commandableRunId = (runId: string): RunId | undefined => runIdSchema.safeP
 /**
  * The run a chat's startup request starts: the request id's body under the run prefix, so a reload re-sends the same
  * start for the same request. A startup request of another shape (one an earlier version minted under the `req_`
- * prefix) never reaches here: the chat's record reader drops it.
+ * prefix) never reaches here: the chat's record reader keeps it but loads the chat with the history error and no
+ * pending first message, and only that message lets a seed be sent.
  *
  * @param request - The chat's startup request, whose id is `csr_` and 21 letters or digits.
  * @returns The run it starts, the same for the same request.

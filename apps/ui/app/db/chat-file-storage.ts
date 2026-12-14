@@ -8,7 +8,7 @@ import type { Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import { parseChatRecord, serializeChatRecord } from '@taucad/chat/schemas';
 import { chatLogFileName, chatRecordFileName, chatRecordsPath } from '@taucad/revisions';
-import { errorCategory, idPrefix } from '@taucad/types/constants';
+import { errorCategory } from '@taucad/types/constants';
 import { isRecord } from '@taucad/utils/schema';
 import { isNotFound } from '@taucad/chat-ui/db/attachment-store';
 import { composerRecordPaths, createComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
@@ -79,13 +79,6 @@ const invalidStartupError: NonNullable<Chat['error']> = {
   title: 'Could not restore the starting message',
   message: 'The saved starting message is invalid. This chat cannot start until its history is repaired.',
 };
-
-/**
- * Whether `id` is a startup request id as builds before the startup request id kind minted it: the HTTP request
- * prefix, then anything (branded ids R6).
- */
-const isLegacyStartupRequestId = (id: string): boolean =>
-  id.startsWith(`${idPrefix.request}_`) && id.length > idPrefix.request.length + 1;
 
 /* A working copy's route is `/projects/<workingCopyId>` (`projectRoute` in `@taucad/filesystem`). */
 const chatDirectory = (workingCopyId: WorkingCopyId, chatId: string): string =>
@@ -212,15 +205,9 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     }
     const envelope = isRecord(request) ? request : undefined;
     const requestId: unknown = envelope?.['id'];
-    if (typeof requestId === 'string' && isLegacyStartupRequestId(requestId)) {
-      /* A startup request an earlier build minted under the `req_` prefix it shared with HTTP requests is not read as
-       * one (branded ids R6): this chat alone loads without it, as one whose first message was never asked to run. */
-      console.warn(
-        `[chat-file-storage] Chat ${record.id} keeps a startup request from an earlier build; it is dropped.`,
-      );
-      const { startupRequest: _unread, ...rest } = record;
-      return { ...rest, messages: [] };
-    }
+    /* One refusal for every unreadable envelope: a startup request an earlier build minted under the `req_` prefix it
+     * shared with HTTP requests fails the id check here (branded ids R6), so its chat keeps the request and shows the
+     * history error instead of losing its first message unannounced. */
     const validEnvelope =
       envelope !== undefined &&
       chatStartupRequestIdSchema.safeParse(requestId).success &&

@@ -797,21 +797,24 @@ describe('chat file store', () => {
       expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
     });
 
-    /* Branded ids R6: a startup request an earlier build minted under the `req_` prefix is not read as one. Its chat
-     * alone loads without it, with no error and nothing to run, and the project's other chats load as they were. */
-    it('drops a startup request an earlier build minted under the request prefix, for its chat alone', async () => {
+    /* Branded ids R6: a startup request an earlier build minted under the `req_` prefix is refused like any other
+     * unreadable envelope. Its chat alone shows the history error and keeps the request, and the project's other chats
+     * load as they were. */
+    it('refuses a startup request an earlier build minted under the request prefix, for its chat alone', async () => {
       const files = createStoreWithFiles();
       const message = draftMessage('initial');
       const legacy = chatIdSchema.parse('chat_legacy_seed');
+      const path = `/projects/${testProject}/.tau/chats/${legacy}/chat.json`;
+      const legacyRequest = { ...startupRequest(message), id: 'req_V1StGXR8Z5jdHi6BmyTzz' };
       await files.write(
-        `/projects/${testProject}/.tau/chats/${legacy}/chat.json`,
+        path,
         JSON.stringify({
           id: legacy,
           resourceId: testProject,
           name: 'Legacy seed',
           createdAt: 1,
           updatedAt: 1,
-          startupRequest: { ...startupRequest(message), id: 'req_V1StGXR8Z5jdHi6BmyTzz' },
+          startupRequest: legacyRequest,
         }),
       );
       const current = await files.store.createChat(copyOf(testProject), projectOf(testProject), {
@@ -821,13 +824,12 @@ describe('chat file store', () => {
       });
 
       const loaded = await files.store.getChat(copyOf(testProject), legacy);
-      expect(loaded).toMatchObject({ id: legacy, name: 'Legacy seed', messages: [] });
-      expect(loaded).not.toHaveProperty('startupRequest');
-      expect(loaded).not.toHaveProperty('error');
-      expect(await files.store.getChat(copyOf(testProject), current.id)).toMatchObject({
-        messages: [message],
-        startupRequest: startupRequest(message),
-      });
+      expect(loaded).toMatchObject({ id: legacy, name: 'Legacy seed', messages: [], startupRequest: legacyRequest });
+      expect(loaded?.error?.code).toBe('HISTORY_INVALID');
+      expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
+      const other = await files.store.getChat(copyOf(testProject), current.id);
+      expect(other).toMatchObject({ messages: [message], startupRequest: startupRequest(message) });
+      expect(other).not.toHaveProperty('error');
     });
 
     it('does not persist a synthetic history error during an unrelated metadata patch', async () => {

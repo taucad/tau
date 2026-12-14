@@ -246,23 +246,66 @@ describe('composer record store', () => {
       }
     });
 
-    /* The record is read per field: an execution this build does not read is reported and dropped, and every other
-     * field still reads. */
-    it.each([
-      { label: 'a Tau host that is too long', execution: { kind: 'tau', model: 'm', hostId: 'h'.repeat(257) } },
-      { label: 'an empty ACP host', execution: { kind: 'acp', hostId: '', agentId: 'codex' } },
-    ])('should drop and report an execution with $label, and keep the rest', async ({ execution }) => {
+    /* The record is read per field: an execution host this build does not read is reported and dropped. Tau's own
+     * execution keeps the rest of itself, an external agent's is dropped whole, and every other field still reads. */
+    it('should drop and report a Tau execution host that is too long, and keep the execution', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
         const client = memoryClient({
-          [chatPath]: JSON.stringify({ version: 1, mode: 'agent', execution }),
+          [chatPath]: JSON.stringify({
+            version: 1,
+            mode: 'agent',
+            execution: { kind: 'tau', model: 'm', hostId: 'h'.repeat(257) },
+          }),
+        });
+        await expect(createComposerRecordStore(client, chatPath).read()).resolves.toEqual({
+          status: 'valid',
+          record: { version: 1, mode: 'agent', execution: { kind: 'tau', model: 'm' } },
+        });
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('the host is dropped'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it.each([
+      { label: 'too long', hostId: 'h'.repeat(257) },
+      { label: 'empty', hostId: '' },
+    ])('should drop and report an ACP execution whose host is $label, and keep the rest', async ({ hostId }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const client = memoryClient({
+          [chatPath]: JSON.stringify({
+            version: 1,
+            mode: 'agent',
+            execution: { kind: 'acp', hostId, agentId: 'codex' },
+          }),
         });
         await expect(createComposerRecordStore(client, chatPath).read()).resolves.toEqual({
           status: 'valid',
           record: { version: 1, mode: 'agent' },
         });
         expect(warn).toHaveBeenCalledOnce();
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('execution'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('the execution is dropped'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    /* Only a text host is read per field: a missing or non-text host is a malformed execution, as it always was. */
+    it.each([
+      { label: 'no host', execution: { kind: 'acp', agentId: 'codex' } },
+      { label: 'a numeric host', execution: { kind: 'acp', hostId: 7, agentId: 'codex' } },
+      { label: 'a null host', execution: { kind: 'acp', hostId: null, agentId: 'codex' } },
+    ])('should leave a record whose ACP execution has $label invalid', async ({ execution }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const client = memoryClient({
+          [chatPath]: JSON.stringify({ version: 1, mode: 'agent', execution }),
+        });
+        await expect(createComposerRecordStore(client, chatPath).read()).resolves.toMatchObject({ status: 'invalid' });
+        expect(warn).not.toHaveBeenCalled();
       } finally {
         warn.mockRestore();
       }

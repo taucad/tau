@@ -21,6 +21,7 @@ import type { ChatMode } from '@taucad/chat/constants';
 import { createAttachmentStore, isNotFound } from '#db/attachment-store.js';
 import type { AttachmentClient, AttachmentStore } from '#db/attachment-store.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
+import { isRecord } from '@taucad/utils/schema';
 import { attachmentReferenceOf, attachmentUrl, isSupportedAttachmentMediaType } from '#utils/attachment.utils.js';
 
 const composersRoot = '/.tau/composers';
@@ -221,10 +222,12 @@ const readPlacements = (stored: Readonly<Record<string, string>> | undefined): R
   );
 
 /**
- * The stored execution, parsed by its schema. The record is read per field for the execution's host: one no agent host
- * id parses (a host id kind this build reads more strictly than the build that wrote it) is reported and costs the
- * record its execution alone, so the composer takes the default execution and every other field still reads. Any other
- * malformed execution leaves the record invalid, as it always has.
+ * The stored execution, parsed by its schema. The record is read per field for the execution's host: text no agent
+ * host id parses (a host id kind this build reads more strictly than the build that wrote it) is reported and dropped.
+ * Tau's own execution names its host optionally, so only the host goes and the execution runs where the device places
+ * it; an external agent's execution cannot run without its host, so it costs the record its execution alone and the
+ * composer takes the default. Every other field still reads. Any other malformed execution, a missing or non-text host
+ * included, leaves the record invalid, as it always has.
  */
 const readExecution = (
   stored: unknown,
@@ -236,10 +239,22 @@ const readExecution = (
   if (parsed.success) {
     return { execution: parsed.data };
   }
-  if (!parsed.error.issues.every((issue) => issue.path.length === 1 && issue.path[0] === 'hostId')) {
+  if (
+    !isRecord(stored) ||
+    typeof stored['hostId'] !== 'string' ||
+    !parsed.error.issues.every((issue) => issue.path.length === 1 && issue.path[0] === 'hostId')
+  ) {
     return { error: parsed.error };
   }
-  console.warn('[composer-record] The stored execution names a host this build does not read; the default is taken.');
+  const { hostId: _dropped, ...unplaced } = stored;
+  const placedLocally = stored['kind'] === 'tau' ? cadAgentExecutionSchema.safeParse(unplaced) : undefined;
+  if (placedLocally?.success) {
+    console.warn('[composer-record] The stored execution names a host this build does not read; the host is dropped.');
+    return { execution: placedLocally.data };
+  }
+  console.warn(
+    '[composer-record] The stored execution names a host this build does not read; the execution is dropped and the default is taken.',
+  );
   return { execution: undefined };
 };
 

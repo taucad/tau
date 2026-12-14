@@ -12,7 +12,7 @@ import { answersPath, parseQuestionsFile, questionsPath, serializeAnswersFile } 
 
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { placementOver, scriptedTransport } from '#registry/tau-host.fixture.js';
-import { generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateRunId } from '@taucad/agent-host/wire';
 
 const runQuestionsRunId = generateRunId();
 
@@ -56,7 +56,7 @@ const memoryFileSystem = (files: Map<string, string>): RpcFileSystem => ({
   },
 });
 
-const chatId = 'chat_questions';
+const chatId = chatIdSchema.parse('chat_questions');
 const question = {
   id: 'wall-material',
   header: 'Material',

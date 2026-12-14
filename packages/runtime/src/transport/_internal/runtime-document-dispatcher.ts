@@ -1,7 +1,6 @@
 import { createChannelServer } from '@taucad/rpc';
 import type { ChannelServer, ChannelServerHandle, Port, WithTransferables } from '@taucad/rpc';
 import type { ExportFile, LogEntry, OnWorkerLog } from '@taucad/types';
-import { idPrefix } from '@taucad/types/constants';
 import { generatePrefixedId } from '@taucad/utils/id';
 import type { KernelWorker } from '#framework/kernel-worker.js';
 import { logFlushDebounce } from '#framework/runtime-framework.constants.js';
@@ -63,7 +62,9 @@ export function createDocumentWorkerDispatcher(
   };
   const onLog: OnWorkerLog = (entry) => {
     pendingLogs.push({
-      id: generatePrefixedId(idPrefix.log),
+      /* The `log` prefix of `idPrefix`, named as its literal so the runtime does not ship Tau's whole prefix table;
+       * `generatePrefixedId` checks it is one of the table's prefixes. */
+      id: generatePrefixedId('log'),
       timestamp: Date.now(),
       level: entry.level,
       message: entry.message,

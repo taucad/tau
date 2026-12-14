@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import type { PermissionMode, ShellOutput } from '@taucad/host';
 
 import { canonicalPath } from '#project-roots.js';
-import type { ChatId } from '@taucad/agent-host/wire';
+import type { ChatId, ToolCallId } from '@taucad/agent-host/wire';
 
 /** The file's schema version; any other version reads as empty, so every chat is Ask. */
 const storeVersion = 1;
@@ -56,7 +56,7 @@ export type PermissionLogEntry =
       projectRoot: string;
       chatId: ChatId | undefined;
       runId: string;
-      toolCallId: string;
+      toolCallId: ToolCallId;
       /** The mode in force when the call ran: the one the decision recorded, else the chat's. */
       mode: PermissionMode;
       /** Present when the call asked to widen access: who decided, or that the person declined. */
@@ -318,7 +318,7 @@ export const recordShellCall = async (
     projectRoot: string;
     chatId: ChatId | undefined;
     runId: string;
-    toolCallId: string;
+    toolCallId: ToolCallId;
     widened: boolean;
     output: ShellOutput;
   }>,

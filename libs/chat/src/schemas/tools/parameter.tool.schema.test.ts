@@ -5,6 +5,7 @@ import {
   applyParameterOperationOutputSchema,
   getParametersInputSchema,
   getParametersOutputSchema,
+  parameterRequestIdSchema,
   parameterSetOperationSchema,
 } from '#schemas/tools/parameter.tool.schema.js';
 
@@ -110,8 +111,17 @@ describe('parameter tool schemas', () => {
     ['a missing action', { ...proposal, action: undefined }],
     ['an unknown action', { ...proposal, action: 'apply' }],
     ['an unknown field', { ...proposal, urgency: 'high' }],
+    ['an empty request id', { ...proposal, requestId: '' }],
+    ['a request id of whitespace only', { ...proposal, requestId: '   ' }],
+    ['a request id over 256 characters', { ...proposal, requestId: 'r'.repeat(257) }],
   ])('refuses %s', (_case, input) => {
     expect(applyParameterOperationInputSchema.safeParse(input)).toMatchObject({ success: false });
+  });
+
+  /* Branded ids ID2: the agent chooses its request id, so it is opaque: any characters, 1 to 256 of them. */
+  it.each(['agent:1', 'set width to 5 / try 2', 'r'.repeat(256)])('accepts the request id an agent chose: %s', (id) => {
+    expect(parameterRequestIdSchema.parse(id)).toBe(id);
+    expect(applyParameterOperationInputSchema.parse({ ...proposal, requestId: id }).requestId).toBe(id);
   });
 
   it('keeps the source-unit capability explicit and refuses pinned source digests', () => {

@@ -6014,6 +6014,9 @@ importers:
       '@taucad/bundler-core':
         specifier: workspace:*
         version: link:../../packages/core/bundler
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../packages/core/project

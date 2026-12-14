@@ -27,7 +27,7 @@ import type { JsonValue, RunFailureDetail } from '#log/event-types.js';
 import { codedFailureDetail } from '#harness/coded-failure.js';
 import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import type { CommandId } from '#wire/ids.js';
+import type { ChatId, CommandId } from '#wire/ids.js';
 
 /** One running attempt, as M1 reaches it (D18 condition 9: a plain handle, not a child). */
 export type DriverHandle = Readonly<{
@@ -61,17 +61,17 @@ export type ServiceRefusal = Readonly<{
 export type ChatRunServices = Readonly<{
   /** Fold the chat's log (no write) and list the repair rows opening owes (D5, L2a D7). */
   openLog: (
-    input: Readonly<{ chatId: string; deliver: (event: ChatRunOutcomeEvent) => void }>,
+    input: Readonly<{ chatId: ChatId; deliver: (event: ChatRunOutcomeEvent) => void }>,
   ) => Promise<Readonly<{ ledger: ChatLedger; repair: readonly ChatRunRow[] }>>;
   /** Append one batch through the chain; throws a `ServiceRefusal`-shaped error when refused. */
   append: (
-    input: Readonly<{ chatId: string; leaderEpoch: string; rows: readonly ChatRunRow[]; ends?: TurnAttemptKey }>,
+    input: Readonly<{ chatId: ChatId; leaderEpoch: string; rows: readonly ChatRunRow[]; ends?: TurnAttemptKey }>,
   ) => Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly string[] }>>;
   prepareAdmission: (
-    input: Readonly<{ chatId: string; commandId: CommandId; payload: JsonValue }>,
+    input: Readonly<{ chatId: ChatId; commandId: CommandId; payload: JsonValue }>,
   ) => Promise<PreparedAdmission>;
   prepareResume: (
-    input: Readonly<{ chatId: string; commandId: CommandId; runId: string; payload: JsonValue }>,
+    input: Readonly<{ chatId: ChatId; commandId: CommandId; runId: string; payload: JsonValue }>,
   ) => Promise<PreparedResume>;
   startDriver: (
     input: StartDriverArgs &
@@ -82,7 +82,7 @@ export type ChatRunServices = Readonly<{
         grant?: TurnPlacementGrant;
       }>,
   ) => DriverHandle;
-  closeLog: (chatId: string) => Promise<void>;
+  closeLog: (chatId: ChatId) => Promise<void>;
   placement?: TurnPlacementPort | undefined;
 }>;
 
@@ -175,9 +175,11 @@ export const createChatRunEffects = (
   const listening = new AbortController();
   const listen = async (placement: TurnPlacementPort): Promise<void> => {
     for await (const fact of placement.settlements({ signal: listening.signal })) {
-      if (fact.key.chatId !== input.chatId) {
+      /* The placement answers a chat id as text: one equal to this chat's is this chat's id; any other is skipped. */
+      if (fact.key.chatId !== input.chatId || (fact.kind === 'settled' && fact.row.chatId !== input.chatId)) {
         continue;
       }
+      const key: TurnAttemptKey = { ...fact.key, chatId: input.chatId };
       if (fact.kind === 'changed') {
         try {
           const { ledger, messageIds } = await services.append({
@@ -185,12 +187,12 @@ export const createChatRunEffects = (
             leaderEpoch: input.leaderEpoch,
             rows: [
               {
-                runId: fact.key.runId,
+                runId: key.runId,
                 body: {
                   type: 'turn.changed',
-                  turnId: fact.key.turnId,
-                  chatId: fact.key.chatId,
-                  attempt: fact.key.attempt,
+                  turnId: key.turnId,
+                  chatId: key.chatId,
+                  attempt: key.attempt,
                   checkoutId: fact.checkoutId,
                 },
               },
@@ -205,7 +207,7 @@ export const createChatRunEffects = (
         }
       }
       if (fact.kind === 'settled') {
-        deliver({ type: 'settlementPublished', key: fact.key, row: fact.row });
+        deliver({ type: 'settlementPublished', key, row: { ...fact.row, chatId: input.chatId } });
       }
     }
   };
@@ -225,11 +227,12 @@ export const createChatRunEffects = (
       return [];
     }
     const held: TurnAttemptKey[] = [];
-    for (const { key, checkoutId } of answer.held) {
-      const run = ledger.runs[key.runId];
-      if (key.chatId !== input.chatId) {
+    for (const { key: placed, checkoutId } of answer.held) {
+      if (placed.chatId !== input.chatId) {
         continue;
       }
+      const key: TurnAttemptKey = { ...placed, chatId: input.chatId };
+      const run = ledger.runs[key.runId];
       if (run === undefined) {
         console.warn(
           `[agent-host] Lease ${key.runId} on checkout ${checkoutId} names chat ${key.chatId}, whose log holds no such run; it is left for its owner (TS-Q5).`,

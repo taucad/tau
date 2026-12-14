@@ -17,7 +17,7 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import type { ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId, CommandId, RunId } from '#wire/ids.js';
 
 export const model = {
   id: 'fixture-model',
@@ -119,19 +119,19 @@ const key = (): CommandId => {
   return testCommandId(`cmd-${String(keys)}`);
 };
 
-export const start = async (launcher: AgentLauncher, chatId: string, runId: RunId): Promise<CommandAnswer> =>
+export const start = async (launcher: AgentLauncher, chatId: ChatId, runId: RunId): Promise<CommandAnswer> =>
   launcher.execute({
     type: 'start',
     commandId: key(),
     payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
   });
 
-export const cancel = async (launcher: AgentLauncher, chatId: string, runId: RunId): Promise<CommandAnswer> =>
+export const cancel = async (launcher: AgentLauncher, chatId: ChatId, runId: RunId): Promise<CommandAnswer> =>
   launcher.execute({ type: 'cancel', commandId: key(), payload: { chatId, runId } });
 
-export const logPath = (chatId: string): string => `.tau/chats/${chatId}/events.jsonl`;
+export const logPath = (chatId: ChatId): string => `.tau/chats/${chatId}/events.jsonl`;
 
-export const rowsOf = (fileSystem: MemoryFileSystem, chatId: string): AgentLogEvent[] =>
+export const rowsOf = (fileSystem: MemoryFileSystem, chatId: ChatId): AgentLogEvent[] =>
   new TextDecoder()
     .decode(fileSystem.files.get(logPath(chatId)) ?? new Uint8Array())
     .split('\n')
@@ -156,7 +156,7 @@ export const until = async (check: () => boolean | Promise<boolean>, attempts = 
 };
 
 /** A chat whose run a previous tab left `running` at epoch 1. */
-export const seedRunningChat = (fileSystem: MemoryFileSystem, chatId: string): void => {
+export const seedRunningChat = (fileSystem: MemoryFileSystem, chatId: ChatId): void => {
   const base = {
     version: 1,
     leaderEpoch: '1:previous',

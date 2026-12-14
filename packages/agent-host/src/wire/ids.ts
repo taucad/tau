@@ -2,12 +2,36 @@
  * The id kinds the agent host's wire names (TypeScript policy § 14; branded-ids blueprint ID2). A client mints a run
  * and a command id with the mints below; a host parses the ones it receives with the schemas. Each kind has its own
  * prefix and accepts only that prefix: a run or command id minted under the `req_` prefix they once shared is refused
- * (operator ruling OQ-B5, R6). A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
- * format rather than a prefix.
+ * (operator ruling OQ-B5, R6). A chat id is chosen by its client (`tau agent run chat-1`) and a model attempt id joins a
+ * run id to its attempt and position, so each has a bounded opaque format rather than a prefix.
  */
 
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
+
+/**
+ * One chat: its transcript, its log and the runs it holds. A page mints one with `generateChatId`; a terminal client
+ * names its own (`tau agent run chat-1`).
+ *
+ * @public
+ */
+export type ChatId = Id<'ChatId'>;
+
+/**
+ * A chat id: 1 to 128 letters, digits and `. _ : -`, and never a whole `.` or `..`. A chat's log lives in a directory of
+ * that name, so the wire refuses an id a launcher could not store before anything counts it (W6.r1 round 5).
+ *
+ * @public
+ */
+export const chatIdSchema: IdSchema<ChatId> = idSchema(opaqueIdFormat({ noun: 'chat id', maxLength: 128 }));
+
+/**
+ * Mint a chat id.
+ *
+ * @returns A fresh `chat_` id.
+ * @public
+ */
+export const generateChatId = (): ChatId => chatIdSchema.parse(generatePrefixedId(idPrefix.chat));
 
 /**
  * The key of one host command (`HostCommand.commandId`): minted once per gesture and re-sent with every retry, so the

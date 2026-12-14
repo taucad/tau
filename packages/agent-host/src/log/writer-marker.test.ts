@@ -11,6 +11,7 @@ import { chatStoreBinding } from '#launchers/chat-store.js';
 import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
 import { isProviderMarker } from '#log/writer-marker.js';
 import { createNodeEventLog } from '#node.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const logPath = '.tau/chats/chat/events.jsonl';
 const lockPath = `${logPath}.lock`;
@@ -65,7 +66,7 @@ const open = async (files: Map<string, Uint8Array<ArrayBuffer>>, mtimes: Map<str
       build: 'build',
       log: { kind: 'provider', fileSystem },
     }),
-  ).openWriter('chat');
+  ).openWriter(testChatId('chat'));
 };
 
 describe('a boot-stamped Node marker on a provider open (HA-I10, AR4-6)', () => {

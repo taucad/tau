@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryEventLog } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const toolRegistry: ToolRegistry = {
   list: () => [
@@ -51,7 +52,7 @@ describe('run-scoped attempt ids on an unfunded transport', () => {
   it('should name the run in every model call’s attempt id, each id distinct', async () => {
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
-      chatId: 'chat-q13',
+      chatId: testChatId('chat-q13'),
       runId: 'run-q13',
       leaderEpoch: 'epoch-q13',
       systemPrompt: 'system',

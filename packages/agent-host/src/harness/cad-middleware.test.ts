@@ -12,6 +12,7 @@ import { MessageIdentities, piMessageToProvider, providerMessageToPi } from '#ha
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { chatStateMessage } from '#log/event-types.js';
 import type { JsonObject, UserProviderMessage } from '#log/event-types.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const model: Model<Api> = {
   id: 'stub',
@@ -457,7 +458,7 @@ describe('normalizeLatexDelimiters', () => {
 describe('ClientContext', () => {
   it('adds the skills catalogue to the system prompt and carries memory as a context message', async () => {
     const context = await createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static',
       clientContext: {
         skills: [{ name: 'brep', description: 'Build native BRep geometry' }],
@@ -475,7 +476,7 @@ describe('ClientContext', () => {
   /* Operator ruling U4: the reminder describes the file; when to update it is the agent's judgement. */
   it('describes the instruction file without telling the agent when to write to it', async () => {
     const context = await createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static',
       clientContext: { memory: { 'AGENTS.md': 'Use millimetres.' } },
     });
@@ -491,7 +492,7 @@ describe('RecentSkills', () => {
   it('evicts stale fingerprints and restores exact current skill content after compaction', async () => {
     const remove = vi.fn(async () => undefined);
     const context = await createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static',
       recentSkills: {
         load: async () => [
@@ -517,7 +518,7 @@ describe('RecentSkills', () => {
   it('evicts stored content when the current listing has no comparable fingerprint', async () => {
     const remove = vi.fn(async () => undefined);
     const context = await createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static',
       recentSkills: {
         load: async () => [{ skillName: 'unversioned', resourceUri: 'skill://old', content: 'stale body' }],
@@ -549,7 +550,7 @@ describe('TurnContextSnapshot skills pin', () => {
       .flatMap((context) => context.initialMessages)
       .findLast((message) => message.id === skillsUpdateMessageId);
     return createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static\n\ndynamic',
       systemPromptBlocks: blocks,
       clientContext: skills === undefined ? undefined : { skills },
@@ -659,12 +660,12 @@ describe('TurnContextSnapshot skills pin', () => {
 
   it('should pin the catalog in string-prompt form too', async () => {
     const first = await createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static',
       clientContext: { skills: [brep] },
     });
     const second = await createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static',
       clientContext: { skills: [gears] },
       previousContext: first,
@@ -726,7 +727,7 @@ describe('TurnContextSnapshot state note', () => {
     },
   ])('should handle $when', async ({ note, carried, initial, after }) => {
     const context = await createTurnContextSnapshot({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       systemPrompt: 'static',
       contextMessages: [note, workspace],
       carriedStateNote: carried,

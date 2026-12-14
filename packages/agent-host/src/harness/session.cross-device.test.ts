@@ -14,6 +14,7 @@ import type { AgentLogEvent, TurnContextSnapshot, UserProviderMessage } from '#l
 import type { ChatLogSegment } from '#log/segments.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ToolRegistry } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const encoder = new TextEncoder();
 const bytesOf = (events: readonly AgentLogEvent[]): Uint8Array<ArrayBuffer> =>
@@ -86,7 +87,7 @@ const phoneSession = async (
   requests: ModelStreamRequest[],
 ) =>
   createAgentSession({
-    chatId: 'chat-xd',
+    chatId: testChatId('chat-xd'),
     runId,
     leaderEpoch: 'epoch-phone',
     systemPrompt: 'static\n\ndynamic',

@@ -22,7 +22,7 @@ import { fakePlacement } from '#host/tau-agent-host.fixture.js';
 import { createAgentLauncher } from '#launchers/agent-launcher.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { chatStoreBinding, createChatStore } from '#launchers/chat-store.js';
-import type { ChatStore } from '#launchers/chat-store.js';
+import type { ChatStore, ChatStoreBinding } from '#launchers/chat-store.js';
 import type { EventLogAppender } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
@@ -37,12 +37,12 @@ import type {
   TurnPlacementPort,
 } from '#waist/ports.js';
 import { refusalOf } from '#wire/refusals.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
-const chatId = 'chat-1';
+const chatId = testChatId('chat-1');
 const decoder = new TextDecoder();
 
 /** A model that answers every call with one line of text and records what it was sent. */
@@ -386,7 +386,7 @@ describe('a chat continued on a second device', () => {
         const store = createNodeChatStore({ workspaceRoot: desktop });
         const hold = { closes: false };
         const released = Promise.withResolvers<void>();
-        const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+        const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
         const open = binding.openWriter;
         binding.openWriter = async (id) => {
           const log = await open(id);
@@ -427,7 +427,7 @@ describe('a chat continued on a second device', () => {
         const store = createNodeChatStore({ workspaceRoot: desktop });
         const hold = { refresh: false };
         const released = Promise.withResolvers<void>();
-        const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+        const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
         const open = binding.openWriter;
         binding.openWriter = async (id) => {
           const log = await open(id);
@@ -510,7 +510,7 @@ describe('a chat continued on a second device', () => {
         const hold = { refresh: false };
         const released = Promise.withResolvers<void>();
         const opened: Array<WeakRef<EventLogAppender>> = [];
-        const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+        const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
         const open = binding.openWriter;
         binding.openWriter = async (id) => {
           const log = await open(id);
@@ -705,7 +705,7 @@ describe('a chat continued on a second device', () => {
       const store = createNodeChatStore({ workspaceRoot: desktop });
       let refreshes = 0;
       /* The launcher opens writers through the store's binding: count the refreshes of the logs it hands out. */
-      const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+      const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
       const open = binding.openWriter;
       binding.openWriter = async (id) => {
         const log = await open(id);
@@ -1682,7 +1682,7 @@ describe('a chat continued on a second device', () => {
       const root = await workspace();
       const store = createNodeChatStore({ workspaceRoot: root });
       const stall = { armed: false };
-      const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+      const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
       const open = binding.openWriter;
       binding.openWriter = async (id) => {
         const log = await open(id);

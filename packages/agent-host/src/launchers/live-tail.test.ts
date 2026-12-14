@@ -11,8 +11,9 @@ import type { LiveTail } from '#launchers/live-tail.js';
 import type { EventLogAppendOutcome } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
-const chatId = 'chat-tail';
+const chatId = testChatId('chat-tail');
 const runId = 'run-tail';
 
 const at = (generation: string) => ({ chatId, runId, sourceGeneration: generation, contentIndex: 0 }) as const;
@@ -231,15 +232,15 @@ describe('createLiveTail', () => {
   it('should drop the largest message of any chat past the process cap', () => {
     const tail = createLiveTail({ chatBytes: 100, processBytes: 150 });
     for (const [chat, size] of [
-      ['chat-1', 40],
-      ['chat-2', 45],
+      [testChatId('chat-1'), 40],
+      [testChatId('chat-2'), 45],
     ] as const) {
       tail.begin(chat, 'g1');
       tail.observe({ ...start('msg-big'), chatId: chat });
       tail.observe({ ...delta('msg-big', 'b'.repeat(size)), chatId: chat });
     }
-    expect(tail.snapshot('chat-1').events).toHaveLength(2);
-    expect(tail.snapshot('chat-2').events).toEqual([]);
+    expect(tail.snapshot(testChatId('chat-1')).events).toHaveLength(2);
+    expect(tail.snapshot(testChatId('chat-2')).events).toEqual([]);
     expect(tail.bytes).toBe(80);
   });
 

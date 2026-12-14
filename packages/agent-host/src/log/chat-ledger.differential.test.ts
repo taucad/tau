@@ -63,6 +63,7 @@ import { foreignRunStanding } from '#log/foreign-runs.js';
 import { createEventLogReducer } from '#log/reducer.js';
 import { mergeLogSegments, mergeSegmentsUpTo, parseLogSegments } from '#log/segments.js';
 import { serializeLogEventBytes } from '#log/serialization.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const corpusDirectory = fileURLToPath(new URL('../../specs/lean/corpus/', import.meta.url));
 const freshDirectory = fileURLToPath(
@@ -139,18 +140,18 @@ type Settlement = Extract<LogRowBody, { readonly type: 'turn.finalized' | 'turn.
 
 const settlementBody = (content: number): Settlement =>
   content % 3 === 0
-    ? { type: 'turn.failed', turnId: 't', chatId: 'chat', reason: `reason-${content}` }
+    ? { type: 'turn.failed', turnId: 't', chatId: testChatId('chat'), reason: `reason-${content}` }
     : content % 3 === 1
       ? {
           type: 'turn.finalized',
           turnId: 't',
-          chatId: 'chat',
+          chatId: testChatId('chat'),
           projectId: 'p',
           changedPaths: [`f${content}`],
           trigger: 'turn',
           runIds: [],
         }
-      : { type: 'turn.conflicted', turnId: `t${content}`, chatId: 'chat' };
+      : { type: 'turn.conflicted', turnId: `t${content}`, chatId: testChatId('chat') };
 
 /** A row's body: every field but the envelope. */
 const bodyOf = (row: Pick<Row, 'term' | 'seq' | 'run' | 'kind' | 'argument'>): Record<string, unknown> => {
@@ -358,7 +359,7 @@ const hostSettle = async (
   const initial = await copy.read();
   try {
     await appendChatRows({
-      chatId: 'chat',
+      chatId: testChatId('chat'),
       log: copy,
       ledger: foldChatLedger(emptyChatLedger, initial),
       leaderEpoch: 'e99',

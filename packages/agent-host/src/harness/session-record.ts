@@ -23,6 +23,7 @@ import {
   restoreScreenshotImages,
   storeScreenshotImages,
 } from '#harness/screenshot-attachments.js';
+import type { ChatId } from '#wire/ids.js';
 
 type WithoutBase<Event> = Event extends LogEventBase ? Omit<Event, Exclude<keyof LogEventBase, 'attempt'>> : never;
 
@@ -443,7 +444,7 @@ export type AttachmentReader = {
    * @param path - The durable `file-ref` path, `attachments/<sha256>.<ext>`.
    * @returns The bytes, or `undefined` when they have not arrived on this device.
    */
-  read(chatId: string, path: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
+  read(chatId: ChatId, path: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
   /**
    * Write one attachment of one chat, when this host can (D-UI-04).
    *
@@ -453,7 +454,7 @@ export type AttachmentReader = {
    * @param path - The durable path, `attachments/<sha256>.<ext>`.
    * @param bytes - The attachment's bytes.
    */
-  write?(chatId: string, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  write?(chatId: ChatId, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
 };
 
 /**
@@ -468,7 +469,7 @@ export type AttachmentReader = {
  * @returns `.tau/chats/<chatId>/attachments/<sha256>.<ext>`.
  * @internal
  */
-export const chatAttachmentPath = (chatId: string, path: string): string => {
+export const chatAttachmentPath = (chatId: ChatId, path: string): string => {
   if (!chatId || chatId === '.' || chatId === '..' || /[/\\]/u.test(chatId)) {
     throw Object.assign(new Error('chatId must be one storage path segment.'), {
       code: 'STORAGE_PATH_INVALID',

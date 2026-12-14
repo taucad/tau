@@ -92,7 +92,7 @@ import { turnLabelsOf } from '#harness/turn-labels.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
-import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId, ModelAttemptId } from '#wire/ids.js';
 import { modelAttemptIdSchema } from '#wire/ids.js';
 
 const zeroUsage: Usage = {
@@ -430,7 +430,7 @@ const createPartial = (model: Model<Api>): AssistantMessage => ({
 type CreateTransportStreamOptions = {
   readonly transport: ModelTransport;
   /** The chat every request from this stream belongs to, for spend attribution. */
-  readonly chatId?: string | undefined;
+  readonly chatId?: ChatId | undefined;
   readonly providerKind?: ModelProviderKind | undefined;
   readonly reasoning?: ModelReasoningConfig | undefined;
   readonly identities: MessageIdentities;
@@ -1279,7 +1279,7 @@ const asMiddleware =
 const compactionModelsWithTransport = (options: {
   readonly transport: ModelTransport;
   /** The chat whose history this compaction summarises. */
-  readonly chatId?: string | undefined;
+  readonly chatId?: ChatId | undefined;
   readonly providerKind?: ModelProviderKind | undefined;
   readonly reasoning?: ModelReasoningConfig | undefined;
   readonly identities: MessageIdentities;
@@ -1426,7 +1426,7 @@ export type AgentSessionModel = {
 
 /** Dependencies and host context needed to create one pi-backed session. @public */
 export type CreateAgentSessionOptions = {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: string;
   readonly leaderEpoch: string;
   readonly systemPrompt: string;

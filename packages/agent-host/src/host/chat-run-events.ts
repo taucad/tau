@@ -15,7 +15,7 @@ import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, CommandVerb } from '#wire/commands.schema.js';
 import { commandIdSchema } from '#wire/ids.js';
-import type { CommandId } from '#wire/ids.js';
+import type { ChatId, CommandId } from '#wire/ids.js';
 
 /** One command verb M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
 export type ChatRunVerb = Exclude<CommandVerb, 'attach'>;
@@ -172,7 +172,7 @@ export type StartDriverArgs = Readonly<{
 
 /** Every argument shape M1 enqueues, by effect name. */
 export type ChatRunEffectArgs = {
-  openLog: Readonly<{ chatId: string }>;
+  openLog: Readonly<{ chatId: ChatId }>;
   appendRows: AppendRowsArgs;
   prepareAdmission: Readonly<{ commandId: CommandId; payload: JsonValue }>;
   prepareResume: Readonly<{ commandId: CommandId; runId: string; payload: JsonValue }>;
@@ -184,7 +184,7 @@ export type ChatRunEffectArgs = {
   completePlacement: Readonly<{ key: TurnAttemptKey; cut: boolean }>;
   abandonPlacement: Readonly<{ key: TurnAttemptKey }>;
   acknowledgePlacement: Readonly<{ key: TurnAttemptKey }>;
-  closeLog: Readonly<{ chatId: string }>;
+  closeLog: Readonly<{ chatId: ChatId }>;
   answer: Readonly<{ answer: CommandAnswer }>;
   redeliver: Readonly<{ commands: readonly HeldCommand[] }>;
 };

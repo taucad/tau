@@ -3,7 +3,7 @@ import { EventLogError } from '#log/event-log-error.js';
 import { modelProviderKinds, storageDurabilityClasses } from '#log/event-types.js';
 import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import type { AgentLogEvent, FileRefContentBlock, JsonValue } from '#log/event-types.js';
-import { modelAttemptIdSchema } from '#wire/ids.js';
+import { chatIdSchema, modelAttemptIdSchema } from '#wire/ids.js';
 
 const nonEmptyString = z.string().min(1);
 const opaqueInvocationId = z
@@ -318,14 +318,14 @@ const sharedEventShapes = {
   turnChanged: {
     type: z.literal('turn.changed'),
     turnId: nonEmptyString,
-    chatId: nonEmptyString,
+    chatId: chatIdSchema,
     attempt: z.number().int().positive(),
     checkoutId: nonEmptyString,
   },
   turnFinalized: {
     type: z.literal('turn.finalized'),
     turnId: nonEmptyString,
-    chatId: nonEmptyString,
+    chatId: chatIdSchema,
     projectId: nonEmptyString,
     checkoutId: nonEmptyString.optional(),
     revisionId: nonEmptyString.optional(),
@@ -338,13 +338,13 @@ const sharedEventShapes = {
   turnConflicted: {
     type: z.literal('turn.conflicted'),
     turnId: nonEmptyString,
-    chatId: nonEmptyString,
+    chatId: chatIdSchema,
     checkoutId: nonEmptyString.optional(),
   },
   turnFailed: {
     type: z.literal('turn.failed'),
     turnId: nonEmptyString,
-    chatId: nonEmptyString,
+    chatId: chatIdSchema,
     checkoutId: nonEmptyString.optional(),
     reason: z.string(),
     code: nonEmptyString.optional(),

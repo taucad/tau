@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { createCommandOwner } from '#channel/command-owner.js';
 import { emptyChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 
 type Status = 'applied' | 'replayed' | 'refused';
 type Decide = (log: readonly string[], key: string) => boolean;
@@ -59,7 +59,7 @@ const ownerRun = async (decide: Decide, deliveries: readonly string[]): Promise<
     const answer = await execute({
       type: 'cancel',
       commandId: testCommandId(key),
-      payload: { chatId: 'c', runId: testRunId('r') },
+      payload: { chatId: testChatId('c'), runId: testRunId('r') },
     });
     statuses.push(answer.status);
   }

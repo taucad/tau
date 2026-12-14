@@ -4,7 +4,7 @@ import { createTauAgentHost } from '#host/tau-agent-host.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type * as Base64Module from '#harness/base64.js';
 import { createMemoryLogFile, readLog, tools, hostOptions } from '#host/tau-agent-host.fixture.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
 const encoder = vi.hoisted(() => ({ overflow: false }));
 
@@ -48,7 +48,7 @@ describe('Try again after a run that failed before recording its turn', () => {
       attachments: { read: async () => new Uint8Array([255, 216, 255]) },
     });
     await host.admit({
-      chatId: 'chat-retry',
+      chatId: testChatId('chat-retry'),
       runId: testRunId('run-1'),
       trigger: 'submit',
       message: {
@@ -65,13 +65,16 @@ describe('Try again after a run that failed before recording its turn', () => {
      * recorded the new user message. */
     encoder.overflow = true;
     await host.admit({
-      chatId: 'chat-retry',
+      chatId: testChatId('chat-retry'),
       runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Go' },
     });
     await vi.waitFor(async () => {
-      expect(await host.snapshot('chat-retry')).toMatchObject({ runId: testRunId('run-2'), state: 'failed' });
+      expect(await host.snapshot(testChatId('chat-retry'))).toMatchObject({
+        runId: testRunId('run-2'),
+        state: 'failed',
+      });
     });
     /* XD3: the run settled failed before committing its turn, so its failed row says the person's words as data. */
     expect(reduceEventLog(await readLog(file)).map((message) => message.id)).toEqual(['turn-1', 'retry-0', 'turn-2']);
@@ -80,7 +83,7 @@ describe('Try again after a run that failed before recording its turn', () => {
     /* The page's transcript names the assistant reply by its run id, not by the log's provider message ids, so the
      * prefix before `turn-2` it retains is `turn-1, run-1`. */
     await host.admit({
-      chatId: 'chat-retry',
+      chatId: testChatId('chat-retry'),
       runId: testRunId('run-3'),
       trigger: 'regenerate',
       retainedMessageIds: ['turn-1', testRunId('run-1')],
@@ -88,7 +91,10 @@ describe('Try again after a run that failed before recording its turn', () => {
     });
 
     await vi.waitFor(async () => {
-      expect(await host.snapshot('chat-retry')).toMatchObject({ runId: testRunId('run-3'), state: 'completed' });
+      expect(await host.snapshot(testChatId('chat-retry'))).toMatchObject({
+        runId: testRunId('run-3'),
+        state: 'completed',
+      });
     });
     const history = reduceEventLog(await readLog(file));
     expect(history.filter((message) => message.role === 'user').map((message) => message.id)).toEqual([
@@ -110,18 +116,18 @@ describe('Try again after a run that failed before recording its turn', () => {
     );
     const settle = async (runId: string) => {
       await vi.waitFor(async () => {
-        expect(await host.snapshot('chat-rewound')).toMatchObject({ runId, state: 'completed' });
+        expect(await host.snapshot(testChatId('chat-rewound'))).toMatchObject({ runId, state: 'completed' });
       });
     };
     await host.admit({
-      chatId: 'chat-rewound',
+      chatId: testChatId('chat-rewound'),
       runId: testRunId('run-1'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'First.' },
     });
     await settle(testRunId('run-1'));
     await host.admit({
-      chatId: 'chat-rewound',
+      chatId: testChatId('chat-rewound'),
       runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Second.' },
@@ -129,7 +135,7 @@ describe('Try again after a run that failed before recording its turn', () => {
     await settle(testRunId('run-2'));
     // Editing the first turn rewinds the second away; its admission row stays in the log.
     await host.admit({
-      chatId: 'chat-rewound',
+      chatId: testChatId('chat-rewound'),
       runId: testRunId('run-3'),
       trigger: 'edit',
       retainedMessageIds: [],
@@ -138,7 +144,7 @@ describe('Try again after a run that failed before recording its turn', () => {
     await settle(testRunId('run-3'));
 
     await host.admit({
-      chatId: 'chat-rewound',
+      chatId: testChatId('chat-rewound'),
       runId: testRunId('run-4'),
       trigger: 'regenerate',
       retainedMessageIds: [],

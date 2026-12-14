@@ -8,17 +8,10 @@ import { z } from 'zod';
 import { jsonValueSchema, userProviderMessageSchema } from '#log/event-schema.js';
 import type { UserProviderMessage } from '#log/event-types.js';
 import { agentChannelAdmissionConfigSchema, agentChannelModelSchema } from '#wire/admission.schema.js';
-import { commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { chatIdSchema, commandIdSchema, runIdSchema } from '#wire/ids.js';
 import type { CommandId } from '#wire/ids.js';
 
 const id = z.string().min(1);
-/**
- * A chat id is one storage path segment: its log lives in a directory of that name, so the wire refuses one a launcher
- * could not store (`STORAGE_PATH_INVALID` there) before anything counts it (W6.r1 round 5).
- *
- * @public
- */
-export const chatIdSchema = z.string().regex(/^(?!\.\.?$)[^/\\]+$/u, 'chatId must be one storage path segment.');
 /** A `run_` id: W7's attempt key `${runId}:${attempt}:${position}` fits the gateway's 128. */
 const runId = runIdSchema;
 

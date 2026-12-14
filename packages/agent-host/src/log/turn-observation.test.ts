@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, JsonValue, UserProviderMessage } from '#log/event-types.js';
 import { observeOwnTurns, observeTurns } from '#log/turn-observation.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
-const chatId = 'chat-1';
+const chatId = testChatId('chat-1');
 const start = Date.parse('2026-10-29T00:00:00.000Z');
 
 type Body = AgentLogEvent extends infer Event

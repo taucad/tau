@@ -16,6 +16,7 @@ import { memoryEventLogStorage } from '#log/event-log-storage.fixture.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const minute = 60_000;
 const origin = Date.parse('2026-11-01T09:00:00.000Z');
@@ -79,7 +80,7 @@ const sessionOn = async (
   },
 ) =>
   createAgentSession({
-    chatId: 'chat-r1',
+    chatId: testChatId('chat-r1'),
     runId: input.runId,
     leaderEpoch: `epoch-${input.runId}`,
     systemPrompt: 'system',

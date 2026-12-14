@@ -6,7 +6,7 @@ import type { EventLogAppender } from '#log/event-log-appender.js';
 import { fakePlacement } from '#host/tau-agent-host.fixture.js';
 import { memoryEventLogStorage } from '#log/event-log-storage.fixture.js';
 import { classifyLogRow, fileRefBlockSchema, parseLogEvent, userProviderMessageSchema } from '#log/event-schema.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
 const hash = 'a'.repeat(64);
 
@@ -171,7 +171,7 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
       openEventLog: async () => log,
     });
 
-    await expect(host.resume('chat-1')).rejects.toMatchObject({ code: 'RUN_UNREADABLE' });
+    await expect(host.resume(testChatId('chat-1'))).rejects.toMatchObject({ code: 'RUN_UNREADABLE' });
     await expect(log.read()).resolves.toHaveLength(4);
     await host.close();
   });
@@ -233,13 +233,13 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
     await expect(log.historyIntact()).resolves.toBe(false);
     await expect(
       host.admit({
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: testRunId('run-2'),
         trigger: 'submit',
         message: { id: 'turn-3', role: 'user', content: 'Go.' },
       }),
     ).rejects.toMatchObject({ code });
-    await expect(host.resume('chat-1')).rejects.toMatchObject({ code });
+    await expect(host.resume(testChatId('chat-1'))).rejects.toMatchObject({ code });
     await host.close();
   });
 

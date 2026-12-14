@@ -19,7 +19,7 @@ import type { GatewayModelTransportOptions } from '#transport/gateway-model-tran
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('attempt-fixture-1'),
@@ -560,7 +560,7 @@ describe('createGatewayModelTransport', () => {
     const createId = (): string => `signed-${id++}`;
     const createSession = async (runId: string) =>
       createAgentSession({
-        chatId: 'chat-signed',
+        chatId: testChatId('chat-signed'),
         runId,
         leaderEpoch: `epoch-${runId}`,
         systemPrompt: 'system',
@@ -1202,7 +1202,7 @@ describe('createGatewayModelTransport', () => {
      * the chat is per-request (one transport serves every chat in it). Absent,
      * not empty, when unknown — a `tau serve` workspace has no cloud project,
      * and the server would drop an unparseable hint anyway. */
-    const both = await headersFor({ projectId: 'proj_fixture' }, { chatId: 'chat_fixture' });
+    const both = await headersFor({ projectId: 'proj_fixture' }, { chatId: testChatId('chat_fixture') });
     expect(both.get('x-tau-project-id')).toBe('proj_fixture');
     expect(both.get('x-tau-chat-id')).toBe('chat_fixture');
 
@@ -1211,7 +1211,7 @@ describe('createGatewayModelTransport', () => {
     expect(neither.has('x-tau-chat-id')).toBe(false);
 
     // Each stands alone: a chat in a project with no cloud identity still names itself.
-    const chatOnly = await headersFor({}, { chatId: 'chat_fixture' });
+    const chatOnly = await headersFor({}, { chatId: testChatId('chat_fixture') });
     expect(chatOnly.has('x-tau-project-id')).toBe(false);
     expect(chatOnly.get('x-tau-chat-id')).toBe('chat_fixture');
   });
@@ -1339,10 +1339,10 @@ describe('createGatewayModelTransport', () => {
           return byteSplitResponse(authoritativeGatewayWireFixtures.anthropicToolTurn);
         }),
       });
-    await collect(transportFor().stream(request({ providerKind: 'anthropic', chatId: 'chat_fixture' })));
+    await collect(transportFor().stream(request({ providerKind: 'anthropic', chatId: testChatId('chat_fixture') })));
     await collect(
       transportFor({ kind: 'cloud', build: 'fedcba987654', kernel: 'openscad' }).stream(
-        request({ providerKind: 'anthropic', chatId: 'chat_fixture' }),
+        request({ providerKind: 'anthropic', chatId: testChatId('chat_fixture') }),
       ),
     );
     expect(bodies).toHaveLength(2);
@@ -1368,9 +1368,11 @@ describe('createGatewayModelTransport', () => {
           return responses[providerKind]();
         }),
       });
-      await collect(transport.stream(request({ providerKind, chatId: 'chat_fixture' })));
+      await collect(transport.stream(request({ providerKind, chatId: testChatId('chat_fixture') })));
       await collect(
-        transport.stream(request({ providerKind, chatId: 'chat_fixture', turn: { step: 'first', gap: 'gt_60m' } })),
+        transport.stream(
+          request({ providerKind, chatId: testChatId('chat_fixture'), turn: { step: 'first', gap: 'gt_60m' } }),
+        ),
       );
       expect(bodies).toHaveLength(2);
       expect(bodies[1]).toBe(bodies[0]);
@@ -1410,7 +1412,11 @@ describe('createGatewayModelTransport', () => {
     seen.length = 0;
     await collect(
       transportFor(() => byteSplitResponse(authoritativeGatewayWireFixtures.anthropicToolTurn)).stream(
-        request({ providerKind: 'anthropic', chatId: 'chat_fixture', turn: { step: 'continuation', gap: 'lt_5m' } }),
+        request({
+          providerKind: 'anthropic',
+          chatId: testChatId('chat_fixture'),
+          turn: { step: 'continuation', gap: 'lt_5m' },
+        }),
       ),
     );
     expect(seen).toEqual([
@@ -1679,7 +1685,7 @@ describe('createGatewayModelTransport', () => {
     ] as const satisfies ReadonlyArray<{ name: string; overrides: Partial<ModelStreamRequest> }>;
 
     it.each(generationShapes)('puts the one-hour lifetime on every Anthropic breakpoint of $name', async (shape) => {
-      const body = await bodyFor({ providerKind: 'anthropic', chatId: 'chat_fixture', ...shape.overrides });
+      const body = await bodyFor({ providerKind: 'anthropic', chatId: testChatId('chat_fixture'), ...shape.overrides });
 
       const breakpoints = anthropicBreakpoints(body);
       expectAdmissibleBreakpoints(breakpoints);
@@ -1726,12 +1732,12 @@ describe('createGatewayModelTransport', () => {
 
         await collect(
           createGatewayModelTransport({ baseUrl: 'https://gateway.example', fetch: fetchFor() }).stream(
-            request({ providerKind, chatId: 'chat_fixture' }),
+            request({ providerKind, chatId: testChatId('chat_fixture') }),
           ),
         );
 
         const hex = (text: string): string => createHash('sha256').update(text).digest('hex');
-        const fixture = request({ providerKind, chatId: 'chat_fixture' });
+        const fixture = request({ providerKind, chatId: testChatId('chat_fixture') });
         const prefix = hex(JSON.stringify([fixture.modelId, fixture.tools, 'static']));
         const shard = Number.parseInt(hex('chat_fixture').slice(0, 8), 16) % promptCacheKeyShards;
         expect(body?.['prompt_cache_key']).toBe(hex(`${prefix}:${String(shard)}`).slice(0, 32));
@@ -1760,19 +1766,19 @@ describe('createGatewayModelTransport', () => {
         return body['prompt_cache_key'];
       };
       const chats = await Promise.all(
-        Array.from({ length: 24 }, async (_, index) => keyFor({ chatId: `chat_${String(index)}` })),
+        Array.from({ length: 24 }, async (_, index) => keyFor({ chatId: testChatId(`chat_${String(index)}`) })),
       );
 
       expect(new Set(chats).size).toBeLessThanOrEqual(promptCacheKeyShards);
       expect(new Set(chats).size).toBeGreaterThan(1);
-      expect(await keyFor({ chatId: 'chat_0' })).toBe(chats[0]);
-      expect(await keyFor({ chatId: 'chat_0', modelId: 'other-model' })).not.toBe(chats[0]);
+      expect(await keyFor({ chatId: testChatId('chat_0') })).toBe(chats[0]);
+      expect(await keyFor({ chatId: testChatId('chat_0'), modelId: 'other-model' })).not.toBe(chats[0]);
     });
 
     it.each(['vertexai', 'cerebras', 'together', 'morph', 'moonshot'] as const)(
       'never puts a cache key or retention on a %s Completions body, which the gateway refuses',
       async (providerKind) => {
-        const body = await bodyFor({ providerKind, chatId: 'chat_fixture' });
+        const body = await bodyFor({ providerKind, chatId: testChatId('chat_fixture') });
 
         expect(body).not.toHaveProperty('prompt_cache_key');
         expect(body).not.toHaveProperty('prompt_cache_retention');
@@ -1874,7 +1880,7 @@ describe('createGatewayModelTransport', () => {
     const file = createMemoryEventLogFile();
     const log = await file.open();
     const session = await createAgentSession({
-      chatId: 'chat-priced',
+      chatId: testChatId('chat-priced'),
       runId: 'run-priced',
       leaderEpoch: 'epoch-priced',
       systemPrompt: 'system',
@@ -2810,7 +2816,7 @@ describe('createGatewayModelTransport', () => {
     const file = createMemoryEventLogFile();
     const log = await file.open();
     const session = await createAgentSession({
-      chatId: 'chat-refused',
+      chatId: testChatId('chat-refused'),
       runId: 'run-refused',
       leaderEpoch: 'epoch-refused',
       systemPrompt: 'system',

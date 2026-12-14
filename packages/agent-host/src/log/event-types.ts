@@ -1,5 +1,5 @@
 import type { ModelCostRates, StopReason, Usage } from '@earendil-works/pi-ai';
-import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId, ModelAttemptId } from '#wire/ids.js';
 
 /** A JSON object that is safe to persist in the session log. @public */
 export type JsonObject = { readonly [key: string]: JsonValue };
@@ -445,7 +445,7 @@ export type TurnFinalizedLogEvent = LogEventBase & {
   /** Stable user-message id of the turn this revision records. */
   readonly turnId: string;
   readonly runId: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly projectId: string;
   /** The checkout the turn ran on; absent when the host could not name one. */
   readonly checkoutId?: string | undefined;
@@ -466,7 +466,7 @@ export type TurnFinalizedLogEvent = LogEventBase & {
 export type TurnChangedLogEvent = LogEventBase & {
   readonly type: 'turn.changed';
   readonly turnId: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly attempt: number;
   readonly checkoutId: string;
 };
@@ -476,7 +476,7 @@ export type TurnConflictedLogEvent = LogEventBase & {
   readonly type: 'turn.conflicted';
   readonly turnId: string;
   readonly runId: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly checkoutId?: string | undefined;
 };
 
@@ -485,7 +485,7 @@ export type TurnFailedLogEvent = LogEventBase & {
   readonly type: 'turn.failed';
   readonly turnId: string;
   readonly runId: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly checkoutId?: string | undefined;
   readonly reason: string;
   /** Why, as a code the page phrases; `reason` is the diagnostic. */

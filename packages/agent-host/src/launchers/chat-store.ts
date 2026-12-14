@@ -15,6 +15,7 @@ import type { ChatLogSegment } from '#log/segments.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
+import type { ChatId } from '#wire/ids.js';
 
 declare const chatStoreBrand: unique symbol;
 
@@ -30,29 +31,29 @@ export type ChatStore = Readonly<{ [chatStoreBrand]: 'node' | 'browser' }>;
 export type LeadershipHost = Readonly<{
   /** Open the chat's writer, which takes the binding's lock and reads the log (W3): M2's `readView`. */
   openView: (
-    chatId: string,
+    chatId: ChatId,
   ) => Promise<Readonly<{ kind: 'read'; epoch: number }> | Readonly<{ kind: 'refused'; code: string }>>;
   /** Close a view no claim took, releasing the binding's lock. */
-  dropView: (chatId: string) => Promise<void>;
+  dropView: (chatId: ChatId) => Promise<void>;
   /** Name the epoch the chat's next incarnation claims at (D5). */
-  assume: (chatId: string, epoch: number) => void;
+  assume: (chatId: ChatId, epoch: number) => void;
   /**
    * Open the chat's M1 incarnation, which abandons a driverless run and reconciles before it serves (RH-R9). Resolves
    * with the refusal's code when the claim was refused, so the binding retries or lets go (HA4); `undefined` once open.
    */
-  claim: (chatId: string) => Promise<string | undefined>;
+  claim: (chatId: ChatId) => Promise<string | undefined>;
   /** A binding's claim retry for the chat ended without a relinquish (Node): its next refusal is reported again. */
-  claimEnded: (chatId: string) => void;
+  claimEnded: (chatId: ChatId) => void;
   /** Stop the chat's M1 and close its writer, which frees the binding's lock (RH-R8). */
-  relinquish: (chatId: string) => Promise<void>;
+  relinquish: (chatId: ChatId) => Promise<void>;
   /** Run a command in this process at the epoch this worker leads (a claim's write, or another tab's forward). */
   execute: (command: HostCommand, epoch: number) => Promise<CommandAnswer>;
   /** Serve a read in this process: from its writer when it has one, else from the log as it is. */
   read: (input: ReadInput) => Promise<ReadAnswer>;
   /** Whether this process holds the chat's writer open. */
-  writing: (chatId: string) => boolean;
+  writing: (chatId: ChatId) => boolean;
   /** Wake the chat's parked reads: a holder changed, or a row landed elsewhere. */
-  wakeReads: (chatId: string) => void;
+  wakeReads: (chatId: ChatId) => void;
   /** Deliver a live delta another process's run published to this process's subscribers. */
   publishLive: (event: SourceLiveEvent) => void;
   /**
@@ -84,26 +85,26 @@ export type LiveRelayGate = Readonly<{
  */
 export type LeadershipPort = Readonly<{
   execute: (
-    chatId: string,
+    chatId: ChatId,
     command: HostCommand,
     local: (epoch: number | undefined) => Promise<CommandAnswer>,
   ) => Promise<CommandAnswer>;
   read: (input: ReadInput, local: () => Promise<ReadAnswer>) => Promise<ReadAnswer>;
-  role: (chatId: string) => Readonly<{ role: 'leader' | 'follower' | 'none'; epoch: number }>;
+  role: (chatId: ChatId) => Readonly<{ role: 'leader' | 'follower' | 'none'; epoch: number }>;
   /**
    * Whether this process may open the chat's writer now. A binding whose writer is the chat's lock opens it only while
    * its leadership holds the chat (the browser: M2's `readView`, until its relinquish), so nothing else that reaches
    * for the log takes the lock where no relinquish frees it. Node leads every chat it opens.
    */
-  opensWriter: (chatId: string) => boolean;
+  opensWriter: (chatId: ChatId) => boolean;
   /** A read-only view of whether this process can route a cancel to a live compatible holder. */
-  stoppability: (chatId: string) => 'stoppable' | 'other-build' | 'background-window';
+  stoppability: (chatId: ChatId) => 'stoppable' | 'other-build' | 'background-window';
   /** A term's first append is its claim. */
-  appended: (chatId: string, endCursor: number) => void;
+  appended: (chatId: ChatId, endCursor: number) => void;
   /** An append was refused `LOG_FENCED`. */
-  fenced: (chatId: string) => void;
+  fenced: (chatId: ChatId) => void;
   /** M1 became quiescent (no run executing, no command in flight, no settlement awaiting `acknowledge`) or left it. */
-  quiescent: (chatId: string, quiescent: boolean) => void;
+  quiescent: (chatId: ChatId, quiescent: boolean) => void;
   /** A live delta of a run this process drives, for followers that watch it. */
   liveEvent: (event: SourceLiveEvent) => void;
   /**
@@ -115,7 +116,7 @@ export type LeadershipPort = Readonly<{
     | ((chatId: SourceLiveEvent['chatId'], sink: LiveRelaySink, sent: readonly SourceLiveEvent[]) => LiveRelayGate)
     | undefined;
   /** Take the chat to reconcile it; `wait` queues behind another holder instead of skipping it (RH-R16). */
-  reconcile: (chatId: string, request: Readonly<{ wait: boolean }>) => void;
+  reconcile: (chatId: ChatId, request: Readonly<{ wait: boolean }>) => void;
   close: () => Promise<void>;
 }>;
 
@@ -126,11 +127,11 @@ export type ChatStoreBinding = Readonly<{
   durability: StorageDurabilityClass;
   attachments: AttachmentReader;
   /** The chat's durable bytes as they are now; never creates, locks or keeps a handle (RH-R1). */
-  readBytes: (chatId: string) => Promise<Uint8Array<ArrayBuffer>>;
+  readBytes: (chatId: ChatId) => Promise<Uint8Array<ArrayBuffer>>;
   /** Acknowledged source observation; changes invalidate bytes, never authorize serving a cached view. */
   observeBytes?:
     | ((
-        chatId: string,
+        chatId: ChatId,
         input: Readonly<{
           signal: AbortSignal;
           onChange: () => void;
@@ -139,13 +140,13 @@ export type ChatStoreBinding = Readonly<{
       ) => Promise<() => void>)
     | undefined;
   /** A write open: the binding's lock, then a read of the log whose tail is the fence register (W3). */
-  openWriter: (chatId: string, open?: ChatWriterOpen) => Promise<EventLogAppender>;
+  openWriter: (chatId: ChatId, open?: ChatWriterOpen) => Promise<EventLogAppender>;
   leadership: (host: LeadershipHost) => LeadershipPort;
   /**
    * Whether the chat's record (`chat.json`) carries a permanent delete's tombstone, `purgedAt` (OQ2). A purged chat's
    * writer never opens, appends or writes an attachment, so nothing its purge removed is written back.
    */
-  purged?: ((chatId: string) => Promise<boolean>) | undefined;
+  purged?: ((chatId: ChatId) => Promise<boolean>) | undefined;
 }>;
 
 const bindingKey = Symbol('tau.chatStore');
@@ -398,7 +399,7 @@ export const isPurgedChatRecord = (text: string | undefined): boolean => {
  * @returns A `LOG_FENCED` error naming it.
  * @internal
  */
-export const purgedChatError = (chatId: string): EventLogError =>
+export const purgedChatError = (chatId: ChatId): EventLogError =>
   new EventLogError(
     'LOG_FENCED',
     `Chat "${chatId}" was deleted permanently; its log and attachments are not written again.`,
@@ -417,7 +418,7 @@ const fencePurged = (binding: ChatStoreBinding): ChatStoreBinding => {
   if (purged === undefined) {
     return binding;
   }
-  const refuse = async (chatId: string): Promise<void> => {
+  const refuse = async (chatId: ChatId): Promise<void> => {
     if (await purged(chatId)) {
       throw purgedChatError(chatId);
     }

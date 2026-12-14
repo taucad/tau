@@ -17,8 +17,8 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type { ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { ChatId, CommandId, RunId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -119,9 +119,9 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
 });
 
-const logPath = (root: string, chatId: string): string => join(root, '.tau', 'chats', chatId, 'events.jsonl');
+const logPath = (root: string, chatId: ChatId): string => join(root, '.tau', 'chats', chatId, 'events.jsonl');
 
-const rowsOf = async (root: string, chatId: string): Promise<AgentLogEvent[]> => {
+const rowsOf = async (root: string, chatId: ChatId): Promise<AgentLogEvent[]> => {
   const text = await readFile(logPath(root, chatId), 'utf8');
   return text
     .split('\n')
@@ -130,7 +130,7 @@ const rowsOf = async (root: string, chatId: string): Promise<AgentLogEvent[]> =>
 };
 
 /** Write a chat's log as a host that died left it. Rows get the base fields a writer stamps. */
-const seed = async (root: string, chatId: string, rows: ReadonlyArray<Record<string, unknown>>): Promise<void> => {
+const seed = async (root: string, chatId: ChatId, rows: ReadonlyArray<Record<string, unknown>>): Promise<void> => {
   await mkdir(join(root, '.tau', 'chats', chatId), { recursive: true });
   const base = {
     version: 1,
@@ -154,7 +154,7 @@ const nextKey = (): CommandId => {
 const execute = async (launcher: AgentLauncher, command: Omit<HostCommand, 'commandId'> & { commandId?: CommandId }) =>
   launcher.execute({ commandId: nextKey(), ...command } as HostCommand);
 
-const startRun = async (launcher: AgentLauncher, chatId: string, runId: RunId): Promise<CommandAnswer> =>
+const startRun = async (launcher: AgentLauncher, chatId: ChatId, runId: RunId): Promise<CommandAnswer> =>
   execute(launcher, {
     type: 'start',
     payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
@@ -163,7 +163,7 @@ const startRun = async (launcher: AgentLauncher, chatId: string, runId: RunId): 
 /** Poll a condition over the durable rows. */
 const until = async (
   root: string,
-  chatId: string,
+  chatId: ChatId,
   done: (rows: AgentLogEvent[]) => boolean,
 ): Promise<AgentLogEvent[]> => {
   for (let attempt = 0; attempt < 300; attempt++) {
@@ -212,13 +212,13 @@ describe('the run actor on the daemon (W7)', () => {
   it('should write paused without a terminal row when a native run is interrupted', async () => {
     const root = await makeRoot();
     const launcher = makeLauncher(root, gateway(true).fetch);
-    await startRun(launcher, 'chat-pause', testRunId('run-pause'));
-    await until(root, 'chat-pause', (rows) => lifecycleStates(rows).includes('running'));
+    await startRun(launcher, testChatId('chat-pause'), testRunId('run-pause'));
+    await until(root, testChatId('chat-pause'), (rows) => lifecycleStates(rows).includes('running'));
 
     const answer = await execute(launcher, {
       type: 'interrupt',
       payload: {
-        chatId: 'chat-pause',
+        chatId: testChatId('chat-pause'),
         runId: testRunId('run-pause'),
         interruptId: 'int-1',
         kind: 'approval',
@@ -227,7 +227,7 @@ describe('the run actor on the daemon (W7)', () => {
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
-    const rows = await rowsOf(root, 'chat-pause');
+    const rows = await rowsOf(root, testChatId('chat-pause'));
     expect(lifecycleStates(rows)).toEqual(['admitted', 'running', 'paused']);
   });
 
@@ -235,19 +235,19 @@ describe('the run actor on the daemon (W7)', () => {
     const root = await makeRoot();
     const upstream = gateway(true);
     const launcher = makeLauncher(root, upstream.fetch);
-    await startRun(launcher, 'chat-steer', testRunId('run-steer'));
-    await until(root, 'chat-steer', (rows) => lifecycleStates(rows).includes('running'));
+    await startRun(launcher, testChatId('chat-steer'), testRunId('run-steer'));
+    await until(root, testChatId('chat-steer'), (rows) => lifecycleStates(rows).includes('running'));
 
     const steered = execute(launcher, {
       type: 'steer',
       commandId: testCommandId('steer-1'),
-      payload: { chatId: 'chat-steer', runId: testRunId('run-steer'), message: 'Also check the fillet.' },
+      payload: { chatId: testChatId('chat-steer'), runId: testRunId('run-steer'), message: 'Also check the fillet.' },
     });
     upstream.release();
     const answer = await steered;
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
-    const rows = await rowsOf(root, 'chat-steer');
+    const rows = await rowsOf(root, testChatId('chat-steer'));
     const cursor = answer.status === 'applied' && answer.effect === 'durable' ? answer.cursor : -1;
     expect(rows[cursor]).toMatchObject({
       type: 'message.appended',
@@ -259,12 +259,12 @@ describe('the run actor on the daemon (W7)', () => {
   it('should answer A0 to a resume after the run already continued', async () => {
     const root = await makeRoot();
     const launcher = makeLauncher(root, gateway(true).fetch);
-    await startRun(launcher, 'chat-a0', testRunId('run-a0'));
-    await until(root, 'chat-a0', (rows) => lifecycleStates(rows).includes('running'));
+    await startRun(launcher, testChatId('chat-a0'), testRunId('run-a0'));
+    await until(root, testChatId('chat-a0'), (rows) => lifecycleStates(rows).includes('running'));
 
     const answer = await execute(launcher, {
       type: 'resume',
-      payload: { chatId: 'chat-a0', runId: testRunId('run-a0') },
+      payload: { chatId: testChatId('chat-a0'), runId: testRunId('run-a0') },
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'not-applied', details: { state: 'running' } });
@@ -275,56 +275,66 @@ describe('the run actor on the daemon (W7)', () => {
   it('should approve and cancel a durable pause after a restart', async () => {
     const root = await makeRoot();
     const first = makeLauncher(root, gateway(true).fetch);
-    await startRun(first, 'chat-restart', testRunId('run-restart'));
-    await until(root, 'chat-restart', (rows) => lifecycleStates(rows).includes('running'));
+    await startRun(first, testChatId('chat-restart'), testRunId('run-restart'));
+    await until(root, testChatId('chat-restart'), (rows) => lifecycleStates(rows).includes('running'));
     await execute(first, {
       type: 'interrupt',
       payload: {
-        chatId: 'chat-restart',
+        chatId: testChatId('chat-restart'),
         runId: testRunId('run-restart'),
         interruptId: 'int-1',
         kind: 'approval',
         prompt: 'Write?',
       },
     });
-    await until(root, 'chat-restart', (rows) => lifecycleStates(rows).includes('paused'));
+    await until(root, testChatId('chat-restart'), (rows) => lifecycleStates(rows).includes('paused'));
     await first.close();
 
     const second = makeLauncher(root, gateway(true).fetch);
     const approved = await execute(second, {
       type: 'resolve-interrupt',
-      payload: { chatId: 'chat-restart', runId: testRunId('run-restart'), interruptId: 'int-1', outcome: 'approved' },
+      payload: {
+        chatId: testChatId('chat-restart'),
+        runId: testRunId('run-restart'),
+        interruptId: 'int-1',
+        outcome: 'approved',
+      },
     });
     expect(approved).toMatchObject({ status: 'applied', effect: 'durable' });
 
     const cancelled = await execute(second, {
       type: 'cancel',
-      payload: { chatId: 'chat-restart', runId: testRunId('run-restart') },
+      payload: { chatId: testChatId('chat-restart'), runId: testRunId('run-restart') },
     });
     expect(cancelled).toMatchObject({ status: 'applied', effect: 'durable' });
-    expect(lifecycleStates(await rowsOf(root, 'chat-restart')).at(-1)).toBe('cancelled');
+    expect(lifecycleStates(await rowsOf(root, testChatId('chat-restart'))).at(-1)).toBe('cancelled');
   });
 
   /* XD3: a run is never moved between devices in flight, so resuming this device's paused run waits too. */
   it('should refuse to resume a run while another device runs the chat', async () => {
     const root = await makeRoot();
     const launcher = makeLauncher(root, gateway(true).fetch);
-    await startRun(launcher, 'chat-fenced', testRunId('run-fenced'));
-    await until(root, 'chat-fenced', (rows) => lifecycleStates(rows).includes('running'));
+    await startRun(launcher, testChatId('chat-fenced'), testRunId('run-fenced'));
+    await until(root, testChatId('chat-fenced'), (rows) => lifecycleStates(rows).includes('running'));
     await execute(launcher, {
       type: 'interrupt',
       payload: {
-        chatId: 'chat-fenced',
+        chatId: testChatId('chat-fenced'),
         runId: testRunId('run-fenced'),
         interruptId: 'int-1',
         kind: 'approval',
         prompt: 'Write?',
       },
     });
-    await until(root, 'chat-fenced', (rows) => rows.some((row) => row.type === 'turn.finalized'));
+    await until(root, testChatId('chat-fenced'), (rows) => rows.some((row) => row.type === 'turn.finalized'));
     await execute(launcher, {
       type: 'resolve-interrupt',
-      payload: { chatId: 'chat-fenced', runId: testRunId('run-fenced'), interruptId: 'int-1', outcome: 'approved' },
+      payload: {
+        chatId: testChatId('chat-fenced'),
+        runId: testRunId('run-fenced'),
+        interruptId: 'int-1',
+        outcome: 'approved',
+      },
     });
     /* Sync brings another device's segment: its run is admitted and running there now. */
     const foreign = {
@@ -346,7 +356,7 @@ describe('the run actor on the daemon (W7)', () => {
 
     const answer = await execute(launcher, {
       type: 'resume',
-      payload: { chatId: 'chat-fenced', runId: testRunId('run-fenced') },
+      payload: { chatId: testChatId('chat-fenced'), runId: testRunId('run-fenced') },
     });
 
     expect(answer).toMatchObject({
@@ -354,18 +364,18 @@ describe('the run actor on the daemon (W7)', () => {
       code: 'RUN_ACTIVE_ON_ANOTHER_DEVICE',
       details: { deviceId: 'device-desktop', runId: testRunId('run-desk') },
     });
-    expect(lifecycleStates(await rowsOf(root, 'chat-fenced')).at(-1)).toBe('paused');
+    expect(lifecycleStates(await rowsOf(root, testChatId('chat-fenced'))).at(-1)).toBe('paused');
   });
 
   it('should refuse INTERRUPT_PENDING instead of holding the slot', async () => {
     const root = await makeRoot();
     const launcher = makeLauncher(root, gateway(true).fetch);
-    await startRun(launcher, 'chat-held', testRunId('run-held'));
-    await until(root, 'chat-held', (rows) => lifecycleStates(rows).includes('running'));
+    await startRun(launcher, testChatId('chat-held'), testRunId('run-held'));
+    await until(root, testChatId('chat-held'), (rows) => lifecycleStates(rows).includes('running'));
     await execute(launcher, {
       type: 'interrupt',
       payload: {
-        chatId: 'chat-held',
+        chatId: testChatId('chat-held'),
         runId: testRunId('run-held'),
         interruptId: 'int-1',
         kind: 'approval',
@@ -373,7 +383,7 @@ describe('the run actor on the daemon (W7)', () => {
       },
     });
     /* A native pause ends its attempt, which settles before the run rests (W8 TS-R10); a command in between waits. */
-    await until(root, 'chat-held', (rows) => rows.some((row) => row.type === 'turn.finalized'));
+    await until(root, testChatId('chat-held'), (rows) => rows.some((row) => row.type === 'turn.finalized'));
     let ended = false;
     const deadline = Date.now() + 500;
     const resume = async (): Promise<Awaited<ReturnType<typeof execute>> | 'held'> => {
@@ -384,7 +394,7 @@ describe('the run actor on the daemon (W7)', () => {
         // oxlint-disable-next-line no-await-in-loop -- Commands retry sequentially while the real attempt settles.
         const answer = await execute(launcher, {
           type: 'resume',
-          payload: { chatId: 'chat-held', runId: testRunId('run-held') },
+          payload: { chatId: testChatId('chat-held'), runId: testRunId('run-held') },
         });
         if (answer.status !== 'refused' || answer.code !== 'CHAT_RUN_LIVE') {
           return answer;
@@ -415,12 +425,18 @@ describe('the run actor on the daemon (W7)', () => {
   it('should keep the first request when a pause is repeated', async () => {
     const root = await makeRoot();
     const launcher = makeLauncher(root, gateway(true).fetch);
-    await startRun(launcher, 'chat-twice', testRunId('run-twice'));
-    await until(root, 'chat-twice', (rows) => lifecycleStates(rows).includes('running'));
+    await startRun(launcher, testChatId('chat-twice'), testRunId('run-twice'));
+    await until(root, testChatId('chat-twice'), (rows) => lifecycleStates(rows).includes('running'));
     const pause = async (interruptId: string, prompt: string) =>
       execute(launcher, {
         type: 'interrupt',
-        payload: { chatId: 'chat-twice', runId: testRunId('run-twice'), interruptId, kind: 'approval', prompt },
+        payload: {
+          chatId: testChatId('chat-twice'),
+          runId: testRunId('run-twice'),
+          interruptId,
+          kind: 'approval',
+          prompt,
+        },
       });
 
     const [first, second] = await Promise.all([pause('int-1', 'Write main.ts?'), pause('int-2', 'Delete main.ts?')]);
@@ -428,7 +444,7 @@ describe('the run actor on the daemon (W7)', () => {
     // D11: the second pause neither overwrites nor adds a request; the durable pending set holds the first.
     expect(first).toMatchObject({ status: 'applied', effect: 'durable' });
     expect(second).toMatchObject({ status: 'refused' });
-    const requestedLog = await rowsOf(root, 'chat-twice');
+    const requestedLog = await rowsOf(root, testChatId('chat-twice'));
     const requested = requestedLog.filter((row) => row.type === 'interrupt.recorded' && row.phase === 'requested');
     expect(requested).toEqual([expect.objectContaining({ interruptId: 'int-1' })]);
     await expect(launcher.pendingInterrupts(testRunId('run-twice'))).resolves.toEqual([
@@ -438,14 +454,14 @@ describe('the run actor on the daemon (W7)', () => {
 
   it('should leave history unchanged when an edit is refused EXTERNAL_AGENT_UNAVAILABLE', async () => {
     const root = await makeRoot();
-    await seed(root, 'chat-edit', completedTurn(testRunId('run-1')));
+    await seed(root, testChatId('chat-edit'), completedTurn(testRunId('run-1')));
     const launcher = makeLauncher(root, gateway(false).fetch);
-    const before = await rowsOf(root, 'chat-edit');
+    const before = await rowsOf(root, testChatId('chat-edit'));
 
     const answer = await execute(launcher, {
       type: 'start',
       payload: {
-        chatId: 'chat-edit',
+        chatId: testChatId('chat-edit'),
         runId: testRunId('run-2'),
         trigger: 'edit',
         retainedMessageIds: [],
@@ -455,12 +471,12 @@ describe('the run actor on the daemon (W7)', () => {
     });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'EXTERNAL_AGENT_UNAVAILABLE' });
-    expect(await rowsOf(root, 'chat-edit')).toEqual(before);
+    expect(await rowsOf(root, testChatId('chat-edit'))).toEqual(before);
   });
 
   it('should use the model selected at resume', async () => {
     const root = await makeRoot();
-    await seed(root, 'chat-switch', [
+    await seed(root, testChatId('chat-switch'), [
       ...completedTurn(testRunId('run-1')).slice(0, 3),
       {
         runId: testRunId('run-1'),
@@ -476,14 +492,14 @@ describe('the run actor on the daemon (W7)', () => {
     const answer = await execute(launcher, {
       type: 'resume',
       payload: {
-        chatId: 'chat-switch',
+        chatId: testChatId('chat-switch'),
         runId: testRunId('run-1'),
         selection: { id: 'switched-model', providerKind: 'vertexai', contextWindow: 100_000 },
       },
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
-    await until(root, 'chat-switch', (rows) => lifecycleStates(rows).at(-1) === 'completed');
+    await until(root, testChatId('chat-switch'), (rows) => lifecycleStates(rows).at(-1) === 'completed');
     expect(upstream.models).toEqual(['switched-model']);
   });
 
@@ -494,7 +510,7 @@ describe('the run actor on the daemon (W7)', () => {
   it('should answer a replayed start with its admission, and resume the abandoned run without committing its turn again', async () => {
     const root = await makeRoot();
     const message = { id: 'user-uncommitted', role: 'user', content: 'Journaled.' } as const;
-    await seed(root, 'chat-journal', [
+    await seed(root, testChatId('chat-journal'), [
       {
         runId: testRunId('run-journal'),
         commandId: testCommandId('start-journal'),
@@ -509,16 +525,16 @@ describe('the run actor on the daemon (W7)', () => {
     const replayed = await launcher.execute({
       type: 'start',
       commandId: testCommandId('start-journal'),
-      payload: { chatId: 'chat-journal', runId: testRunId('run-journal'), trigger: 'submit', message },
+      payload: { chatId: testChatId('chat-journal'), runId: testRunId('run-journal'), trigger: 'submit', message },
     });
     expect(replayed).toMatchObject({ status: 'replayed', effect: 'durable', cursor: 0 });
 
     const resumed = await execute(launcher, {
       type: 'resume',
-      payload: { chatId: 'chat-journal', runId: testRunId('run-journal') },
+      payload: { chatId: testChatId('chat-journal'), runId: testRunId('run-journal') },
     });
     expect(resumed).toMatchObject({ status: 'applied', effect: 'durable' });
-    const rows = await until(root, 'chat-journal', (all) => lifecycleStates(all).at(-1) === 'completed');
+    const rows = await until(root, testChatId('chat-journal'), (all) => lifecycleStates(all).at(-1) === 'completed');
     expect(rows.some((row) => row.type === 'turn.history-projection-committed')).toBe(false);
     const said = rows.findIndex((row) => row.type === 'message.appended' && row.message.id === message.id);
     expect(rows[said]).toMatchObject({ message: { metadata: { tauInternal: { kind: 'abandoned-turn' } } } });

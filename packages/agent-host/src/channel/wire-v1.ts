@@ -40,6 +40,8 @@ import type { AgentWireProtocol } from '#wire/frames.schema.js';
 import type { HostCommand } from '#wire/commands.schema.js';
 import type { AgentLiveEvent, HostRunSnapshot } from '#waist/ports.js';
 import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
+import type { ChatId } from '#wire/ids.js';
+import { chatIdSchema } from '#wire/ids.js';
 
 const text = z.string().min(1);
 const batchRows = 16;
@@ -51,7 +53,7 @@ const window = {
   maxBytes: z.number().int().positive().max(batchBytes).optional(),
 };
 const startBase = {
-  chatId: text,
+  chatId: chatIdSchema,
   type: z.literal('start'),
   runId: text,
   message: userProviderMessageSchema,
@@ -65,11 +67,11 @@ const startBase = {
 export const v1RequestSchema = z.union([
   z.strictObject({ ...startBase, trigger: z.literal('submit') }),
   z.strictObject({ ...startBase, trigger: z.enum(['retry', 'edit', 'regenerate']), retainedMessageIds: z.array(text) }),
-  z.strictObject({ chatId: text, type: z.literal('steer'), runId: text, message: z.string() }),
-  z.strictObject({ chatId: text, type: z.literal('cancel'), runId: text }),
-  z.strictObject({ chatId: text, type: z.literal('resume') }),
+  z.strictObject({ chatId: chatIdSchema, type: z.literal('steer'), runId: text, message: z.string() }),
+  z.strictObject({ chatId: chatIdSchema, type: z.literal('cancel'), runId: text }),
+  z.strictObject({ chatId: chatIdSchema, type: z.literal('resume') }),
   z.strictObject({
-    chatId: text,
+    chatId: chatIdSchema,
     type: z.literal('interrupt'),
     runId: text,
     interruptId: text,
@@ -78,7 +80,7 @@ export const v1RequestSchema = z.union([
     payload: jsonValueSchema.optional(),
   }),
   z.strictObject({
-    chatId: text,
+    chatId: chatIdSchema,
     type: z.literal('resolve-interrupt'),
     runId: text,
     interruptId: text,
@@ -86,8 +88,8 @@ export const v1RequestSchema = z.union([
     optionId: text.optional(),
     payload: jsonValueSchema.optional(),
   }),
-  z.strictObject({ chatId: text, type: z.literal('attach'), ...window }),
-  z.strictObject({ chatId: text, type: z.literal('tail'), ...window }),
+  z.strictObject({ chatId: chatIdSchema, type: z.literal('attach'), ...window }),
+  z.strictObject({ chatId: chatIdSchema, type: z.literal('tail'), ...window }),
   z.strictObject({ type: z.literal('revision'), request: jsonValueSchema }),
 ]);
 
@@ -95,7 +97,7 @@ export const v1RequestSchema = z.union([
 export type V1Request = z.infer<typeof v1RequestSchema>;
 
 const snapshotSchema = z.strictObject({
-  chatId: text,
+  chatId: chatIdSchema,
   runId: text,
   turnId: text,
   state: z.enum(['admitted', 'running', 'paused', 'completed', 'failed', 'cancelled']),
@@ -131,10 +133,10 @@ const resultOperation = z.enum(['start', 'steer', 'cancel', 'resume', 'interrupt
 /** Every v1 answer. @internal */
 export const v1ResponseSchema = z.union([
   z.strictObject({ type: z.literal('result'), operation: resultOperation, snapshot: snapshotSchema }),
-  z.strictObject({ type: z.literal('tail'), chatId: text, batch: v1BatchSchema }),
+  z.strictObject({ type: z.literal('tail'), chatId: chatIdSchema, batch: v1BatchSchema }),
   z.strictObject({
     type: z.literal('attach'),
-    chatId: text,
+    chatId: chatIdSchema,
     batch: v1BatchSchema,
     leadership: z.strictObject({ role: z.literal('leader'), generation: text }),
     snapshot: snapshotSchema.optional(),
@@ -146,10 +148,10 @@ export const v1ResponseSchema = z.union([
 /** One v1 answer. @internal */
 export type V1Response =
   | Readonly<{ type: 'result'; operation: z.infer<typeof resultOperation>; snapshot: HostRunSnapshot }>
-  | Readonly<{ type: 'tail'; chatId: string; batch: V1Batch }>
+  | Readonly<{ type: 'tail'; chatId: ChatId; batch: V1Batch }>
   | Readonly<{
       type: 'attach';
-      chatId: string;
+      chatId: ChatId;
       batch: V1Batch;
       leadership: Readonly<{ role: 'leader'; generation: string }>;
       snapshot?: HostRunSnapshot;
@@ -158,7 +160,7 @@ export type V1Response =
   | Readonly<{ type: 'revision'; result: JsonValue; status: JsonValue }>;
 
 /** A v1 durable or live frame, addressed to its chat. @internal */
-export type V1Addressed<Event> = Readonly<{ chatId: string; event: Event }>;
+export type V1Addressed<Event> = Readonly<{ chatId: ChatId; event: Event }>;
 
 /**
  * The daemon protocol during the window: the current wire's verbs, `read`, `revision` and per-chat `liveEvents`, beside v1's
@@ -176,7 +178,7 @@ export type AgentWireCompatProtocol = {
     /* V2 names its chat; v1 names none, which the published v1 wire carries as `null` (a JSON frame has no undefined). */
     readonly liveEvents: {
       // oxlint-disable-next-line typescript/no-restricted-types -- the v1 wire's own `null` argument.
-      args: Readonly<{ chatId: string }> | null;
+      args: Readonly<{ chatId: ChatId }> | null;
       event: AgentLiveEvent | V1Addressed<AgentLiveEvent>;
     };
     // oxlint-disable-next-line typescript/no-restricted-types -- the v1 wire's own `null` argument.
@@ -186,7 +188,7 @@ export type AgentWireCompatProtocol = {
   };
 };
 
-const addressed = <Event extends z.ZodType>(event: Event) => z.strictObject({ chatId: text, event });
+const addressed = <Event extends z.ZodType>(event: Event) => z.strictObject({ chatId: chatIdSchema, event });
 
 /**
  * Validators for {@link AgentWireCompatProtocol}. The hello is read loosely here so a client can tell a v1 daemon (no
@@ -204,7 +206,7 @@ export const agentWireCompatSchemas = {
   listens: {
     catchUp: agentWireProtocolSchemas.listens.catchUp,
     liveEvents: {
-      args: z.union([z.strictObject({ chatId: text }), z.null()]),
+      args: z.union([z.strictObject({ chatId: chatIdSchema }), z.null()]),
       event: z.union([sourceLiveEventSchema, agentLiveEventSchema, addressed(agentLiveEventSchema)]),
     },
     events: { args: z.null(), event: addressed(agentLogEventSchema) },

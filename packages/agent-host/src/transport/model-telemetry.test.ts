@@ -9,11 +9,11 @@ import {
 import { modelTelemetryParent, modelTelemetrySubject } from '#transport/model-telemetry.js';
 import type { ModelTelemetryParent, ModelTelemetrySeam, ModelTelemetrySubject } from '#transport/model-telemetry.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('attempt-fixture-1'),
-  chatId: 'chat-fixture-1',
+  chatId: testChatId('chat-fixture-1'),
   invocationPurpose: 'generation',
   modelId: 'fixture-model',
   providerKind: 'vertexai',

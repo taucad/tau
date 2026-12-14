@@ -15,7 +15,7 @@ import type {
   TurnPlacement,
 } from '#log/event-types.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
-import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId, ModelAttemptId } from '#wire/ids.js';
 
 /** W1: ordered, durable event-log port owned by the active host. @public */
 export type DurableEventLog = EventLogAppender;
@@ -95,7 +95,7 @@ export type ModelStreamEvent =
 
 /** Non-durable model output projected only while its run is live. @public */
 type AgentLiveEventBase = {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: string;
   readonly messageId: string;
   readonly contentIndex: number;
@@ -173,7 +173,7 @@ export type ModelStreamRequest = {
    * Per request rather than per transport: one transport serves every chat in a
    * worker. Absent when the caller has no chat identity to give.
    */
-  readonly chatId?: string | undefined;
+  readonly chatId?: ChatId | undefined;
   /** Why this distinct provider invocation exists. */
   readonly invocationPurpose: 'generation' | 'compaction';
   /**
@@ -504,7 +504,7 @@ export type InterruptResolution = {
 /** Immutable identity and current state of one admitted run. @public */
 export type HostRun = {
   /** Conversation identity whose workspace log owns the run. */
-  readonly chatId: string;
+  readonly chatId: ChatId;
   /** Client-generated execution identity. */
   readonly runId: string;
   /** User-message identity that serves as the turn id. */
@@ -538,7 +538,16 @@ export type HostRunSnapshot = HostRun & {
 };
 
 /** One attempt of one agent run against one checkout (I9, D15). `turnId` is the user message id. @public */
-export type TurnAttemptKey = Readonly<{ chatId: string; turnId: string; runId: string; attempt: number }>;
+export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: string; runId: string; attempt: number }>;
+
+/**
+ * An attempt key as the placement answers it. The placement stores the key in its lease records, and
+ * `@taucad/revisions` declares it again without the chat id kind it cannot import, so the chat id it answers is text:
+ * a consumer reads it against the chat it asked about, or parses it and leaves the one lease that does not parse.
+ *
+ * @public
+ */
+export type PlacedAttemptKey = Readonly<{ chatId: string; turnId: string; runId: string; attempt: number }>;
 
 /** What every verb that addresses one attempt takes: the request id every answer echoes (D14), and the key. @public */
 export type TurnAttemptInput = Readonly<{ requestId: string; key: TurnAttemptKey }>;
@@ -556,10 +565,10 @@ export type TurnAdmitInput = TurnAttemptInput &
 export type TurnCompleteInput = TurnAttemptInput & Readonly<{ cut: boolean }>;
 
 /** `reconcile`: list the lease records of the project, or of one chat. @public */
-export type TurnReconcileInput = Readonly<{ requestId: string; chatId?: string | undefined }>;
+export type TurnReconcileInput = Readonly<{ requestId: string; chatId?: ChatId | undefined }>;
 
 /** `publish`: record one chat's log in its ref now, so the other devices see its run (XD3). @public */
-export type TurnPublishInput = Readonly<{ requestId: string; chatId: string }>;
+export type TurnPublishInput = Readonly<{ requestId: string; chatId: ChatId }>;
 
 /** `settlements`: a listen that replays every unacknowledged fact on subscribe. @public */
 export type TurnSettlementsInput = Readonly<{ signal: AbortSignal }>;
@@ -586,6 +595,13 @@ export type TurnSettlementRow = Readonly<{ runId: string; attempt: number }> &
     | (Omit<TurnFailedLogEvent, keyof LogEventBase> & Readonly<{ code?: string | undefined }>)
   );
 
+/** A settlement row as the placement answers it: its chat id is text, as in {@link PlacedAttemptKey}. @public */
+export type PlacedSettlementRow = TurnSettlementRow extends infer Row
+  ? Row extends unknown
+    ? Omit<Row, 'chatId'> & Readonly<{ chatId: string }>
+    : never
+  : never;
+
 /** An answer to one port request. A refusal is data; a dead session rejects instead. @public */
 export type TurnPlacementAnswer<Result extends Record<string, unknown>, Code extends string> =
   | (Readonly<{ requestId: string; status: 'applied' | 'replayed' }> & Result)
@@ -601,10 +617,10 @@ export type TurnPlacementAnswer<Result extends Record<string, unknown>, Code ext
 /** What the root publishes. Delivery is at least once; M1's append is idempotent per key (TS-R18). @public */
 export type TurnPlacementFact =
   /** The admitted tools changed a versioned file in this attempt. */
-  | Readonly<{ kind: 'changed'; key: TurnAttemptKey; checkoutId: string }>
-  | Readonly<{ kind: 'settled'; key: TurnAttemptKey; row: TurnSettlementRow }>
+  | Readonly<{ kind: 'changed'; key: PlacedAttemptKey; checkoutId: string }>
+  | Readonly<{ kind: 'settled'; key: PlacedAttemptKey; row: PlacedSettlementRow }>
   /** A lease this session did not admit refused one of its operations (TS-R16, TS-R17). */
-  | Readonly<{ kind: 'leaseHeld'; key: TurnAttemptKey; checkoutId: string }>;
+  | Readonly<{ kind: 'leaseHeld'; key: PlacedAttemptKey; checkoutId: string }>;
 
 type NoResult = Readonly<Record<never, never>>;
 
@@ -640,7 +656,7 @@ export type TurnPlacementPort = Readonly<{
     input: TurnReconcileInput,
   ) => Promise<
     TurnPlacementAnswer<
-      Readonly<{ held: ReadonlyArray<Readonly<{ key: TurnAttemptKey; checkoutId: string }>> }>,
+      Readonly<{ held: ReadonlyArray<Readonly<{ key: PlacedAttemptKey; checkoutId: string }>> }>,
       'REVISIONS_UNAVAILABLE' | 'SESSION_FENCED'
     >
   >;

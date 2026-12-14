@@ -14,7 +14,7 @@ import { iterateStream } from '#launchers/agent-launcher.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { generateCommandId, runIdSchema } from '#wire/ids.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId, CommandId, RunId } from '#wire/ids.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import type { ReadAnswer } from '#wire/frames.schema.js';
 import type { V1Addressed, V1Batch, V1Request, V1Response } from '#channel/wire-v1.js';
@@ -116,7 +116,7 @@ export const createV1Session = (
     cursor,
     limit,
     maxBytes = batchBytes,
-  }: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes?: number | undefined }>): Promise<V1Batch> => {
+  }: Readonly<{ chatId: ChatId; cursor: number; limit: number; maxBytes?: number | undefined }>): Promise<V1Batch> => {
     if (cursor > 0 && !sourceGenerations.has(chatId)) {
       const initial = await launcher.read({
         chatId,
@@ -152,7 +152,7 @@ export const createV1Session = (
 
   /* Both follows end with the connection or a closed launcher; nothing is lost when one throws, since a v1 reader
    * catches up through `tail`, so the failure is dropped. */
-  const follow = async (chatId: string): Promise<void> => {
+  const follow = async (chatId: ChatId): Promise<void> => {
     try {
       const end = await tail({ chatId, cursor: Number.MAX_SAFE_INTEGER, limit: 1 });
       let cursor = end.endCursor;
@@ -182,7 +182,7 @@ export const createV1Session = (
       // Ended; see above.
     }
   };
-  const followLive = async (chatId: string): Promise<void> => {
+  const followLive = async (chatId: ChatId): Promise<void> => {
     try {
       for await (const event of launcher.liveEvents({ chatId, signal: ended.signal })) {
         const { sourceGeneration: _sourceGeneration, ...portable } = event;
@@ -192,7 +192,7 @@ export const createV1Session = (
       // Ended; see above.
     }
   };
-  const name = (chatId: string): void => {
+  const name = (chatId: ChatId): void => {
     if (named.has(chatId)) {
       return;
     }

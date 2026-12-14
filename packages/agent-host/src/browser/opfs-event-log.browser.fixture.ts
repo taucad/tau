@@ -3,7 +3,7 @@ import { createAgentSession } from '#harness/session.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 type TestSyncAccessHandle = {
   getSize(): number;
@@ -151,7 +151,7 @@ globalThis.addEventListener('message', async () => {
       seedRecovery.close();
       const durableRecoveryLog = await createOpfsEventLog({ fileHandle: recoveryFile, access: 'write' });
       const session = await createAgentSession({
-        chatId: 'browser-recovery-chat',
+        chatId: testChatId('browser-recovery-chat'),
         runId: 'browser-recovery-run',
         leaderEpoch: 'browser-recovery-epoch',
         systemPrompt: 'browser recovery',

@@ -3,6 +3,7 @@ import type { HostToolInvocation, ModelTransport, ToolRegistry } from '#waist/po
 import { createMemoryEventLog } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import { createToolResultBatchBudget, toolResultBatchBudget } from '#harness/tool-result-budget.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 /*
  * Regression review R4: the server agent plane capped what one batch of tool results put into context at 200,000
@@ -69,7 +70,7 @@ describe('the session batch budget', () => {
       yield { type: 'completed', stopReason: 'stop' };
     };
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'Build CAD models.',

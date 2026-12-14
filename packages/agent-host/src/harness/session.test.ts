@@ -11,6 +11,7 @@ import { hasFileRef, providerMessageToPi } from '#harness/session-record.js';
 import type { AttachmentReader } from '#harness/session-record.js';
 import type * as SessionRecordModule from '#harness/session-record.js';
 import { createAgentSession } from '#harness/session.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 vi.mock('#harness/session-record.js', async (importOriginal) => {
   const actual = await importOriginal<typeof SessionRecordModule>();
@@ -58,7 +59,7 @@ const openSession = async (options: {
   readonly attachments?: AttachmentReader;
 }) =>
   createAgentSession({
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     runId: options.runId,
     leaderEpoch: 'epoch-1',
     systemPrompt: 'system',
@@ -322,7 +323,7 @@ describe('screenshot captures as chat attachments (D-UI-04)', () => {
     readonly attachments: AttachmentReader;
   }) =>
     createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId,
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -416,7 +417,7 @@ describe('machine camera stills as chat attachments (D-UI-04 WP5)', () => {
     };
     const file = createMemoryEventLogFile();
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -515,7 +516,7 @@ describe('start-of-turn compaction refusal', () => {
     let generatedId = 0;
     const refusedSession = async (runId: string, transport: RecordingTransport) =>
       createAgentSession({
-        chatId: 'chat-oversized',
+        chatId: testChatId('chat-oversized'),
         runId,
         leaderEpoch: `${runId}-epoch`,
         systemPrompt: 'system',
@@ -577,7 +578,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
     const clock = new StepClock();
     const transport = silentAfterFirst();
     const session = await createAgentSession({
-      chatId: 'chat-stall',
+      chatId: testChatId('chat-stall'),
       runId: 'run-stall',
       leaderEpoch: 'epoch-stall',
       systemPrompt: 'system',
@@ -627,7 +628,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
     };
     const transport = silentAfterFirst();
     const session = await createAgentSession({
-      chatId: 'chat-frozen',
+      chatId: testChatId('chat-frozen'),
       runId: 'run-frozen',
       leaderEpoch: 'epoch-frozen',
       systemPrompt: 'system',
@@ -661,7 +662,7 @@ describe('provider bytes', () => {
     const thinking = String.raw`The area is \(\int_0^3 x^2\,dx\).`;
     const text = String.raw`So \[ \int_0^3 x^2\,dx = 9 \] and \(x\) stays in code as ` + '`\\(x\\)`.';
     const session = await createAgentSession({
-      chatId: 'chat-bytes',
+      chatId: testChatId('chat-bytes'),
       runId: 'run-bytes',
       leaderEpoch: 'epoch-bytes',
       systemPrompt: 'system',

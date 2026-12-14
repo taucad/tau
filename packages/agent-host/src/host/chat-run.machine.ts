@@ -42,13 +42,13 @@ import type {
 } from '#host/chat-run-events.js';
 import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import type { CommandId } from '#wire/ids.js';
+import type { ChatId, CommandId } from '#wire/ids.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 
 /** One incarnation's identity: its chat, the term its rows are stamped under, and whether placement is wired. */
 export type ChatRunInput = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   /** The term id every row of this incarnation carries; W3's `stampRows` gives it the next epoch (RA-R5). */
   leaderEpoch: string;
   /** A placement port is wired (W8): attempts are placed, settled and acknowledged (RA-R12). */
@@ -170,7 +170,7 @@ type Settle = Readonly<{ key: TurnAttemptKey; cut: boolean; answered: boolean; r
 type Write = Readonly<{ commandId: CommandId }>;
 
 type ChatRunContext = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   leaderEpoch: string;
   placement: boolean;
   ledger: ChatLedger;
@@ -608,7 +608,7 @@ const slotFor = (
  * does (TS-S9). The log body type leaves `attempt` to the row stamp, which keeps a body's stated one (N4).
  */
 const refusedSettlement = (
-  chatId: string,
+  chatId: ChatId,
   key: TurnAttemptKey,
   refusal: Readonly<{ reason: string; code: string; revisionId?: string }>,
 ): LogRowBody => {

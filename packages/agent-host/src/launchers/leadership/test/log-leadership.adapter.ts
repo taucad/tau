@@ -42,7 +42,7 @@ import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { chatIdSchema, commandIdSchema, runIdSchema } from '#wire/ids.js';
 
 /** The export's workers. */
 export const workers = ['w1', 'w2'] as const;
@@ -50,7 +50,7 @@ type Worker = (typeof workers)[number];
 
 /** Each worker's M2 input. */
 export const leadershipInput = (worker: Worker): LeadershipInput => ({
-  chatId: 'chat-1',
+  chatId: chatIdSchema.parse('chat-1'),
   sender: worker,
   build: 'build-1',
   wire: agentWireVersion,
@@ -119,7 +119,7 @@ const startOf = (worker: Worker): HostCommand => ({
   type: 'start',
   commandId: commandIdSchema.parse(examplePrefixedId(idPrefix.command, `start${worker}`)),
   payload: {
-    chatId: 'chat-1',
+    chatId: chatIdSchema.parse('chat-1'),
     runId: runIdSchema.parse(examplePrefixedId(idPrefix.run, worker)),
     trigger: 'submit',
     message: { id: `user-${worker}`, role: 'user', content: 'hello' },

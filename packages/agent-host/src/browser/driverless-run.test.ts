@@ -34,7 +34,8 @@ import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
+import type { ChatId } from '#wire/ids.js';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -45,23 +46,23 @@ afterEach(async () => {
 });
 
 /** One read as a page's subscription makes it: from `cursor`, parked for a moment at the log's end. */
-const read = async (launcher: AgentLauncher, chatId: string, cursor: number): Promise<void> => {
+const read = async (launcher: AgentLauncher, chatId: ChatId, cursor: number): Promise<void> => {
   await launcher
     .read({ chatId, cursor, limit: 16, maxBytes: 1_048_576, signal: AbortSignal.timeout(60) })
     .catch(() => undefined);
 };
 
-const lifecycleRows = (fileSystem: MemoryFileSystem, chatId: string): AgentLogEvent[] =>
+const lifecycleRows = (fileSystem: MemoryFileSystem, chatId: ChatId): AgentLogEvent[] =>
   rowsOf(fileSystem, chatId).filter((row) => row.type === 'run.lifecycle');
 
-const lifecycles = (fileSystem: MemoryFileSystem, chatId: string): string[] =>
+const lifecycles = (fileSystem: MemoryFileSystem, chatId: ChatId): string[] =>
   lifecycleRows(fileSystem, chatId).flatMap((row) => (row.type === 'run.lifecycle' ? [row.state] : []));
 
-const lastLifecycle = (fileSystem: MemoryFileSystem, chatId: string): AgentLogEvent | undefined =>
+const lastLifecycle = (fileSystem: MemoryFileSystem, chatId: ChatId): AgentLogEvent | undefined =>
   lifecycleRows(fileSystem, chatId).at(-1);
 
 /** Keep reading, and only reading, until the chat's run has an ending row. */
-const readUntilEnded = async (launcher: AgentLauncher, fileSystem: MemoryFileSystem, chatId: string): Promise<void> => {
+const readUntilEnded = async (launcher: AgentLauncher, fileSystem: MemoryFileSystem, chatId: ChatId): Promise<void> => {
   await until(async () => {
     await read(launcher, chatId, 0);
     await read(launcher, chatId, rowsOf(fileSystem, chatId).length);
@@ -129,9 +130,9 @@ const launchGated = (
   };
 };
 
-const lockOf = (chatId: string): string => chatLeadershipNames(projectId, chatId).lock;
+const lockOf = (chatId: ChatId): string => chatLeadershipNames(projectId, chatId).lock;
 
-const lockHeld = async (chatId: string): Promise<boolean> => {
+const lockHeld = async (chatId: ChatId): Promise<boolean> => {
   const held = await heldLocks();
   return held.includes(lockOf(chatId));
 };
@@ -139,7 +140,7 @@ const lockHeld = async (chatId: string): Promise<boolean> => {
 describe('a run no driver holds', () => {
   it('should be abandoned by a tab that first read its chat before the run began', async () => {
     const fileSystem = memoryFileSystem();
-    const chatId = 'chat-orphaned-late';
+    const chatId = testChatId('chat-orphaned-late');
     const viewer = launch(fileSystem, 'tab-b');
     /* This tab opens the chat while nothing runs in it. */
     await read(viewer, chatId, 0);
@@ -158,7 +159,7 @@ describe('a run no driver holds', () => {
 
   it('should be abandoned once storage takes writes again, after a write it refused ended the incarnation', async () => {
     const { fileSystem, storage } = fillable();
-    const chatId = 'chat-storage-full';
+    const chatId = testChatId('chat-storage-full');
     const { launcher, streaming, release } = launchGated(fileSystem);
     expect(await start(launcher, chatId, testRunId('run-1'))).toMatchObject({ status: 'applied' });
     await streaming;
@@ -179,7 +180,7 @@ describe('a run no driver holds', () => {
 
   it('should be asked for at a bounded rate while storage keeps refusing the write that would end it', async () => {
     const { fileSystem, storage } = fillable();
-    const chatId = 'chat-storage-stays-full';
+    const chatId = testChatId('chat-storage-stays-full');
     const { launcher, streaming, release } = launchGated(fileSystem);
     expect(await start(launcher, chatId, testRunId('run-1'))).toMatchObject({ status: 'applied' });
     await streaming;

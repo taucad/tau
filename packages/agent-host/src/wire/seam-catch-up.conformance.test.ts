@@ -9,6 +9,7 @@ import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createAgentLauncher } from '#launchers/agent-launcher.js';
 import { createNodeChatStore } from '#node.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const rows = (texts: readonly string[]): string =>
@@ -53,7 +54,7 @@ describe('SeamCatchUp production conformance', () => {
       });
       const controller = new AbortController();
       const iterator = launcher
-        .catchUp({ chatId: 'conformance', limit: 1, maxBytes: 1024, signal: controller.signal })
+        .catchUp({ chatId: testChatId('conformance'), limit: 1, maxBytes: 1024, signal: controller.signal })
         [Symbol.asyncIterator]();
       onTestFinished(async () => {
         controller.abort();
@@ -155,14 +156,16 @@ describe('SeamCatchUp source health conformance', () => {
     'should refuse a retired cursor-zero source and acknowledge an unqualified reread after %s',
     async (schedule) => {
       const { launcher, path } = await healthFixture(schedule === 'replacement' ? 'quarantined alpha\n' : '');
-      const first = await launcher.read({ chatId: 'health', cursor: 0, limit: 16, maxBytes: 1024 });
+      const first = await launcher.read({ chatId: testChatId('health'), cursor: 0, limit: 16, maxBytes: 1024 });
       if (first.status !== 'batch') {
         throw new Error('Expected first authoritative health.');
       }
-      await (schedule === 'replacement' ? writeFile(path, 'quarantined bravo\n') : launcher.host.ledger('health'));
+      await (schedule === 'replacement'
+        ? writeFile(path, 'quarantined bravo\n')
+        : launcher.host.ledger(testChatId('health')));
       const controller = readDeadline();
       const next = await launcher.read({
-        chatId: 'health',
+        chatId: testChatId('health'),
         cursor: 0,
         sourceGeneration: first.sourceGeneration,
         sourceHealth: first.sourceHealth,
@@ -171,14 +174,16 @@ describe('SeamCatchUp source health conformance', () => {
         signal: controller.signal,
       });
       expect(controller.signal.aborted).toBe(false);
-      expect(next).toMatchObject({ status: 'refused', chatId: 'health', reason: 'identity-mismatch' });
-      const reread = await launcher.read({ chatId: 'health', cursor: 0, limit: 16, maxBytes: 1024 });
+      expect(next).toMatchObject({ status: 'refused', chatId: testChatId('health'), reason: 'identity-mismatch' });
+      const reread = await launcher.read({ chatId: testChatId('health'), cursor: 0, limit: 16, maxBytes: 1024 });
       expect(reread).toMatchObject({ status: 'batch', nextCursor: 0, endCursor: 0, sourceHealth: first.sourceHealth });
       if (reread.status !== 'batch') {
         throw new Error('Expected replacement health after the unqualified reread.');
       }
       expect(reread.sourceGeneration).not.toBe(first.sourceGeneration);
-      await expect(launcher.read({ chatId: 'health', cursor: 1, limit: 16, maxBytes: 1024 })).resolves.toMatchObject({
+      await expect(
+        launcher.read({ chatId: testChatId('health'), cursor: 1, limit: 16, maxBytes: 1024 }),
+      ).resolves.toMatchObject({
         status: 'refused',
         reason: 'identity-mismatch',
       });
@@ -188,7 +193,7 @@ describe('SeamCatchUp source health conformance', () => {
   it('should publish captured quarantine health even when every kept row is opaque', async () => {
     const { launcher } = await healthFixture(rows(['kept']) + 'malformed complete line\n');
     const frames = [];
-    for await (const frame of launcher.catchUp({ chatId: 'health', limit: 16, maxBytes: 1024 })) {
+    for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit: 16, maxBytes: 1024 })) {
       frames.push(frame);
     }
     expect(frames.at(-1)).toMatchObject({ type: 'validated', position: { cursor: 1 }, health: damaged });
@@ -207,7 +212,7 @@ describe('SeamCatchUp source health conformance', () => {
     };
     const { launcher } = await healthFixture(JSON.stringify(event) + '\n');
     const frames = [];
-    for await (const frame of launcher.catchUp({ chatId: 'health', limit: 16, maxBytes: 1024 })) {
+    for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit: 16, maxBytes: 1024 })) {
       frames.push(frame);
     }
     expect(frames.at(-1)).toMatchObject({
@@ -221,11 +226,17 @@ describe('SeamCatchUp source health conformance', () => {
     async (owner) => {
       const { launcher } = await healthFixture('');
       if (owner !== 'filesystem') {
-        await launcher.host.ledger('health');
+        await launcher.host.ledger(testChatId('health'));
       }
       const controller = readDeadline();
       const read = owner === 'native' ? launcher.host.read : launcher.read;
-      const answer = await read({ chatId: 'health', cursor: 0, limit: 16, maxBytes: 1024, signal: controller.signal });
+      const answer = await read({
+        chatId: testChatId('health'),
+        cursor: 0,
+        limit: 16,
+        maxBytes: 1024,
+        signal: controller.signal,
+      });
       expect(controller.signal.aborted).toBe(false);
       expect(answer).toMatchObject({
         status: 'batch',
@@ -241,7 +252,9 @@ describe('SeamCatchUp source health conformance', () => {
   it('should preserve captured health then deliver an appended quarantine without advancing the row cursor', async () => {
     const original = rows(['one', 'two']);
     const { launcher, path } = await healthFixture(original);
-    const iterator = launcher.catchUp({ chatId: 'health', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const iterator = launcher
+      .catchUp({ chatId: testChatId('health'), limit: 1, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     onTestFinished(async () => {
       await iterator.return?.();
     });
@@ -258,7 +271,7 @@ describe('SeamCatchUp source health conformance', () => {
     }
     const controller = readDeadline();
     const request = {
-      chatId: 'health',
+      chatId: testChatId('health'),
       ...proof.position,
       limit: 16,
       maxBytes: 1024,
@@ -312,7 +325,7 @@ describe('SeamCatchUp compact fact conformance', () => {
     ];
     const { launcher } = await healthFixture(events.map((event) => JSON.stringify(event)).join('\n') + '\n');
     const frames = [];
-    for await (const frame of launcher.catchUp({ chatId: 'health', limit: 16, maxBytes: 4096 })) {
+    for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit: 16, maxBytes: 4096 })) {
       frames.push(frame);
     }
     const pages = frames.filter((frame) => frame.type === 'page');
@@ -360,7 +373,7 @@ describe('SeamCatchUp compact fact conformance', () => {
     }));
     const { launcher } = await healthFixture(events.map((event) => JSON.stringify(event)).join('\n') + '\n');
     const frames = [];
-    for await (const frame of launcher.catchUp({ chatId: 'health', limit: 16, maxBytes: 1024 })) {
+    for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit: 16, maxBytes: 1024 })) {
       frames.push(frame);
     }
     const pages = frames.filter((frame) => frame.type === 'page');
@@ -402,7 +415,7 @@ describe('SeamCatchUp physical duplicate row conformance', () => {
     const { launcher } = await healthFixture(events.map((event) => JSON.stringify(event)).join('\n') + '\n');
     let compact = emptyChatLedger;
     const frames: CatchUpFrame[] = [];
-    for await (const frame of launcher.catchUp({ chatId: 'health', limit, maxBytes: 16_384 })) {
+    for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit, maxBytes: 16_384 })) {
       frames.push(frame);
       if (frame.type === 'page') {
         const result = foldProjectionFacts({ ledger: compact, answer: frame.answer });
@@ -423,7 +436,7 @@ describe('SeamCatchUp physical duplicate row conformance', () => {
     while (raw.position.cursor < events.length) {
       // oxlint-disable-next-line no-await-in-loop -- each page uses the preceding physical boundary.
       const answer = await launcher.read({
-        chatId: 'health',
+        chatId: testChatId('health'),
         cursor: raw.position.cursor,
         limit,
         maxBytes: 16_384,
@@ -462,7 +475,7 @@ describe('SeamCatchUp physical duplicate row conformance', () => {
       const { launcher, path } = await healthFixture(line(0) + line(0) + line(1));
       const capture = async () => {
         const frames: CatchUpFrame[] = [];
-        for await (const frame of launcher.catchUp({ chatId: 'health', limit, maxBytes: 16_384 })) {
+        for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit, maxBytes: 16_384 })) {
           frames.push(frame);
         }
         return frames;
@@ -497,7 +510,7 @@ describe('SeamCatchUp physical duplicate row conformance', () => {
       expect(ledger.applied['cmd-2']?.cursor).toBe(4);
       expect(ledger.anomalies.filter((anomaly) => anomaly.kind === 'opaque')).toHaveLength(kind === 'opaque' ? 3 : 0);
       expect(ledger.anomalies.filter((anomaly) => anomaly.kind === 'order')).toEqual([]);
-      const raw = await launcher.read({ chatId: 'health', cursor: 0, limit: 16, maxBytes: 16_384 });
+      const raw = await launcher.read({ chatId: testChatId('health'), cursor: 0, limit: 16, maxBytes: 16_384 });
       expect(raw).toMatchObject({ status: 'batch', nextCursor: 5, endCursor: 5 });
       const rawFold = foldReadAnswer(emptyChatLedger, raw);
       if (rawFold.kind !== 'folded') {
@@ -505,7 +518,7 @@ describe('SeamCatchUp physical duplicate row conformance', () => {
       }
       expect(rawFold.ledger.applied['cmd-2']?.cursor).toBe(4);
       expect(rawFold.ledger).toEqual(ledger);
-      const native = await launcher.host.ledger('health');
+      const native = await launcher.host.ledger(testChatId('health'));
       expect(native.position.cursor).toBe(5);
       expect(native.applied['cmd-2']?.cursor).toBe(4);
       expect({ ...native, position: ledger.position }).toEqual(ledger);
@@ -536,7 +549,7 @@ describe('SeamCatchUp execution-only fact conformance', () => {
     };
     const { launcher } = await healthFixture(JSON.stringify(original) + '\n' + JSON.stringify(event) + '\n');
     const frames: CatchUpFrame[] = [];
-    for await (const frame of launcher.catchUp({ chatId: 'health', limit: 16, maxBytes: 65_536 })) {
+    for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit: 16, maxBytes: 65_536 })) {
       frames.push(frame);
     }
     const page = frames.find((frame) => frame.type === 'page');
@@ -558,7 +571,7 @@ describe('SeamCatchUp execution-only fact conformance', () => {
     const compact = foldProjectionFacts({ ledger: emptyChatLedger, answer: page.answer });
     const raw = foldReadAnswer(
       emptyChatLedger,
-      await launcher.read({ chatId: 'health', cursor: 0, limit: 16, maxBytes: 65_536 }),
+      await launcher.read({ chatId: testChatId('health'), cursor: 0, limit: 16, maxBytes: 65_536 }),
     );
     expect(compact).toEqual(raw);
   });
@@ -567,7 +580,9 @@ describe('SeamCatchUp execution-only fact conformance', () => {
 describe('SeamCatchUp direct input bounds', () => {
   it('should reject a compact boundary page exceeding the shared row cap', async () => {
     const { launcher } = await healthFixture(rows(Array.from({ length: 17 }, (_, index) => String(index))));
-    const iterator = launcher.catchUp({ chatId: 'health', limit: 16, maxBytes: 16_384 })[Symbol.asyncIterator]();
+    const iterator = launcher
+      .catchUp({ chatId: testChatId('health'), limit: 16, maxBytes: 16_384 })
+      [Symbol.asyncIterator]();
     try {
       const first = await iterator.next();
       if (first.done === true || first.value.type !== 'page') {
@@ -586,7 +601,7 @@ describe('SeamCatchUp direct input bounds', () => {
   it('should budget the complete page frame including identity and cursor fields', async () => {
     const { launcher } = await healthFixture(rows(Array.from({ length: 20 }, (_, index) => String(index))));
     const encoder = new TextEncoder();
-    for await (const frame of launcher.catchUp({ chatId: 'health', limit: 16, maxBytes: 900 })) {
+    for await (const frame of launcher.catchUp({ chatId: testChatId('health'), limit: 16, maxBytes: 900 })) {
       if (frame.type === 'page') {
         expect(frame.answer.facts.length).toBeGreaterThan(0);
         expect(frame.answer.facts.length).toBeLessThanOrEqual(16);
@@ -604,7 +619,7 @@ describe('SeamCatchUp direct input bounds', () => {
     { limit: 1, maxBytes: Number.NaN },
   ])('should reject malformed direct request before emitting a page: %j', async (bounds) => {
     const { launcher } = await healthFixture(rows(Array.from({ length: 20 }, (_, index) => String(index))));
-    const iterator = launcher.catchUp({ chatId: 'health', ...bounds })[Symbol.asyncIterator]();
+    const iterator = launcher.catchUp({ chatId: testChatId('health'), ...bounds })[Symbol.asyncIterator]();
     try {
       await expect(iterator.next()).rejects.toThrow();
     } finally {

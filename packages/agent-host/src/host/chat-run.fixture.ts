@@ -13,9 +13,9 @@ import type { ChatLedger, LogRowBody } from '#log/chat-ledger.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import type { CommandId } from '#wire/ids.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
-export const chatId = 'chat-1';
+export const chatId = testChatId('chat-1');
 
 /**
  * A `run.lifecycle` body; M1's extra fields ride the loose row.

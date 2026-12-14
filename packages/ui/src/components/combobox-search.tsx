@@ -175,8 +175,8 @@ export function ComboBoxSearchHeader({
     return (
       <DrawerBar data-slot='combobox-search-header' className={stickyHeaderClassName}>
         {heading('sr-only')}
-        {/* The list's own field, so arrows and Enter drive the rows; drawn as the chrome search (44 px, row text, a
-            20 px glyph inset 12, OP33). */}
+        {/* The list's own field, so arrows and Enter drive the rows; drawn as the chrome search (36 px, the one
+            phone field height, row text, a 20 px glyph inset 8). */}
         <div className='min-w-0 flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5'>
           <CommandInput
             autoFocus

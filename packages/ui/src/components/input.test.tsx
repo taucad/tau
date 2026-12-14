@@ -48,12 +48,12 @@ describe('Input inline variant', () => {
     expect(screen.getByRole('textbox', { name: 'Model name' }).className).not.toMatch(/shape-round/);
   });
 
-  it('should take the dense 28px height and a chrome phone height when asked', () => {
+  it('should take the dense 28px height, and keep the one 36px phone height in a chrome slot', () => {
     render(<Input aria-label='Model name' fieldSize='dense' controlSize='chrome' />);
 
     expect(screen.getByRole('textbox', { name: 'Model name' })).toHaveClass(
       '[--field-height:--spacing(7)]',
-      'max-md:[--field-height:var(--chrome-size)]',
+      'max-md:[--field-height:var(--control-size)]',
     );
   });
 

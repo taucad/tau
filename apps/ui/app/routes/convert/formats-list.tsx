@@ -24,7 +24,7 @@ export function FormatsList({ formats, isLoading }: FormatsListProps): React.JSX
         </Heading>
         {isLoading ? undefined : <span className='text-xs text-muted-foreground tabular-nums'>{formats.length}</span>}
       </div>
-      {/* A page search field: 44px at phone width (OP33). */}
+      {/* A page search field: the one 36px phone field height. */}
       <SearchInput
         aria-label='Search input formats'
         controlSize='chrome'

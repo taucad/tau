@@ -192,7 +192,7 @@ export default function CadCommunity(): React.JSX.Element {
         className='gap-x-4 gap-y-3'
         action={
           <div className='ml-auto flex w-full items-center touch-gap-2 touch-reach-y-1 sm:w-auto'>
-            {/* The page's search field and the one Filter control beside it, both 44px at phone width (OP33, OP7). */}
+            {/* The page's search field and the one Filter control beside it, both 36px at phone width (one field height, OP7). */}
             <SearchInput
               ref={adoptSearch}
               aria-label='Search examples'

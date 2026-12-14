@@ -47,7 +47,8 @@ describe('FieldTrigger', () => {
 
     const trigger = screen.getByRole('button', { name: 'Location' });
     expect(trigger).toHaveAttribute('data-placeholder');
-    expect(trigger).toHaveClass('max-md:[--field-height:var(--chrome-size)]');
+    // One field height on a phone (2026-12-14): a chrome slot draws the field at the control size.
+    expect(trigger).toHaveClass('max-md:[--field-height:var(--control-size)]');
   });
 
   it('should show a fixed value as a named group with no chevron and no press', () => {

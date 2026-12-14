@@ -210,6 +210,24 @@ export const completeDocuments = (
       .map(([document]) => document),
   );
 
+/**
+ * The precache key of a hashed file asked for with a query string, which the catalogue lists without one: a font a
+ * stylesheet names as `codicon-<hash>.ttf?<digest>` is the catalogue's `codicon-<hash>.ttf`. Only a hashed file (its
+ * key is its URL) is matched this way, since its name fixes its bytes whatever the query; a revisioned file is not.
+ */
+const hashedKeyWithoutQuery = (url: string, cacheKeyFor: (url: string) => string | undefined): string | undefined => {
+  if (!URL.canParse(url)) {
+    return undefined;
+  }
+  const bare = new URL(url);
+  if (bare.search === '') {
+    return undefined;
+  }
+  bare.search = '';
+  const key = cacheKeyFor(bare.href);
+  return key === bare.href ? key : undefined;
+};
+
 /** Where a stored response for a subresource is: the cache name and the key it is stored under. */
 export type StoredLocation = Readonly<{ cacheName: string; key: string }>;
 
@@ -219,6 +237,7 @@ export type StoredLocation = Readonly<{ cacheName: string; key: string }>;
  *
  * A hashed file stored in the precache by another version of the worker (the precache is shared, and activation keeps
  * the previous activated version's entries, {@link activateVersion}) is answered from there too: its URL names its bytes.
+ * So is a hashed file asked for with a query string ({@link hashedKeyWithoutQuery}).
  *
  * @param input - The request's URL, the precache key lookup, what each cache holds, and the two cache names.
  * @returns The stored location, or `undefined`.
@@ -233,7 +252,7 @@ export const subresourceKey = (
     assetCacheName: string;
   }>,
 ): StoredLocation | undefined => {
-  const key = input.cacheKeyFor(input.url) ?? input.url;
+  const key = input.cacheKeyFor(input.url) ?? hashedKeyWithoutQuery(input.url, input.cacheKeyFor) ?? input.url;
   if (input.precached.has(key)) {
     return { cacheName: input.precacheName, key };
   }

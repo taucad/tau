@@ -219,6 +219,15 @@ describe('subresourceKey', () => {
     expect(locate(lazy, [], [lazy])).toStrictEqual({ cacheName: 'tau-assets', key: lazy });
   });
 
+  it('should answer a hashed file asked for with a query string from its catalogued key', () => {
+    expect(locate(`${root}?9aab6318a6710999273bab9c78a9fd71`, [root])).toStrictEqual({
+      cacheName: 'tau-precache',
+      key: root,
+    });
+    expect(locate(`${root}?v=1`, [])).toBeUndefined();
+    expect(locate(`${shell}?v=1`, [shellKey])).toBeUndefined();
+  });
+
   it('should give a miss no answer, so the request stays the browser’s own (D1, D3)', () => {
     expect(locate(consent, [root])).toBeUndefined();
     expect(locate(shell, [`${shell}?__WB_REVISION__=old`])).toBeUndefined();

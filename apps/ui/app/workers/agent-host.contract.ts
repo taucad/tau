@@ -390,22 +390,6 @@ export const agentHostAdmissionConfigSchema = z.strictObject({
 });
 
 /**
- * Wire validator for {@link AgentHostExternalAgent}.
- *
- * `acp` is a daemon-spawned adapter and needs nothing beyond the agent id and,
- * optionally, the adapter's own model id.
- *
- * @public
- */
-export const agentHostExternalAgentSchema = z.strictObject({
-  kind: z.literal('acp'),
-  hostId: z.string().min(1).max(256).optional(),
-  id: nonEmptyString,
-  model: nonEmptyString.optional(),
-  config: z.record(nonEmptyString, z.union([z.string(), z.boolean()])).optional(),
-});
-
-/**
  * Wire validator for {@link AgentHostExternalContext}.
  *
  * @public

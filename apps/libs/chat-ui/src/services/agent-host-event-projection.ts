@@ -1389,7 +1389,6 @@ const agentHostApprovalSchema = z.object({
   agentId: z.string().optional(),
   login: agentHostLoginSchema.optional(),
   context: agentHostApprovalContextSchema.optional(),
-  shell: shellApprovalPayloadSchema.optional(),
   request: z.object({ title: z.string().optional(), input: z.json().optional() }).optional(),
 });
 
@@ -1403,8 +1402,18 @@ const agentHostApprovalSchema = z.object({
  * @returns The approval, or `undefined` when the part is not one.
  * @public
  */
-export const parseAgentHostApproval = (input: unknown): AgentHostApproval | undefined =>
-  agentHostApprovalSchema.safeParse(input).data;
+export const parseAgentHostApproval = (input: unknown): AgentHostApproval | undefined => {
+  const approval = agentHostApprovalSchema.safeParse(input).data;
+  if (approval === undefined) {
+    return undefined;
+  }
+  /* The shell detail is read on its own: one this build does not read is lost alone, and the approval still renders. */
+  const shell =
+    typeof input === 'object' && input !== null && 'shell' in input
+      ? shellApprovalPayloadSchema.safeParse(input.shell).data
+      : undefined;
+  return shell === undefined ? approval : { ...approval, shell };
+};
 
 const approvalChunks = (
   event: Extract<PresentationEvent, { readonly type: 'interrupt.recorded' }>,

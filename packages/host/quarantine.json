@@ -52,6 +52,19 @@
       "created": "2026-12-09",
       "expires": "2026-12-23",
       "evidence": "2 flake events (same-hash 1, retry 1) in its last 55 executions; runs 47692162576, 48247925814"
+    },
+    {
+      "test": "src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 374,
+      "tracker": "taucad/tau-brain",
+      "class": "timing-budget",
+      "created": "2026-12-14",
+      "expires": "2026-12-28",
+      "evidence": "3 flake events (retry 3) in its last 136 executions; runs 48197543829, 49180003119, 49218536867"
     }
   ]
 }

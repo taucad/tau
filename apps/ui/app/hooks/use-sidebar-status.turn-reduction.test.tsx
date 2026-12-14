@@ -40,10 +40,15 @@ import {
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { selectVisibleChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { refusalOfGesture } from '#utils/run-auto-resume-plan.js';
-import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#services/agent-ids.fixture.js';
+import {
+  testChatId,
+  testCommandId,
+  testMessageId,
+  testRunId,
+  testStartupRequestId,
+  testToolCallId,
+} from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { examplePrefixedId } from '@taucad/ids/testing';
-import { idPrefix } from '@taucad/ids';
 
 const keyWcA = routeKeyFixture('wc_a');
 const keyWcB = routeKeyFixture('wc_b');
@@ -2122,7 +2127,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
       ...device.record(chatId),
       messages: [seed],
       startupRequest: {
-        id: examplePrefixedId(idPrefix.request, 'seed'),
+        id: testStartupRequestId('seed'),
         kind: 'regenerate-tail',
         messageId: seed.id,
         message: seed,
@@ -2438,7 +2443,7 @@ describe('review round 1: the edge cases', () => {
       ...device.record(chatId),
       messages: [seed],
       startupRequest: {
-        id: examplePrefixedId(idPrefix.request, 'seed'),
+        id: testStartupRequestId('seed'),
         kind: 'regenerate-tail',
         messageId: seed.id,
         message: seed,

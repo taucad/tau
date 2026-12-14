@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import type { KernelProvider, KernelIssue, IssueSeverity } from '@taucad/runtime';
-import { idPrefix, languageFromKernel } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateChatStartupRequestId } from '@taucad/project-core/chat-id';
+import { languageFromKernel } from '@taucad/types/constants';
 import { formatViewerIssue, ViewerIssues as ViewerIssuesBar } from '@taucad/workbench-panes/shell/viewer-issues';
 import type { ViewerIssueLocation, ViewerNotice } from '@taucad/workbench-panes/shell/viewer-issues';
 import { MarkdownViewer } from '@taucad/editor-ui/components/markdown/markdown-viewer';
@@ -209,7 +209,7 @@ function ChatFixInChat({ handlerRef }: { readonly handlerRef: React.RefObject<Fi
           name: 'New chat',
           messages: [message],
           startupRequest: {
-            id: generatePrefixedId(idPrefix.request),
+            id: generateChatStartupRequestId(),
             kind: 'regenerate-tail',
             messageId: message.id,
             message,

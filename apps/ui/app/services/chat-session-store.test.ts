@@ -77,10 +77,12 @@ import {
   testCommandId,
   testMessageId,
   testRunId,
+  testStartupRequestId,
   testToolCallId,
   testTurnId,
 } from '#services/agent-ids.fixture.js';
-import { chatIdSchema, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
 
 const keyProjA = routeKeyFixture('proj_a');
 const keyProjB = routeKeyFixture('proj_b');
@@ -343,14 +345,13 @@ function publishAdmission(
 
 describe('startupRunIdOf', () => {
   /* A reload re-sends the seed's start under the run its startup request names, so no request may mint a fresh run. */
-  it('should derive the same run from the same startup request, whatever its shape', () => {
-    expect(startupRunIdOf({ id: 'req_0123456789ABCDEFGHijk' })).toBe('run_0123456789ABCDEFGHijk');
-    for (const id of ['0f8fad5b-d9cb-469f-a165-70867728950e', 'req_stale_seed_read', 'x']) {
-      expect(runIdSchema.safeParse(startupRunIdOf({ id })).success, id).toBe(true);
-      expect(startupRunIdOf({ id }), id).toBe(startupRunIdOf({ id }));
-    }
-    expect(startupRunIdOf({ id: '0f8fad5b-d9cb-469f-a165-70867728950e' })).not.toBe(
-      startupRunIdOf({ id: '7c9e6679-7425-40de-944b-e07fc1f90ae7' }),
+  it('should derive the same run from the same startup request, under its body', () => {
+    const id = chatStartupRequestIdSchema.parse('csr_0123456789ABCDEFGHijk');
+
+    expect(startupRunIdOf({ id })).toBe('run_0123456789ABCDEFGHijk');
+    expect(startupRunIdOf({ id })).toBe(startupRunIdOf({ id }));
+    expect(startupRunIdOf({ id: testStartupRequestId('first') })).not.toBe(
+      startupRunIdOf({ id: testStartupRequestId('second') }),
     );
   });
 });
@@ -1075,7 +1076,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         ? chatRow(chatId, projectId, {
             messages: [seed],
             startupRequest: {
-              id: 'req_cold_seed',
+              id: testStartupRequestId('req_cold_seed'),
               kind: 'regenerate-tail',
               messageId: seed.id,
               message: seed,
@@ -1127,7 +1128,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       chatRow(chatId, projectId, {
         messages: [seed],
         startupRequest: {
-          id: testRunId('req_remote_seed'),
+          id: testStartupRequestId('req_remote_seed'),
           kind: 'regenerate-tail',
           messageId: seed.id,
           message: seed,
@@ -1194,7 +1195,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     remoteReads[1]?.resolve();
     await newerRefresh;
     await vi.waitFor(() => {
-      expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith(chatId, testRunId('req_remote_seed'));
+      expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith(chatId, testStartupRequestId('req_remote_seed'));
     });
     expect(hostCommand).not.toHaveBeenCalled();
     await vi.waitFor(() => {
@@ -1219,7 +1220,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         chatRow('chat_seed_waiting_ack', 'project_seed_waiting_ack', {
           messages: [seed],
           startupRequest: {
-            id: 'req_seed_waiting_ack',
+            id: testStartupRequestId('req_seed_waiting_ack'),
             kind: 'regenerate-tail',
             messageId: seed.id,
             message: seed,
@@ -1311,7 +1312,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       reloaded.startPendingSeed(testChatId('chat_seed_waiting_ack'));
       await vi.waitFor(() => {
         expect(hostCommand).toHaveBeenCalledOnce();
-        expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith('chat_seed_waiting_ack', 'req_seed_waiting_ack');
+        expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith(
+          'chat_seed_waiting_ack',
+          testStartupRequestId('req_seed_waiting_ack'),
+        );
       });
       reloaded.startPendingSeed(testChatId('chat_seed_waiting_ack'));
       expect(hostCommand).toHaveBeenCalledOnce();
@@ -1339,7 +1343,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         chatRow(chatId, projectId, {
           messages: [seed],
           startupRequest: {
-            id: `req_seed_${failure}`,
+            id: testStartupRequestId(`req_seed_${failure}`),
             kind: 'regenerate-tail',
             messageId: seed.id,
             message: seed,
@@ -1442,7 +1446,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       const row = chatRow(chatId, projectId, {
         messages: [seed],
         startupRequest: {
-          id: 'req_seed_host_load',
+          id: testStartupRequestId('req_seed_host_load'),
           kind: 'regenerate-tail',
           messageId: seed.id,
           message: seed,
@@ -1554,7 +1558,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     stored = chatRow(chatId, projectId, {
       messages: [seed],
       startupRequest: {
-        id: 'req_stale_seed_read',
+        id: testStartupRequestId('req_stale_seed_read'),
         kind: 'regenerate-tail',
         messageId: seed.id,
         message: seed,
@@ -1596,7 +1600,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       chatRow(chatId, projectId, {
         messages: [seed],
         startupRequest: {
-          id: testRunId('req_seed_before_start'),
+          id: testStartupRequestId('req_seed_before_start'),
           kind: 'regenerate-tail',
           messageId: seed.id,
           message: seed,
@@ -1737,7 +1741,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     let stored = chatRow(chatId, projectId, {
       messages: [seed],
       startupRequest: {
-        id: 'req_seed_superseded',
+        id: testStartupRequestId('req_seed_superseded'),
         kind: 'regenerate-tail',
         messageId: seed.id,
         message: seed,
@@ -1827,14 +1831,14 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       expect(hostCommand).toHaveBeenCalledTimes(1);
       expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(true);
     });
-    expect(stored.startupRequest?.id).toBe('req_seed_superseded');
+    expect(stored.startupRequest?.id).toBe(testStartupRequestId('req_seed_superseded'));
     expect(deps.consumeChatStartupRequest).not.toHaveBeenCalled();
 
     await store.requestTurn(chatId, { kind: 'send', message: manual, requestId: testRunId('req_manual_after_seed') });
     await vi.waitFor(() => {
       expect(hostCommand).toHaveBeenCalledTimes(2);
     });
-    expect(stored.startupRequest?.id).toBe('req_seed_superseded');
+    expect(stored.startupRequest?.id).toBe(testStartupRequestId('req_seed_superseded'));
     expect(deps.consumeChatStartupRequest).not.toHaveBeenCalled();
     manualAnswer.resolve({
       commandId: startCommandIdOf(testRunId('req_manual_after_seed')),
@@ -1844,9 +1848,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       cursor: 0,
     });
     await vi.waitFor(() => {
-      expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith(chatId, 'req_seed_superseded');
+      expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith(chatId, testStartupRequestId('req_seed_superseded'));
     });
-    expect(stored.startupRequest?.id).toBe('req_seed_superseded');
+    expect(stored.startupRequest?.id).toBe(testStartupRequestId('req_seed_superseded'));
     const manualRows = [
       lifecycleRow(0, 'admitted', testRunId('req_manual_after_seed')),
       logRow(1, {
@@ -1889,7 +1893,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       },
       { timeout: 5000 },
     );
-    expect(deps.consumeChatStartupRequest).toHaveBeenLastCalledWith(chatId, 'req_seed_superseded');
+    expect(deps.consumeChatStartupRequest).toHaveBeenLastCalledWith(
+      chatId,
+      testStartupRequestId('req_seed_superseded'),
+    );
     await settle();
     expect(reloadedSession.messages.some((message) => message.id === seed.id)).toBe(false);
     expect(reloadedSession.messages.filter((message) => message.id === manual.id)).toHaveLength(1);

@@ -4,7 +4,7 @@
  * on the same HA0-shaped harness as `chat-session-store.turn-only.test.ts`: the real store, its real session machine
  * and the machine's real admission over an in-memory device.
  */
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/chat-projection.fixture.js';
@@ -40,8 +40,6 @@ import {
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Device, Log, Respond, Tab } from '#services/chat-session-store.turn-release.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { examplePrefixedId } from '@taucad/ids/testing';
-import { idPrefix } from '@taucad/ids';
 
 vi.mock('#machines/inspector.js', () => ({ inspect: undefined }));
 
@@ -111,7 +109,7 @@ const seeded = (chatId: string): Device => {
     createdAt: 0,
     updatedAt: 0,
     startupRequest: {
-      id: examplePrefixedId(idPrefix.request, 'seed'),
+      id: testStartupRequestId('seed'),
       kind: 'regenerate-tail',
       messageId: seedMessage.id,
       message: seedMessage,

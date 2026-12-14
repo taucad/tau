@@ -544,13 +544,14 @@ export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: s
 
 /**
  * An attempt key as the placement answers it. The placement stores the key in its lease records, and
- * `@taucad/revisions` declares it again without the chat id kind it cannot import, so the chat id it answers is text:
- * a consumer reads it against the chat it asked about, or parses it and leaves the one lease that does not parse.
+ * `@taucad/revisions` declares it again without the chat and turn id kinds, so the chat and turn ids it answers are
+ * text: a consumer reads them against the attempt it asked about, or parses them and leaves the one lease that does not
+ * parse.
  *
  * @public
  */
 export type PlacedAttemptKey = {
-  readonly [Field in keyof TurnAttemptKey]: Field extends 'chatId' ? string : TurnAttemptKey[Field];
+  readonly [Field in keyof TurnAttemptKey]: Field extends 'chatId' | 'turnId' ? string : TurnAttemptKey[Field];
 };
 
 /** What every verb that addresses one attempt takes: the request id every answer echoes (D14), and the key. @public */
@@ -599,10 +600,10 @@ export type TurnSettlementRow = Readonly<{ runId: string; attempt: number }> &
     | (Omit<TurnFailedLogEvent, keyof LogEventBase> & Readonly<{ code?: string | undefined }>)
   );
 
-/** A settlement row as the placement answers it: its chat id is text, as in {@link PlacedAttemptKey}. @public */
+/** A settlement row as the placement answers it: its chat and turn ids are text, as in {@link PlacedAttemptKey}. @public */
 export type PlacedSettlementRow = TurnSettlementRow extends infer Row
   ? Row extends unknown
-    ? Omit<Row, 'chatId'> & Readonly<{ chatId: string }>
+    ? Omit<Row, 'chatId' | 'turnId'> & Readonly<{ chatId: string; turnId: string }>
     : never
   : never;
 

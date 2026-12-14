@@ -130,10 +130,10 @@ const requests = {
 /* Answers and facts are the session's own; the client checks only what it routes on. */
 const answerSchema = z.looseObject({ requestId: text, status: z.enum(['applied', 'replayed', 'refused']) });
 /*
- * A fact's key is read from a lease record, so its chat id stays text (`PlacedAttemptKey`): the facts replay on every
- * subscribe, and one lease whose chat id does not parse must not end the listen for every other lease.
+ * A fact's key is read from a lease record, so its chat and turn ids stay text (`PlacedAttemptKey`): the facts replay on
+ * every subscribe, and one lease whose chat or turn id does not parse must not end the listen for every other lease.
  */
-const placedKeySchema = keySchema.extend({ chatId: text });
+const placedKeySchema = keySchema.extend({ chatId: text, turnId: text });
 const factSchema = z.discriminatedUnion('kind', [
   z.looseObject({ kind: z.literal('settled'), key: placedKeySchema }),
   z.looseObject({ kind: z.literal('leaseHeld'), key: placedKeySchema, checkoutId: text }),

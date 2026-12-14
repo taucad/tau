@@ -29,7 +29,14 @@ import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#wai
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
-import type { MessageId } from '@taucad/project-core/chat-history-id';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
+
+/** A turn id the placement answers as text, read from a lease record; `undefined` for one no turn id parses. */
+const placedTurnIdOf = (turnId: string): TurnId | undefined => {
+  const parsed = turnIdSchema.safeParse(turnId);
+  return parsed.success ? parsed.data : undefined;
+};
 
 /** One running attempt, as M1 reaches it (D18 condition 9: a plain handle, not a child). */
 export type DriverHandle = Readonly<{
@@ -181,7 +188,13 @@ export const createChatRunEffects = (
       if (fact.key.chatId !== input.chatId || (fact.kind === 'settled' && fact.row.chatId !== input.chatId)) {
         continue;
       }
-      const key: TurnAttemptKey = { ...fact.key, chatId: input.chatId };
+      /* Its turn id is text too: a fact whose turn id does not parse names no attempt here, and is skipped alone. */
+      const turnId = placedTurnIdOf(fact.key.turnId);
+      const rowTurnId = fact.kind === 'settled' ? placedTurnIdOf(fact.row.turnId) : turnId;
+      if (turnId === undefined || rowTurnId === undefined) {
+        continue;
+      }
+      const key: TurnAttemptKey = { ...fact.key, chatId: input.chatId, turnId };
       if (fact.kind === 'changed') {
         try {
           const { ledger, messageIds } = await services.append({
@@ -209,7 +222,7 @@ export const createChatRunEffects = (
         }
       }
       if (fact.kind === 'settled') {
-        deliver({ type: 'settlementPublished', key, row: { ...fact.row, chatId: input.chatId } });
+        deliver({ type: 'settlementPublished', key, row: { ...fact.row, chatId: input.chatId, turnId: rowTurnId } });
       }
     }
   };
@@ -230,10 +243,11 @@ export const createChatRunEffects = (
     }
     const held: TurnAttemptKey[] = [];
     for (const { key: placed, checkoutId } of answer.held) {
-      if (placed.chatId !== input.chatId) {
+      const turnId = placedTurnIdOf(placed.turnId);
+      if (placed.chatId !== input.chatId || turnId === undefined) {
         continue;
       }
-      const key: TurnAttemptKey = { ...placed, chatId: input.chatId };
+      const key: TurnAttemptKey = { ...placed, chatId: input.chatId, turnId };
       const run = ledger.runs[key.runId];
       if (run === undefined) {
         console.warn(

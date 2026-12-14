@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T20:52:57.058Z",
+  "updatedAt": "2026-12-14T20:54:29.408Z",
   "ingested": [
     {
       "run": 46500080568,
@@ -11,19 +11,6 @@
       "conclusion": "failure",
       "artifacts": 4,
       "counted": 315,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46506700300,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3102",
-      "sha": "ea3b807a323d4b42cc716c30f8e71667313aaf8b",
-      "at": "2026-11-30T20:54:22Z",
-      "conclusion": "cancelled",
-      "artifacts": 60,
-      "counted": 42563,
       "replayed": 0,
       "rejected": 0
     },
@@ -20794,6 +20781,32 @@
       "counted": 31362,
       "replayed": 31684,
       "rejected": 0
+    },
+    {
+      "run": 49389039702,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "e03dc3279f6e148ae312527781874fa7dd7e8b64",
+      "at": "2026-12-14T20:53:33Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49389856454,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "976cbae55a0b60f33c4794bec6e81c09b98f30f1",
+      "at": "2026-12-14T20:53:01Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21140,14 +21153,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 623,
-      "tests": 623,
+      "executions": 624,
+      "tests": 624,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T19:41:40Z",
+      "lastSeen": "2026-12-14T20:53:33Z",
       "targets": {
-        "vitest linux-x64 project=suites": 590
+        "vitest linux-x64 project=suites": 591
       }
     },
     "archive-core:test": {
@@ -97770,20 +97783,6 @@
       ],
       "openFailures": [
         {
-          "run": 46506700300,
-          "attempt": 1,
-          "at": "2026-11-30T20:54:22Z",
-          "hash": "2402785444181630485",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "ea3b807a323d4b42cc716c30f8e71667313aaf8b",
-          "lineage": "pr-3102",
-          "base": "c34c72bd7e37d8767d741e547ff48ea90434d465",
-          "execution": 229,
-          "variantExecution": 229,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46509150308,
           "attempt": 1,
           "at": "2026-11-30T21:10:25Z",
@@ -170193,20 +170192,6 @@
       ],
       "openFailures": [
         {
-          "run": 46506700300,
-          "attempt": 1,
-          "at": "2026-11-30T20:54:22Z",
-          "hash": "2402785444181630485",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "ea3b807a323d4b42cc716c30f8e71667313aaf8b",
-          "lineage": "pr-3102",
-          "base": "c34c72bd7e37d8767d741e547ff48ea90434d465",
-          "execution": 33,
-          "variantExecution": 33,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46513827940,
           "attempt": 1,
           "at": "2026-11-30T21:32:53Z",
@@ -171208,20 +171193,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46506700300,
-          "attempt": 1,
-          "at": "2026-11-30T20:54:22Z",
-          "hash": "2402785444181630485",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "ea3b807a323d4b42cc716c30f8e71667313aaf8b",
-          "lineage": "pr-3102",
-          "base": "c34c72bd7e37d8767d741e547ff48ea90434d465",
-          "execution": 33,
-          "variantExecution": 33,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 46509150308,
           "attempt": 1,
@@ -214083,7 +214054,6 @@
     }
   },
   "shadowTimedRuns": [
-    48177971125,
     48181035782,
     48181179829,
     48186321652,
@@ -214482,7 +214452,8 @@
     49374404809,
     49385217255,
     49385220194,
-    49385226007
+    49385226007,
+    49389856454
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-03": {

@@ -1,8 +1,8 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T22:04:05.288Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T22:05:33.570Z. Do not edit: the next run rewrites it.
 
-## Quarantined (17 of 20)
+## Quarantined (18 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed` | `apps/ui/quarantine.json` | [taucad/tau-brain#353](https://github.com/taucad/tau-brain/issues/353) | unreproduced | rifont | 2026-12-25 (11 d) |
 | `specs/framework-development.spec.ts > should render non-empty geometry through the framework development server` | `apps/react-e2e/quarantine.json` | [taucad/tau-brain#347](https://github.com/taucad/tau-brain/issues/347) | unreproduced | rifont | 2026-12-25 (11 d) |
 | `e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | `packages/agent-plugin/quarantine.json` | [taucad/tau-brain#371](https://github.com/taucad/tau-brain/issues/371) | unreproduced | rifont | 2026-12-28 (14 d) |
+| `src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up` | `packages/host/quarantine.json` | [taucad/tau-brain#374](https://github.com/taucad/tau-brain/issues/374) | timing-budget | rifont | 2026-12-28 (14 d) |
 
 ## Not quarantined, waiting on a person
 
@@ -30,7 +31,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | --- | --- | --- |
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
-| `host › src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
+| `ui-e2e › src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.sa…` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `ui › app/components/select-alignment.browser.test.tsx > should align the shipping Who can open the link select at 320 px in dark` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `ui-e2e › src/browser-agent-host.spec.ts > opfs browser agent host > records an orphan after reload and resumes only on the person’s gesture` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `host › src/revisions.privacy.test.ts > no machine identity enters a commit > keeps the OS login name and environment addresses out of every object a native host writes` | in the never-quarantine set (security boundary): it keeps gating (testing policy § 16.4) | none yet |
@@ -41,7 +42,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 195 | 2026-12-09 | 2026-12-16 |
+| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 196 | 2026-12-09 | 2026-12-16 |
 
 <details>
 <summary>32 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>

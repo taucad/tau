@@ -419,7 +419,20 @@ describe('clipPlanesForCameraBounds', () => {
     expect(far).toBeGreaterThan(near);
   });
 
-  it('should not reach the floor for an orthographic endpoint', () => {
+  it('should keep the orthographic 1e-9 floor', () => {
+    // The camera stands 1 in front of bounds a million units past the target: the margin passes the nearest corner.
+    const orthographic = clipPlanesForCameraBounds({
+      bounds: { min: [-0.1, -0.1, 999_999.9], max: [0.1, 0.1, 1_000_000.1] },
+      target: [0, 0, 0],
+      direction: [0, 0, 1],
+      distance: 1_000_001.1,
+      projection: 'orthographic',
+    });
+
+    expect(orthographic.near).toBeCloseTo(1_000_001.1 * 1e-9, 15);
+  });
+
+  it('should resolve orthographic frames with the orthographic floor', () => {
     for (const verticalSpan of [0.001, 1, 600, 1e5]) {
       for (const offset of [-1e4, 0, 1e4]) {
         const view = createView();
@@ -431,8 +444,14 @@ describe('clipPlanesForCameraBounds', () => {
         const frame = resolveCameraFrame({
           view: { ...view, target: viewTarget, verticalSpan, requestedVerticalFieldOfView: 0 },
         });
+        const bounded = clipPlanesForCameraBounds({
+          ...view,
+          target: viewTarget,
+          distance: frame.distance,
+          projection: 'orthographic',
+        });
 
-        expect(frame.clipping.near).toBeGreaterThan(frame.distance * cameraNearClipDistanceFraction);
+        expect(frame.clipping).toEqual(bounded);
       }
     }
   });

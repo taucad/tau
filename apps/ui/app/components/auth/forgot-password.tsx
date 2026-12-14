@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
 import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
-import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
+import { AuthCard } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -92,7 +92,6 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
               <Label htmlFor='email'>{localization.auth.email}</Label>
 
               <Input
-                className={authFieldClassName}
                 id='email'
                 name='email'
                 type='email'

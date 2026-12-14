@@ -2047,7 +2047,8 @@ export const ChatEditorFileTree = memo(function ({
             <SearchInput
               {...tree.getSearchInputElementProps()}
               placeholder='Filter files…'
-              className='h-7 min-w-0 flex-1 bg-background md:pointer-coarse:h-8'
+              fieldSize='dense'
+              className='min-w-0 flex-1'
               onBlur={undefined}
               onClear={() => {
                 tree.setSearch('');

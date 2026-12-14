@@ -1,6 +1,6 @@
 import Form from '@rjsf/core';
 import type { IChangeEvent } from '@rjsf/core';
-import { Check, ChevronDown, ChevronRight, Download, Info, OctagonAlert } from 'lucide-react';
+import { Check, ChevronRight, Download, Info, OctagonAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactElement } from 'react';
 import { useSelector } from '@xstate/react';
@@ -11,6 +11,7 @@ import type { ParameterManifest } from '@taucad/parameters';
 import { formatConfigurations } from '@taucad/types/constants';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
+import { FieldTrigger } from '@taucad/ui/components/field-trigger';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
@@ -496,13 +497,14 @@ function GeometryUnitSelector({
     return (
       <div className='space-y-1.5'>
         <p className='text-xs font-medium text-muted-foreground'>File to export</p>
-        <div className='flex h-8 min-w-0 items-center gap-1.5 rounded-lg border bg-background px-2 text-sm'>
+        {/* Nothing to choose: the field the picker would be, naming the one file (Rule 4's field-shaped trigger). */}
+        <FieldTrigger isReadOnly aria-label='File to export'>
           {selectedEntryPath ? <EntryIcon filename={selectedEntryPath} className='size-3.5 shrink-0' /> : null}
           <span className='truncate'>{selectedEntryPath === '' ? 'No source file' : selectedEntryPath}</span>
           {selectedEntryPath === mainEntryPath && selectedEntryPath ? (
             <span className='ml-auto shrink-0 text-[10px] text-muted-foreground'>Main</span>
           ) : null}
-        </div>
+        </FieldTrigger>
       </div>
     );
   }
@@ -543,13 +545,10 @@ function GeometryUnitSelector({
         popoverProperties={{ className: 'w-[min(100vw-2rem,280px)]' }}
         onSelect={onSelect}
       >
-        <Button variant='outline' size='sm' className='w-full justify-between'>
-          <span className='flex min-w-0 items-center gap-1.5'>
-            <EntryIcon filename={selectedEntryPath} className='size-3.5 shrink-0' />
-            <span className='truncate'>{selectedEntryPath}</span>
-          </span>
-          <ChevronDown className='size-3 shrink-0 text-muted-foreground' />
-        </Button>
+        <FieldTrigger aria-label={`File to export, ${selectedEntryPath}`}>
+          <EntryIcon filename={selectedEntryPath} className='size-3.5 shrink-0' />
+          <span className='truncate'>{selectedEntryPath}</span>
+        </FieldTrigger>
       </ComboBoxResponsive>
     </div>
   );
@@ -703,18 +702,17 @@ function FormatSelector({
           }
         />
       ) : (
-        <Button variant='outline' size='sm' aria-label='Export format' className='w-full justify-between'>
+        <FieldTrigger aria-label='Export format' isPlaceholder={!selectedEntry}>
           {selectedEntry ? (
-            <span className='flex min-w-0 items-center gap-1.5'>
+            <>
               <FormatIcon filename={`file.${selectedEntry.format}`} className='size-3.5 shrink-0' />
               <span className='shrink-0 uppercase'>{selectedEntry.format}</span>
               <span className='truncate text-muted-foreground'>{formatDescription(selectedEntry.format)}</span>
-            </span>
+            </>
           ) : (
-            <span className='text-muted-foreground'>Select a format</span>
+            'Select a format'
           )}
-          <ChevronDown className='size-3 shrink-0 text-muted-foreground' />
-        </Button>
+        </FieldTrigger>
       )}
     </ComboBoxResponsive>
   );

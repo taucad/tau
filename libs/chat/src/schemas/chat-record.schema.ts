@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import type { Chat } from '#types/chat.types.js';
 
 /**
@@ -65,6 +66,26 @@ const droppedFields = new Set<string>([...omittedChatFields, ...legacyChatFields
 const withoutDroppedFields = (value: Readonly<Record<string, unknown>>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !droppedFields.has(key)));
 
+/** A stored execution's host: absent, or text an agent host id parses. */
+const executionHostSchema = z.object({ hostId: agentHostIdSchema.optional() });
+
+/**
+ * The record with its execution only when the execution's host parses as an agent host id. A record is read field by
+ * field: an execution whose host does not parse is reported and dropped, so the chat runs where the reading device
+ * places a chat that names none, and the rest of the record still reads.
+ */
+const withReadableExecution = (record: Record<string, unknown>): Record<string, unknown> => {
+  const execution = record['activeExecution'];
+  if (execution === undefined || executionHostSchema.safeParse(execution).success) {
+    return record;
+  }
+  console.warn(
+    `[chat-record] Chat ${String(record['id'])} names an execution host this build does not read; it is dropped.`,
+  );
+  const { activeExecution: _dropped, ...readable } = record;
+  return readable;
+};
+
 /* The *paths* a chat lives at belong to `@taucad/revisions`' `chat-refs`
  * module, which has to know them to build the ref's tree; this module owns the
  * record's shape and nothing else, so the two cannot drift into two spellings
@@ -118,5 +139,5 @@ export const parseChatRecord = (text: string): ChatRecord | undefined => {
   }
   const result = chatRecordSchema.safeParse(parsed);
   // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the open schema validates the required half; the rest rides through as written (D14).
-  return result.success ? (withoutDroppedFields(result.data) as ChatRecord) : undefined;
+  return result.success ? (withReadableExecution(withoutDroppedFields(result.data)) as ChatRecord) : undefined;
 };

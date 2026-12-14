@@ -199,9 +199,11 @@ export const agentConfigSchema = z
 export type CadAgentConfig = z.infer<typeof cadAgentConfigSchema>;
 
 /**
- * Wire (input) shape of the CAD agent config. Identical to the parsed shape
- * because no field carries a `.default(...)` — `snapshot` / `contextPayload`
- * are optional both on the wire and after parsing.
+ * Wire (input) shape of the CAD agent config. It differs from the parsed shape
+ * only in its ids: no field carries a `.default(...)` — `snapshot` /
+ * `contextPayload` are optional both on the wire and after parsing — but a
+ * host id the wire carries as text is an `AgentHostId` once parsed. A client
+ * that assembles the config from parsed values names it {@link CadAgentConfig}.
  * @public
  */
 export type CadAgentConfigInput = z.input<typeof cadAgentConfigSchema>;

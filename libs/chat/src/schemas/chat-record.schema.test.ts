@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
@@ -24,6 +24,45 @@ describe('chat record', () => {
     });
     for (const purgedAt of [-1, 1.5, 'now']) {
       expect(chatRecordSchema.safeParse({ ...chat, purgedAt }).success).toBe(false);
+    }
+  });
+  /* A record is read field by field: an execution whose host no agent host id parses is reported and dropped, and the
+   * rest of the record reads; an execution whose host parses, or that names none, is kept as written. */
+  it('drops and reports an execution whose host does not parse, and reads the rest of the record', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const record = (activeExecution: unknown): string =>
+        JSON.stringify({
+          id: 'chat_one',
+          resourceId: chat.resourceId,
+          name: 'Bracket',
+          createdAt: 1,
+          updatedAt: 2,
+          activeExecution,
+        });
+      expect(parseChatRecord(record({ kind: 'acp', hostId: '', agentId: 'codex' }))).toEqual({
+        id: 'chat_one',
+        resourceId: chat.resourceId,
+        name: 'Bracket',
+        createdAt: 1,
+        updatedAt: 2,
+      });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(parseChatRecord(record({ kind: 'acp', hostId: 'dev_studio', agentId: 'codex' }))?.activeExecution).toEqual(
+        {
+          kind: 'acp',
+          hostId: 'dev_studio',
+          agentId: 'codex',
+        },
+      );
+      expect(parseChatRecord(record({ kind: 'tau', model: 'm', placement: 'browser-host' }))?.activeExecution).toEqual({
+        kind: 'tau',
+        model: 'm',
+        placement: 'browser-host',
+      });
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
     }
   });
   it('round-trips a chat through its file bytes', () => {

@@ -73,6 +73,7 @@
     "./components/field-trigger": "./src/components/field-trigger.tsx",
     "./components/format-badge": "./src/components/format-badge.tsx",
     "./components/header-bar": "./src/components/header-bar.tsx",
+    "./components/header-search": "./src/components/header-search.tsx",
     "./components/heading": "./src/components/heading.tsx",
     "./components/heading.variants": "./src/components/heading.variants.ts",
     "./components/highlight-text": "./src/components/highlight-text.tsx",
@@ -326,6 +327,11 @@
         "types": "./dist/components/header-bar.d.mts",
         "import": "./dist/components/header-bar.mjs",
         "default": "./dist/components/header-bar.mjs"
+      },
+      "./components/header-search": {
+        "types": "./dist/components/header-search.d.mts",
+        "import": "./dist/components/header-search.mjs",
+        "default": "./dist/components/header-search.mjs"
       },
       "./components/heading": {
         "types": "./dist/components/heading.d.mts",

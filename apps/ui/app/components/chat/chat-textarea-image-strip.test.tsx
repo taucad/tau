@@ -328,10 +328,11 @@ describe('ChatTextareaAttachmentRail', () => {
     expect(dialog.className).not.toContain('bg-background');
     // Previous, count and next share one bar at the bottom, in that order.
     const counter = screen.getByText('2 / 3');
-    const navBar = counter.parentElement!;
-    expect(navBar.className).toContain('fixed');
-    expect(navBar.className).toContain('bottom-4');
-    expect([...navBar.children]).toEqual([previousButton, counter, nextButton]);
+    const navGroup = counter.parentElement!;
+    expect([...navGroup.children]).toEqual([previousButton, counter, nextButton]);
+    const bar = navGroup.closest<HTMLElement>('[data-image-carousel-nav]')!;
+    expect(bar.className).toContain('fixed');
+    expect(bar.className).toContain('bottom-4');
     expect(counter.className).toContain('h-10');
     expect(counter.className).toContain('text-sm');
     expect(

@@ -91,32 +91,34 @@ type MarkUpButtonProperties = {
 /** One of the viewer's floating controls, named by a tooltip beside the column. */
 function ControlTooltip({
   label,
+  side = 'right',
   children,
-}: Readonly<{ label: string; children: React.ReactElement }>): React.JSX.Element {
+}: Readonly<{ label: string; side?: 'right' | 'top'; children: React.ReactElement }>): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side='right'>{label}</TooltipContent>
+      <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
   );
 }
 
 /** Annotates the current image, once its bytes can be read. */
-function MarkUpButton({ directory, item, onMarkUp }: MarkUpButtonProperties): React.JSX.Element | undefined {
+function MarkUpButton({ directory, item, onMarkUp }: MarkUpButtonProperties): React.JSX.Element {
   const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });
-  if (source.status !== 'ready') {
-    return undefined;
-  }
   return (
-    <ControlTooltip label='Annotate image'>
+    <ControlTooltip label='Annotate image' side='top'>
       <Button
         aria-label='Annotate image'
         className={imageCarouselControlClassName}
+        disabled={source.status !== 'ready'}
         size='icon-lg'
         type='button'
         variant='outline'
         onClick={(event) => {
           event.stopPropagation();
+          if (source.status !== 'ready') {
+            return;
+          }
           onMarkUp({ src: source.src, mediaType: item.mediaType });
         }}
       >
@@ -153,7 +155,7 @@ function DownloadButton({ directory, item, onDownloaded }: DownloadButtonPropert
   const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });
   const name = downloadNameOf(item);
   return (
-    <ControlTooltip label='Download'>
+    <ControlTooltip label='Download' side='top'>
       <Button
         aria-label={`Download ${name}`}
         className={imageCarouselControlClassName}
@@ -470,22 +472,6 @@ function ImageCarouselDialog({
                     </Button>
                   </DialogClose>
                 </ControlTooltip>
-                <DownloadButton
-                  directory={directory}
-                  item={currentItem}
-                  onDownloaded={() => {
-                    onDownload?.(currentItem, clampedActiveIndex);
-                  }}
-                />
-                {onMarkUp ? (
-                  <MarkUpButton
-                    directory={directory}
-                    item={currentItem}
-                    onMarkUp={(image) => {
-                      onMarkUp(image, clampedActiveIndex);
-                    }}
-                  />
-                ) : null}
               </TooltipProvider>
             </div>
           ) : null}
@@ -556,36 +542,60 @@ function ImageCarouselDialog({
                     ))}
                   </CarouselContent>
 
-                  {hasMultipleItems ? (
+                  {currentItem ? (
                     <ViewerLayerPortal>
-                      {/* Previous, count, next: one bar at the bottom, so stepping either way is a short reach. */}
+                      {/* One bar at the bottom: previous, count and next, then the shown image's Download and Annotate. */}
                       <div
-                        className='fixed bottom-4 left-1/2 z-2 flex -translate-x-1/2 items-center touch-gap-2'
+                        className='fixed bottom-4 left-1/2 z-2 flex -translate-x-1/2 items-center gap-4'
                         data-image-carousel-nav=''
                         data-image-carousel-overlay-control=''
                         data-shortcut-scope='image-carousel'
                         {...dialogProps}
                       >
-                        <CarouselPrevious
-                          className={cn(
-                            imageCarouselControlClassName,
-                            'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
-                          )}
-                          size='icon-lg'
-                        />
-                        <div
-                          data-image-carousel-count=''
-                          className='pointer-events-none flex h-10 min-w-16 items-center justify-center rounded-full bg-background/90 px-4 text-sm font-medium text-foreground tabular-nums shadow-md'
-                        >
-                          {clampedActiveIndex + 1} / {items.length}
-                        </div>
-                        <CarouselNext
-                          className={cn(
-                            imageCarouselControlClassName,
-                            'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
-                          )}
-                          size='icon-lg'
-                        />
+                        <TooltipProvider>
+                          {hasMultipleItems ? (
+                            <div className='flex items-center touch-gap-2'>
+                              <CarouselPrevious
+                                className={cn(
+                                  imageCarouselControlClassName,
+                                  'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
+                                )}
+                                size='icon-lg'
+                              />
+                              <div
+                                data-image-carousel-count=''
+                                className='pointer-events-none flex h-10 min-w-16 shrink-0 items-center justify-center rounded-full bg-background/90 px-4 text-sm font-medium whitespace-nowrap text-foreground tabular-nums shadow-md'
+                              >
+                                {clampedActiveIndex + 1} / {items.length}
+                              </div>
+                              <CarouselNext
+                                className={cn(
+                                  imageCarouselControlClassName,
+                                  'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
+                                )}
+                                size='icon-lg'
+                              />
+                            </div>
+                          ) : null}
+                          <div className='flex items-center touch-gap-2'>
+                            <DownloadButton
+                              directory={directory}
+                              item={currentItem}
+                              onDownloaded={() => {
+                                onDownload?.(currentItem, clampedActiveIndex);
+                              }}
+                            />
+                            {onMarkUp ? (
+                              <MarkUpButton
+                                directory={directory}
+                                item={currentItem}
+                                onMarkUp={(image) => {
+                                  onMarkUp(image, clampedActiveIndex);
+                                }}
+                              />
+                            ) : null}
+                          </div>
+                        </TooltipProvider>
                       </div>
                     </ViewerLayerPortal>
                   ) : null}

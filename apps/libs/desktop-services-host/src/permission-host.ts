@@ -9,8 +9,6 @@ import type { PermissionMode } from '@taucad/host';
 import { permissionOperationOf } from '@taucad/types/desktop';
 import type { PermissionAnswerFrame, PermissionOperation } from '@taucad/types/desktop';
 import type { PermissionStore } from '#permission-store.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
-import type { ChatId } from '@taucad/agent-host/wire';
 
 /** @public */
 export type PermissionHostOptions = Readonly<{
@@ -28,33 +26,7 @@ export type PermissionHost = Readonly<{
   handle: (frame: Readonly<Record<string, unknown>>) => Promise<void>;
 }>;
 
-type ChatOperation = Extract<PermissionOperation, Readonly<{ chatId: string }>>;
-/** An operation whose chat id is parsed: a chat id enters the process that writes the store here. */
-type ParsedOperation =
-  | Exclude<PermissionOperation, ChatOperation>
-  | (ChatOperation extends infer Operation
-      ? Operation extends ChatOperation
-        ? Omit<Operation, 'chatId'> & Readonly<{ chatId: ChatId }>
-        : never
-      : never);
-
-/**
- * Parse the operation's chat id; undefined when it is no chat id, which refuses the request. `permissionOperationOf`
- * has already admitted only `[\w-]{1,128}`, the only chat ids any build stored an entry under, and the chat id kind
- * accepts each of them, so this never strands an entry `remove-chat` should drop.
- *
- * @param operation - The operation main forwarded.
- * @returns The operation with its chat id parsed.
- */
-const parsedOf = (operation: PermissionOperation): ParsedOperation | undefined => {
-  if (!('chatId' in operation)) {
-    return operation;
-  }
-  const chat = chatIdSchema.safeParse(operation.chatId);
-  return chat.success ? { ...operation, chatId: chat.data } : undefined;
-};
-
-const apply = async (store: PermissionStore, operation: ParsedOperation): Promise<PermissionMode> => {
+const apply = async (store: PermissionStore, operation: PermissionOperation): Promise<PermissionMode> => {
   switch (operation.operation) {
     case 'chat-mode': {
       return store.modeOf(operation.projectRoot, operation.chatId);
@@ -90,8 +62,8 @@ export const createPermissionHost = (options: PermissionHostOptions): Permission
     if (typeof requestId !== 'string' || requestId === '') {
       return;
     }
-    const forwarded = permissionOperationOf(frame);
-    const operation = forwarded === undefined ? undefined : parsedOf(forwarded);
+    /* The chat id enters the process that writes the store here, parsed to its kind. */
+    const operation = permissionOperationOf(frame);
     /* Removing only ever lowers a chat to Ask, so a chat whose folder was disconnected can still drop its entry. */
     if (
       operation === undefined ||

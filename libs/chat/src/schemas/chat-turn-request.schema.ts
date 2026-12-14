@@ -1,9 +1,37 @@
 import { z } from 'zod';
+import { idSchema, opaqueIdFormat, randomUuid } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { safeValidateUiMessages, uiMessagesSchema } from '#schemas/message.schema.js';
 import { agentConfigSchema } from '#schemas/agent-config.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
 import type { AgentConfig } from '#schemas/agent-config.schema.js';
+
+/**
+ * The key a client admits one logical chat run under (`admission.idempotencyKey`): minted once for the run and re-sent
+ * only when that same run is retried after a transport interruption (branded ids ID2).
+ *
+ * @public
+ */
+export type ChatAdmissionKey = Id<'ChatAdmissionKey'>;
+
+/**
+ * A chat admission key: the client chooses it, so it is opaque. Any characters, 1 to 128 of them; the admission a
+ * request carries also asks for at least 16 ({@link chatRunAdmissionSchema}).
+ *
+ * @public
+ */
+export const chatAdmissionKeySchema: IdSchema<ChatAdmissionKey> = idSchema(
+  opaqueIdFormat({ noun: 'chat admission key', maxLength: 128, alphabet: 'any' }),
+);
+
+/**
+ * Mint a chat admission key.
+ *
+ * @returns A fresh key: a random UUID.
+ * @public
+ */
+export const generateChatAdmissionKey = (): ChatAdmissionKey => chatAdmissionKeySchema.parse(randomUuid());
 
 /**
  * Admission metadata for one logical chat run.
@@ -18,7 +46,7 @@ import type { AgentConfig } from '#schemas/agent-config.schema.js';
 export const chatRunAdmissionSchema = z
   .object({
     version: z.literal(1),
-    idempotencyKey: z.string().min(16).max(128),
+    idempotencyKey: z.string().min(16).pipe(chatAdmissionKeySchema),
   })
   .strict()
   .meta({ id: 'ChatRunAdmission' });

@@ -29,6 +29,7 @@ import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#wai
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 
 /** One running attempt, as M1 reaches it (D18 condition 9: a plain handle, not a child). */
 export type DriverHandle = Readonly<{
@@ -67,7 +68,7 @@ export type ChatRunServices = Readonly<{
   /** Append one batch through the chain; throws a `ServiceRefusal`-shaped error when refused. */
   append: (
     input: Readonly<{ chatId: ChatId; leaderEpoch: string; rows: readonly ChatRunRow[]; ends?: TurnAttemptKey }>,
-  ) => Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly string[] }>>;
+  ) => Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly MessageId[] }>>;
   prepareAdmission: (
     input: Readonly<{ chatId: ChatId; commandId: CommandId; payload: JsonValue }>,
   ) => Promise<PreparedAdmission>;

@@ -39,7 +39,7 @@ import { emptyChatLedger, foldChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import type { CommandId } from '#wire/ids.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 const specs = path.resolve(import.meta.dirname, '../../specs');
 const graph = readSpecGraph(path.join(specs, 'ChatRunSlotGraph/graph.json'));
@@ -114,7 +114,7 @@ const steps: Readonly<Record<string, (replay: Replay, argument: string, next: Sp
         commandId: commandOf('steer'),
         body: {
           type: 'message.appended',
-          message: { id: `steer:${commandOf('steer')}`, role: 'user', content: 'Also this.' },
+          message: { id: testMessageId(`steer:${commandOf('steer')}`), role: 'user', content: 'Also this.' },
         },
       },
     ]),

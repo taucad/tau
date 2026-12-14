@@ -14,7 +14,7 @@ import { createAgentSession } from '#harness/session.js';
 import type { CreateAgentSessionOptions } from '#harness/session.js';
 import { createCachedSystemPromptBlocks, createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import type { HostToolResult, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
 
 /* A small synthetic image payload: identity is about bytes, not pictures. */
 const fakePng = Buffer.from('synthetic-image-bytes-'.repeat(64)).toString('base64');
@@ -83,7 +83,7 @@ const runSteps = async (
     now: () => new Date(1_700_000_000_000 + ids * 1000),
     ...overrides,
   });
-  const outcome = await session.prompt({ id: 'user-1', role: 'user', content: 'Inspect the nut' });
+  const outcome = await session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'Inspect the nut' });
   await session.close();
   expect(outcome.outcome, JSON.stringify(outcome.failure)).toBe('completed');
   return { bodies, requests };

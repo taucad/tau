@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryEventLog } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const toolRegistry: ToolRegistry = {
   list: () => [
@@ -32,7 +32,7 @@ const unfundedTransport = (requests: ModelStreamRequest[], toolSteps: number): M
       if (generations <= toolSteps) {
         yield {
           type: 'tool-input',
-          toolCallId: `call-${String(generations)}`,
+          toolCallId: testToolCallId(`call-${String(generations)}`),
           toolName: 'read_file',
           input: { targetFile: 'main.scad' },
         };
@@ -61,7 +61,7 @@ describe('run-scoped attempt ids on an unfunded transport', () => {
       toolRegistry,
       eventLog: await createMemoryEventLog(),
     });
-    const outcome = await session.prompt({ id: 'u-1', role: 'user', content: 'make a nut' });
+    const outcome = await session.prompt({ id: testMessageId('u-1'), role: 'user', content: 'make a nut' });
     await session.close();
 
     expect(outcome.outcome).toBe('completed');

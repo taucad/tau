@@ -36,7 +36,14 @@ import type { TauAgentHost } from '#host/tau-agent-host.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { emptyChatLedger } from '#log/chat-ledger.js';
 import { isResumableRun } from '#log/resumable.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import {
+  testChatId,
+  testCommandId,
+  testMessageId,
+  testRunId,
+  testToolCallId,
+  testTurnId,
+} from '#test/wire-ids.fixture.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
@@ -71,7 +78,11 @@ const idle = tools(async () => ({ content: null, isError: false }));
 
 /** A run whose executing host is gone: a `running` tail and no live writer. */
 const orphanedRun: readonly SeededLogEvent[] = [
-  { type: 'message.appended', runId: testRunId('run-1'), message: { id: 'turn-1', role: 'user', content: 'First.' } },
+  {
+    type: 'message.appended',
+    runId: testRunId('run-1'),
+    message: { id: testMessageId('turn-1'), role: 'user', content: 'First.' },
+  },
   { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
   { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
 ];
@@ -216,7 +227,7 @@ describe('the chat-run registry (RA-S3)', () => {
         chatId: testChatId('chat-evict-opening'),
         runId: testRunId('run-evict-opening'),
         trigger: 'submit',
-        message: { id: 'turn-evict-opening', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-evict-opening'), role: 'user', content: 'Start.' },
       },
     });
     await opening.promise;
@@ -271,7 +282,7 @@ describe('the chat-run registry (RA-S3)', () => {
         chatId: testChatId('chat-evict-closing'),
         runId: testRunId('run-evict-closing'),
         trigger: 'submit',
-        message: { id: 'turn-evict-closing', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-evict-closing'), role: 'user', content: 'Start.' },
       },
     });
     closingLog.resolve();
@@ -328,7 +339,7 @@ describe('the chat-run registry (RA-S3)', () => {
         chatId: testChatId('chat-stuck-closing'),
         runId: testRunId('run-stuck-closing'),
         trigger: 'submit',
-        message: { id: 'turn-stuck-closing', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-stuck-closing'), role: 'user', content: 'Start.' },
       },
     });
 
@@ -385,7 +396,7 @@ describe('the chat-run registry (RA-S3)', () => {
           chatId: testChatId('chat-unref-closing'),
           runId: testRunId('run-unref-closing'),
           trigger: 'submit',
-          message: { id: 'turn-unref-closing', role: 'user', content: 'Start.' },
+          message: { id: testMessageId('turn-unref-closing'), role: 'user', content: 'Start.' },
         },
       }),
     ).resolves.toMatchObject({ code: 'WRITER_LOCKED' });
@@ -432,7 +443,7 @@ describe('the chat-run registry (RA-S3)', () => {
         chatId: testChatId('chat-simulated-closing'),
         runId: testRunId('run-simulated-closing'),
         trigger: 'submit',
-        message: { id: 'turn-simulated-closing', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-simulated-closing'), role: 'user', content: 'Start.' },
       },
     });
 
@@ -473,7 +484,7 @@ describe('the chat-run registry (RA-S3)', () => {
           chatId: testChatId('chat-closed'),
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'turn-1', role: 'user', content: 'Hello.' },
+          message: { id: testMessageId('turn-1'), role: 'user', content: 'Hello.' },
         },
       }),
       host.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-closed') } }),
@@ -497,7 +508,7 @@ describe('the chat-run registry (RA-S3)', () => {
       {
         type: 'message.appended',
         runId: testRunId('run-0'),
-        message: { id: 'turn-0', role: 'user', content: 'Before.' },
+        message: { id: testMessageId('turn-0'), role: 'user', content: 'Before.' },
       },
       { type: 'history.rewound', runId: testRunId('run-0'), trigger: 'edit', retainedMessageIds: [] },
     ]);
@@ -524,7 +535,7 @@ describe('the chat-run registry (RA-S3)', () => {
         chatId: testChatId('chat-rewind-tail'),
         runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-1', role: 'user', content: 'Hello.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'Hello.' },
       },
     });
 
@@ -624,7 +635,7 @@ describe('the chat-run registry (RA-S3)', () => {
         type: 'turn.failed',
         runId: testRunId('run-1'),
         chatId: testChatId('chat-settled'),
-        turnId: 'turn-1',
+        turnId: testTurnId('turn-1'),
         reason: 'Placement refused.',
       },
       ...completedFirstTurn.slice(2),
@@ -687,7 +698,7 @@ describe('deliberate Stop continuation', () => {
         type: 'turn.history-projection-committed',
         runId: testRunId('run-1'),
         retainedMessageIds: [],
-        message: { id: 'turn-1', role: 'user', content: 'First.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'First.' },
         context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
       },
       {
@@ -871,7 +882,12 @@ describe('terms and fencing (RA-S8)', () => {
       funding: { type: 'unfunded' },
       async *stream(): AsyncGenerator<ModelStreamEvent> {
         calls++;
-        yield { type: 'tool-input', toolCallId: 'read-1', toolName: 'read_file', input: { targetFile: 'a.ts' } };
+        yield {
+          type: 'tool-input',
+          toolCallId: testToolCallId('read-1'),
+          toolName: 'read_file',
+          input: { targetFile: 'a.ts' },
+        };
         yield { type: 'completed', stopReason: 'toolUse' };
       },
     };
@@ -914,7 +930,7 @@ describe('terms and fencing (RA-S8)', () => {
         chatId: testChatId('chat-revoke'),
         runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-1', role: 'user', content: 'Read a.ts.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'Read a.ts.' },
       },
     });
     await started;
@@ -941,8 +957,18 @@ describe('tool results per call (RA-S9, EQ6)', () => {
     async *stream(request): AsyncGenerator<ModelStreamEvent> {
       requests.push(request.messages);
       if (requests.length === 1) {
-        yield { type: 'tool-input', toolCallId: 'call-a', toolName: 'read_file', input: { targetFile: 'a.ts' } };
-        yield { type: 'tool-input', toolCallId: 'call-b', toolName: 'read_file', input: { targetFile: 'b.ts' } };
+        yield {
+          type: 'tool-input',
+          toolCallId: testToolCallId('call-a'),
+          toolName: 'read_file',
+          input: { targetFile: 'a.ts' },
+        };
+        yield {
+          type: 'tool-input',
+          toolCallId: testToolCallId('call-b'),
+          toolName: 'read_file',
+          input: { targetFile: 'b.ts' },
+        };
         yield { type: 'completed', stopReason: 'toolUse' };
         return;
       }
@@ -982,7 +1008,7 @@ describe('tool results per call (RA-S9, EQ6)', () => {
         chatId: testChatId('chat-mid-batch'),
         runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-1', role: 'user', content: 'Read both.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'Read both.' },
       },
     });
 
@@ -1020,7 +1046,7 @@ describe('tool results per call (RA-S9, EQ6)', () => {
       chatId: testChatId('chat-call-order'),
       runId: testRunId('run-1'),
       trigger: 'submit',
-      message: { id: 'turn-1', role: 'user', content: 'Read both.' },
+      message: { id: testMessageId('turn-1'), role: 'user', content: 'Read both.' },
     });
 
     expect(toolOutputs(await readLog(file))).toEqual(['call-b', 'call-a']);
@@ -1044,7 +1070,7 @@ describe('tool results per call (RA-S9, EQ6)', () => {
       chatId: testChatId('chat-call-order'),
       runId: testRunId('run-2'),
       trigger: 'submit',
-      message: { id: 'turn-2', role: 'user', content: 'Again.' },
+      message: { id: testMessageId('turn-2'), role: 'user', content: 'Again.' },
     });
     const resent = (requests[2] ?? []).flatMap((message) => {
       const { role, toolCallId } = message as { role?: string; toolCallId?: string };
@@ -1084,7 +1110,7 @@ describe('tool results per call (RA-S9, EQ6)', () => {
       chatId: testChatId('chat-sequential'),
       runId: testRunId('run-1'),
       trigger: 'submit',
-      message: { id: 'turn-1', role: 'user', content: 'Read both.' },
+      message: { id: testMessageId('turn-1'), role: 'user', content: 'Read both.' },
     });
 
     expect(overlapped).toBe(false);
@@ -1126,7 +1152,12 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     host.command({
       type: 'start',
       commandId: key(),
-      payload: { chatId, runId, trigger: 'submit', message: { id: `turn-${runId}`, role: 'user', content: 'Go.' } },
+      payload: {
+        chatId,
+        runId,
+        trigger: 'submit',
+        message: { id: testMessageId(`turn-${runId}`), role: 'user', content: 'Go.' },
+      },
     });
 
   /* D13 (W8.r1 M1, probe P5): a host with no placement runs no CAD turn; it refuses before any row. */
@@ -1229,7 +1260,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         runId: testRunId('run-1'),
         trigger: 'submit',
         message: {
-          id: 'turn-run-1',
+          id: testMessageId('turn-run-1'),
           role: 'user',
           content: [
             { type: 'text', text: '  Make the lid walls 2.4 mm\n' },
@@ -1307,7 +1338,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       {
         type: 'message.appended',
         runId: testRunId('run-1'),
-        message: { id: 'turn-1', role: 'user', content: 'First.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'First.' },
       },
       { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
       {
@@ -1330,7 +1361,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         runId: testRunId('run-1'),
         attempt: 1,
         chatId: testChatId('chat-resume'),
-        turnId: 'turn-1',
+        turnId: testTurnId('turn-1'),
         checkoutId: 'checkout-branch',
         reason: 'The host executing this run is gone.',
       },
@@ -1389,7 +1420,12 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       async *stream(): AsyncGenerator<ModelStreamEvent> {
         call++;
         if (call === 1) {
-          yield { type: 'tool-input', toolCallId: 'call-a', toolName: 'read_file', input: { targetFile: 'a.ts' } };
+          yield {
+            type: 'tool-input',
+            toolCallId: testToolCallId('call-a'),
+            toolName: 'read_file',
+            input: { targetFile: 'a.ts' },
+          };
           yield { type: 'completed', stopReason: 'toolUse' };
           return;
         }
@@ -1442,7 +1478,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         chatId: testChatId('chat-rooted'),
         runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-run-1', role: 'user', content: 'Run this elsewhere.' },
+        message: { id: testMessageId('turn-run-1'), role: 'user', content: 'Run this elsewhere.' },
         config: { systemPrompt: 'unused', toolChoice: 'none', agent: { kind: 'acp', id: 'stub-agent' } },
       },
     });
@@ -1501,7 +1537,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     const file = createMemoryLogFile();
     const settledKey: TurnAttemptKey = {
       chatId: testChatId('chat-reopen'),
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       runId: testRunId('run-1'),
       attempt: 1,
     };
@@ -1511,7 +1547,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         type: 'turn.finalized',
         runId: testRunId('run-1'),
         attempt: 1,
-        turnId: 'turn-1',
+        turnId: testTurnId('turn-1'),
         chatId: testChatId('chat-reopen'),
         projectId: 'project-1',
         changedPaths: [],
@@ -1576,7 +1612,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
   it('should acknowledge at opening a lease written before W5 whose run the log already settled', async () => {
     const legacy: TurnAttemptKey = {
       chatId: testChatId('chat-legacy'),
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       runId: testRunId('run-1'),
       attempt: 0,
     };
@@ -1587,7 +1623,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         {
           type: 'turn.finalized',
           runId: testRunId('run-1'),
-          turnId: 'turn-1',
+          turnId: testTurnId('turn-1'),
           chatId: testChatId('chat-legacy'),
           projectId: 'project-1',
           changedPaths: [],
@@ -1605,7 +1641,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
   it('should settle a held lease of an ended run the log has no row for, before acknowledging it', async () => {
     const heldKey: TurnAttemptKey = {
       chatId: testChatId('chat-unsettled'),
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       runId: testRunId('run-1'),
       attempt: 1,
     };
@@ -1624,7 +1660,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
   it('should settle the lease of a run that is not current, and a pre-W5 lease, as their runs current attempts', async () => {
     const older: TurnAttemptKey = {
       chatId: testChatId('chat-older'),
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       runId: testRunId('run-1'),
       attempt: 0,
     };
@@ -1635,7 +1671,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         {
           type: 'message.appended',
           runId: testRunId('run-2'),
-          message: { id: 'turn-2', role: 'user', content: 'Second.' },
+          message: { id: testMessageId('turn-2'), role: 'user', content: 'Second.' },
         },
         { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'admitted' },
         { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'running' },
@@ -1643,7 +1679,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         {
           type: 'turn.finalized',
           runId: testRunId('run-2'),
-          turnId: 'turn-2',
+          turnId: testTurnId('turn-2'),
           chatId: testChatId('chat-older'),
           projectId: 'project-1',
           changedPaths: [],
@@ -1668,7 +1704,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
   it('should append at most RUN_ABANDONED and leave the attempt when another root holds its lease', async () => {
     const heldKey: TurnAttemptKey = {
       chatId: testChatId('chat-elsewhere'),
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       runId: testRunId('run-1'),
       attempt: 1,
     };
@@ -1714,7 +1750,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
   it('should settle a released attempt when its claim joins an incarnation closing on a stale refusal', async () => {
     const heldKey: TurnAttemptKey = {
       chatId: testChatId('chat-released'),
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       runId: testRunId('run-1'),
       attempt: 1,
     };
@@ -1778,7 +1814,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const foreign: TurnAttemptKey = {
       chatId: testChatId('chat-foreign'),
-      turnId: 'turn-9',
+      turnId: testTurnId('turn-9'),
       runId: testRunId('run-9'),
       attempt: 1,
     };
@@ -1819,7 +1855,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
         runId,
         trigger,
         ...(trigger === 'edit' ? { retainedMessageIds: [] } : {}),
-        message: { id: `turn-${runId}`, role: 'user', content: 'Run this elsewhere.' },
+        message: { id: testMessageId(`turn-${runId}`), role: 'user', content: 'Run this elsewhere.' },
         config: external,
       },
     });
@@ -1884,7 +1920,11 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
         await turn.append([
           {
             type: 'message.appended',
-            message: { id: 'after-approval', role: 'assistant', content: [{ type: 'text', text: 'Written.' }] },
+            message: {
+              id: testMessageId('after-approval'),
+              role: 'assistant',
+              content: [{ type: 'text', text: 'Written.' }],
+            },
           },
         ]);
         done.resolve();
@@ -1923,7 +1963,9 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     const log = await readLog(file);
     const requested = log.find((event) => event.type === 'interrupt.recorded' && event.phase === 'requested');
     const resolved = log.find((event) => event.type === 'interrupt.recorded' && event.phase === 'resolved');
-    const after = log.find((event) => event.type === 'message.appended' && event.message.id === 'after-approval');
+    const after = log.find(
+      (event) => event.type === 'message.appended' && event.message.id === testMessageId('after-approval'),
+    );
     expect(resolved?.leaderEpoch).toBeDefined();
     expect(resolved?.leaderEpoch).not.toBe(requested?.leaderEpoch);
     expect(after?.leaderEpoch).toBe(resolved?.leaderEpoch);
@@ -1977,12 +2019,14 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     await later?.([
       {
         type: 'message.appended',
-        message: { id: 'session-1', role: 'assistant', content: [{ type: 'text', text: 'Commands.' }] },
+        message: { id: testMessageId('session-1'), role: 'assistant', content: [{ type: 'text', text: 'Commands.' }] },
       },
     ]);
 
     const log = await readLog(file);
-    expect(log.some((event) => event.type === 'message.appended' && event.message.id === 'session-1')).toBe(true);
+    expect(
+      log.some((event) => event.type === 'message.appended' && event.message.id === testMessageId('session-1')),
+    ).toBe(true);
     await host.close();
   });
 
@@ -2016,13 +2060,15 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       later?.([
         {
           type: 'message.appended',
-          message: { id: 'session-2', role: 'assistant', content: [{ type: 'text', text: 'Late.' }] },
+          message: { id: testMessageId('session-2'), role: 'assistant', content: [{ type: 'text', text: 'Late.' }] },
         },
       ]),
     ).rejects.toMatchObject({ code: 'HOST_CLOSED' });
     expect(opens).toBe(opened);
     const log = await readLog(file);
-    expect(log.some((event) => event.type === 'message.appended' && event.message.id === 'session-2')).toBe(false);
+    expect(
+      log.some((event) => event.type === 'message.appended' && event.message.id === testMessageId('session-2')),
+    ).toBe(false);
   });
 
   it('should prewarm a chat on the session its rows remember for the agent, and nothing for another (WP-18)', async () => {
@@ -2129,7 +2175,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
         type: 'message.appended',
         runId: testRunId('run-1'),
         message: {
-          id: 'turn-1',
+          id: testMessageId('turn-1'),
           role: 'user',
           content: 'Elsewhere.',
           metadata: { tauInternal: { kind: 'external-agent', runKind: 'acp', agentId: 'stub-agent' } },

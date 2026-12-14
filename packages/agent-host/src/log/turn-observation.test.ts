@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, JsonValue, UserProviderMessage } from '#log/event-types.js';
 import { observeOwnTurns, observeTurns } from '#log/turn-observation.js';
-import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testModelAttemptId, testToolCallId, testTurnId } from '#test/wire-ids.fixture.js';
 
 const chatId = testChatId('chat-1');
 const start = Date.parse('2026-10-29T00:00:00.000Z');
@@ -27,7 +27,7 @@ const term = (leaderEpoch: string, bodies: readonly Body[], offset = 0): AgentLo
   });
 
 const user = (id: string, kind?: string): UserProviderMessage => ({
-  id,
+  id: testMessageId(id),
   role: 'user',
   content: 'SYNTHETIC_PERSON_TEXT',
   ...(kind === undefined ? {} : { metadata: { tauInternal: { kind } } }),
@@ -52,9 +52,9 @@ const toolTurn: Body[] = [
   {
     type: 'message.appended',
     message: {
-      id: 'in-1',
+      id: testMessageId('in-1'),
       role: 'tool-input',
-      toolCallId: 'call-1',
+      toolCallId: testToolCallId('call-1'),
       toolName: 'read_file',
       content: { targetFile: 'SYNTHETIC_PATH' },
     },
@@ -62,9 +62,9 @@ const toolTurn: Body[] = [
   {
     type: 'message.appended',
     message: {
-      id: 'out-1',
+      id: testMessageId('out-1'),
       role: 'tool-output',
-      toolCallId: 'call-1',
+      toolCallId: testToolCallId('call-1'),
       toolName: 'read_file',
       isError: false,
       content: 'SYNTHETIC_TOOL_RESULT',
@@ -80,7 +80,7 @@ const toolTurn: Body[] = [
   { type: 'run.lifecycle', state: 'completed', attempt: 1 },
   {
     type: 'turn.finalized',
-    turnId: 'turn-1',
+    turnId: testTurnId('turn-1'),
     runId: 'run-1',
     chatId,
     projectId: 'project-1',
@@ -99,7 +99,7 @@ describe('observeTurns', () => {
     expect(observation).toMatchObject({
       chatId,
       runId: 'run-1',
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       termination: 'completed',
       revision: 'written',
       invocations: [
@@ -348,7 +348,7 @@ describe('observeTurns', () => {
       },
       {
         type: 'history.compacted',
-        evictedMessageIds: ['m1', 'm2', 'm3'],
+        evictedMessageIds: [testMessageId('m1'), testMessageId('m2'), testMessageId('m3')],
         summary: user('summary-1', 'compaction-summary'),
         details,
       },
@@ -373,7 +373,13 @@ describe('observeTurns', () => {
   it('names each tool call by the generation prepared last before it, never a compaction', () => {
     const input = (call: string): Body => ({
       type: 'message.appended',
-      message: { id: `in-${call}`, role: 'tool-input', toolCallId: call, toolName: 'read_file', content: {} },
+      message: {
+        id: testMessageId(`in-${call}`),
+        role: 'tool-input',
+        toolCallId: testToolCallId(call),
+        toolName: 'read_file',
+        content: {},
+      },
     });
     const rows = term('t1', [
       input('call-0'),
@@ -450,19 +456,23 @@ describe('observeTurns', () => {
       {
         type: 'message.appended',
         message: {
-          id: 'a-1',
+          id: testMessageId('a-1'),
           role: 'assistant',
           content: [{ type: 'text', text: 'SYNTHETIC_EARLY_REPLY' }],
         },
       },
       {
         type: 'message.appended',
-        message: { id: 'a-2', role: 'assistant', content: [{ type: 'toolCall', id: 'c', name: 'n', arguments: {} }] },
+        message: {
+          id: testMessageId('a-2'),
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'c', name: 'n', arguments: {} }],
+        },
       },
       {
         type: 'message.appended',
         message: {
-          id: 'a-3',
+          id: testMessageId('a-3'),
           role: 'assistant',
           content: [
             { type: 'thinking', thinking: 'SYNTHETIC_THOUGHT' },

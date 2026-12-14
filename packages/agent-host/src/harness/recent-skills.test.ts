@@ -5,7 +5,7 @@ import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#wais
 import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { foldRecentSkills, maxRecentSkills } from '#harness/recent-skills.js';
 import { createAgentSession } from '#harness/session.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 /* Regression review R2: skills loaded with use_skill must survive compaction, folded from the chat's own event log. */
 
@@ -24,9 +24,9 @@ const skillOutput = (
   skillName: string,
   { content = `# ${skillName}`, isError = false }: { readonly content?: string; readonly isError?: boolean } = {},
 ): ProviderMessage => ({
-  id,
+  id: testMessageId(id),
   role: 'tool-output',
-  toolCallId: `call-${id}`,
+  toolCallId: testToolCallId(`call-${id}`),
   toolName: 'use_skill',
   isError,
   content: isError
@@ -69,9 +69,9 @@ describe('foldRecentSkills', () => {
       appended(skillOutput('a', 'missing', { isError: true }), 0),
       appended(
         {
-          id: 'r',
+          id: testMessageId('r'),
           role: 'tool-output',
-          toolCallId: 'r',
+          toolCallId: testToolCallId('r'),
           toolName: 'read_file',
           isError: false,
           content: { skillName: 'x', resourceUri: 'y' },
@@ -117,7 +117,7 @@ class RecordingTransport implements ModelTransport {
 
 const skillOutputFor = (toolCallId: string): ProviderMessage => {
   const output = skillOutput('o1', 'gears');
-  return output.role === 'tool-output' ? { ...output, toolCallId } : output;
+  return output.role === 'tool-output' ? { ...output, toolCallId: testToolCallId(toolCallId) } : output;
 };
 
 describe('recent skills in a session with no host-supplied store', () => {
@@ -125,16 +125,27 @@ describe('recent skills in a session with no host-supplied store', () => {
     const file = createMemoryEventLogFile();
     const log = await file.open();
     const history: ProviderMessage[] = [
-      { id: 'u1', role: 'user', content: 'Use the gears skill' },
+      { id: testMessageId('u1'), role: 'user', content: 'Use the gears skill' },
       {
-        id: 'a1',
+        id: testMessageId('a1'),
         role: 'assistant',
         content: [{ type: 'toolCall', id: 'call-g', name: 'use_skill', arguments: { skillName: 'gears' } }],
         metadata: { stopReason: 'toolUse' },
       },
-      { id: 'i1', role: 'tool-input', toolCallId: 'call-g', toolName: 'use_skill', content: { skillName: 'gears' } },
+      {
+        id: testMessageId('i1'),
+        role: 'tool-input',
+        toolCallId: testToolCallId('call-g'),
+        toolName: 'use_skill',
+        content: { skillName: 'gears' },
+      },
       skillOutputFor('call-g'),
-      { id: 'a2', role: 'assistant', content: [{ type: 'text', text: 'Loaded.' }], metadata: { stopReason: 'stop' } },
+      {
+        id: testMessageId('a2'),
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Loaded.' }],
+        metadata: { stopReason: 'stop' },
+      },
     ];
     for (const [sequence, message] of history.entries()) {
       // oxlint-disable-next-line no-await-in-loop -- the log appends in order.
@@ -153,7 +164,7 @@ describe('recent skills in a session with no host-supplied store', () => {
       eventLog: await file.open(),
     });
 
-    await session.prompt({ id: 'u2', role: 'user', content: 'Now make the gear.' });
+    await session.prompt({ id: testMessageId('u2'), role: 'user', content: 'Now make the gear.' });
     await session.close();
 
     const sent = JSON.stringify(transport.requests[0]?.messages ?? []);

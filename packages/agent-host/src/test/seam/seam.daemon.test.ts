@@ -31,7 +31,7 @@ import { parseEventLog } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { HostCommand } from '#wire/commands.schema.js';
 import type { ToolRegistry } from '#waist/ports.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
@@ -56,7 +56,12 @@ const sseResponse = (): Response => {
 const startCommand = (commandId: CommandId, runId = testRunId('run-1')): HostCommand => ({
   type: 'start',
   commandId,
-  payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
+  payload: {
+    chatId,
+    runId,
+    trigger: 'submit',
+    message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'hello' },
+  },
 });
 
 /** Which fault the owner suffers on its next command. */
@@ -540,7 +545,7 @@ describe('mixed builds during the compatibility window (I32)', () => {
         chatId,
         runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'user-run-1', role: 'user', content: 'hello' },
+        message: { id: testMessageId('user-run-1'), role: 'user', content: 'hello' },
       });
       expect(replay).toMatchObject({
         type: 'result',
@@ -573,7 +578,7 @@ describe('mixed builds during the compatibility window (I32)', () => {
       chatId,
       runId: testRunId('run-1'),
       trigger: 'submit',
-      message: { id: 'user-run-1', role: 'user', content: 'hello' },
+      message: { id: testMessageId('user-run-1'), role: 'user', content: 'hello' },
     };
 
     const first = await v1.call('request', start);
@@ -600,7 +605,7 @@ describe('mixed builds during the compatibility window (I32)', () => {
       return {
         type: 'result',
         operation: 'cancel',
-        snapshot: { chatId, runId: testRunId('run-1'), turnId: 'turn-1', state: 'cancelled', messages: [] },
+        snapshot: { chatId, runId: testRunId('run-1'), turnId: testTurnId('turn-1'), state: 'cancelled', messages: [] },
       };
     });
     const client = createAgentChannelClient({ connect: () => new WebSocket(daemon.url) });

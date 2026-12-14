@@ -27,7 +27,7 @@ import { chatRunState, emptyChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
 import type { RunLifecycleEvent } from '#log/event-types.js';
 import type { TurnAttemptKey, TurnPlacementPort } from '#waist/ports.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testCommandId, testMessageId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 
 type Context = Readonly<{
@@ -68,7 +68,12 @@ const resolved = row({
 });
 const externalMarker = row({
   type: 'message.appended',
-  message: { id: 'turn-1', role: 'user', content: 'Hello.', metadata: { tauInternal: { kind: 'external-agent' } } },
+  message: {
+    id: testMessageId('turn-1'),
+    role: 'user',
+    content: 'Hello.',
+    metadata: { tauInternal: { kind: 'external-agent' } },
+  },
 });
 const ledgerOf = (rows: readonly ChatRunRow[]): ChatLedger => {
   const log = createChatLog();
@@ -77,7 +82,7 @@ const ledgerOf = (rows: readonly ChatRunRow[]): ChatLedger => {
 };
 const admitted = row(lifecycle('admitted'), testCommandId('cmd-1'));
 const runningRow = row(lifecycle('running'));
-const settled = row({ type: 'turn.failed', chatId, turnId: 'turn-1', reason: 'Settled.' });
+const settled = row({ type: 'turn.failed', chatId, turnId: testTurnId('turn-1'), reason: 'Settled.' });
 const pausedRun = [admitted, runningRow, requested, row(lifecycle('paused')), resolved];
 const ledgers: readonly ChatLedger[] = [
   emptyChatLedger,
@@ -94,7 +99,7 @@ const ledgers: readonly ChatLedger[] = [
 
 // ── the sampled public alphabet, correlated from the snapshot (MC-R18) ──────────────────────────────
 
-const staleKey: TurnAttemptKey = { chatId, turnId: 'turn-9', runId: testRunId('run-9'), attempt: 9 };
+const staleKey: TurnAttemptKey = { chatId, turnId: testTurnId('turn-9'), runId: testRunId('run-9'), attempt: 9 };
 const timers: readonly AnyEventObject[] = [
   { type: 'xstate.after', delay: 'idleEviction', stateId: 'free' },
   { type: 'xstate.after', delay: 'idleEviction', stateId: 'paused' },
@@ -135,17 +140,17 @@ const sample = (snapshot: AnyMachineSnapshot): readonly AnyEventObject[] => {
         effect: 'not-applied',
       },
     ]),
-    ...ledgers.map((ledger) => ({ type: 'rowsCommitted', ledger, messageIds: ['steer:cmd-2'] })),
+    ...ledgers.map((ledger) => ({ type: 'rowsCommitted', ledger, messageIds: [testMessageId('steer:cmd-2')] })),
     ...(['tau', 'external'] as const).map((kind) => ({
       type: 'admissionPrepared',
       commandId,
-      prepared: { kind, turnId: 'turn-1', intent: [lifecycle('admitted')], start: [] },
+      prepared: { kind, turnId: testTurnId('turn-1'), intent: [lifecycle('admitted')], start: [] },
     })),
     { type: 'admissionRefused', commandId, code: 'HOST_MODEL_UNAVAILABLE', message: 'No model.' },
     ...(['start', 'continue', 'complete'] as const).map((mode) => ({
       type: 'resumePrepared',
       commandId,
-      prepared: { kind: 'tau', turnId: 'turn-1', mode, intent: [lifecycle('running')] },
+      prepared: { kind: 'tau', turnId: testTurnId('turn-1'), mode, intent: [lifecycle('running')] },
     })),
     { type: 'resumeRefused', commandId, code: 'RESUME_UNAVAILABLE', message: 'No.' },
     { type: 'placed', key, placement: { checkoutId: 'checkout-1', mode: 'direct' } },
@@ -371,7 +376,10 @@ describe('chatRun races (W7.r1)', () => {
       {
         runId: testRunId('run-1'),
         commandId: testCommandId('s1'),
-        body: { type: 'message.appended', message: { id: 'steer:s1', role: 'user', content: 'Also this.' } },
+        body: {
+          type: 'message.appended',
+          message: { id: testMessageId('steer:s1'), role: 'user', content: 'Also this.' },
+        },
       },
     ]);
     await harness.report('aborted');
@@ -484,7 +492,7 @@ describe('chatRun cancelled rows: kept, withdrawn or plain', () => {
   const committedTurn: ChatRunRow = row({
     type: 'turn.history-projection-committed',
     retainedMessageIds: [],
-    message: { id: 'turn-run-1', role: 'user', content: 'Hello.' },
+    message: { id: testMessageId('turn-run-1'), role: 'user', content: 'Hello.' },
     context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
   });
   const toRunning = async (harness: ChatRunHarness, kind: 'tau' | 'external' = 'tau'): Promise<void> => {
@@ -650,7 +658,7 @@ describe('chatRun cancelled rows: kept, withdrawn or plain', () => {
     const marker = row({
       type: 'message.appended',
       message: {
-        id: 'turn-1',
+        id: testMessageId('turn-1'),
         role: 'user',
         content: 'Hello.',
         metadata: {
@@ -750,7 +758,7 @@ describe('chatRun durable-driver readiness (RA-A11)', () => {
     const unused = async (): Promise<never> => {
       throw new Error('Unexpected service call');
     };
-    const key = { chatId, turnId: 'turn-1', runId: testRunId('run-1'), attempt: 1 };
+    const key = { chatId, turnId: testTurnId('turn-1'), runId: testRunId('run-1'), attempt: 1 };
     const placement: TurnPlacementPort = {
       admit: unused,
       complete: unused,
@@ -807,7 +815,7 @@ describe('chatRun durable-driver readiness (RA-A11)', () => {
     const unused = async (): Promise<never> => {
       throw new Error('Unexpected service call');
     };
-    const key = { chatId, turnId: 'turn-1', runId: testRunId('run-1'), attempt: 1 };
+    const key = { chatId, turnId: testTurnId('turn-1'), runId: testRunId('run-1'), attempt: 1 };
     const row = { type: 'turn.failed', runId: key.runId, attempt: 1, turnId: key.turnId, reason: 'Finished' } as const;
     const placement: TurnPlacementPort = {
       admit: unused,

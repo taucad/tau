@@ -15,6 +15,7 @@
  * daemon writes.
  */
 
+import { testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 
 import { createEventLogAppender } from '#log/event-log-appender.js';
@@ -31,7 +32,7 @@ import type { AgentLogEvent, LogEventBase, ProviderMessage } from '#log/event-ty
 /** One captured `tool_call` notification, exactly as the adapter sent it. */
 const capturedToolCall = {
   sessionUpdate: 'tool_call',
-  toolCallId: 'call_a7f3',
+  toolCallId: testToolCallId('call_a7f3'),
   title: 'Edit main.scad',
   kind: 'edit',
   status: 'in_progress',
@@ -46,7 +47,7 @@ const capturedToolCall = {
 /** Its `tool_call_update`, carrying a field this vocabulary has no name for. */
 const capturedToolCallUpdate = {
   sessionUpdate: 'tool_call_update',
-  toolCallId: 'call_a7f3',
+  toolCallId: testToolCallId('call_a7f3'),
   status: 'completed',
   kind: 'edit',
   locations: [{ path: 'main.scad', line: 12 }],
@@ -87,9 +88,9 @@ describe('the durable tool-call vocabulary', () => {
   it('round-trips captured ACP tool-call facts through one append and reopen', async () => {
     const storage = memoryStorage();
     const input: ProviderMessage = {
-      id: 'message-tool-input',
+      id: testMessageId('message-tool-input'),
       role: 'tool-input',
-      toolCallId: 'tau-call-1',
+      toolCallId: testToolCallId('tau-call-1'),
       toolName: 'Edit main.scad',
       call: {
         toolCallId: capturedToolCall.toolCallId,
@@ -105,9 +106,9 @@ describe('the durable tool-call vocabulary', () => {
       metadata: externalMetadata,
     };
     const output: ProviderMessage = {
-      id: 'message-tool-output',
+      id: testMessageId('message-tool-output'),
       role: 'tool-output',
-      toolCallId: 'tau-call-1',
+      toolCallId: testToolCallId('tau-call-1'),
       toolName: 'Edit main.scad',
       /* The update as received: ACP's own field names are the vocabulary's, so
        * this both maps the named facts and carries the ones it has no field
@@ -137,8 +138,8 @@ describe('the durable tool-call vocabulary', () => {
     const [replayedInput, replayedOutput] = reduceEventLog(replayed);
     expect(replayedInput).toMatchObject({
       role: 'tool-input',
-      toolCallId: 'tau-call-1',
-      call: { toolCallId: 'call_a7f3', kind: 'edit', status: 'in_progress', title: 'Edit main.scad' },
+      toolCallId: testToolCallId('tau-call-1'),
+      call: { toolCallId: testToolCallId('call_a7f3'), kind: 'edit', status: 'in_progress', title: 'Edit main.scad' },
     });
     expect(replayedInput).toHaveProperty('call.locations.0.path', 'main.scad');
     expect(replayedInput).toMatchObject({ call: { nativeName: 'Edit' } });
@@ -152,13 +153,17 @@ describe('the durable tool-call vocabulary', () => {
 
   it("records Tau's own dispatch in the same vocabulary, from the tool-kind table", () => {
     const input = toolInputToProvider({
-      id: 'message-tau-input',
-      toolCallId: 'tau-call-2',
+      id: testMessageId('message-tau-input'),
+      toolCallId: testToolCallId('tau-call-2'),
       toolName: 'list_directory',
       input: { path: '.' },
     });
 
-    expect(input.call).toEqual({ toolCallId: 'tau-call-2', kind: 'read', nativeName: 'list_directory' });
+    expect(input.call).toEqual({
+      toolCallId: testToolCallId('tau-call-2'),
+      kind: 'read',
+      nativeName: 'list_directory',
+    });
     /* Every tool Tau dispatches has a kind, so a client never has to special-case
      * "Tau's own calls are the ones with no vocabulary" (N11). */
     expect(tauToolKinds.get('get_parameters')).toBe('read');
@@ -192,7 +197,7 @@ describe('the durable tool-call vocabulary', () => {
     await writer.append({
       ...base(1),
       type: 'message.appended',
-      message: { id: 'after-plan', role: 'assistant', content: 'done' },
+      message: { id: testMessageId('after-plan'), role: 'assistant', content: 'done' },
     });
     await writer.close();
 
@@ -206,8 +211,8 @@ describe('the durable tool-call vocabulary', () => {
   it('records an approval spent before the call it approves, and a call with no output as interrupted (D23)', async () => {
     const storage = memoryStorage();
     const input = toolInputToProvider({
-      id: 'message-shell-input',
-      toolCallId: 'tau-call-3',
+      id: testMessageId('message-shell-input'),
+      toolCallId: testToolCallId('tau-call-3'),
       toolName: 'shell',
       input: { command: 'npm install' },
     });
@@ -218,15 +223,15 @@ describe('the durable tool-call vocabulary', () => {
         type: 'approval.spent',
         phase: 'spent',
         interruptId: 'interrupt-1',
-        toolCallId: 'tau-call-3',
+        toolCallId: testToolCallId('tau-call-3'),
         approvalKey: 'shell:digest',
       },
       {
         ...base(2),
         type: 'message.appended',
         message: interruptedToolOutput({
-          id: 'message-shell-output',
-          toolCallId: 'tau-call-3',
+          id: testMessageId('message-shell-output'),
+          toolCallId: testToolCallId('tau-call-3'),
           toolName: 'shell',
           timestamp: 0,
         }),

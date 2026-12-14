@@ -11,7 +11,7 @@ import { createNodeAttachmentReader, createNodeChatStore } from '#node.js';
 import { chatStoreBinding } from '#launchers/chat-store.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import { createAgentSession } from '#harness/session.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 vi.mock('node:fs', async (original) => {
@@ -259,7 +259,7 @@ describe('Node chat store screenshot captures (D-UI-04)', () => {
     public async *stream(_request: ModelStreamRequest): AsyncGenerator<ModelStreamEvent> {
       this.calls += 1;
       if (this.calls === 1) {
-        yield { type: 'tool-input', toolCallId: 'call-1', toolName: 'screenshot', input: {} };
+        yield { type: 'tool-input', toolCallId: testToolCallId('call-1'), toolName: 'screenshot', input: {} };
         yield { type: 'completed', stopReason: 'toolUse' };
         return;
       }
@@ -293,7 +293,7 @@ describe('Node chat store screenshot captures (D-UI-04)', () => {
       eventLog: await binding.openWriter(chatId),
       attachments: binding.attachments,
     });
-    await session.prompt({ id: `user-${runId}`, role: 'user', content: 'check it' });
+    await session.prompt({ id: testMessageId(`user-${runId}`), role: 'user', content: 'check it' });
     await session.close();
     return readFile(join(root, '.tau', 'chats', chatId, 'events.jsonl'), 'utf8');
   };

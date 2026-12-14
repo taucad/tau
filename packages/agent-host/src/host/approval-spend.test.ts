@@ -19,7 +19,7 @@ import { ScriptedParityModelTransport } from '#host/scripted-model.fixture.js';
 import type { ScriptedParityResponse } from '#host/scripted-model.fixture.js';
 import { hostOptions, tools } from '#host/tau-agent-host.fixture.js';
 import type { HostToolInvocation, HostToolResult } from '#waist/ports.js';
-import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testToolCallId } from '#test/wire-ids.fixture.js';
 import type { RunId } from '#wire/ids.js';
 
 /** An in-memory log whose appends can be held, so a test can stop a host while a row is being persisted. */
@@ -171,7 +171,7 @@ describe('durable approval spend before the effect (D23, A21)', () => {
         chatId,
         runId,
         trigger: 'submit',
-        message: { id: `turn-${fault}`, role: 'user', content: 'Run it.' },
+        message: { id: testMessageId(`turn-${fault}`), role: 'user', content: 'Run it.' },
       });
       const [asked] = await first.pendingInterrupts(runId);
       await first.resolveInterrupt({ runId, interruptId: asked!.interruptId, outcome: 'approved' });
@@ -199,7 +199,9 @@ describe('durable approval spend before the effect (D23, A21)', () => {
       await next.resume(chatId);
 
       const messages = reduceEventLog(await file.rows());
-      expect(messages.find((message) => message.role === 'tool-output' && message.toolCallId === 'c2')).toMatchObject({
+      expect(
+        messages.find((message) => message.role === 'tool-output' && message.toolCallId === testToolCallId('c2')),
+      ).toMatchObject({
         isError: true,
         content: { status: 'interrupted' },
       });
@@ -240,7 +242,7 @@ describe('durable approval spend before the effect (D23, A21)', () => {
       chatId: testChatId('chat-released'),
       runId: testRunId('run-released'),
       trigger: 'submit',
-      message: { id: 'turn-released', role: 'user', content: 'Run it.' },
+      message: { id: testMessageId('turn-released'), role: 'user', content: 'Run it.' },
     });
     const [asked] = await host.pendingInterrupts(testRunId('run-released'));
     await host.resolveInterrupt({

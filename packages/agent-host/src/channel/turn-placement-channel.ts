@@ -28,6 +28,7 @@ import type {
   TurnReconcileInput,
 } from '#waist/ports.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -110,7 +111,7 @@ type TurnPlacementProtocol = {
 const text = z.string().min(1);
 const keySchema = z.strictObject({
   chatId: chatIdSchema,
-  turnId: text,
+  turnId: turnIdSchema,
   runId: text,
   attempt: z.number().int().positive(),
 });

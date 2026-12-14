@@ -1,3 +1,4 @@
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent, UserProviderMessage } from '#log/event-types.js';
@@ -11,7 +12,7 @@ const session = (hostId: string | undefined, acpSessionId: string, sequence: num
   runId: `run-${String(sequence)}`,
   type: 'message.appended',
   message: {
-    id: `user-${String(sequence)}`,
+    id: testMessageId(`user-${String(sequence)}`),
     role: 'user',
     content: 'Hello',
     metadata: {
@@ -48,7 +49,7 @@ describe('external session host ownership', () => {
 describe('external session device ownership', () => {
   /* Every desktop places its own agents as `desktop`: the host id alone does not say whose session a record names. */
   const words = (acpSessionId: string, sequence: number, deviceId?: string): UserProviderMessage => ({
-    id: `user-${String(sequence)}`,
+    id: testMessageId(`user-${String(sequence)}`),
     role: 'user',
     content: 'Hello',
     metadata: {

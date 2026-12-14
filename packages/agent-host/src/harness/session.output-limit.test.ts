@@ -5,9 +5,9 @@ import { createMemoryEventLog, createMemoryEventLogFile, sharedRead, fundedFacet
 import { createAgentSession, requestedMaxTokens } from '#harness/session.js';
 import type { CreateAgentSessionOptions } from '#harness/session.js';
 import type { SessionLogEvent } from '#harness/session-record.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
-const user = { id: 'user-1', role: 'user', content: 'Build the engine.' } as const;
+const user = { id: testMessageId('user-1'), role: 'user', content: 'Build the engine.' } as const;
 const toolRegistry: ToolRegistry = {
   list: () => [{ name: 'read_file', description: 'Read a file', inputSchema: { type: 'object' }, ...sharedRead }],
   invoke: async () => ({ content: 'actual file contents', isError: false }),
@@ -39,7 +39,7 @@ describe('output-limit recovery', () => {
     const stream: ModelTransport['stream'] = async function* () {
       calls++;
       if (calls === 3) {
-        yield { type: 'tool-input', toolCallId: 'saved-call', toolName: 'read_file', input: {} };
+        yield { type: 'tool-input', toolCallId: testToolCallId('saved-call'), toolName: 'read_file', input: {} };
         yield { type: 'completed', stopReason: 'error' };
         return;
       }
@@ -60,7 +60,7 @@ describe('output-limit recovery', () => {
         calls++;
         yield {
           type: 'tool-input',
-          toolCallId: `read-${calls}`,
+          toolCallId: testToolCallId(`read-${calls}`),
           toolName: 'read_file',
           input: { targetFile: `${calls}.ts` },
         };
@@ -89,12 +89,12 @@ describe('output-limit recovery', () => {
     };
     await appendEvent({
       type: 'message.appended',
-      message: { id: 'old-user', role: 'user', content: 'Read the old file.' },
+      message: { id: testMessageId('old-user'), role: 'user', content: 'Read the old file.' },
     });
     await appendEvent({
       type: 'message.appended',
       message: {
-        id: 'old-assistant',
+        id: testMessageId('old-assistant'),
         role: 'assistant',
         content: [{ type: 'toolCall', id: 'old-call', name: 'read_file', arguments: {} }],
         metadata: { stopReason: 'toolUse' },
@@ -103,10 +103,10 @@ describe('output-limit recovery', () => {
     await appendEvent({
       type: 'message.appended',
       message: {
-        id: 'old-result',
+        id: testMessageId('old-result'),
         role: 'tool-output',
         toolName: 'read_file',
-        toolCallId: 'old-call',
+        toolCallId: testToolCallId('old-call'),
         content: 'old contents',
         isError: false,
       },
@@ -120,10 +120,15 @@ describe('output-limit recovery', () => {
         if (calls === 3) {
           await appendEvent({
             type: 'history.compacted',
-            evictedMessageIds: ['old-user', 'old-assistant', 'old-result'],
-            summary: { id: 'summary', role: 'user', content: 'The old file was read.' },
+            evictedMessageIds: [testMessageId('old-user'), testMessageId('old-assistant'), testMessageId('old-result')],
+            summary: { id: testMessageId('summary'), role: 'user', content: 'The old file was read.' },
           });
-          yield { type: 'tool-input', toolCallId: 'new-call', toolName: 'read_file', input: { targetFile: 'new.ts' } };
+          yield {
+            type: 'tool-input',
+            toolCallId: testToolCallId('new-call'),
+            toolName: 'read_file',
+            input: { targetFile: 'new.ts' },
+          };
         }
         yield { type: 'completed', stopReason: calls <= 3 ? 'length' : 'stop' };
       },
@@ -131,9 +136,9 @@ describe('output-limit recovery', () => {
     await expect(session.prompt(user)).resolves.toEqual({ outcome: 'completed' });
     expect(calls).toBe(4);
     const history = await log.messages();
-    expect(history.some((message) => message.id === 'old-result')).toBe(false);
+    expect(history.some((message) => message.id === testMessageId('old-result'))).toBe(false);
     expect(history).toContainEqual(
-      expect.objectContaining({ role: 'tool-output', toolCallId: 'new-call', isError: false }),
+      expect.objectContaining({ role: 'tool-output', toolCallId: testToolCallId('new-call'), isError: false }),
     );
   });
 
@@ -177,7 +182,7 @@ describe('output-limit recovery', () => {
       async *stream(request) {
         requests.push(request);
         if (requests.length === 1) {
-          yield { type: 'tool-input', toolCallId: 'read-1', toolName: 'read_file', input: {} };
+          yield { type: 'tool-input', toolCallId: testToolCallId('read-1'), toolName: 'read_file', input: {} };
           yield { type: 'completed', stopReason: 'length' };
           return;
         }
@@ -187,7 +192,11 @@ describe('output-limit recovery', () => {
     await expect(session.prompt(user)).resolves.toEqual({ outcome: 'completed' });
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(requests[1]?.messages.filter((message) => message.role === 'tool-output')).toEqual([
-      expect.objectContaining({ toolCallId: 'read-1', content: 'actual file contents', isError: false }),
+      expect.objectContaining({
+        toolCallId: testToolCallId('read-1'),
+        content: 'actual file contents',
+        isError: false,
+      }),
     ]);
   });
 
@@ -203,7 +212,7 @@ describe('output-limit recovery', () => {
       },
     };
     const stream = vi.fn(async function* (): AsyncGenerator<ModelStreamEvent> {
-      yield { type: 'tool-input', toolCallId: 'read-1', toolName: 'read_file', input: {} };
+      yield { type: 'tool-input', toolCallId: testToolCallId('read-1'), toolName: 'read_file', input: {} };
       yield { type: 'completed', stopReason: 'length' };
     });
     const session = await open({ log, stream });
@@ -239,10 +248,15 @@ describe('output-limit recovery', () => {
       async *stream() {
         calls++;
         if (calls === 1) {
-          yield { type: 'tool-input-start', toolCallId: 'partial-1', toolName: 'read_file', contentIndex: 0 };
+          yield {
+            type: 'tool-input-start',
+            toolCallId: testToolCallId('partial-1'),
+            toolName: 'read_file',
+            contentIndex: 0,
+          };
           yield {
             type: 'tool-input-delta',
-            toolCallId: 'partial-1',
+            toolCallId: testToolCallId('partial-1'),
             toolName: 'read_file',
             contentIndex: 0,
             delta: '{"targetFile":',
@@ -260,7 +274,7 @@ describe('output-limit recovery', () => {
     const dispatched = Promise.withResolvers<void>();
     const completed = Promise.withResolvers<void>();
     const stream = vi.fn(async function* (): AsyncGenerator<ModelStreamEvent> {
-      yield { type: 'tool-input', toolCallId: 'read-1', toolName: 'read_file', input: {} };
+      yield { type: 'tool-input', toolCallId: testToolCallId('read-1'), toolName: 'read_file', input: {} };
       yield { type: 'completed', stopReason: 'length' };
     });
     const session = await open({

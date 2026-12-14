@@ -1,4 +1,5 @@
 import { normalizeContext } from '@earendil-works/pi-ai';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
@@ -1394,7 +1395,7 @@ const streamPiEvents = async function* (options: {
       yield {
         type: 'tool-input-start',
         contentIndex: event.contentIndex,
-        toolCallId: toolCall.id,
+        toolCallId: toolCallIdSchema.parse(toolCall.id),
         toolName: toolCall.name,
       };
       continue;
@@ -1404,7 +1405,7 @@ const streamPiEvents = async function* (options: {
       yield {
         type: 'tool-input-delta',
         contentIndex: event.contentIndex,
-        toolCallId: toolCall.id,
+        toolCallId: toolCallIdSchema.parse(toolCall.id),
         toolName: toolCall.name,
         delta: event.delta,
       };
@@ -1415,7 +1416,7 @@ const streamPiEvents = async function* (options: {
       yield {
         type: 'tool-input',
         contentIndex: event.contentIndex,
-        toolCallId: event.toolCall.id,
+        toolCallId: toolCallIdSchema.parse(event.toolCall.id),
         toolName: event.toolCall.name,
         input: event.toolCall.arguments,
         ...(thoughtSignature === undefined ? {} : { thoughtSignature }),

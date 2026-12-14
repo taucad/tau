@@ -13,7 +13,7 @@ import { classifyLogRow } from '#log/event-schema.js';
 import { projectLogRow } from '#log/projection-facts.js';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent } from '#log/event-types.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testTurnId } from '#test/wire-ids.fixture.js';
 
 /** Rows of one term, `e01` with epoch 1, numbered from 0 in order. */
 const term = (bodies: ReadonlyArray<Record<string, unknown>>, leaderEpoch = 'e01', epoch = 1): AgentLogEvent[] =>
@@ -35,7 +35,7 @@ const life = (state: string, extra: Record<string, unknown> = {}) => ({ type: 'r
 const failed = (code: string) => life('failed', { detail: { message: code, code } });
 const settled = (reason: string, extra: Record<string, unknown> = {}) => ({
   type: 'turn.failed',
-  turnId: 'turn-1',
+  turnId: testTurnId('turn-1'),
   chatId: 'chat-1',
   reason,
   ...extra,
@@ -43,7 +43,7 @@ const settled = (reason: string, extra: Record<string, unknown> = {}) => ({
 const committed = {
   type: 'turn.history-projection-committed',
   retainedMessageIds: [],
-  message: { id: 'turn-1', role: 'user', content: 'Hello.' },
+  message: { id: testMessageId('turn-1'), role: 'user', content: 'Hello.' },
   context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
 };
 
@@ -56,7 +56,7 @@ describe('turn change proof', () => {
       life('admitted'),
       committed,
       life('running', { attempt: 1 }),
-      { type: 'turn.changed', turnId: 'turn-1', chatId: 'chat-1', attempt: 1, checkoutId: 'live' },
+      { type: 'turn.changed', turnId: testTurnId('turn-1'), chatId: 'chat-1', attempt: 1, checkoutId: 'live' },
       failed('RUN_ABANDONED'),
       life('running', { attempt: 2 }),
     ]);
@@ -72,7 +72,13 @@ describe('turn change proof', () => {
       recordedAt: 'now',
       runId: 'run-1',
       bodies: [
-        { type: 'turn.changed', turnId: 'turn-1', chatId: testChatId('chat-1'), attempt: 1, checkoutId: 'live' },
+        {
+          type: 'turn.changed',
+          turnId: testTurnId('turn-1'),
+          chatId: testChatId('chat-1'),
+          attempt: 1,
+          checkoutId: 'live',
+        },
       ],
     });
     expect(stamped[0]?.attempt).toBe(1);
@@ -204,13 +210,22 @@ describe('foldReadAnswer', () => {
   it('keeps semantic ordering across a duplicate while advancing physical command positions', () => {
     const first = term(
       [
-        { type: 'snapshot-context.refreshed', messageId: 'm', content: [] },
-        { type: 'snapshot-context.refreshed', messageId: 'm', content: [], commandId: 'after-duplicate' },
+        { type: 'snapshot-context.refreshed', messageId: testMessageId('m'), content: [] },
+        {
+          type: 'snapshot-context.refreshed',
+          messageId: testMessageId('m'),
+          content: [],
+          commandId: 'after-duplicate',
+        },
       ],
       'first',
       1,
     );
-    const second = term([{ type: 'snapshot-context.refreshed', messageId: 'm', content: [] }], 'second', 2);
+    const second = term(
+      [{ type: 'snapshot-context.refreshed', messageId: testMessageId('m'), content: [] }],
+      'second',
+      2,
+    );
     const physical = [first[0]!, second[0]!, first[0]!, first[1]!];
 
     const folded = foldReadAnswer(emptyChatLedger, batch(0, physical));
@@ -234,13 +249,22 @@ describe('foldReadAnswer', () => {
   it('keeps a closed semantic term closed when a duplicate ends the previous physical page', () => {
     const first = term(
       [
-        { type: 'snapshot-context.refreshed', messageId: 'm', content: [] },
-        { type: 'snapshot-context.refreshed', messageId: 'm', content: [], commandId: 'after-duplicate' },
+        { type: 'snapshot-context.refreshed', messageId: testMessageId('m'), content: [] },
+        {
+          type: 'snapshot-context.refreshed',
+          messageId: testMessageId('m'),
+          content: [],
+          commandId: 'after-duplicate',
+        },
       ],
       'first',
       1,
     );
-    const second = term([{ type: 'snapshot-context.refreshed', messageId: 'm', content: [] }], 'second', 2);
+    const second = term(
+      [{ type: 'snapshot-context.refreshed', messageId: testMessageId('m'), content: [] }],
+      'second',
+      2,
+    );
     const prefix = foldReadAnswer(emptyChatLedger, batch(0, [first[0]!, second[0]!, first[0]!], 4));
     if (prefix.kind !== 'folded') {
       throw new Error('Expected an aligned prefix');
@@ -421,7 +445,7 @@ describe('foldChatLedger', () => {
     const reply = (stopReason: string) => ({
       type: 'message.appended',
       message: {
-        id: `reply-${stopReason}`,
+        id: testMessageId(`reply-${stopReason}`),
         role: 'assistant',
         content: 'x',
         metadata: { stopReason, tauInternal: { kind: 'billing-invocation', attemptId: 'attempt-1' } },
@@ -531,8 +555,8 @@ describe('gateRows invocations', () => {
   });
   const compacted = {
     type: 'history.compacted',
-    evictedMessageIds: ['m0'],
-    summary: { id: 's1', role: 'user', content: 'summary' },
+    evictedMessageIds: [testMessageId('m0')],
+    summary: { id: testMessageId('s1'), role: 'user', content: 'summary' },
   };
 
   it('should refuse a generation prepare while an earlier generation of the run is unresolved', () => {
@@ -570,7 +594,7 @@ describe('a copy of an external agent’s turn (XD3)', () => {
   /* The copy keeps its marker for the handoff; the ledger reads it as the run's turn said, never as an external run. */
   it('should read the copy as the run’s committed turn without making the run external', () => {
     const words = {
-      id: 'turn-1',
+      id: testMessageId('turn-1'),
       role: 'user',
       content: 'Hello.',
       metadata: {
@@ -593,7 +617,7 @@ describe('agent-loop decisions (R9)', () => {
     safeguardId,
     action: 'nudge',
     reason: 'Stop repeating the call.',
-    message: { id: `tau:safeguard:${safeguardId}`, role: 'user', content: 'Stop repeating the call.' },
+    message: { id: testMessageId(`tau:safeguard:${safeguardId}`), role: 'user', content: 'Stop repeating the call.' },
   });
   const trace = (lane: string, tier: string, extra: Record<string, unknown> = {}) => ({
     lane,
@@ -614,19 +638,19 @@ describe('agent-loop decisions (R9)', () => {
     { type: 'safeguard.recorded', safeguardId: 'ping_pong:a:b', action: 'terminate', reason: 'Looping.' },
     {
       type: 'message.envelope-replaced',
-      messageId: 'tool-1',
-      replacement: { id: 'tool-1', role: 'user', content: 'cleared' },
+      messageId: testMessageId('tool-1'),
+      replacement: { id: testMessageId('tool-1'), role: 'user', content: 'cleared' },
       details: trace('start_of_turn', 'tool_result_clearing'),
     },
     {
       type: 'message.envelope-replaced',
-      messageId: 'tool-2',
-      replacement: { id: 'tool-2', role: 'user', content: 'cleared' },
+      messageId: testMessageId('tool-2'),
+      replacement: { id: testMessageId('tool-2'), role: 'user', content: 'cleared' },
     },
     {
       type: 'history.compacted',
-      evictedMessageIds: ['turn-1'],
-      summary: { id: 'summary-1', role: 'user', content: 'Summary.' },
+      evictedMessageIds: [testMessageId('turn-1')],
+      summary: { id: testMessageId('summary-1'), role: 'user', content: 'Summary.' },
       details: trace('overflow', 'summarization', { summary: 'placeholder' }),
     },
     life('completed'),
@@ -704,7 +728,7 @@ describe('prefix breaks (provider reasoning replay contract P1)', () => {
     },
     {
       type: 'message.envelope-replaced',
-      messageId: 'reply-1',
+      messageId: testMessageId('reply-1'),
       replacement: reply(
         'reply-1',
         { ...stamp, break: 'clearing', dropped: 9 },

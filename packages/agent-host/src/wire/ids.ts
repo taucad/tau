@@ -3,11 +3,14 @@
  * and a command id with the mints below; a host parses the ones it receives with the schemas. Each kind has its own
  * prefix and accepts only that prefix: a run or command id minted under the `req_` prefix they once shared is refused
  * (operator ruling OQ-B5, R6). A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
- * format rather than a prefix. The chat id kind is declared in `@taucad/project-core/chat-id` and re-exported here.
+ * format rather than a prefix. The chat id kind is declared in `@taucad/project-core/chat-id`, and the message, turn and
+ * tool-call id kinds in `@taucad/project-core/chat-history-id`.
  */
 
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 
 /**
  * The key of one host command (`HostCommand.commandId`): minted once per gesture and re-sent with every retry, so the
@@ -102,3 +105,13 @@ export type ModelAttemptId = Id<'ModelAttemptId'>;
 export const modelAttemptIdSchema: IdSchema<ModelAttemptId> = idSchema(
   opaqueIdFormat({ noun: 'model attempt id', maxLength: 128 }),
 );
+
+/**
+ * The turn a run names when its history holds no user message: the run's id, read as a turn id. Here so the host's
+ * portable machines, which import values only from this package's modules, can name it.
+ *
+ * @param runId - The run.
+ * @returns Its turn id.
+ * @internal
+ */
+export const runTurnIdOf = (runId: string): TurnId => turnIdSchema.parse(runId);

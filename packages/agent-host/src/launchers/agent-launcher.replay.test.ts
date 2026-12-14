@@ -20,7 +20,7 @@ import type { CatchUpFrame } from '#wire/frames.schema.js';
 import type * as ReplayViewModule from '#launchers/replay-view.js';
 import type * as SerializationModule from '#log/serialization.js';
 import type * as LedgerModule from '#log/chat-ledger.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
 vi.mock('#log/serialization.js', async (original) => {
@@ -474,7 +474,11 @@ describe('launcher replay source ownership', () => {
           chatId: testChatId('empty-writer-reroute'),
           runId: testRunId('empty-writer-run'),
           trigger: 'submit',
-          message: { id: 'empty-writer-user', role: 'user', content: 'Open a writer while old empty bytes are held.' },
+          message: {
+            id: testMessageId('empty-writer-user'),
+            role: 'user',
+            content: 'Open a writer while old empty bytes are held.',
+          },
         },
       });
       if (answer.status === 'refused') {
@@ -1152,7 +1156,7 @@ describe('launcher replay source ownership', () => {
         type: 'text-start',
         chatId: testChatId('owned'),
         runId: testRunId('r'),
-        messageId: 'm',
+        messageId: testMessageId('m'),
         contentIndex: 0,
         sourceGeneration: 'live-source',
       };

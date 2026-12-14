@@ -8,9 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectTurnPlacementChannel, serveTurnPlacementChannel } from '#channel/turn-placement-channel.js';
 import type { TurnPlacementSession } from '#channel/turn-placement-channel.js';
 import type { ToolRegistry, TurnPlacementFact } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testTurnId } from '#test/wire-ids.fixture.js';
 
-const key = { chatId: testChatId('chat-1'), turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: 'run-1', attempt: 1 };
 const registry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
 const closers: Array<() => void> = [];
 

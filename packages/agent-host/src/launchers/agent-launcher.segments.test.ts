@@ -37,7 +37,14 @@ import type {
   TurnPlacementPort,
 } from '#waist/ports.js';
 import { refusalOf } from '#wire/refusals.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import {
+  testChatId,
+  testCommandId,
+  testMessageId,
+  testRunId,
+  testToolCallId,
+  testTurnId,
+} from '#test/wire-ids.fixture.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
@@ -168,7 +175,12 @@ const turnWhenFree = async (launcher: AgentLauncher, runId: RunId, text: string)
       const answer = await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: text } },
+        payload: {
+          chatId,
+          runId,
+          trigger: 'submit',
+          message: { id: testMessageId(`user-${runId}`), role: 'user', content: text },
+        },
       });
       expect(answer, JSON.stringify(answer)).toMatchObject({ status: 'applied' });
     },
@@ -182,7 +194,12 @@ const turn = async (launcher: AgentLauncher, runId: RunId, text: string): Promis
   const answer = await launcher.execute({
     type: 'start',
     commandId: key(),
-    payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: text } },
+    payload: {
+      chatId,
+      runId,
+      trigger: 'submit',
+      message: { id: testMessageId(`user-${runId}`), role: 'user', content: text },
+    },
   });
   expect(answer.status, JSON.stringify(answer)).toBe('applied');
   return settleRun(launcher, runId);
@@ -305,7 +322,11 @@ describe('a chat continued on a second device', () => {
               chatId,
               runId: testRunId('run-desktop-3'),
               trigger: 'submit',
-              message: { id: 'user-run-desktop-3', role: 'user', content: 'fourth, still on the desktop' },
+              message: {
+                id: testMessageId('user-run-desktop-3'),
+                role: 'user',
+                content: 'fourth, still on the desktop',
+              },
             },
           });
           expect(probe).toMatchObject({ status: 'applied' });
@@ -473,7 +494,7 @@ describe('a chat continued on a second device', () => {
               chatId,
               runId: testRunId('run-desktop-2'),
               trigger: 'submit',
-              message: { id: 'user-run-desktop-2', role: 'user', content: 'second' },
+              message: { id: testMessageId('user-run-desktop-2'), role: 'user', content: 'second' },
             },
           });
           const stop = onDesktop.execute({
@@ -540,7 +561,7 @@ describe('a chat continued on a second device', () => {
             chatId,
             runId: testRunId('run-desktop-2'),
             trigger: 'submit',
-            message: { id: 'user-run-desktop-2', role: 'user', content: 'second' },
+            message: { id: testMessageId('user-run-desktop-2'), role: 'user', content: 'second' },
           },
         });
         const stop = onDesktop.execute({
@@ -654,7 +675,7 @@ describe('a chat continued on a second device', () => {
               chatId,
               runId: testRunId('run-phone-1'),
               trigger: 'submit',
-              message: { id: 'user-run-phone-1', role: 'user', content: 'on the phone' },
+              message: { id: testMessageId('user-run-phone-1'), role: 'user', content: 'on the phone' },
             },
           });
           expect(started.status).toBe('applied');
@@ -668,7 +689,11 @@ describe('a chat continued on a second device', () => {
               chatId,
               runId: testRunId('run-desktop-1'),
               trigger: 'submit',
-              message: { id: `user-${testRunId('run-desktop-1')}`, role: 'user', content: 'on the desktop' },
+              message: {
+                id: testMessageId(`user-${testRunId('run-desktop-1')}`),
+                role: 'user',
+                content: 'on the desktop',
+              },
             },
           });
 
@@ -736,7 +761,7 @@ describe('a chat continued on a second device', () => {
               chatId,
               runId: testRunId('run-desktop-2'),
               trigger: 'submit',
-              message: { id: 'user-run-desktop-2', role: 'user', content: 'third, on the desktop' },
+              message: { id: testMessageId('user-run-desktop-2'), role: 'user', content: 'third, on the desktop' },
             },
           });
           expect(answer).toMatchObject({ status: 'applied' });
@@ -821,7 +846,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId,
           trigger: 'submit',
-          message: { id: `user-${runId}`, role: 'user', content: text },
+          message: { id: testMessageId(`user-${runId}`), role: 'user', content: text },
         },
       });
     /** The desktop's log once its run is admitted and running, its model not yet answered. */
@@ -936,7 +961,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-phone-1'),
           trigger: 'submit',
-          message: { id: 'user-run-phone-1', role: 'user', content: 'on the phone' },
+          message: { id: testMessageId('user-run-phone-1'), role: 'user', content: 'on the phone' },
         },
       } as const;
       /* Unreadable first: a directory where the desktop's segment should be. */
@@ -1288,7 +1313,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
 
@@ -1328,7 +1353,12 @@ describe('a chat continued on a second device', () => {
             vi.setSystemTime(Date.now() + 15);
             clock.increment(15);
             if (calls <= steps) {
-              yield { type: 'tool-input', toolCallId: `call-${String(calls)}`, toolName: 'missing', input: {} };
+              yield {
+                type: 'tool-input',
+                toolCallId: testToolCallId(`call-${String(calls)}`),
+                toolName: 'missing',
+                input: {},
+              };
               yield { type: 'completed', stopReason: 'toolUse' };
               return;
             }
@@ -1355,7 +1385,7 @@ describe('a chat continued on a second device', () => {
             chatId,
             runId: testRunId('run-1'),
             trigger: 'submit',
-            message: { id: 'user-1', role: 'user', content: 'go' },
+            message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
           },
         });
         const rows = await rowsUntil(root, (found) =>
@@ -1408,7 +1438,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
@@ -1455,7 +1485,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       /* Waits on the rows and the asks themselves, not a wall-clock window that a loaded runner may not fill. */
@@ -1501,7 +1531,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       await rowsUntil(root, (found) => heartbeatsAfter(found, 'running').length >= 3);
@@ -1569,7 +1599,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       /* Past the ask at the run's start and the publishes of its first rows (they can land over a few ticks): two
@@ -1632,7 +1662,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
@@ -1720,7 +1750,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
@@ -1752,7 +1782,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-2'),
           trigger: 'submit',
-          message: { id: 'user-2', role: 'user', content: 'again' },
+          message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
         },
       });
       const approved = launcher.execute({
@@ -1826,7 +1856,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-2'),
           trigger: 'submit',
-          message: { id: 'user-2', role: 'user', content: 'again' },
+          message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
         },
       });
       expect(refused).toMatchObject({ status: 'refused' });
@@ -2029,7 +2059,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
@@ -2052,7 +2082,7 @@ describe('a chat continued on a second device', () => {
         phone(0, { type: 'run.lifecycle', state: 'admitted' }) +
           phone(1, {
             type: 'message.appended',
-            message: { id: 'phone-user', role: 'user', content: 'from the phone' },
+            message: { id: testMessageId('phone-user'), role: 'user', content: 'from the phone' },
           }) +
           phone(2, { type: 'run.lifecycle', state: 'completed' }),
       );
@@ -2098,7 +2128,7 @@ describe('a chat continued on a second device', () => {
         phone(0, testRunId('run-1'), {
           type: 'message.appended',
           message: {
-            id: 'user-1',
+            id: testMessageId('user-1'),
             role: 'user',
             content: 'go',
             metadata: { tauInternal: { kind: 'abandoned-turn' } },
@@ -2144,7 +2174,7 @@ describe('a chat continued on a second device', () => {
         phone(0, { type: 'run.lifecycle', state: 'admitted' }) +
           phone(1, {
             type: 'message.appended',
-            message: { id: 'phone-user', role: 'user', content: 'from the phone' },
+            message: { id: testMessageId('phone-user'), role: 'user', content: 'from the phone' },
           }) +
           phone(2, { type: 'run.lifecycle', state: 'completed' }),
       );
@@ -2177,8 +2207,8 @@ describe('a chat continued on a second device', () => {
           admission: {
             kind: 'tau',
             trigger: 'submit',
-            turnId: 'desktop-user',
-            message: { id: 'desktop-user', role: 'user', content: 'from the desktop' },
+            turnId: testTurnId('desktop-user'),
+            message: { id: testMessageId('desktop-user'), role: 'user', content: 'from the desktop' },
           },
         }) + desktop(1, { type: 'run.lifecycle', state: 'running' });
       await writeFile(join(segments, 'device-desktop.jsonl'), bytes);
@@ -2279,7 +2309,7 @@ describe('a chat continued on a second device', () => {
             chatId,
             runId: testRunId('run-2'),
             trigger: 'submit',
-            message: { id: 'user-2', role: 'user', content: 'again' },
+            message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
           },
         },
       ],
@@ -2343,7 +2373,7 @@ describe('a chat continued on a second device', () => {
           chatId,
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'go' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
         },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
@@ -2466,7 +2496,7 @@ describe('a chat continued on a second device', () => {
             chatId,
             runId: testRunId('run-1'),
             trigger: 'submit',
-            message: { id: 'user-1', role: 'user', content: 'go' },
+            message: { id: testMessageId('user-1'), role: 'user', content: 'go' },
           },
         });
         await vi.waitFor(() => {
@@ -2560,7 +2590,7 @@ describe('a chat continued on a second device', () => {
             chatId,
             runId: testRunId('run-2'),
             trigger: 'submit',
-            message: { id: 'user-2', role: 'user', content: 'again' },
+            message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
           },
         });
 

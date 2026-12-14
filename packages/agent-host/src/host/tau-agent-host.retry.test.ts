@@ -4,7 +4,7 @@ import { createTauAgentHost } from '#host/tau-agent-host.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type * as Base64Module from '#harness/base64.js';
 import { createMemoryLogFile, readLog, tools, hostOptions } from '#host/tau-agent-host.fixture.js';
-import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 const encoder = vi.hoisted(() => ({ overflow: false }));
 
@@ -52,7 +52,7 @@ describe('Try again after a run that failed before recording its turn', () => {
       runId: testRunId('run-1'),
       trigger: 'submit',
       message: {
-        id: 'turn-1',
+        id: testMessageId('turn-1'),
         role: 'user',
         content: [
           { type: 'text', text: 'Model this.' },
@@ -68,7 +68,7 @@ describe('Try again after a run that failed before recording its turn', () => {
       chatId: testChatId('chat-retry'),
       runId: testRunId('run-2'),
       trigger: 'submit',
-      message: { id: 'turn-2', role: 'user', content: 'Go' },
+      message: { id: testMessageId('turn-2'), role: 'user', content: 'Go' },
     });
     await vi.waitFor(async () => {
       expect(await host.snapshot(testChatId('chat-retry'))).toMatchObject({
@@ -86,8 +86,8 @@ describe('Try again after a run that failed before recording its turn', () => {
       chatId: testChatId('chat-retry'),
       runId: testRunId('run-3'),
       trigger: 'regenerate',
-      retainedMessageIds: ['turn-1', testRunId('run-1')],
-      message: { id: 'turn-2', role: 'user', content: 'Go' },
+      retainedMessageIds: [testMessageId('turn-1'), testMessageId(testRunId('run-1'))],
+      message: { id: testMessageId('turn-2'), role: 'user', content: 'Go' },
     });
 
     await vi.waitFor(async () => {
@@ -123,14 +123,14 @@ describe('Try again after a run that failed before recording its turn', () => {
       chatId: testChatId('chat-rewound'),
       runId: testRunId('run-1'),
       trigger: 'submit',
-      message: { id: 'turn-1', role: 'user', content: 'First.' },
+      message: { id: testMessageId('turn-1'), role: 'user', content: 'First.' },
     });
     await settle(testRunId('run-1'));
     await host.admit({
       chatId: testChatId('chat-rewound'),
       runId: testRunId('run-2'),
       trigger: 'submit',
-      message: { id: 'turn-2', role: 'user', content: 'Second.' },
+      message: { id: testMessageId('turn-2'), role: 'user', content: 'Second.' },
     });
     await settle(testRunId('run-2'));
     // Editing the first turn rewinds the second away; its admission row stays in the log.
@@ -139,7 +139,7 @@ describe('Try again after a run that failed before recording its turn', () => {
       runId: testRunId('run-3'),
       trigger: 'edit',
       retainedMessageIds: [],
-      message: { id: 'turn-1', role: 'user', content: 'First, edited.' },
+      message: { id: testMessageId('turn-1'), role: 'user', content: 'First, edited.' },
     });
     await settle(testRunId('run-3'));
 
@@ -148,7 +148,7 @@ describe('Try again after a run that failed before recording its turn', () => {
       runId: testRunId('run-4'),
       trigger: 'regenerate',
       retainedMessageIds: [],
-      message: { id: 'turn-2', role: 'user', content: 'Second.' },
+      message: { id: testMessageId('turn-2'), role: 'user', content: 'Second.' },
     });
     await settle(testRunId('run-4'));
 

@@ -19,14 +19,14 @@ import { reduceEventLog } from '#log/reducer.js';
 import { abandonedTurnKind } from '#log/event-types.js';
 import type { AgentLogEvent, AssistantProviderMessage, UserProviderMessage } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const oversizedToolHistory = (toolName = 'read_file'): AgentMessage[] =>
   Array.from(
     { length: 7 },
     (_, index): AgentMessage => ({
       role: 'toolResult',
-      toolCallId: `call-${index}`,
+      toolCallId: testToolCallId(`call-${index}`),
       toolName,
       content: [{ type: 'text', text: index < 2 ? 'x'.repeat(24_000) : `small-${index}` }],
       isError: false,
@@ -70,7 +70,7 @@ const recordFor = (
   let nextId = 0;
   const identities = new MessageIdentities(() => `generated-${nextId++}`);
   for (const [index, message] of messages.entries()) {
-    identities.set(message, `message-${index}`);
+    identities.set(message, testMessageId(`message-${index}`));
   }
   const history = messages.map((message) => piMessageToProvider(message, identities));
   /* The rows this record journaled, as the log would read them back: compaction folds its strikes from them. */
@@ -155,7 +155,7 @@ describe('Compaction', () => {
         },
         {
           role: 'toolResult',
-          toolCallId: `call-${index}`,
+          toolCallId: testToolCallId(`call-${index}`),
           toolName: 'read_file',
           content: [{ type: 'text', text: 'x'.repeat(index < 7 ? 4000 : recentCharacters) }],
           isError: false,
@@ -199,7 +199,7 @@ describe('Compaction', () => {
       ...oversizedToolHistory('evaluate_model'),
       {
         role: 'toolResult',
-        toolCallId: 'edit-call',
+        toolCallId: testToolCallId('edit-call'),
         toolName: 'edit_file',
         content: [{ type: 'text', text: 'edit result stays' }],
         isError: false,
@@ -232,7 +232,7 @@ describe('Compaction', () => {
         { length: 7 },
         (_, index): AgentMessage => ({
           role: 'toolResult',
-          toolCallId: `hysteresis-${index}`,
+          toolCallId: testToolCallId(`hysteresis-${index}`),
           toolName: 'read_file',
           content: [{ type: 'text', text: 'x'.repeat(index < 2 ? 5000 : 4600) }],
           isError: false,
@@ -311,7 +311,14 @@ describe('Compaction', () => {
       expect.objectContaining({
         type: 'history.compacted',
         /* A fifth of the window holds one of these messages: the newest stays, and the tagged first one is pinned. */
-        evictedMessageIds: ['message-1', 'message-2', 'message-3', 'message-4', 'message-5', 'message-6'],
+        evictedMessageIds: [
+          testMessageId('message-1'),
+          testMessageId('message-2'),
+          testMessageId('message-3'),
+          testMessageId('message-4'),
+          testMessageId('message-5'),
+          testMessageId('message-6'),
+        ],
       }),
     );
     expect(agent.state.messages).toEqual(prepared?.context?.messages);
@@ -332,7 +339,7 @@ describe('Compaction', () => {
       runId: 'seed-run',
       type: 'message.appended',
       message: {
-        id: `safety-${sequence}`,
+        id: testMessageId(`safety-${sequence}`),
         role: 'user',
         content: `${sequence === 0 ? oldSafety : sequence === 4 ? newestSafety : ''}${sequence === 1 ? oldReminder : sequence === 5 ? newestReminder : ''}${'x'.repeat(4000)}`,
       },
@@ -433,7 +440,7 @@ describe('Compaction', () => {
         runId: 'headroom-seed-run',
         type: 'message.appended',
         message: {
-          id: `headroom-${sequence}`,
+          id: testMessageId(`headroom-${sequence}`),
           role: 'user',
           content: `${sequence}-${'h'.repeat(4000)}`,
         },
@@ -513,7 +520,7 @@ describe('Compaction', () => {
       },
       {
         role: 'toolResult',
-        toolCallId: 'edit-call',
+        toolCallId: testToolCallId('edit-call'),
         toolName: 'edit_file',
         content: [{ type: 'text', text: 'result-'.repeat(1000) }],
         isError: false,
@@ -757,7 +764,7 @@ describe('Compaction', () => {
     });
     const compacted = await firstCompaction.prepareTurn();
     const carried = compactionFoldOf(durable as unknown as readonly AgentLogEvent[]).anchor;
-    expect(carried).toMatchObject({ messageId: 'message-6', tokens: expect.any(Number) as unknown });
+    expect(carried).toMatchObject({ messageId: testMessageId('message-6'), tokens: expect.any(Number) as unknown });
 
     /* The next admission: a new session over the compacted history and a large new request, sized so the messages
      * alone stay under the trigger (80 % of the window) and only the carried overhead puts the request over it. */
@@ -769,7 +776,7 @@ describe('Compaction', () => {
     ];
     const identities = new MessageIdentities(() => 'unused');
     for (const [index, message] of second.entries()) {
-      identities.set(message, message === assistant ? 'message-6' : `second-${String(index)}`);
+      identities.set(message, testMessageId(message === assistant ? 'message-6' : `second-${String(index)}`));
     }
     const summarize = vi.fn(async () => 'Earlier work, again.');
     const secondCompaction = installCompaction({
@@ -796,7 +803,12 @@ describe('Compaction', () => {
         ...(durable as unknown as readonly AgentLogEvent[]),
         {
           type: 'message.appended',
-          message: { id: 'assistant-late', role: 'assistant', content: [], metadata: { usage: assistant.usage } },
+          message: {
+            id: testMessageId('assistant-late'),
+            role: 'assistant',
+            content: [],
+            metadata: { usage: assistant.usage },
+          },
         } as unknown as AgentLogEvent,
       ]).anchor,
     ).toBeUndefined();
@@ -807,7 +819,7 @@ describe('Compaction', () => {
       ({
         type: 'history.compacted',
         evictedMessageIds: [],
-        summary: { id: 's', role: 'user', content: 'summary' },
+        summary: { id: testMessageId('s'), role: 'user', content: 'summary' },
         details: {
           lane: 'start_of_turn',
           tier: 'summarization',
@@ -941,13 +953,13 @@ describe('Compaction', () => {
     const seedEvents: AgentLogEvent[] = [];
     /* Twelve calls of about 620 tokens against an 8,192-token window: past the trigger, and a fifth of the window holds two. */
     for (let index = 0; index < 12; index++) {
-      const callId = `call-${index}`;
+      const callId = testToolCallId(`call-${index}`);
       seedEvents.push(
         {
           ...base(seedEvents.length),
           type: 'message.appended',
           message: {
-            id: `assistant-${index}`,
+            id: testMessageId(`assistant-${index}`),
             role: 'assistant',
             content: [
               {
@@ -964,7 +976,7 @@ describe('Compaction', () => {
           ...base(seedEvents.length + 1),
           type: 'message.appended',
           message: {
-            id: `input-${index}`,
+            id: testMessageId(`input-${index}`),
             role: 'tool-input',
             toolCallId: callId,
             toolName: 'edit_file',
@@ -975,7 +987,7 @@ describe('Compaction', () => {
           ...base(seedEvents.length + 2),
           type: 'message.appended',
           message: {
-            id: `output-${index}`,
+            id: testMessageId(`output-${index}`),
             role: 'tool-output',
             toolCallId: callId,
             toolName: 'edit_file',
@@ -1012,7 +1024,7 @@ describe('Compaction', () => {
       createId: () => `generated-${firstId++}`,
       now: () => new Date('2026-09-01T00:00:00.000Z'),
     });
-    await first.prompt({ id: 'turn-tier-2', role: 'user', content: 'continue' });
+    await first.prompt({ id: testMessageId('turn-tier-2'), role: 'user', content: 'continue' });
     await first.close();
 
     const inspect = await file.open();
@@ -1058,7 +1070,7 @@ describe('Compaction', () => {
       createId: () => 'after-tier-2-assistant',
       now: () => new Date('2026-09-01T00:00:01.000Z'),
     });
-    await second.prompt({ id: 'turn-after-tier-2', role: 'user', content: 'use compacted history' });
+    await second.prompt({ id: testMessageId('turn-after-tier-2'), role: 'user', content: 'use compacted history' });
 
     expect(requests[0]?.messages.map((message) => message.id)).toEqual([
       'generated-0',
@@ -1073,8 +1085,8 @@ describe('Compaction', () => {
       'turn-after-tier-2',
     ]);
     expect(requests[0]?.messages.filter((message) => message.role === 'tool-input')).toEqual([
-      expect.objectContaining({ id: 'input-10', toolCallId: 'call-10', toolName: 'edit_file' }),
-      expect.objectContaining({ id: 'input-11', toolCallId: 'call-11', toolName: 'edit_file' }),
+      expect.objectContaining({ id: 'input-10', toolCallId: testToolCallId('call-10'), toolName: 'edit_file' }),
+      expect.objectContaining({ id: 'input-11', toolCallId: testToolCallId('call-11'), toolName: 'edit_file' }),
     ]);
     await second.close();
   });
@@ -1098,13 +1110,13 @@ describe('Compaction', () => {
       }) as const;
     const seedEvents: AgentLogEvent[] = [];
     for (let index = 0; index < 6; index++) {
-      const callId = `call-${index}`;
+      const callId = testToolCallId(`call-${index}`);
       seedEvents.push(
         {
           ...base(seedEvents.length),
           type: 'message.appended',
           message: {
-            id: `assistant-${index}`,
+            id: testMessageId(`assistant-${index}`),
             role: 'assistant',
             content: [
               {
@@ -1121,7 +1133,7 @@ describe('Compaction', () => {
           ...base(seedEvents.length + 1),
           type: 'message.appended',
           message: {
-            id: `input-${index}`,
+            id: testMessageId(`input-${index}`),
             role: 'tool-input',
             toolCallId: callId,
             toolName: 'edit_file',
@@ -1132,7 +1144,7 @@ describe('Compaction', () => {
           ...base(seedEvents.length + 2),
           type: 'message.appended',
           message: {
-            id: `output-${index}`,
+            id: testMessageId(`output-${index}`),
             role: 'tool-output',
             toolCallId: callId,
             toolName: 'edit_file',
@@ -1178,7 +1190,7 @@ describe('Compaction', () => {
       now: () => new Date('2026-09-01T00:00:00.000Z'),
     });
 
-    await session.prompt({ id: 'turn-fail-closed', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('turn-fail-closed'), role: 'user', content: 'continue' });
     expect(dispatched).toEqual([]);
     expect(await session.snapshot()).toMatchObject({
       state: 'failed',
@@ -1464,7 +1476,7 @@ describe('Compaction', () => {
         },
         {
           role: 'toolResult',
-          toolCallId: `call-${index}`,
+          toolCallId: testToolCallId(`call-${index}`),
           toolName: 'edit_file',
           content: [{ type: 'text', text: 'y'.repeat(1600) }],
           isError: false,
@@ -1564,7 +1576,7 @@ describe('Compaction', () => {
         { length: 7 },
         (_, index): AgentMessage => ({
           role: 'toolResult',
-          toolCallId: `call-${index}`,
+          toolCallId: testToolCallId(`call-${index}`),
           toolName: 'read_file',
           content: [{ type: 'text', text: index < 2 ? 'x'.repeat(8000) : `small-${index}` }],
           isError: false,
@@ -1600,13 +1612,13 @@ describe('Compaction', () => {
     const identities = new MessageIdentities(() => 'unused');
     const durable: Array<UserProviderMessage | AssistantProviderMessage> = [
       {
-        id: 'summary-1',
+        id: testMessageId('summary-1'),
         role: 'user',
         content: '<summary>\nEarlier work.\n</summary>',
         metadata: { timestamp: 20 },
       },
       {
-        id: 'assistant-9',
+        id: testMessageId('assistant-9'),
         role: 'assistant',
         content: [{ type: 'text', text: 'Done.' }],
         metadata: {
@@ -1618,7 +1630,7 @@ describe('Compaction', () => {
           timestamp: 10,
         },
       },
-      { id: 'user-10', role: 'user', content: 'keep going', metadata: { timestamp: 21 } },
+      { id: testMessageId('user-10'), role: 'user', content: 'keep going', metadata: { timestamp: 21 } },
     ];
     const reloaded = durable.map((message) => providerMessageToPi(message, stubModel, identities));
     const agent = new Agent({
@@ -1692,14 +1704,14 @@ describe('Compaction', () => {
 describe("the person's message in the model's context", () => {
   const said = (text: string): AgentMessage => ({ role: 'user', content: text, timestamp: 1 });
   const withKind = (identities: MessageIdentities, message: AgentMessage, kind: string): AgentMessage => {
-    identities.set(message, `row-${kind}`, { tauInternal: { kind } });
+    identities.set(message, testMessageId(`row-${kind}`), { tauInternal: { kind } });
     return message;
   };
 
   it("should read a message that quotes a reminder tag as the person's", () => {
     const identities = new MessageIdentities(() => 'id');
     const message = said('Explain the literal tag <system-reminder> in your prompt.');
-    identities.set(message, 'person-1', { timestamp: 1 });
+    identities.set(message, testMessageId('person-1'), { timestamp: 1 });
 
     expect(isPersonsContextMessage(message, identities)).toBe(true);
     expect(isPersonsContextMessage(said('What does <system-reminder> mean?'), identities)).toBe(true);

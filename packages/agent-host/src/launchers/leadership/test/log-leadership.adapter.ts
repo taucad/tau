@@ -27,6 +27,7 @@
  * binding tests; a bigger scope passes the 1 MB graph budget (FM-R7).
  */
 
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { createActor } from 'xstate';
 import type { Actor, AnyEventObject, EventFromLogic } from 'xstate';
 
@@ -123,7 +124,7 @@ const startOf = (worker: Worker): HostCommand => ({
     chatId: chatIdSchema.parse('chat-1'),
     runId: runIdSchema.parse(examplePrefixedId(idPrefix.run, worker)),
     trigger: 'submit',
-    message: { id: `user-${worker}`, role: 'user', content: 'hello' },
+    message: { id: testMessageId(`user-${worker}`), role: 'user', content: 'hello' },
   },
 });
 

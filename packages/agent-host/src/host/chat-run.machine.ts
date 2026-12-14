@@ -44,6 +44,7 @@ import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { runTurnIdOf } from '#wire/ids.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 
@@ -564,7 +565,7 @@ const unsettled = (context: ChatRunContext): Settle | undefined => {
   const keyed = Object.values(context.ledger.applied).some((applied) => applied.runId === runId);
   if (runId !== undefined && entry?.appendState === 'terminal' && keyed) {
     return {
-      key: { chatId: context.chatId, turnId: entry.turnId ?? runId, runId, attempt: entry.attempt },
+      key: { chatId: context.chatId, turnId: entry.turnId ?? runTurnIdOf(runId), runId, attempt: entry.attempt },
       cut: entry.attempt > 1 || entry.placement !== undefined,
       answered: false,
     };
@@ -595,7 +596,7 @@ const slotFor = (
   commandId: input.commandId,
   verb: input.verb,
   kind: input.kind ?? currentEntry(context.ledger)?.kind ?? 'tau',
-  key: { chatId: context.chatId, turnId: input.runId, runId: input.runId, attempt: 0 },
+  key: { chatId: context.chatId, turnId: runTurnIdOf(input.runId), runId: input.runId, attempt: 0 },
   mode: input.verb === 'start' ? 'start' : 'continue',
   ...(input.checkoutId === undefined ? {} : { checkoutId: input.checkoutId }),
   start: [],
@@ -1805,7 +1806,9 @@ const chatRunMachineDefinition = setup({
         }),
         rowsCommitted: refines('rowsCommitted', ({ context, event, actions }, enq) => {
           const ledger = newer(context.ledger, event.ledger);
-          const delivered = context.slot.steers.filter((commandId) => event.messageIds.includes(`steer:${commandId}`));
+          const delivered = context.slot.steers.filter((commandId) =>
+            event.messageIds.some((id) => id === `steer:${commandId}`),
+          );
           for (const commandId of delivered) {
             enq(actions.answer, { answer: durable(ledger, commandId) });
           }
@@ -2068,7 +2071,7 @@ const chatRunMachineDefinition = setup({
               const ledger = newer(context.ledger, event.ledger);
               /* A steer the stopping driver still wrote is answered once durable, as while running (I18). */
               const delivered = context.slot.steers.filter((commandId) =>
-                event.messageIds.includes(`steer:${commandId}`),
+                event.messageIds.some((id) => id === `steer:${commandId}`),
               );
               for (const commandId of delivered) {
                 enq(actions.answer, { answer: durable(ledger, commandId) });

@@ -1,3 +1,4 @@
+import { testMessageId, testToolCallId, testTurnId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 
 import { openToolCalls } from '#host/run-history.js';
@@ -18,7 +19,7 @@ const base = (leaderEpoch: string, sequence: number, recordedAt: string) =>
 const said = (row: Readonly<{ leaderEpoch: string; sequence: number; at: string; text: string }>): AgentLogEvent => ({
   ...base(row.leaderEpoch, row.sequence, row.at),
   type: 'message.appended',
-  message: { id: `${row.leaderEpoch}-${String(row.sequence)}`, role: 'user', content: row.text },
+  message: { id: testMessageId(`${row.leaderEpoch}-${String(row.sequence)}`), role: 'user', content: row.text },
 });
 
 const bytesOf = (events: readonly AgentLogEvent[]): Uint8Array<ArrayBuffer> =>
@@ -81,7 +82,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
       ...base('epoch-phone', 1, '2026-10-23T09:00:01.000Z'),
       type: 'history.rewound',
       trigger: 'retry',
-      retainedMessageIds: ['epoch-desktop-0'],
+      retainedMessageIds: [testMessageId('epoch-desktop-0')],
     };
 
     await expect(log.append(rewound)).resolves.toEqual({ appended: true, endCursor: 2 });
@@ -100,7 +101,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
         ...base('epoch-phone', 1, '2026-10-23T09:00:01.000Z'),
         type: 'history.rewound',
         trigger: 'retry',
-        retainedMessageIds: ['epoch-desktop-0'],
+        retainedMessageIds: [testMessageId('epoch-desktop-0')],
       },
       said({ leaderEpoch: 'epoch-phone', sequence: 2, at: '2026-10-23T09:00:02.000Z', text: 'phone retries' }),
     ];
@@ -308,7 +309,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
         ...base('epoch-desktop', 1, '2026-10-23T10:00:01.000Z'),
         type: 'history.rewound',
         trigger: 'retry',
-        retainedMessageIds: ['epoch-desktop-0', 'unseen-message'],
+        retainedMessageIds: [testMessageId('epoch-desktop-0'), testMessageId('unseen-message')],
       },
     ]);
     const log = await openLog(phoneTurn, { current: [diverged] });
@@ -342,7 +343,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
       recordedAt: '2026-10-23T10:30:00.000Z',
       runId: 'run-desktop-2',
       type: 'message.appended',
-      message: abandonedTurnOf({ id, role: 'user', content }),
+      message: abandonedTurnOf({ id: testMessageId(id), role: 'user', content }),
     });
     /* The desktop's second run: admitted, its user turn and a tool call recorded, the tool still running. */
     const inFlight = [
@@ -350,7 +351,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
       row(1, {
         type: 'message.appended',
         message: {
-          id: 'desktop-2-user',
+          id: testMessageId('desktop-2-user'),
           role: 'user',
           content: 'desktop asks again',
         },
@@ -359,7 +360,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
       row(3, {
         type: 'message.appended',
         message: {
-          id: 'desktop-2-assistant',
+          id: testMessageId('desktop-2-assistant'),
           role: 'assistant',
           content: [
             {
@@ -377,9 +378,9 @@ describe('an event log with other devices’ segments (XD1)', () => {
       row(4, {
         type: 'message.appended',
         message: {
-          id: 'desktop-2-output',
+          id: testMessageId('desktop-2-output'),
           role: 'tool-output',
-          toolCallId: 'call-desktop',
+          toolCallId: testToolCallId('call-desktop'),
           toolName: 'edit_file',
           content: 'edited',
           isError: false,
@@ -493,11 +494,11 @@ describe('an event log with other devices’ segments (XD1)', () => {
      * them as data, and every copy of them merges as one.
      */
     describe('an admitted run that never said the person’s words', () => {
-      const words = { id: 'desktop-2-user', role: 'user', content: 'desktop asks again' } as const;
+      const words = { id: testMessageId('desktop-2-user'), role: 'user', content: 'desktop asks again' } as const;
       const admitted = row(0, {
         type: 'run.lifecycle',
         state: 'admitted',
-        admission: { kind: 'tau', turnId: 'desktop-2-user', message: words },
+        admission: { kind: 'tau', turnId: testTurnId('desktop-2-user'), message: words },
       });
       const failed = [
         row(1, { type: 'message.appended', message: abandonedTurnOf(words) }),
@@ -683,7 +684,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
         ...base('epoch-own', 1, '2026-10-23T09:00:01.000Z'),
         type: 'message.appended',
         message: {
-          id: 'own-call',
+          id: testMessageId('own-call'),
           role: 'assistant',
           content: [{ type: 'toolCall', id: 'call-read', name: 'read_file', arguments: {} }],
           metadata: { stopReason: 'toolUse' },
@@ -697,9 +698,9 @@ describe('an event log with other devices’ segments (XD1)', () => {
       ...base('epoch-own', 2, '2026-10-23T10:00:00.000Z'),
       type: 'message.appended',
       message: {
-        id: 'own-output',
+        id: testMessageId('own-output'),
         role: 'tool-output',
-        toolCallId: 'call-read',
+        toolCallId: testToolCallId('call-read'),
         toolName: 'read_file',
         content: 'ok',
         isError: false,

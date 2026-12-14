@@ -19,7 +19,7 @@ import type { GatewayModelTransportOptions } from '#transport/gateway-model-tran
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
-import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('attempt-fixture-1'),
@@ -36,7 +36,7 @@ const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamReques
     workspacePrompt: 'workspace',
     dynamicPrompt: 'dynamic',
   }),
-  messages: [{ id: 'user-1', role: 'user', content: 'hello' }],
+  messages: [{ id: testMessageId('user-1'), role: 'user', content: 'hello' }],
   tools: [
     {
       name: 'read_file',
@@ -589,7 +589,7 @@ describe('createGatewayModelTransport', () => {
 
     const first = await createSession('run-signed-1');
     await first.prompt({
-      id: 'turn-signed-1',
+      id: testMessageId('turn-signed-1'),
       role: 'user',
       content: 'read the file',
     });
@@ -611,7 +611,7 @@ describe('createGatewayModelTransport', () => {
 
     const second = await createSession('run-signed-2');
     await second.prompt({
-      id: 'turn-signed-2',
+      id: testMessageId('turn-signed-2'),
       role: 'user',
       content: 'continue',
     });
@@ -665,9 +665,9 @@ describe('createGatewayModelTransport', () => {
       transport.stream(
         await continuing({
           messages: [
-            { id: 'user-1', role: 'user', content: 'read both files' },
+            { id: testMessageId('user-1'), role: 'user', content: 'read both files' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [
                 {
@@ -681,17 +681,17 @@ describe('createGatewayModelTransport', () => {
               ],
             },
             {
-              id: 'tool-output-a',
+              id: testMessageId('tool-output-a'),
               role: 'tool-output',
-              toolCallId: 'call-a',
+              toolCallId: testToolCallId('call-a'),
               toolName: 'read_file',
               content: 'a',
               isError: false,
             },
             {
-              id: 'tool-output-b',
+              id: testMessageId('tool-output-b'),
               role: 'tool-output',
-              toolCallId: 'call-b',
+              toolCallId: testToolCallId('call-b'),
               toolName: 'read_file',
               content: 'b',
               isError: false,
@@ -732,23 +732,23 @@ describe('createGatewayModelTransport', () => {
       transport.stream(
         request({
           messages: [
-            { id: 'user-1', role: 'user', content: 'read a' },
+            { id: testMessageId('user-1'), role: 'user', content: 'read a' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [{ type: 'toolCall', id: 'call-old', name: 'read_file', arguments: { targetFile: 'a.ts' } }],
             },
             {
-              id: 'tool-output-old',
+              id: testMessageId('tool-output-old'),
               role: 'tool-output',
-              toolCallId: 'call-old',
+              toolCallId: testToolCallId('call-old'),
               toolName: 'read_file',
               content: 'a',
               isError: false,
             },
-            { id: 'user-2', role: 'user', content: 'now read b and c' },
+            { id: testMessageId('user-2'), role: 'user', content: 'now read b and c' },
             {
-              id: 'assistant-2',
+              id: testMessageId('assistant-2'),
               role: 'assistant',
               content: [
                 { type: 'toolCall', id: 'call-new', name: 'read_file', arguments: { targetFile: 'b.ts' } },
@@ -756,17 +756,17 @@ describe('createGatewayModelTransport', () => {
               ],
             },
             {
-              id: 'tool-output-new',
+              id: testMessageId('tool-output-new'),
               role: 'tool-output',
-              toolCallId: 'call-new',
+              toolCallId: testToolCallId('call-new'),
               toolName: 'read_file',
               content: 'b',
               isError: false,
             },
             {
-              id: 'tool-output-next',
+              id: testMessageId('tool-output-next'),
               role: 'tool-output',
-              toolCallId: 'call-next',
+              toolCallId: testToolCallId('call-next'),
               toolName: 'read_file',
               content: 'c',
               isError: false,
@@ -1314,7 +1314,7 @@ describe('createGatewayModelTransport', () => {
         return new Response(response.body, { status: response.status, headers });
       }),
     });
-    const long = request({ messages: [{ id: 'user-1', role: 'user', content: 'q'.repeat(4096) }] });
+    const long = request({ messages: [{ id: testMessageId('user-1'), role: 'user', content: 'q'.repeat(4096) }] });
 
     await collect(transport.stream(long));
     await collect(transport.stream(long));
@@ -1653,17 +1653,17 @@ describe('createGatewayModelTransport', () => {
         name: 'a follow-up step with a tool result',
         overrides: {
           messages: [
-            { id: 'user-1', role: 'user', content: 'hello' },
+            { id: testMessageId('user-1'), role: 'user', content: 'hello' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [{ type: 'toolCall', id: 'call-1', name: 'read_file', arguments: { targetFile: 'main.ts' } }],
               metadata: { api: 'anthropic-messages', provider: 'anthropic', model: 'fixture-model' },
             },
             {
-              id: 'tool-1',
+              id: testMessageId('tool-1'),
               role: 'tool-output',
-              toolCallId: 'call-1',
+              toolCallId: testToolCallId('call-1'),
               toolName: 'read_file',
               content: { text: 'export const main = 1;' },
               isError: false,
@@ -1902,7 +1902,7 @@ describe('createGatewayModelTransport', () => {
     });
 
     await session.prompt({
-      id: 'turn-priced',
+      id: testMessageId('turn-priced'),
       role: 'user',
       content: 'price this turn',
     });
@@ -2093,7 +2093,7 @@ describe('createGatewayModelTransport', () => {
         await continuing({
           messages: [
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [
                 {
@@ -2146,7 +2146,7 @@ describe('createGatewayModelTransport', () => {
           providerKind: 'anthropic',
           messages: [
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [
                 {
@@ -2164,16 +2164,16 @@ describe('createGatewayModelTransport', () => {
               ],
             },
             {
-              id: 'tool-input-1',
+              id: testMessageId('tool-input-1'),
               role: 'tool-input',
-              toolCallId: 'call-1',
+              toolCallId: testToolCallId('call-1'),
               toolName: 'read_file',
               content: { targetFile: 'main.ts' },
             },
             {
-              id: 'tool-output-1',
+              id: testMessageId('tool-output-1'),
               role: 'tool-output',
-              toolCallId: 'call-1',
+              toolCallId: testToolCallId('call-1'),
               toolName: 'read_file',
               content: 'source',
               isError: false,
@@ -2293,14 +2293,14 @@ describe('createGatewayModelTransport', () => {
           providerKind: 'anthropic',
           reasoning: { effort: 'low', effortInTranscript: true },
           messages: [
-            { id: 'user-1', role: 'user', content: 'hello' },
+            { id: testMessageId('user-1'), role: 'user', content: 'hello' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [{ type: 'text', text: 'hi' }],
               metadata: { reasoningLevel: 'high' },
             },
-            { id: 'user-2', role: 'user', content: 'again' },
+            { id: testMessageId('user-2'), role: 'user', content: 'again' },
           ],
         }),
       );
@@ -2852,7 +2852,7 @@ describe('createGatewayModelTransport', () => {
       now: () => new Date('2026-09-19T00:00:00.000Z'),
     });
 
-    await session.prompt({ id: 'turn-refused', role: 'user', content: 'run this turn' });
+    await session.prompt({ id: testMessageId('turn-refused'), role: 'user', content: 'run this turn' });
 
     const snapshot = await session.snapshot();
     expect(snapshot.state).toBe('failed');

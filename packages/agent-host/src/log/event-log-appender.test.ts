@@ -1,3 +1,4 @@
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createEventLogAppender } from '#log/event-log-appender.js';
 import type { EventLogStorage } from '#log/event-log-appender.js';
@@ -125,7 +126,7 @@ const message = (sequence: number, text: string): AgentLogEvent => ({
   recordedAt: '2026-09-26T00:00:00.000Z',
   runId: 'run-1',
   type: 'message.appended',
-  message: { id: `m-${sequence}`, role: 'user', content: [{ type: 'text', text }] },
+  message: { id: testMessageId(`m-${sequence}`), role: 'user', content: [{ type: 'text', text }] },
 });
 
 describe('appendMany (WP-10 step A, group commit)', () => {

@@ -23,7 +23,7 @@ import { followChat } from '#log/follow-chat.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { RunId } from '#wire/ids.js';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
@@ -79,7 +79,12 @@ const runToEnd = async (launcher: AgentLauncher, files: MemoryOpfsFiles, runId: 
   const answer = await launcher.execute({
     type: 'start',
     commandId: testCommandId(`cmd-${String(keys)}`),
-    payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
+    payload: {
+      chatId,
+      runId,
+      trigger: 'submit',
+      message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'hello' },
+    },
   });
   if (answer.status === 'refused') {
     return answer;

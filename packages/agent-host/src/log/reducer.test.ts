@@ -5,7 +5,7 @@ import { parseReplayEventLogBytes } from '#log/serialization.js';
 import { projectLogRow } from '#log/projection-facts.js';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent, JsonValue, MessageAppendedEvent, UserProviderMessage } from '#log/event-types.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const hash = 'b'.repeat(64);
 
@@ -117,7 +117,7 @@ describe('eager generic identity ownership', () => {
     const original: MessageAppendedEvent = {
       ...base(0),
       type: 'message.appended',
-      message: { id: 'm', role: 'user', content: 'original' },
+      message: { id: testMessageId('m'), role: 'user', content: 'original' },
     };
     const reducer = createEventLogReducer();
     const transition = reducer.prepare(original);
@@ -153,7 +153,7 @@ describe('reduceEventLog attachments', () => {
       { type: 'image', mimeType: 'image/jpeg', data: 'AAAA' },
     ];
     const events: readonly AgentLogEvent[] = [
-      { ...base(0), type: 'message.appended', message: { id: 'user-1', role: 'user', content } },
+      { ...base(0), type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content } },
     ];
 
     expect(reduceEventLog(events)).toEqual([{ id: 'user-1', role: 'user', content }]);
@@ -226,7 +226,11 @@ describe('a person’s turn taken from a copy, then rewound', () => {
     recordedAt: '2026-10-24T00:00:00.000Z',
     runId: 'run-abandoned',
   });
-  const turn: UserProviderMessage = { id: 'user-abandoned', role: 'user', content: 'the person’s words' };
+  const turn: UserProviderMessage = {
+    id: testMessageId('user-abandoned'),
+    role: 'user',
+    content: 'the person’s words',
+  };
   const copy: AgentLogEvent = { ...at(0, 'e01'), type: 'message.appended', message: abandonedTurnOf(turn) };
   const rewind: AgentLogEvent = { ...at(0, 'e02'), type: 'history.rewound', trigger: 'retry', retainedMessageIds: [] };
 
@@ -237,7 +241,7 @@ describe('a person’s turn taken from a copy, then rewound', () => {
       {
         ...at(0, 'e03'),
         type: 'turn.history-projection-committed',
-        retainedMessageIds: ['user-abandoned'],
+        retainedMessageIds: [testMessageId('user-abandoned')],
         message: turn,
         context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
       } satisfies AgentLogEvent,

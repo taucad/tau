@@ -7,7 +7,7 @@ import type { ModelProviderKind } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest } from '#waist/ports.js';
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { createVertexResponseShim, echoThoughtSignatures } from '#transport/vertex-completions-shim.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -373,7 +373,7 @@ describe('createVertexResponseShim', () => {
         modelId: 'fixture-model',
         providerKind,
         systemPrompt: 'CAD',
-        messages: [{ id: 'user-1', role: 'user', content: 'make a cube' }],
+        messages: [{ id: testMessageId('user-1'), role: 'user', content: 'make a cube' }],
         tools: [],
         signal: new AbortController().signal,
       } satisfies ModelStreamRequest)) {

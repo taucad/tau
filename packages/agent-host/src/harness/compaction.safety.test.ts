@@ -11,7 +11,7 @@ import type { AgentLogEvent, JsonValue, ProviderMessage } from '#log/event-types
 import { reduceEventLog } from '#log/reducer.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const contextWindow = 8192;
 const compactionBudget = Math.floor(contextWindow * 0.8);
@@ -126,7 +126,7 @@ const toolCall = (call: number, text = ''): readonly ModelStreamEvent[] => [
   ...(text === '' ? [] : ([{ type: 'text-delta', text }] satisfies ModelStreamEvent[])),
   {
     type: 'tool-input',
-    toolCallId: `call-${call}`,
+    toolCallId: testToolCallId(`call-${call}`),
     toolName: 'inspect',
     input: { call },
   },
@@ -135,7 +135,7 @@ const toolCall = (call: number, text = ''): readonly ModelStreamEvent[] => [
 ];
 
 const assistant = (id: string, content: ProviderMessage['content'], totalTokens?: number): ProviderMessage => ({
-  id,
+  id: testMessageId(id),
   role: 'assistant',
   content,
   metadata: {
@@ -148,9 +148,9 @@ const assistant = (id: string, content: ProviderMessage['content'], totalTokens?
 });
 
 const tierOneAndTwoHistory = (): ProviderMessage[] => {
-  const messages: ProviderMessage[] = [{ id: 'old-user', role: 'user', content: 'Earlier work.' }];
+  const messages: ProviderMessage[] = [{ id: testMessageId('old-user'), role: 'user', content: 'Earlier work.' }];
   for (let index = 0; index < 7; index++) {
-    const callId = `old-call-${index}`;
+    const callId = testToolCallId(`old-call-${index}`);
     messages.push(
       assistant(
         `old-assistant-${index}`,
@@ -158,14 +158,14 @@ const tierOneAndTwoHistory = (): ProviderMessage[] => {
         index === 6 ? 9000 : undefined,
       ),
       {
-        id: `old-input-${index}`,
+        id: testMessageId(`old-input-${index}`),
         role: 'tool-input',
         toolCallId: callId,
         toolName: 'read_file',
         content: { targetFile: `${index}.ts` },
       },
       {
-        id: `old-output-${index}`,
+        id: testMessageId(`old-output-${index}`),
         role: 'tool-output',
         toolCallId: callId,
         toolName: 'read_file',
@@ -179,27 +179,27 @@ const tierOneAndTwoHistory = (): ProviderMessage[] => {
 
 const oversizedNewestToolResultHistory = (): ProviderMessage[] => {
   const messages: ProviderMessage[] = [
-    { id: 'tail-summary', role: 'user', content: '<summary>\nEarlier durable work.\n</summary>' },
+    { id: testMessageId('tail-summary'), role: 'user', content: '<summary>\nEarlier durable work.\n</summary>' },
   ];
   for (let index = 0; index < 4; index++) {
     messages.push(
-      { id: `tail-user-${index}`, role: 'user', content: `Ordinary turn ${index}.` },
+      { id: testMessageId(`tail-user-${index}`), role: 'user', content: `Ordinary turn ${index}.` },
       assistant(`tail-assistant-${index}`, [{ type: 'text', text: `Ordinary answer ${index}.` }]),
     );
   }
   messages.push(
     assistant('tail-tool-call', [{ type: 'toolCall', id: 'tail-call', name: 'inspect', arguments: {} }]),
     {
-      id: 'tail-tool-input',
+      id: testMessageId('tail-tool-input'),
       role: 'tool-input',
-      toolCallId: 'tail-call',
+      toolCallId: testToolCallId('tail-call'),
       toolName: 'inspect',
       content: {},
     },
     {
-      id: 'tail-tool-output',
+      id: testMessageId('tail-tool-output'),
       role: 'tool-output',
-      toolCallId: 'tail-call',
+      toolCallId: testToolCallId('tail-call'),
       toolName: 'inspect',
       content: 'r'.repeat(Math.floor(contextWindow * 1.2 * 4)),
       isError: false,
@@ -252,7 +252,7 @@ describe('compaction safety regressions', () => {
       summarize: async () => 'Earlier live work.',
     });
 
-    await session.prompt({ id: 'live-user', role: 'user', content: 'inspect twice' });
+    await session.prompt({ id: testMessageId('live-user'), role: 'user', content: 'inspect twice' });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
@@ -276,7 +276,8 @@ describe('compaction safety regressions', () => {
     const compactedRequest = transport.requests.find((request) =>
       request.messages.some((message) => JSON.stringify(message.content).includes('<summary>')),
     );
-    const userIndex = compactedRequest?.messages.findIndex((message) => message.id === 'live-user') ?? -1;
+    const userIndex =
+      compactedRequest?.messages.findIndex((message) => message.id === testMessageId('live-user')) ?? -1;
     const summaryIndex =
       compactedRequest?.messages.findIndex((message) => JSON.stringify(message.content).includes('<summary>')) ?? -1;
     expect(userIndex).toBeGreaterThanOrEqual(0);
@@ -308,7 +309,7 @@ describe('compaction safety regressions', () => {
       tools: toolRegistry('inspect'),
       summarize: async () => 'Earlier complete turn.',
     });
-    await session.prompt({ id: 'parity-user', role: 'user', content: 'inspect once' });
+    await session.prompt({ id: testMessageId('parity-user'), role: 'user', content: 'inspect once' });
 
     session.agent.state.messages = [
       ...session.agent.state.messages,
@@ -357,7 +358,7 @@ describe('compaction safety regressions', () => {
           { type: 'text-delta', text: 'overflow-prefix-'.repeat(350) },
           {
             type: 'tool-input',
-            toolCallId: 'kernel-call',
+            toolCallId: testToolCallId('kernel-call'),
             toolName: 'evaluate_model',
             input: {},
           },
@@ -371,7 +372,7 @@ describe('compaction safety regressions', () => {
           { type: 'text-delta', text: 'second-overflow-prefix-'.repeat(30) },
           {
             type: 'tool-input',
-            toolCallId: 'kernel-call-2',
+            toolCallId: testToolCallId('kernel-call-2'),
             toolName: 'evaluate_model',
             input: {},
           },
@@ -397,7 +398,7 @@ describe('compaction safety regressions', () => {
       summarize: async () => 'Overflow prefix.',
     });
 
-    await session.prompt({ id: 'overflow-user', role: 'user', content: 'u'.repeat(5000) });
+    await session.prompt({ id: testMessageId('overflow-user'), role: 'user', content: 'u'.repeat(5000) });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
@@ -461,7 +462,7 @@ describe('compaction safety regressions', () => {
       transport: new ScriptedTransport(() => [{ type: 'completed', stopReason: 'stop' }]),
       summarize: async () => 'Older reads.',
     });
-    await session.prompt({ id: 'clearing-user', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('clearing-user'), role: 'user', content: 'continue' });
 
     const log = await file.open();
     const events = await log.read();
@@ -491,7 +492,7 @@ describe('compaction safety regressions', () => {
       transport,
       summarize,
     });
-    await session.prompt({ id: 'tail-user-next', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('tail-user-next'), role: 'user', content: 'continue' });
 
     const snapshot = await session.snapshot();
     expectToolPairs(snapshot.messages);
@@ -499,7 +500,7 @@ describe('compaction safety regressions', () => {
     expect(snapshot.messages.map((message) => message.id)).toEqual(
       expect.arrayContaining(['tail-summary', 'tail-user-0', 'tail-tool-output']),
     );
-    expect(snapshot.messages.find((message) => message.id === 'tail-tool-output')).toMatchObject({
+    expect(snapshot.messages.find((message) => message.id === testMessageId('tail-tool-output'))).toMatchObject({
       content: '[Tool result exceeded the context window and was cleared; re-run with a narrower request]',
     });
     expect(summarize).not.toHaveBeenCalled();
@@ -522,27 +523,27 @@ describe('compaction safety regressions', () => {
   it('should summarize an oversized tool result the model already answered instead of clearing it', async () => {
     const file = createMemoryEventLogFile();
     await seedMessages(file, [
-      { id: 'ledger-user', role: 'user', content: 'Read ledger.ts and reply with its marker.' },
+      { id: testMessageId('ledger-user'), role: 'user', content: 'Read ledger.ts and reply with its marker.' },
       assistant('ledger-call', [
         { type: 'toolCall', id: 'ledger-read', name: 'read_file', arguments: { targetFile: 'ledger.ts' } },
       ]),
       {
-        id: 'ledger-input',
+        id: testMessageId('ledger-input'),
         role: 'tool-input',
-        toolCallId: 'ledger-read',
+        toolCallId: testToolCallId('ledger-read'),
         toolName: 'read_file',
         content: { targetFile: 'ledger.ts' },
       },
       {
-        id: 'ledger-output',
+        id: testMessageId('ledger-output'),
         role: 'tool-output',
-        toolCallId: 'ledger-read',
+        toolCallId: testToolCallId('ledger-read'),
         toolName: 'read_file',
         content: `${'row\n'.repeat(Math.floor(contextWindow * 0.36))}export const marker = 'TAU-LEDGER';`,
         isError: false,
       },
       assistant('ledger-answer', [{ type: 'text', text: 'TAU-LEDGER' }]),
-      { id: 'ack-user', role: 'user', content: 'Reply with ACKNOWLEDGED.' },
+      { id: testMessageId('ack-user'), role: 'user', content: 'Reply with ACKNOWLEDGED.' },
       assistant('ack-answer', [{ type: 'text', text: 'ACKNOWLEDGED' }], Math.floor(contextWindow * 0.85)),
     ]);
     const summarize = vi.fn<CompactionSummarizer>(async () => 'The ledger marker is TAU-LEDGER.');
@@ -557,7 +558,7 @@ describe('compaction safety regressions', () => {
       summarize,
       onCompaction: (outcome) => compactions.push(outcome),
     });
-    await session.prompt({ id: 'ready-user', role: 'user', content: 'Reply with READY.' });
+    await session.prompt({ id: testMessageId('ready-user'), role: 'user', content: 'Reply with READY.' });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
@@ -581,7 +582,12 @@ describe('compaction safety regressions', () => {
     const events = await log.read();
     expect(events.some((event) => event.type === 'message.envelope-replaced')).toBe(false);
     expect(events.find((event) => event.type === 'history.compacted')).toMatchObject({
-      evictedMessageIds: ['ledger-user', 'ledger-call', 'ledger-input', 'ledger-output'],
+      evictedMessageIds: [
+        testMessageId('ledger-user'),
+        testMessageId('ledger-call'),
+        testMessageId('ledger-input'),
+        testMessageId('ledger-output'),
+      ],
     });
     expect(await session.snapshot()).toMatchObject({ state: 'completed' });
     await log.close();
@@ -592,13 +598,19 @@ describe('compaction safety regressions', () => {
   it('should clear an answered tool result that is larger than a whole request', async () => {
     const file = createMemoryEventLogFile();
     await seedMessages(file, [
-      { id: 'wide-user', role: 'user', content: 'Inspect the model.' },
+      { id: testMessageId('wide-user'), role: 'user', content: 'Inspect the model.' },
       assistant('wide-call', [{ type: 'toolCall', id: 'wide-inspect', name: 'inspect', arguments: {} }]),
-      { id: 'wide-input', role: 'tool-input', toolCallId: 'wide-inspect', toolName: 'inspect', content: {} },
       {
-        id: 'wide-output',
+        id: testMessageId('wide-input'),
+        role: 'tool-input',
+        toolCallId: testToolCallId('wide-inspect'),
+        toolName: 'inspect',
+        content: {},
+      },
+      {
+        id: testMessageId('wide-output'),
         role: 'tool-output',
-        toolCallId: 'wide-inspect',
+        toolCallId: testToolCallId('wide-inspect'),
         toolName: 'inspect',
         content: 'r'.repeat(Math.floor(contextWindow * 1.2 * 4)),
         isError: false,
@@ -614,12 +626,12 @@ describe('compaction safety regressions', () => {
       ]),
       summarize,
     });
-    await session.prompt({ id: 'wide-next', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('wide-next'), role: 'user', content: 'continue' });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
     expect(summarize).not.toHaveBeenCalled();
-    expect(snapshot.messages.find((message) => message.id === 'wide-output')).toMatchObject({
+    expect(snapshot.messages.find((message) => message.id === testMessageId('wide-output'))).toMatchObject({
       content: '[Tool result exceeded the context window and was cleared; re-run with a narrower request]',
     });
     await session.close();
@@ -633,7 +645,7 @@ describe('compaction safety regressions', () => {
         ? [
             {
               type: 'tool-input',
-              toolCallId: 'overhead-call',
+              toolCallId: testToolCallId('overhead-call'),
               toolName: 'inspect',
               input: {},
             },
@@ -654,7 +666,7 @@ describe('compaction safety regressions', () => {
         compacted = outcome;
       },
     });
-    await session.prompt({ id: 'overhead-user', role: 'user', content: 'x'.repeat(1900) });
+    await session.prompt({ id: testMessageId('overhead-user'), role: 'user', content: 'x'.repeat(1900) });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
@@ -673,7 +685,7 @@ describe('compaction safety regressions', () => {
   it('should persist maximal compaction when a large usage anchor leaves no attainable message budget', async () => {
     const file = createMemoryEventLogFile();
     await seedMessages(file, [
-      { id: 'anchored-user', role: 'user', content: 'u'.repeat(400) },
+      { id: testMessageId('anchored-user'), role: 'user', content: 'u'.repeat(400) },
       assistant('usage-anchor', [{ type: 'text', text: 'Done.' }], 7900),
     ]);
     const summarize = vi.fn(async () => 'Paid maximal summary. '.repeat(40));
@@ -683,7 +695,7 @@ describe('compaction safety regressions', () => {
     ]);
     const session = await createSession({ file, transport, summarize });
 
-    await session.prompt({ id: 'anchored-next', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('anchored-next'), role: 'user', content: 'continue' });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
@@ -708,7 +720,7 @@ describe('compaction safety regressions', () => {
       Array.from(
         { length: 5 },
         (_, index): ProviderMessage => ({
-          id: `double-user-${index}`,
+          id: testMessageId(`double-user-${index}`),
           role: 'user',
           content: `${index}-${'x'.repeat(3000)}`,
         }),
@@ -733,7 +745,7 @@ describe('compaction safety regressions', () => {
         }
       },
     });
-    await session.prompt({ id: 'double-user-new', role: 'user', content: 'n'.repeat(12_000) });
+    await session.prompt({ id: testMessageId('double-user-new'), role: 'user', content: 'n'.repeat(12_000) });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
@@ -771,7 +783,7 @@ describe('compaction safety regressions', () => {
       Array.from(
         { length: 8 },
         (_, index): ProviderMessage => ({
-          id: `summary-user-${index}`,
+          id: testMessageId(`summary-user-${index}`),
           role: 'user',
           content: `${index}-${'s'.repeat(4000)}`,
         }),
@@ -784,7 +796,7 @@ describe('compaction safety regressions', () => {
     });
     let rejection: unknown;
     try {
-      await session.prompt({ id: 'summary-user-next', role: 'user', content: 'continue' });
+      await session.prompt({ id: testMessageId('summary-user-next'), role: 'user', content: 'continue' });
     } catch (error) {
       rejection = error;
     }
@@ -818,7 +830,7 @@ describe('compaction safety regressions', () => {
       Array.from(
         { length: 8 },
         (_, index): ProviderMessage => ({
-          id: `tool-summary-user-${index}`,
+          id: testMessageId(`tool-summary-user-${index}`),
           role: 'user',
           content: `${index}-${'t'.repeat(4000)}`,
         }),
@@ -829,7 +841,7 @@ describe('compaction safety regressions', () => {
         ? [
             {
               type: 'tool-input',
-              toolCallId: 'summary-tool-call',
+              toolCallId: testToolCallId('summary-tool-call'),
               toolName: 'read_file',
               input: { targetFile: 'main.ts' },
             },
@@ -839,7 +851,7 @@ describe('compaction safety regressions', () => {
     );
     const session = await createSession({ file, transport });
 
-    await session.prompt({ id: 'tool-summary-next', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('tool-summary-next'), role: 'user', content: 'continue' });
 
     const log = await file.open();
     const events = await log.read();
@@ -861,7 +873,7 @@ describe('compaction safety regressions', () => {
         Array.from(
           { length: 8 },
           (_, index): ProviderMessage => ({
-            id: `abort-user-${index}`,
+            id: testMessageId(`abort-user-${index}`),
             role: 'user',
             content: `${index}-${'a'.repeat(4000)}`,
           }),
@@ -887,7 +899,7 @@ describe('compaction safety regressions', () => {
 
       const running =
         operation === 'prompt'
-          ? session.prompt({ id: 'abort-user-next', role: 'user', content: 'continue' })
+          ? session.prompt({ id: testMessageId('abort-user-next'), role: 'user', content: 'continue' })
           : session.continue();
       await started.promise;
       session.abort();
@@ -918,7 +930,7 @@ describe('compaction safety regressions', () => {
       Array.from(
         { length: 8 },
         (_, index): ProviderMessage => ({
-          id: `late-abort-user-${index}`,
+          id: testMessageId(`late-abort-user-${index}`),
           role: 'user',
           content: `${index}-${'a'.repeat(4000)}`,
         }),
@@ -956,7 +968,7 @@ describe('compaction safety regressions', () => {
     });
     current.session = session;
 
-    await session.prompt({ id: 'late-abort-user-next', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('late-abort-user-next'), role: 'user', content: 'continue' });
 
     const events = await stored.read();
     expect(events.some((event) => event.type === 'history.compacted')).toBe(false);
@@ -971,7 +983,7 @@ describe('compaction safety regressions', () => {
       Array.from(
         { length: 8 },
         (_, index): ProviderMessage => ({
-          id: `transport-abort-user-${index}`,
+          id: testMessageId(`transport-abort-user-${index}`),
           role: 'user',
           content: `${index}-${'a'.repeat(4000)}`,
         }),
@@ -1003,7 +1015,7 @@ describe('compaction safety regressions', () => {
       Array.from(
         { length: 4 },
         (_, index): ProviderMessage => ({
-          id: `funded-overflow-user-${index}`,
+          id: testMessageId(`funded-overflow-user-${index}`),
           role: 'user',
           content: `${index}-${'f'.repeat(1000)}`,
         }),
@@ -1031,7 +1043,7 @@ describe('compaction safety regressions', () => {
         if (generationCalls === 1) {
           yield {
             type: 'tool-input',
-            toolCallId: 'overflow-tool-call',
+            toolCallId: testToolCallId('overflow-tool-call'),
             toolName: 'inspect',
             input: { targetFile: 'overflow.ts' },
           };
@@ -1047,16 +1059,16 @@ describe('compaction safety regressions', () => {
       tools: toolRegistry('inspect', () => ({ inspected: true })),
     });
 
-    await session.prompt({ id: 'funded-overflow-next', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('funded-overflow-next'), role: 'user', content: 'continue' });
 
     const snapshot = await session.snapshot();
     expect(snapshot.failure).toBeUndefined();
     expect(requests.map((request) => request.invocationPurpose)).toEqual(['generation', 'compaction', 'generation']);
     const toolInputs = snapshot.messages.filter(
-      (message) => message.role === 'tool-input' && message.toolCallId === 'overflow-tool-call',
+      (message) => message.role === 'tool-input' && message.toolCallId === testToolCallId('overflow-tool-call'),
     );
     const toolOutputs = snapshot.messages.filter(
-      (message) => message.role === 'tool-output' && message.toolCallId === 'overflow-tool-call',
+      (message) => message.role === 'tool-output' && message.toolCallId === testToolCallId('overflow-tool-call'),
     );
     expect(toolInputs).toHaveLength(1);
     expect(toolOutputs).toHaveLength(1);
@@ -1104,7 +1116,7 @@ describe('compaction safety regressions', () => {
         ? [
             {
               type: 'tool-input',
-              toolCallId: 'projection-call',
+              toolCallId: testToolCallId('projection-call'),
               toolName: 'inspect',
               input: {},
             },
@@ -1123,7 +1135,7 @@ describe('compaction safety regressions', () => {
     };
     const session = await createSession({ file, transport, tools, eventLog });
 
-    await session.prompt({ id: 'projection-user', role: 'user', content: 'inspect once' });
+    await session.prompt({ id: testMessageId('projection-user'), role: 'user', content: 'inspect once' });
 
     const liveFailureMessages = session.agent.state.messages.filter(
       (message) => message.role === 'assistant' && message.errorMessage === 'projection read rejected once',

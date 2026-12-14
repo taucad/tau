@@ -3,7 +3,7 @@ import { createAgentSession } from '#harness/session.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 type TestSyncAccessHandle = {
   getSize(): number;
@@ -25,7 +25,7 @@ const event = (sequence: number): AgentLogEvent => ({
   sequence,
   recordedAt: '2026-08-31T00:00:00.000Z',
   runId: 'browser-run',
-  message: { id: `browser-message-${sequence}`, role: 'user', content: `${sequence}` },
+  message: { id: testMessageId(`browser-message-${sequence}`), role: 'user', content: `${sequence}` },
 });
 
 const invocationEvent = (sequence: number): AgentLogEvent =>
@@ -160,7 +160,7 @@ globalThis.addEventListener('message', async () => {
         toolRegistry: tools,
         eventLog: durableRecoveryLog,
       });
-      await session.prompt({ id: `browser-recovery-user-${suffix}`, role: 'user', content: 'continue' });
+      await session.prompt({ id: testMessageId(`browser-recovery-user-${suffix}`), role: 'user', content: 'continue' });
       await session.close();
     };
     await recover('first');

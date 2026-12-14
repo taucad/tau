@@ -63,7 +63,7 @@ import { foreignRunStanding } from '#log/foreign-runs.js';
 import { createEventLogReducer } from '#log/reducer.js';
 import { mergeLogSegments, mergeSegmentsUpTo, parseLogSegments } from '#log/segments.js';
 import { serializeLogEventBytes } from '#log/serialization.js';
-import { testChatId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId, testTurnId } from '#test/wire-ids.fixture.js';
 
 const corpusDirectory = fileURLToPath(new URL('../../specs/lean/corpus/', import.meta.url));
 const freshDirectory = fileURLToPath(
@@ -140,18 +140,18 @@ type Settlement = Extract<LogRowBody, { readonly type: 'turn.finalized' | 'turn.
 
 const settlementBody = (content: number): Settlement =>
   content % 3 === 0
-    ? { type: 'turn.failed', turnId: 't', chatId: testChatId('chat'), reason: `reason-${content}` }
+    ? { type: 'turn.failed', turnId: testTurnId('t'), chatId: testChatId('chat'), reason: `reason-${content}` }
     : content % 3 === 1
       ? {
           type: 'turn.finalized',
-          turnId: 't',
+          turnId: testTurnId('t'),
           chatId: testChatId('chat'),
           projectId: 'p',
           changedPaths: [`f${content}`],
           trigger: 'turn',
           runIds: [],
         }
-      : { type: 'turn.conflicted', turnId: `t${content}`, chatId: testChatId('chat') };
+      : { type: 'turn.conflicted', turnId: testTurnId(`t${content}`), chatId: testChatId('chat') };
 
 /** A row's body: every field but the envelope. */
 const bodyOf = (row: Pick<Row, 'term' | 'seq' | 'run' | 'kind' | 'argument'>): Record<string, unknown> => {
@@ -195,7 +195,7 @@ const bodyOf = (row: Pick<Row, 'term' | 'seq' | 'run' | 'kind' | 'argument'>): R
       return {
         type: 'turn.history-projection-committed',
         retainedMessageIds: [],
-        message: { id: `u-${row.term}-${row.seq}-${argument}`, role: 'user', content: 'x', ...external },
+        message: { id: testMessageId(`u-${row.term}-${row.seq}-${argument}`), role: 'user', content: 'x', ...external },
         context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
       };
     }
@@ -230,7 +230,7 @@ const bodyOf = (row: Pick<Row, 'term' | 'seq' | 'run' | 'kind' | 'argument'>): R
       return {
         type: 'message.appended',
         message: {
-          id: `m-${row.term}-${row.seq}`,
+          id: testMessageId(`m-${row.term}-${row.seq}`),
           role: 'assistant',
           content: 'reply',
           metadata: {
@@ -243,11 +243,11 @@ const bodyOf = (row: Pick<Row, 'term' | 'seq' | 'run' | 'kind' | 'argument'>): R
     case 'W': {
       return {
         type: 'message.appended',
-        message: abandonedTurnOf({ id: `w-${argument}`, role: 'user', content: 'x' }),
+        message: abandonedTurnOf({ id: testMessageId(`w-${argument}`), role: 'user', content: 'x' }),
       };
     }
     case 'C': {
-      return { type: 'message.appended', message: { id: `w-${argument}`, role: 'user', content: 'x' } };
+      return { type: 'message.appended', message: { id: testMessageId(`w-${argument}`), role: 'user', content: 'x' } };
     }
     case 'K': {
       return { type: 'history.rewound', trigger: 'retry', retainedMessageIds: [] };
@@ -257,7 +257,10 @@ const bodyOf = (row: Pick<Row, 'term' | 'seq' | 'run' | 'kind' | 'argument'>): R
       return argument === 0
         ? { type: 'future.fact', note: 'x' }
         : argument === 1
-          ? { type: 'message.appended', message: { id: `v2-${row.term}-${row.seq}`, role: 'user', content: 'x' } }
+          ? {
+              type: 'message.appended',
+              message: { id: testMessageId(`v2-${row.term}-${row.seq}`), role: 'user', content: 'x' },
+            }
           : { type: 'run.lifecycle', state: 'suspended' };
     }
   }
@@ -1212,7 +1215,7 @@ const planMessage = (token: string, at: number): ProviderMessage => {
   if (token.startsWith('c')) {
     const calls = rest === '-' ? [] : rest.split('+');
     return {
-      id: `m${String(at)}`,
+      id: testMessageId(`m${String(at)}`),
       role: 'assistant',
       content:
         calls.length === 0
@@ -1223,15 +1226,15 @@ const planMessage = (token: string, at: number): ProviderMessage => {
   }
   if (token.startsWith('o')) {
     return {
-      id: `o${String(at)}`,
+      id: testMessageId(`o${String(at)}`),
       role: 'tool-output',
-      toolCallId: `x${rest}`,
+      toolCallId: testToolCallId(`x${rest}`),
       toolName: 'read_file',
       content: 'ok',
       isError: false,
     };
   }
-  return { id: `s${rest}`, role: 'user', content: 'words' };
+  return { id: testMessageId(`s${rest}`), role: 'user', content: 'words' };
 };
 
 /**
@@ -1283,7 +1286,7 @@ const planTrace = (): Trace => {
               ? {
                   type: 'turn.history-projection-committed',
                   retainedMessageIds: kept,
-                  message: { id: 's1000', role: 'user', content: 'words' },
+                  message: { id: testMessageId('s1000'), role: 'user', content: 'words' },
                   context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
                 }
               : token === 'l'
@@ -1295,7 +1298,7 @@ const planTrace = (): Trace => {
         const carried = (says === '-' ? [] : says.split('+')).map(
           (id): LogRowBody => ({
             type: 'message.appended',
-            message: { id: `s${id}`, role: 'user', content: 'carried' },
+            message: { id: testMessageId(`s${id}`), role: 'user', content: 'carried' },
           }),
         );
         const place = carriedPlace(before, bodies, ahead);
@@ -1339,7 +1342,7 @@ const resumeBatchTrace = (): Trace => {
         ...kept,
         ...closed.map(
           (call, at): ProviderMessage => ({
-            id: `r${String(at)}`,
+            id: testMessageId(`r${String(at)}`),
             role: 'tool-output',
             toolCallId: call.toolCallId,
             toolName: call.toolName,
@@ -1347,7 +1350,9 @@ const resumeBatchTrace = (): Trace => {
             isError: true,
           }),
         ),
-        ...(closed.length === 0 ? [] : [{ id: 's7', role: 'user', content: 'reminder' } satisfies ProviderMessage]),
+        ...(closed.length === 0
+          ? []
+          : [{ id: testMessageId('s7'), role: 'user', content: 'reminder' } satisfies ProviderMessage]),
       ];
       expected.push(
         `QZ ${listText(closed.map((call) => call.toolCallId.slice(1)))} ${historyWellFormed(after) ? 1 : 0}`,

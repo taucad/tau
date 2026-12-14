@@ -17,6 +17,7 @@ import type { CommandAnswer, CommandVerb } from '#wire/commands.schema.js';
 import { commandIdSchema } from '#wire/ids.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** One command verb M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
 export type ChatRunVerb = Exclude<CommandVerb, 'attach'>;
@@ -71,7 +72,7 @@ export type ChatRunKind = 'tau' | 'external';
  */
 export type PreparedAdmission = Readonly<{
   kind: ChatRunKind;
-  turnId: string;
+  turnId: TurnId;
   /** `[admitted{admission}]`, then `history.rewound` when the start rewinds. */
   intent: readonly LogRowBody[];
   /** Attempt 1's start rows before `running`: the external marker message, or nothing. */
@@ -85,7 +86,7 @@ export type PreparedAdmission = Readonly<{
 /** What `prepareResume` hands back: how the next attempt runs, and its intent rows (`running{selection}`, recovery). */
 export type PreparedResume = Readonly<{
   kind: ChatRunKind;
-  turnId: string;
+  turnId: TurnId;
   /** `start` replays the journaled payload; `continue` runs from history; `complete` ends with no call (tail answered). */
   mode: 'start' | 'continue' | 'complete';
   intent: readonly LogRowBody[];
@@ -118,7 +119,7 @@ export type ChatRunOutcomeEvent =
     }>
   | Readonly<{ type: 'logOpenFailed'; code: string; message: string }>
   /** `key` names M1's own append; a driver's rows arrive without one, carrying their message ids. */
-  | Readonly<{ type: 'rowsCommitted'; key?: string; ledger: ChatLedger; messageIds: readonly string[] }>
+  | Readonly<{ type: 'rowsCommitted'; key?: string; ledger: ChatLedger; messageIds: readonly MessageId[] }>
   | Readonly<{ type: 'appendRefused'; key: string; code: string; message: string; effect: 'not-applied' | 'unknown' }>
   | Readonly<{ type: 'admissionPrepared'; commandId: CommandId; prepared: PreparedAdmission }>
   | Readonly<{ type: 'admissionRefused'; commandId: CommandId; code: string; message: string; details?: JsonValue }>

@@ -9,6 +9,7 @@
  * clock. After every step the log's history must equal a fresh appender's over the same bytes, segments and clock, and,
  * while the other device's terms only ever arrive after every row read (what the run fence gives), be well formed.
  */
+import { testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 
 import { carriedPlace, historyWellFormed, openToolCalls } from '#host/run-history.js';
@@ -105,8 +106,12 @@ const runTrace = async (
     made += 1;
     const bodies: LogRowBody[] = [
       { type: 'run.lifecycle', state: 'admitted' },
-      message({ id: `phone-user-${String(made)}`, role: 'user', content: 'from the phone' }),
-      message({ id: `phone-reply-${String(made)}`, role: 'assistant', content: [{ type: 'text', text: 'ok' }] }),
+      message({ id: testMessageId(`phone-user-${String(made)}`), role: 'user', content: 'from the phone' }),
+      message({
+        id: testMessageId(`phone-reply-${String(made)}`),
+        role: 'assistant',
+        content: [{ type: 'text', text: 'ok' }],
+      }),
       { type: 'run.lifecycle', state: 'completed' },
     ];
     for (const [sequenceOf, body] of bodies.entries()) {
@@ -129,7 +134,7 @@ const runTrace = async (
     switch (step) {
       case 'turn': {
         // oxlint-disable-next-line no-await-in-loop -- a trace's steps are sequential.
-        await write('run-own', [message({ id: `own-user-${id}`, role: 'user', content: 'asks' })]);
+        await write('run-own', [message({ id: testMessageId(`own-user-${id}`), role: 'user', content: 'asks' })]);
         executing = [];
         break;
       }
@@ -138,7 +143,7 @@ const runTrace = async (
         // oxlint-disable-next-line no-await-in-loop -- see above.
         await write('run-own', [
           message({
-            id: `own-call-${id}`,
+            id: testMessageId(`own-call-${id}`),
             role: 'assistant',
             content: calls.map((call) => ({ type: 'toolCall', id: call, name: 'read_file', arguments: {} })),
             metadata: { stopReason: 'toolUse' },
@@ -153,9 +158,9 @@ const runTrace = async (
           // oxlint-disable-next-line no-await-in-loop -- see above.
           await write('run-own', [
             message({
-              id: `own-out-${id}`,
+              id: testMessageId(`own-out-${id}`),
               role: 'tool-output',
-              toolCallId: call,
+              toolCallId: testToolCallId(call),
               toolName: 'read_file',
               content: 'ok',
               isError: false,
@@ -167,7 +172,11 @@ const runTrace = async (
       case 'reply': {
         // oxlint-disable-next-line no-await-in-loop -- see above.
         await write('run-own', [
-          message({ id: `own-reply-${id}`, role: 'assistant', content: [{ type: 'text', text: 'done' }] }),
+          message({
+            id: testMessageId(`own-reply-${id}`),
+            role: 'assistant',
+            content: [{ type: 'text', text: 'done' }],
+          }),
         ]);
         executing = [];
         break;
@@ -184,7 +193,7 @@ const runTrace = async (
           { type: 'run.lifecycle', state: 'running' },
           ...open.map((call, at) =>
             message({
-              id: `own-disconnected-${id}-${String(at)}`,
+              id: testMessageId(`own-disconnected-${id}-${String(at)}`),
               role: 'tool-output',
               toolCallId: call.toolCallId,
               toolName: call.toolName,
@@ -192,9 +201,13 @@ const runTrace = async (
               isError: true,
             }),
           ),
-          ...(open.length === 0 ? [] : [message({ id: `own-reminder-${id}`, role: 'user', content: 'reminder' })]),
+          ...(open.length === 0
+            ? []
+            : [message({ id: testMessageId(`own-reminder-${id}`), role: 'user', content: 'reminder' })]),
         ];
-        const carried = message(abandonedTurnOf({ id: `abandoned-${id}`, role: 'user', content: 'from the desktop' }));
+        const carried = message(
+          abandonedTurnOf({ id: testMessageId(`abandoned-${id}`), role: 'user', content: 'from the desktop' }),
+        );
         const place = carriedPlace(history, own);
         expect(place).toBeDefined();
         // oxlint-disable-next-line no-await-in-loop -- see above.

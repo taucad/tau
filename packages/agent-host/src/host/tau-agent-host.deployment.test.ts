@@ -19,7 +19,7 @@ import type { DeploymentModeAnswer, ModelTransport } from '#waist/ports.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
-import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -112,7 +112,7 @@ const admit = async (host: ReturnType<typeof createTauAgentHost>, chatId: ChatId
     chatId,
     runId,
     trigger: 'submit',
-    message: { id: `turn-${runId}`, role: 'user', content: 'Say hello.' },
+    message: { id: testMessageId(`turn-${runId}`), role: 'user', content: 'Say hello.' },
   });
 };
 
@@ -340,7 +340,11 @@ describe('per-run billing mode from the deployment answer', () => {
    * @param modes - The `deployment` of its admitted row, then of its running row (`undefined` records none).
    */
   const shownRun = (runId: RunId, modes: readonly [string | undefined, string | undefined]): SeededLogEvent[] => [
-    { type: 'message.appended', runId, message: { id: `turn-${runId}`, role: 'user', content: 'Say hello.' } },
+    {
+      type: 'message.appended',
+      runId,
+      message: { id: testMessageId(`turn-${runId}`), role: 'user', content: 'Say hello.' },
+    },
     {
       type: 'run.lifecycle',
       runId,

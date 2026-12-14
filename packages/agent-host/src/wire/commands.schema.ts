@@ -10,6 +10,7 @@ import type { UserProviderMessage } from '#log/event-types.js';
 import { agentChannelAdmissionConfigSchema, agentChannelModelSchema } from '#wire/admission.schema.js';
 import { commandIdSchema, runIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import type { CommandId } from '#wire/ids.js';
 
 const id = z.string().min(1);
@@ -23,7 +24,7 @@ const startPayloadSchema = z.strictObject({
   message: userProviderMessageSchema,
   trigger: z.enum(['submit', 'edit', 'regenerate', 'retry']),
   /** The prefix a rewinding trigger keeps; present exactly when `trigger` is not `submit`. */
-  retainedMessageIds: z.array(id).optional(),
+  retainedMessageIds: z.array(messageIdSchema).optional(),
   /** Holds the agent selector (`config.agent`) on both legs. */
   config: agentChannelAdmissionConfigSchema.optional(),
   /** The person's placement choice; placement answers the base and mode (W8). Replaces `mode` and `baseRevisionId`. */

@@ -16,7 +16,7 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
@@ -124,7 +124,12 @@ export const start = async (launcher: AgentLauncher, chatId: ChatId, runId: RunI
   launcher.execute({
     type: 'start',
     commandId: key(),
-    payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
+    payload: {
+      chatId,
+      runId,
+      trigger: 'submit',
+      message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'hello' },
+    },
   });
 
 export const cancel = async (launcher: AgentLauncher, chatId: ChatId, runId: RunId): Promise<CommandAnswer> =>

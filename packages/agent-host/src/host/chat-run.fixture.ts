@@ -3,6 +3,7 @@
  * and fold, and one incarnation from `createChatRunActor` over services the test answers one call at a time.
  */
 
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { ActorOptions, AnyActorLogic, AnyEventObject } from 'xstate';
 
 import { createChatRunActor } from '#host/chat-run-effects.js';
@@ -13,7 +14,7 @@ import type { ChatLedger, LogRowBody } from '#log/chat-ledger.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import type { CommandId } from '#wire/ids.js';
-import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
 
 export const chatId = testChatId('chat-1');
 
@@ -34,7 +35,12 @@ export const commands = {
     ({
       type: 'start',
       commandId,
-      payload: { chatId, runId, trigger: 'submit', message: { id: `turn-${runId}`, role: 'user', content: 'Hello.' } },
+      payload: {
+        chatId,
+        runId,
+        trigger: 'submit',
+        message: { id: testMessageId(`turn-${runId}`), role: 'user', content: 'Hello.' },
+      },
     }) as const,
   resume: (commandId: CommandId, runId = testRunId('run-1')) =>
     ({ type: 'resume', commandId, payload: { chatId, runId } }) as const,
@@ -57,7 +63,7 @@ export const commands = {
 };
 
 /** An append's result, as the host's `write` returns it. */
-type Written = Readonly<{ ledger: ChatLedger; messageIds: readonly string[] }>;
+type Written = Readonly<{ ledger: ChatLedger; messageIds: readonly MessageId[] }>;
 
 /** A log over W3's stamp, gate and fold. */
 export type ChatLog = Readonly<{
@@ -253,7 +259,7 @@ export const createChatRunHarness = (options: ChatRunHarnessOptions = {}): ChatR
       const { payload } = call.input as Readonly<{ payload: Readonly<{ message: Readonly<{ id: string }> }> }>;
       const prepared: PreparedAdmission = {
         kind,
-        turnId: payload.message.id,
+        turnId: testTurnId(payload.message.id),
         intent: [lifecycle('admitted')],
         start: [],
       };
@@ -264,7 +270,12 @@ export const createChatRunHarness = (options: ChatRunHarnessOptions = {}): ChatR
     prepareResume: async (mode = 'continue') => {
       const call = take('prepareResume');
       const { runId } = call.input as Readonly<{ runId: string }>;
-      const prepared: PreparedResume = { kind: 'tau', turnId: `turn-${runId}`, mode, intent: [lifecycle('running')] };
+      const prepared: PreparedResume = {
+        kind: 'tau',
+        turnId: testTurnId(`turn-${runId}`),
+        mode,
+        intent: [lifecycle('running')],
+      };
       await settle(call, { value: prepared });
     },
     closeLog: async () => settle(take('closeLog'), { value: undefined }),

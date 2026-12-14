@@ -5,7 +5,7 @@ import { createMemoryLogFile, hostOptions, tools, readLog } from '#host/tau-agen
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import type { ModelStreamEvent, ModelTransport } from '#waist/ports.js';
-import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const wireSchema = z.object({
   messages: z.array(
@@ -52,7 +52,7 @@ it.each(['follow-up', 'Resume'] as const)(
         if (++calls === 1) {
           yield {
             type: 'tool-input',
-            toolCallId: 'toolu_completed',
+            toolCallId: testToolCallId('toolu_completed'),
             toolName: 'read_file',
             input: { targetFile: 'main.ts' },
           };
@@ -101,7 +101,7 @@ it.each(['follow-up', 'Resume'] as const)(
         chatId: testChatId('chat'),
         runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'Read main.ts' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'Read main.ts' },
       });
       await called.promise;
       await host.cancel({ runId: testRunId('run-1'), commandId: testCommandId('cancel-1') });
@@ -113,7 +113,7 @@ it.each(['follow-up', 'Resume'] as const)(
           chatId: testChatId('chat'),
           runId: testRunId('run-2'),
           trigger: 'submit',
-          message: { id: 'user-2', role: 'user', content: 'Continue' },
+          message: { id: testMessageId('user-2'), role: 'user', content: 'Continue' },
         });
       } else {
         await host.resume(testChatId('chat'), { commandId: testCommandId('resume-1') });

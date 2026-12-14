@@ -109,6 +109,8 @@ import { turnSettlementSchema } from '#wire/settlement.schema.js';
 import { commandIdFrom, generateCommandId, runIdSchema, startCommandIdOf } from '#wire/ids.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { messageIdSchema, turnIdOf, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** One client-generated turn admitted to the portable host. @public */
 type TauAgentTurnRequestBase = {
@@ -129,7 +131,7 @@ export type TauAgentTurnRequest = TauAgentTurnRequestBase &
     | { readonly trigger: 'submit'; readonly retainedMessageIds?: never }
     | {
         readonly trigger: Exclude<RunTrigger, 'submit'>;
-        readonly retainedMessageIds: readonly string[];
+        readonly retainedMessageIds: readonly MessageId[];
       }
   );
 
@@ -617,7 +619,7 @@ export type CarriedTurns = Readonly<{ admission: number; runId: string; says: re
  */
 export const turnAheadOf = (ledger: ChatLedger, runId: string, history: readonly ProviderMessage[]): boolean => {
   const entry = ledger.runs[runId];
-  return entry?.committed !== true && !history.some((message) => message.id === entry?.turnId);
+  return entry?.committed !== true && !history.some((message) => turnIdOf(message.id) === entry?.turnId);
 };
 
 /**
@@ -719,11 +721,11 @@ const requestTextOf = (message: UserProviderMessage | undefined): string | undef
 type AdmissionRecord = Readonly<{
   kind: ChatRunKind;
   trigger: RunTrigger;
-  turnId: string;
+  turnId: TurnId;
   message: UserProviderMessage;
   selection?: TurnModelConfig;
   context?: TurnContextSnapshot;
-  rewind?: Readonly<{ trigger: Exclude<RunTrigger, 'submit'>; retainedMessageIds: readonly string[] }>;
+  rewind?: Readonly<{ trigger: Exclude<RunTrigger, 'submit'>; retainedMessageIds: readonly MessageId[] }>;
   agent?: ExternalRunKind;
   config?: TauAgentAdmissionConfig;
   state?: JsonObject;
@@ -1077,7 +1079,8 @@ const approvalAnswers = (
   }
   const anchorId = answers.map(({ interruptId }) => interruptId).join(':');
   return {
-    id: `tau:approval-answer:${anchorId}`,
+    /* Its answers name it; the id keeps a message id's first 512 characters, and `anchorId` keeps them all. */
+    id: messageIdSchema.parse(`tau:approval-answer:${anchorId}`.slice(0, 512)),
     role: 'user',
     content: [
       '<system-reminder>',
@@ -1504,7 +1507,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    */
   const approvalFor = (
     key: TurnAttemptKey,
-    invocation: Readonly<{ toolCallId: string; toolName: string; signal: AbortSignal }>,
+    invocation: Readonly<{ toolCallId: ToolCallId; toolName: string; signal: AbortSignal }>,
     append: (bodies: readonly LogRowBody[]) => Promise<void>,
   ): Readonly<{ approve: HostToolApproval; spent: () => string | undefined; release: () => Promise<void> }> => {
     let spent: Readonly<{ interruptId: string; approvalKey: string }> | undefined;
@@ -1917,13 +1920,14 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     run: Readonly<{
       agentId: string;
       agent: ExternalRunKind;
-      admission: Readonly<{ turnId?: string | undefined; state?: JsonObject | undefined }> | undefined;
+      admission: Readonly<{ turnId?: TurnId | undefined; state?: JsonObject | undefined }> | undefined;
     }>,
   ): Promise<JsonObject | undefined> => {
     const { agentId, agent, admission } = run;
     const hostId = typeof agent['hostId'] === 'string' ? agent['hostId'] : undefined;
     const device = await deviceOf();
-    const turnId = admission?.turnId ?? externalTurnOf(events)?.messageId;
+    const externalMessageId = externalTurnOf(events)?.messageId;
+    const turnId = admission?.turnId ?? (externalMessageId === undefined ? undefined : turnIdOf(externalMessageId));
     const remembered =
       device === 'unreadable'
         ? turnId === undefined
@@ -2488,9 +2492,9 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     incarnationTerm: string,
     rows: readonly ChatRunRow[],
     ordered = false,
-  ): Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly string[]; durable?: Promise<void> }>> => {
+  ): Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly MessageId[]; durable?: Promise<void> }>> => {
     const store = storeOf(chatId);
-    const messageIds: string[] = [];
+    const messageIds: MessageId[] = [];
     const decided = termWriteOf(store.terms ?? {}, incarnationTerm, rows);
     const { leaderEpoch } = decided;
     const carried = carriedBy(store.carried, rows);
@@ -2805,7 +2809,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       const request = requestTextOf(start.message);
       const base = {
         trigger: start.trigger,
-        turnId: start.message.id,
+        turnId: turnIdOf(start.message.id),
         message: start.message,
         ...(rewind === undefined ? {} : { rewind }),
         ...(start.checkoutId === undefined ? {} : { checkoutId: start.checkoutId }),
@@ -2848,7 +2852,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
         };
         return {
           kind: 'external',
-          turnId: start.message.id,
+          turnId: turnIdOf(start.message.id),
           intent: intent({
             kind: 'external',
             ...base,
@@ -2900,7 +2904,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       const deployment = await deploymentFieldOf(options.modelTransport);
       return {
         kind: 'tau',
-        turnId: start.message.id,
+        turnId: turnIdOf(start.message.id),
         intent: intent({ kind: 'tau', ...base, selection: turnModelOf(model), context }, deployment),
         start: told === undefined ? [] : [{ type: 'message.appended', message: told }],
         ...(start.checkoutId === undefined ? {} : { checkoutId: start.checkoutId }),
@@ -2934,7 +2938,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       if (entry?.kind === 'external' || externalTurnOf(events) !== undefined) {
         return {
           kind: 'external',
-          turnId: entry?.turnId ?? runId,
+          turnId: entry?.turnId ?? turnIdSchema.parse(runId),
           mode: 'continue',
           intent: [running, ...settled],
           ...request,
@@ -2961,7 +2965,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
         /* The turn never committed: the journaled admission is replayed (RA-R3). */
         return {
           kind: 'tau',
-          turnId: entry?.turnId ?? runId,
+          turnId: entry?.turnId ?? turnIdSchema.parse(runId),
           mode: 'start',
           intent: [await reopening(), ...settled],
           ...request,
@@ -2984,7 +2988,8 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       const missing = openToolCalls(history);
       /* Never rerun: a call with no output row is recorded `interrupted` (D23, I13). */
       const disconnected = missing.map(
-        (call): ProviderMessage => interruptedToolOutput({ id: createId(), ...call, timestamp: now().getTime() }),
+        (call): ProviderMessage =>
+          interruptedToolOutput({ id: messageIdSchema.parse(createId()), ...call, timestamp: now().getTime() }),
       );
       recovery.push(...disconnected.map((message): LogRowBody => ({ type: 'message.appended', message })));
       const reminder = await createInterruptRecoveryMessage({
@@ -3260,7 +3265,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
           void reportEnding();
           return {
             steer: (commandId: CommandId, text: string) => {
-              session.steer(text, `steer:${commandId}`);
+              session.steer(text, messageIdSchema.parse(`steer:${commandId}`));
             },
             abort: () => {
               stopped = true;

@@ -9,7 +9,7 @@ import {
 import { modelTelemetryParent, modelTelemetrySubject } from '#transport/model-telemetry.js';
 import type { ModelTelemetryParent, ModelTelemetrySeam, ModelTelemetrySubject } from '#transport/model-telemetry.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
-import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testChatId, testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('attempt-fixture-1'),
@@ -24,7 +24,7 @@ const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamReques
     workspacePrompt: 'workspace',
     dynamicPrompt: 'dynamic',
   }),
-  messages: [{ id: 'user-1', role: 'user', content: 'hello' }],
+  messages: [{ id: testMessageId('user-1'), role: 'user', content: 'hello' }],
   tools: [],
   signal: new AbortController().signal,
   ...overrides,

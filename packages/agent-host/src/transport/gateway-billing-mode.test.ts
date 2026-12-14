@@ -9,7 +9,7 @@ import type { DeploymentModeAnswer, ModelStreamEvent, ModelStreamRequest } from 
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
-import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('run-1:1:0'),
@@ -18,7 +18,7 @@ const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamReques
   providerKind: 'vertexai',
   maxTokens: 4096,
   systemPrompt: 'You are Tau.',
-  messages: [{ id: 'user-1', role: 'user', content: 'hello' }],
+  messages: [{ id: testMessageId('user-1'), role: 'user', content: 'hello' }],
   tools: [],
   signal: new AbortController().signal,
   ...overrides,

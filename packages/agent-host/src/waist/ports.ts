@@ -547,7 +547,9 @@ export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: string; runId: s
  *
  * @public
  */
-export type PlacedAttemptKey = Readonly<{ chatId: string; turnId: string; runId: string; attempt: number }>;
+export type PlacedAttemptKey = {
+  readonly [Field in keyof TurnAttemptKey]: Field extends 'chatId' ? string : TurnAttemptKey[Field];
+};
 
 /** What every verb that addresses one attempt takes: the request id every answer echoes (D14), and the key. @public */
 export type TurnAttemptInput = Readonly<{ requestId: string; key: TurnAttemptKey }>;

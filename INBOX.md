@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T07:40:04.238Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T07:48:02.422Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (16 of 20)
 
@@ -28,10 +28,10 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | Test | Why | Owner issue |
 | --- | --- | --- |
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
+| `agent-plugin › e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `host › src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `ui-e2e › src/browser-agent-host.spec.ts > opfs browser agent host > records an orphan after reload and resumes only on the person’s gesture` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
-| `agent-plugin › e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
 ## Broken, not flaky
 
@@ -39,7 +39,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 185 | 2026-12-09 | 2026-12-16 |
+| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 186 | 2026-12-09 | 2026-12-16 |
 
 <details>
 <summary>29 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>

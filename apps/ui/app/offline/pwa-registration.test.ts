@@ -865,6 +865,24 @@ describe('the page’s fill trigger (OW3, F6 page side)', () => {
     expect(harness.ask).not.toHaveBeenCalled();
   });
 
+  it('should send no request while an update waits, and ask again once the new worker takes control', async () => {
+    const waiting = { now: false };
+    const harness = createDriverHarness({ isUpdateWaiting: () => waiting.now });
+    harness.answer('stored', { stored: 400 });
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledOnce();
+    // The update installed during that batch: the page sends nothing more to the worker it replaces.
+    waiting.now = true;
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledOnce();
+    expect(harness.pendingIdle()).toBe(0);
+    waiting.now = false;
+    harness.driver.onControllerChange();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledTimes(2);
+  });
+
   it('should ask again at idle after stored n, and after stored 0 until nothing-storable ends its requests', async () => {
     const harness = createDriverHarness();
     harness.answer('stored', { stored: 3 });

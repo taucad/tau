@@ -305,6 +305,13 @@ export type FillDriverDeps = Readonly<{
   mayAsk: () => Promise<boolean>;
   /** Whether this page's own project open holds the fill. */
   isHolding: () => boolean;
+  /**
+   * Whether the registration has a waiting worker. No request goes to the active worker then: Chrome activated a
+   * waiting worker whose `skipWaiting()` came while the active one had an event in flight only if no event followed
+   * (K1, D6: a request sent after it, even one answered at once, left the update waiting past 200 s). The page asks again
+   * when the new worker takes control.
+   */
+  isUpdateWaiting?: () => boolean;
   /** Sends one fill request to the controlling worker; `undefined` with no controller, `network` on no answer. */
   ask: () => Promise<FillAnswer | undefined>;
 }>;
@@ -396,7 +403,7 @@ export const createFillDriver = (deps: FillDriverDeps): FillDriver => {
       wait(undefined);
       return;
     }
-    if (deps.isHolding() || !(await deps.mayAsk()) || isStopped()) {
+    if (deps.isHolding() || deps.isUpdateWaiting?.() === true || !(await deps.mayAsk()) || isStopped()) {
       return;
     }
     asking = true;
@@ -818,6 +825,7 @@ export const startServiceWorker = (
           mayAsk: async () =>
             fill.startsFill() && !(await saveDataBlocksFill(globalThis.navigator, pageOfflineRequestStore())),
           isHolding: hold.isHolding,
+          isUpdateWaiting: () => (registration?.waiting ?? null) !== null,
           ask: async () => askWorkerForFill(container.controller),
         });
   const onControllerChange = (): void => {

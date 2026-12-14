@@ -90,8 +90,16 @@ import {
   storeVersionList,
   subresourceKey,
   versionRecordKeys,
+  whenActivated,
 } from '#offline/service-worker-store.js';
-import type { CatalogueGroup, FillClock, FillEntry, FillOutcome, GatedWrite } from '#offline/service-worker-store.js';
+import type {
+  CatalogueGroup,
+  FillClock,
+  FillEntry,
+  FillOutcome,
+  GatedWrite,
+  LifecycleWorker,
+} from '#offline/service-worker-store.js';
 import {
   assetCacheName,
   cachePrefix,
@@ -137,7 +145,7 @@ type WorkerScope = {
     readonly storage?: { estimate(): Promise<{ usage?: number; quota?: number }> };
   };
   /** This worker (`ServiceWorkerGlobalScope.serviceWorker`): its lifecycle state gates every write (H4). */
-  readonly serviceWorker?: { readonly state: string };
+  readonly serviceWorker?: LifecycleWorker;
   readonly crossOriginIsolated: boolean;
   readonly registration: {
     readonly installing: unknown;
@@ -725,10 +733,13 @@ scope.addEventListener('message', (event) => {
     return;
   }
   if (isFillRequest(event.data)) {
-    // Fill: one batch per request, under this event's own `waitUntil`; a request during a batch joins it.
+    // Fill: one batch per request, under this event's own `waitUntil`; a request during a batch joins it. A page this
+    // worker claimed can ask while its activation is still running: the request waits for it.
     event.waitUntil(
       (async () => {
-        const outcome: FillOutcome = isInState('activated') ? await requestFill() : { result: 'stopped' };
+        const outcome: FillOutcome = (await whenActivated(scope.serviceWorker))
+          ? await requestFill()
+          : { result: 'stopped' };
         const answer: FillAnswer = { type: fillMessageType, ...outcome, buildId: workerBuildId };
         event.ports?.[0]?.postMessage(answer);
       })(),

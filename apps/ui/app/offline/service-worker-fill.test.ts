@@ -19,8 +19,9 @@ import {
   headroomMinimumBytes,
   runBatch,
   runsDiffBatch,
+  whenActivated,
 } from '#offline/service-worker-store.js';
-import type { FillClock, FillDeps, FillEntry, GatedWrite } from '#offline/service-worker-store.js';
+import type { FillClock, FillDeps, FillEntry, GatedWrite, LifecycleWorker } from '#offline/service-worker-store.js';
 
 const origin = 'https://tau.new';
 
@@ -410,5 +411,57 @@ describe('the update’s diff batch decision (F6, worker side)', () => {
     await expect(runsDiffBatch({ retry: true, activeWhole: true, saveDataBlocks: off })).resolves.toBe(false);
     await expect(runsDiffBatch({ retry: false, activeWhole: false, saveDataBlocks: off })).resolves.toBe(false);
     await expect(runsDiffBatch({ retry: false, activeWhole: true, saveDataBlocks: off })).resolves.toBe(true);
+  });
+});
+
+/** A worker whose state the test moves, firing `statechange` as the platform does. */
+const lifecycleWorker = (initial: string): LifecycleWorker & { moveTo: (state: string) => void } => {
+  const listeners = new Set<() => void>();
+  const worker = {
+    state: initial,
+    addEventListener: (_type: 'statechange', listener: () => void) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_type: 'statechange', listener: () => void) => {
+      listeners.delete(listener);
+    },
+    moveTo: (state: string) => {
+      worker.state = state;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+  };
+  return worker;
+};
+
+describe('a fill request to a worker still activating', () => {
+  it('should wait for the activation a page saw through clients.claim(), not answer stopped', async () => {
+    const worker = lifecycleWorker('activating');
+    let answered: boolean | undefined;
+    const answer = (async () => {
+      answered = await whenActivated(worker);
+    })();
+    await settle();
+    expect(answered).toBeUndefined();
+    worker.moveTo('activated');
+    await answer;
+    expect(answered).toBe(true);
+  });
+
+  it('should answer at once for an activated worker, and refuse an installing, waiting or redundant one', async () => {
+    await expect(whenActivated(lifecycleWorker('activated'))).resolves.toBe(true);
+    await expect(whenActivated(undefined)).resolves.toBe(true);
+    for (const state of ['installing', 'installed', 'redundant']) {
+      // oxlint-disable-next-line no-await-in-loop -- three states, one after another.
+      await expect(whenActivated(lifecycleWorker(state))).resolves.toBe(false);
+    }
+  });
+
+  it('should refuse when the activation ends redundant', async () => {
+    const worker = lifecycleWorker('activating');
+    const answer = whenActivated(worker);
+    worker.moveTo('redundant');
+    await expect(answer).resolves.toBe(false);
   });
 });

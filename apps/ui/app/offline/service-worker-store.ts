@@ -674,6 +674,41 @@ export const runsDiffBatch = async (
   input: Readonly<{ retry: boolean; activeWhole: boolean; saveDataBlocks: () => Promise<boolean> }>,
 ): Promise<boolean> => !input.retry && input.activeWhole && !(await input.saveDataBlocks());
 
+/** A worker as {@link whenActivated} reads it: its lifecycle state and its `statechange` events. */
+export type LifecycleWorker = Readonly<{
+  state: string;
+  addEventListener: (type: 'statechange', listener: () => void) => void;
+  removeEventListener: (type: 'statechange', listener: () => void) => void;
+}>;
+
+/**
+ * Whether the worker is, or becomes, `activated` (Fill). `clients.claim()` runs inside the activate event, so a page can
+ * see this worker as its controller, and ask it for a batch, while it is still `activating`: such a request waits for
+ * the activation to end rather than being answered `stopped`, which would end the page's requests until a new worker.
+ *
+ * @param worker - This worker (`ServiceWorkerGlobalScope.serviceWorker`), or `undefined` where the realm has none.
+ * @returns `true` once `activated` (at once without a worker object); `false` in any other state, or when an
+ *   activation ends `redundant`.
+ */
+export const whenActivated = async (worker: LifecycleWorker | undefined): Promise<boolean> => {
+  if (worker === undefined || worker.state === 'activated') {
+    return true;
+  }
+  if (worker.state !== 'activating') {
+    return false;
+  }
+  return new Promise<boolean>((resolve) => {
+    const onChange = (): void => {
+      if (worker.state === 'activating') {
+        return;
+      }
+      worker.removeEventListener('statechange', onChange);
+      resolve(worker.state === 'activated');
+    };
+    worker.addEventListener('statechange', onChange);
+  });
+};
+
 /** What a gated write answered: stored, or refused for good (`stopped`). */
 export type GatedWrite = (cacheKey: string, response: Response) => Promise<'stored' | 'stopped'>;
 

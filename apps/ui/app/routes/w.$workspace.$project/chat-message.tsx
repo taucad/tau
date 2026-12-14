@@ -13,11 +13,7 @@ import { serializeMessage } from '#utils/chat.utils.js';
 import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils';
 import type { ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
-import {
-  activityLineText,
-  groupAssistantParts,
-  splitWorkingNarrative,
-} from '@taucad/chat-ui/utils/assistant-message-activity';
+import { groupAssistantParts, splitWorkingNarrative } from '@taucad/chat-ui/utils/assistant-message-activity';
 import { AtReferenceChip } from '@taucad/chat-surfaces/components/chat/at-reference-chip';
 import { useAtReferenceContext } from '@taucad/chat-ui/components/at-reference-context';
 import { ContextChip } from '@taucad/chat-ui/components/context-chip';
@@ -428,11 +424,10 @@ function renderActivityGroup(
     <ActivityGroup
       key={`${context.messageId}-group-${groupIndex}`}
       summary={group.summary}
-      failures={group.failures}
       isSettled={!context.isMessageActive}
       {...(isLive
         ? {
-            label: <LiveActivityLabel fallback={activityLineText(group.summary, group.failures)} />,
+            label: <LiveActivityLabel fallback={group.summary} />,
             leading: <LiveActivityLeading />,
             meta: <LiveActivityMeta />,
             announcement: <LiveActivityAnnouncement />,
@@ -556,12 +551,14 @@ function AssistantParts({
   parts,
   messageId,
   isPastTurn,
+  isStoppedTurn,
   createdAt,
   endedAt,
 }: {
   readonly parts: readonly MyMessagePart[];
   readonly messageId: string;
   readonly isPastTurn: boolean;
+  readonly isStoppedTurn: boolean;
   readonly createdAt: number | undefined;
   readonly endedAt: number | undefined;
 }): React.JSX.Element {
@@ -578,13 +575,15 @@ function AssistantParts({
   /* A line the reader opened before the turn folded stays theirs: the turn waits for the next request to fold. */
   const [readerOpened, setReaderOpened] = useState(() => readerOpenedTurns.has(messageId));
   const elapsed = workedFor(createdAt, endedAt);
-  /* Folded once the turn has finished (its run recorded an end) or a later request follows it, never while it is read
-   * live. A one-line narrative folds only when the line adds the time worked. */
+  /* Folded once the turn has completed (its run recorded an end) or a later request follows it, never while it is read
+   * live. A turn that stopped before it completed (the person stopped it, or it failed) never folds: it has no answer
+   * for "Worked for" to stand above, so its words and steps stay in view as they ran. A one-line narrative folds only
+   * when the line adds the time worked. */
   const fold = useMemo(() => {
     const settled = isPastTurn || (endedAt !== undefined && !readerOpened);
-    const split = settled && !isMessageActive ? splitWorkingNarrative(groups) : undefined;
+    const split = settled && !isMessageActive && !isStoppedTurn ? splitWorkingNarrative(groups) : undefined;
     return split !== undefined && (split.narrative.length > 1 || elapsed !== undefined) ? split : undefined;
-  }, [groups, isPastTurn, isMessageActive, endedAt, readerOpened, elapsed]);
+  }, [groups, isPastTurn, isStoppedTurn, isMessageActive, endedAt, readerOpened, elapsed]);
   const noteOpening = (event: React.MouseEvent): void => {
     if (
       fold === undefined &&
@@ -674,7 +673,6 @@ function AssistantParts({
             <ChatWorkedFold
               key='worked-fold'
               summary={fold.summary}
-              failures={fold.failures}
               elapsed={elapsed}
               trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
             >
@@ -691,6 +689,8 @@ type ChatMessageProperties = {
   readonly messageId: string;
   /** A later request follows this message's turn, so its working narrative folds to one line whatever the reader opened. */
   readonly isPastTurn?: boolean;
+  /** This message's turn stopped before it completed (the person stopped it, or it failed): its work never folds. */
+  readonly isStoppedTurn?: boolean;
   /** Rendered after this message's content, before its action row (e.g. the turn's revision marker). */
   readonly footer?: React.ReactNode;
 };
@@ -738,6 +738,7 @@ export const ChatMessage = memo(function ({
   messageId,
   footer,
   isPastTurn = false,
+  isStoppedTurn = false,
 }: ChatMessageProperties): React.JSX.Element | undefined {
   const userMessageCollapseRowThreshold = 8;
   const userMessageCollapseCharacterThreshold = 900;
@@ -1014,6 +1015,7 @@ export const ChatMessage = memo(function ({
                   parts={inlineParts}
                   messageId={displayMessage.id}
                   isPastTurn={isPastTurn}
+                  isStoppedTurn={isStoppedTurn}
                   createdAt={displayMessage.metadata?.createdAt}
                   endedAt={displayMessage.metadata?.endedAt ?? undefined}
                 />

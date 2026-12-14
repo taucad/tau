@@ -151,7 +151,7 @@ const openLastWorkedFold = async (): Promise<ReturnType<typeof selectors.getByRo
  * The checks' turn is the last, and finished, so its working narrative rests folded behind its "Worked …" line
  * (#2860). Inside it, the one-turn chat's writes and run share the "Edited files, ran tests" group; the retry turn ran
  * only test_model, and a group of one still has its own summary line, "Ran tests", like every other run of tools. The
- * run's failed requirement counts as the group's one failed step, so the line ends " · 1 failed".
+ * line names the work only; the failed requirement shows on the test_model row itself.
  *
  * @param isRetry - The checks ran in a second turn, after a first whose GeoSpec initialization failed.
  */
@@ -161,7 +161,7 @@ const expectChecksRow = async (isRetry: boolean): Promise<void> => {
   const narrative = await openLastWorkedFold();
   await target.click(
     narrative.getByRole('button', {
-      name: isRetry ? 'Ran tests · 1 failed' : 'Edited files, ran tests · 1 failed',
+      name: isRetry ? 'Ran tests' : 'Edited files, ran tests',
       exact: true,
     }),
   );

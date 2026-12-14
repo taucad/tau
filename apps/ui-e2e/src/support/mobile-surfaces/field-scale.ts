@@ -8,7 +8,8 @@ import type { IntendedDesktopChange, MobileSurface } from '#support/mobile-probe
  * - every search field (`SearchInput`, `CommandInput`) is a capsule with a round, concentric clear, where it drew the
  *   ladder's corner;
  * - a field-shaped picker (`FieldTrigger`) and a form's select take the field look: the field fill, border and shadow;
- * - an `InputGroup` and a form's select fill from `--field-fill`, where they were transparent.
+ * - an `InputGroup` and a form's select fill from `--field-fill`, where they were transparent;
+ * - New project's Description is a `Textarea`, where it was a single-line field, so the form under it moves down.
  *
  * Each region names the field; the content that moves under it is compared by the surface's own shift where it
  * declares one, and is otherwise inside the field's form, which the pull request's screenshots show.
@@ -18,6 +19,7 @@ export const fieldScaleChanges: readonly IntendedDesktopChange[] = [
   { id: 'D28', selector: '[data-slot="input-group"]' },
   { id: 'D28', selector: '[data-slot="tags-trigger"]' },
   { id: 'D28', selector: '[data-slot="field-trigger"]' },
+  { id: 'D28', selector: '[data-slot="textarea"]' },
   { id: 'D28', selector: 'input[type="search"], [data-slot="command-input"]', outset: 1 },
 ];
 

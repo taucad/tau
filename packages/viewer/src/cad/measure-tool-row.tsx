@@ -293,7 +293,7 @@ function MeasureSelectField({
           }
         }}
       >
-        <SelectTrigger id={id} aria-label={ariaLabel} className='w-full bg-background' onFocus={onActivate}>
+        <SelectTrigger id={id} aria-label={ariaLabel} className='w-full' onFocus={onActivate}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>{children}</SelectContent>

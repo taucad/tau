@@ -281,7 +281,7 @@ export function DataTableSearch<Data>({
     <SearchInput
       aria-label={placeholder.replace('…', '')}
       autoComplete='off'
-      className={cn('h-8', className)}
+      className={className}
       placeholder={placeholder}
       value={globalFilter}
       containerClassName={containerClassName}

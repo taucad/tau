@@ -5,9 +5,6 @@
   "src/components/workbench-tab.tsx": {
     "overrides": 3
   },
-  "src/export/export-pane.tsx": {
-    "glyphs": 4
-  },
   "src/kinematics/kinematics-pane.tsx": {
     "overrides": 2
   },

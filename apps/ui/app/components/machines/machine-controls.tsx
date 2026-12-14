@@ -1457,7 +1457,8 @@ function CalibrationResults({
           <PrintSetupRow label='Name'>
             <Input
               aria-label='Profile name'
-              className='h-6 text-xs max-md:h-(--control-size) max-md:text-base'
+              fieldSize='dense'
+              className='text-xs max-md:text-base'
               maxLength={40}
               value={name}
               onChange={(event) => {

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { FileExtension } from '@taucad/types';
 import { useSelector } from '@xstate/react';
-import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import { FieldTrigger } from '@taucad/ui/components/field-trigger';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { cn } from '@taucad/ui/utils/cn';
@@ -159,13 +159,10 @@ function GeometryUnitPicker({
         popoverProperties={{ className: 'w-[min(100vw-2rem,280px)]' }}
         onSelect={onSelect}
       >
-        <Button variant='outline' size='sm' className='w-full justify-between'>
-          <span className='flex min-w-0 items-center gap-1.5'>
-            <FileExtensionIcon filename={selectedEntryPath} className='size-3.5 shrink-0' />
-            <span className='truncate'>{selectedEntryPath}</span>
-          </span>
-          <ChevronDown className='size-3 shrink-0 text-muted-foreground' />
-        </Button>
+        <FieldTrigger>
+          <FileExtensionIcon filename={selectedEntryPath} className='size-3.5 shrink-0' />
+          <span className='truncate'>{selectedEntryPath}</span>
+        </FieldTrigger>
       </ComboBoxResponsive>
     </div>
   );

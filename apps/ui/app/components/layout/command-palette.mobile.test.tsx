@@ -85,7 +85,7 @@ describe('Commands on a phone', () => {
 
     const sheet = await screen.findByRole('dialog', { name: 'Search' });
     const field = within(sheet).getByRole('combobox', { name: 'Search projects and commands' });
-    expect(field).toHaveClass('h-(--chrome-size)', 'rounded-full', 'text-ellipsis');
+    expect(field).toHaveClass('h-(--field-search-size)', 'rounded-full', 'text-ellipsis');
     // The same 44px chrome circle every sheet header ends with, not a text Cancel.
     const close = within(sheet).getByRole('button', { name: 'Close' });
     expect(close).toHaveClass('max-md:size-(--chrome-size)', 'shrink-0');

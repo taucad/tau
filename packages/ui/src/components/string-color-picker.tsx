@@ -218,7 +218,8 @@ export function StringColorPicker({
                 readOnly={readOnly}
                 placeholder='Pick a color'
                 /* 36px with 16px text at phone width, so iOS does not zoom on focus (Mobile UI Policy, Rule 2). */
-                className='h-7 pr-8 pl-10 font-mono max-md:h-(--control-size) max-md:text-base'
+                fieldSize='dense'
+                className='pr-8 pl-10 font-mono max-md:text-base'
                 onChange={handlePopoverInputChange}
               />
               <div className='pointer-events-none absolute top-0 right-2 bottom-0 rounded-r'>

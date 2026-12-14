@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { Check, ChevronDown, FolderOpen, House, Plus, Settings, ShieldAlert, Unplug } from 'lucide-react';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Button } from '@taucad/ui/components/button';
+import { FieldTrigger } from '@taucad/ui/components/field-trigger';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import type {
   ProjectCreationLocationOption,
@@ -139,7 +140,7 @@ export const useProjectLocationActions = (
   };
 };
 
-/** The trigger's two finishes: the composer's ghost pill, and a form field. The kernel pill shares the first. */
+/** The composer's ghost pill finish; a form's field is a `FieldTrigger`. The kernel pill shares it. */
 export const triggerStyles = {
   /* The composer's ghost pill (D6): glyph first, its label the first to leave when the bar needs room. */
   toolbar: {
@@ -150,16 +151,9 @@ export const triggerStyles = {
     label: 'text-xs group-data-[hide-kernel]/bar:hidden',
     chevron: 'size-3 shrink-0',
   },
-  field: {
-    variant: 'outline',
-    button: 'h-auto w-full justify-start px-2 py-2',
-    icon: 'size-3.5',
-    label: 'min-w-0 flex-1 text-left',
-    chevron: 'ml-auto opacity-60',
-  },
 } as const;
 
-type WorkspaceLocationTriggerProperties = Omit<React.ComponentProps<typeof Button>, 'variant'> & {
+type WorkspaceLocationTriggerProperties = React.ComponentProps<'button'> & {
   readonly location: RememberedProjectLocation;
   readonly variant: 'toolbar' | 'field';
 };
@@ -171,8 +165,17 @@ export function WorkspaceLocationTrigger({
   className,
   ...properties
 }: WorkspaceLocationTriggerProperties): React.JSX.Element {
-  const styles = triggerStyles[variant];
   const LocationIcon = location.kind === 'home' ? House : FolderOpen;
+  if (variant === 'field') {
+    /* A form's field-shaped picker (Mobile UI Policy, Rule 4): the field look and height, its chevron its own. */
+    return (
+      <FieldTrigger className={className} aria-label={projectCreationLocationAccessibleName(location)} {...properties}>
+        <LocationIcon className='size-3.5' />
+        <span className='truncate'>{location.label}</span>
+      </FieldTrigger>
+    );
+  }
+  const styles = triggerStyles[variant];
   return (
     <Button
       type='button'

@@ -1324,8 +1324,7 @@ export default function ImportRoute(): React.JSX.Element {
                           value={publicRepoUrl}
                           aria-describedby={repoUrlHintId}
                           aria-invalid={isRepoUrlRejected}
-                          /* A form field: the 36px control height at phone width (Rule 2). */
-                          className='pr-8 font-mono text-sm max-md:h-(--control-size)'
+                          className='pr-8 font-mono text-sm'
                           onChange={(event) => {
                             setRepoUrlDraft(event.target.value);
                           }}

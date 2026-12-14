@@ -49,4 +49,18 @@ describe('FieldTrigger', () => {
     expect(trigger).toHaveAttribute('data-placeholder');
     expect(trigger).toHaveClass('max-md:[--field-height:var(--chrome-size)]');
   });
+
+  it('should show a fixed value as a named group with no chevron and no press', () => {
+    render(
+      <FieldTrigger isReadOnly aria-label='File to export'>
+        main.ts
+      </FieldTrigger>,
+    );
+
+    const field = screen.getByRole('group', { name: 'File to export' });
+    expect(field).toHaveAttribute('data-slot', 'field-trigger');
+    expect(field).toHaveClass('rounded-field', 'h-(--field-height)');
+    expect(field.querySelector('svg.lucide-chevron-down')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });

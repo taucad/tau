@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
 import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
-import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
+import { AuthCard } from '#components/auth/auth-card.js';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldSeparator } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
@@ -192,7 +192,6 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
                   <Label htmlFor='email'>{localization.auth.email}</Label>
 
                   <Input
-                    className={authFieldClassName}
                     id='email'
                     name='email'
                     type='email'
@@ -227,7 +226,6 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
                   <Label htmlFor='password'>{localization.auth.password}</Label>
 
                   <Input
-                    className={authFieldClassName}
                     id='password'
                     name='password'
                     type='password'

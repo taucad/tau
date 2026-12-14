@@ -234,14 +234,15 @@ describe('WorkspaceSelector', () => {
     expect(tooltipCopy[0]).toBeVisible();
   });
 
-  it('left-aligns field copy beside the icon and keeps the chevron at the right edge', () => {
+  it('draws the field as a field trigger: copy beside the icon, the chevron at the right edge (Rule 4)', () => {
     render(<WorkspaceSelector state={readyState()} variant='field' />);
 
     const trigger = screen.getByRole('button', { name: 'Create in Home' });
-    expect(trigger).toHaveClass('justify-start', 'border', 'bg-background', 'shadow-xs');
-    expect(screen.getByText('Home')).toHaveClass('min-w-0', 'flex-1', 'text-left');
+    expect(trigger).toHaveAttribute('data-slot', 'field-trigger');
+    expect(trigger).toHaveClass('border', 'bg-(--field-fill)', 'shadow-xs', 'rounded-field');
+    expect(screen.getByText('Home').parentElement).toHaveClass('min-w-0', 'flex-1');
     expect(trigger).not.toHaveTextContent('in this browser');
-    expect(trigger.lastElementChild).toHaveClass('ml-auto');
+    expect(trigger.lastElementChild).toHaveClass('lucide-chevron-down');
   });
 
   it('uses compact single-line options without search for a short list', async () => {

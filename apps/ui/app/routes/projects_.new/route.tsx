@@ -11,6 +11,7 @@ import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@taucad/ui/components/card';
 import { Input, InputHost } from '@taucad/ui/components/input';
+import { Textarea } from '@taucad/ui/components/textarea';
 import { Label } from '@taucad/ui/components/label';
 import { Badge } from '@taucad/ui/components/badge';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
@@ -43,9 +44,6 @@ import { reportProjectCreationFailure } from '#lib/project-creation-failure-repo
 const homeLocationLabel = projectLocationFullLabel(projectLocationDescriptor({ kind: 'home' }));
 
 export const meta: MetaFunction = () => [{ title: 'New project · Tau' }];
-
-/** A form field's drawn height at phone width: the `control` size of the form's actions (Rule 2, OP1). */
-const formFieldClass = 'max-md:h-(--control-size)';
 
 export const handle: Handle = {
   // Nested under `/projects`, so the phone bar shows "‹ Projects".
@@ -188,7 +186,7 @@ export default function ProjectsNew(): React.JSX.Element {
       setProjectName(input.value);
     }
   }, []);
-  const adoptProjectDescription = useCallback<RefCallback<HTMLInputElement>>((input) => {
+  const adoptProjectDescription = useCallback<RefCallback<HTMLTextAreaElement>>((input) => {
     if (input) {
       setProjectDescription(input.value);
     }
@@ -256,7 +254,6 @@ export default function ProjectsNew(): React.JSX.Element {
                       ref={adoptProjectName}
                       value={projectName}
                       placeholder='Enter your project name…'
-                      className={formFieldClass}
                       maxLength={100}
                       onChange={(event) => {
                         setProjectName(event.target.value);
@@ -270,20 +267,17 @@ export default function ProjectsNew(): React.JSX.Element {
                 />
                 <div className='flex-1 space-y-2'>
                   <Label htmlFor='project-description'>Description (optional)</Label>
-                  {/* The field's tap host: under a coarse pointer it reaches 6px above and below, to 44 (Rule 1). */}
-                  <InputHost className='touch-reach-y-1.5'>
-                    <Input
-                      id='project-description'
-                      ref={adoptProjectDescription}
-                      value={projectDescription}
-                      placeholder="Describe what you're building…"
-                      className={formFieldClass}
-                      maxLength={500}
-                      onChange={(event) => {
-                        setProjectDescription(event.target.value);
-                      }}
-                    />
-                  </InputHost>
+                  {/* A multi-line field, as the project's Details pane draws its description. */}
+                  <Textarea
+                    id='project-description'
+                    ref={adoptProjectDescription}
+                    value={projectDescription}
+                    placeholder="Describe what you're building…"
+                    maxLength={500}
+                    onChange={(event) => {
+                      setProjectDescription(event.target.value);
+                    }}
+                  />
                 </div>
               </div>
               <div className='space-y-2'>

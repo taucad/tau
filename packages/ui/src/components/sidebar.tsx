@@ -434,7 +434,8 @@ function SidebarInput({ className, ...properties }: React.ComponentProps<typeof 
       autoComplete='off'
       data-slot='sidebar-input'
       data-sidebar='input'
-      className={cn('h-7 w-full bg-background shadow-none', className)}
+      fieldSize='dense'
+      className={cn('w-full shadow-none', className)}
       {...properties}
     />
   );

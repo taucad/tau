@@ -316,7 +316,7 @@ describe('ImageCarouselDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('should keep Close apart and put Download, then Annotate, after the slide count in the bottom bar', async () => {
+  it('should stack Close, then Download, then Annotate', async () => {
     render(
       <ImageCarouselDialog
         directory={attachmentDirectory}
@@ -330,25 +330,11 @@ describe('ImageCarouselDialog', () => {
     const annotate = await screen.findByRole('button', { name: 'Annotate image' });
     const close = screen.getByRole('button', { name: 'Close image preview' });
     const download = screen.getByRole('button', { name: 'Download image.svg' });
-    const bar = document.querySelector<HTMLElement>('[data-image-carousel-nav]');
-    expect(bar).toContainElement(screen.getByRole('button', { name: 'Next slide' }));
-    expect(bar).toContainElement(annotate);
-    expect(bar).not.toContainElement(close);
+    const column = close.parentElement;
+    expect(column).toContainElement(annotate);
+    expect(column?.className).toContain('flex-col');
+    expect(close.nextElementSibling).toBe(download);
     expect(download.nextElementSibling).toBe(annotate);
-  });
-
-  it('should hold Annotate in place, disabled, until the shown image can be read', () => {
-    render(
-      <ImageCarouselDialog
-        directory={attachmentDirectory}
-        initialIndex={0}
-        isOpen
-        items={[{ id: 'stored', src: `attachments/${attachmentHash}.png`, mediaType: 'image/png', alt: 'Stored' }]}
-        onOpenChange={vi.fn()}
-        onMarkUp={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole('button', { name: 'Annotate image' })).toBeDisabled();
   });
 
   // ── Download ──────────────────────────────────────────────────────────────

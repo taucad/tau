@@ -7,8 +7,12 @@
  *
  * A chat id is opaque: a terminal client names its own chat (`tau agent run chat-1`), so the format bounds the id
  * rather than requiring a prefix. The page mints `chat_` and 21 letters or digits with `generateChatId`.
+ *
+ * A chat's startup request id is declared beside it: the page mints it and only the chat's record stores it, so it has
+ * the strict `csr_` format. A startup request minted under the `req_` prefix it once shared with HTTP requests is not
+ * read as one (operator ruling OQ-B5, R6).
  */
-import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat } from '@taucad/ids';
+import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
 /**
@@ -34,3 +38,29 @@ export const chatIdSchema: IdSchema<ChatId> = idSchema(opaqueIdFormat({ noun: 'c
  * @public
  */
 export const generateChatId = (): ChatId => chatIdSchema.parse(generatePrefixedId(idPrefix.chat));
+
+/**
+ * A chat's startup request (`Chat.startupRequest.id`): the one-shot intent to run a new chat's first message once the
+ * chat opens, consumed when the host accepts that run.
+ *
+ * @public
+ */
+export type ChatStartupRequestId = Id<'ChatStartupRequestId'>;
+
+/**
+ * A chat startup request id: `csr_` and 21 letters or digits.
+ *
+ * @public
+ */
+export const chatStartupRequestIdSchema: IdSchema<ChatStartupRequestId> = idSchema(
+  prefixedIdFormat({ prefix: idPrefix.chatStartupRequest, noun: 'chat startup request id' }),
+);
+
+/**
+ * Mint a chat startup request id.
+ *
+ * @returns A fresh `csr_` id.
+ * @public
+ */
+export const generateChatStartupRequestId = (): ChatStartupRequestId =>
+  chatStartupRequestIdSchema.parse(generatePrefixedId(idPrefix.chatStartupRequest));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import { commandOf, turnIntentOf } from '#chat-clients/turn-intent.js';
-import { commandIdSchema, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatIdSchema, commandIdSchema, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -102,7 +102,7 @@ describe('commandOf', () => {
   const oldRunId = runIdSchema.parse(examplePrefixedId(idPrefix.run, 'old'));
   const resumeCommandId = commandIdSchema.parse(examplePrefixedId(idPrefix.command, 'resume'));
   const context = {
-    chatId: 'chat-1',
+    chatId: chatIdSchema.parse('chat-1'),
     commandId: startCommandIdOf(runId),
     runId,
     config: { systemPrompt: 'Build CAD.', toolChoice: 'auto' },
@@ -114,7 +114,7 @@ describe('commandOf', () => {
       type: 'start',
       commandId: startCommandIdOf(runId),
       payload: {
-        chatId: 'chat-1',
+        chatId: chatIdSchema.parse('chat-1'),
         runId,
         message: { id: 'u1', role: 'user', content: 'u1' },
         trigger: 'submit',
@@ -161,7 +161,7 @@ describe('commandOf', () => {
     ).toEqual({
       type: 'resume',
       commandId: resumeCommandId,
-      payload: { chatId: 'chat-1', runId: oldRunId, selection },
+      payload: { chatId: chatIdSchema.parse('chat-1'), runId: oldRunId, selection },
     });
   });
 

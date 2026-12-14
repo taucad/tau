@@ -7,6 +7,7 @@ import type { AgentLogEvent, UserProviderMessage } from '@taucad/agent-host';
 import type {
   AgentChannelAdmissionConfig,
   AgentChannelModel,
+  ChatId,
   CommandId,
   HostCommand,
   RunId,
@@ -257,7 +258,7 @@ export const turnReferencesOf = (messages: readonly UIMessage[]): CadReference[]
 
 /** The sender's command key and the page's current admission/selection. @public */
 export type CommandContext = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   /** The gesture's key: a Start's is `startCommandIdOf(runId)`, so every re-send of the gesture carries one key. */
   commandId: CommandId;
   /** The run: the existing one for Resume, the one the sender minted for a Start. */

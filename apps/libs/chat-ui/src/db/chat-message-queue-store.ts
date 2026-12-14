@@ -198,8 +198,19 @@ const isLegacyItem = (entry: unknown): boolean => {
 };
 
 /**
+ * Whether an item failed to read only because its delivery names a chat by an id the agent host no longer accepts (one
+ * queued before chats had their own id kind, refused rather than migrated, OQ-B5). Such a send can never be delivered,
+ * so it is set aside like an earlier build's send instead of refusing every item beside it.
+ */
+const namesNoChat = (error: z.ZodError): boolean =>
+  error.issues.every(
+    (issue) => (issue.path[0] === 'command' || issue.path[0] === 'steer') && issue.path.at(-1) === 'chatId',
+  );
+
+/**
  * Read the saved file one item at a time. A send queued before run and command ids had their own kinds (it holds a
- * request id, refused rather than migrated, OQ-B5) is set aside: it is kept in the file's `setAside` list, never
+ * request id, refused rather than migrated, OQ-B5), or one whose delivery names its chat by an id no host accepts, is
+ * set aside: it is kept in the file's `setAside` list, never
  * delivered, and no longer blocks the items beside it or a later send. Any other item this build cannot read, such as
  * one a newer build wrote, refuses the whole file, which is preserved, so this build never takes that send from it. A
  * file that is not a queue record at all is refused whole and preserved too.
@@ -216,7 +227,7 @@ const readSaved = async (input: unknown): Promise<SavedQueue> => {
     const item = itemSchema.safeParse(entry);
     if (item.success) {
       items.push(item.data);
-    } else if (isLegacyItem(entry)) {
+    } else if (isLegacyItem(entry) || namesNoChat(item.error)) {
       setAside.push(entry);
     } else {
       throw new Error(unreadableFile, { cause: item.error });

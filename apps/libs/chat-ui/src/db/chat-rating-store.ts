@@ -8,6 +8,7 @@
  * here enters the chat log, the wire protocol or any model.
  */
 import { z } from 'zod';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { isNotFound } from '#db/attachment-store.js';
 import type { RunRating } from '@taucad/agent-observability/host-evidence';
@@ -112,12 +113,17 @@ export type ChatRatingStore = Readonly<{
   rate: (run: RatedRun, value: RunRatingValue, at: number) => Promise<ChatRatingRecord>;
   /** Mark a run's rating delivered. A run with no rating, or one already marked, is left as it is. */
   markDelivered: (run: RatedRun) => Promise<ChatRatingRecord>;
-  /** Remove every rating of a permanently deleted chat; a chat with none is left as it is. */
-  forgetChat: (chatId: RatedRun['chatId']) => Promise<ChatRatingRecord>;
+  /**
+   * Remove every rating of a permanently deleted chat; a chat with none is left as it is. It takes the chat's id as its
+   * record names it, so a chat stored under an id no host accepts still loses its ratings with it.
+   */
+  forgetChat: (chatId: string) => Promise<ChatRatingRecord>;
 }>;
 
 /**
- * Each rating the record holds that is not yet delivered, oldest first.
+ * Each rating the record holds that is not yet delivered, oldest first. The record keys a rating by its chat id as
+ * text; a chat id that does not parse as one is no chat a host can report, so its ratings stay in the record undelivered,
+ * and only they.
  *
  * @param record - The record.
  * @returns The runs and their entries.
@@ -126,7 +132,12 @@ export const undeliveredRatings = (
   record: ChatRatingRecord,
 ): ReadonlyArray<Readonly<{ run: RatedRun; entry: RunRatingEntry }>> =>
   Object.entries(record.chats)
-    .flatMap(([chatId, runs]) => Object.entries(runs).map(([runId, entry]) => ({ run: { chatId, runId }, entry })))
+    .flatMap(([stored, runs]) => {
+      const chat = chatIdSchema.safeParse(stored);
+      return chat.success
+        ? Object.entries(runs).map(([runId, entry]) => ({ run: { chatId: chat.data, runId }, entry }))
+        : [];
+    })
     .filter(({ entry }) => entry.delivered !== true)
     .toSorted((left, right) => left.entry.at - right.entry.at);
 

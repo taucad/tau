@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T05:22:31.615Z",
+  "updatedAt": "2026-12-14T05:24:49.838Z",
   "ingested": [
     {
       "run": 46353373213,
@@ -36,19 +36,6 @@
       "artifacts": 1,
       "counted": 97,
       "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46357759941,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3084",
-      "sha": "b0e063d39b8f2e0e3d3d308c1cdf34d2de7e5fa3",
-      "at": "2026-11-30T05:24:18Z",
-      "conclusion": "success",
-      "artifacts": 49,
-      "counted": 3992,
-      "replayed": 25747,
       "rejected": 0
     },
     {
@@ -21655,6 +21642,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49218391931,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "b44902ddb1db3fe2d512ebcefad3d3c2291d2d32",
+      "at": "2026-12-14T05:24:14Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -22001,14 +22001,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 611,
-      "tests": 611,
+      "executions": 612,
+      "tests": 612,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T05:22:21Z",
+      "lastSeen": "2026-12-14T05:24:14Z",
       "targets": {
-        "vitest linux-x64 project=suites": 578
+        "vitest linux-x64 project=suites": 579
       }
     },
     "archive-core:test": {
@@ -172313,20 +172313,6 @@
       ],
       "openFailures": [
         {
-          "run": 46357759941,
-          "attempt": 1,
-          "at": "2026-11-30T05:24:18Z",
-          "hash": "7049960798765441815",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "b0e063d39b8f2e0e3d3d308c1cdf34d2de7e5fa3",
-          "lineage": "pr-3084",
-          "base": "0a9da4d5c1b84b6058761882acd8cfbcfe47e5fb",
-          "execution": 215,
-          "variantExecution": 215,
-          "error": "AssertionError: expected true to be false // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46358771592,
           "attempt": 1,
           "at": "2026-11-30T05:44:44Z",
@@ -188281,20 +188267,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46357759941,
-          "attempt": 1,
-          "at": "2026-11-30T05:24:18Z",
-          "hash": "3530431564495247187",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "b0e063d39b8f2e0e3d3d308c1cdf34d2de7e5fa3",
-          "lineage": "pr-3084",
-          "base": "0a9da4d5c1b84b6058761882acd8cfbcfe47e5fb",
-          "execution": 207,
-          "variantExecution": 207,
-          "error": "AssertionError: one pair should land in the snap window, or this row proves nothing: [{\"requestedGapMilliseconds\":400,\"timeline\":{\"firstDragMilliseconds\":6372,\"secondDragMilliseconds\":5443,\"gapMilliseconds\":991,\"longestPauseMilliseconds\":435}},{\"requestedGapMilliseconds\":0,\"timeline\":{\"firstDragMil…",
-          "shadow": true
-        },
         {
           "run": 46358771592,
           "attempt": 1,

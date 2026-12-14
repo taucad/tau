@@ -243,6 +243,40 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
     await host.close();
   });
 
+  /* Older builds wrote a safeguard reminder's id from its whole signature, which can name a path as long as a path can
+   * be or hold any character: the message id kind admits any characters up to 8192, so such a row still folds and the
+   * chat stays runnable. */
+  it.each([
+    ['a 600-character id', `tau:safeguard:per_target_edit:${'d/'.repeat(279)}mains.scad:5`.padEnd(600, '0')],
+    ['an id holding a tab', 'tau:safeguard:per_target_edit:src/my\tpart.scad:5'],
+  ])('should fold a stored safeguard reminder with %s and keep the chat runnable', async (_case, id) => {
+    const reminder = line({
+      ...envelope(1),
+      runId: testRunId('run-0'),
+      type: 'message.appended',
+      message: {
+        id,
+        role: 'user',
+        content: '<system-reminder>Stop repeating the call.</system-reminder>',
+        metadata: { tauInternal: { kind: 'safeguard', anchorId: 'per_target_edit:main.scad:5' } },
+      },
+    });
+    const log = await logOf(brokenHistoryLines(() => reminder, true));
+    const host = hostOver(log);
+
+    expect(classifyLogRow(JSON.parse(reminder))).toMatchObject({ class: 'known' });
+    await expect(log.historyIntact()).resolves.toBe(true);
+    await expect(
+      host.admit({
+        chatId: testChatId('chat-1'),
+        runId: testRunId('run-2'),
+        trigger: 'submit',
+        message: { id: testMessageId('turn-3'), role: 'user', content: 'Go.' },
+      }),
+    ).resolves.toContainEqual(expect.objectContaining({ id, role: 'user' }));
+    await host.close();
+  });
+
   // CL-A22
   it('should keep unknown tauInternal fields', () => {
     const row = {

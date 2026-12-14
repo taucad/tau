@@ -16,6 +16,8 @@ import { randomUUID } from 'node:crypto';
 
 import type { AgentLogEvent, ProjectionSourceHealth } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
+import { generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
+import type { RunId } from '@taucad/agent-host/wire';
 import { Box, Text, render, useApp, useInput, useStdin, useStdout } from 'ink';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
@@ -254,8 +256,28 @@ type PendingAdmission = {
  * @returns The host's cancel answer as a notice.
  */
 const cancelRun = async (client: AgentChannelClient, chatId: string, runId: string): Promise<string> => {
-  const answer = await sendCommand(client, { type: 'cancel', commandId: randomUUID(), payload: { chatId, runId } });
+  const answer = await sendCommand(client, {
+    type: 'cancel',
+    commandId: generateCommandId(),
+    payload: { chatId, runId: commandedRunId(runId) },
+  });
   return `cancel: ${answerLine(answer)}`;
+};
+
+/**
+ * The run id a command names, read from the transcript. A run an earlier version of Tau recorded has an id no command
+ * accepts any more, so it is named here rather than sent to be refused.
+ *
+ * @param runId - The run id the transcript holds.
+ * @returns The run id.
+ * @throws {Error} When the run was recorded under an id no command accepts.
+ */
+const commandedRunId = (runId: string): RunId => {
+  const parsed = runIdSchema.safeParse(runId);
+  if (parsed.success) {
+    return parsed.data;
+  }
+  throw new Error(`Run ${runId} was recorded by an earlier version of Tau and cannot take commands. Start a new turn.`);
 };
 
 /** What a mounted app needs to reach its chat. */
@@ -414,10 +436,17 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
       );
       return;
     }
+    const runningId = running === undefined ? undefined : runIdSchema.safeParse(running).data;
+    if (running !== undefined && runningId === undefined) {
+      setNotice(
+        `Run ${running} was recorded by an earlier version of Tau and cannot be steered. The prompt is kept — send it once this run settles.`,
+      );
+      return;
+    }
     setDraft('');
-    const started = randomUUID();
+    const started = generateRunId();
     // One key per keystroke: the channel re-sends it after a redial, never a second one (SC-R6).
-    const commandId = randomUUID();
+    const commandId = generateCommandId();
     const label = running === undefined ? 'start' : 'steer';
     act(label, async () => {
       const admission: PendingAdmission | undefined =
@@ -429,7 +458,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
       try {
         const answer = await sendCommand(
           client,
-          running === undefined
+          runningId === undefined
             ? {
                 type: 'start',
                 commandId,
@@ -456,7 +485,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
                       }),
                 },
               }
-            : { type: 'steer', commandId, payload: { chatId, runId: running, message: prompt } },
+            : { type: 'steer', commandId, payload: { chatId, runId: runningId, message: prompt } },
           admission === undefined
             ? undefined
             : AbortSignal.any([
@@ -546,10 +575,10 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
             client,
             {
               type: 'resolve-interrupt',
-              commandId: randomUUID(),
+              commandId: generateCommandId(),
               payload: {
                 chatId,
-                runId: approval.runId,
+                runId: commandedRunId(approval.runId),
                 interruptId: approval.interruptId,
                 outcome: approved ? 'approved' : 'denied',
                 ...(option === undefined ? {} : { optionId: option.optionId }),

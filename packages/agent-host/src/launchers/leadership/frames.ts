@@ -7,6 +7,7 @@
 import { z } from 'zod';
 
 import { commandAnswerSchema } from '#wire/commands.schema.js';
+import { commandIdSchema } from '#wire/ids.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { sourceLiveEventSchema, readAnswerSchema, readRequestSchema } from '#wire/frames.schema.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
@@ -36,7 +37,7 @@ const corr = z.string().min(1);
 const bodies = {
   hb: z.looseObject({ state: z.enum(['leading', 'released']) }),
   /* The command is the holder's own to read: an unreadable one is answered `COMMAND_UNREADABLE` (SC-R4). */
-  cmd: z.looseObject({ corr, commandId: z.string().min(1), type: z.string().min(1), payload: z.unknown() }),
+  cmd: z.looseObject({ corr, commandId: commandIdSchema, type: z.string().min(1), payload: z.unknown() }),
   ans: z.looseObject({ to: z.string().min(1), corr, answer: commandAnswerSchema }),
   es: z.looseObject({ corr, request: readRequestSchema }),
   en: z.looseObject({ to: z.string().min(1), corr, answer: readAnswerSchema }),
@@ -56,7 +57,14 @@ const bodies = {
 /** A frame this build understood, or why it did not. @internal */
 export type LeadershipMessage =
   | Readonly<{ kind: 'hb'; sender: string; epoch: number; state: 'leading' | 'released'; foreign: boolean }>
-  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; command: HostCommand; foreign: boolean }>
+  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; command: HostCommand; foreign: false }>
+  /**
+   * Another build's command (I32): read only for its return address and its key as that build wrote it, which may be
+   * an id this build no longer reads (a `req_` key from before run and command ids had their own kinds). It is
+   * refused `LEADER_VERSION_MISMATCH`, never run, so the sending tab holds the send rather than giving it up. `key` is
+   * that command's `commandId`, unparsed, and absent when it sent none: the refusal then goes by its `corr` alone.
+   */
+  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; key?: string; foreign: true }>
   | Readonly<{ kind: 'ans'; sender: string; epoch: number; to: string; corr: string; answer: CommandAnswer }>
   | Readonly<{ kind: 'es'; sender: string; epoch: number; corr: string; request: ReadRequest; foreign: boolean }>
   | Readonly<{ kind: 'en'; sender: string; epoch: number; to: string; corr: string; answer: ReadAnswer }>
@@ -105,11 +113,16 @@ export const parseLeadershipFrame = (
       return body === undefined ? undefined : { kind: 'hb', sender, epoch, state: body.state, foreign };
     }
     case 'cmd': {
-      const body = bodies.cmd.safeParse(envelope.body).data;
+      /* I32: another build's command is only refused, so it is read for its return address and its key as sent. */
+      const body = foreign ? undefined : bodies.cmd.safeParse(envelope.body).data;
       if (body === undefined) {
         const loose = z
           .looseObject({ corr: corr.optional(), commandId: z.string().optional() })
           .safeParse(envelope.body).data;
+        if (foreign && loose?.corr !== undefined) {
+          const key = loose.commandId === undefined || loose.commandId === '' ? {} : { key: loose.commandId };
+          return { kind: 'cmd', sender, epoch, corr: loose.corr, ...key, foreign };
+        }
         return {
           kind: 'unreadable',
           sender,
@@ -126,7 +139,7 @@ export const parseLeadershipFrame = (
         // The holder's command owner parses the payload strictly (SC-R4); the frame carries it as sent.
         // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the owner's strict parse is the check.
         command: { type: body.type, commandId: body.commandId, payload: body.payload } as HostCommand,
-        foreign,
+        foreign: false,
       };
     }
     case 'ans': {

@@ -27,6 +27,8 @@ import type { EventLogAppender, EventLogBatchOutcome } from '#log/event-log-appe
 import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeChatStore } from '#node.js';
 import type { ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
+import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { RunId } from '#wire/ids.js';
 
 const emptyTools: ToolRegistry = {
   list: () => [],
@@ -145,10 +147,10 @@ const makeLauncher = async (
   return { host, hooks };
 };
 
-const startRun = async (host: AgentLauncher, chatId: string, runId: string): ReturnType<AgentLauncher['execute']> =>
+const startRun = async (host: AgentLauncher, chatId: string, runId: RunId): ReturnType<AgentLauncher['execute']> =>
   host.execute({
     type: 'start',
-    commandId: `cmd-${runId}`,
+    commandId: testCommandId(`cmd-${runId}`),
     payload: {
       chatId,
       runId,
@@ -274,7 +276,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       reached.open();
       await done.opened;
     });
-    await startRun(host, 'chat-final', 'run-final');
+    await startRun(host, 'chat-final', testRunId('run-final'));
     await reached.opened;
 
     const received = await readUntil(subscribe(host, 'chat-final'), isDeltaOf('msg-open'));
@@ -295,7 +297,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       reached.open();
       await done.opened;
     });
-    await startRun(host, 'chat-replaced', 'run-replaced');
+    await startRun(host, 'chat-replaced', testRunId('run-replaced'));
     await reached.opened;
 
     const received = await readUntil(subscribe(host, 'chat-replaced'), isDeltaOf('msg-open'));
@@ -314,7 +316,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       await moreText(turn, 'msg-named', { delta: ' block', offset: 'Named'.length });
       await endText(turn, 'msg-named', 'Named block');
     });
-    await startRun(host, 'chat-named', 'run-named');
+    await startRun(host, 'chat-named', testRunId('run-named'));
     await reached.opened;
 
     const late = subscribe(host, 'chat-named');
@@ -337,10 +339,10 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       asked.open();
       await turn.approve({ prompt: 'Write main.ts?' });
     });
-    await startRun(host, 'chat-paused', 'run-paused');
+    await startRun(host, 'chat-paused', testRunId('run-paused'));
     await asked.opened;
     await vi.waitFor(async () => {
-      expect(await host.pendingInterrupts('run-paused')).toHaveLength(1);
+      expect(await host.pendingInterrupts(testRunId('run-paused'))).toHaveLength(1);
     });
 
     const received = await readUntil(subscribe(host, 'chat-paused'), isDeltaOf('msg-paused'));
@@ -390,7 +392,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       reached.open();
       await done.opened;
     });
-    await startRun(host, 'chat-phased', 'run-phased');
+    await startRun(host, 'chat-phased', testRunId('run-phased'));
     await reached.opened;
 
     const received = await readUntil(subscribe(host, 'chat-phased'), isDeltaOf('msg-phased'));
@@ -416,7 +418,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       await publish({ type: 'tool-input-delta', ...call, delta: '"main.ts"}' });
       await publish({ type: 'tool-input-end', ...call, input: { targetFile: 'main.ts' } });
     });
-    await startRun(host, 'chat-input', 'run-input');
+    await startRun(host, 'chat-input', testRunId('run-input'));
     await reached.opened;
 
     const late = subscribe(host, 'chat-input');
@@ -466,7 +468,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       resultWritten.open();
       await done.opened;
     });
-    await startRun(host, 'chat-retire-call', 'run-retire-call');
+    await startRun(host, 'chat-retire-call', testRunId('run-retire-call'));
     await inputWritten.opened;
 
     const afterInput = await readUntil(subscribe(host, 'chat-retire-call'), isDeltaOf('msg-open'));
@@ -491,7 +493,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       reached.open();
       await done.opened;
     });
-    await startRun(host, 'chat-batch', 'run-batch');
+    await startRun(host, 'chat-batch', testRunId('run-batch'));
     await reached.opened;
 
     const received = await readUntil(subscribe(host, 'chat-batch'), isDeltaOf('msg-open'));
@@ -507,7 +509,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       reached.open();
       await finish.opened;
     });
-    await startRun(host, 'chat-run-end', 'run-end');
+    await startRun(host, 'chat-run-end', testRunId('run-end'));
     await reached.opened;
     const beforeEnd = await readUntil(subscribe(host, 'chat-run-end'), isDeltaOf('msg-unfinished'));
     finish.open();
@@ -520,14 +522,14 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     /* The terminal row is durable before the run's slot is released: until the attempt settles, a start is answered
      * `CHAT_RUN_LIVE` (retry class `wait`), which the page sends again, so this row does the same. */
     await vi.waitFor(async () => {
-      const next = await startRun(host, 'chat-run-end', 'run-after');
+      const next = await startRun(host, 'chat-run-end', testRunId('run-after'));
       expect(next).toMatchObject({ status: 'applied' });
     });
 
     expect(beforeEnd.map((event) => shape(event))).toEqual(openBlock('msg-unfinished', 'Never ended'));
     // The second run's own events are the first the subscriber receives: nothing of the ended run was kept.
     const [first] = await readUntil(afterEnd, () => true);
-    expect(first?.runId).toBe('run-after');
+    expect(first?.runId).toBe(testRunId('run-after'));
   });
 
   it('should keep nothing of a block once an append was answered LOG_FENCED, though its later deltas are published', async () => {
@@ -552,7 +554,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       await turn.publishLive!({ type: 'text-start', messageId: 'msg-sentinel', contentIndex: 0 });
       await done.opened;
     });
-    await startRun(host, 'chat-fenced', 'run-fenced');
+    await startRun(host, 'chat-fenced', testRunId('run-fenced'));
     await reached.opened;
     const early = subscribe(host, 'chat-fenced');
     const beforeFence = await readUntil(early, isDeltaOf('msg-fenced'));
@@ -578,7 +580,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     const nextReached = gate();
     const done = gate();
     const { host, hooks } = await makeLauncher(async (turn) => {
-      if (turn.runId === 'run-closed') {
+      if (turn.runId === testRunId('run-closed')) {
         await openText(turn, 'msg-closed', 'Closed with the writer');
         reached.open();
         await new Promise<void>((resolve) => {
@@ -596,7 +598,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       nextReached.open();
       await done.opened;
     });
-    await startRun(host, 'chat-closed', 'run-closed');
+    await startRun(host, 'chat-closed', testRunId('run-closed'));
     await reached.opened;
     const beforeClose = await readUntil(subscribe(host, 'chat-closed'), isDeltaOf('msg-closed'));
     await hooks.leadership!.relinquish('chat-closed');
@@ -609,7 +611,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     }
     hooks.leadership!.assume('chat-closed', view.epoch);
     expect(await hooks.leadership!.claim('chat-closed')).toBeUndefined();
-    const next = await startRun(host, 'chat-closed', 'run-next');
+    const next = await startRun(host, 'chat-closed', testRunId('run-next'));
     expect(next.status).toBe('applied');
     await nextReached.opened;
     const firstAfterClose = await readUntil(afterClose, isDeltaOf('msg-next'));
@@ -627,7 +629,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     const sentinel = gate();
     const done = gate();
     const { host, hooks } = await makeLauncher(async (turn) => {
-      if (turn.runId === 'run-stale') {
+      if (turn.runId === testRunId('run-stale')) {
         await openText(turn, 'msg-stale', 'Closed with the writer');
         /* The rows' order is fixed and the append answers; their durability is still pending on this writer. */
         hooks.fenceDurableLater = answer.opened;
@@ -641,7 +643,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       await turn.publishLive!({ type: 'text-start', messageId: 'msg-sentinel', contentIndex: 0 });
       await done.opened;
     });
-    await startRun(host, 'chat-stale', 'run-stale');
+    await startRun(host, 'chat-stale', testRunId('run-stale'));
     await reached.opened;
     await hooks.leadership!.relinquish('chat-stale');
     const view = await hooks.leadership!.openView('chat-stale');
@@ -653,7 +655,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     /* Only now, with the next writer open, is the closed writer's pending durability answered LOG_FENCED. */
     answer.open();
     await vi.waitFor(async () => {
-      const next = await startRun(host, 'chat-stale', 'run-next');
+      const next = await startRun(host, 'chat-stale', testRunId('run-next'));
       expect(next).toMatchObject({ status: 'applied' });
     });
     await nextReached.opened;
@@ -677,9 +679,13 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       reached.open();
       await done.opened;
     });
-    await startRun(host, 'chat-own', 'run-own');
+    await startRun(host, 'chat-own', testRunId('run-own'));
     await reached.opened;
-    const foreign = { chatId: 'chat-relayed', runId: 'run-foreign', sourceGeneration: 'foreign-writer' } as const;
+    const foreign = {
+      chatId: 'chat-relayed',
+      runId: testRunId('run-foreign'),
+      sourceGeneration: 'foreign-writer',
+    } as const;
     const early = subscribe(host, 'chat-relayed');
     const republish = hooks.leadership!.publishLive;
     republish({ ...foreign, type: 'text-start', messageId: 'msg-foreign', contentIndex: 0 });
@@ -722,7 +728,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       moreSent.open();
       await done.opened;
     });
-    await startRun(host, 'chat-cap', 'run-cap');
+    await startRun(host, 'chat-cap', testRunId('run-cap'));
     await reached.opened;
     const existing = subscribe(host, 'chat-cap');
     const tail = await readUntil(existing, isDeltaOf('msg-small'));
@@ -757,7 +763,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     });
     for (const [index, chatId] of chats.entries()) {
       // oxlint-disable-next-line no-await-in-loop -- each chat's tail is in place before the next one grows the total.
-      await startRun(host, chatId, `run-process-${String(index)}`);
+      await startRun(host, chatId, testRunId(`run-process-${String(index)}`));
       // oxlint-disable-next-line no-await-in-loop -- as above.
       await opened.get(chatId)!.opened;
     }
@@ -793,7 +799,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     const hostOf = (index: number): AgentLauncher => (index < 5 ? first : second);
     for (const [index, chatId] of chats.entries()) {
       // oxlint-disable-next-line no-await-in-loop -- each chat's tail is in place before the next one grows the total.
-      await startRun(hostOf(index), chatId, `run-pooled-${String(index)}`);
+      await startRun(hostOf(index), chatId, testRunId(`run-pooled-${String(index)}`));
       // oxlint-disable-next-line no-await-in-loop -- as above.
       await opened.get(chatId)!.opened;
     }
@@ -836,7 +842,7 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
       secondSent.open();
       await done.opened;
     });
-    await startRun(host, 'chat-behind', 'run-behind');
+    await startRun(host, 'chat-behind', testRunId('run-behind'));
     await reached.opened;
     const behind = subscribe(host, 'chat-behind');
     flood.open();

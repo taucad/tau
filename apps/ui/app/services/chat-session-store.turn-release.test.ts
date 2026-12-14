@@ -33,6 +33,8 @@ import {
   writerLocked,
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Tab } from '#services/chat-session-store.turn-release.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { testRunId } from '#services/agent-ids.fixture.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -56,12 +58,12 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     log.read([]);
     await tab.store.requestTurn(chatId, send('x'));
     await vi.waitFor(() => {
-      expect(sent(tab)).toEqual(['req_x']);
+      expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
       expect(tab.session.messageQueueRef.getSnapshot().context.items).toEqual([]);
     });
-    log.read([admitted(0, 'req_x', 'x'), lifecycleRow(1, 'running', 'req_x')]);
+    log.read([admitted(0, testRunId('x'), 'x'), lifecycleRow(1, 'running', testRunId('x'))]);
     await vi.waitFor(() => {
-      expect(turnOf(tab)?.runId).toBe('req_x');
+      expect(turnOf(tab)?.runId).toBe(testRunId('x'));
     });
     return log;
   };
@@ -72,10 +74,10 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     try {
       const log = await r1(tab, chatId);
       await tab.store.requestTurn(chatId, send('y'));
-      log.read([lifecycleRow(2, 'completed', 'req_x'), admitted(3, 'run_z', 'z_elsewhere')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, 'run_z', 'z_elsewhere')]);
       log.read([lifecycleRow(4, 'running', 'run_z'), lifecycleRow(5, 'completed', 'run_z')]);
       await vi.waitFor(() => {
-        expect(sent(tab)).toEqual(['req_x', 'req_y']);
+        expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x')), startCommandIdOf(testRunId('y'))]);
       }, bound);
     } finally {
       tab.close();
@@ -87,7 +89,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     const tab = await openTab(createDevice(), chatId);
     try {
       const log = await r1(tab, chatId);
-      log.read([lifecycleRow(2, 'completed', 'req_x'), admitted(3, 'run_z', 'z_elsewhere')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, 'run_z', 'z_elsewhere')]);
       log.read([lifecycleRow(4, 'running', 'run_z'), lifecycleRow(5, 'completed', 'run_z')]);
       await vi.waitFor(() => {
         expectQuietStatus(tab);
@@ -107,12 +109,16 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   const waitThen =
     (then: (command: HostCommand) => Answer | Promise<Answer>) =>
     (command: HostCommand, call: number): Answer | Promise<Answer> =>
-      command.commandId === 'req_x' ? (call === 1 ? writerLocked(command) : then(command)) : applied(command);
+      command.commandId === startCommandIdOf(testRunId('x'))
+        ? call === 1
+          ? writerLocked(command)
+          : then(command)
+        : applied(command);
 
   /** The re-send of X has been answered: the replay ran after the backoff. */
   const replayed = async (tab: Tab): Promise<void> => {
     await vi.waitFor(() => {
-      expect(sent(tab).filter((id) => id === 'req_x')).toHaveLength(2);
+      expect(sent(tab).filter((id) => id === startCommandIdOf(testRunId('x')))).toHaveLength(2);
     });
   };
 
@@ -127,7 +133,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         await tab.store.discardQueuedMessage(chatId, 'x');
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -163,7 +169,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         });
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -197,7 +203,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         await tab.store.discardQueuedMessage(chatId, 'x');
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -230,7 +236,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         await tab.store.discardQueuedMessage(chatId, 'x');
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -262,7 +268,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         await keptOnWait(tab, 'x');
         await tab.store.sendQueuedMessageHere(chatId, 'x', { kind: 'tau', model: 'openai-gpt-6-astra' });
         await vi.waitFor(() => {
-          expect(sent(tab).filter((id) => id !== 'req_x')).toHaveLength(1);
+          expect(sent(tab).filter((id) => id !== startCommandIdOf(testRunId('x')))).toHaveLength(1);
         }, bound);
       } finally {
         tab.close();
@@ -308,7 +314,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         tab.store.refreshMessageQueue(chatId);
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -342,7 +348,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(g) a first dispatch answered with nothing applied', () => {
     const nothingThenNothing = (command: HostCommand): Answer =>
-      command.commandId === 'req_x' ? nothingApplied(command) : applied(command);
+      command.commandId === startCommandIdOf(testRunId('x')) ? nothingApplied(command) : applied(command);
 
     it('delivery: the next send is delivered', async () => {
       const chatId = 'h1_g_delivery';
@@ -351,12 +357,12 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         createLog(tab.store, chatId).read([]);
         await tab.store.requestTurn(chatId, send('x'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_x');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('x')));
         });
         /* The entry stays prepared, as built; the next advance replays it, and that answer ends it. */
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -370,7 +376,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         createLog(tab.store, chatId).read([]);
         await tab.store.requestTurn(chatId, send('x'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_x');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('x')));
         });
         await vi.waitFor(() => {
           expectQuietStatus(tab);

@@ -154,6 +154,7 @@
     "@electron/asar": "4.3.0",
     "@fumadocs/tailwind": "catalog:",
     "@taucad/geometry-core": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
     "@taucad/spatial": "workspace:*",
     "@taucad/vite": "workspace:*",

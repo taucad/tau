@@ -4,17 +4,19 @@ import { createCommandOwner } from '#channel/command-owner.js';
 import { emptyChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
 import type { HostCommand } from '#wire/commands.schema.js';
+import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import type { CommandId } from '#wire/ids.js';
 
-const steer = (commandId: string): HostCommand => ({
+const steer = (commandId: CommandId): HostCommand => ({
   type: 'steer',
   commandId,
-  payload: { chatId: 'c', runId: 'r', message: 'thicker' },
+  payload: { chatId: 'c', runId: testRunId('r'), message: 'thicker' },
 });
 
-const cancel = (commandId: string): HostCommand => ({
+const cancel = (commandId: CommandId): HostCommand => ({
   type: 'cancel',
   commandId,
-  payload: { chatId: 'c', runId: 'r' },
+  payload: { chatId: 'c', runId: testRunId('r') },
 });
 
 describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
@@ -22,8 +24,8 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
     const effect = vi.fn(async () => ({ delivery: 'queued' }));
     const execute = createCommandOwner({ ledger: async () => emptyChatLedger, effect });
 
-    const first = await execute(steer('k1'));
-    const again = await execute(steer('k1'));
+    const first = await execute(steer(testCommandId('k1')));
+    const again = await execute(steer(testCommandId('k1')));
 
     expect(effect).toHaveBeenCalledTimes(1);
     expect(again).toEqual(first);
@@ -31,12 +33,16 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
   });
 
   it('should answer from the applied set before deciding', async () => {
-    const ledger: ChatLedger = { ...emptyChatLedger, maxEpoch: 3, applied: { k1: { cursor: 7, runId: 'r' } } };
+    const ledger: ChatLedger = {
+      ...emptyChatLedger,
+      maxEpoch: 3,
+      applied: { [testCommandId('k1')]: { cursor: 7, runId: testRunId('r') } },
+    };
     const effect = vi.fn(async () => undefined);
     const execute = createCommandOwner({ ledger: async () => ledger, effect });
 
-    await expect(execute(cancel('k1'))).resolves.toEqual({
-      commandId: 'k1',
+    await expect(execute(cancel(testCommandId('k1')))).resolves.toEqual({
+      commandId: testCommandId('k1'),
       generation: 3,
       status: 'replayed',
       effect: 'durable',
@@ -50,13 +56,13 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
     const gate = Promise.withResolvers<void>();
     const effect = vi.fn(async () => {
       await gate.promise;
-      ledger = { ...ledger, applied: { k1: { cursor: 0 } } };
+      ledger = { ...ledger, applied: { [testCommandId('k1')]: { cursor: 0 } } };
       return undefined;
     });
     const execute = createCommandOwner({ ledger: async () => ledger, effect });
 
-    const original = execute(cancel('k1'));
-    const duplicate = execute(cancel('k1'));
+    const original = execute(cancel(testCommandId('k1')));
+    const duplicate = execute(cancel(testCommandId('k1')));
     gate.resolve();
 
     await expect(original).resolves.toMatchObject({ status: 'applied', effect: 'durable', cursor: 0 });
@@ -70,7 +76,7 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
 
     const answer = await execute({
       type: 'cancel',
-      commandId: 'k1',
+      commandId: testCommandId('k1'),
       payload: { chatId: 'c' },
     } as unknown as HostCommand);
 
@@ -85,7 +91,7 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
         throw Object.assign(new Error('busy'), { code: 'CHAT_RUN_LIVE', details: { state: 'running' } });
       },
     });
-    await expect(refusing(cancel('k1'))).resolves.toMatchObject({
+    await expect(refusing(cancel(testCommandId('k1')))).resolves.toMatchObject({
       status: 'refused',
       effect: 'not-applied',
       code: 'CHAT_RUN_LIVE',
@@ -98,21 +104,28 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
         throw Object.assign(new Error('short'), { code: 'STORAGE_SHORT_WRITE' });
       },
     });
-    await expect(shortWrite(cancel('k2'))).resolves.toMatchObject({ status: 'refused', effect: 'unknown' });
+    await expect(shortWrite(cancel(testCommandId('k2')))).resolves.toMatchObject({
+      status: 'refused',
+      effect: 'unknown',
+    });
   });
 
   it('should refuse a resume of a run that is not current, and a model change it cannot make', async () => {
-    const ledger: ChatLedger = { ...emptyChatLedger, currentRunId: 'r2' };
+    const ledger: ChatLedger = { ...emptyChatLedger, currentRunId: testRunId('r2') };
     const execute = createCommandOwner({ ledger: async () => ledger, effect: async () => undefined });
 
     await expect(
-      execute({ type: 'resume', commandId: 'k1', payload: { chatId: 'c', runId: 'r1' } }),
+      execute({ type: 'resume', commandId: testCommandId('k1'), payload: { chatId: 'c', runId: testRunId('r1') } }),
     ).resolves.toMatchObject({ status: 'refused', code: 'RESUME_UNAVAILABLE' });
     await expect(
       execute({
         type: 'resume',
-        commandId: 'k2',
-        payload: { chatId: 'c', runId: 'r2', selection: { id: 'm', providerKind: 'anthropic', contextWindow: 1 } },
+        commandId: testCommandId('k2'),
+        payload: {
+          chatId: 'c',
+          runId: testRunId('r2'),
+          selection: { id: 'm', providerKind: 'anthropic', contextWindow: 1 },
+        },
       }),
     ).resolves.toMatchObject({ status: 'refused', code: 'COMMAND_UNSUPPORTED' });
   });
@@ -124,6 +137,6 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
         throw new Error('bug');
       },
     });
-    await expect(execute(cancel('k1'))).rejects.toThrow('bug');
+    await expect(execute(cancel(testCommandId('k1')))).rejects.toThrow('bug');
   });
 });

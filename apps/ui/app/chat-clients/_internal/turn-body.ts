@@ -4,10 +4,10 @@ import { getCadSystemPrompt, getChatStateNote, getConversationLogNote } from '@t
 import { getProviderFacingToolGrant } from '@taucad/chat/schemas';
 import type { ChatExecutionTarget } from '@taucad/chat/schemas';
 import { modelSupportsInput } from '@taucad/chat';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
 import { chatStateMessage, createCachedSystemPromptBlocks } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host';
+import { generateRunId } from '@taucad/agent-host/wire';
+import type { RunId } from '@taucad/agent-host/wire';
 import type { AgentHostClientOptions } from '#services/agent-host-client.js';
 import {
   AgentHostPlacementError,
@@ -67,9 +67,9 @@ export const createRunBody = (input: {
   readonly execution?: ChatExecutionTarget | undefined;
   readonly browserHost?: ((runId: string) => BrowserHostAdmission) | undefined;
   /** Minted by the caller when it had to do async work for this same run. */
-  readonly runId?: string | undefined;
+  readonly runId?: RunId | undefined;
 }): Readonly<Record<string, unknown>> => {
-  const runId = input.runId ?? generatePrefixedId(idPrefix.request);
+  const runId = input.runId ?? generateRunId();
   return Object.freeze({
     agent: input.agent,
     projectId: input.projectId,

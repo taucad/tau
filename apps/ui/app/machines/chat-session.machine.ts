@@ -6,7 +6,7 @@ import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { ChatMessageQueueIntent } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
-import type { HostCommand } from '@taucad/agent-host/wire';
+import type { HostCommand, RunId } from '@taucad/agent-host/wire';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
 
 /**
@@ -80,7 +80,7 @@ export type ChatTurnGesture =
       kind: 'send';
       message: MyUIMessage;
       attachments?: readonly StoredAttachmentRef[];
-      requestId?: string;
+      requestId?: RunId;
       execution?: CadAgentExecution;
       command?: Extract<HostCommand, { type: 'start' }>;
       queueId?: string;
@@ -94,7 +94,7 @@ export type ChatTurnGesture =
       references?: readonly CadReference[];
       annotations?: MessageAnnotations;
     }>
-  | Readonly<{ kind: 'regenerate'; execution?: CadAgentExecution; requestId?: string }>
+  | Readonly<{ kind: 'regenerate'; execution?: CadAgentExecution; requestId?: RunId }>
   /**
    * Resume the saved run only. Admission refuses if the host cannot continue
    * it; replaying the last turn is the separate `regenerate` gesture.

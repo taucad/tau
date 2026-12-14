@@ -40,6 +40,8 @@ import {
   rowByRow,
 } from '#host/tau-agent-host.fixture.js';
 import type { SeededLogEvent } from '#host/tau-agent-host.fixture.js';
+import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { RunId } from '#wire/ids.js';
 
 /**
  * M1's append of one settlement row (`appendChatRows`, the host's only writer of `turn.*` rows; W8 M2) under a new
@@ -47,7 +49,7 @@ import type { SeededLogEvent } from '#host/tau-agent-host.fixture.js';
  */
 const appendSettlement = async (
   file: ReturnType<typeof createMemoryLogFile>,
-  runId: string,
+  runId: RunId,
   body: LogRowBody & { readonly attempt?: number },
 ): Promise<void> => {
   const log = await file.open();
@@ -110,7 +112,7 @@ describe('createTauAgentHost', () => {
     try {
       await host.admit({
         chatId: 'chat',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'turn-1', role: 'user', content: 'Only talk' },
         config: { systemPrompt: '', toolChoice: 'none', agent: { kind: 'acp', id: 'stub' } },
@@ -154,12 +156,12 @@ describe('createTauAgentHost', () => {
     );
     const admission = host.admit({
       chatId: 'chat-pre-request-cancel',
-      runId: 'run-pre-request-cancel',
+      runId: testRunId('run-pre-request-cancel'),
       trigger: 'submit',
       message: { id: 'turn-pre-request-cancel', role: 'user', content: 'Go.' },
     });
     await preparing.promise;
-    const cancellation = host.cancel({ runId: 'run-pre-request-cancel' });
+    const cancellation = host.cancel({ runId: testRunId('run-pre-request-cancel') });
     release.resolve();
     await Promise.all([admission, cancellation]);
     expect(stream).not.toHaveBeenCalled();
@@ -201,7 +203,7 @@ describe('createTauAgentHost', () => {
     /* Its answer waits for the committed turn, so for the flush too. */
     const admitted = host.admit({
       chatId: 'chat-barrier',
-      runId: 'run-barrier',
+      runId: testRunId('run-barrier'),
       trigger: 'submit',
       message: { id: 'turn-barrier', role: 'user', content: 'Go.' },
     });
@@ -253,7 +255,7 @@ describe('createTauAgentHost', () => {
     );
     await host.admit({
       chatId: 'chat-undurable',
-      runId: 'run-undurable',
+      runId: testRunId('run-undurable'),
       trigger: 'submit',
       message: { id: 'turn-undurable', role: 'user', content: 'Go.' },
     });
@@ -302,7 +304,7 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: 'chat-live',
-      runId: 'run-live',
+      runId: testRunId('run-live'),
       trigger: 'submit',
       message: { id: 'turn-live', role: 'user', content: 'Stream.' },
     });
@@ -341,7 +343,7 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: 'chat-config',
-      runId: 'run-config',
+      runId: testRunId('run-config'),
       trigger: 'submit',
       message: { id: 'turn-config', role: 'user', content: 'Configured run.' },
       config: {
@@ -418,7 +420,7 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: `chat-${code}`,
-      runId: `run-${code}`,
+      runId: testRunId(`run-${code}`),
       trigger: 'submit',
       message: { id: `turn-${code}`, role: 'user', content: 'Trigger the typed refusal.' },
     });
@@ -461,7 +463,7 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: 'chat-denied',
-      runId: 'run-denied',
+      runId: testRunId('run-denied'),
       trigger: 'submit',
       message: { id: 'turn-denied', role: 'user', content: 'Spend credit I do not have.' },
     });
@@ -530,7 +532,7 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: `chat-refused-${code}`,
-      runId: `run-refused-${code}`,
+      runId: testRunId(`run-refused-${code}`),
       trigger: 'submit',
       message: { id: `turn-refused-${code}`, role: 'user', content: 'Read main.ts, then answer.' },
     });
@@ -574,7 +576,7 @@ describe('createTauAgentHost', () => {
     });
     expect(resumed.at(-1)).toMatchObject({ role: 'assistant', content: [{ type: 'text' }] });
     expect(await host.snapshot(`chat-refused-${code}`)).toMatchObject({
-      runId: `run-refused-${code}`,
+      runId: testRunId(`run-refused-${code}`),
       state: 'completed',
     });
     await host.close();
@@ -640,7 +642,7 @@ describe('createTauAgentHost', () => {
     });
     await host.admit({
       chatId: 'chat-summary-fails',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'Read a.ts.' },
     });
@@ -648,19 +650,23 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: 'chat-summary-fails',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Now continue.' },
     });
 
     // D5: the payload is durable in the intent row before the turn's compaction, so the failure loses nothing.
     const failed = await host.snapshot('chat-summary-fails');
-    expect(failed).toMatchObject({ runId: 'run-2', state: 'failed', failure: { code: 'SESSION_LOG_INTEGRITY' } });
+    expect(failed).toMatchObject({
+      runId: testRunId('run-2'),
+      state: 'failed',
+      failure: { code: 'SESSION_LOG_INTEGRITY' },
+    });
     const events = await readLog(file);
     const intent = events.findIndex(
       (event) =>
         event.type === 'run.lifecycle' &&
-        event.runId === 'run-2' &&
+        event.runId === testRunId('run-2') &&
         event.state === 'admitted' &&
         JSON.stringify(event).includes('Now continue.'),
     );
@@ -668,7 +674,7 @@ describe('createTauAgentHost', () => {
 
     await host.resume('chat-summary-fails');
     expect(requests.at(-1)?.messages.filter((message) => message.id === 'turn-2')).toHaveLength(1);
-    expect(await host.snapshot('chat-summary-fails')).toMatchObject({ runId: 'run-2', state: 'completed' });
+    expect(await host.snapshot('chat-summary-fails')).toMatchObject({ runId: testRunId('run-2'), state: 'completed' });
     await host.close();
   });
 
@@ -746,20 +752,20 @@ describe('createTauAgentHost', () => {
     });
     await host.admit({
       chatId: 'chat-compaction-resume',
-      runId: 'run-before-compaction',
+      runId: testRunId('run-before-compaction'),
       trigger: 'submit',
       message: { id: 'turn-before-compaction', role: 'user', content: 'Create the model.' },
     });
     await host.admit({
       chatId: 'chat-compaction-resume',
-      runId: 'run-compaction-failed',
+      runId: testRunId('run-compaction-failed'),
       trigger: 'submit',
       message: { id: 'turn-compaction-failed', role: 'user', content: 'Keep the completed work and continue.' },
     });
 
     const failed = await host.snapshot('chat-compaction-resume');
     expect(failed).toMatchObject({
-      runId: 'run-compaction-failed',
+      runId: testRunId('run-compaction-failed'),
       state: 'failed',
       failure: { code: 'SESSION_LOG_INTEGRITY', message: 'durable compaction append rejected' },
     });
@@ -782,7 +788,7 @@ describe('createTauAgentHost', () => {
       content: [{ type: 'text', text: 'resumed after compaction' }],
     });
     expect(await host.snapshot('chat-compaction-resume')).toMatchObject({
-      runId: 'run-compaction-failed',
+      runId: testRunId('run-compaction-failed'),
       state: 'completed',
     });
     await host.close();
@@ -830,7 +836,7 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: 'chat-prestart',
-      runId: 'run-prestart',
+      runId: testRunId('run-prestart'),
       trigger: 'submit',
       message: { id: 'turn-prestart', role: 'user', content: 'Read main.ts, then answer.' },
     });
@@ -960,14 +966,14 @@ describe('createTauAgentHost', () => {
     /* The first turn ran before the page had read its catalog. */
     await host.admit({
       chatId: 'chat-pin',
-      runId: 'run-pin-1',
+      runId: testRunId('run-pin-1'),
       trigger: 'submit',
       message: { id: 'turn-pin-1', role: 'user', content: 'Start.' },
       config: { systemPrompt: 'static\n\ndynamic', systemPromptBlocks: blocks, toolChoice: 'auto' },
     });
     await host.admit({
       chatId: 'chat-pin',
-      runId: 'run-pin-2',
+      runId: testRunId('run-pin-2'),
       trigger: 'submit',
       message: { id: 'turn-pin-2', role: 'user', content: 'Continue.' },
       config: {
@@ -999,13 +1005,13 @@ describe('createTauAgentHost', () => {
 
     await host.admit({
       chatId: 'chat-multi-turn',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'Read main.ts.' },
     });
     const final = await host.admit({
       chatId: 'chat-multi-turn',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Continue using that history.' },
     });
@@ -1060,7 +1066,7 @@ describe('createTauAgentHost', () => {
 
     void crashedHost.admit({
       chatId: 'chat-recovery',
-      runId: 'run-recovery',
+      runId: testRunId('run-recovery'),
       trigger: 'submit',
       message: { id: 'turn-recovery', role: 'user', content: 'Read before the worker is killed.' },
     });
@@ -1077,7 +1083,7 @@ describe('createTauAgentHost', () => {
     );
     /* Opening the chat abandons the orphan as the new term's claim (RA-R9); the person's Resume continues it. */
     await expect(resumedHost.markAbandoned('chat-recovery')).resolves.toMatchObject({
-      runId: 'run-recovery',
+      runId: testRunId('run-recovery'),
       state: 'failed',
       failure: { code: 'RUN_ABANDONED' },
     });
@@ -1148,7 +1154,7 @@ the cancelled tools left the system unchanged.
 
     const final = await host.admit({
       chatId: 'chat-disconnected',
-      runId: 'run-disconnected',
+      runId: testRunId('run-disconnected'),
       trigger: 'submit',
       message: { id: 'turn-disconnected', role: 'user', content: 'Resume after an interrupted read.' },
     });
@@ -1210,25 +1216,25 @@ the cancelled tools left the system unchanged.
     );
     const admission = host.admit({
       chatId: 'chat-interrupt',
-      runId: 'run-interrupt',
+      runId: testRunId('run-interrupt'),
       trigger: 'submit',
       message: { id: 'turn-interrupt', role: 'user', content: 'Wait for operator input.' },
     });
     await modelStarted.promise;
     const interruption = host.interrupt({
       interruptId: 'interrupt-1',
-      runId: 'run-interrupt',
+      runId: testRunId('run-interrupt'),
       kind: 'operator',
       prompt: 'Continue this run?',
     });
     await admission;
     await vi.waitFor(async () => {
-      await expect(host.pendingInterrupts('run-interrupt')).resolves.toHaveLength(1);
+      await expect(host.pendingInterrupts(testRunId('run-interrupt'))).resolves.toHaveLength(1);
     });
     await expect(
-      host.resolveInterrupt({ runId: 'wrong-run', interruptId: 'interrupt-1', outcome: 'approved' }),
-    ).rejects.toThrow('is not pending on run wrong-run');
-    await host.resolveInterrupt({ runId: 'run-interrupt', interruptId: 'interrupt-1', outcome: 'approved' });
+      host.resolveInterrupt({ runId: testRunId('wrong-run'), interruptId: 'interrupt-1', outcome: 'approved' }),
+    ).rejects.toThrow(`is not pending on run ${testRunId('wrong-run')}`);
+    await host.resolveInterrupt({ runId: testRunId('run-interrupt'), interruptId: 'interrupt-1', outcome: 'approved' });
     await expect(interruption).resolves.toEqual({ interruptId: 'interrupt-1', outcome: 'approved' });
 
     const final = await host.resume('chat-interrupt');
@@ -1287,21 +1293,25 @@ the cancelled tools left the system unchanged.
     );
     const admission = host.admit({
       chatId: 'chat-interrupted-tool',
-      runId: 'run-interrupted-tool',
+      runId: testRunId('run-interrupted-tool'),
       trigger: 'submit',
       message: { id: 'turn-interrupted-tool', role: 'user', content: 'Read main.ts.' },
     });
     await toolStarted.promise;
     const interruption = host.interrupt({
       interruptId: 'interrupt-tool',
-      runId: 'run-interrupted-tool',
+      runId: testRunId('run-interrupted-tool'),
       kind: 'operator',
       prompt: 'Continue?',
     });
     await toolAborted.promise;
     toolResult.resolve({ content: 'fixture-main', isError: false });
     await admission;
-    await host.resolveInterrupt({ runId: 'run-interrupted-tool', interruptId: 'interrupt-tool', outcome: 'approved' });
+    await host.resolveInterrupt({
+      runId: testRunId('run-interrupted-tool'),
+      interruptId: 'interrupt-tool',
+      outcome: 'approved',
+    });
     await interruption;
     const resumed = await host.resume('chat-interrupted-tool');
     const events = await readLog(file);
@@ -1369,21 +1379,25 @@ the cancelled tools left the system unchanged.
 
     await host.admit({
       chatId: 'chat-approval',
-      runId: 'run-approval',
+      runId: testRunId('run-approval'),
       trigger: 'submit',
       message: { id: 'turn-approval', role: 'user', content: 'Print it.' },
     });
     await expect(host.snapshot('chat-approval')).resolves.toMatchObject({ state: 'paused' });
-    const [pending] = await host.pendingInterrupts('run-approval');
+    const [pending] = await host.pendingInterrupts(testRunId('run-approval'));
     expect(pending).toMatchObject({
-      runId: 'run-approval',
+      runId: testRunId('run-approval'),
       kind: 'approval',
       prompt: 'Print main.gcode.3mf on Workshop X1C?',
       payload: { kind: 'print-request', requestId: 'request-1', approvalKey: 'print:main.ts' },
     });
     expect(outcomes).toEqual([]);
 
-    await host.resolveInterrupt({ runId: 'run-approval', interruptId: pending!.interruptId, outcome: 'approved' });
+    await host.resolveInterrupt({
+      runId: testRunId('run-approval'),
+      interruptId: pending!.interruptId,
+      outcome: 'approved',
+    });
     await host.resume('chat-approval');
 
     const eventLog = await file.open();
@@ -1456,10 +1470,10 @@ the cancelled tools left the system unchanged.
       },
     });
     const chatId = `chat-${name}`;
-    const runId = `run-${name}`;
+    const runId = testRunId(`run-${name}`);
     const started = await host.command({
       type: 'start',
-      commandId: `start-${name}`,
+      commandId: testCommandId(`start-${name}`),
       payload: {
         chatId,
         runId,
@@ -1500,7 +1514,7 @@ the cancelled tools left the system unchanged.
 
     const approval = host.command({
       type: 'resolve-interrupt',
-      commandId: 'approve-unknown',
+      commandId: testCommandId('approve-unknown'),
       payload: { chatId, runId, interruptId: 'interrupt-unknown', outcome: 'approved' },
     });
     await expect(approval).resolves.toMatchObject({ status: 'refused' });
@@ -1512,7 +1526,7 @@ the cancelled tools left the system unchanged.
       denials += 1;
       const denied = await host.command({
         type: 'resolve-interrupt',
-        commandId: `deny-${String(denials)}`,
+        commandId: testCommandId(`deny-${String(denials)}`),
         payload: { chatId, runId, interruptId, outcome: 'denied' },
       });
       expect(denied, JSON.stringify(denied)).toMatchObject({ status: 'applied' });
@@ -1545,7 +1559,7 @@ the cancelled tools left the system unchanged.
 
     const refused = await host.command({
       type: 'resolve-interrupt',
-      commandId: 'approve-1',
+      commandId: testCommandId('approve-1'),
       payload: { chatId, runId, interruptId, outcome: 'approved' },
     });
 
@@ -1557,7 +1571,7 @@ the cancelled tools left the system unchanged.
     await expect(
       host.command({
         type: 'resolve-interrupt',
-        commandId: 'approve-2',
+        commandId: testCommandId('approve-2'),
         payload: { chatId, runId, interruptId, outcome: 'approved' },
       }),
     ).resolves.toMatchObject({ status: 'applied' });
@@ -1567,7 +1581,7 @@ the cancelled tools left the system unchanged.
   /** Another device's run, never settled, whose pulls found its segment quiet past the bound. */
   const abandonedDesktopRun: ForeignRun = {
     deviceId: 'device-desktop',
-    runId: 'run-desktop',
+    runId: testRunId('run-desktop'),
     state: 'paused',
     lastRecordedAt: Date.UTC(2026, 8, 1),
     tip: { leaderEpoch: 'desktop', sequence: 1 },
@@ -1589,12 +1603,16 @@ the cancelled tools left the system unchanged.
   const pausedPastAbandonedRun = async (name: string) => {
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'Read it.' } },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
       {
         type: 'message.appended',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
+        message: { id: 'turn-1', role: 'user', content: 'Read it.' },
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-1'),
         message: {
           id: 'assistant-1',
           role: 'assistant',
@@ -1602,8 +1620,14 @@ the cancelled tools left the system unchanged.
           metadata: { stopReason: 'toolUse' },
         },
       },
-      { type: 'interrupt.recorded', runId: 'run-1', interruptId: 'int-1', phase: 'requested', reason: 'Read?' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'paused' },
+      {
+        type: 'interrupt.recorded',
+        runId: testRunId('run-1'),
+        interruptId: 'int-1',
+        phase: 'requested',
+        reason: 'Read?',
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'paused' },
     ]);
     const reads = { count: 0, foreignRuns: (): readonly ForeignRun[] => [abandonedDesktopRun] };
     const host = createTauAgentHost(
@@ -1647,8 +1671,8 @@ the cancelled tools left the system unchanged.
     const { host, reads, chatId, said } = await pausedPastAbandonedRun('replayed-approval');
     const approve = {
       type: 'resolve-interrupt',
-      commandId: 'approve-once',
-      payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+      commandId: testCommandId('approve-once'),
+      payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
     } as const;
 
     await expect(host.command(approve)).resolves.toMatchObject({ status: 'applied' });
@@ -1675,13 +1699,13 @@ the cancelled tools left the system unchanged.
     reads.foreignRuns = () => [];
     const approve = {
       type: 'resolve-interrupt',
-      commandId: 'approve-evicted',
-      payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+      commandId: testCommandId('approve-evicted'),
+      payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
     } as const;
 
     await expect(host.command(approve)).resolves.toMatchObject({ status: 'applied' });
     await vi.waitFor(async () => host.resume(chatId));
-    expect(await host.snapshot(chatId)).toMatchObject({ runId: 'run-1', state: 'completed' });
+    expect(await host.snapshot(chatId)).toMatchObject({ runId: testRunId('run-1'), state: 'completed' });
     await vi.waitFor(async () => {
       await expect(host.evictChat(chatId)).resolves.toBeUndefined();
     });
@@ -1705,13 +1729,17 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-decline',
-      runId: 'run-decline',
+      runId: testRunId('run-decline'),
       trigger: 'submit',
       message: { id: 'turn-decline', role: 'user', content: 'Print it.' },
     });
-    const [pending] = await host.pendingInterrupts('run-decline');
+    const [pending] = await host.pendingInterrupts(testRunId('run-decline'));
 
-    await host.resolveInterrupt({ runId: 'run-decline', interruptId: pending!.interruptId, outcome: 'denied' });
+    await host.resolveInterrupt({
+      runId: testRunId('run-decline'),
+      interruptId: pending!.interruptId,
+      outcome: 'denied',
+    });
 
     const eventLog = await file.open();
     const events = await eventLog.read();
@@ -1739,18 +1767,18 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-stop',
-      runId: 'run-stop',
+      runId: testRunId('run-stop'),
       trigger: 'submit',
       message: { id: 'turn-stop', role: 'user', content: 'Print it.' },
     });
-    await expect(host.pendingInterrupts('run-stop')).resolves.toHaveLength(1);
+    await expect(host.pendingInterrupts(testRunId('run-stop'))).resolves.toHaveLength(1);
 
-    await host.cancel({ runId: 'run-stop' });
+    await host.cancel({ runId: testRunId('run-stop') });
 
     const eventLog = await file.open();
     const events = await eventLog.read();
     expect(outcomes).toEqual([]);
-    await expect(host.pendingInterrupts('run-stop')).resolves.toEqual([]);
+    await expect(host.pendingInterrupts(testRunId('run-stop'))).resolves.toEqual([]);
     expect(events.filter((event) => event.type === 'interrupt.recorded').map((event) => event.reason)).toEqual([
       'Print main.gcode.3mf on Workshop X1C?',
       'cancelled',
@@ -1776,16 +1804,16 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-answer',
-      runId: 'run-answer',
+      runId: testRunId('run-answer'),
       trigger: 'submit',
       message: { id: 'turn-answer', role: 'user', content: 'Print it.' },
     });
-    const [pending] = await host.pendingInterrupts('run-answer');
+    const [pending] = await host.pendingInterrupts(testRunId('run-answer'));
     expect(answerApproval).not.toHaveBeenCalled();
 
     await (outcome === 'cancelled'
-      ? host.cancel({ runId: 'run-answer' })
-      : host.resolveInterrupt({ runId: 'run-answer', interruptId: pending!.interruptId, outcome }));
+      ? host.cancel({ runId: testRunId('run-answer') })
+      : host.resolveInterrupt({ runId: testRunId('run-answer'), interruptId: pending!.interruptId, outcome }));
 
     await vi.waitFor(() => {
       expect(answerApproval).toHaveBeenCalledTimes(1);
@@ -1842,13 +1870,13 @@ the cancelled tools left the system unchanged.
       );
       await host.admit({
         chatId: 'chat-close-approval',
-        runId: 'run-close-approval',
+        runId: testRunId('run-close-approval'),
         trigger: 'submit',
         message: { id: 'turn-close-approval', role: 'user', content: 'Print it.' },
       });
-      const [pending] = await host.pendingInterrupts('run-close-approval');
+      const [pending] = await host.pendingInterrupts(testRunId('run-close-approval'));
       await host.resolveInterrupt({
-        runId: 'run-close-approval',
+        runId: testRunId('run-close-approval'),
         interruptId: pending!.interruptId,
         outcome,
       });
@@ -1910,12 +1938,16 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-evict-start-race',
-      runId: 'run-first',
+      runId: testRunId('run-first'),
       trigger: 'submit',
       message: { id: 'turn-first', role: 'user', content: 'Print it.' },
     });
-    const [pending] = await host.pendingInterrupts('run-first');
-    await host.resolveInterrupt({ runId: 'run-first', interruptId: pending!.interruptId, outcome: 'denied' });
+    const [pending] = await host.pendingInterrupts(testRunId('run-first'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-first'),
+      interruptId: pending!.interruptId,
+      outcome: 'denied',
+    });
     holdRead = true;
     await reading.promise;
 
@@ -1927,10 +1959,10 @@ the cancelled tools left the system unchanged.
     const start = async () => {
       const answer = await host.command({
         type: 'start',
-        commandId: 'start:run-second',
+        commandId: testCommandId('start:run-second'),
         payload: {
           chatId: 'chat-evict-start-race',
-          runId: 'run-second',
+          runId: testRunId('run-second'),
           trigger: 'submit',
           message: { id: 'turn-second', role: 'user', content: 'Again.' },
         },
@@ -1963,17 +1995,21 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-stop-approved',
-      runId: 'run-stop-approved',
+      runId: testRunId('run-stop-approved'),
       trigger: 'submit',
       message: { id: 'turn-stop-approved', role: 'user', content: 'Print it.' },
     });
-    const [pending] = await host.pendingInterrupts('run-stop-approved');
-    await host.resolveInterrupt({ runId: 'run-stop-approved', interruptId: pending!.interruptId, outcome: 'approved' });
+    const [pending] = await host.pendingInterrupts(testRunId('run-stop-approved'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-stop-approved'),
+      interruptId: pending!.interruptId,
+      outcome: 'approved',
+    });
     await vi.waitFor(() => {
       expect(answerApproval).toHaveBeenCalledTimes(1);
     });
 
-    await host.cancel({ runId: 'run-stop-approved' });
+    await host.cancel({ runId: testRunId('run-stop-approved') });
     await host.snapshot('chat-stop-approved');
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 50);
@@ -2000,12 +2036,16 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-lost',
-      runId: 'run-lost',
+      runId: testRunId('run-lost'),
       trigger: 'submit',
       message: { id: 'turn-lost', role: 'user', content: 'Print it.' },
     });
-    const [pending] = await host.pendingInterrupts('run-lost');
-    await host.resolveInterrupt({ runId: 'run-lost', interruptId: pending!.interruptId, outcome: 'approved' });
+    const [pending] = await host.pendingInterrupts(testRunId('run-lost'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-lost'),
+      interruptId: pending!.interruptId,
+      outcome: 'approved',
+    });
     await vi.waitFor(() => {
       expect(errors).toHaveBeenCalled();
     });
@@ -2028,12 +2068,16 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-told',
-      runId: 'run-told',
+      runId: testRunId('run-told'),
       trigger: 'submit',
       message: { id: 'turn-told', role: 'user', content: 'Print it.' },
     });
-    const [pending] = await host.pendingInterrupts('run-told');
-    await host.resolveInterrupt({ runId: 'run-told', interruptId: pending!.interruptId, outcome: 'approved' });
+    const [pending] = await host.pendingInterrupts(testRunId('run-told'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-told'),
+      interruptId: pending!.interruptId,
+      outcome: 'approved',
+    });
     await host.resume('chat-told');
 
     const continued = JSON.stringify(transport.requests.at(-1));
@@ -2043,7 +2087,7 @@ the cancelled tools left the system unchanged.
     await host.close();
   });
 
-  const promptsOf = async (host: TauAgentHost, runId: string): Promise<string[]> => {
+  const promptsOf = async (host: TauAgentHost, runId: RunId): Promise<string[]> => {
     const pending = await host.pendingInterrupts(runId);
     return pending.map((request) => request.prompt);
   };
@@ -2072,14 +2116,14 @@ the cancelled tools left the system unchanged.
         idPrefix: label,
       }),
     );
-    const admit = async (runId: string) =>
+    const admit = async (runId: RunId) =>
       host.admit({
         chatId: `chat-${label}`,
         runId,
         trigger: 'submit',
         message: { id: `turn-${runId}`, role: 'user', content: 'Print it.' },
       });
-    const approveAndResume = async (runId: string) => {
+    const approveAndResume = async (runId: RunId) => {
       const [pending] = await host.pendingInterrupts(runId);
       await host.resolveInterrupt({ runId, interruptId: pending!.interruptId, outcome: 'approved' });
       await host.resume(`chat-${label}`);
@@ -2099,12 +2143,12 @@ the cancelled tools left the system unchanged.
       ],
       outcomes,
     );
-    await admit('run-spend-other');
-    await approveAndResume('run-spend-other');
-    expect(await promptsOf(host, 'run-spend-other')).toEqual(['Print b.ts?']);
-    await approveAndResume('run-spend-other');
+    await admit(testRunId('run-spend-other'));
+    await approveAndResume(testRunId('run-spend-other'));
+    expect(await promptsOf(host, testRunId('run-spend-other'))).toEqual(['Print b.ts?']);
+    await approveAndResume(testRunId('run-spend-other'));
 
-    expect(await host.pendingInterrupts('run-spend-other')).toEqual([]);
+    expect(await host.pendingInterrupts(testRunId('run-spend-other'))).toEqual([]);
     expect(outcomes).toEqual(['a.ts:approved']);
     await expect(host.snapshot('chat-spend-other')).resolves.toMatchObject({ state: 'completed' });
     await host.close();
@@ -2120,9 +2164,9 @@ the cancelled tools left the system unchanged.
       ],
       [],
     );
-    await admit('run-told-once');
-    await approveAndResume('run-told-once');
-    await approveAndResume('run-told-once');
+    await admit(testRunId('run-told-once'));
+    await approveAndResume(testRunId('run-told-once'));
+    await approveAndResume(testRunId('run-told-once'));
 
     const eventLog = await file.open();
     const messages = await eventLog.messages();
@@ -2160,11 +2204,11 @@ the cancelled tools left the system unchanged.
       ],
       flaky,
     );
-    await admit('run-release-thrown');
-    await approveAndResume('run-release-thrown');
+    await admit(testRunId('run-release-thrown'));
+    await approveAndResume(testRunId('run-release-thrown'));
 
     expect(outcomes).toEqual(['a.ts:approved']);
-    expect(await promptsOf(host, 'run-release-thrown')).toEqual([]);
+    expect(await promptsOf(host, testRunId('run-release-thrown'))).toEqual([]);
     await expect(host.snapshot('chat-release-thrown')).resolves.toMatchObject({ state: 'completed' });
     await host.close();
   });
@@ -2181,11 +2225,11 @@ the cancelled tools left the system unchanged.
       ],
       outcomes,
     );
-    await admit('run-spend-twice');
-    await approveAndResume('run-spend-twice');
+    await admit(testRunId('run-spend-twice'));
+    await approveAndResume(testRunId('run-spend-twice'));
 
     expect(outcomes).toEqual(['a.ts:approved']);
-    expect(await promptsOf(host, 'run-spend-twice')).toEqual(['Print a.ts?']);
+    expect(await promptsOf(host, testRunId('run-spend-twice'))).toEqual(['Print a.ts?']);
     await host.close();
   });
 
@@ -2208,14 +2252,18 @@ the cancelled tools left the system unchanged.
     ]);
     await first.admit({
       chatId: 'chat-spent',
-      runId: 'run-spent',
+      runId: testRunId('run-spent'),
       trigger: 'submit',
       message: { id: 'turn-spent', role: 'user', content: 'Print it.' },
     });
-    const [asked] = await first.pendingInterrupts('run-spent');
-    await first.resolveInterrupt({ runId: 'run-spent', interruptId: asked!.interruptId, outcome: 'approved' });
+    const [asked] = await first.pendingInterrupts(testRunId('run-spent'));
+    await first.resolveInterrupt({
+      runId: testRunId('run-spent'),
+      interruptId: asked!.interruptId,
+      outcome: 'approved',
+    });
     await first.resume('chat-spent');
-    const [second] = await first.pendingInterrupts('run-spent');
+    const [second] = await first.pendingInterrupts(testRunId('run-spent'));
     expect(second?.prompt).toBe('Print b.ts?');
     await first.close();
 
@@ -2224,11 +2272,15 @@ the cancelled tools left the system unchanged.
       { id: 'a5', text: 'done', usage },
     ]);
     await expect(next.snapshot('chat-spent')).resolves.toMatchObject({ state: 'paused' });
-    await next.resolveInterrupt({ runId: 'run-spent', interruptId: second!.interruptId, outcome: 'approved' });
+    await next.resolveInterrupt({
+      runId: testRunId('run-spent'),
+      interruptId: second!.interruptId,
+      outcome: 'approved',
+    });
     await next.resume('chat-spent');
 
     expect(outcomes).toEqual(['a.ts:approved']);
-    expect(await promptsOf(next, 'run-spent')).toEqual(['Print a.ts?']);
+    expect(await promptsOf(next, testRunId('run-spent'))).toEqual(['Print a.ts?']);
     await next.close();
   });
 
@@ -2244,11 +2296,11 @@ the cancelled tools left the system unchanged.
       ],
       outcomes,
     );
-    await admit('run-spend-parallel');
-    await approveAndResume('run-spend-parallel');
+    await admit(testRunId('run-spend-parallel'));
+    await approveAndResume(testRunId('run-spend-parallel'));
 
     expect(outcomes).toEqual(['a.ts:approved']);
-    expect(await promptsOf(host, 'run-spend-parallel')).toEqual(['Print a.ts?']);
+    expect(await promptsOf(host, testRunId('run-spend-parallel'))).toEqual(['Print a.ts?']);
     await host.close();
   });
 
@@ -2261,12 +2313,16 @@ the cancelled tools left the system unchanged.
       ],
       [],
     );
-    await admit('run-denied');
-    const [pending] = await host.pendingInterrupts('run-denied');
-    await host.resolveInterrupt({ runId: 'run-denied', interruptId: pending!.interruptId, outcome: 'denied' });
+    await admit(testRunId('run-denied'));
+    const [pending] = await host.pendingInterrupts(testRunId('run-denied'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-denied'),
+      interruptId: pending!.interruptId,
+      outcome: 'denied',
+    });
     await expect(host.snapshot('chat-denied-next-run')).resolves.toMatchObject({ state: 'cancelled' });
 
-    await admit('run-after-denial');
+    await admit(testRunId('run-after-denial'));
 
     const eventLog = await file.open();
     const messages = await eventLog.messages();
@@ -2278,7 +2334,7 @@ the cancelled tools left the system unchanged.
     expect(told[0]!.content).toContain('That run has ended');
     /* Told before the person's new message, and only once: a third run is not told again. */
     expect(messages.indexOf(told[0]!)).toBeLessThan(
-      messages.findIndex((message) => message.id === 'turn-run-after-denial'),
+      messages.findIndex((message) => message.id === `turn-${testRunId('run-after-denial')}`),
     );
     await host.close();
   });
@@ -2294,15 +2350,19 @@ the cancelled tools left the system unchanged.
       ],
       outcomes,
     );
-    await admit('run-first');
-    const [first] = await host.pendingInterrupts('run-first');
-    await host.resolveInterrupt({ runId: 'run-first', interruptId: first!.interruptId, outcome: 'approved' });
-    await host.cancel({ runId: 'run-first' });
+    await admit(testRunId('run-first'));
+    const [first] = await host.pendingInterrupts(testRunId('run-first'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-first'),
+      interruptId: first!.interruptId,
+      outcome: 'approved',
+    });
+    await host.cancel({ runId: testRunId('run-first') });
 
-    await admit('run-second');
+    await admit(testRunId('run-second'));
 
     expect(outcomes).toEqual([]);
-    expect(await promptsOf(host, 'run-second')).toEqual(['Print a.ts?']);
+    expect(await promptsOf(host, testRunId('run-second'))).toEqual(['Print a.ts?']);
     await host.close();
   });
 
@@ -2341,17 +2401,17 @@ the cancelled tools left the system unchanged.
     );
     const first = host.admit({
       chatId: 'chat-reserved',
-      runId: 'run-reserved',
+      runId: testRunId('run-reserved'),
       trigger: 'submit',
       message: { id: 'turn-reserved', role: 'user', content: 'Wait.' },
     });
     const duplicate = host.admit({
       chatId: 'chat-reserved',
-      runId: 'run-duplicate',
+      runId: testRunId('run-duplicate'),
       trigger: 'submit',
       message: { id: 'turn-duplicate', role: 'user', content: 'Duplicate.' },
     });
-    const cancellation = host.cancel({ runId: 'run-reserved' });
+    const cancellation = host.cancel({ runId: testRunId('run-reserved') });
 
     await expect(duplicate).rejects.toMatchObject({ code: 'CHAT_RUN_LIVE', state: 'reserved' });
     await cancellation;
@@ -2382,14 +2442,14 @@ the cancelled tools left the system unchanged.
     );
     const completion = host.admit({
       chatId: 'chat-admission-ack',
-      runId: 'run-admission-ack',
+      runId: testRunId('run-admission-ack'),
       trigger: 'submit',
       message: { id: 'turn-admission-ack', role: 'user', content: 'Wait after admitting.' },
     });
 
     /* Answered once the intent row is durable (I18): the admission, not the model call. */
     await expect(host.waitForAdmission('chat-admission-ack')).resolves.toMatchObject({
-      runId: 'run-admission-ack',
+      runId: testRunId('run-admission-ack'),
       state: 'admitted',
     });
     await expect(
@@ -2440,12 +2500,12 @@ the cancelled tools left the system unchanged.
     );
     const run = host.admit({
       chatId: 'chat-usage-cancel',
-      runId: 'run-usage-cancel',
+      runId: testRunId('run-usage-cancel'),
       trigger: 'submit',
       message: { id: 'turn-usage-cancel', role: 'user', content: 'Wait.' },
     });
     await started.promise;
-    await host.cancel({ runId: 'run-usage-cancel' });
+    await host.cancel({ runId: testRunId('run-usage-cancel') });
     await run;
 
     const log = await file.open();
@@ -2494,7 +2554,7 @@ the cancelled tools left the system unchanged.
     host.assumeLeadership('chat-generation', 1);
     const first = host.admit({
       chatId: 'chat-generation',
-      runId: 'run-generation',
+      runId: testRunId('run-generation'),
       trigger: 'submit',
       message: { id: 'turn-generation', role: 'user', content: 'Wait.' },
     });
@@ -2578,7 +2638,7 @@ the cancelled tools left the system unchanged.
     host.assumeLeadership('chat-generation', 1);
     const first = host.admit({
       chatId: 'chat-generation',
-      runId: 'run-generation',
+      runId: testRunId('run-generation'),
       trigger: 'submit',
       message: { id: 'turn-generation', role: 'user', content: 'Wait.' },
     });
@@ -2594,7 +2654,7 @@ the cancelled tools left the system unchanged.
     await sinks[0]!({
       type: 'text-delta',
       chatId: 'chat-generation',
-      runId: 'run-generation',
+      runId: testRunId('run-generation'),
       messageId: 'generation-0',
       contentIndex: 0,
       delta: 'Retired callback on replacement.',
@@ -2624,13 +2684,13 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-rewind',
-      runId: 'run-original',
+      runId: testRunId('run-original'),
       trigger: 'submit',
       message: { id: 'turn-original', role: 'user', content: 'Original.' },
     });
     await host.admit({
       chatId: 'chat-rewind',
-      runId: 'run-retry',
+      runId: testRunId('run-retry'),
       trigger: 'edit',
       retainedMessageIds: [],
       message: { id: 'turn-original', role: 'user', content: 'Edited.' },
@@ -2641,7 +2701,7 @@ the cancelled tools left the system unchanged.
     expect(events).toContainEqual(expect.objectContaining({ type: 'history.rewound', trigger: 'edit' }));
     // RA-R3 (RowsNeedRun): the attempt's intent row precedes its rewind.
     const admittedAt = events.findIndex(
-      (event) => event.type === 'run.lifecycle' && event.runId === 'run-retry' && event.state === 'admitted',
+      (event) => event.type === 'run.lifecycle' && event.runId === testRunId('run-retry') && event.state === 'admitted',
     );
     expect(admittedAt).toBeGreaterThanOrEqual(0);
     expect(admittedAt).toBeLessThan(events.findIndex((event) => event.type === 'history.rewound'));
@@ -2678,13 +2738,13 @@ the cancelled tools left the system unchanged.
     );
     await host.admit({
       chatId: 'chat-anchor',
-      runId: 'run-one',
+      runId: testRunId('run-one'),
       trigger: 'submit',
       message: { id: 'turn-one', role: 'user', content: 'First.' },
     });
     await host.admit({
       chatId: 'chat-anchor',
-      runId: 'run-two',
+      runId: testRunId('run-two'),
       trigger: 'submit',
       message: { id: 'turn-two', role: 'user', content: 'Second.' },
     });
@@ -2693,9 +2753,9 @@ the cancelled tools left the system unchanged.
      * one is named after the run that produced it. */
     await host.admit({
       chatId: 'chat-anchor',
-      runId: 'run-three',
+      runId: testRunId('run-three'),
       trigger: 'regenerate',
-      retainedMessageIds: ['turn-one', 'run-one'],
+      retainedMessageIds: ['turn-one', testRunId('run-one')],
       message: { id: 'turn-two', role: 'user', content: 'Second.' },
     });
 
@@ -2757,7 +2817,7 @@ the cancelled tools left the system unchanged.
 
     await host.admit({
       chatId: 'chat-parallel',
-      runId: 'run-parallel',
+      runId: testRunId('run-parallel'),
       trigger: 'submit',
       message: { id: 'turn-parallel', role: 'user', content: 'Read all four.' },
     });
@@ -2794,7 +2854,7 @@ the cancelled tools left the system unchanged.
     await expect(
       host.admit({
         chatId: 'chat-empty-rewind',
-        runId: 'run-retry',
+        runId: testRunId('run-retry'),
         trigger: 'retry',
         retainedMessageIds: [],
         message: { id: 'turn-first', role: 'user', content: 'Retry of a turn that never ran.' },
@@ -2851,7 +2911,7 @@ the cancelled tools left the system unchanged.
         }
       },
     });
-    const start = async (runId: string): Promise<void> => {
+    const start = async (runId: RunId): Promise<void> => {
       await host.admit({
         chatId: 'chat-retired-live',
         runId,
@@ -2863,13 +2923,13 @@ the cancelled tools left the system unchanged.
     };
     try {
       host.assumeLeadership('chat-retired-live', 1);
-      await start('run-old');
+      await start(testRunId('run-old'));
       await host.relinquish('chat-retired-live');
       host.assumeLeadership('chat-retired-live', 2);
       file = createMemoryLogFile();
       const replacement = host.admit({
         chatId: 'chat-retired-live',
-        runId: 'run-old',
+        runId: testRunId('run-old'),
         trigger: 'submit',
         message: { id: 'message-run-old', role: 'user', content: 'Fresh source, same run and attempt.' },
         config: { systemPrompt: 'external', toolChoice: 'none', agent: { kind: 'acp', id: 'stub-agent' } },
@@ -2926,7 +2986,7 @@ the cancelled tools left the system unchanged.
     });
 
     const start = async (input: {
-      readonly runId: string;
+      readonly runId: RunId;
       readonly messageId: string;
       readonly agentId: string;
     }): Promise<void> => {
@@ -2949,10 +3009,10 @@ the cancelled tools left the system unchanged.
       });
     };
 
-    await start({ runId: 'run-1', messageId: 'turn-1', agentId: 'stub-agent' });
-    await start({ runId: 'run-2', messageId: 'turn-2', agentId: 'stub-agent' });
+    await start({ runId: testRunId('run-1'), messageId: 'turn-1', agentId: 'stub-agent' });
+    await start({ runId: testRunId('run-2'), messageId: 'turn-2', agentId: 'stub-agent' });
     // A different agent in the same chat never inherits another vendor's session.
-    await start({ runId: 'run-3', messageId: 'turn-3', agentId: 'other-agent' });
+    await start({ runId: testRunId('run-3'), messageId: 'turn-3', agentId: 'other-agent' });
 
     expect(seen[0]?.state?.['acpSessionId']).toBeUndefined();
     expect(seen[1]?.state).toMatchObject({ acpSessionId: 'session-1', model: 'stub-model', agentId: 'stub-agent' });
@@ -2966,7 +3026,7 @@ the cancelled tools left the system unchanged.
       .slice(0, 1);
     await host.admit({
       chatId: 'chat-external-session',
-      runId: 'run-4',
+      runId: testRunId('run-4'),
       trigger: 'retry',
       retainedMessageIds: retained,
       message: { id: 'turn-4', role: 'user', content: 'Run this elsewhere.' },
@@ -2976,7 +3036,7 @@ the cancelled tools left the system unchanged.
         agent: { kind: 'acp', id: 'stub-agent' },
       },
     });
-    await host.cancel({ runId: 'run-4' });
+    await host.cancel({ runId: testRunId('run-4') });
     expect(closedChats).toEqual(['chat-external-session']);
     expect(seen[3]?.state?.['acpSessionId']).toBeUndefined();
     expect(seen[3]?.state).toMatchObject({ model: 'stub-model' });
@@ -3020,7 +3080,7 @@ the cancelled tools left the system unchanged.
         externalRunners: { acp: externalPort },
       });
     };
-    const start = async (device: string, runId: string, messageId: string): Promise<void> => {
+    const start = async (device: string, runId: RunId, messageId: string): Promise<void> => {
       const host = hostOf(device);
       try {
         await host.admit({
@@ -3044,10 +3104,10 @@ the cancelled tools left the system unchanged.
       }
     };
 
-    await start('device-1', 'run-1', 'turn-1');
-    await start('device-2', 'run-2', 'turn-2');
-    await start('device-1', 'run-3', 'turn-3');
-    await start('device-2', 'run-4', 'turn-4');
+    await start('device-1', testRunId('run-1'), 'turn-1');
+    await start('device-2', testRunId('run-2'), 'turn-2');
+    await start('device-1', testRunId('run-3'), 'turn-3');
+    await start('device-2', testRunId('run-4'), 'turn-4');
     expect(seen.map(({ device, state }) => [device, state?.['acpSessionId']])).toEqual([
       ['device-1', undefined],
       ['device-2', undefined],
@@ -3101,7 +3161,7 @@ the cancelled tools left the system unchanged.
       await expect(
         host.admit({
           chatId: 'chat-external-no-device',
-          runId: 'run-1',
+          runId: testRunId('run-1'),
           trigger: 'submit',
           message: { id: 'turn-1', role: 'user', content: 'Run this here.' },
           config: {
@@ -3160,15 +3220,15 @@ the cancelled tools left the system unchanged.
     });
     await legacy.admit({
       chatId: 'chat-own-session',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'First.' },
       config,
     });
-    await legacy.cancel({ runId: 'run-1' });
+    await legacy.cancel({ runId: testRunId('run-1') });
     await vi.waitFor(() => {
       expect(placement.calls.filter((call) => call.verb === 'acknowledge').map((call) => call.key.runId)).toContain(
-        'run-1',
+        testRunId('run-1'),
       );
     });
     await legacy.close();
@@ -3189,7 +3249,7 @@ the cancelled tools left the system unchanged.
     );
     await own.admit({
       chatId: 'chat-own-session',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Second.' },
       config,
@@ -3250,7 +3310,7 @@ the cancelled tools left the system unchanged.
 
     await host.admit({
       chatId: 'chat-external-stop',
-      runId: 'run-external-stop',
+      runId: testRunId('run-external-stop'),
       trigger: 'submit',
       message: { id: 'turn-external-stop', role: 'user', content: 'Run this elsewhere.' },
       config: {
@@ -3314,7 +3374,7 @@ the cancelled tools left the system unchanged.
       }),
       externalRunners: { acp: externalPort },
     });
-    const runId = 'run-external-unflushed';
+    const runId = testRunId('run-external-unflushed');
     const read = async (): Promise<readonly AgentLogEvent[]> => {
       const log = await file.open();
       return log.read();
@@ -3404,7 +3464,7 @@ the cancelled tools left the system unchanged.
 
     await host.admit({
       chatId,
-      runId: 'run-external-limit',
+      runId: testRunId('run-external-limit'),
       trigger: 'submit',
       message: { id: 'turn-external-limit', role: 'user', content: 'Run this elsewhere.' },
       config: {
@@ -3499,7 +3559,7 @@ the cancelled tools left the system unchanged.
 
     await host.admit({
       chatId: 'chat-external-cancel',
-      runId: 'run-external-cancel',
+      runId: testRunId('run-external-cancel'),
       trigger: 'submit',
       message: { id: 'turn-external-cancel', role: 'user', content: 'Run this elsewhere.' },
       config: {
@@ -3510,7 +3570,7 @@ the cancelled tools left the system unchanged.
     });
     await expect(host.snapshot('chat-external-cancel')).resolves.toMatchObject({ state: 'running' });
 
-    await host.cancel({ runId: 'run-external-cancel' });
+    await host.cancel({ runId: testRunId('run-external-cancel') });
 
     expect(aborted).toBe(true);
     await expect(host.snapshot('chat-external-cancel')).resolves.toMatchObject({ state: 'cancelled' });
@@ -3535,19 +3595,21 @@ the cancelled tools left the system unchanged.
 
     await host.admit({
       chatId: 'chat-settlement-only',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Second.' },
     });
 
     const events = await readLog(file);
     expect(
-      events.flatMap((event) => (event.runId === 'run-2' && event.type === 'run.lifecycle' ? [event.state] : [])),
+      events.flatMap((event) =>
+        event.runId === testRunId('run-2') && event.type === 'run.lifecycle' ? [event.state] : [],
+      ),
     ).toEqual(['admitted', 'running', 'completed']);
     /* The turn the user actually sent is committed under the new run, which is
      * what a replayed `start` reads to tell a real admission from a phantom. */
     expect(
-      events.find((event) => event.runId === 'run-2' && event.type === 'turn.history-projection-committed'),
+      events.find((event) => event.runId === testRunId('run-2') && event.type === 'turn.history-projection-committed'),
     ).toMatchObject({ message: { id: 'turn-2' } });
     await host.close();
   });
@@ -3572,11 +3634,11 @@ the cancelled tools left the system unchanged.
     await expect(
       host.admit({
         chatId: 'chat-readmit',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'turn-1-again', role: 'user', content: 'Again.' },
       }),
-    ).rejects.toMatchObject({ code: 'RUN_ID_TAKEN', runId: 'run-1' });
+    ).rejects.toMatchObject({ code: 'RUN_ID_TAKEN', runId: testRunId('run-1') });
     await host.close();
   });
 
@@ -3598,7 +3660,7 @@ the cancelled tools left the system unchanged.
     );
 
     await expect(host.snapshot('chat-settlement-only')).resolves.toMatchObject({
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       state: 'completed',
     });
     const before = await readLog(file);
@@ -3614,7 +3676,7 @@ the cancelled tools left the system unchanged.
     await seedLog(file, completedFirstTurn);
 
     await expect(
-      appendSettlement(file, 'run-unknown', {
+      appendSettlement(file, testRunId('run-unknown'), {
         type: 'turn.failed',
         turnId: 'turn-1',
         chatId: 'chat-unadmitted',
@@ -3674,15 +3736,15 @@ describe('the host run ledger', () => {
       ...completedFirstTurn,
       {
         type: 'turn.finalized',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         turnId: 'turn-1',
         chatId: 'chat-ledger',
         projectId: 'project-1',
         changedPaths: [],
         trigger: 'turn',
-        runIds: ['run-1'],
+        runIds: [testRunId('run-1')],
       },
-      { type: 'run.lifecycle', runId: 'run-2', state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'admitted' },
       settlementOnlySecondRun,
     ];
 
@@ -3691,12 +3753,12 @@ describe('the host run ledger', () => {
       seeded.map((event, index) => recorded(event, index)),
     );
 
-    expect(ledger.currentRunId).toBe('run-2');
+    expect(ledger.currentRunId).toBe(testRunId('run-2'));
     expect(chatRunState(ledger)).toBe('admitted');
-    expect(ledger.runs['run-1']?.appendState).toBe('settled');
+    expect(ledger.runs[testRunId('run-1')]?.appendState).toBe('settled');
     /* `run-2` carries both an admission and, from the seeded tail, a
      * settlement — the shape a fixed host will no longer write. */
-    expect(ledger.runs['run-2']?.appendState).toBe('settled');
+    expect(ledger.runs[testRunId('run-2')]?.appendState).toBe('settled');
     expect(chatRunState(emptyChatLedger)).toBe('none');
   });
 
@@ -3705,7 +3767,7 @@ describe('the host run ledger', () => {
     const file = createMemoryLogFile();
     /* Keyed, so opening abandons it and then settles it: two appends of the host's own. */
     await seedLog(file, [
-      { ...orphanedFirstTurn[0]!, commandId: 'start-1' } satisfies SeededLogEvent,
+      { ...orphanedFirstTurn[0]!, commandId: testCommandId('start-1') } satisfies SeededLogEvent,
       ...orphanedFirstTurn.slice(1),
     ]);
     let reads = 0;
@@ -3982,9 +4044,9 @@ describe('the host run ledger', () => {
     const file = createMemoryLogFile();
     await seedLog(file, completedFirstTurn);
 
-    await appendSettlement(file, 'run-1', settlement);
+    await appendSettlement(file, testRunId('run-1'), settlement);
     const once = await readLog(file);
-    await appendSettlement(file, 'run-1', settlement);
+    await appendSettlement(file, testRunId('run-1'), settlement);
 
     /* At-least-once delivery is what makes "exactly one settlement" reachable
      * at all, so the repeat has to add nothing rather than refuse (V10). */
@@ -3995,17 +4057,17 @@ describe('the host run ledger', () => {
     const file = createMemoryLogFile();
     await seedLog(file, completedFirstTurn);
 
-    await appendSettlement(file, 'run-1', settlement);
+    await appendSettlement(file, testRunId('run-1'), settlement);
 
     await expect(
-      appendSettlement(file, 'run-1', {
+      appendSettlement(file, testRunId('run-1'), {
         type: 'turn.finalized',
         turnId: 'turn-1',
         chatId: 'chat-ledger',
         projectId: 'project-1',
         changedPaths: [],
         trigger: 'turn',
-        runIds: ['run-1'],
+        runIds: [testRunId('run-1')],
       }),
     ).rejects.toMatchObject({ code: 'SETTLEMENT_CONFLICT' });
   });
@@ -4015,18 +4077,23 @@ describe('the host run ledger', () => {
     const file = createMemoryLogFile();
     await seedLog(file, [
       ...completedFirstTurn.slice(0, 3),
-      { type: 'run.lifecycle', runId: 'run-1', state: 'failed', detail: { code: 'RATE_LIMITED', message: 'Busy.' } },
+      {
+        type: 'run.lifecycle',
+        runId: testRunId('run-1'),
+        state: 'failed',
+        detail: { code: 'RATE_LIMITED', message: 'Busy.' },
+      },
       /* The quick Resume: attempt 2 opens before attempt 1's settlement is appended. */
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
     ]);
 
-    await appendSettlement(file, 'run-1', { ...settlement, attempt: 1 }).catch(() => undefined);
+    await appendSettlement(file, testRunId('run-1'), { ...settlement, attempt: 1 }).catch(() => undefined);
 
     const log = await readLog(file);
     const settlements = log.filter((row) => row.type === 'turn.failed');
     expect(settlements.every((row) => row.attempt === 1)).toBe(true);
     /* Attempt 2 is still unsettled, so its own settlement is taken. */
-    await appendSettlement(file, 'run-1', { ...settlement, attempt: 2 });
+    await appendSettlement(file, testRunId('run-1'), { ...settlement, attempt: 2 });
     const logged = await readLog(file);
     expect(logged.filter((row) => row.type === 'turn.failed').map((row) => row.attempt)).toEqual(
       expect.arrayContaining([2]),
@@ -4057,7 +4124,7 @@ describe('the host run ledger', () => {
     const states = lifecycle === undefined ? [] : [...new Set(['admitted', lifecycle] as const)];
     const ledger = foldChatLedger(
       emptyChatLedger,
-      states.map((state, index) => recorded({ type: 'run.lifecycle', runId: 'run-1', state }, index)),
+      states.map((state, index) => recorded({ type: 'run.lifecycle', runId: testRunId('run-1'), state }, index)),
     );
     expect(chatRunState(ledger)).toBe(expected);
   });
@@ -4066,12 +4133,12 @@ describe('the host run ledger', () => {
 describe('the attempt ledger and its refusal taxonomy', () => {
   /** A first turn stopped inside the admission window: records, and no projection. */
   const stoppedInAdmission: readonly SeededLogEvent[] = [
-    { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-    { type: 'run.lifecycle', runId: 'run-1', state: 'cancelled' },
+    { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+    { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'cancelled' },
   ];
 
   const settlementOf = (
-    input: { readonly runId: string; readonly chatId: string } & Partial<{ readonly revisionId: string }>,
+    input: { readonly runId: RunId; readonly chatId: string } & Partial<{ readonly revisionId: string }>,
   ) =>
     ({
       type: 'turn.finalized',
@@ -4114,7 +4181,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     const first = silentHost(file, 'limited', transport);
     await first.admit({
       chatId: 'chat-limited',
-      runId: 'run-limited',
+      runId: testRunId('run-limited'),
       trigger: 'submit',
       message: { id: 'turn-limited', role: 'user', content: 'Implement the engine.' },
     });
@@ -4147,7 +4214,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
      * `HISTORY_PREFIX_INVALID`. */
     await host.admit({
       chatId: 'chat-wedge',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'regenerate',
       retainedMessageIds: [],
       message: { id: 'turn-2', role: 'user', content: 'Try again.' },
@@ -4155,7 +4222,9 @@ describe('the attempt ledger and its refusal taxonomy', () => {
 
     const events = await readLog(file);
     expect(
-      events.flatMap((event) => (event.type === 'run.lifecycle' && event.runId === 'run-2' ? [event.state] : [])),
+      events.flatMap((event) =>
+        event.type === 'run.lifecycle' && event.runId === testRunId('run-2') ? [event.state] : [],
+      ),
     ).toEqual(['admitted', 'running', 'completed']);
     await host.close();
   });
@@ -4169,13 +4238,13 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     /* `>=` was one stricter than `reducer.ts`'s `retained.length <= messages.length`. */
     await host.admit({
       chatId: 'chat-prefix',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'edit',
       retainedMessageIds: retained,
       message: { id: 'turn-2', role: 'user', content: 'Second.' },
     });
 
-    expect(await host.snapshot('chat-prefix')).toMatchObject({ runId: 'run-2', state: 'completed' });
+    expect(await host.snapshot('chat-prefix')).toMatchObject({ runId: testRunId('run-2'), state: 'completed' });
     await host.close();
   });
 
@@ -4229,7 +4298,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
 
     await host.admit({
       chatId: 'chat-external-settled',
-      runId: 'run-external-settled',
+      runId: testRunId('run-external-settled'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'Run this elsewhere.' },
       config: { systemPrompt: 'unused', toolChoice: 'none', agent: { kind: 'acp', id: 'stub-agent' } },
@@ -4238,7 +4307,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     await vi.waitFor(() => {
       expect(refusals).toHaveLength(1);
     });
-    expect(refusals[0]).toMatchObject({ code: 'RUN_ID_TAKEN', runId: 'run-external-settled' });
+    expect(refusals[0]).toMatchObject({ code: 'RUN_ID_TAKEN', runId: testRunId('run-external-settled') });
     await host.close();
   });
 
@@ -4276,7 +4345,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
 
     await host.admit({
       chatId: 'chat-external-batch',
-      runId: 'run-external-batch',
+      runId: testRunId('run-external-batch'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'Run this elsewhere.' },
       config: { systemPrompt: 'unused', toolChoice: 'none', agent: { kind: 'acp', id: 'stub-agent' } },
@@ -4295,17 +4364,19 @@ describe('the attempt ledger and its refusal taxonomy', () => {
   it('refuses a settlement that drops what the stored one named', async () => {
     const file = createMemoryLogFile();
     await seedLog(file, completedFirstTurn);
-    const stored = settlementOf({ runId: 'run-1', chatId: 'chat-union', revisionId: 'rev-1' });
-    await appendSettlement(file, 'run-1', stored);
+    const stored = settlementOf({ runId: testRunId('run-1'), chatId: 'chat-union', revisionId: 'rev-1' });
+    await appendSettlement(file, testRunId('run-1'), stored);
 
     /* Comparing only the *new* body's keys made a settlement that named no
      * revision dedupe against one that named a revision: the key was absent,
      * so it was never compared. */
     const { revisionId: _dropped, ...poorer } = stored;
-    await expect(appendSettlement(file, 'run-1', poorer)).rejects.toMatchObject({ code: 'SETTLEMENT_CONFLICT' });
+    await expect(appendSettlement(file, testRunId('run-1'), poorer)).rejects.toMatchObject({
+      code: 'SETTLEMENT_CONFLICT',
+    });
 
     // An identical repeat is still the delivery guarantee doing its job.
-    await appendSettlement(file, 'run-1', { ...stored });
+    await appendSettlement(file, testRunId('run-1'), { ...stored });
     const recorded = await readLog(file);
     expect(recorded.filter((event) => event.type === 'turn.finalized')).toHaveLength(1);
   });
@@ -4313,8 +4384,8 @@ describe('the attempt ledger and its refusal taxonomy', () => {
   it("refuses a live chat with one code, and abandons a dead host's run at opening instead", async () => {
     const durableFile = createMemoryLogFile();
     await seedLog(durableFile, [
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
     ]);
     const durableHost = silentHost(durableFile, 'live-durable');
 
@@ -4322,13 +4393,13 @@ describe('the attempt ledger and its refusal taxonomy', () => {
      * incarnation. Opening abandons it as the new term's claim (RA-R9, I13), and the send is admitted. */
     await durableHost.admit({
       chatId: 'chat-live-durable',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Second.' },
     });
     const abandonedLog = await readLog(durableFile);
     const abandoned = abandonedLog.find(
-      (event) => event.runId === 'run-1' && event.type === 'run.lifecycle' && event.state === 'failed',
+      (event) => event.runId === testRunId('run-1') && event.type === 'run.lifecycle' && event.state === 'failed',
     );
     expect(abandoned).toMatchObject({ detail: { code: 'RUN_ABANDONED' } });
 
@@ -4336,11 +4407,11 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     await expect(
       durableHost.admit({
         chatId: 'chat-live-durable',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'turn-3', role: 'user', content: 'Third.' },
       }),
-    ).rejects.toMatchObject({ code: 'RUN_ID_TAKEN', runId: 'run-1' });
+    ).rejects.toMatchObject({ code: 'RUN_ID_TAKEN', runId: testRunId('run-1') });
     await durableHost.close();
 
     const memoryFile = createMemoryLogFile();
@@ -4354,7 +4425,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     });
     const first = memoryHost.admit({
       chatId: 'chat-live-memory',
-      runId: 'run-a',
+      runId: testRunId('run-a'),
       trigger: 'submit',
       message: { id: 'turn-a', role: 'user', content: 'First.' },
     });
@@ -4365,11 +4436,11 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     await expect(
       memoryHost.admit({
         chatId: 'chat-live-memory',
-        runId: 'run-b',
+        runId: testRunId('run-b'),
         trigger: 'submit',
         message: { id: 'turn-b', role: 'user', content: 'Second.' },
       }),
-    ).rejects.toMatchObject({ code: 'CHAT_RUN_LIVE', runId: 'run-a' });
+    ).rejects.toMatchObject({ code: 'CHAT_RUN_LIVE', runId: testRunId('run-a') });
     release.resolve();
     await first;
     await memoryHost.close();
@@ -4400,15 +4471,17 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     });
     const running = host.admit({
       chatId: 'chat-ack',
-      runId: 'run-a',
+      runId: testRunId('run-a'),
       trigger: 'submit',
       message: { id: 'turn-a', role: 'user', content: 'First.' },
     });
 
-    await expect(host.waitForAdmission('chat-ack', 'run-a')).resolves.toMatchObject({ runId: 'run-a' });
+    await expect(host.waitForAdmission('chat-ack', testRunId('run-a'))).resolves.toMatchObject({
+      runId: testRunId('run-a'),
+    });
     /* Asking by chat alone answered one command with whatever run the chat was
      * on, which is the run-id mismatch this wait exists to prevent. */
-    await expect(host.waitForAdmission('chat-ack', 'run-b')).resolves.toBeUndefined();
+    await expect(host.waitForAdmission('chat-ack', testRunId('run-b'))).resolves.toBeUndefined();
     release.resolve();
     await running;
     await host.close();
@@ -4417,9 +4490,13 @@ describe('the attempt ledger and its refusal taxonomy', () => {
   it('records an abandoned run as failed rather than resuming it', async () => {
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-1'),
+        message: { id: 'turn-1', role: 'user', content: 'First.' },
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
     ]);
     const requests: ModelStreamRequest[] = [];
     const host = silentHost(file, 'abandoned', {
@@ -4434,7 +4511,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
 
     /* Never a provider call: the turn was asked once and paid for once. */
     expect(requests).toHaveLength(0);
-    expect(marked).toMatchObject({ runId: 'run-1', state: 'failed' });
+    expect(marked).toMatchObject({ runId: testRunId('run-1'), state: 'failed' });
     expect(marked?.failure).toMatchObject({ code: 'RUN_ABANDONED' });
     expect(isResumableRunFailure(marked?.failure)).toBe(true);
     await host.close();
@@ -4443,14 +4520,14 @@ describe('the attempt ledger and its refusal taxonomy', () => {
   it('leaves a paused run paused and a live run alone', async () => {
     const pausedFile = createMemoryLogFile();
     await seedLog(pausedFile, [
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'paused' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'paused' },
     ]);
     const host = silentHost(pausedFile, 'paused-abandon');
     const before = await readLog(pausedFile);
 
-    expect(await host.markAbandoned('chat-paused')).toMatchObject({ runId: 'run-1', state: 'paused' });
+    expect(await host.markAbandoned('chat-paused')).toMatchObject({ runId: testRunId('run-1'), state: 'paused' });
     expect(await readLog(pausedFile)).toHaveLength(before.length);
     await host.close();
   });
@@ -4475,21 +4552,29 @@ describe('the attempt ledger and its refusal taxonomy', () => {
   it("names this run's failure after an older run left its marker in the history", async () => {
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
-      { type: 'message.appended', runId: 'run-1', message: refusalMarker('assistant-1', 'NETWORK_ERROR') },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-1'),
+        message: { id: 'turn-1', role: 'user', content: 'First.' },
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
+      { type: 'message.appended', runId: testRunId('run-1'), message: refusalMarker('assistant-1', 'NETWORK_ERROR') },
       {
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'failed',
         detail: { code: 'NETWORK_ERROR', message: 'The stream dropped.' },
       },
       /* A plain resend rather than a Resume: nothing rewinds run-1's marker, so
        * it is still the newest diagnostic the chat's history holds. */
-      { type: 'message.appended', runId: 'run-2', message: { id: 'turn-2', role: 'user', content: 'Second.' } },
-      { type: 'run.lifecycle', runId: 'run-2', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-2', state: 'running' },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-2'),
+        message: { id: 'turn-2', role: 'user', content: 'Second.' },
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'running' },
     ]);
     const host = silentHost(file, 'stale-marker');
 
@@ -4498,7 +4583,7 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     /* A snapshot's failure is a fact about the run it names: the page keys the
      * saved-turn card and `isResumableRunFailure` off it, so an older run's
      * refusal leaking in shows the wrong card for this one. */
-    expect(marked).toMatchObject({ runId: 'run-2', state: 'failed' });
+    expect(marked).toMatchObject({ runId: testRunId('run-2'), state: 'failed' });
     expect(marked?.failure).toEqual({
       code: 'RUN_ABANDONED',
       message: 'The host executing this run is gone. Resume the turn to continue it.',
@@ -4509,13 +4594,17 @@ describe('the attempt ledger and its refusal taxonomy', () => {
   it("prefers a run's own transport diagnostic to the codeless detail its terminal row carries", async () => {
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
-      { type: 'message.appended', runId: 'run-1', message: refusalMarker('assistant-1', 'RATE_LIMITED') },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-1'),
+        message: { id: 'turn-1', role: 'user', content: 'First.' },
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
+      { type: 'message.appended', runId: testRunId('run-1'), message: refusalMarker('assistant-1', 'RATE_LIMITED') },
       /* What the host's own catch records for a throw that carried no code:
        * the transport's status and refusal fields live only on the marker. */
-      { type: 'run.lifecycle', runId: 'run-1', state: 'failed', detail: { message: 'The stream dropped.' } },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'failed', detail: { message: 'The stream dropped.' } },
     ]);
     const host = silentHost(file, 'own-marker');
 
@@ -4532,13 +4621,13 @@ describe('the attempt ledger and its refusal taxonomy', () => {
 
   /** A run whose page died mid-turn, as `markAbandoned` leaves it. */
   const abandonedAfter = (tail: ProviderMessage): readonly SeededLogEvent[] => [
-    { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-    { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-    { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
-    { type: 'message.appended', runId: 'run-1', message: tail },
+    { type: 'message.appended', runId: testRunId('run-1'), message: { id: 'turn-1', role: 'user', content: 'First.' } },
+    { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+    { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
+    { type: 'message.appended', runId: testRunId('run-1'), message: tail },
     {
       type: 'run.lifecycle',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       state: 'failed',
       detail: { code: 'RUN_ABANDONED', message: 'The host executing this run is gone.' },
     },
@@ -4628,18 +4717,22 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     async (code) => {
       const reopenFile = createMemoryLogFile();
       await seedLog(reopenFile, [
-        { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-        { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-        { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+        {
+          type: 'message.appended',
+          runId: testRunId('run-1'),
+          message: { id: 'turn-1', role: 'user', content: 'First.' },
+        },
+        { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+        { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
         {
           type: 'run.lifecycle',
-          runId: 'run-1',
+          runId: testRunId('run-1'),
           state: 'failed',
           detail: { code, message: 'Resume the saved run.' },
         },
         {
           type: 'turn.failed',
-          runId: 'run-1',
+          runId: testRunId('run-1'),
           chatId: 'chat-reopen',
           turnId: 'turn-1',
           reason: 'The turn ended before it recorded a revision.',
@@ -4654,20 +4747,24 @@ describe('the attempt ledger and its refusal taxonomy', () => {
        * `SETTLEMENT_CONFLICT` that left the turn with no revision. */
       await vi.waitFor(async () => {
         expect(await readLog(reopenFile)).toContainEqual(
-          expect.objectContaining({ type: 'turn.finalized', runId: 'run-1', attempt: 2 }),
+          expect.objectContaining({ type: 'turn.finalized', runId: testRunId('run-1'), attempt: 2 }),
         );
       });
-      expect(await host.snapshot('chat-reopen')).toMatchObject({ runId: 'run-1', state: 'completed' });
+      expect(await host.snapshot('chat-reopen')).toMatchObject({ runId: testRunId('run-1'), state: 'completed' });
       await host.close();
 
       const closedFile = createMemoryLogFile();
       await seedLog(closedFile, [
-        { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-        { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-        { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+        {
+          type: 'message.appended',
+          runId: testRunId('run-1'),
+          message: { id: 'turn-1', role: 'user', content: 'First.' },
+        },
+        { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+        { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
         {
           type: 'turn.failed',
-          runId: 'run-1',
+          runId: testRunId('run-1'),
           chatId: 'chat-closed',
           turnId: 'turn-1',
           reason: 'The turn ended before it recorded a revision.',
@@ -4711,7 +4808,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
       leaderEpoch: 'epoch-seed',
       sequence: 0,
       recordedAt: '2026-09-01T00:00:00.000Z',
-      runId: 'run-0',
+      runId: testRunId('run-0'),
       type: 'message.envelope-replaced',
       messageId: 'missing-message',
       replacement: { id: 'missing-message', role: 'user', content: 'replacement' },
@@ -4742,7 +4839,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
     outcomeOf(
       host.admit({
         chatId,
-        runId: 'run-second',
+        runId: testRunId('run-second'),
         trigger: 'submit',
         message: { id: 'turn-second', role: 'user', content: 'Again.' },
         config: {
@@ -4784,7 +4881,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
       await expect(
         host.admit({
           chatId,
-          runId: 'run-1',
+          runId: testRunId('run-1'),
           trigger: 'submit',
           message: { id: 'turn-1', role: 'user', content: 'First.' },
         }),
@@ -4808,9 +4905,13 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
       const chatId = `chat-${code}-${command}`;
       if (command === 'resume') {
         await seedLog(file, [
-          { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-          { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-          { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+          {
+            type: 'message.appended',
+            runId: testRunId('run-1'),
+            message: { id: 'turn-1', role: 'user', content: 'First.' },
+          },
+          { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+          { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
         ]);
       }
       const host = leakHost(file, code, command);
@@ -4818,7 +4919,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
       await (command === 'start'
         ? host.admit({
             chatId,
-            runId: 'run-1',
+            runId: testRunId('run-1'),
             trigger: 'submit',
             message: { id: 'turn-1', role: 'user', content: 'First.' },
           })
@@ -4827,7 +4928,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
       await vi.waitFor(async () => {
         expect(await lastLifecycle(file)).toMatchObject({
           type: 'run.lifecycle',
-          runId: 'run-1',
+          runId: testRunId('run-1'),
           state: 'failed',
           detail: { code },
         });
@@ -4841,9 +4942,13 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
   it('should write a construction failure under its incarnation term', async () => {
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-1'),
+        message: { id: 'turn-1', role: 'user', content: 'First.' },
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
     ]);
     const host = leakHost(file, 'CLIENT_CONTEXT_FAILED', 'term');
 
@@ -4869,7 +4974,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
     await expect(
       host.admit({
         chatId: 'chat-fenced',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'turn-1', role: 'user', content: 'First.' },
       }),
@@ -4882,11 +4987,11 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
     }).not.toThrow();
     await host.admit({
       chatId: 'chat-fenced',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Second.' },
     });
-    expect(await host.snapshot('chat-fenced')).toMatchObject({ runId: 'run-2', state: 'completed' });
+    expect(await host.snapshot('chat-fenced')).toMatchObject({ runId: testRunId('run-2'), state: 'completed' });
     await host.close();
   });
 
@@ -4920,7 +5025,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
 
     await host.admit({
       chatId: 'chat-context-once',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'First.' },
     });
@@ -4967,7 +5072,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
                 return log.read();
               },
               append: async (event) => {
-                if (event.runId === 'run-a' && !gated) {
+                if (event.runId === testRunId('run-a') && !gated) {
                   gated = true;
                   reached.resolve();
                   await gate.promise;
@@ -4989,7 +5094,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
         }),
         externalRunners: { acp: externalPort },
       });
-      const start = async (kind: 'external' | 'tau', runId: string) =>
+      const start = async (kind: 'external' | 'tau', runId: RunId) =>
         host.admit({
           chatId: 'chat-race',
           runId,
@@ -5000,13 +5105,13 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
             : {}),
         });
 
-      const a = outcomeOf(start(first, 'run-a'));
+      const a = outcomeOf(start(first, testRunId('run-a')));
       await reached.promise;
       const readsAtGate = reads;
       let secondSettled = false;
       const settleSecond = async (): Promise<unknown> => {
         try {
-          return await outcomeOf(start(second, 'run-b'));
+          return await outcomeOf(start(second, testRunId('run-b')));
         } finally {
           secondSettled = true;
         }
@@ -5024,9 +5129,11 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
       await host.close();
       const logged = await readLog(file);
       const lifecycles = logged.filter((event) => event.type === 'run.lifecycle');
-      expect(lifecycles.filter((event) => event.state === 'admitted').map((event) => event.runId)).toEqual(['run-a']);
+      expect(lifecycles.filter((event) => event.state === 'admitted').map((event) => event.runId)).toEqual([
+        testRunId('run-a'),
+      ]);
       // A refused start leaves no record, so it cannot become the chat's current run.
-      expect(lifecycles.filter((event) => event.runId === 'run-b')).toEqual([]);
+      expect(lifecycles.filter((event) => event.runId === testRunId('run-b'))).toEqual([]);
     },
   );
 
@@ -5069,7 +5176,7 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
     try {
       await host.admit({
         chatId: 'chat-untrack',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'turn-1', role: 'user', content: 'Go.' },
         config: { systemPrompt: 'unused', toolChoice: 'none', agent: externalAgent },
@@ -5124,12 +5231,12 @@ describe('early-started tools on cancel (W0.15)', () => {
 
     const run = host.admit({
       chatId: 'chat-cancel-prestart',
-      runId: 'run-cancel-prestart',
+      runId: testRunId('run-cancel-prestart'),
       trigger: 'submit',
       message: { id: 'turn-cancel-prestart', role: 'user', content: 'Read main.ts.' },
     });
     await streaming.promise;
-    await host.cancel({ runId: 'run-cancel-prestart' });
+    await host.cancel({ runId: testRunId('run-cancel-prestart') });
     await run;
 
     expect(invoke).toHaveBeenCalledTimes(1);
@@ -5264,7 +5371,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
   const start = async (host: TauAgentHost, chatId: string) =>
     host.admit({
       chatId,
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       trigger: 'submit',
       message: { id: 'turn-1', role: 'user', content: 'Answer.' },
     });
@@ -5287,9 +5394,9 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     // GI-A9: the first charge is recorded before the next prepared row; the step continues under a new key.
     expect(invocationRows(await readLog(file))).toEqual([
-      'prepared run-1:1:0',
-      'settled run-1:1:0 settled',
-      'prepared run-1:1:1',
+      `prepared ${testRunId('run-1')}:1:0`,
+      `settled ${testRunId('run-1')}:1:0 settled`,
+      `prepared ${testRunId('run-1')}:1:1`,
     ]);
     expect(sim.charges()).toBe(2);
     // No card: the run completed, with no refusal for the charged loss.
@@ -5329,17 +5436,17 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     const stopped = start(host, 'chat-steer');
     await vi.waitFor(() => {
-      expect(sim.attempts).toEqual(['run-1:1:0']);
+      expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`]);
     });
     await host.command({
       type: 'cancel',
-      commandId: 'cancel-steer',
-      payload: { chatId: 'chat-steer', runId: 'run-1' },
+      commandId: testCommandId('cancel-steer'),
+      payload: { chatId: 'chat-steer', runId: testRunId('run-1') },
     });
     await stopped;
     await host.admit({
       chatId: 'chat-steer',
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Use the non-voxel methods instead.' },
     });
@@ -5348,11 +5455,11 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     expect(ended.failure).toBeUndefined();
     expect(ended).toMatchObject({ state: 'completed' });
     expect(invocationRows(await readLog(file))).toEqual([
-      'prepared run-1:1:0',
-      'settled run-1:1:0 settled',
-      'prepared run-2:1:0',
+      `prepared ${testRunId('run-1')}:1:0`,
+      `settled ${testRunId('run-1')}:1:0 settled`,
+      `prepared ${testRunId('run-2')}:1:0`,
     ]);
-    expect(sim.attempts).toEqual(['run-1:1:0', 'run-2:1:0']);
+    expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`, `${testRunId('run-2')}:1:0`]);
     await host.close();
   });
 
@@ -5364,19 +5471,19 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     const stopped = start(host, 'chat-stop-resume');
     await vi.waitFor(() => {
-      expect(sim.attempts).toEqual(['run-1:1:0']);
+      expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`]);
     });
     await host.command({
       type: 'cancel',
-      commandId: 'cancel-stop-resume',
-      payload: { chatId: 'chat-stop-resume', runId: 'run-1' },
+      commandId: testCommandId('cancel-stop-resume'),
+      payload: { chatId: 'chat-stop-resume', runId: testRunId('run-1') },
     });
     await stopped;
 
     const resumed = await host.command({
       type: 'resume',
-      commandId: 'resume-stop-resume',
-      payload: { chatId: 'chat-stop-resume', runId: 'run-1' },
+      commandId: testCommandId('resume-stop-resume'),
+      payload: { chatId: 'chat-stop-resume', runId: testRunId('run-1') },
     });
 
     expect(resumed).toMatchObject({ status: 'applied' });
@@ -5384,9 +5491,9 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       expect(await host.snapshot('chat-stop-resume')).toMatchObject({ state: 'completed' });
     });
     expect(invocationRows(await readLog(file))).toEqual([
-      'prepared run-1:1:0',
-      'settled run-1:1:0 settled',
-      'prepared run-1:2:0',
+      `prepared ${testRunId('run-1')}:1:0`,
+      `settled ${testRunId('run-1')}:1:0 settled`,
+      `prepared ${testRunId('run-1')}:2:0`,
     ]);
     await host.close();
   });
@@ -5398,7 +5505,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     await start(host, 'chat-oversized');
 
-    expect(sim.attempts).toEqual(['run-1:1:0']);
+    expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`]);
     expect(sim.charges()).toBe(1);
     expect(await host.snapshot('chat-oversized')).toMatchObject({ state: 'completed' });
     await host.close();
@@ -5411,7 +5518,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     await start(host, 'chat-twice');
 
-    expect(sim.attempts).toEqual(['run-1:1:0', 'run-1:1:1']);
+    expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`, `${testRunId('run-1')}:1:1`]);
     const ended = await host.snapshot('chat-twice');
     expect(ended).toMatchObject({ state: 'failed', failure: { code: 'NETWORK_ERROR' } });
     expect(isResumableRunFailure(ended.failure)).toBe(true);
@@ -5419,12 +5526,12 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     // Resume proceeds the same way: the second charge is recorded, then the step continues under a new key.
     await host.resume('chat-twice');
     expect(invocationRows(await readLog(file))).toEqual([
-      'prepared run-1:1:0',
-      'settled run-1:1:0 settled',
-      'prepared run-1:1:1',
-      'settled run-1:1:1 settled',
+      `prepared ${testRunId('run-1')}:1:0`,
+      `settled ${testRunId('run-1')}:1:0 settled`,
+      `prepared ${testRunId('run-1')}:1:1`,
+      `settled ${testRunId('run-1')}:1:1 settled`,
       // The resume opened attempt 2, so its key is new by construction.
-      'prepared run-1:2:0',
+      `prepared ${testRunId('run-1')}:2:0`,
     ]);
     expect(await host.snapshot('chat-twice')).toMatchObject({ state: 'completed' });
     await host.close();
@@ -5447,7 +5554,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     const sim = gateway(['hang', 'complete']);
     const file = await diedMidCall(sim, 'chat-died');
     // The supplier finished after the host died.
-    sim.keys.set('run-1:1:0', 'charged');
+    sim.keys.set(`${testRunId('run-1')}:1:0`, 'charged');
     const survivor = hostOn(file, sim.transport, 'survivor');
 
     // Opening records the answered attempt and abandons the orphan (RA-R9, GI-R10).
@@ -5455,11 +5562,11 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     await survivor.resume('chat-died');
 
     expect(invocationRows(await readLog(file))).toEqual([
-      'prepared run-1:1:0',
-      'settled run-1:1:0 settled',
-      'prepared run-1:2:0',
+      `prepared ${testRunId('run-1')}:1:0`,
+      `settled ${testRunId('run-1')}:1:0 settled`,
+      `prepared ${testRunId('run-1')}:2:0`,
     ]);
-    expect(sim.attempts).toEqual(['run-1:1:0', 'run-1:2:0']);
+    expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`, `${testRunId('run-1')}:2:0`]);
     expect(await survivor.snapshot('chat-died')).toMatchObject({ state: 'completed' });
     await survivor.close();
   });
@@ -5471,11 +5578,11 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     const survivor = hostOn(file, sim.transport, 'survivor-order');
     await survivor.markAbandoned('chat-order');
     // The supplier finished after the opening asked: only the resume records the charge.
-    sim.keys.set('run-1:1:0', 'charged');
+    sim.keys.set(`${testRunId('run-1')}:1:0`, 'charged');
     const resume = {
       type: 'resume',
-      commandId: 'resume-order',
-      payload: { chatId: 'chat-order', runId: 'run-1' },
+      commandId: testCommandId('resume-order'),
+      payload: { chatId: 'chat-order', runId: testRunId('run-1') },
     } as const;
 
     await expect(survivor.command(resume)).resolves.toMatchObject({ status: 'applied' });
@@ -5493,7 +5600,10 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     await expect(next.command(resume)).resolves.toMatchObject({ status: 'replayed' });
     const after = await readLog(file);
     const reopened = after.filter(
-      (event) => event.type === 'run.lifecycle' && event.state === 'running' && event.commandId === 'resume-order',
+      (event) =>
+        event.type === 'run.lifecycle' &&
+        event.state === 'running' &&
+        event.commandId === testCommandId('resume-order'),
     );
     expect(reopened).toMatchObject([{ attempt: 2 }]);
     await next.close();
@@ -5562,7 +5672,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
           openEventLog: open,
           transport,
           toolRegistry: tools(async () => ({ content: null, isError: false })),
-          idPrefix: 'cancel-retry',
+          idPrefix: testCommandId('cancel-retry'),
         }),
       );
       const started = start(host, 'chat-cancel-retry');
@@ -5570,8 +5680,8 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
       const cancelled = host.command({
         type: 'cancel',
-        commandId: 'cancel-retry',
-        payload: { chatId: 'chat-cancel-retry', runId: 'run-1' },
+        commandId: testCommandId('cancel-retry'),
+        payload: { chatId: 'chat-cancel-retry', runId: testRunId('run-1') },
       });
       await vi.waitFor(async () => {
         expect(await host.describeRun('chat-cancel-retry')).toMatchObject({ state: 'running' });
@@ -5583,7 +5693,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       await started;
 
       await expect(cancelled).resolves.toMatchObject({ status: 'applied' });
-      expect(sim.attempts).toEqual(['run-1:1:0']);
+      expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`]);
       expect(await host.snapshot('chat-cancel-retry')).toMatchObject({ state: 'cancelled' });
       await host.close();
     },
@@ -5599,20 +5709,20 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     const answer = await survivor.command({
       type: 'resume',
-      commandId: 'resume-pending',
-      payload: { chatId: 'chat-pending', runId: 'run-1' },
+      commandId: testCommandId('resume-pending'),
+      payload: { chatId: 'chat-pending', runId: testRunId('run-1') },
     });
 
     expect(answer).toMatchObject({
       status: 'refused',
       code: 'MODEL_ATTEMPT_PENDING',
-      details: { attemptId: 'run-1:1:0' },
+      details: { attemptId: `${testRunId('run-1')}:1:0` },
     });
     // The Resume asks once, then six more times while it waits, as a run's first step does.
-    expect(sim.lookups.slice(asked)).toEqual(Array.from({ length: 7 }, () => 'run-1:1:0'));
+    expect(sim.lookups.slice(asked)).toEqual(Array.from({ length: 7 }, () => `${testRunId('run-1')}:1:0`));
     // Nothing is written and nothing is sent again while the gateway owns the attempt.
     expect(await readLog(file)).toEqual(before);
-    expect(sim.attempts).toEqual(['run-1:1:0']);
+    expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`]);
     await survivor.close();
   });
 
@@ -5706,15 +5816,15 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       // Past the short waits (about 16 s), the run is still live and has not ended on a wait code.
       await step(clock, 30_000);
       expect(await host.describeRun('chat-w2-live')).toMatchObject({ state: 'running' });
-      expect(invocationRows(await readLog(file))).toEqual(['prepared run-1:1:0']);
+      expect(invocationRows(await readLog(file))).toEqual([`prepared ${testRunId('run-1')}:1:0`]);
       await step(clock, 30_000);
       await started;
 
       // ChargeAfterRecordedLoss: the charge of the lost reply is recorded before the retry's prepared row.
       expect(invocationRows(await readLog(file))).toEqual([
-        'prepared run-1:1:0',
-        'settled run-1:1:0 settled',
-        'prepared run-1:1:1',
+        `prepared ${testRunId('run-1')}:1:0`,
+        `settled ${testRunId('run-1')}:1:0 settled`,
+        `prepared ${testRunId('run-1')}:1:1`,
       ]);
       // The short waits' seven lookups, then the 8 s polls until the gateway finished the attempt.
       expect(asked.length).toBeGreaterThan(7);
@@ -5739,13 +5849,13 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       const survivor = steppedHostOn({ file, transport, idPrefix: 'w2-resume', clock });
       await survivor.markAbandoned('chat-w2-resume');
       // The supplier finishes at the gateway once the simulated 40 s have passed.
-      sim.keys.set('run-1:1:0', 'charged');
+      sim.keys.set(`${testRunId('run-1')}:1:0`, 'charged');
       asked.length = 0;
 
       const answer = survivor.command({
         type: 'resume',
-        commandId: 'resume-w2',
-        payload: { chatId: 'chat-w2-resume', runId: 'run-1' },
+        commandId: testCommandId('resume-w2'),
+        payload: { chatId: 'chat-w2-resume', runId: testRunId('run-1') },
       });
       await vi.waitFor(() => {
         expect(asked.length).toBeGreaterThan(0);
@@ -5758,9 +5868,9 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
         expect(await survivor.snapshot('chat-w2-resume')).toMatchObject({ state: 'completed' });
       });
       expect(invocationRows(await readLog(file))).toEqual([
-        'prepared run-1:1:0',
-        'settled run-1:1:0 settled',
-        'prepared run-1:2:0',
+        `prepared ${testRunId('run-1')}:1:0`,
+        `settled ${testRunId('run-1')}:1:0 settled`,
+        `prepared ${testRunId('run-1')}:2:0`,
       ]);
       await survivor.close();
     });
@@ -5784,8 +5894,8 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
         try {
           return await survivor.command({
             type: 'resume',
-            commandId: 'resume-w2-stop',
-            payload: { chatId: 'chat-w2-stop', runId: 'run-1' },
+            commandId: testCommandId('resume-w2-stop'),
+            payload: { chatId: 'chat-w2-stop', runId: testRunId('run-1') },
           });
         } finally {
           answered = clock.now();
@@ -5801,8 +5911,8 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
       const cancelled = survivor.command({
         type: 'cancel',
-        commandId: 'cancel-w2-stop',
-        payload: { chatId: 'chat-w2-stop', runId: 'run-1' },
+        commandId: testCommandId('cancel-w2-stop'),
+        payload: { chatId: 'chat-w2-stop', runId: testRunId('run-1') },
       });
       await step(clock, 8000);
 
@@ -5814,16 +5924,16 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       await expect(cancelled).resolves.toMatchObject({ status: 'applied', details: { state: 'failed' } });
       expect(await readLog(file)).toEqual(before);
       // Nothing was prepared or sent past the attempt the gateway still owns.
-      expect(invocationRows(await readLog(file))).toEqual(['prepared run-1:1:0']);
-      expect(sim.attempts).toEqual(['run-1:1:0']);
+      expect(invocationRows(await readLog(file))).toEqual([`prepared ${testRunId('run-1')}:1:0`]);
+      expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`]);
 
       // Once the gateway finishes it, a Resume records its charge before the next prepared row (ChargeAfterRecordedLoss).
-      sim.keys.set('run-1:1:0', 'charged');
+      sim.keys.set(`${testRunId('run-1')}:1:0`, 'charged');
       await step(clock, 10 * 60_000 - clock.now());
       const again = survivor.command({
         type: 'resume',
-        commandId: 'resume-w2-stop-again',
-        payload: { chatId: 'chat-w2-stop', runId: 'run-1' },
+        commandId: testCommandId('resume-w2-stop-again'),
+        payload: { chatId: 'chat-w2-stop', runId: testRunId('run-1') },
       });
       await step(clock, 1000);
       await expect(again).resolves.toMatchObject({ status: 'applied' });
@@ -5831,9 +5941,9 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
         expect(await survivor.snapshot('chat-w2-stop')).toMatchObject({ state: 'completed' });
       });
       expect(invocationRows(await readLog(file))).toEqual([
-        'prepared run-1:1:0',
-        'settled run-1:1:0 settled',
-        'prepared run-1:2:0',
+        `prepared ${testRunId('run-1')}:1:0`,
+        `settled ${testRunId('run-1')}:1:0 settled`,
+        `prepared ${testRunId('run-1')}:2:0`,
       ]);
       await survivor.close();
     });
@@ -5864,16 +5974,16 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
       const answer = await survivor.command({
         type: 'resume',
-        commandId: 'resume-w2-past',
-        payload: { chatId: 'chat-w2-past', runId: 'run-1' },
+        commandId: testCommandId('resume-w2-past'),
+        payload: { chatId: 'chat-w2-past', runId: testRunId('run-1') },
       });
 
       expect(answer).toMatchObject({
         status: 'refused',
         code: 'MODEL_ATTEMPT_PENDING',
-        details: { attemptId: 'run-1:1:0' },
+        details: { attemptId: `${testRunId('run-1')}:1:0` },
       });
-      expect(lookups).toEqual(Array.from({ length: 7 }, () => 'run-1:1:0'));
+      expect(lookups).toEqual(Array.from({ length: 7 }, () => `${testRunId('run-1')}:1:0`));
       expect(await readLog(file)).toEqual(before);
       await survivor.close();
     });
@@ -5883,7 +5993,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     const sim = gateway(['hang', 'complete']);
     const file = await diedMidCall(sim, 'chat-late');
     // Crash before admission: the gateway never admitted the key the dead host sent.
-    sim.keys.delete('run-1:1:0');
+    sim.keys.delete(`${testRunId('run-1')}:1:0`);
     const survivor = hostOn(file, sim.transport, 'survivor-late');
 
     await survivor.markAbandoned('chat-late');
@@ -5891,11 +6001,11 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     // GI-A10: the old key is voided, the late request is refused, one charge in total.
     expect(invocationRows(await readLog(file))).toEqual([
-      'prepared run-1:1:0',
-      'settled run-1:1:0 voided',
-      'prepared run-1:2:0',
+      `prepared ${testRunId('run-1')}:1:0`,
+      `settled ${testRunId('run-1')}:1:0 voided`,
+      `prepared ${testRunId('run-1')}:2:0`,
     ]);
-    expect(sim.late('run-1:1:0')).toBe('refused');
+    expect(sim.late(`${testRunId('run-1')}:1:0`)).toBe('refused');
     expect(sim.charges()).toBe(1);
     expect(await survivor.snapshot('chat-late')).toMatchObject({ state: 'completed' });
     await survivor.close();
@@ -5927,8 +6037,8 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       // oxlint-disable-next-line no-await-in-loop -- as above.
       const answer = await other.command({
         type: 'resume',
-        commandId: `resume-other-${String(index)}`,
-        payload: { chatId: 'chat-other', runId: 'run-1' },
+        commandId: testCommandId(`resume-other-${String(index)}`),
+        payload: { chatId: 'chat-other', runId: testRunId('run-1') },
       });
 
       expect(answer).toMatchObject({ status: 'refused', code: 'MODEL_ATTEMPT_OTHER_ACCOUNT' });
@@ -5939,7 +6049,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     }
     // Neither the opening nor the resume asked the gateway about account A's attempt: nothing voided it.
     expect([...sim.lookups, ...signedInAsB.lookups]).toEqual([]);
-    expect(invocationRows(await readLog(file))).toEqual(['prepared run-1:1:0']);
+    expect(invocationRows(await readLog(file))).toEqual([`prepared ${testRunId('run-1')}:1:0`]);
   });
 
   const withPrincipal = (transport: ModelTransport, principal: () => Promise<string>): ModelTransport => {
@@ -5959,8 +6069,8 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     const answer = await host.command({
       type: 'cancel',
-      commandId: 'cancel-no-account',
-      payload: { chatId: 'chat-no-account', runId: 'run-1' },
+      commandId: testCommandId('cancel-no-account'),
+      payload: { chatId: 'chat-no-account', runId: testRunId('run-1') },
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'not-applied' });
@@ -5971,7 +6081,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
   it('should open a chat whose account it cannot read, resolving nothing, and refuse its resume UNAUTHENTICATED', async () => {
     const sim = gateway(['hang']);
     const file = await diedMidCall(sim, 'chat-unread');
-    sim.keys.set('run-1:1:0', 'charged');
+    sim.keys.set(`${testRunId('run-1')}:1:0`, 'charged');
     const principal = async (): Promise<string> => {
       throw new Error('The session expired.');
     };
@@ -5980,12 +6090,12 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     await host.markAbandoned('chat-unread');
     const resumed = await host.command({
       type: 'resume',
-      commandId: 'resume-unread',
-      payload: { chatId: 'chat-unread', runId: 'run-1' },
+      commandId: testCommandId('resume-unread'),
+      payload: { chatId: 'chat-unread', runId: testRunId('run-1') },
     });
 
     expect(resumed).toMatchObject({ status: 'refused', code: 'UNAUTHENTICATED' });
-    expect(invocationRows(await readLog(file))).toEqual(['prepared run-1:1:0']);
+    expect(invocationRows(await readLog(file))).toEqual([`prepared ${testRunId('run-1')}:1:0`]);
     await host.close();
   });
 
@@ -6010,14 +6120,14 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
         ),
       {
         type: 'model.invocation-prepared',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         attemptId: 'attempt-summary',
         purpose: 'compaction',
         modelId: 'scripted-g2-model',
       },
       {
         type: 'model.invocation-bound',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         attemptId: 'attempt-summary',
         operationId: 'operation-summary',
         status: 'pending',
@@ -6029,7 +6139,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
 
     await expect(host.resume('chat-summary')).rejects.toMatchObject({ code: 'MODEL_ATTEMPT_PENDING' });
     expect(sim.lookups).toContain('attempt-summary');
-    expect(sim.attempts).toEqual(['run-1:1:0']);
+    expect(sim.attempts).toEqual([`${testRunId('run-1')}:1:0`]);
     await host.close();
   });
 });
@@ -6088,7 +6198,7 @@ describe('a live run’s heartbeat', () => {
     });
     const admission = host.admit({
       chatId: 'chat-beat',
-      runId: 'run-beat',
+      runId: testRunId('run-beat'),
       trigger: 'submit',
       message: { id: 'turn-beat', role: 'user', content: 'Think quietly.' },
     });
@@ -6130,7 +6240,7 @@ describe('a live run’s heartbeat', () => {
     });
     const admission = host.admit({
       chatId: 'chat-mono',
-      runId: 'run-mono',
+      runId: testRunId('run-mono'),
       trigger: 'submit',
       message: { id: 'turn-mono', role: 'user', content: 'Think quietly.' },
     });

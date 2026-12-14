@@ -39,7 +39,13 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { ChatError } from '@taucad/types';
-import type { CadAgentExecution, Chat as ChatEntity, MyUIMessage, TauAgentHostId } from '@taucad/chat';
+import type {
+  CadAgentExecution,
+  Chat as ChatEntity,
+  ChatStartupRequest,
+  MyUIMessage,
+  TauAgentHostId,
+} from '@taucad/chat';
 import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartUnreadableContext } from '#lib/chat-part-reporting.js';
@@ -149,8 +155,8 @@ import type {
 } from '#machines/chat-projection.logic.js';
 import { chatPulledAtFileName, pulledQuietOf, runHeartbeatMilliseconds, segmentDeviceIdOf } from '@taucad/agent-host';
 import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
-import { refusalOf } from '@taucad/agent-host/wire';
-import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
+import { generateCommandId, generateRunId, refusalOf, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import type { CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
@@ -652,7 +658,7 @@ export const outboxWaitLineMilliseconds = 10_000;
  *   rethrows at the caller).
  */
 const outboxWaitOf = (
-  commandId: string,
+  commandId: CommandId,
   outcome: CommandAnswer | { readonly thrown: unknown },
 ): CommandRefusal | undefined => {
   if (!('thrown' in outcome)) {
@@ -1006,16 +1012,42 @@ const namesRunLive = (answer: CommandAnswer): boolean =>
   answer.effect === 'not-applied' &&
   (answer.details['state'] === 'admitted' || answer.details['state'] === 'running');
 
+/**
+ * The run the log names, as a command names it. A run an earlier version of Tau recorded carries a request id no
+ * command accepts (branded ids OQ-B5): it is history only, so no command is sent about it.
+ *
+ * @param runId - The run id the log holds.
+ * @returns The run id, or `undefined` for a run no command can name.
+ */
+const commandableRunId = (runId: string): RunId | undefined => runIdSchema.safeParse(runId).data;
+
+/**
+ * The run a chat's startup request starts: the request id's body under the run prefix, so a reload re-sends the same
+ * start for the same request. A startup request of another shape (one an earlier version wrote, such as a UUID) starts
+ * the run its last 21 letters and digits name, padded with zeros, so a reload derives the same run from it too.
+ *
+ * @param request - The chat's startup request, whose id is `req_` and 21 letters or digits.
+ * @returns The run it starts, the same for the same request.
+ */
+export const startupRunIdOf = ({ id }: Pick<ChatStartupRequest, 'id'>): RunId =>
+  runIdSchema.safeParse(`${idPrefix.run}_${id.slice(id.indexOf('_') + 1)}`).data ??
+  runIdSchema.parse(
+    `${idPrefix.run}_${id
+      .replaceAll(/[^\dA-Za-z]/gu, '')
+      .slice(-21)
+      .padStart(21, '0')}`,
+  );
+
 const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
   answer.status === 'refused' &&
   (answer.code === 'RUN_NOT_LIVE' ||
     (answer.code === 'CHAT_RUN_LIVE' && answer.details?.['runId'] !== undefined && answer.details['runId'] !== runId));
 
-const withSteer = (item: QueuedChatMessage, chatId: string, runId: string): QueuedChatMessage => ({
+const withSteer = (item: QueuedChatMessage, chatId: string, runId: RunId): QueuedChatMessage => ({
   ...item,
   steer: {
     type: 'cancel',
-    commandId: generatePrefixedId(idPrefix.request),
+    commandId: generateCommandId(),
     /* The send takes the turn over: the host records a handoff, never the person's Stop. */
     payload: { chatId, runId, supersede: true },
   },
@@ -1966,7 +1998,8 @@ export class ChatSessionStore {
       return 'absent';
     }
     const run = selectCurrentRun(projection);
-    if (run === undefined || !opensRun(selectRunPhase(projection))) {
+    const runId = run === undefined ? undefined : commandableRunId(run.runId);
+    if (run === undefined || runId === undefined || !opensRun(selectRunPhase(projection))) {
       return 'absent';
     }
     if (run.opaque || projection.ledger.newerHistory) {
@@ -1979,8 +2012,8 @@ export class ChatSessionStore {
     }
     const command: HostCommand = {
       type: 'cancel',
-      commandId: generatePrefixedId(idPrefix.request),
-      payload: { chatId: key.chatId, runId: run.runId },
+      commandId: generateCommandId(),
+      payload: { chatId: key.chatId, runId },
     };
     logStop(command, 'project-close');
     const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), command);
@@ -2014,7 +2047,8 @@ export class ChatSessionStore {
       return false;
     }
     const run = selectCurrentRun(projection);
-    if (run?.kind !== 'tau' || !opensRun(selectRunPhase(projection))) {
+    const runId = run === undefined ? undefined : commandableRunId(run.runId);
+    if (run?.kind !== 'tau' || runId === undefined || !opensRun(selectRunPhase(projection))) {
       return false;
     }
     const projectId = this.#sessions.get(key)?.projectId ?? this.#observed.get(key)?.projectId;
@@ -2024,8 +2058,8 @@ export class ChatSessionStore {
     }
     const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
       type: 'steer',
-      commandId: generatePrefixedId(idPrefix.request),
-      payload: { chatId: key.chatId, runId: run.runId, message },
+      commandId: generateCommandId(),
+      payload: { chatId: key.chatId, runId, message },
     });
     return answer.status !== 'refused';
   }
@@ -2046,7 +2080,8 @@ export class ChatSessionStore {
       return false;
     }
     const run = selectCurrentRun(projection);
-    if (run === undefined || selectOpenInterrupts(projection)[interruptId] === undefined) {
+    const runId = run === undefined ? undefined : commandableRunId(run.runId);
+    if (run === undefined || runId === undefined || selectOpenInterrupts(projection)[interruptId] === undefined) {
       return false;
     }
     const projectId = this.#sessions.get(key)?.projectId ?? this.#observed.get(key)?.projectId;
@@ -2056,10 +2091,10 @@ export class ChatSessionStore {
     }
     const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
       type: 'resolve-interrupt',
-      commandId: generatePrefixedId(idPrefix.request),
+      commandId: generateCommandId(),
       payload: {
         chatId: key.chatId,
-        runId: run.runId,
+        runId,
         interruptId,
         outcome: decision.approved ? 'approved' : 'denied',
         ...(decision.optionId === undefined ? {} : { optionId: decision.optionId }),
@@ -2075,8 +2110,8 @@ export class ChatSessionStore {
     if (decision.approved && run.kind === 'tau') {
       const resumed = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
         type: 'resume',
-        commandId: generatePrefixedId(idPrefix.request),
-        payload: { chatId: key.chatId, runId: run.runId },
+        commandId: generateCommandId(),
+        payload: { chatId: key.chatId, runId },
       });
       if (resumed.status === 'refused' && resumed.code !== 'INTERRUPT_PENDING') {
         throw refusalError(resumed);
@@ -2562,8 +2597,9 @@ export class ChatSessionStore {
     if (run?.lifecycle === 'cancelled' || run?.lifecycle === 'failed') {
       return { afterTerminalRunId: run.runId };
     }
-    return options?.interrupt === true && run !== undefined && retainsLiveRun(selectRunPhase(projection))
-      ? { steerRunId: run.runId }
+    const steerRunId = run === undefined ? undefined : commandableRunId(run.runId);
+    return options?.interrupt === true && steerRunId !== undefined && retainsLiveRun(selectRunPhase(projection))
+      ? { steerRunId }
       : {};
   }
 
@@ -2600,7 +2636,7 @@ export class ChatSessionStore {
     const execution = gesture.execution ?? (await this.getChatExecution(key));
     const item: QueuedChatMessage = {
       id: gesture.message.id,
-      requestId: gesture.requestId ?? generatePrefixedId(idPrefix.request),
+      requestId: gesture.requestId ?? generateRunId(),
       message: gesture.message,
       ...(afterTerminalRunId === undefined ? {} : { afterTerminalRunId }),
       ...(execution === undefined ? {} : { execution }),
@@ -2708,7 +2744,7 @@ export class ChatSessionStore {
     const message = buildUserMessage({ text });
     return this.earlyOutbox(projectId, chatId).store.enqueue({
       id: message.id,
-      requestId: generatePrefixedId(idPrefix.request),
+      requestId: generateRunId(),
       message,
       /* The pending record names the sending tab: another open tab's chat never takes it. */
       ...(chatId === undefined ? { tab: outboxTab() } : {}),
@@ -2858,7 +2894,7 @@ export class ChatSessionStore {
       session.messageQueueStore.update((current) => ({
         ...current,
         items: current.items.map((item) =>
-          item.id === id ? { ...unprepared(item), requestId: generatePrefixedId(idPrefix.request), execution } : item,
+          item.id === id ? { ...unprepared(item), requestId: generateRunId(), execution } : item,
         ),
       })),
     );
@@ -2931,6 +2967,11 @@ export class ChatSessionStore {
       throw new Error('Wait for this chat to reconnect before sending.');
     }
     const run = selectCurrentRun(projection);
+    const steerTarget = run === undefined ? undefined : commandableRunId(run.runId);
+    /* Only a live run an earlier version recorded refuses the steer: one that has ended needs no stop, as none would. */
+    if (run !== undefined && steerTarget === undefined && !hasEnded(run.lifecycle)) {
+      throw new Error('The current turn was recorded by an earlier version of Tau and cannot be stopped from here.');
+    }
     await session.messageQueueStore.exclusive(async () =>
       session.messageQueueStore.update((record) => {
         if (record.items.some((entry) => entry.command !== undefined || entry.steer !== undefined)) {
@@ -2939,7 +2980,7 @@ export class ChatSessionStore {
         return {
           ...record,
           items: record.items.map((entry) =>
-            entry.id === id ? withSteer(entry, key.chatId, run?.runId ?? entry.requestId) : entry,
+            entry.id === id ? withSteer(entry, key.chatId, steerTarget ?? entry.requestId) : entry,
           ),
         };
       }),
@@ -3832,9 +3873,9 @@ export class ChatSessionStore {
         } else if (
           entry.command === undefined &&
           entry.steer === undefined &&
-          projection.ledger.applied[entry.requestId] !== undefined
+          projection.ledger.applied[startCommandIdOf(entry.requestId)] !== undefined
         ) {
-          /* STO-25 E2d: an unprepared send whose start (its id is the request id) the log already applied, from another
+          /* STO-25 E2d: an unprepared send whose start (keyed by its run, the request id) the log already applied, from another
            * tab or before a crash, ends here; delivering it again would start a second turn. */
           // oxlint-disable-next-line no-await-in-loop -- each removal reads the preceding durable queue state.
           record = await session.messageQueueStore.update((current) => ({
@@ -4788,7 +4829,7 @@ export class ChatSessionStore {
     const id = generatePrefixedId(idPrefix.message);
     const entry: QueuedChatMessage = {
       id,
-      requestId: generatePrefixedId(idPrefix.request),
+      requestId: generateRunId(),
       message: { ...message, id },
       held: true,
     };
@@ -4977,12 +5018,14 @@ export class ChatSessionStore {
           : selectCurrentRun(projected)?.runId);
     const entry = runId === undefined ? undefined : projected?.ledger.runs[runId];
     const lifecycle = entry?.lifecycle;
+    const cancelRunId = runId === undefined ? undefined : commandableRunId(runId);
     if (
       runId === undefined ||
+      cancelRunId === undefined ||
       (!accepted && (lifecycle === 'completed' || lifecycle === 'failed' || lifecycle === 'cancelled'))
     ) {
       /* Nothing live to cancel: a Stop over a run that already ended must not wait for an end that came before it,
-       * nor send a cancel the host can only refuse. */
+       * nor send a cancel the host can only refuse. A run an earlier version of Tau recorded takes no command. */
       this.#releaseStop(session);
       return;
     }
@@ -4998,10 +5041,10 @@ export class ChatSessionStore {
     }
     const command: HostCommand = {
       type: 'cancel',
-      commandId: generatePrefixedId(idPrefix.request),
+      commandId: generateCommandId(),
       payload: {
         chatId: session.chatId,
-        runId,
+        runId: cancelRunId,
         /* The person's own Stop takes the request back when the turn was not kept yet (`TURN_WITHDRAWN`), into an
          * empty composer only: with new text there, the request stays in the thread as an ordinary stop. */
         ...((stop.origin === 'stop-button' || stop.origin === 'stop-shortcut') && isComposerEmpty(session)
@@ -5606,7 +5649,7 @@ export class ChatSessionStore {
     try {
       await this.#sendHostCommandFor(key)(connect, {
         type: 'attach',
-        commandId: generatePrefixedId(idPrefix.request),
+        commandId: generateCommandId(),
         payload: { chatId: key.chatId },
       });
     } catch {
@@ -7596,7 +7639,7 @@ export class ChatSessionStore {
                 const seedGesture: ChatTurnGesture = {
                   kind: 'regenerate',
                   execution: loadedChat.activeExecution,
-                  requestId: startupRequest.id,
+                  requestId: startupRunIdOf(startupRequest),
                 };
                 session.pendingSeedGesture = seedGesture;
                 session.seedRequestId = startupRequest.id;

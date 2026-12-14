@@ -34,7 +34,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
-import type { AgentChannelAdmissionConfig } from '@taucad/agent-host/wire';
+import type { AgentChannelAdmissionConfig, RunId } from '@taucad/agent-host/wire';
 import type { AgentLogEvent, ExternalAgentTurn, JsonValue, ProviderMessage, ToolRegistry } from '@taucad/agent-host';
 import { parseLogEvent, reduceEventLog } from '@taucad/agent-host';
 import { parseQuestionsFile, serializeAnswersFile } from '@taucad/chat';
@@ -64,6 +64,8 @@ import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { createNodeLauncher } from '#node-launcher.fixture.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testRunId, testCommandId } from '#wire-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 /* The model is not decoration: the `codex` pin carries one (`registry.ts`), an
  * adapter override spreads the whole pin, and a fixture that offered no
@@ -255,7 +257,7 @@ const runTurn = async (
   harness: Harness,
   input: {
     readonly chatId: string;
-    readonly runId: string;
+    readonly runId: RunId;
     readonly text: string;
     readonly messageId?: string;
     readonly agentId?: string;
@@ -265,7 +267,7 @@ const runTurn = async (
 ): Promise<void> => {
   const answer = await harness.launcher.execute({
     type: 'start',
-    commandId: `start-${input.runId}`,
+    commandId: startCommandIdOf(input.runId),
     payload: {
       trigger: 'submit',
       chatId: input.chatId,
@@ -551,7 +553,7 @@ describe('the external agent run kind', () => {
     const harness = await startHarness({ systemSkillBundles: geospecBundles });
     await runTurn(harness, {
       chatId: 'chat-geospec-skills',
-      runId: 'run-geospec-skills',
+      runId: testRunId('run-geospec-skills'),
       text: 'inspect skills noask',
     });
     const assistant = messagesOf(await readLog(harness.workspaceRoot, 'chat-geospec-skills'))
@@ -672,7 +674,7 @@ describe('the external agent run kind', () => {
     };
     const harness = await startHarness({ systemSkillBundles: [bundle, ...workbenchBundles], idleTimeout: 50 });
 
-    await runTurn(harness, { chatId: 'chat-skills', runId: 'run-skills', text: 'inspect skills noask' });
+    await runTurn(harness, { chatId: 'chat-skills', runId: testRunId('run-skills'), text: 'inspect skills noask' });
 
     const assistant = messagesOf(await readLog(harness.workspaceRoot, 'chat-skills'))
       .filter((message) => message.role === 'assistant')
@@ -708,7 +710,11 @@ describe('the external agent run kind', () => {
     await expect(readFile(join(publication, '.claude/skills/workbench/SKILL.md'), 'utf8')).resolves.toBe(
       workbenchBundles[0]?.body,
     );
-    await runTurn(harness, { chatId: 'chat-skills', runId: 'run-skills-restored', text: 'inspect skills noask' });
+    await runTurn(harness, {
+      chatId: 'chat-skills',
+      runId: testRunId('run-skills-restored'),
+      text: 'inspect skills noask',
+    });
     const restored = harness.frames.find(
       (frame) => frame.direction === 'client->agent' && frame.frame.includes('"method":"session/resume"'),
     );
@@ -729,7 +735,7 @@ describe('the external agent run kind', () => {
     await writeFile(join(overrideRoot, 'SKILL.md'), '# Workspace override\n', 'utf8');
     await runTurn(overridden, {
       chatId: 'chat-skill-override',
-      runId: 'run-skill-override',
+      runId: testRunId('run-skill-override'),
       text: 'inspect skills noask',
     });
     const overrideOpen = overridden.frames.find(
@@ -761,7 +767,7 @@ describe('the external agent run kind', () => {
     });
     await runTurn(upgraded, {
       chatId: 'chat-skills-upgraded',
-      runId: 'run-skills-upgraded',
+      runId: testRunId('run-skills-upgraded'),
       text: 'inspect skills noask',
     });
     const upgradeOpen = upgraded.frames.find(
@@ -798,7 +804,7 @@ describe('the external agent run kind', () => {
               ],
       });
       const chatId = 'chat-external-1';
-      const runId = 'run-external-1';
+      const runId = testRunId('run-external-1');
       const peers: string[] = [];
       // async-iife: bootstrap; the interval is cleared in this test's own `finally`.
       const sample = async (): Promise<void> => {
@@ -812,7 +818,7 @@ describe('the external agent run kind', () => {
       try {
         const started = await launcher.execute({
           type: 'start',
-          commandId: 'cmd-1',
+          commandId: testCommandId('cmd-1'),
           payload: {
             trigger: 'submit',
             chatId,
@@ -836,7 +842,7 @@ describe('the external agent run kind', () => {
         const [pending] = await launcher.pendingInterrupts(runId);
         await resolveOnceSettled(launcher, {
           type: 'resolve-interrupt',
-          commandId: 'cmd-2',
+          commandId: testCommandId('cmd-2'),
           payload: { chatId, runId, interruptId: pending?.interruptId ?? '', outcome: 'approved' },
         });
 
@@ -919,11 +925,11 @@ describe('the external agent run kind', () => {
     async (optionId) => {
       const { launcher, workspaceRoot } = await startHarness();
       const chatId = `chat-external-option-${optionId}`;
-      const runId = `run-external-option-${optionId}`;
+      const runId = testRunId(`run-external-option-${optionId}`);
 
       await launcher.execute({
         type: 'start',
-        commandId: 'cmd-1',
+        commandId: testCommandId('cmd-1'),
         payload: {
           trigger: 'submit',
           chatId,
@@ -954,7 +960,7 @@ describe('the external agent run kind', () => {
       expect(JSON.stringify(pending?.payload)).not.toContain('permission-metadata-canary');
       await resolveOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        commandId: 'cmd-2',
+        commandId: testCommandId('cmd-2'),
         payload: { chatId, runId, interruptId: pending?.interruptId ?? '', outcome: 'approved', optionId },
       });
 
@@ -981,7 +987,11 @@ describe('the external agent run kind', () => {
   it('honours an explicitly empty field in a later ACP tool update', async () => {
     const harness = await startHarness();
 
-    await runTurn(harness, { chatId: 'chat-empty-title', runId: 'run-empty-title', text: 'clear-title noask' });
+    await runTurn(harness, {
+      chatId: 'chat-empty-title',
+      runId: testRunId('run-empty-title'),
+      text: 'clear-title noask',
+    });
 
     const output = messagesOf(await readLog(harness.workspaceRoot, 'chat-empty-title')).findLast(
       (message) => message.role === 'tool-output',
@@ -994,7 +1004,7 @@ describe('the external agent run kind', () => {
 
     await runTurn(harness, {
       chatId: 'chat-wrong-session',
-      runId: 'run-wrong-session',
+      runId: testRunId('run-wrong-session'),
       text: 'wrong-session noask',
     });
 
@@ -1009,11 +1019,11 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const { launcher, workspaceRoot, frames } = harness;
     const chatId = 'chat-external-cancel';
-    const runId = 'run-external-cancel';
+    const runId = testRunId('run-external-cancel');
 
     await launcher.execute({
       type: 'start',
-      commandId: 'cmd-1',
+      commandId: testCommandId('cmd-1'),
       payload: {
         trigger: 'submit',
         chatId,
@@ -1024,7 +1034,7 @@ describe('the external agent run kind', () => {
     });
     /* W10-F1: the session record is an assistant message written before the prompt, so wait on the prompt itself. */
     await until(async () => sent(frames, 'session/prompt') === 1, 'the first prompt');
-    await launcher.execute({ type: 'cancel', commandId: 'cmd-2', payload: { chatId, runId } });
+    await launcher.execute({ type: 'cancel', commandId: testCommandId('cmd-2'), payload: { chatId, runId } });
 
     /* The cancelled attempt settles before the chat takes the next start (W8 RA-R12). */
     await until(
@@ -1046,7 +1056,11 @@ describe('the external agent run kind', () => {
       state: 'cancelled',
       detail: { code: 'USER_STOPPED' },
     });
-    await launcher.execute({ type: 'resume', commandId: 'cmd-resume-stopped', payload: { chatId, runId } });
+    await launcher.execute({
+      type: 'resume',
+      commandId: testCommandId('cmd-resume-stopped'),
+      payload: { chatId, runId },
+    });
     await until(async () => sent(frames, 'session/prompt') === 2, 'the stopped turn continuation');
     const prompts = frames.filter(
       ({ direction, frame }) => direction === 'client->agent' && frame.includes('"method":"session/prompt"'),
@@ -1059,7 +1073,7 @@ describe('the external agent run kind', () => {
     const [resumedPermission] = await launcher.pendingInterrupts(runId);
     await resolveOnceSettled(launcher, {
       type: 'resolve-interrupt',
-      commandId: 'approve-resumed',
+      commandId: testCommandId('approve-resumed'),
       payload: { chatId, runId, interruptId: resumedPermission?.interruptId ?? '', outcome: 'approved' },
     });
     await until(
@@ -1072,11 +1086,11 @@ describe('the external agent run kind', () => {
       return admitted === undefined;
     }, 'the resumed chat to be free');
     expect(sent(frames, 'session/new')).toBe(1);
-    await runTurn(harness, { chatId, runId: 'run-external-rephrased', text: 'second noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-rephrased'), text: 'second noask' });
     expect(sent(frames, 'session/new')).toBe(1);
     expect(sent(frames, 'session/prompt')).toBe(3);
     /* The cancel belonged to the first prompt; the rephrased turn completes. */
-    expect(stopOf(await readLog(workspaceRoot, chatId), 'run-external-rephrased')).toMatchObject({
+    expect(stopOf(await readLog(workspaceRoot, chatId), testRunId('run-external-rephrased'))).toMatchObject({
       state: 'completed',
     });
   }, 90_000);
@@ -1089,11 +1103,11 @@ describe('the external agent run kind', () => {
     const silent: AcpAdapter = { ...fakeAgent, spawnEnv: { TAU_FAKE_AGENT_MODE: 'silent' } };
     const { launcher, workspaceRoot, frames } = await startHarness({ agents: [silent] });
     const chatId = 'chat-external-silent-cancel';
-    const runId = 'run-external-silent-cancel';
+    const runId = testRunId('run-external-silent-cancel');
 
     await launcher.execute({
       type: 'start',
-      commandId: 'cmd-1',
+      commandId: testCommandId('cmd-1'),
       payload: {
         trigger: 'submit',
         chatId,
@@ -1104,7 +1118,7 @@ describe('the external agent run kind', () => {
     });
     await until(async () => sent(frames, 'initialize') === 1, 'the unanswered initialize request');
     const started = Date.now();
-    await launcher.execute({ type: 'cancel', commandId: 'cmd-2', payload: { chatId, runId } });
+    await launcher.execute({ type: 'cancel', commandId: testCommandId('cmd-2'), payload: { chatId, runId } });
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(lifecycleOf(await readLog(workspaceRoot, chatId))).toContain('cancelled');
     expect(sent(frames, 'session/prompt')).toBe(0);
@@ -1113,7 +1127,7 @@ describe('the external agent run kind', () => {
   it('continues a turn its host abandoned mid-stream on the session it remembered', async () => {
     const { launcher, workspaceRoot, frames } = await startHarness();
     const chatId = 'chat-external-resume';
-    const runId = 'run-external-resume';
+    const runId = testRunId('run-external-resume');
     await mkdir(join(workspaceRoot, '.tau', 'chats', chatId), { recursive: true });
     /* Exactly what a killed daemon leaves behind: an admitted, running turn
      * whose marker names the agent and the ACP session it had already created. */
@@ -1144,7 +1158,7 @@ describe('the external agent run kind', () => {
 
     /* The takeover only records what it knows: the host driving this run is
      * gone (I4). It re-asks the vendor nothing on its own. */
-    const attached = await launcher.execute({ type: 'attach', commandId: 'cmd-1', payload: { chatId } });
+    const attached = await launcher.execute({ type: 'attach', commandId: testCommandId('cmd-1'), payload: { chatId } });
 
     expect(attached).toMatchObject({ status: 'applied', details: { takeover: true } });
     /* RH-R1: attach answers as a read; the claim it asked for abandons the run just after. */
@@ -1153,7 +1167,7 @@ describe('the external agent run kind', () => {
     });
     expect(sent(frames, 'initialize')).toBe(0);
 
-    await launcher.execute({ type: 'resume', commandId: 'cmd-resume', payload: { chatId, runId } });
+    await launcher.execute({ type: 'resume', commandId: testCommandId('cmd-resume'), payload: { chatId, runId } });
     await until(async () => sent(frames, 'session/prompt') === 1, 'the continuation prompt', {
       dump: async () => readLog(workspaceRoot, chatId),
     });
@@ -1168,7 +1182,7 @@ describe('the external agent run kind', () => {
     expect(prompt?.frame).toContain('Continue from where you stopped.');
     expect(prompt?.frame).not.toContain('write the file');
     expect(recoveryUnknown(await readLog(workspaceRoot, chatId))).toBe(false);
-    await launcher.execute({ type: 'cancel', commandId: 'cmd-cancel', payload: { chatId, runId } });
+    await launcher.execute({ type: 'cancel', commandId: testCommandId('cmd-cancel'), payload: { chatId, runId } });
   }, 90_000);
 
   /*
@@ -1180,7 +1194,7 @@ describe('the external agent run kind', () => {
   it("records the vendor's usage and model, and never calls a short stop a completion", async () => {
     const harness = await startHarness();
     const chatId = 'chat-external-usage';
-    const runId = 'run-external-usage';
+    const runId = testRunId('run-external-usage');
 
     await runTurn(harness, { chatId, runId, text: 'stop:max_tokens' });
 
@@ -1208,7 +1222,12 @@ describe('the external agent run kind', () => {
     'should negotiate the intended file authority for %s',
     async (agentId) => {
       const harness = await startHarness({ agents: [{ ...fakeAgent, id: agentId }] });
-      await runTurn(harness, { chatId: 'file-authority', runId: 'file-authority', text: 'noask', agentId });
+      await runTurn(harness, {
+        chatId: testRunId('file-authority'),
+        runId: testRunId('file-authority'),
+        text: 'noask',
+        agentId,
+      });
       const initialize = harness.frames.find(
         ({ direction, frame }) => direction === 'client->agent' && frame.includes('"method":"initialize"'),
       );
@@ -1231,7 +1250,7 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-quota';
 
-    await runTurn(harness, { chatId, runId: 'run-external-quota', text: 'fail:quota' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-quota'), text: 'fail:quota' });
 
     const initialize = harness.frames.find(
       ({ direction, frame }) => direction === 'client->agent' && frame.includes('"method":"initialize"'),
@@ -1267,7 +1286,7 @@ describe('the external agent run kind', () => {
     const chatId = 'chat-external-quota-reset';
     const resetsAt = Math.floor(Date.now() / 1000) + 3600;
 
-    await runTurn(harness, { chatId, runId: 'run-external-quota-reset', text: 'fail:quota reset:soon' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-quota-reset'), text: 'fail:quota reset:soon' });
 
     const events = await readLog(harness.workspaceRoot, chatId);
     expect(events.findLast((event) => event.type === 'run.lifecycle')).toMatchObject({
@@ -1292,11 +1311,11 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-quota-lifted';
 
-    await runTurn(harness, { chatId, runId: 'run-quota-lifted-1', text: 'fail:quota reset:soon' });
+    await runTurn(harness, { chatId, runId: testRunId('run-quota-lifted-1'), text: 'fail:quota reset:soon' });
     expect(JSON.stringify(await readLog(harness.workspaceRoot, chatId))).toContain('"window":"five_hour"');
-    await runTurn(harness, { chatId, runId: 'run-quota-lifted-2', text: 'fail:quota reset:lifted' });
+    await runTurn(harness, { chatId, runId: testRunId('run-quota-lifted-2'), text: 'fail:quota reset:lifted' });
 
-    const stop = stopOf(await readLog(harness.workspaceRoot, chatId), 'run-quota-lifted-2');
+    const stop = stopOf(await readLog(harness.workspaceRoot, chatId), testRunId('run-quota-lifted-2'));
     expect(stop).toMatchObject({ state: 'failed', detail: { code: 'EXTERNAL_AGENT_LIMIT_REACHED' } });
     expect(JSON.stringify(stop)).not.toContain('resetsAt');
   }, 90_000);
@@ -1307,11 +1326,11 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-quota-past';
 
-    await runTurn(harness, { chatId, runId: 'run-quota-past-1', text: 'fail:quota reset:soon' });
+    await runTurn(harness, { chatId, runId: testRunId('run-quota-past-1'), text: 'fail:quota reset:soon' });
     expect(JSON.stringify(await readLog(harness.workspaceRoot, chatId))).toContain('"window":"five_hour"');
-    await runTurn(harness, { chatId, runId: 'run-quota-past-2', text: 'fail:quota reset:past' });
+    await runTurn(harness, { chatId, runId: testRunId('run-quota-past-2'), text: 'fail:quota reset:past' });
 
-    const stop = stopOf(await readLog(harness.workspaceRoot, chatId), 'run-quota-past-2');
+    const stop = stopOf(await readLog(harness.workspaceRoot, chatId), testRunId('run-quota-past-2'));
     expect(stop).toMatchObject({ state: 'failed', detail: { code: 'EXTERNAL_AGENT_LIMIT_REACHED' } });
     expect(JSON.stringify(stop)).not.toContain('resetsAt');
   }, 90_000);
@@ -1325,11 +1344,11 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-context-reset';
 
-    await runTurn(harness, { chatId, runId: 'run-context-reset-1', text: 'fail:quota reset:soon' });
+    await runTurn(harness, { chatId, runId: testRunId('run-context-reset-1'), text: 'fail:quota reset:soon' });
     expect(JSON.stringify(await readLog(harness.workspaceRoot, chatId))).toContain('"window":"five_hour"');
-    await runTurn(harness, { chatId, runId: 'run-context-reset-2', text: 'fail:context reset:soon' });
+    await runTurn(harness, { chatId, runId: testRunId('run-context-reset-2'), text: 'fail:context reset:soon' });
 
-    const stop = stopOf(await readLog(harness.workspaceRoot, chatId), 'run-context-reset-2');
+    const stop = stopOf(await readLog(harness.workspaceRoot, chatId), testRunId('run-context-reset-2'));
     expect(stop).toMatchObject({
       state: 'failed',
       detail: {
@@ -1348,7 +1367,7 @@ describe('the external agent run kind', () => {
     const chatId = 'chat-external-quota-codex';
     const resetsAt = Math.floor(Date.now() / 1000) + 3600;
 
-    await runTurn(harness, { chatId, runId: 'run-external-quota-codex', text: 'fail:quota reset:codex' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-quota-codex'), text: 'fail:quota reset:codex' });
 
     const events = await readLog(harness.workspaceRoot, chatId);
     expect(events.findLast((event) => event.type === 'run.lifecycle')).toMatchObject({
@@ -1364,7 +1383,7 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-rate';
 
-    await runTurn(harness, { chatId, runId: 'run-external-rate', text: 'fail:rate' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-rate'), text: 'fail:rate' });
 
     const events = await readLog(harness.workspaceRoot, chatId);
     expect(events.findLast((event) => event.type === 'run.lifecycle')).toMatchObject({
@@ -1386,11 +1405,11 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-resume-retry';
 
-    await runTurn(harness, { chatId, runId: 'run-external-resume-retry', text: 'fail:rate noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-resume-retry'), text: 'fail:rate noask' });
     await harness.launcher.execute({
       type: 'resume',
-      commandId: 'cmd-resume',
-      payload: { chatId, runId: 'run-external-resume-retry' },
+      commandId: testCommandId('cmd-resume'),
+      payload: { chatId, runId: testRunId('run-external-resume-retry') },
     });
     await until(async () => sent(harness.frames, 'session/prompt') === 2, 'the continuation prompt', {
       dump: async () => readLog(harness.workspaceRoot, chatId),
@@ -1408,8 +1427,8 @@ describe('the external agent run kind', () => {
     expect(prompts[1]).not.toContain('fail:rate');
     await harness.launcher.execute({
       type: 'cancel',
-      commandId: 'cmd-cancel',
-      payload: { chatId, runId: 'run-external-resume-retry' },
+      commandId: testCommandId('cmd-cancel'),
+      payload: { chatId, runId: testRunId('run-external-resume-retry') },
     });
   }, 90_000);
 
@@ -1422,7 +1441,7 @@ describe('the external agent run kind', () => {
   it('should continue a resume whose own attempt a restart cut short, from the abandonment', async () => {
     const { launcher, workspaceRoot, frames } = await startHarness();
     const chatId = 'chat-external-stale-stop';
-    const runId = 'run-external-stale-stop';
+    const runId = testRunId('run-external-stale-stop');
     await mkdir(join(workspaceRoot, '.tau', 'chats', chatId), { recursive: true });
     const base = { version: 1, leaderEpoch: 'epoch-before-restart', recordedAt: new Date(0).toISOString(), runId };
     await writeFile(
@@ -1462,12 +1481,12 @@ describe('the external agent run kind', () => {
       'utf8',
     );
 
-    await launcher.execute({ type: 'attach', commandId: 'cmd-1', payload: { chatId } });
+    await launcher.execute({ type: 'attach', commandId: testCommandId('cmd-1'), payload: { chatId } });
     /* RH-R1: attach answers as a read; the claim it asked for abandons the run just after. */
     await until(async () => abandonedIn(workspaceRoot, chatId), 'the abandoned run', {
       dump: async () => readLog(workspaceRoot, chatId),
     });
-    await launcher.execute({ type: 'resume', commandId: 'cmd-resume', payload: { chatId, runId } });
+    await launcher.execute({ type: 'resume', commandId: testCommandId('cmd-resume'), payload: { chatId, runId } });
     await until(async () => sent(frames, 'session/prompt') === 1, 'the continuation prompt', {
       dump: async () => readLog(workspaceRoot, chatId),
     });
@@ -1479,7 +1498,7 @@ describe('the external agent run kind', () => {
     );
     expect(prompt?.frame).toContain('Continue from where you stopped.');
     expect(recoveryUnknown(await readLog(workspaceRoot, chatId))).toBe(false);
-    await launcher.execute({ type: 'cancel', commandId: 'cmd-cancel', payload: { chatId, runId } });
+    await launcher.execute({ type: 'cancel', commandId: testCommandId('cmd-cancel'), payload: { chatId, runId } });
   }, 90_000);
 
   /* A model the account's login cannot run is a model choice, not a crash:
@@ -1488,7 +1507,7 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-model';
 
-    await runTurn(harness, { chatId, runId: 'run-external-model', text: 'fail:model' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-model'), text: 'fail:model' });
 
     const events = await readLog(harness.workspaceRoot, chatId);
     const message = 'The requested model is not supported for this account.';
@@ -1506,7 +1525,7 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-crash';
 
-    await runTurn(harness, { chatId, runId: 'run-external-crash', text: 'crash' });
+    await runTurn(harness, { chatId, runId: testRunId('run-external-crash'), text: 'crash' });
 
     const events = await readLog(harness.workspaceRoot, chatId);
     const terminal = events.findLast((event) => event.type === 'run.lifecycle');
@@ -1531,8 +1550,8 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-usage-delta';
 
-    await runTurn(harness, { chatId, runId: 'run-usage-1', text: 'noask' });
-    await runTurn(harness, { chatId, runId: 'run-usage-2', text: 'noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-usage-1'), text: 'noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-usage-2'), text: 'noask' });
 
     const events = await readLog(harness.workspaceRoot, chatId);
     const stamped = messagesOf(events).filter((message) => message.metadata?.usage !== undefined);
@@ -1552,7 +1571,7 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
     const chatId = 'chat-external-switch';
 
-    await runTurn(harness, { chatId, runId: 'run-switch-1', text: 'updates switch noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-switch-1'), text: 'updates switch noask' });
 
     const first = await readLog(harness.workspaceRoot, chatId);
     const remembered = first.findLast((event) => event.type === 'message.envelope-replaced');
@@ -1560,7 +1579,7 @@ describe('the external agent run kind', () => {
     // `session_info_update.title` is a durable candidate, not a dropped update.
     expect(JSON.stringify(remembered)).toContain('"title":"Fixture session"');
 
-    await runTurn(harness, { chatId, runId: 'run-switch-2', text: 'noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-switch-2'), text: 'noask' });
 
     /* The record drove the second turn: the fixture echoes the model it is
      * actually running, and it is the one the agent switched to. */
@@ -1579,11 +1598,11 @@ describe('the external agent run kind', () => {
   it('names the agent that asked on the durable interrupt record', async () => {
     const { launcher, workspaceRoot } = await startHarness();
     const chatId = 'chat-external-attribution';
-    const runId = 'run-external-attribution';
+    const runId = testRunId('run-external-attribution');
 
     await launcher.execute({
       type: 'start',
-      commandId: 'cmd-1',
+      commandId: testCommandId('cmd-1'),
       payload: {
         trigger: 'submit',
         chatId,
@@ -1610,7 +1629,7 @@ describe('the external agent run kind', () => {
     const [pending] = await launcher.pendingInterrupts(runId);
     await launcher.execute({
       type: 'resolve-interrupt',
-      commandId: 'cmd-2',
+      commandId: testCommandId('cmd-2'),
       payload: { chatId, runId, interruptId: pending?.interruptId ?? '', outcome: 'denied' },
     });
   }, 90_000);
@@ -1621,11 +1640,11 @@ describe('the external agent run kind', () => {
     await expect(
       launcher.execute({
         type: 'start',
-        commandId: 'cmd-1',
+        commandId: testCommandId('cmd-1'),
         payload: {
           trigger: 'submit',
           chatId: 'chat-external-missing',
-          runId: 'run-external-missing',
+          runId: testRunId('run-external-missing'),
           message: { id: 'user-1', role: 'user', content: 'hello' },
           config: { agent: { kind: 'acp', id: 'gemini' }, systemPrompt: '', toolChoice: 'auto' },
         },
@@ -2267,7 +2286,7 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness();
     const chatId = 'chat-late-session-state';
 
-    await runTurn(harness, { chatId, runId: 'run-late-session-state', text: 'late-state noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-late-session-state'), text: 'late-state noask' });
     await until(
       async () => JSON.stringify(reduceEventLog(await readLog(harness.workspaceRoot, chatId))).includes('late-command'),
       'the idle session update',
@@ -2331,8 +2350,8 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness();
     const chatId = 'chat-continuity';
 
-    await runTurn(harness, { chatId, runId: 'run-c1', text: 'first noask' });
-    await runTurn(harness, { chatId, runId: 'run-c2', text: 'second noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-c1'), text: 'first noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-c2'), text: 'second noask' });
 
     expect(sent(harness.frames, 'session/new')).toBe(1);
     expect(sent(harness.frames, 'session/prompt')).toBe(2);
@@ -2364,11 +2383,11 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness({ idleTimeout: 50 });
     const chatId = 'chat-cold-start';
 
-    await runTurn(harness, { chatId, runId: 'run-cold-1', text: 'first noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-cold-1'), text: 'first noask' });
     await until(async () => sent(harness.frames, 'session/close') === 1, 'the idle eviction');
     const before = messagesOf(await readLog(harness.workspaceRoot, chatId)).length;
 
-    await runTurn(harness, { chatId, runId: 'run-cold-2', text: 'second noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-cold-2'), text: 'second noask' });
 
     expect(sent(harness.frames, 'session/resume')).toBe(1);
     expect(sent(harness.frames, 'session/new')).toBe(1);
@@ -2391,8 +2410,8 @@ describe('one ACP session per chat', () => {
     });
     const chatId = 'chat-capability-lapse';
 
-    await runTurn(harness, { chatId, runId: 'run-cap-1', text: 'first noask' });
-    await runTurn(harness, { chatId, runId: 'run-cap-2', text: 'second noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-cap-1'), text: 'first noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-cap-2'), text: 'second noask' });
 
     expect(sent(harness.frames, 'session/close')).toBe(1);
     expect(sent(harness.frames, 'session/resume')).toBe(1);
@@ -2403,7 +2422,7 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness({ mcp: { url: '' } });
     const chatId = 'chat-mcp-unbound';
 
-    await runTurn(harness, { chatId, runId: 'run-unbound', text: 'first noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-unbound'), text: 'first noask' });
 
     const events = await readLog(harness.workspaceRoot, chatId);
     const terminal = events.find((event) => event.type === 'run.lifecycle' && event.state === 'failed');
@@ -2415,11 +2434,11 @@ describe('one ACP session per chat', () => {
   it('closes the vendor session on relinquish and on host close', async () => {
     const harness = await startHarness();
 
-    await runTurn(harness, { chatId: 'chat-relinquish', runId: 'run-r1', text: 'first noask' });
+    await runTurn(harness, { chatId: 'chat-relinquish', runId: testRunId('run-r1'), text: 'first noask' });
     await harness.launcher.host.relinquish('chat-relinquish');
     expect(sent(harness.frames, 'session/close')).toBe(1);
 
-    await runTurn(harness, { chatId: 'chat-host-close', runId: 'run-r2', text: 'first noask' });
+    await runTurn(harness, { chatId: 'chat-host-close', runId: testRunId('run-r2'), text: 'first noask' });
     await harness.launcher.close();
     expect(sent(harness.frames, 'session/close')).toBe(2);
   }, 90_000);
@@ -2428,8 +2447,8 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness();
     const chatId = 'chat-mcp-twice';
 
-    await runTurn(harness, { chatId, runId: 'run-m1', text: 'noask mcp' });
-    await runTurn(harness, { chatId, runId: 'run-m2', text: 'noask mcp' });
+    await runTurn(harness, { chatId, runId: testRunId('run-m1'), text: 'noask mcp' });
+    await runTurn(harness, { chatId, runId: testRunId('run-m2'), text: 'noask mcp' });
 
     const evidence = messagesOf(await readLog(harness.workspaceRoot, chatId)).filter(
       (message) => message.role === 'tool-output' && message.toolName === 'test_model',
@@ -2468,7 +2487,7 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness({ mcpRegistry });
     const chatId = 'chat-mcp-arrange-conflict';
 
-    await runTurn(harness, { chatId, runId: 'run-arrange-conflict', text: 'noask mcp-arrange-conflict' });
+    await runTurn(harness, { chatId, runId: testRunId('run-arrange-conflict'), text: 'noask mcp-arrange-conflict' });
 
     expect(inputs).toEqual([
       { views: [{ id: 'front', name: 'Front', entryPath: 'main.scad', camera: { kind: 'preset', preset: 'front' } }] },
@@ -2508,8 +2527,8 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness();
     const chatId = 'chat-agent-switch';
 
-    await runTurn(harness, { chatId, runId: 'run-s1', text: 'first noask' });
-    await runTurn(harness, { chatId, runId: 'run-s2', text: 'second noask', agentId: 'claude' });
+    await runTurn(harness, { chatId, runId: testRunId('run-s1'), text: 'first noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-s2'), text: 'second noask', agentId: 'claude' });
 
     /* Two agents, two sessions: the second was never handed the first's id. */
     expect(sent(harness.frames, 'session/new')).toBe(2);
@@ -2681,7 +2700,7 @@ describe('restoring a session a cold start lost', () => {
         });
       } else {
         /* `session/new` succeeds, so only a turn learns it: its prompt is refused. */
-        await expect(port.run(durableChat('chat-auth-a').turn('run-auth', 'noask'))).rejects.toMatchObject({
+        await expect(port.run(durableChat('chat-auth-a').turn(testRunId('run-auth'), 'noask'))).rejects.toMatchObject({
           code: 'EXTERNAL_AGENT_AUTH_REQUIRED',
         });
       }
@@ -2738,7 +2757,7 @@ describe('restoring a session a cold start lost', () => {
       agentId: 'codex',
       agent: { kind: 'acp', id: 'codex' },
       chatId: 'chat-lost',
-      runId: 'run-lost',
+      runId: testRunId('run-lost'),
       attempt: 1,
       message: { id: 'user-1', role: 'user', content: 'noask' },
       state: { agentId: 'codex', acpSessionId: 'a-session-this-vendor-forgot' },
@@ -2762,7 +2781,7 @@ describe('restoring a session a cold start lost', () => {
     );
     expect(notes).toHaveLength(1);
     /* The note is a durable row like any other: the log refuses one its schema does not admit. */
-    const envelope = { version: 1, leaderEpoch: 'epoch', recordedAt: 'now', runId: 'run-lost' };
+    const envelope = { version: 1, leaderEpoch: 'epoch', recordedAt: 'now', runId: testRunId('run-lost') };
     for (const [sequence, event] of appended.entries()) {
       expect(() => parseLogEvent({ ...event, ...envelope, sequence })).not.toThrow();
     }
@@ -2820,7 +2839,7 @@ describe('authentication, initialize and prompt content', () => {
     };
     const harness = await startHarness({ agents: [loggedOut] });
 
-    await runTurn(harness, { chatId: 'chat-auth', runId: 'run-auth', text: 'noask' });
+    await runTurn(harness, { chatId: 'chat-auth', runId: testRunId('run-auth'), text: 'noask' });
 
     const events = await readLog(harness.workspaceRoot, 'chat-auth');
     expect(eventsOfType(events, 'run.lifecycle').at(-1)).toMatchObject({
@@ -2874,7 +2893,12 @@ describe('authentication, initialize and prompt content', () => {
     };
     const harness = await startHarness({ agents: [claude] });
 
-    await runTurn(harness, { chatId: 'chat-claude-auth', runId: 'run-claude-auth', text: 'noask', agentId: 'claude' });
+    await runTurn(harness, {
+      chatId: 'chat-claude-auth',
+      runId: testRunId('run-claude-auth'),
+      text: 'noask',
+      agentId: 'claude',
+    });
 
     const events = await readLog(harness.workspaceRoot, 'chat-claude-auth');
     expect(eventsOfType(events, 'run.lifecycle').at(-1)).toMatchObject({
@@ -2905,7 +2929,7 @@ describe('authentication, initialize and prompt content', () => {
 
     await runTurn(harness, {
       chatId: 'chat-claude-terminal-auth',
-      runId: 'run-claude-terminal-auth',
+      runId: testRunId('run-claude-terminal-auth'),
       text: 'noask',
       agentId: 'claude',
     });
@@ -2936,7 +2960,11 @@ describe('authentication, initialize and prompt content', () => {
 
   it('should refuse a raw secret form before SDK normalization can create a plaintext question record', async () => {
     const harness = await startHarness();
-    await runTurn(harness, { chatId: 'chat-secret-ask', runId: 'run-secret-ask', text: 'ask-secret-form noask' });
+    await runTurn(harness, {
+      chatId: 'chat-secret-ask',
+      runId: testRunId('run-secret-ask'),
+      text: 'ask-secret-form noask',
+    });
     const events = await readLog(harness.workspaceRoot, 'chat-secret-ask');
     expect(JSON.stringify(events)).toContain(String.raw`ask-secret-form: {\"action\":\"decline\"}`);
     await expect(
@@ -2975,7 +3003,7 @@ describe('authentication, initialize and prompt content', () => {
       }
     };
     await Promise.all([
-      runTurn(harness, { chatId: 'chat-ask', runId: 'run-ask', text: 'ask-form noask' }),
+      runTurn(harness, { chatId: 'chat-ask', runId: testRunId('run-ask'), text: 'ask-form noask' }),
       answerWhenAsked(),
     ]);
 
@@ -2995,7 +3023,7 @@ describe('authentication, initialize and prompt content', () => {
   it('records a url elicitation as a durable login, resolves it, and finishes the turn', async () => {
     const harness = await startHarness();
 
-    await runTurn(harness, { chatId: 'chat-login', runId: 'run-login', text: 'login noask' });
+    await runTurn(harness, { chatId: 'chat-login', runId: testRunId('run-login'), text: 'login noask' });
 
     const events = await readLog(harness.workspaceRoot, 'chat-login');
     const interrupts = eventsOfType(events, 'interrupt.recorded');
@@ -3018,7 +3046,11 @@ describe('authentication, initialize and prompt content', () => {
   it('drops a login url no browser should follow, and keeps the rest of the affordance', async () => {
     const harness = await startHarness();
 
-    await runTurn(harness, { chatId: 'chat-login-unsafe', runId: 'run-login-unsafe', text: 'login unsafe noask' });
+    await runTurn(harness, {
+      chatId: 'chat-login-unsafe',
+      runId: testRunId('run-login-unsafe'),
+      text: 'login unsafe noask',
+    });
 
     const events = await readLog(harness.workspaceRoot, 'chat-login-unsafe');
     const requested = eventsOfType(events, 'interrupt.recorded').at(0);
@@ -3036,7 +3068,7 @@ describe('authentication, initialize and prompt content', () => {
     const future: AcpAdapter = { ...fakeAgent, spawnEnv: { TAU_FAKE_AGENT_MODE: 'protocol-2' } };
     const harness = await startHarness({ agents: [future] });
 
-    await runTurn(harness, { chatId: 'chat-version', runId: 'run-version', text: 'noask' });
+    await runTurn(harness, { chatId: 'chat-version', runId: testRunId('run-version'), text: 'noask' });
 
     const events = await readLog(harness.workspaceRoot, 'chat-version');
     expect(eventsOfType(events, 'run.lifecycle').at(-1)).toMatchObject({
@@ -3063,7 +3095,7 @@ describe('authentication, initialize and prompt content', () => {
       snapshot: { files: ['main.ts'] },
     };
 
-    await runTurn(harness, { chatId: 'chat-person', runId: 'run-person-1', text: 'noask', config });
+    await runTurn(harness, { chatId: 'chat-person', runId: testRunId('run-person-1'), text: 'noask', config });
 
     const [first] = promptFrames(harness.frames);
     expect(first).toContain('tau://snapshot');
@@ -3093,8 +3125,8 @@ describe('authentication, initialize and prompt content', () => {
       },
     };
 
-    await runTurn(harness, { chatId: 'chat-context', runId: 'run-context-1', text: 'noask', config });
-    await runTurn(harness, { chatId: 'chat-context', runId: 'run-context-2', text: 'second noask', config });
+    await runTurn(harness, { chatId: 'chat-context', runId: testRunId('run-context-1'), text: 'noask', config });
+    await runTurn(harness, { chatId: 'chat-context', runId: testRunId('run-context-2'), text: 'second noask', config });
 
     const [first, second] = promptFrames(harness.frames);
     /* The user's words lead, so a vendor titles its mirrored thread from them. */
@@ -3145,9 +3177,9 @@ describe('authentication, initialize and prompt content', () => {
       const harness = await startHarness();
       const chatId = 'chat-style-fresh';
 
-      await runTurn(harness, { chatId, runId: 'run-style-fresh-1', text: 'noask', config: context });
-      await runTurn(harness, { chatId, runId: 'run-style-fresh-2', text: 'second noask', config: context });
-      await runTurn(harness, { chatId, runId: 'run-style-fresh-3', text: 'third noask', config: context });
+      await runTurn(harness, { chatId, runId: testRunId('run-style-fresh-1'), text: 'noask', config: context });
+      await runTurn(harness, { chatId, runId: testRunId('run-style-fresh-2'), text: 'second noask', config: context });
+      await runTurn(harness, { chatId, runId: testRunId('run-style-fresh-3'), text: 'third noask', config: context });
 
       const [first, second, third] = promptFrames(harness.frames);
       expect(resourcesOf(first)).toEqual([
@@ -3222,9 +3254,14 @@ describe('authentication, initialize and prompt content', () => {
       const harness = await startHarness({ idleTimeout: 50 });
       const chatId = 'chat-style-resumed';
 
-      await runTurn(harness, { chatId, runId: 'run-style-resumed-1', text: 'noask', config: context });
+      await runTurn(harness, { chatId, runId: testRunId('run-style-resumed-1'), text: 'noask', config: context });
       await until(async () => sent(harness.frames, 'session/close') === 1, 'the idle eviction');
-      await runTurn(harness, { chatId, runId: 'run-style-resumed-2', text: 'second noask', config: context });
+      await runTurn(harness, {
+        chatId,
+        runId: testRunId('run-style-resumed-2'),
+        text: 'second noask',
+        config: context,
+      });
 
       expect(sent(harness.frames, 'session/resume')).toBe(1);
       expect(sent(harness.frames, 'session/new')).toBe(1);
@@ -3257,7 +3294,7 @@ describe('authentication, initialize and prompt content', () => {
         agentId: 'codex',
         agent: { kind: 'acp', id: 'codex' },
         chatId: 'chat-style-lost',
-        runId: 'run-style-lost',
+        runId: testRunId('run-style-lost'),
         attempt: 1,
         message: { id: 'user-1', role: 'user', content: 'noask' },
         config: { systemPrompt: '', toolChoice: 'auto' },
@@ -3286,8 +3323,8 @@ describe('authentication, initialize and prompt content', () => {
       const harness = await startHarness({ agents: [textOnly] });
       const chatId = 'chat-style-text';
 
-      await runTurn(harness, { chatId, runId: 'run-style-text-1', text: 'noask', config: context });
-      await runTurn(harness, { chatId, runId: 'run-style-text-2', text: 'second noask', config: context });
+      await runTurn(harness, { chatId, runId: testRunId('run-style-text-1'), text: 'noask', config: context });
+      await runTurn(harness, { chatId, runId: testRunId('run-style-text-2'), text: 'second noask', config: context });
 
       const [first, second] = promptFrames(harness.frames);
       expect(first).not.toContain('"type":"resource"');
@@ -3331,16 +3368,16 @@ describe('authentication, initialize and prompt content', () => {
         .map(
           ({ sequence, at, ...body }) =>
             /* Each phone turn opened its own incarnation there, so each is its own term. */
-            `${JSON.stringify({ version: 1, leaderEpoch: `phone-${String(Math.floor(sequence / 2))}`, sequence: sequence % 2, recordedAt: at, runId: `phone-run-${String(Math.floor(sequence / 2))}`, ...body })}\n`,
+            `${JSON.stringify({ version: 1, leaderEpoch: `phone-${String(Math.floor(sequence / 2))}`, sequence: sequence % 2, recordedAt: at, runId: testRunId(`phone-run-${String(Math.floor(sequence / 2))}`), ...body })}\n`,
         )
         .join('');
     const earlier = new Date(Date.now() - 60_000).toISOString();
     await writeFile(join(segments, 'device-phone.jsonl'), phoneRows([[earlier, 'from the phone', 'phone answer']]));
 
-    await runTurn(harness, { chatId, runId: 'run-handoff-1', text: 'first noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-handoff-1'), text: 'first noask' });
     /* The session's own later turns carry markers without its id: they are still its turns. */
-    await runTurn(harness, { chatId, runId: 'run-handoff-2', text: 'second noask' });
-    await runTurn(harness, { chatId, runId: 'run-handoff-3', text: 'third noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-handoff-2'), text: 'second noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-handoff-3'), text: 'third noask' });
     const later = new Date(Date.now() + 1000).toISOString();
     await writeFile(
       join(segments, 'device-phone.jsonl'),
@@ -3349,7 +3386,7 @@ describe('authentication, initialize and prompt content', () => {
         [later, 'phone again', 'second phone answer'],
       ]),
     );
-    await runTurn(harness, { chatId, runId: 'run-handoff-4', text: 'fourth noask' });
+    await runTurn(harness, { chatId, runId: testRunId('run-handoff-4'), text: 'fourth noask' });
 
     const [first, second, third, fourth] = promptFrames(harness.frames);
     expect(first).toContain('tau://chat-handoff');
@@ -3371,7 +3408,7 @@ describe('authentication, initialize and prompt content', () => {
 
     await runTurn(harness, {
       chatId: 'chat-text-context',
-      runId: 'run-text-context',
+      runId: testRunId('run-text-context'),
       text: 'noask',
       config: {
         contextPayload: {
@@ -3395,8 +3432,18 @@ describe('authentication, initialize and prompt content', () => {
     const instructions = 'Label every hole with its thread size.';
     const config = { contextPayload: { memory: { 'AGENTS.md': instructions } } };
 
-    await runTurn(harness, { chatId: 'chat-memory-only', runId: 'run-memory-only-1', text: 'noask', config });
-    await runTurn(harness, { chatId: 'chat-memory-only', runId: 'run-memory-only-2', text: 'second noask', config });
+    await runTurn(harness, {
+      chatId: 'chat-memory-only',
+      runId: testRunId('run-memory-only-1'),
+      text: 'noask',
+      config,
+    });
+    await runTurn(harness, {
+      chatId: 'chat-memory-only',
+      runId: testRunId('run-memory-only-2'),
+      text: 'second noask',
+      config,
+    });
 
     const [first, second] = promptFrames(harness.frames);
     /* The first prompt carries the session's guidance and reply style, and nothing for the record. */
@@ -3427,7 +3474,7 @@ describe('authentication, initialize and prompt content', () => {
       agentId: fakeAgent.id,
       agent: { kind: 'acp', id: fakeAgent.id },
       chatId: 'chat-placed',
-      runId: 'run-placed',
+      runId: testRunId('run-placed'),
       attempt: 1,
       root: placedRoot,
       message: { id: 'user-placed', role: 'user', content: 'noask' },
@@ -3462,7 +3509,7 @@ describe('authentication, initialize and prompt content', () => {
       agentId: fakeAgent.id,
       agent: { kind: 'acp', id: fakeAgent.id },
       chatId: 'chat-resource',
-      runId: 'run-resource',
+      runId: testRunId('run-resource'),
       attempt: 1,
       message: {
         id: 'user-resource',
@@ -3494,7 +3541,7 @@ describe('authentication, initialize and prompt content', () => {
       agentId: agent.id,
       agent: { kind: 'acp', id: agent.id },
       chatId: 'chat-image',
-      runId: 'run-image',
+      runId: testRunId('run-image'),
       attempt: 1,
       message: {
         id: 'user-image',
@@ -3549,7 +3596,7 @@ describe('authentication, initialize and prompt content', () => {
         agentId: seeing.id,
         agent: { kind: 'acp', id: seeing.id },
         chatId: 'chat-mixed-media',
-        runId: 'run-mixed-media',
+        runId: testRunId('run-mixed-media'),
         attempt: 1,
         message: {
           id: 'user-mixed-media',
@@ -3638,7 +3685,11 @@ describe('external turns through the revision port', () => {
   it('records one finalized revision for an external turn on the live checkout', async () => {
     const harness = await startHarness({ revisions: true });
 
-    await runTurn(harness, { chatId: 'chat-rev-direct', runId: 'run-rev-direct', text: 'noask direct turn' });
+    await runTurn(harness, {
+      chatId: 'chat-rev-direct',
+      runId: testRunId('run-rev-direct'),
+      text: 'noask direct turn',
+    });
     await until(async () => harness.settlements.length > 0, 'the turn to settle its revision');
 
     /* Non-branching placement (D7/I18): the agent worked in the project itself,
@@ -3649,16 +3700,16 @@ describe('external turns through the revision port', () => {
     expect(harness.settlements[0]).toMatchObject({
       type: 'turn.finalized',
       chatId: 'chat-rev-direct',
-      runId: 'run-rev-direct',
+      runId: testRunId('run-rev-direct'),
       branch: 'main',
       changedPaths: ['hello.txt'],
       trigger: 'turn',
-      runIds: ['run-rev-direct'],
+      runIds: [testRunId('run-rev-direct')],
     });
 
     const revision = await recordedRevision(harness.workspaceRoot);
     expect(revision?.tree.get('hello.txt')).toBe('noask direct turn');
-    expect(revision?.provenance).toMatchObject({ source: 'agent', runId: 'run-rev-direct' });
+    expect(revision?.provenance).toMatchObject({ source: 'agent', runId: testRunId('run-rev-direct') });
 
     /* The turn's lease is retired with it, and no directory is left behind:
      * `.tau/runs` is the only place a turn ever wrote outside the tree (S7). */
@@ -3675,7 +3726,7 @@ describe('external turns through the revision port', () => {
       const harness = await startHarness({ revisions: true });
       const chatId = 'chat-selected';
       if (previousTurn) {
-        await runTurn(harness, { chatId, runId: 'run-prior', text: 'noask original branch' });
+        await runTurn(harness, { chatId, runId: testRunId('run-prior'), text: 'noask original branch' });
         await until(async () => harness.settlements.length > 0, 'prior turn settlement');
       }
       await mkdir(join(harness.workspaceRoot, '.tau/chats', chatId), { recursive: true });
@@ -3691,12 +3742,12 @@ describe('external turns through the revision port', () => {
         }),
       );
       /* The start is answered at its intent row; the placement's refusal ends the run with its code (HD-3, TS-R12). */
-      await runTurn(harness, { chatId, runId: 'run-selected', text: 'noask selected branch' });
+      await runTurn(harness, { chatId, runId: testRunId('run-selected'), text: 'noask selected branch' });
       const events = await readLog(harness.workspaceRoot, chatId);
       expect(events).toContainEqual(
         expect.objectContaining({
           type: 'run.lifecycle',
-          runId: 'run-selected',
+          runId: testRunId('run-selected'),
           state: 'failed',
           detail: expect.objectContaining({ code: 'CHECKOUT_UNKNOWN' }) as unknown,
         }),
@@ -3711,7 +3762,7 @@ describe('external turns through the revision port', () => {
 
     await runTurn(harness, {
       chatId: 'chat-rev-second',
-      runId: 'run-rev-second-1',
+      runId: testRunId('run-rev-second-1'),
       text: 'noask first turn',
     });
     await until(async () => harness.settlements.length > 0, 'the first turn to settle its revision');
@@ -3720,7 +3771,7 @@ describe('external turns through the revision port', () => {
 
     await runTurn(harness, {
       chatId: 'chat-rev-second',
-      runId: 'run-rev-second-2',
+      runId: testRunId('run-rev-second-2'),
       text: 'noask second turn',
     });
     await until(async () => harness.settlements.length > 1, 'the second turn to settle its revision');
@@ -4050,11 +4101,11 @@ describe('ACP session ownership', () => {
     const chatId = 'chat-capability-expiry';
     await harness.launcher.execute({
       type: 'start',
-      commandId: 'cmd-start',
+      commandId: testCommandId('cmd-start'),
       payload: {
         trigger: 'submit',
         chatId,
-        runId: 'run-expiry',
+        runId: testRunId('run-expiry'),
         message: { id: 'user-1', role: 'user', content: `noask mcp mcp-when:${gate}` },
         config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
       },

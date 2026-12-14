@@ -23,6 +23,7 @@ import type { AdmissionFacts } from '#machines/admission.logic.js';
 import type { editorMachine } from '#machines/editor.machine.js';
 import { composerBindingDeadline, outboxWriteFailedStatus, startOutboxLane } from '#runtime/project-runtime.outbox.js';
 import type { OutboxPorts } from '#runtime/project-runtime.outbox.js';
+import { testRunId } from '#services/agent-ids.fixture.js';
 
 /* One device: its Home filesystem (shared by its tabs), its lock table, and a write that can be made to fail. */
 const device = () => {
@@ -130,7 +131,7 @@ const tab = (
         const id = d.nextId();
         return store.enqueue({
           id,
-          requestId: `req_${id}`,
+          requestId: testRunId(id),
           message: { id, role: 'user', parts: [{ type: 'text', text }] },
         });
       },

@@ -35,6 +35,7 @@ import { createPortableId, transportFailureOfRun } from '#harness/session-record
 import type { ChatRunServices, DriverHandle, DriverReport } from '#host/chat-run-effects.js';
 import type { ChatRunKind, ChatRunOutcomeEvent, ChatRunRow } from '#host/chat-run-events.js';
 import { createChatRunRegistry } from '#host/chat-run-registry.js';
+import type { ChatRunRefusal } from '#host/chat-run-registry.js';
 import type { ExternalAgentPort, ExternalRunKind, TauAgentAdmissionConfig } from '#host/external-agent.js';
 import { startExternalTurn } from '#host/external-turn.driver.js';
 import {
@@ -105,19 +106,21 @@ import type { InvocationResolution } from '#wire/gateway.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import { turnSettlementSchema } from '#wire/settlement.schema.js';
+import { commandIdFrom, generateCommandId, runIdSchema, startCommandIdOf } from '#wire/ids.js';
+import type { CommandId, RunId } from '#wire/ids.js';
 
 /** One client-generated turn admitted to the portable host. @public */
 type TauAgentTurnRequestBase = {
   readonly chatId: string;
-  readonly runId: string;
+  readonly runId: RunId;
   readonly message: UserProviderMessage;
   readonly config?: TauAgentAdmissionConfig | undefined;
   /** The gesture's key, stamped on the admission's rows so a re-send answers from the applied set (D15). */
-  readonly commandId?: string | undefined;
+  readonly commandId?: CommandId | undefined;
 };
 
 /** A command's key, for the host verbs a keyed command drives (D15, SC-R7). @public */
-export type CommandKey = Readonly<{ commandId?: string | undefined }>;
+export type CommandKey = Readonly<{ commandId?: CommandId | undefined }>;
 
 /** Trigger-aware admission with an explicit retained prefix for rewind operations. @public */
 export type TauAgentTurnRequest = TauAgentTurnRequestBase &
@@ -280,15 +283,15 @@ export type TauAgentHost = {
    */
   markAbandoned(chatId: string): Promise<HostRunSnapshot | undefined>;
   /** Abort an active run, durably pause it, and wait through the W5 port. A legacy verb over {@link TauAgentHost.command}, kept for W7's host tests; it goes with them. */
-  interrupt(request: InterruptRequest & CommandKey): Promise<InterruptResolution>;
+  interrupt(request: InterruptRequest & { readonly runId: RunId } & CommandKey): Promise<InterruptResolution>;
   /** Resolve a W5 request from an external presenter; settles once the resolution row is durable (SC-R9). A legacy verb over {@link TauAgentHost.command}, kept for W7's host tests; it goes with them. */
-  resolveInterrupt(resolution: InterruptResolution & { readonly runId: string } & CommandKey): Promise<void>;
+  resolveInterrupt(resolution: InterruptResolution & { readonly runId: RunId } & CommandKey): Promise<void>;
   /** Return unresolved W5 requests for one run. */
   pendingInterrupts(runId: string): Promise<readonly InterruptRequest[]>;
   /** Queue steering on an active run. A legacy verb over {@link TauAgentHost.command}; nothing calls it any more. */
-  steer(input: { readonly runId: string; readonly message: string }): Promise<void>;
+  steer(input: { readonly runId: RunId; readonly message: string }): Promise<void>;
   /** Cancel an active run without creating an approval request, then wait out its settlement. A legacy verb over {@link TauAgentHost.command}, kept for W7's host tests; it goes with them. */
-  cancel(input: { readonly runId: string } & CommandKey): Promise<void>;
+  cancel(input: { readonly runId: RunId } & CommandKey): Promise<void>;
   /** Rebuild the current run projection from W1, refusing `NO_RUN_ADMITTED` when there is none. */
   snapshot(chatId: string): Promise<HostRunSnapshot>;
   /** The same projection as {@link TauAgentHost.snapshot}, answering `undefined` rather than refusing. */
@@ -317,7 +320,7 @@ export type TauAgentHost = {
    * Open the chat's incarnation and wait until it serves: its opening abandons a run no driver holds and reconciles
    * before any command (W6 RH-R9, W7 RA-R9). The claim, never a read, writes those rows.
    */
-  claim(chatId: string): Promise<Readonly<{ takeover: boolean }> | Readonly<{ refused: CommandAnswer }>>;
+  claim(chatId: string): Promise<Readonly<{ takeover: boolean }> | Readonly<{ refused: ChatRunRefusal }>>;
   /** Abort one chat and close its cached appender after leadership loss. */
   relinquish(chatId: string): Promise<void>;
   /**
@@ -742,6 +745,21 @@ const isLostReply = (ended: AgentRunOutcome): boolean => {
 
 const coded = (code: string, message: string, fields: Readonly<Record<string, unknown>> = {}): Error =>
   Object.assign(new Error(message), { code, ...fields });
+
+/**
+ * A run the log names, read as a run id. A run admitted before run ids had their own prefix holds a `req_` id, which is
+ * no run id (operator ruling OQ-B5): a command about it is refused here, never sent.
+ */
+const storedRunId = (runId: string): RunId => {
+  const parsed = runIdSchema.safeParse(runId);
+  if (!parsed.success) {
+    throw coded(
+      'COMMAND_UNREADABLE' satisfies RefusalCode,
+      `Run ${runId} was recorded by an earlier version of Tau and cannot continue. Send the message again as a new turn.`,
+    );
+  }
+  return parsed.data;
+};
 
 /**
  * The billing mode a run recorded (I3): the `deployment` of its first `run.lifecycle` row that names one, so a later row
@@ -1425,7 +1443,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
   const answerApprovals = async (
     chatId: string,
     runId: string,
-    selection: Readonly<{ commandId: string | undefined; scanned: () => void }>,
+    selection: Readonly<{ commandId: CommandId | undefined; scanned: () => void }>,
   ): Promise<void> => {
     const { answerApproval } = options.toolRegistry;
     if (answerApproval === undefined) {
@@ -1545,10 +1563,11 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       const ask = async (): Promise<never> => {
         const answer = await execute({
           type: 'interrupt',
-          commandId: `approval:${key.runId}/${String(key.attempt)}/${invocation.toolCallId}`,
+          /* One key per tool call of an attempt, so asking again answers from the applied set. */
+          commandId: await commandIdFrom(`approval:${key.runId}/${String(key.attempt)}/${invocation.toolCallId}`),
           payload: {
             chatId: key.chatId,
-            runId: key.runId,
+            runId: storedRunId(key.runId),
             interruptId: createId(),
             kind: 'approval',
             prompt: request.prompt,
@@ -1958,7 +1977,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
   const dispatches = new Map<string, Dispatch>();
   /** Each command a dispatch sent on to the registry, until its answer settles: a copy of it is a replay (round 22). */
   const reachedCommands = new Map<string, Promise<CommandAnswer>>();
-  const releaseReached = async (commandId: string, sent: Promise<CommandAnswer>): Promise<void> => {
+  const releaseReached = async (commandId: CommandId, sent: Promise<CommandAnswer>): Promise<void> => {
     await absorbed(sent);
     if (reachedCommands.get(commandId) === sent) {
       reachedCommands.delete(commandId);
@@ -1974,7 +1993,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    * command answered before it reached the registry (superseded by a Stop, refused by a check).
    */
   const releaseDispatch = async (
-    commandId: string,
+    commandId: CommandId,
     dispatch: Dispatch,
     answer: Promise<CommandAnswer> | undefined,
   ): Promise<void> => {
@@ -1986,7 +2005,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     }
   };
   /** An admission's segment read, once per dispatch, and always bounded ({@link boundedRefresh}). */
-  const refreshFor = async (log: DurableEventLog, commandId: string): Promise<void> => {
+  const refreshFor = async (log: DurableEventLog, commandId: CommandId): Promise<void> => {
     const dispatch = dispatches.get(commandId);
     if (dispatch?.refreshed === log) {
       return;
@@ -2093,7 +2112,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
   const admitAcross = async (
     chatId: string,
     log: DurableEventLog,
-    command: Readonly<{ commandId: string; runId: string; verb: AdmissionVerb; dispatch: Dispatch }>,
+    command: Readonly<{ commandId: CommandId; runId: string; verb: AdmissionVerb; dispatch: Dispatch }>,
   ): Promise<void> => {
     const { dispatch } = command;
     let runs: readonly ForeignRun[] = [];
@@ -2176,7 +2195,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
   const admitOnce = async (
     chatId: string,
     log: DurableEventLog,
-    command: Readonly<{ commandId: string; runId: string; verb: AdmissionVerb }>,
+    command: Readonly<{ commandId: CommandId; runId: string; verb: AdmissionVerb }>,
   ): Promise<void> => {
     const dispatch = dispatches.get(command.commandId) ?? {};
     if (dispatch.admitted !== true) {
@@ -2185,7 +2204,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
   };
   const admitBeforeRegistry = (
     command: Readonly<{
-      commandId: string;
+      commandId: CommandId;
       type: 'start' | 'resume';
       payload: Readonly<{ chatId: string; runId: string }>;
     }>,
@@ -2277,7 +2296,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    * @returns The refusal, or `undefined` to apply it.
    */
   const admitApproval = async (
-    { commandId, chatId, runId }: Readonly<{ commandId: string; chatId: string; runId: string }>,
+    { commandId, chatId, runId }: Readonly<{ commandId: CommandId; chatId: string; runId: string }>,
     dispatch: Dispatch,
   ): Promise<CommandAnswer | undefined> => {
     const store = storeOf(chatId);
@@ -3239,7 +3258,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
           };
           void reportEnding();
           return {
-            steer: (commandId: string, text: string) => {
+            steer: (commandId: CommandId, text: string) => {
               session.steer(text, `steer:${commandId}`);
             },
             abort: () => {
@@ -3283,7 +3302,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     }
   };
 
-  const refusal = (answer: CommandAnswer): Error | undefined =>
+  const refusal = (answer: CommandAnswer | ChatRunRefusal): Error | undefined =>
     answer.status === 'refused'
       ? coded(answer.code, answer.message, {
           ...answer.details,
@@ -3562,7 +3581,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     command: execute,
     admit: async (request) => {
       assertOpen();
-      const commandId = request.commandId ?? `start:${request.runId}`;
+      const commandId = request.commandId ?? startCommandIdOf(request.runId);
       if (request.config !== undefined) {
         legacyConfigs.set(commandId, request.config);
       }
@@ -3604,16 +3623,17 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       }
       assertOpen();
       const ledger = await ledgerOf(chatId);
-      const runId = ledger.currentRunId;
-      if (runId === undefined) {
+      const current = ledger.currentRunId;
+      if (current === undefined) {
         if (ledger.position.cursor === 0) {
           throw coded('NO_RUN_ADMITTED' satisfies RefusalCode, `Chat ${chatId} has no durable session log.`);
         }
         return messagesOf(chatId);
       }
+      const runId = storedRunId(current);
       const answer = await execute({
         type: 'resume',
-        commandId: key?.commandId ?? createId(),
+        commandId: key?.commandId ?? generateCommandId(),
         payload: { chatId, runId },
       });
       const refused = refusal(answer);
@@ -3659,7 +3679,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       const chatId = chatOfRun(request.runId);
       const answer = await execute({
         type: 'interrupt',
-        commandId: commandId ?? createId(),
+        commandId: commandId ?? generateCommandId(),
         payload: {
           chatId,
           runId: request.runId,
@@ -3698,7 +3718,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       }
       const answer = await execute({
         type: 'resolve-interrupt',
-        commandId: commandId ?? createId(),
+        commandId: commandId ?? generateCommandId(),
         payload: {
           chatId,
           runId,
@@ -3718,7 +3738,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       assertOpen();
       const answer = await execute({
         type: 'steer',
-        commandId: createId(),
+        commandId: generateCommandId(),
         payload: { chatId: chatOfRun(runId), runId, message },
       });
       const refused = refusal(answer);
@@ -3732,7 +3752,11 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       if (chatId === undefined) {
         return;
       }
-      const answer = await execute({ type: 'cancel', commandId: commandId ?? createId(), payload: { chatId, runId } });
+      const answer = await execute({
+        type: 'cancel',
+        commandId: commandId ?? generateCommandId(),
+        payload: { chatId, runId },
+      });
       if (answer.status === 'refused' && (answer.code === 'HOST_CLOSED' || answer.code === 'LEADERSHIP_LOST')) {
         throw refusal(answer) ?? coded('HOST_FAULT', 'The cancel was refused.');
       }
@@ -3821,7 +3845,6 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       if (closed) {
         return {
           refused: {
-            commandId: 'claim',
             generation: 0,
             status: 'refused',
             effect: 'not-applied',

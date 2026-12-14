@@ -89,7 +89,11 @@ import type {
   SoleCopyCancellation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
-import { permanentDeleteRouteKeys, recoveryRouteKeys } from '#types/pending-project-operation.types.js';
+import {
+  operationIdSchema,
+  permanentDeleteRouteKeys,
+  recoveryRouteKeys,
+} from '#types/pending-project-operation.types.js';
 import type {
   ProjectLibraryEntry,
   ProjectLibraryState,
@@ -766,6 +770,7 @@ export const commitPendingProjectOperation = async (
   { fileManager, worker, chatStore, queryClient, failedOperationIds, releaseIntent }: CommitIo,
   operation: PendingProjectOperation,
 ): Promise<CommitOutcome> => {
+  refuseUnreadableOperationIds(operation);
   if (operation.kind === 'permanent-delete') {
     let result;
     try {
@@ -924,6 +929,27 @@ export const commitPendingProjectOperation = async (
     void requestHomeStoragePersistence();
   }
   return { status: 'committed' };
+};
+
+/**
+ * Refuse a journal row whose operation ids do not parse (branded ids ID2): one journaled before operations had their
+ * own prefix holds a request id, and is refused rather than migrated (operator ruling OQ-B5). Nothing is touched: the
+ * row fails as a local-state error, still lists, and the person can discard it.
+ *
+ * @param operation - The journaled operation.
+ * @throws {PendingProjectRecoveryError} `local-state-error` when its id, or its import staging's, is not an operation id.
+ */
+const refuseUnreadableOperationIds = (operation: PendingProjectOperation): void => {
+  const ids = [
+    operation.operationId,
+    ...(operation.kind === 'create' && operation.staging !== undefined ? [operation.staging.operationId] : []),
+  ];
+  for (const id of ids) {
+    const parsed = operationIdSchema.safeParse(id);
+    if (!parsed.success) {
+      throw new PendingProjectRecoveryError('local-state-error', { cause: parsed.error });
+    }
+  }
 };
 
 /** A commit's failure as the recovery machine counts it. */

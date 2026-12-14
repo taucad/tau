@@ -11,7 +11,9 @@ import { createAgentLauncher } from '@taucad/agent-host/launcher';
 import { createNodeChatStore } from '@taucad/agent-host/node';
 import { createBrowserChatStore } from '@taucad/agent-host/browser';
 import { createTauCloudGatewayModelTransport } from '@taucad/agent-host';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 import type { HostCommand } from '@taucad/agent-host/wire';
+import { testRunId } from '#services/agent-ids.fixture.js';
 import type { AgentHostTransport } from '@taucad/chat-ui/services/agent-host-transport';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
@@ -133,7 +135,7 @@ describe('the first read of an empty log, through the real launcher (difference 
         await store.requestTurn(chatId, send('s'));
         await vi.waitFor(
           () => {
-            expect(executed.map((command) => command.commandId)).toContain('req_s');
+            expect(executed.map((command) => command.commandId)).toContain(startCommandIdOf(testRunId('s')));
           },
           { timeout: 5000 },
         );
@@ -189,7 +191,7 @@ describe('the first read of an empty log, through the real launcher (difference 
       await store.requestTurn(chatId, send('s'));
       await vi.waitFor(
         () => {
-          expect(executed.map((command) => command.commandId)).toContain('req_s');
+          expect(executed.map((command) => command.commandId)).toContain(startCommandIdOf(testRunId('s')));
         },
         { timeout: 5000 },
       );

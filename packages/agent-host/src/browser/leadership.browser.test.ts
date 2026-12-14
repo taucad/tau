@@ -24,6 +24,7 @@ import {
   wait,
 } from '#browser/test/leadership.binding.fixture.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
+import { testCommandId } from '#test/wire-ids.fixture.js';
 
 afterEach(closePorts);
 
@@ -52,7 +53,9 @@ describe('browser leadership (RH-A3)', () => {
     const leader = await playLeader(project, 'chat-1');
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project, canSteal: true });
-    const answered = port.execute('chat-1', cancelCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute('chat-1', cancelCommand(testCommandId('cmd-1'), 'chat-1'), async () =>
+      applied(testCommandId('cmd-1'), 0),
+    );
     leader.heartbeat();
     await until(() => leader.commands.length > 0);
 
@@ -60,7 +63,7 @@ describe('browser leadership (RH-A3)', () => {
      * log's next epoch, whose claim fences tab A's view (RH-R9, RH-R12). */
     const answer = await answered;
 
-    expect(answer).toMatchObject({ status: 'applied', commandId: 'cmd-1', generation: 5 });
+    expect(answer).toMatchObject({ status: 'applied', commandId: testCommandId('cmd-1'), generation: 5 });
     expect(leader.stolen()).toBe(true);
     expect(calls).toEqual(expect.arrayContaining(['openView', 'assume', 'claim', 'execute']));
     leader.close();
@@ -71,7 +74,9 @@ describe('browser leadership (RH-A3)', () => {
     const leader = await playLeader(project, 'chat-1');
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project, canSteal: false });
-    const answered = port.execute('chat-1', cancelCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute('chat-1', cancelCommand(testCommandId('cmd-1'), 'chat-1'), async () =>
+      applied(testCommandId('cmd-1'), 0),
+    );
     leader.heartbeat();
     await until(() => leader.commands.length > 0);
 
@@ -81,7 +86,7 @@ describe('browser leadership (RH-A3)', () => {
 
     /* Tab A thaws and answers the forwarded command under its own run. */
     leader.heartbeat();
-    leader.answer(leader.commands[0]!.corr, applied('cmd-1', 1));
+    leader.answer(leader.commands[0]!.corr, applied(testCommandId('cmd-1'), 1));
 
     expect(await answered).toMatchObject({ status: 'applied', generation: 1 });
     expect(leader.stolen()).toBe(false);
@@ -118,7 +123,9 @@ describe('browser leadership (RH-A3)', () => {
     const clock = new StepClock();
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project, canSteal: true, clock });
-    const answered = port.execute('chat-1', cancelCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute('chat-1', cancelCommand(testCommandId('cmd-1'), 'chat-1'), async () =>
+      applied(testCommandId('cmd-1'), 0),
+    );
     leader.heartbeat();
     await until(() => leader.commands.length > 0);
 
@@ -127,7 +134,7 @@ describe('browser leadership (RH-A3)', () => {
     clock.set(clock.now() + 10_000);
     await wait(20);
     leader.heartbeat();
-    leader.answer(leader.commands[0]!.corr, applied('cmd-1', 1));
+    leader.answer(leader.commands[0]!.corr, applied(testCommandId('cmd-1'), 1));
 
     expect(await answered).toMatchObject({ status: 'applied', generation: 1 });
     expect(leader.stolen()).toBe(false);

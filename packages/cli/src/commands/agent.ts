@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 
 import { defineCommand } from 'citty';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import type { CommandAnswer } from '@taucad/agent-host/wire';
+import { generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
+import type { CommandAnswer, RunId } from '@taucad/agent-host/wire';
 
 import {
   eventLine,
@@ -268,7 +269,7 @@ const runCommand = defineCommand({
   },
   async run({ args }) {
     const prompt = await readPrompt({ prompt: args.prompt, file: args.file });
-    const runId = randomUUID();
+    const runId = generateRunId();
     const jsonl = args.jsonl === true;
     if (args.agent === undefined && args.model !== undefined) {
       throw cliError(
@@ -283,7 +284,7 @@ const runCommand = defineCommand({
        * a start that already landed answers `replayed` instead of a second run. */
       const started = await sendCommand(client, {
         type: 'start',
-        commandId: randomUUID(),
+        commandId: generateCommandId(),
         payload: {
           chatId: args.chat,
           runId,
@@ -354,8 +355,9 @@ const cancelCommand = defineCommand({
   },
   args: { chat: chatArgument, run: runArgument, host: hostArgument, json: jsonArgument },
   async run({ args }) {
+    const runId = asRunId(args.run);
     const answer = await withChannel(args.host, async (client) =>
-      sendCommand(client, { type: 'cancel', commandId: randomUUID(), payload: { chatId: args.chat, runId: args.run } }),
+      sendCommand(client, { type: 'cancel', commandId: generateCommandId(), payload: { chatId: args.chat, runId } }),
     );
     await reportOperation({ operation: 'cancel', runId: args.run, answer, json: args.json === true });
     /* A durable answer is the terminal row itself (I18); one that recorded
@@ -384,16 +386,36 @@ const steerCommand = defineCommand({
     json: jsonArgument,
   },
   async run({ args }) {
+    const runId = asRunId(args.run);
     const answer = await withChannel(args.host, async (client) =>
       sendCommand(client, {
         type: 'steer',
-        commandId: randomUUID(),
-        payload: { chatId: args.chat, runId: args.run, message: args.message },
+        commandId: generateCommandId(),
+        payload: { chatId: args.chat, runId, message: args.message },
       }),
     );
     await reportOperation({ operation: 'steer', runId: args.run, answer, json: args.json === true });
   },
 });
+
+/**
+ * Parse a run id typed on the command line, so a malformed one is a usage error here rather than a host refusal.
+ *
+ * @internal
+ * @param value - The positional argument as typed.
+ * @returns The run id.
+ */
+export const asRunId = (value: string): RunId => {
+  const parsed = runIdSchema.safeParse(value);
+  if (parsed.success) {
+    return parsed.data;
+  }
+  throw cliError(
+    'RUN_ID_INVALID',
+    `"${oneLine(value)}" is not a run id. Pass the run id \`tau agent run\` printed (run_ and 21 letters or digits).`,
+    exitCodes.usage,
+  );
+};
 
 /**
  * Narrow a positional outcome to the three the wire accepts.
@@ -433,6 +455,7 @@ const respondCommand = defineCommand({
   },
   async run({ args }) {
     const outcome = asInterruptOutcome(args.outcome);
+    const runId = asRunId(args.run);
 
     const answer = await withChannel(args.host, async (client) => {
       const pending = await pendingInterrupts({ client, chatId: args.chat });
@@ -445,10 +468,10 @@ const respondCommand = defineCommand({
       }
       return sendCommand(client, {
         type: 'resolve-interrupt',
-        commandId: randomUUID(),
+        commandId: generateCommandId(),
         payload: {
           chatId: args.chat,
-          runId: args.run,
+          runId,
           interruptId: args.interrupt,
           outcome,
           ...(args.option === undefined ? {} : { optionId: args.option }),

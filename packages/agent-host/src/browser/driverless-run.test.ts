@@ -34,6 +34,7 @@ import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -149,7 +150,7 @@ describe('a run no driver holds', () => {
     await readUntilEnded(viewer, fileSystem, chatId);
 
     expect(lastLifecycle(fileSystem, chatId)).toMatchObject({
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       state: 'failed',
       detail: { code: 'RUN_ABANDONED' },
     });
@@ -159,7 +160,7 @@ describe('a run no driver holds', () => {
     const { fileSystem, storage } = fillable();
     const chatId = 'chat-storage-full';
     const { launcher, streaming, release } = launchGated(fileSystem);
-    expect(await start(launcher, chatId, 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await start(launcher, chatId, testRunId('run-1'))).toMatchObject({ status: 'applied' });
     await streaming;
     /* The origin fills while the model answers: the run's next row is refused, and not by a fence. */
     storage.full = true;
@@ -171,16 +172,16 @@ describe('a run no driver holds', () => {
     storage.full = false;
     await readUntilEnded(launcher, fileSystem, chatId);
 
-    expect(lastLifecycle(fileSystem, chatId)).toMatchObject({ runId: 'run-1', state: 'failed' });
+    expect(lastLifecycle(fileSystem, chatId)).toMatchObject({ runId: testRunId('run-1'), state: 'failed' });
     await until(async () => !(await lockHeld(chatId)));
-    expect(await start(launcher, chatId, 'run-2')).toMatchObject({ status: 'applied' });
+    expect(await start(launcher, chatId, testRunId('run-2'))).toMatchObject({ status: 'applied' });
   });
 
   it('should be asked for at a bounded rate while storage keeps refusing the write that would end it', async () => {
     const { fileSystem, storage } = fillable();
     const chatId = 'chat-storage-stays-full';
     const { launcher, streaming, release } = launchGated(fileSystem);
-    expect(await start(launcher, chatId, 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await start(launcher, chatId, testRunId('run-1'))).toMatchObject({ status: 'applied' });
     await streaming;
     storage.full = true;
     release();

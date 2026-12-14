@@ -20,6 +20,7 @@
  */
 
 import { setup, types } from 'xstate';
+import type { AnyActor, EventObject, MachineContext, Sources, StateMachine, StateSchema } from 'xstate';
 
 import { chatRunState, executionRefusal, reopens } from '#log/chat-ledger.js';
 import type { ChatLedger, LogRowBody, RunEntry } from '#log/chat-ledger.js';
@@ -29,16 +30,19 @@ import { chatRunCommandSchemas } from '#host/chat-run-events.js';
 import type {
   ApprovalRequest,
   ApprovalResolution,
+  ChatRunCommandFrame,
   ChatRunEffectArgs,
   ChatRunHostEvent,
   ChatRunKind,
   ChatRunOutcomeEvent,
   ChatRunRow,
+  ChatRunVerb,
   DriverOutcome,
   HeldCommand,
 } from '#host/chat-run-events.js';
 import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import type { CommandId } from '#wire/ids.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 
@@ -119,7 +123,7 @@ const branches = <F>(
 type Ending = Readonly<{
   reason: 'ended' | 'cancel' | 'interrupt' | 'close' | 'refused';
   /** The cancel or interrupt the ending rows answer. */
-  commandId?: string;
+  commandId?: CommandId;
   /** What the cancel asked beyond a Stop ({@link CancelCause}). */
   cause?: CancelCause;
   interrupt?: Readonly<{ interruptId: string; kind: string; prompt: string; payload?: JsonValue }>;
@@ -132,7 +136,7 @@ type Ending = Readonly<{
 
 /** The run slot: required in `reserving`, `running` and `ending` (MC-R26). Memory-only (D3). */
 type Slot = Readonly<{
-  commandId: string;
+  commandId: CommandId;
   verb: 'start' | 'resume';
   kind: ChatRunKind;
   /** Attempt `0` until the intent rows are durable and the ledger names it. */
@@ -149,9 +153,9 @@ type Slot = Readonly<{
   ending?: Ending;
   held: readonly HeldCommand[];
   /** Steers forwarded to the driver whose rows are not yet durable (RA-R10). */
-  steers: readonly string[];
+  steers: readonly CommandId[];
   /** An external request's resolution waiting for its rows. */
-  decision?: Readonly<{ commandId: string; resolution: ApprovalResolution }>;
+  decision?: Readonly<{ commandId: CommandId; resolution: ApprovalResolution }>;
   /**
    * The external requests this attempt wrote, including any whose batch is ordered but not yet committed to the
    * ledger: the ending resolves them too (NoPendingAfterEnd).
@@ -163,7 +167,7 @@ type Slot = Readonly<{
 type Settle = Readonly<{ key: TurnAttemptKey; cut: boolean; answered: boolean; row?: TurnSettlementRow }>;
 
 /** A decision batch written outside a slot: a paused run's resolution or cancel. */
-type Write = Readonly<{ commandId: string }>;
+type Write = Readonly<{ commandId: CommandId }>;
 
 type ChatRunContext = Readonly<{
   chatId: string;
@@ -211,7 +215,11 @@ const minted = (context: ChatRunContext, label: string): Readonly<{ key: string;
 const isRecord = (value: JsonValue | undefined): value is Readonly<Record<string, JsonValue>> =>
   value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value);
 
-const durable = (ledger: ChatLedger, commandId: string, status: 'applied' | 'replayed' = 'applied'): CommandAnswer => ({
+const durable = (
+  ledger: ChatLedger,
+  commandId: CommandId,
+  status: 'applied' | 'replayed' = 'applied',
+): CommandAnswer => ({
   commandId,
   generation: ledger.maxEpoch,
   status,
@@ -221,7 +229,7 @@ const durable = (ledger: ChatLedger, commandId: string, status: 'applied' | 'rep
 
 const refused = (
   ledger: ChatLedger,
-  commandId: string,
+  commandId: CommandId,
   refusal: Readonly<{ code: string; message: string; details?: JsonValue; effect?: 'not-applied' | 'unknown' }>,
 ): CommandAnswer => ({
   commandId,
@@ -236,7 +244,7 @@ const refused = (
 /** W4's `A0`: applied with nothing to do; `details.state` names the run's state. */
 const nothingToDo = (
   ledger: ChatLedger,
-  commandId: string,
+  commandId: CommandId,
   details: Readonly<Record<string, JsonValue>>,
 ): CommandAnswer => ({
   commandId,
@@ -258,7 +266,7 @@ const runState = (ledger: ChatLedger): string => {
 const newer = (current: ChatLedger, next: ChatLedger): ChatLedger =>
   next.position.cursor >= current.position.cursor ? next : current;
 
-const liveRefusal = (context: ChatRunContext, commandId: string, state?: string): CommandAnswer => {
+const liveRefusal = (context: ChatRunContext, commandId: CommandId, state?: string): CommandAnswer => {
   if (context.cause === 'relinquish' || context.cause === 'fenced' || context.cause === 'fault') {
     return refused(context.ledger, commandId, {
       code: 'LEADERSHIP_LOST' satisfies RefusalCode,
@@ -283,7 +291,7 @@ const liveRefusal = (context: ChatRunContext, commandId: string, state?: string)
   });
 };
 
-const notLive = (context: ChatRunContext, commandId: string, runId: string): CommandAnswer =>
+const notLive = (context: ChatRunContext, commandId: CommandId, runId: string): CommandAnswer =>
   context.cause === undefined
     ? refused(context.ledger, commandId, {
         code: 'RUN_NOT_LIVE' satisfies RefusalCode,
@@ -294,7 +302,7 @@ const notLive = (context: ChatRunContext, commandId: string, runId: string): Com
 
 const notPending = (
   context: ChatRunContext,
-  commandId: string,
+  commandId: CommandId,
   { interruptId, runId }: Readonly<{ interruptId: string; runId: string }>,
 ): CommandAnswer =>
   context.cause === undefined
@@ -576,7 +584,7 @@ const unsettled = (context: ChatRunContext): Settle | undefined => {
 const slotFor = (
   context: ChatRunContext,
   input: Readonly<{
-    commandId: string;
+    commandId: CommandId;
     verb: 'start' | 'resume';
     runId: string;
     kind?: ChatRunKind;
@@ -618,7 +626,7 @@ const refusedSettlement = (
 const sameAttempt = (slot: Slot, key: TurnAttemptKey): boolean =>
   key.runId === slot.key.runId && key.attempt === slot.key.attempt;
 
-const held = (event: Readonly<{ type: HeldCommand['type']; commandId: string; payload: unknown }>): HeldCommand => ({
+const held = (event: Readonly<{ type: HeldCommand['type']; commandId: CommandId; payload: unknown }>): HeldCommand => ({
   type: event.type,
   commandId: event.commandId,
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a validated wire payload is JSON by construction.
@@ -852,7 +860,7 @@ const settleDecision = (enq: Enq, actions: Effects, context: SlotContext): Attem
 const externalUnsupported = (
   enq: Enq,
   actions: Effects,
-  { context, commandId }: Readonly<{ context: ChatRunContext; commandId: string }>,
+  { context, commandId }: Readonly<{ context: ChatRunContext; commandId: CommandId }>,
 ): Readonly<Record<never, never>> => {
   enq(actions.answer, {
     answer: context.ledger.applied[commandId]
@@ -871,7 +879,7 @@ const notProvided = (name: keyof ChatRunEffectArgs): never => {
   throw new Error(`chatRun: the ${name} effect was not provided; createChatRunActor provides every effect.`);
 };
 
-export const chatRunMachine = setup({
+const chatRunMachineDefinition = setup({
   schemas: {
     context: types<ChatRunContext>(),
     input: types<ChatRunInput>(),
@@ -2342,3 +2350,112 @@ export const chatRunMachine = setup({
     },
   },
 });
+
+/** M1's state value: one leaf per compound region. */
+type ChatRunStateValue =
+  | 'opening'
+  | 'reconciling'
+  | 'closing'
+  | 'closed'
+  | Readonly<{ idle: 'choosing' | 'orphaned' | 'writing' | 'paused' | 'free' }>
+  | Readonly<{ reserving: 'validating' | 'journaling' | 'placing' | 'starting' }>
+  | Readonly<{ running: 'tau' | 'external' | 'awaitingDecision' }>
+  | Readonly<{ ending: 'stopping' | 'fencing' | 'recording' }>
+  | Readonly<{ settling: 'finishing' | 'backingOff' | 'appending' | 'retiring' }>;
+
+/** Every event M1 accepts: the wire's commands, its effects' outcomes and the host's own. */
+type ChatRunEvent =
+  | { [Verb in ChatRunVerb]: Readonly<{ type: Verb }> & ChatRunCommandFrame<Verb> }[ChatRunVerb]
+  | ChatRunOutcomeEvent
+  | ChatRunHostEvent;
+
+/**
+ * M1's machine type, written out rather than inferred. The inferred type carries the whole config, every inline
+ * handler's parameters expanded from the setup, which overflows declaration emit (TS7056; xstate-policy K-17). The
+ * written type drops only that config parameter.
+ *
+ * @internal
+ */
+export type ChatRunMachine = StateMachine<
+  ChatRunContext & MachineContext,
+  ChatRunEvent,
+  Record<string, AnyActor>,
+  ChatRunStateValue,
+  'slotHeld' | 'serving' | 'quiescent' | 'refusingWrites',
+  ChatRunInput,
+  undefined,
+  EventObject,
+  never,
+  StateSchema,
+  { readonly [Effect in keyof ChatRunEffectArgs]: (_args: ChatRunEffectArgs[Effect]) => void },
+  Record<never, never>,
+  Record<never, never>,
+  Sources['delays'],
+  never,
+  Readonly<{ tla: ChatRunTransitionLabel }>
+>;
+
+/** The parameters the written type must share with the definition: everything but the config. */
+type MachineParameters<Machine> =
+  Machine extends StateMachine<
+    infer TContext,
+    infer TEvent,
+    infer TChildren,
+    infer TStateValue,
+    infer TTag,
+    infer TInput,
+    infer TOutput,
+    infer TEmitted,
+    infer TMeta,
+    infer _TConfig,
+    infer TActionMap,
+    infer TActorMap,
+    infer TGuardMap,
+    infer TDelayMap,
+    infer TInternalEvent,
+    infer TTransitionMeta
+  >
+    ? Readonly<{
+        context: TContext;
+        event: TEvent;
+        children: TChildren;
+        stateValue: TStateValue;
+        tag: TTag;
+        input: TInput;
+        output: TOutput;
+        emitted: TEmitted;
+        meta: TMeta;
+        actions: TActionMap;
+        actors: TActorMap;
+        guards: TGuardMap;
+        delays: TDelayMap;
+        internalEvent: TInternalEvent;
+        transitionMeta: TTransitionMeta;
+      }>
+    : never;
+
+/** `true` when each of `A` and `B` assigns to the other. */
+type IsSameType<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+/** The parameters on which the written type and the definition disagree; `never` when they agree. */
+type ParameterDrift = {
+  [Name in keyof MachineParameters<ChatRunMachine>]: IsSameType<
+    MachineParameters<ChatRunMachine>[Name],
+    MachineParameters<typeof chatRunMachineDefinition>[Name]
+  > extends true
+    ? never
+    : Name;
+}[keyof MachineParameters<ChatRunMachine>];
+
+/* This module-private assignment fails to compile when any parameter but the config drifts from the definition, so
+ * the cast below never states an unverified type. */
+const checkedChatRunMachine: [ParameterDrift] extends [never]
+  ? typeof chatRunMachineDefinition
+  : Readonly<{ parameterDrift: ParameterDrift }> = chatRunMachineDefinition;
+
+/**
+ * M1: one chat's command slot, from opening its log to closing it.
+ *
+ * @internal
+ */
+export const chatRunMachine = checkedChatRunMachine as unknown as ChatRunMachine;

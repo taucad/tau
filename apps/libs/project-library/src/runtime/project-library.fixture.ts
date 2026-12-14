@@ -47,7 +47,12 @@ import type {
   ProjectLibraryState,
   ProjectListItem,
 } from '#types/project-library.types.js';
-import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
+import { operationIdSchema } from '#types/pending-project-operation.types.js';
+import type {
+  OperationId,
+  PendingProjectOperation,
+  PendingProjectStorage,
+} from '#types/pending-project-operation.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -678,9 +683,9 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
   /* The journal and the library rows. */
   const journal: PendingProjectOperation[] = [];
   let operations = 0;
-  const nextOperationId = (): string => {
+  const nextOperationId = (): OperationId => {
     operations += 1;
-    return `req_profile${String(operations).padStart(16, '0')}`;
+    return operationIdSchema.parse(`${idPrefix.operation}_profile${String(operations).padStart(14, '0')}`);
   };
   /* Library rows are keyed by working copy (project identity W5); every row of the profile is a migrated one. */
   const libraryOf = (workingCopyId: WorkingCopyId): ProjectLibraryState =>

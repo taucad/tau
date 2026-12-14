@@ -16,6 +16,7 @@ import type {
   PendingProjectOperation,
   PendingProjectStorage,
 } from '@taucad/project-library/types/pending-project-operation.types';
+import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
 
 const sourceProject: Project = createProjectFixture({
   id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
@@ -29,7 +30,7 @@ const duplicateProject: Project = createProjectFixture({
   id: 'proj_ccccccccccccccccccccc',
   name: 'Source (Copy)',
 });
-const operationId = 'req_bbbbbbbbbbbbbbbbbbbbb';
+const operationId = testOperationId('duplicate');
 let lastManifest = serializeProjectManifest(projectToManifest(createProjectFixture(sourceProject)));
 const phases: string[] = [];
 

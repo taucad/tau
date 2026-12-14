@@ -27,7 +27,7 @@ import { cardOf } from '@taucad/chat-ui/utils/chat-error-card';
 import { parseAdmissionFailureForPersistence } from '@taucad/chat-ui/utils/error.utils';
 import type * as AiSdk from 'ai';
 import type { WatchEvent } from '@taucad/filesystem';
-import type { CatchUpFrame, CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
+import type { CatchUpFrame, CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import {
   chatSessionMachine,
   selectAutoResumePlan,
@@ -71,6 +71,8 @@ import {
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
+import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProjA = routeKeyFixture('proj_a');
 const keyProjB = routeKeyFixture('proj_b');
@@ -109,7 +111,7 @@ vi.mock('#machines/inspector.js', () => ({
 }));
 
 const { queuedSendOutcome } = await import('#lib/queued-send-outcome.js');
-const { ChatSessionStore, outboxWaitLineMilliseconds, presentMessages, reconnectingCueMilliseconds } =
+const { ChatSessionStore, outboxWaitLineMilliseconds, presentMessages, reconnectingCueMilliseconds, startupRunIdOf } =
   await import('#services/chat-session-store.js');
 const { selectVisibleChatError } = await import('#routes/w.$workspace.$project/chat-error.js');
 const { attachmentSendBlockReason, buildUserMessage } = await import('#utils/chat.utils.js');
@@ -323,13 +325,27 @@ function publishAdmission(
 ): void {
   const { chatId } = chat;
   publishChatTurnAdmission(chat, async (gesture) => ({
-    runId: `run_${chatId}`,
+    runId: testRunId(`run_${chatId}`),
     /* A start's turn is attempt 0; a continue's is its ledger run's attempt, 1 in these logs (TD1). */
     attempt: gesture.kind === 'continue' ? 1 : 0,
     leaseTurnId: undefined,
     request: await request(gesture),
   }));
 }
+
+describe('startupRunIdOf', () => {
+  /* A reload re-sends the seed's start under the run its startup request names, so no request may mint a fresh run. */
+  it('should derive the same run from the same startup request, whatever its shape', () => {
+    expect(startupRunIdOf({ id: 'req_0123456789ABCDEFGHijk' })).toBe('run_0123456789ABCDEFGHijk');
+    for (const id of ['0f8fad5b-d9cb-469f-a165-70867728950e', 'req_stale_seed_read', 'x']) {
+      expect(runIdSchema.safeParse(startupRunIdOf({ id })).success, id).toBe(true);
+      expect(startupRunIdOf({ id }), id).toBe(startupRunIdOf({ id }));
+    }
+    expect(startupRunIdOf({ id: '0f8fad5b-d9cb-469f-a165-70867728950e' })).not.toBe(
+      startupRunIdOf({ id: '7c9e6679-7425-40de-944b-e07fc1f90ae7' }),
+    );
+  });
+});
 
 describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   // An SDK watch requires a visible admitted input; lifecycle-only logs cannot
@@ -382,14 +398,14 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     store.setDependencies(deps);
     const prepared = {
       id: 'saved_message',
-      requestId: 'saved_request',
+      requestId: testRunId('saved_request'),
       message: { id: 'saved_message', role: 'user', parts: [{ type: 'text', text: 'saved' }] },
       command: {
         type: 'start',
-        commandId: 'saved_request',
+        commandId: startCommandIdOf(testRunId('saved_request')),
         payload: {
           chatId,
-          runId: 'saved_request',
+          runId: testRunId('saved_request'),
           trigger: 'submit',
           message: { id: 'saved_message', role: 'user', content: 'saved' },
         },
@@ -612,7 +628,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   it('should show an external run streaming again when its approval resumes the same attempt, arming no SDK stream', async () => {
     const store = createStore();
     const chatId = 'chat_external_approval';
-    const runId = 'run_external_approval';
+    const runId = testRunId('run_external_approval');
     const session = store.acquire(chatId, 'project_external_approval');
     await vi.waitFor(() => {
       expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
@@ -652,7 +668,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           cursor,
           nextCursor: 2,
           endCursor: 2,
-          events: cursor === 0 ? runningUserRows('run_live_drop') : [],
+          events: cursor === 0 ? runningUserRows(testRunId('run_live_drop')) : [],
         }),
       );
       return vi.fn();
@@ -692,7 +708,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       sourceGeneration: 'writer-live-drop',
       type: 'text-delta',
       chatId,
-      runId: 'run_live_drop',
+      runId: testRunId('run_live_drop'),
       messageId: 'assistant-live',
       contentIndex: 0,
       delta: 'Preview',
@@ -712,7 +728,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     await vi.waitFor(() => {
       expect(subscribe.mock.calls.map(([input]) => input.cursor)).toEqual([0, 2]);
     });
-    expect(store.getProjection(chatId)?.ledger.runs['run_live_drop']?.lifecycle).toBe('running');
+    expect(store.getProjection(chatId)?.ledger.runs[testRunId('run_live_drop')]?.lifecycle).toBe('running');
     expect(store.getChatStatus(chatId)).toBe('streaming');
     expect(session.messages.some((shown) => shown.role === 'user')).toBe(true);
     expect(hostCommand).not.toHaveBeenCalled();
@@ -740,13 +756,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       store,
       session.chatId,
       [
-        lifecycleRow(3, 'admitted', 'run_2'),
+        lifecycleRow(3, 'admitted', testRunId('run_2')),
         logRow(4, {
-          runId: 'run_2',
+          runId: testRunId('run_2'),
           type: 'message.appended',
           message: { id: 'new-message', role: 'user', content: 'Updated' },
         }),
-        lifecycleRow(5, 'completed', 'run_2'),
+        lifecycleRow(5, 'completed', testRunId('run_2')),
       ],
       3,
     );
@@ -1083,13 +1099,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       path,
       new TextEncoder().encode(
         [
-          lifecycleRow(0, 'admitted', 'req_remote_seed'),
+          lifecycleRow(0, 'admitted', testRunId('req_remote_seed')),
           logRow(1, {
-            runId: 'req_remote_seed',
+            runId: testRunId('req_remote_seed'),
             type: 'message.appended',
             message: { id: seed.id, role: 'user', content: 'Make a cube' },
           }),
-          lifecycleRow(2, 'completed', 'req_remote_seed'),
+          lifecycleRow(2, 'completed', testRunId('req_remote_seed')),
         ]
           .map((row) => JSON.stringify(row))
           .join('\n'),
@@ -1100,7 +1116,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       chatRow(chatId, projectId, {
         messages: [seed],
         startupRequest: {
-          id: 'req_remote_seed',
+          id: testRunId('req_remote_seed'),
           kind: 'regenerate-tail',
           messageId: seed.id,
           message: seed,
@@ -1138,7 +1154,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         kind: 'regenerate',
         command: {
           type: 'start',
-          commandId: gesture.requestId,
+          commandId: startCommandIdOf(gesture.requestId),
           payload: {
             chatId,
             runId: gesture.requestId,
@@ -1167,7 +1183,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     remoteReads[1]?.resolve();
     await newerRefresh;
     await vi.waitFor(() => {
-      expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith(chatId, 'req_remote_seed');
+      expect(deps.consumeChatStartupRequest).toHaveBeenCalledWith(chatId, testRunId('req_remote_seed'));
     });
     expect(hostCommand).not.toHaveBeenCalled();
     await vi.waitFor(() => {
@@ -1264,7 +1280,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
               kind: 'regenerate',
               command: {
                 type: 'start',
-                commandId: runId,
+                commandId: startCommandIdOf(runId),
                 payload: {
                   chatId: 'chat_seed_waiting_ack',
                   runId,
@@ -1360,7 +1376,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           kind: 'regenerate',
           command: {
             type: 'start',
-            commandId: gesture.requestId,
+            commandId: startCommandIdOf(gesture.requestId),
             payload: {
               chatId,
               runId: gesture.requestId,
@@ -1458,7 +1474,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           kind: 'regenerate',
           command: {
             type: 'start',
-            commandId: gesture.requestId,
+            commandId: startCommandIdOf(gesture.requestId),
             payload: {
               chatId,
               runId: gesture.requestId,
@@ -1511,13 +1527,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       expect(deps.getChat).toHaveBeenCalledOnce();
     });
     publishLogRows(store, chatId, [
-      lifecycleRow(0, 'admitted', 'req_old_log'),
+      lifecycleRow(0, 'admitted', testRunId('req_old_log')),
       logRow(1, {
-        runId: 'req_old_log',
+        runId: testRunId('req_old_log'),
         type: 'message.appended',
         message: { id: 'msg_old_log', role: 'user', content: 'Old design' },
       }),
-      lifecycleRow(2, 'completed', 'req_old_log'),
+      lifecycleRow(2, 'completed', testRunId('req_old_log')),
     ]);
     store.release(chatId);
     await vi.waitFor(() => {
@@ -1569,7 +1585,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       chatRow(chatId, projectId, {
         messages: [seed],
         startupRequest: {
-          id: 'req_seed_before_start',
+          id: testRunId('req_seed_before_start'),
           kind: 'regenerate-tail',
           messageId: seed.id,
           message: seed,
@@ -1592,13 +1608,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     expect(deps.consumeChatStartupRequest).not.toHaveBeenCalled();
 
     publishLogRows(store, chatId, [
-      lifecycleRow(0, 'admitted', 'req_seed_before_start'),
+      lifecycleRow(0, 'admitted', testRunId('req_seed_before_start')),
       logRow(1, {
-        runId: 'req_seed_before_start',
+        runId: testRunId('req_seed_before_start'),
         type: 'message.appended',
         message: { id: seed.id, role: 'user', content: 'Make a cube' },
       }),
-      lifecycleRow(2, 'completed', 'req_seed_before_start'),
+      lifecycleRow(2, 'completed', testRunId('req_seed_before_start')),
     ]);
     await settle();
     expect(session.messages.filter((message) => message.id === seed.id)).toHaveLength(1);
@@ -1731,7 +1747,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const manualAnswer = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn(
       async (command: HostCommand): Promise<CommandAnswer> =>
-        command.commandId === 'req_seed_superseded'
+        command.commandId === startCommandIdOf(testRunId('req_seed_superseded'))
           ? {
               commandId: command.commandId,
               generation: 1,
@@ -1751,10 +1767,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     publishLogRows(store, chatId, []);
     const unpublishAdmission = publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
       const seeded = gesture.kind === 'regenerate';
-      const requestId = seeded ? 'req_seed_superseded' : 'req_manual_after_seed';
+      const requestId = seeded ? testRunId('req_seed_superseded') : testRunId('req_manual_after_seed');
       const command: HostCommand = {
         type: 'start',
-        commandId: requestId,
+        commandId: startCommandIdOf(requestId),
         payload: {
           chatId,
           runId: requestId,
@@ -1803,14 +1819,14 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     expect(stored.startupRequest?.id).toBe('req_seed_superseded');
     expect(deps.consumeChatStartupRequest).not.toHaveBeenCalled();
 
-    await store.requestTurn(chatId, { kind: 'send', message: manual, requestId: 'req_manual_after_seed' });
+    await store.requestTurn(chatId, { kind: 'send', message: manual, requestId: testRunId('req_manual_after_seed') });
     await vi.waitFor(() => {
       expect(hostCommand).toHaveBeenCalledTimes(2);
     });
     expect(stored.startupRequest?.id).toBe('req_seed_superseded');
     expect(deps.consumeChatStartupRequest).not.toHaveBeenCalled();
     manualAnswer.resolve({
-      commandId: 'req_manual_after_seed',
+      commandId: startCommandIdOf(testRunId('req_manual_after_seed')),
       generation: 1,
       status: 'applied',
       effect: 'durable',
@@ -1821,13 +1837,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     });
     expect(stored.startupRequest?.id).toBe('req_seed_superseded');
     const manualRows = [
-      lifecycleRow(0, 'admitted', 'req_manual_after_seed'),
+      lifecycleRow(0, 'admitted', testRunId('req_manual_after_seed')),
       logRow(1, {
-        runId: 'req_manual_after_seed',
+        runId: testRunId('req_manual_after_seed'),
         type: 'message.appended',
         message: { id: manual.id, role: 'user', content: 'New request' },
       }),
-      lifecycleRow(2, 'completed', 'req_manual_after_seed'),
+      lifecycleRow(2, 'completed', testRunId('req_manual_after_seed')),
     ];
     publishLogRows(store, chatId, manualRows);
     await settle();
@@ -1884,10 +1900,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const projectId = routeKeyFixture('project_live_command');
     const command: HostCommand = {
       type: 'start',
-      commandId: 'req_live_command',
+      commandId: startCommandIdOf(testRunId('req_live_command')),
       payload: {
         chatId,
-        runId: 'req_live_command',
+        runId: testRunId('req_live_command'),
         message: { id: 'msg_live_command', role: 'user', content: 'Make a cube' },
         trigger: 'submit',
       },
@@ -1926,9 +1942,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     /* Accepted, and its run not folded yet: still submitted, and the accepted message is shown. */
     expect(store.getChatStatus(chatId)).toBe('submitted');
     expect(store.get(chatId)?.messages.map((message) => message.id)).toEqual(['msg_live_command']);
-    publishLogRows(store, chatId, runningRows('req_live_command'));
+    publishLogRows(store, chatId, runningRows(testRunId('req_live_command')));
     expect(store.getChatStatus(chatId)).toBe('streaming');
-    publishLogRows(store, chatId, [lifecycleRow(2, 'completed', 'req_live_command')], 2);
+    publishLogRows(store, chatId, [lifecycleRow(2, 'completed', testRunId('req_live_command'))], 2);
     expect(store.getChatStatus(chatId)).toBe('ready');
     expect(close).toHaveBeenCalledTimes(1);
     unpublish();
@@ -1940,10 +1956,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const projectId = routeKeyFixture('project_refused_command');
     const command: HostCommand = {
       type: 'start',
-      commandId: 'req_live_command',
+      commandId: startCommandIdOf(testRunId('req_live_command')),
       payload: {
         chatId,
-        runId: 'req_live_command',
+        runId: testRunId('req_live_command'),
         message: { id: 'msg_live_command', role: 'user', content: 'Make a cube' },
         trigger: 'submit',
       },
@@ -2009,10 +2025,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const projectId = routeKeyFixture('project_refused_before_command');
     const command: HostCommand = {
       type: 'start',
-      commandId: 'req_live_command',
+      commandId: startCommandIdOf(testRunId('req_live_command')),
       payload: {
         chatId,
-        runId: 'req_live_command',
+        runId: testRunId('req_live_command'),
         message: { id: 'msg_live_command', role: 'user', content: 'Make a cube' },
         trigger: 'submit',
       },
@@ -2066,9 +2082,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       const projectId = routeKeyFixture(`dispatch_${successor}_${outcome}`);
       const firstReply = Promise.withResolvers<CommandAnswer>();
       const secondReply = Promise.withResolvers<CommandAnswer>();
-      const command = (id: string): Extract<HostCommand, { type: 'start' }> => ({
+      const command = (id: RunId): Extract<HostCommand, { type: 'start' }> => ({
         type: 'start',
-        commandId: id,
+        commandId: startCommandIdOf(id),
         payload: {
           chatId,
           runId: id,
@@ -2076,8 +2092,8 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           message: { id: `user_${id}`, role: 'user', content: id },
         },
       });
-      const firstCommand = command('dispatch-first');
-      const secondCommand = command('dispatch-second');
+      const firstCommand = command(testRunId('dispatch-first'));
+      const secondCommand = command(testRunId('dispatch-second'));
       const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (request) => {
         if (request.type === 'cancel') {
           return { commandId: request.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 3 };
@@ -2094,7 +2110,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       publishLogRows(store, chatId, []);
       const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
         const admitted =
-          gesture.kind === 'regenerate' && gesture.requestId === firstCommand.commandId ? firstCommand : secondCommand;
+          gesture.kind === 'regenerate' && gesture.requestId === firstCommand.payload.runId
+            ? firstCommand
+            : secondCommand;
         return {
           runId: admitted.payload.runId,
           attempt: 0,
@@ -2119,11 +2137,11 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         });
       };
       try {
-        await store.requestTurn(chatId, { kind: 'regenerate', requestId: firstCommand.commandId });
+        await store.requestTurn(chatId, { kind: 'regenerate', requestId: firstCommand.payload.runId });
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledExactlyOnceWith(firstCommand);
         });
-        await store.requestTurn(chatId, { kind: 'regenerate', requestId: secondCommand.commandId });
+        await store.requestTurn(chatId, { kind: 'regenerate', requestId: secondCommand.payload.runId });
         // The host's terminal lifecycle, read from the log, frees the held regenerate before its command reply arrives.
         publishLogRows(store, chatId, [
           lifecycleRow(0, 'admitted', firstCommand.payload.runId),
@@ -2202,10 +2220,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       const store = createStore();
       const chatId = `chat_retry_watch_${runningBeforeAck}`;
       const projectId = routeKeyFixture(`project_retry_watch_${runningBeforeAck}`);
-      const runId = `req_retry_watch_${runningBeforeAck}`;
+      const runId = testRunId(`req_retry_watch_${runningBeforeAck}`);
       const command: HostCommand = {
         type: 'resume',
-        commandId: `req_resume_watch_${runningBeforeAck}`,
+        commandId: testCommandId(`req_resume_watch_${runningBeforeAck}`),
         payload: { chatId, runId },
       };
       const reply = Promise.withResolvers<CommandAnswer>();
@@ -2264,8 +2282,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const deps = createStubDeps();
     holdRecord(deps, chatRow(chatId, projectId));
     store.setDependencies(deps);
-    const runId = 'req_resume_unpaired';
-    const command: HostCommand = { type: 'resume', commandId: 'req_resume_unpaired_cmd', payload: { chatId, runId } };
+    const runId = testRunId('req_resume_unpaired');
+    const command: HostCommand = {
+      type: 'resume',
+      commandId: testCommandId('req_resume_unpaired_cmd'),
+      payload: { chatId, runId },
+    };
     const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (sent) => ({
       commandId: sent.commandId,
       generation: 1,
@@ -2311,8 +2333,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const store = createStore();
     const chatId = 'chat_resume_stopped';
     const projectId = routeKeyFixture('project_resume_stopped');
-    const runId = 'req_resume_stopped';
-    const command: HostCommand = { type: 'resume', commandId: 'req_resume_stopped_cmd', payload: { chatId, runId } };
+    const runId = testRunId('req_resume_stopped');
+    const command: HostCommand = {
+      type: 'resume',
+      commandId: testCommandId('req_resume_stopped_cmd'),
+      payload: { chatId, runId },
+    };
     const reply = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (sent) =>
       sent.type === 'resume'
@@ -2359,8 +2385,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const store = createStore();
     const chatId = 'chat_retry_folded_end';
     const projectId = routeKeyFixture('project_retry_folded_end');
-    const runId = 'req_retry_folded_end';
-    const command: HostCommand = { type: 'resume', commandId: 'req_resume_folded_end', payload: { chatId, runId } };
+    const runId = testRunId('req_retry_folded_end');
+    const command: HostCommand = {
+      type: 'resume',
+      commandId: testCommandId('req_resume_folded_end'),
+      payload: { chatId, runId },
+    };
     const hostCommand = vi.fn(
       async (): Promise<CommandAnswer> => ({
         commandId: command.commandId,
@@ -2424,13 +2454,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const deps = createStubDeps();
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { error: legacyError }));
     const rows = [
-      ...runningRows('run_recovered_connection'),
+      ...runningRows(testRunId('run_recovered_connection')),
       logRow(2, {
-        runId: 'run_recovered_connection',
+        runId: testRunId('run_recovered_connection'),
         type: 'message.appended',
         message: { id: 'msg_recovered_reply', role: 'assistant', content: 'Resumed output' },
       }),
-      lifecycleRow(3, 'completed', 'run_recovered_connection'),
+      lifecycleRow(3, 'completed', testRunId('run_recovered_connection')),
     ];
     const hostCommand = vi.fn<AgentHostClient['hostCommand']>();
     const close = vi.fn(async () => undefined);
@@ -2593,7 +2623,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       cursor: 0,
       nextCursor: 2,
       endCursor: 2,
-      events: runningRows('run_prior'),
+      events: runningRows(testRunId('run_prior')),
     });
     expect(store.getAttachmentStatus(chatId)).toBe('attached');
 
@@ -2609,10 +2639,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       nextCursor: 5,
       endCursor: 5,
       events: [
-        lifecycleRow(2, 'admitted', 'run_current'),
-        lifecycleRow(3, 'running', 'run_current'),
+        lifecycleRow(2, 'admitted', testRunId('run_current')),
+        lifecycleRow(3, 'running', testRunId('run_current')),
         logRow(4, {
-          runId: 'run_current',
+          runId: testRunId('run_current'),
           type: 'run.lifecycle',
           state: 'failed',
           attempt: 1,
@@ -2627,8 +2657,8 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         attachmentStatus: store.getAttachmentStatus(chatId),
       });
     expect(store.getAttachmentStatus(chatId)).toBe('attached');
-    expect(store.getProjection(chatId)?.ledger.currentRunId).toBe('run_current');
-    expect(store.getProjection(chatId)?.ledger.runs['run_current']?.lifecycle).toBe('failed');
+    expect(store.getProjection(chatId)?.ledger.currentRunId).toBe(testRunId('run_current'));
+    expect(store.getProjection(chatId)?.ledger.runs[testRunId('run_current')]?.lifecycle).toBe('failed');
     expect(store.getProjection(chatId)?.failure?.text).toContain('Current failure');
     expect(visibleError()?.message).toContain('Current failure');
 
@@ -2639,7 +2669,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       cursor: 2,
       nextCursor: 3,
       endCursor: 3,
-      events: [lifecycleRow(2, 'completed', 'run_prior')],
+      events: [lifecycleRow(2, 'completed', testRunId('run_prior'))],
     });
     answers[0]?.({
       status: 'batch',
@@ -2650,7 +2680,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       endCursor: 3,
       events: [
         logRow(2, {
-          runId: 'run_prior',
+          runId: testRunId('run_prior'),
           type: 'run.lifecycle',
           state: 'failed',
           attempt: 1,
@@ -3101,7 +3131,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     it(`should retain mounted SDK messages until reset recapture validates ${replacementEmpty ? 'an empty' : 'a changed'} source`, async () => {
       const chatId = 'chat_mounted_reset_capture';
       const projectId = 'project_mounted_reset_capture';
-      const runId = 'run_mounted_reset_capture';
+      const runId = testRunId('run_mounted_reset_capture');
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps();
       deps.getChat.mockResolvedValue(chatRow(chatId, projectId));
@@ -3248,7 +3278,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     it(`should withhold currentness and retain live ownership during a cursor-zero ${nonempty ? 'nonempty' : 'empty'} generation reset`, async () => {
       const chatId = 'chat_zero_generation_reset';
       const projectId = 'project_zero_generation_reset';
-      const runId = 'run_zero_generation_reset';
+      const runId = testRunId('run_zero_generation_reset');
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps();
       deps.getChat.mockResolvedValue(chatRow(chatId, projectId));
@@ -3403,7 +3433,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
   it('materializes validated warm catch-up before and after delayed metadata hydration', async () => {
     const chatId = 'chat_validated_warm_hydration';
     const projectId = 'project_validated_warm_hydration';
-    const runId = 'run_validated_warm_hydration';
+    const runId = testRunId('run_validated_warm_hydration');
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
     const deps = createStubDeps();
     const metadata = Promise.withResolvers<ChatEntity>();
@@ -3549,7 +3579,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       await vi.waitFor(() => {
         expect(deps.getChat).toHaveBeenCalledWith('chat_early_settlement', keyProjA);
       });
-      const runId = 'req_early_settlement';
+      const runId = testRunId('req_early_settlement');
       publishLogRows(store, 'chat_early_settlement', runningRows(runId));
       expect(projectA.heard).toContainEqual({
         type: 'projectedRunsChanged',
@@ -3852,10 +3882,10 @@ describe('ChatSessionStore', () => {
       const message: MyUIMessage = { id: 'background_message', role: 'user', parts: [{ type: 'text', text: 'Work' }] };
       const command: HostCommand = {
         type: 'start',
-        commandId: 'background_command',
+        commandId: testCommandId('background_command'),
         payload: {
           chatId,
-          runId: 'background_run',
+          runId: testRunId('background_run'),
           message: { id: message.id, role: 'user', content: 'Work' },
           trigger: 'submit',
         },
@@ -4763,9 +4793,9 @@ describe('ChatSessionStore', () => {
         store,
         'chat_hidden',
         [
-          lifecycleRow(3, 'admitted', 'run_2'),
-          lifecycleRow(4, 'running', 'run_2'),
-          lifecycleRow(5, 'completed', 'run_2'),
+          lifecycleRow(3, 'admitted', testRunId('run_2')),
+          lifecycleRow(4, 'running', testRunId('run_2')),
+          lifecycleRow(5, 'completed', testRunId('run_2')),
         ],
         3,
       );
@@ -5240,7 +5270,7 @@ describe('ChatSessionStore', () => {
         await hold?.release;
         const command = gesture.command ?? {
           type: 'start',
-          commandId: gesture.requestId,
+          commandId: startCommandIdOf(gesture.requestId),
           payload: {
             chatId,
             runId: gesture.requestId,
@@ -5265,7 +5295,7 @@ describe('ChatSessionStore', () => {
     };
     const queuedGesture = (id: string): Extract<ChatTurnGesture, { kind: 'send' }> => ({
       kind: 'send',
-      requestId: `req_${id}`,
+      requestId: testRunId(`req_${id}`),
       message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
     });
 
@@ -5297,15 +5327,15 @@ describe('ChatSessionStore', () => {
                   : [
                       {
                         id: 'new_host_message',
-                        requestId: 'req_new_host_message',
+                        requestId: testRunId('req_new_host_message'),
                         commandPlacement: preparedOn,
                         message: { id: 'new_host_message', role: 'user', parts: [{ type: 'text', text: 'saved' }] },
                         command: {
                           type: 'start',
-                          commandId: 'req_new_host_message',
+                          commandId: startCommandIdOf(testRunId('req_new_host_message')),
                           payload: {
                             chatId,
-                            runId: 'req_new_host_message',
+                            runId: testRunId('req_new_host_message'),
                             trigger: 'submit',
                             message: { id: 'new_host_message', role: 'user', content: 'saved' },
                           },
@@ -5369,7 +5399,12 @@ describe('ChatSessionStore', () => {
                 "The latest turns are on another computer. They'll appear here when it's back online.",
               );
               expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
-                items: [{ commandPlacement: preparedOn, command: { commandId: 'req_new_host_message' } }],
+                items: [
+                  {
+                    commandPlacement: preparedOn,
+                    command: { commandId: startCommandIdOf(testRunId('req_new_host_message')) },
+                  },
+                ],
               });
               /* R1 (HA-I4): the pinned entry is offered Remove and Send here instead, never replayed here. */
               expect(store.pinnedElsewhereOf(chatId)).toEqual({
@@ -5393,7 +5428,7 @@ describe('ChatSessionStore', () => {
               });
               const [[sent]] = hostCommand.mock.calls as unknown as [[{ commandId: string; type: string }]];
               expect(sent.type).toBe('start');
-              expect(sent.commandId).not.toBe('req_new_host_message');
+              expect(sent.commandId).not.toBe(startCommandIdOf(testRunId('req_new_host_message')));
               expect(store.pinnedElsewhereOf(chatId)).toBeUndefined();
             }
           }
@@ -5414,7 +5449,7 @@ describe('ChatSessionStore', () => {
       const failure = new Error('Draft cleanup failed');
       const release = vi.spyOn(store, 'releaseDraftAttachments').mockImplementation(async () => {
         expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
-          items: [{ id: 'cleanup', requestId: 'req_cleanup' }],
+          items: [{ id: 'cleanup', requestId: testRunId('req_cleanup') }],
         });
         throw failure;
       });
@@ -5431,8 +5466,8 @@ describe('ChatSessionStore', () => {
         });
         expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
           type: 'start',
-          commandId: 'req_cleanup',
-          payload: { runId: 'req_cleanup', message: { id: 'cleanup' } },
+          commandId: startCommandIdOf(testRunId('req_cleanup')),
+          payload: { runId: testRunId('req_cleanup'), message: { id: 'cleanup' } },
         });
         expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({ items: [] });
         expect(warn).toHaveBeenCalledWith('[ChatSessionStore] draft attachments could not be released', failure);
@@ -5452,15 +5487,15 @@ describe('ChatSessionStore', () => {
       const { store, hostCommand, unpublish } = await open(chatId, 'queue_project');
       const unadmit = queueAdmission({ routeKey: 'queue_project', chatId });
       try {
-        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, phase, 'old')]);
+        publishLogRows(store, chatId, [...runningRows(testRunId('old')), lifecycleRow(2, phase, testRunId('old'))]);
         await store.requestTurn(chatId, queuedGesture('new'));
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(1);
         });
         expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
           type: 'start',
-          commandId: 'req_new',
-          payload: { runId: 'req_new', message: { id: 'new' } },
+          commandId: startCommandIdOf(testRunId('req_new')),
+          payload: { runId: testRunId('req_new'), message: { id: 'new' } },
         });
       } finally {
         unadmit();
@@ -5475,8 +5510,8 @@ describe('ChatSessionStore', () => {
         const chatId = `queue_hold_${phase}`;
         const projectId = 'queue_project';
         const first = await open(chatId, projectId);
-        const terminal = [...runningRows('old'), lifecycleRow(2, phase, 'old')];
-        publishLogRows(first.store, chatId, runningRows('old'));
+        const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, phase, testRunId('old'))];
+        publishLogRows(first.store, chatId, runningRows(testRunId('old')));
         await first.store.requestTurn(chatId, queuedGesture('before'));
         publishLogRows(first.store, chatId, terminal);
         await first.store.requestTurn(chatId, queuedGesture('after'));
@@ -5509,8 +5544,8 @@ describe('ChatSessionStore', () => {
             expect(first.hostCommand).toHaveBeenCalledTimes(1);
           });
           expect(first.hostCommand.mock.calls[0]?.[0]).toMatchObject({
-            commandId: 'req_after',
-            payload: { runId: 'req_after' },
+            commandId: startCommandIdOf(testRunId('req_after')),
+            payload: { runId: testRunId('req_after') },
           });
         } finally {
           disconnect();
@@ -5526,11 +5561,11 @@ describe('ChatSessionStore', () => {
         const chatId = `queue_changed_${phase}`;
         const projectId = 'queue_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
-        const terminal = [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')];
+        const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, 'cancelled', testRunId('old'))];
         publishLogRows(store, chatId, terminal);
         await store.requestTurn(chatId, queuedGesture('new'));
         expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
-          items: [{ id: 'new', requestId: 'req_new', afterTerminalRunId: 'old' }],
+          items: [{ id: 'new', requestId: testRunId('req_new'), afterTerminalRunId: testRunId('old') }],
         });
         publishLogRows(store, chatId, [
           ...terminal,
@@ -5560,10 +5595,13 @@ describe('ChatSessionStore', () => {
       const gate = Promise.withResolvers<ChatEntity | undefined>();
       const unadmit = queueAdmission(session.key);
       try {
-        publishLogRows(store, chatId, runningRows('old'));
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
         deps.getChat.mockReturnValueOnce(gate.promise);
         const pending = store.requestTurn(chatId, queuedGesture('before'));
-        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')]);
+        publishLogRows(store, chatId, [
+          ...runningRows(testRunId('old')),
+          lifecycleRow(2, 'cancelled', testRunId('old')),
+        ]);
         gate.resolve(chatRow(chatId, projectId));
         await pending;
         await vi.waitFor(() => {
@@ -5571,7 +5609,7 @@ describe('ChatSessionStore', () => {
           expect(session.messageQueueRef.getSnapshot().context.items.map((item) => item.id)).toEqual(['before']);
         });
         expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
-          items: [{ id: 'before', requestId: 'req_before' }],
+          items: [{ id: 'before', requestId: testRunId('req_before') }],
         });
         expect(session.messageQueueRef.getSnapshot().context.items[0]).not.toHaveProperty('afterTerminalRunId');
         expect(hostCommand).not.toHaveBeenCalled();
@@ -5588,11 +5626,14 @@ describe('ChatSessionStore', () => {
       const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
       const unadmit = queueAdmission(session.key);
       try {
-        publishLogRows(store, chatId, runningRows('old'));
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
         const queueIntent = store.captureMessageQueueIntent(chatId);
         expect(queueIntent).toEqual({});
-        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')]);
-        expect(store.captureMessageQueueIntent(chatId)).toEqual({ afterTerminalRunId: 'old' });
+        publishLogRows(store, chatId, [
+          ...runningRows(testRunId('old')),
+          lifecycleRow(2, 'cancelled', testRunId('old')),
+        ]);
+        expect(store.captureMessageQueueIntent(chatId)).toEqual({ afterTerminalRunId: testRunId('old') });
         await store.requestTurn(chatId, { ...queuedGesture('before'), queueIntent });
         await vi.waitFor(() => {
           expect(session.messageQueueRef.getSnapshot().matches('waiting')).toBe(true);
@@ -5612,17 +5653,17 @@ describe('ChatSessionStore', () => {
       async (phase) => {
         const chatId = 'queue_resumed_terminal';
         const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
-        const terminal = [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')];
+        const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, 'cancelled', testRunId('old'))];
         publishLogRows(store, chatId, terminal);
         await store.requestTurn(chatId, queuedGesture('after'));
-        publishLogRows(store, chatId, [...terminal, { ...lifecycleRow(3, phase, 'old'), attempt: 2 }]);
+        publishLogRows(store, chatId, [...terminal, { ...lifecycleRow(3, phase, testRunId('old')), attempt: 2 }]);
         const unadmit = queueAdmission(session.key);
         try {
           store.refreshMessageQueue(chatId);
           await vi.waitFor(() => {
             expect(session.messageQueueRef.getSnapshot().matches('waiting')).toBe(true);
             expect(session.messageQueueRef.getSnapshot().context.items).toMatchObject([
-              { id: 'after', afterTerminalRunId: 'old' },
+              { id: 'after', afterTerminalRunId: testRunId('old') },
             ]);
           });
           expect(hostCommand).not.toHaveBeenCalled();
@@ -5639,7 +5680,7 @@ describe('ChatSessionStore', () => {
       async (state) => {
         const chatId = `queue_unhealthy_${state}`;
         const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
-        const terminal = [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')];
+        const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, 'cancelled', testRunId('old'))];
         const unadmit = queueAdmission(session.key);
         try {
           if (state === 'incomplete') {
@@ -5671,17 +5712,17 @@ describe('ChatSessionStore', () => {
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission(session.key);
       try {
-        publishLogRows(store, chatId, runningRows('old'));
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
         await store.requestTurn(chatId, queuedGesture('one'));
         await store.requestTurn(chatId, queuedGesture('two'));
         await settle();
         expect(hostCommand).not.toHaveBeenCalled();
         /* Each later read answers from where the last ended: a whole-log answer from 0 is a reset, which leaves the
          * log unread until it is read again (turn reduction difference 8). */
-        publishLogRows(store, chatId, [lifecycleRow(2, 'paused', 'old')], 2);
+        publishLogRows(store, chatId, [lifecycleRow(2, 'paused', testRunId('old'))], 2);
         await settle();
         expect(hostCommand).not.toHaveBeenCalled();
-        publishLogRows(store, chatId, [lifecycleRow(3, 'completed', 'old')], 3);
+        publishLogRows(store, chatId, [lifecycleRow(3, 'completed', testRunId('old'))], 3);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(1);
         });
@@ -5691,16 +5732,19 @@ describe('ChatSessionStore', () => {
         publishLogRows(
           store,
           chatId,
-          [lifecycleRow(4, 'admitted', 'req_one'), lifecycleRow(5, 'running', 'req_one')],
+          [lifecycleRow(4, 'admitted', testRunId('req_one')), lifecycleRow(5, 'running', testRunId('req_one'))],
           4,
         );
         await settle();
         expect(hostCommand).toHaveBeenCalledTimes(1);
-        publishLogRows(store, chatId, [lifecycleRow(6, 'completed', 'req_one')], 6);
+        publishLogRows(store, chatId, [lifecycleRow(6, 'completed', testRunId('req_one'))], 6);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
-        expect(hostCommand.mock.calls.map(([command]) => command.commandId)).toEqual(['req_one', 'req_two']);
+        expect(hostCommand.mock.calls.map(([command]) => command.commandId)).toEqual([
+          startCommandIdOf(testRunId('req_one')),
+          startCommandIdOf(testRunId('req_two')),
+        ]);
       } finally {
         unadmit();
         unpublish();
@@ -5765,7 +5809,7 @@ describe('ChatSessionStore', () => {
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission(session.key);
       hostCommand.mockResolvedValue({
-        commandId: 'req_wait',
+        commandId: startCommandIdOf(testRunId('req_wait')),
         generation: 1,
         status: 'refused',
         effect: 'not-applied',
@@ -5788,7 +5832,9 @@ describe('ChatSessionStore', () => {
         expect(hostCommand).toHaveBeenCalledTimes(1);
         expect(hostCommand.mock.calls.every(([command]) => command.type === 'start')).toBe(true);
         expect(session.messageQueueRef.getSnapshot().matches('failed')).toBe(false);
-        expect(session.messageQueueRef.getSnapshot().context.items[0]?.command?.commandId).toBe('req_wait');
+        expect(session.messageQueueRef.getSnapshot().context.items[0]?.command?.commandId).toBe(
+          startCommandIdOf(testRunId('req_wait')),
+        );
       } finally {
         unadmit();
         unpublish();
@@ -5840,7 +5886,7 @@ describe('ChatSessionStore', () => {
       hostCommand.mockRejectedValueOnce(new Error('Lost acknowledgement'));
       try {
         publishLogRows(store, chatId, []);
-        await store.requestTurn(chatId, queuedGesture('live'));
+        await store.requestTurn(chatId, queuedGesture(testRunId('live')));
         await vi.waitFor(() => {
           expect(session.messageQueueRef.getSnapshot().matches('failed')).toBe(true);
         });
@@ -5895,7 +5941,7 @@ describe('ChatSessionStore', () => {
           await store.requestTurn(chatId, queuedGesture('delete'));
           await vi.waitFor(() => {
             expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
-              items: [{ command: { commandId: 'req_delete' } }],
+              items: [{ command: { commandId: startCommandIdOf(testRunId('req_delete')) } }],
             });
           });
           await (deleted === 'chat' ? store.removeChat(projectId, chatId) : store.removeProject(projectId));
@@ -5968,7 +6014,7 @@ describe('ChatSessionStore', () => {
       const { store, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission({ routeKey: projectId, chatId });
       try {
-        publishLogRows(store, chatId, runningRows('old'));
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
         await store.requestTurn(chatId, queuedGesture('later'));
         await store.requestTurn(chatId, queuedGesture('urgent'));
         await store.steerQueuedMessage(chatId, 'urgent');
@@ -5978,18 +6024,56 @@ describe('ChatSessionStore', () => {
         /* Send now hands the turn over, so the host never records the old run as the person's Stop. */
         expect(hostCommand.mock.calls[0]![0]).toMatchObject({
           type: 'cancel',
-          payload: { runId: 'old', supersede: true },
+          payload: { runId: testRunId('old'), supersede: true },
         });
         expect(hostCommand.mock.calls[0]![0].payload).not.toHaveProperty('withdraw');
         await settle();
         expect(hostCommand).toHaveBeenCalledTimes(1);
-        publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
+        publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', testRunId('old'))], 2);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
-        expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'start', commandId: 'req_urgent' });
+        expect(hostCommand.mock.calls[1]![0]).toMatchObject({
+          type: 'start',
+          commandId: startCommandIdOf(testRunId('req_urgent')),
+        });
       } finally {
         unadmit();
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    /* Branded ids ID2 (OQ-B5): a run an earlier version recorded holds a request id no command names. */
+    it('should refuse Send now over a live run an earlier version recorded, and not once that run has ended', async () => {
+      const chatId = 'queue_steer_legacy';
+      const projectId = 'queue_steer_project';
+      const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
+      const legacyRunId = 'req_0123456789ABCDEFGHijk';
+      try {
+        publishLogRows(store, chatId, runningRows(legacyRunId));
+        await store.requestTurn(chatId, queuedGesture('urgent'));
+        const queued = (
+          deps.client.json(chatMessageQueuePath(projectId, chatId)) as {
+            items: Array<{ id: string; requestId: string }>;
+          }
+        ).items.find((entry) => entry.id === 'urgent');
+        expect(queued?.requestId).toMatch(/^run_/u);
+        await expect(store.steerQueuedMessage(chatId, 'urgent')).rejects.toThrow(
+          'The current turn was recorded by an earlier version of Tau and cannot be stopped from here.',
+        );
+        /* Refused, the send stays queued as it was. */
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toEqual(
+          expect.objectContaining({ items: [queued] }),
+        );
+        publishLogRows(store, chatId, [lifecycleRow(2, 'completed', legacyRunId)], 2);
+        await expect(store.steerQueuedMessage(chatId, 'urgent')).resolves.toBeUndefined();
+        /* With no run to stop, the steer names the send's own run, as Send now does with nothing running. */
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
+          items: [{ id: 'urgent', steer: { type: 'cancel', payload: { chatId, runId: queued!.requestId } } }],
+        });
+        expect(hostCommand).not.toHaveBeenCalled();
+      } finally {
         unpublish();
         store.release(chatId);
       }
@@ -6001,11 +6085,14 @@ describe('ChatSessionStore', () => {
       try {
         publishLogRows(store, chatId, []);
         expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({});
-        publishLogRows(store, chatId, runningRows('old'));
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
         expect(store.captureMessageQueueIntent(chatId)).toEqual({});
         expect(store.captureMessageQueueIntent(chatId, { interrupt: false })).toEqual({});
-        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({ steerRunId: 'old' });
-        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({ steerRunId: testRunId('old') });
+        publishLogRows(store, chatId, [
+          ...runningRows(testRunId('old')),
+          lifecycleRow(2, 'completed', testRunId('old')),
+        ]);
         expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({});
       } finally {
         unpublish();
@@ -6019,7 +6106,7 @@ describe('ChatSessionStore', () => {
       const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission({ routeKey: projectId, chatId });
       try {
-        publishLogRows(store, chatId, runningRows('old'));
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
         await store.requestTurn(chatId, queuedGesture('later'));
         const queueIntent = store.captureMessageQueueIntent(chatId, { interrupt: true });
         await store.requestTurn(chatId, { ...queuedGesture('urgent'), queueIntent });
@@ -6027,7 +6114,7 @@ describe('ChatSessionStore', () => {
         expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
           items: [
             { id: 'later' },
-            { id: 'urgent', steer: { type: 'cancel', payload: { chatId, runId: 'old', supersede: true } } },
+            { id: 'urgent', steer: { type: 'cancel', payload: { chatId, runId: testRunId('old'), supersede: true } } },
           ],
         });
         await vi.waitFor(() => {
@@ -6035,13 +6122,16 @@ describe('ChatSessionStore', () => {
         });
         expect(hostCommand.mock.calls[0]![0]).toMatchObject({
           type: 'cancel',
-          payload: { runId: 'old', supersede: true },
+          payload: { runId: testRunId('old'), supersede: true },
         });
-        publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
+        publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', testRunId('old'))], 2);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
-        expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'start', commandId: 'req_urgent' });
+        expect(hostCommand.mock.calls[1]![0]).toMatchObject({
+          type: 'start',
+          commandId: startCommandIdOf(testRunId('req_urgent')),
+        });
       } finally {
         unadmit();
         unpublish();
@@ -6055,9 +6145,9 @@ describe('ChatSessionStore', () => {
       const { store, deps, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission({ routeKey: projectId, chatId });
       try {
-        publishLogRows(store, chatId, runningRows('old'));
-        await store.requestTurn(chatId, { ...queuedGesture('first'), queueIntent: { steerRunId: 'old' } });
-        await store.requestTurn(chatId, { ...queuedGesture('second'), queueIntent: { steerRunId: 'old' } });
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
+        await store.requestTurn(chatId, { ...queuedGesture('first'), queueIntent: { steerRunId: testRunId('old') } });
+        await store.requestTurn(chatId, { ...queuedGesture('second'), queueIntent: { steerRunId: testRunId('old') } });
         const { items } = deps.client.json(chatMessageQueuePath(projectId, chatId)) as {
           items: ReadonlyArray<Readonly<{ id: string; steer?: unknown }>>;
         };
@@ -6082,11 +6172,14 @@ describe('ChatSessionStore', () => {
         { started: admitting.resolve, release: admitted.promise },
       );
       try {
-        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+        publishLogRows(store, chatId, [
+          ...runningRows(testRunId('old')),
+          lifecycleRow(2, 'completed', testRunId('old')),
+        ]);
         const first = store.requestTurn(chatId, queuedGesture('first'));
         await admitting.promise;
         /* Captured while `old` ran; written while `first`, with no command yet, is being admitted. */
-        await store.requestTurn(chatId, { ...queuedGesture('second'), queueIntent: { steerRunId: 'old' } });
+        await store.requestTurn(chatId, { ...queuedGesture('second'), queueIntent: { steerRunId: testRunId('old') } });
         const { items } = deps.client.json(chatMessageQueuePath(projectId, chatId)) as {
           items: ReadonlyArray<Readonly<{ id: string; steer?: unknown }>>;
         };
@@ -6104,7 +6197,7 @@ describe('ChatSessionStore', () => {
 
     it.each([
       { code: 'RUN_NOT_LIVE', details: { state: 'completed' } },
-      { code: 'CHAT_RUN_LIVE', details: { state: 'running', runId: 'successor' } },
+      { code: 'CHAT_RUN_LIVE', details: { state: 'running', runId: testRunId('successor') } },
     ])(
       'should send an interrupting send as an ordinary send once its run has ended, when the steer is refused $code',
       async ({ code, details }) => {
@@ -6122,8 +6215,11 @@ describe('ChatSessionStore', () => {
         }));
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, runningRows('old'));
-          await store.requestTurn(chatId, { ...queuedGesture('urgent'), queueIntent: { steerRunId: 'old' } });
+          publishLogRows(store, chatId, runningRows(testRunId('old')));
+          await store.requestTurn(chatId, {
+            ...queuedGesture('urgent'),
+            queueIntent: { steerRunId: testRunId('old') },
+          });
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledTimes(1);
           });
@@ -6131,11 +6227,14 @@ describe('ChatSessionStore', () => {
           /* Held, not failed, and never retargeted at another run. */
           expect(hostCommand).toHaveBeenCalledTimes(1);
           expect(session.messageQueueRef.getSnapshot().value).not.toBe('failed');
-          publishLogRows(store, chatId, [lifecycleRow(2, 'completed', 'old')], 2);
+          publishLogRows(store, chatId, [lifecycleRow(2, 'completed', testRunId('old'))], 2);
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledTimes(2);
           });
-          expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'start', commandId: 'req_urgent' });
+          expect(hostCommand.mock.calls[1]![0]).toMatchObject({
+            type: 'start',
+            commandId: startCommandIdOf(testRunId('req_urgent')),
+          });
         } finally {
           unadmit();
           unpublish();
@@ -6158,15 +6257,15 @@ describe('ChatSessionStore', () => {
         message: 'Unrecognized key: "supersede"',
       }));
       try {
-        publishLogRows(store, chatId, runningRows('old'));
+        publishLogRows(store, chatId, runningRows(testRunId('old')));
         await store.requestTurn(chatId, queuedGesture('urgent'));
         await store.steerQueuedMessage(chatId, 'urgent');
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
         const [first, second] = hostCommand.mock.calls.map(([command]) => command);
-        expect(first).toMatchObject({ type: 'cancel', payload: { chatId, runId: 'old', supersede: true } });
-        expect(second).toEqual({ ...first, payload: { chatId, runId: 'old' } });
+        expect(first).toMatchObject({ type: 'cancel', payload: { chatId, runId: testRunId('old'), supersede: true } });
+        expect(second).toEqual({ ...first, payload: { chatId, runId: testRunId('old') } });
       } finally {
         unadmit();
         unpublish();
@@ -6191,10 +6290,10 @@ describe('ChatSessionStore', () => {
         }),
       );
       /* Each later read answers from where the last ended; a whole-log answer from 0 would be a reset. */
-      const ended = [lifecycleRow(2, 'completed', 'old')];
+      const ended = [lifecycleRow(2, 'completed', testRunId('old'))];
       try {
-        publishLogRows(first.store, chatId, runningRows('old'));
-        publishLogRows(second, chatId, runningRows('old'));
+        publishLogRows(first.store, chatId, runningRows(testRunId('old')));
+        publishLogRows(second, chatId, runningRows(testRunId('old')));
         await first.store.requestTurn(chatId, queuedGesture('one'));
         await second.requestTurn(chatId, queuedGesture('two'));
         publishLogRows(first.store, chatId, ended, 2);
@@ -6205,7 +6304,10 @@ describe('ChatSessionStore', () => {
         second.refreshMessageQueue(chatId);
         await settle();
         expect(first.hostCommand).toHaveBeenCalledTimes(1);
-        const finished = [lifecycleRow(3, 'admitted', 'req_one'), lifecycleRow(4, 'completed', 'req_one')];
+        const finished = [
+          lifecycleRow(3, 'admitted', testRunId('req_one')),
+          lifecycleRow(4, 'completed', testRunId('req_one')),
+        ];
         publishLogRows(first.store, chatId, finished, 3);
         publishLogRows(second, chatId, finished, 3);
         await vi.waitFor(() => {
@@ -6213,8 +6315,8 @@ describe('ChatSessionStore', () => {
         });
         await settle();
         expect(first.hostCommand.mock.calls.map(([command]) => [command.type, command.commandId])).toEqual([
-          ['start', 'req_one'],
-          ['start', 'req_two'],
+          ['start', startCommandIdOf(testRunId('req_one'))],
+          ['start', startCommandIdOf(testRunId('req_two'))],
         ]);
       } finally {
         unadmit();
@@ -6238,8 +6340,11 @@ describe('ChatSessionStore', () => {
           expect(session.messageQueueRef.getSnapshot().matches('failed')).toBe(true);
         });
         publishLogRows(store, chatId, [
-          { ...lifecycleRow(0, 'admitted', 'req_receipt'), commandId: 'req_receipt' },
-          lifecycleRow(1, 'completed', 'req_receipt'),
+          {
+            ...lifecycleRow(0, 'admitted', testRunId('req_receipt')),
+            commandId: startCommandIdOf(testRunId('req_receipt')),
+          },
+          lifecycleRow(1, 'completed', testRunId('req_receipt')),
         ]);
         await vi.waitFor(() => {
           expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
@@ -6293,7 +6398,10 @@ describe('ChatSessionStore', () => {
         hostCommand.mockImplementationOnce(async () => answer.promise);
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
@@ -6301,7 +6409,13 @@ describe('ChatSessionStore', () => {
           expect(store.departingSendOf(chatId)).toBe('first');
           expect(session.messages.at(-1)?.id).toBe('first');
           expect(session.transcript).toBe('loaded');
-          answer.resolve({ commandId: 'req_first', generation: 1, status: 'applied', effect: 'durable', cursor: 3 });
+          answer.resolve({
+            commandId: startCommandIdOf(testRunId('req_first')),
+            generation: 1,
+            status: 'applied',
+            effect: 'durable',
+            cursor: 3,
+          });
           await vi.waitFor(() => {
             expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
           });
@@ -6311,7 +6425,7 @@ describe('ChatSessionStore', () => {
           publishLogRows(
             store,
             chatId,
-            [lifecycleRow(3, 'admitted', 'req_first'), lifecycleRow(4, 'completed', 'req_first')],
+            [lifecycleRow(3, 'admitted', testRunId('req_first')), lifecycleRow(4, 'completed', testRunId('req_first'))],
             3,
           );
           await vi.waitFor(() => {
@@ -6329,7 +6443,10 @@ describe('ChatSessionStore', () => {
         const { store, session, unpublish } = await open(chatId, 'departing_project');
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await vi.waitFor(() => {
             expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
@@ -6340,16 +6457,16 @@ describe('ChatSessionStore', () => {
             store,
             chatId,
             [
-              lifecycleRow(3, 'admitted', 'req_first'),
+              lifecycleRow(3, 'admitted', testRunId('req_first')),
               logRow(4, {
-                runId: 'req_first',
+                runId: testRunId('req_first'),
                 type: 'message.appended',
                 message: { id: 'first', role: 'user', content: [{ type: 'text', text: 'first' }] },
               }),
-              lifecycleRow(5, 'running', 'req_first'),
-              lifecycleRow(6, 'admitted', 'req_nudge'),
+              lifecycleRow(5, 'running', testRunId('req_first')),
+              lifecycleRow(6, 'admitted', testRunId('req_nudge')),
               logRow(7, {
-                runId: 'req_nudge',
+                runId: testRunId('req_nudge'),
                 type: 'message.appended',
                 message: { id: 'nudge', role: 'user', content: [{ type: 'text', text: 'nudge' }] },
               }),
@@ -6372,7 +6489,7 @@ describe('ChatSessionStore', () => {
         const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, runningRows('live'));
+          publishLogRows(store, chatId, runningRows(testRunId('live')));
           await store.requestTurn(chatId, queuedGesture('behind'));
           const queuedIds = (): string[] => session.messageQueueRef.getSnapshot().context.items.map(({ id }) => id);
           await vi.waitFor(() => {
@@ -6383,7 +6500,7 @@ describe('ChatSessionStore', () => {
           // The wait names its gate once, so a queue held with nothing visibly running says why.
           await vi.waitFor(() => {
             expect(loggedHolds(info.mock.calls)).toContainEqual(
-              expect.objectContaining({ chatId, reason: 'run-not-ended', runId: 'live', phase: 'running' }),
+              expect.objectContaining({ chatId, reason: 'run-not-ended', runId: testRunId('live'), phase: 'running' }),
             );
           });
           expect(store.departingSendOf(chatId)).toBeUndefined();
@@ -6402,7 +6519,10 @@ describe('ChatSessionStore', () => {
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('withdrawn'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -6435,7 +6555,7 @@ describe('ChatSessionStore', () => {
       });
 
       /* PERF-5: a `wait` refusal (RH-R17) was drawn as a failure whose own sentence says the message will be sent. */
-      const writerLocked = (commandId: string): Awaited<ReturnType<AgentHostClient['hostCommand']>> => ({
+      const writerLocked = (commandId: CommandId): Awaited<ReturnType<AgentHostClient['hostCommand']>> => ({
         commandId,
         generation: 1,
         status: 'refused',
@@ -6448,10 +6568,15 @@ describe('ChatSessionStore', () => {
         const chatId = 'departing_host_wait';
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
-        hostCommand.mockResolvedValueOnce(writerLocked('req_waits')).mockResolvedValueOnce(writerLocked('req_waits'));
+        hostCommand
+          .mockResolvedValueOnce(writerLocked(testCommandId('req_waits')))
+          .mockResolvedValueOnce(writerLocked(testCommandId('req_waits')));
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('waits'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalled();
@@ -6464,7 +6589,7 @@ describe('ChatSessionStore', () => {
           expect(session.persistenceActorRef.getSnapshot().context.persistedError).toBeUndefined();
           expect(session.messageQueueRef.getSnapshot().context.error).toBeUndefined();
           expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
-            items: [{ id: 'waits', command: { commandId: 'req_waits' } }],
+            items: [{ id: 'waits', command: { commandId: startCommandIdOf(testRunId('req_waits')) } }],
           });
           /* Sent again after 250 ms, then 500 ms, with the same key, until the host takes it. */
           await vi.waitFor(
@@ -6474,9 +6599,9 @@ describe('ChatSessionStore', () => {
             { timeout: 3000 },
           );
           expect(hostCommand.mock.calls.map(([command]) => command.commandId)).toEqual([
-            'req_waits',
-            'req_waits',
-            'req_waits',
+            testCommandId('req_waits'),
+            testCommandId('req_waits'),
+            testCommandId('req_waits'),
           ]);
           expect(store.hostWaitOf(chatId)).toBeUndefined();
           expect(session.persistenceActorRef.getSnapshot().context.persistedError).toBeUndefined();
@@ -6494,7 +6619,10 @@ describe('ChatSessionStore', () => {
         hostCommand.mockImplementation(async (command) => writerLocked(command.commandId));
         const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('line'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalled();
@@ -6531,7 +6659,10 @@ describe('ChatSessionStore', () => {
         });
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('lost'));
           /* Past the send's own 30 s bound: the answer is lost, and the outbox keeps the command. */
           await vi.advanceTimersByTimeAsync(31_000);
@@ -6565,7 +6696,7 @@ describe('ChatSessionStore', () => {
         });
         const unadmit = queueAdmission(session.key);
         try {
-          const settled = [...runningRows('old'), lifecycleRow(2, 'completed', 'old')];
+          const settled = [...runningRows(testRunId('old')), lifecycleRow(2, 'completed', testRunId('old'))];
           publishLogRows(store, chatId, settled);
           await store.requestTurn(chatId, queuedGesture('applied'));
           await vi.advanceTimersByTimeAsync(31_000);
@@ -6607,9 +6738,15 @@ describe('ChatSessionStore', () => {
         const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [
-            logRow(0, { runId: 'req_dup', type: 'run.lifecycle', state: 'admitted', attempt: 1, commandId: 'req_dup' }),
-            lifecycleRow(1, 'running', 'req_dup'),
-            lifecycleRow(2, 'completed', 'req_dup'),
+            logRow(0, {
+              runId: testRunId('req_dup'),
+              type: 'run.lifecycle',
+              state: 'admitted',
+              attempt: 1,
+              commandId: startCommandIdOf(testRunId('req_dup')),
+            }),
+            lifecycleRow(1, 'running', testRunId('req_dup')),
+            lifecycleRow(2, 'completed', testRunId('req_dup')),
           ]);
           await deps.client.writeFile(
             chatMessageQueuePath(projectId, chatId),
@@ -6619,7 +6756,7 @@ describe('ChatSessionStore', () => {
                 items: [
                   {
                     id: 'dup',
-                    requestId: 'req_dup',
+                    requestId: testRunId('req_dup'),
                     message: { id: 'dup', role: 'user', parts: [{ type: 'text', text: 'make it taller' }] },
                   },
                 ],
@@ -6656,7 +6793,10 @@ describe('ChatSessionStore', () => {
         }));
         const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('transport'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalled();
@@ -6694,7 +6834,10 @@ describe('ChatSessionStore', () => {
         });
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('wire'));
           await vi.waitFor(() => {
             expect(persisted).toEqual([expect.objectContaining({ code: 'WIRE_VERSION_UNSUPPORTED' })]);
@@ -6727,7 +6870,7 @@ describe('ChatSessionStore', () => {
         const unadmitLost = queueAdmission(lost.session.key);
         const unadmitCoded = queueAdmission(coded.session.key);
         try {
-          const settled = [...runningRows('old'), lifecycleRow(2, 'completed', 'old')];
+          const settled = [...runningRows(testRunId('old')), lifecycleRow(2, 'completed', testRunId('old'))];
           publishLogRows(lost.store, 'departing_cue_lost', settled);
           publishLogRows(coded.store, 'departing_cue_coded', settled);
           await lost.store.requestTurn('departing_cue_lost', queuedGesture('cue_lost'));
@@ -6761,7 +6904,10 @@ describe('ChatSessionStore', () => {
         hostCommand.mockImplementation(async (command) => writerLocked(command.commandId));
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('stopped'));
           /* Sent again by its key: the send waits for its host between re-sends. */
           await vi.waitFor(() => {
@@ -6807,7 +6953,10 @@ describe('ChatSessionStore', () => {
         const admitted = Promise.withResolvers<void>();
         const unadmit = queueAdmission(session.key, { started: admitting.resolve, release: admitted.promise });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           session.draftActorRef.send({ type: 'setDraftText', text: 'queued_during_open abc' });
           const persisted = watchedWrite({
             store,
@@ -6860,7 +7009,10 @@ describe('ChatSessionStore', () => {
         });
         const unadmit = queueAdmission({ routeKey: projectId, chatId });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           const persisted = watchedWrite({
             store,
             client: deps.client,
@@ -6889,7 +7041,7 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         try {
-          publishLogRows(store, chatId, runningRows('old'));
+          publishLogRows(store, chatId, runningRows(testRunId('old')));
           const persisted = watchedWrite({
             store,
             client: deps.client,
@@ -6900,7 +7052,7 @@ describe('ChatSessionStore', () => {
 
           const requested = store.requestTurn(
             chatId,
-            { ...queuedGesture('interrupting'), queueIntent: { steerRunId: 'old' } },
+            { ...queuedGesture('interrupting'), queueIntent: { steerRunId: testRunId('old') } },
             { signal: cancel.signal },
           );
           await vi.waitFor(() => {
@@ -6936,7 +7088,10 @@ describe('ChatSessionStore', () => {
         }));
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('refused_host'));
           await vi.waitFor(() => {
             expect(session.draftActorRef.getSnapshot().context.draftText).toBe('refused_host');
@@ -6970,7 +7125,10 @@ describe('ChatSessionStore', () => {
         });
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('kept'));
           await vi.waitFor(() => {
             expect(session.messageQueueRef.getSnapshot().context.error).toContain('This message wasn’t sent');
@@ -6998,7 +7156,10 @@ describe('ChatSessionStore', () => {
           throw new Error('You have no credits left.');
         });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('refused'));
           await vi.waitFor(() => {
             expect(session.draftActorRef.getSnapshot().context.draftText).toBe('refused');
@@ -7018,7 +7179,10 @@ describe('ChatSessionStore', () => {
         const chatId = 'stop_without_run';
         const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(store.isStopping(chatId)).toBe(false);
@@ -7049,7 +7213,7 @@ describe('ChatSessionStore', () => {
             };
           });
           try {
-            publishLogRows(store, chatId, runningRows('live'));
+            publishLogRows(store, chatId, runningRows(testRunId('live')));
             store.stopRun(chatId, 'stop-button');
             await vi.waitFor(() => {
               expect(hostCommand).toHaveBeenCalledWith(expect.objectContaining({ type: 'cancel' }));
@@ -7081,12 +7245,12 @@ describe('ChatSessionStore', () => {
           }
         });
         try {
-          publishLogRows(store, chatId, runningRows('live'));
+          publishLogRows(store, chatId, runningRows(testRunId('live')));
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(persisted).toEqual([expect.objectContaining({ code: 'HOST_FAULT' })]);
           });
-          expect(persisted[0]?.details).toMatchObject({ runId: 'live', commandType: 'cancel' });
+          expect(persisted[0]?.details).toMatchObject({ runId: testRunId('live'), commandType: 'cancel' });
           expect(
             selectVisibleChatError({
               persistedError: persisted[0],
@@ -7105,7 +7269,7 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, hostCommand, unpublish } = await open(chatId, projectId);
         unpublish();
-        publishLogRows(store, chatId, runningRows('live'));
+        publishLogRows(store, chatId, runningRows(testRunId('live')));
         store.stopRun(chatId, 'stop-button');
         expect(store.isStopping(chatId)).toBe(true);
         expect(hostCommand).not.toHaveBeenCalled();
@@ -7114,7 +7278,10 @@ describe('ChatSessionStore', () => {
         try {
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledWith(
-              expect.objectContaining({ type: 'cancel', payload: { chatId, runId: 'live', withdraw: true } }),
+              expect.objectContaining({
+                type: 'cancel',
+                payload: { chatId, runId: testRunId('live'), withdraw: true },
+              }),
             );
           });
         } finally {
@@ -7130,7 +7297,10 @@ describe('ChatSessionStore', () => {
         const admit = vi.fn(async () => admission.promise);
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, admit);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7166,7 +7336,10 @@ describe('ChatSessionStore', () => {
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission(session.key, async () => admission.promise);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('closing'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7203,7 +7376,10 @@ describe('ChatSessionStore', () => {
         });
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => refusal);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('refused_coded'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7241,7 +7417,10 @@ describe('ChatSessionStore', () => {
         });
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => refusal);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('refused'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7268,7 +7447,7 @@ describe('ChatSessionStore', () => {
         const { store, hostCommand, unpublish } = await open(chatId, projectId);
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
-        publishLogRows(store, chatId, runningRows('live'));
+        publishLogRows(store, chatId, runningRows(testRunId('live')));
         store.stopRun(chatId, 'stop-button');
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledOnce();
@@ -7282,7 +7461,13 @@ describe('ChatSessionStore', () => {
           });
           expect(hostCommand).toHaveBeenCalledOnce();
           expect(store.isStopping(chatId)).toBe(true);
-          answer.resolve({ commandId: 'cancel', generation: 1, status: 'applied', effect: 'durable', cursor: 3 });
+          answer.resolve({
+            commandId: testCommandId('cancel'),
+            generation: 1,
+            status: 'applied',
+            effect: 'durable',
+            cursor: 3,
+          });
         } finally {
           reattach();
           store.release(chatId);
@@ -7301,14 +7486,17 @@ describe('ChatSessionStore', () => {
           message: 'Unrecognized key: "withdraw"',
         }));
         try {
-          publishLogRows(store, chatId, runningRows('live'));
+          publishLogRows(store, chatId, runningRows(testRunId('live')));
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledTimes(2);
           });
           const [first, second] = hostCommand.mock.calls.map(([command]) => command);
-          expect(first).toMatchObject({ type: 'cancel', payload: { chatId, runId: 'live', withdraw: true } });
-          expect(second).toEqual({ ...first, payload: { chatId, runId: 'live' } });
+          expect(first).toMatchObject({
+            type: 'cancel',
+            payload: { chatId, runId: testRunId('live'), withdraw: true },
+          });
+          expect(second).toEqual({ ...first, payload: { chatId, runId: testRunId('live') } });
           expect(store.isStopping(chatId)).toBe(true);
         } finally {
           unpublish();
@@ -7324,7 +7512,10 @@ describe('ChatSessionStore', () => {
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('kept'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7357,14 +7548,14 @@ describe('ChatSessionStore', () => {
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
-          publishLogRows(store, chatId, runningRows('old'));
+          publishLogRows(store, chatId, runningRows(testRunId('old')));
           await store.requestTurn(chatId, queuedGesture('later'));
           await store.requestTurn(chatId, queuedGesture('urgent'));
           await store.steerQueuedMessage(chatId, 'urgent');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
-          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
+          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', testRunId('old'))], 2);
           await vi.waitFor(() => {
             expect(store.departingSendOf(chatId)).toBe('urgent');
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7395,13 +7586,13 @@ describe('ChatSessionStore', () => {
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
-          publishLogRows(store, chatId, runningRows('old'));
+          publishLogRows(store, chatId, runningRows(testRunId('old')));
           await store.requestTurn(chatId, queuedGesture('urgent'));
           await store.steerQueuedMessage(chatId, 'urgent');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
-          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
+          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', testRunId('old'))], 2);
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
@@ -7437,13 +7628,16 @@ describe('ChatSessionStore', () => {
         const chatId = 'stop_with_draft';
         const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
         try {
-          publishLogRows(store, chatId, runningRows('live'));
+          publishLogRows(store, chatId, runningRows(testRunId('live')));
           session.draftActorRef.send({ type: 'setDraftText', text: 'a newer thought' });
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
-          expect(hostCommand.mock.calls[0]![0]).toMatchObject({ type: 'cancel', payload: { chatId, runId: 'live' } });
+          expect(hostCommand.mock.calls[0]![0]).toMatchObject({
+            type: 'cancel',
+            payload: { chatId, runId: testRunId('live') },
+          });
           expect(hostCommand.mock.calls[0]![0].payload).not.toHaveProperty('withdraw');
         } finally {
           unpublish();
@@ -7464,7 +7658,7 @@ describe('ChatSessionStore', () => {
         }));
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {
-          publishLogRows(store, chatId, runningRows('live'));
+          publishLogRows(store, chatId, runningRows(testRunId('live')));
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
@@ -7488,9 +7682,9 @@ describe('ChatSessionStore', () => {
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         try {
           publishLogRows(store, chatId, [
-            ...runningRows('taken'),
+            ...runningRows(testRunId('taken')),
             logRow(2, {
-              runId: 'taken',
+              runId: testRunId('taken'),
               type: 'message.appended',
               message: { id: 'msg_taken', role: 'user', content: [{ type: 'text', text: 'Take me back' }] },
             }),
@@ -7507,7 +7701,7 @@ describe('ChatSessionStore', () => {
             chatId,
             [
               logRow(3, {
-                runId: 'taken',
+                runId: testRunId('taken'),
                 type: 'run.lifecycle',
                 state: 'cancelled',
                 attempt: 1,
@@ -7531,15 +7725,15 @@ describe('ChatSessionStore', () => {
 
       /* The host's take-back, for each way a return to the composer can fail. */
       const takenBackRows = (parts: ReadonlyArray<Record<string, unknown>>) => [
-        ...runningRows('taken'),
+        ...runningRows(testRunId('taken')),
         logRow(2, {
-          runId: 'taken',
+          runId: testRunId('taken'),
           type: 'message.appended',
           message: { id: 'msg_taken', role: 'user', content: parts },
         }),
       ];
       const takenBackEnd = logRow(3, {
-        runId: 'taken',
+        runId: testRunId('taken'),
         type: 'run.lifecycle',
         state: 'cancelled',
         attempt: 1,
@@ -7713,13 +7907,13 @@ describe('ChatSessionStore', () => {
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
         try {
-          publishLogRows(store, chatId, runningRows('live'));
+          publishLogRows(store, chatId, runningRows(testRunId('live')));
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
           /* The run ends, and the Stop with it, before the older host's refusal arrives. */
-          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'live')], 2);
+          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', testRunId('live'))], 2);
           await vi.waitFor(() => {
             expect(store.isStopping(chatId)).toBe(false);
           });
@@ -7747,7 +7941,10 @@ describe('ChatSessionStore', () => {
         const { store, session, unpublish } = await open(chatId, 'departing_project');
         const unadmit = queueAdmission(session.key);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await vi.waitFor(() => {
             expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
@@ -7757,10 +7954,10 @@ describe('ChatSessionStore', () => {
             store,
             chatId,
             [
-              lifecycleRow(3, 'admitted', 'req_first'),
-              lifecycleRow(4, 'running', 'req_first'),
+              lifecycleRow(3, 'admitted', testRunId('req_first')),
+              lifecycleRow(4, 'running', testRunId('req_first')),
               logRow(5, {
-                runId: 'req_first',
+                runId: testRunId('req_first'),
                 type: 'message.appended',
                 message: { id: 'first', role: 'user', content: [{ type: 'text', text: 'first' }] },
               }),
@@ -7787,9 +7984,9 @@ describe('ChatSessionStore', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {
           publishLogRows(store, chatId, [
-            ...runningRows('taken'),
+            ...runningRows(testRunId('taken')),
             logRow(2, {
-              runId: 'taken',
+              runId: testRunId('taken'),
               type: 'message.appended',
               message: { id: 'msg_taken', role: 'user', content: [{ type: 'text', text: 'Take me back' }] },
             }),
@@ -7804,7 +8001,7 @@ describe('ChatSessionStore', () => {
             chatId,
             [
               logRow(3, {
-                runId: 'taken',
+                runId: testRunId('taken'),
                 type: 'run.lifecycle',
                 state: 'cancelled',
                 attempt: 1,
@@ -7832,7 +8029,10 @@ describe('ChatSessionStore', () => {
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('twice'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7864,7 +8064,10 @@ describe('ChatSessionStore', () => {
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('raced'));
           await vi.waitFor(() => {
             expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
@@ -7896,9 +8099,9 @@ describe('ChatSessionStore', () => {
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         try {
           publishLogRows(store, chatId, [
-            ...runningRows('taken'),
+            ...runningRows(testRunId('taken')),
             logRow(2, {
-              runId: 'taken',
+              runId: testRunId('taken'),
               type: 'message.appended',
               message: { id: 'msg_taken', role: 'user', content: [{ type: 'text', text: 'Take me back' }] },
             }),
@@ -7913,7 +8116,7 @@ describe('ChatSessionStore', () => {
             chatId,
             [
               logRow(3, {
-                runId: 'taken',
+                runId: testRunId('taken'),
                 type: 'run.lifecycle',
                 state: 'cancelled',
                 attempt: 1,
@@ -7939,7 +8142,10 @@ describe('ChatSessionStore', () => {
         const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
         const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
@@ -7947,7 +8153,7 @@ describe('ChatSessionStore', () => {
           publishLogRows(
             store,
             chatId,
-            [lifecycleRow(3, 'admitted', 'req_first'), lifecycleRow(4, 'running', 'req_first')],
+            [lifecycleRow(3, 'admitted', testRunId('req_first')), lifecycleRow(4, 'running', testRunId('req_first'))],
             3,
           );
           store.stopRun(chatId, 'stop-button');
@@ -7960,7 +8166,7 @@ describe('ChatSessionStore', () => {
             store,
             chatId,
             [
-              lifecycleRow(5, 'cancelled', 'req_first'),
+              lifecycleRow(5, 'cancelled', testRunId('req_first')),
               lifecycleRow(6, 'admitted', 'other'),
               lifecycleRow(7, 'running', 'other'),
             ],
@@ -7984,13 +8190,13 @@ describe('ChatSessionStore', () => {
         const second = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => second.promise);
         try {
-          publishLogRows(store, chatId, runningRows('live'));
+          publishLogRows(store, chatId, runningRows(testRunId('live')));
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
           /* The run ends, then resumes under the same id, and the person stops it again. */
-          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'live')], 2);
+          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', testRunId('live'))], 2);
           await vi.waitFor(() => {
             expect(store.isStopping(chatId)).toBe(false);
           });
@@ -7998,20 +8204,20 @@ describe('ChatSessionStore', () => {
             store,
             chatId,
             [
-              logRow(3, { runId: 'live', type: 'run.lifecycle', state: 'admitted', attempt: 2 }),
-              logRow(4, { runId: 'live', type: 'run.lifecycle', state: 'running', attempt: 2 }),
+              logRow(3, { runId: testRunId('live'), type: 'run.lifecycle', state: 'admitted', attempt: 2 }),
+              logRow(4, { runId: testRunId('live'), type: 'run.lifecycle', state: 'running', attempt: 2 }),
             ],
             3,
           );
           await vi.waitFor(() => {
-            expect(store.getProjection(chatId)?.ledger.runs['live']?.lifecycle).toBe('running');
+            expect(store.getProjection(chatId)?.ledger.runs[testRunId('live')]?.lifecycle).toBe('running');
           });
           store.stopRun(chatId, 'stop-button');
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledTimes(2);
           });
           first.resolve({
-            commandId: 'first',
+            commandId: startCommandIdOf(testRunId('req_first')),
             generation: 1,
             status: 'refused',
             effect: 'not-applied',
@@ -8039,7 +8245,7 @@ describe('ChatSessionStore', () => {
         vi.spyOn(deps.client, 'writeFile').mockImplementation(async (path, bytes) => {
           if (
             path === chatMessageQueuePath(projectId, chatId) &&
-            new TextDecoder().decode(bytes).includes('"afterRunId":"req_first"')
+            new TextDecoder().decode(bytes).includes(`"afterRunId":"${testRunId('req_first')}"`)
           ) {
             written.resolve(undefined);
             await acknowledging.promise;
@@ -8047,21 +8253,24 @@ describe('ChatSessionStore', () => {
           await write(path, bytes);
         });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await written.promise;
           publishLogRows(
             store,
             chatId,
             [
-              lifecycleRow(3, 'admitted', 'req_first'),
-              lifecycleRow(4, 'running', 'req_first'),
+              lifecycleRow(3, 'admitted', testRunId('req_first')),
+              lifecycleRow(4, 'running', testRunId('req_first')),
               logRow(5, {
-                runId: 'req_first',
+                runId: testRunId('req_first'),
                 type: 'message.appended',
                 message: { id: 'first', role: 'user', content: [{ type: 'text', text: 'first' }] },
               }),
-              lifecycleRow(6, 'completed', 'req_first'),
+              lifecycleRow(6, 'completed', testRunId('req_first')),
             ],
             3,
           );
@@ -8094,7 +8303,7 @@ describe('ChatSessionStore', () => {
           if (
             failures > 0 &&
             path === chatMessageQueuePath('departing_project', chatId) &&
-            new TextDecoder().decode(bytes).includes('"afterRunId":"req_first"')
+            new TextDecoder().decode(bytes).includes(`"afterRunId":"${testRunId('req_first')}"`)
           ) {
             failures -= 1;
             throw new Error('Disk full');
@@ -8102,23 +8311,35 @@ describe('ChatSessionStore', () => {
           await write(path, bytes);
         });
         try {
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+          publishLogRows(store, chatId, [
+            ...runningRows(testRunId('old')),
+            lifecycleRow(2, 'completed', testRunId('old')),
+          ]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
           store.stopRun(chatId, 'stop-button');
-          answer.resolve({ commandId: 'req_first', generation: 1, status: 'applied', effect: 'durable', cursor: 3 });
+          answer.resolve({
+            commandId: startCommandIdOf(testRunId('req_first')),
+            generation: 1,
+            status: 'applied',
+            effect: 'durable',
+            cursor: 3,
+          });
           publishLogRows(
             store,
             chatId,
-            [lifecycleRow(3, 'admitted', 'req_first'), lifecycleRow(4, 'running', 'req_first')],
+            [lifecycleRow(3, 'admitted', testRunId('req_first')), lifecycleRow(4, 'running', testRunId('req_first'))],
             3,
           );
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledTimes(2);
           });
-          expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'cancel', payload: { runId: 'req_first' } });
+          expect(hostCommand.mock.calls[1]![0]).toMatchObject({
+            type: 'cancel',
+            payload: { runId: testRunId('req_first') },
+          });
         } finally {
           unadmit();
           unpublish();
@@ -8147,7 +8368,7 @@ describe('ChatSessionStore', () => {
         });
         const unadmitReopened = queueAdmission(session.key);
         const replay = vi.fn<AgentHostClient['hostCommand']>(async () => ({
-          commandId: 'req_replayed',
+          commandId: startCommandIdOf(testRunId('req_replayed')),
           generation: 2,
           status: 'applied',
           effect: 'durable',
@@ -8222,7 +8443,10 @@ describe('ChatSessionStore', () => {
           store.refreshMessageQueue(chatId);
           await vi.waitFor(() => {
             expect(persisted).toEqual([
-              expect.objectContaining({ code: 'WIRE_VERSION_UNSUPPORTED', requestId: 'req_replayed_wire' }),
+              expect.objectContaining({
+                code: 'WIRE_VERSION_UNSUPPORTED',
+                requestId: startCommandIdOf(testRunId('req_replayed_wire')),
+              }),
             ]);
             expect(session.messageQueueRef.getSnapshot().context.error).toBe('Your message wasn’t sent.');
           });
@@ -8273,7 +8497,7 @@ describe('ChatSessionStore', () => {
           store.stopRun(chatId, 'stop-button');
           expect(store.isStopping(chatId)).toBe(true);
           answer.resolve({
-            commandId: 'req_replayed',
+            commandId: startCommandIdOf(testRunId('req_replayed')),
             generation: 2,
             status: 'refused',
             effect: 'not-applied',
@@ -8316,7 +8540,7 @@ describe('ChatSessionStore', () => {
     it('restores a cancelled user-only turn and its attachment only after the host confirms cancellation', async () => {
       const chatId = 'chat_projected_empty_cancel';
       const projectId = 'project_projected_empty_cancel';
-      const runId = 'run_projected_empty_cancel';
+      const runId = testRunId('run_projected_empty_cancel');
       const { store, deps, session, hostCommand, unpublish } = await open(chatId, projectId);
       deps.client.files.set(`${chatAttachmentsDirectory(projectId, chatId)}/${pngHash}.png`, pngBytes);
       publishLogRows(store, chatId, [
@@ -8390,7 +8614,7 @@ describe('ChatSessionStore', () => {
     it('keeps a cancelled turn with assistant output in the transcript instead of restoring its draft', async () => {
       const chatId = 'chat_projected_partial_cancel';
       const projectId = 'project_projected_partial_cancel';
-      const runId = 'run_projected_partial_cancel';
+      const runId = testRunId('run_projected_partial_cancel');
       const { store, deps, session, hostCommand, unpublish } = await open(chatId, projectId);
       publishLogRows(store, chatId, [
         ...runningRows(runId),
@@ -8457,7 +8681,7 @@ describe('ChatSessionStore', () => {
       publishChatTurnAdmission(session.key, async (gesture) => {
         await admitted.promise;
         return {
-          runId: 'run_two_sends',
+          runId: testRunId('run_two_sends'),
           attempt: 0,
           leaseTurnId: undefined,
           request:
@@ -8497,7 +8721,7 @@ describe('ChatSessionStore', () => {
       publishChatTurnAdmission(session.key, async (gesture) => {
         await admitted.promise;
         return {
-          runId: 'run_send_then_edit',
+          runId: testRunId('run_send_then_edit'),
           attempt: 0,
           leaseTurnId: undefined,
           request:
@@ -8552,7 +8776,7 @@ describe('ChatSessionStore', () => {
     it('reports a loading transcript, never an empty one, before the load settles for a chat with history (U7)', async () => {
       const chatId = 'chat_deferred_transcript';
       const projectId = 'project_deferred_transcript';
-      const runId = 'run_deferred_transcript';
+      const runId = testRunId('run_deferred_transcript');
       const emptyChatId = 'chat_deferred_transcript_empty';
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps();
@@ -8649,13 +8873,13 @@ describe('ChatSessionStore', () => {
         record();
         expect(retried.transcript).toBe('loading');
         publishLogRows(store, 'chat_retried_read', [
-          ...runningRows('run_retried'),
+          ...runningRows(testRunId('run_retried')),
           logRow(2, {
-            runId: 'run_retried',
+            runId: testRunId('run_retried'),
             type: 'message.appended',
             message: { id: 'retried-reply', role: 'assistant', content: 'Back again.' },
           }),
-          lifecycleRow(3, 'completed', 'run_retried'),
+          lifecycleRow(3, 'completed', testRunId('run_retried')),
         ]);
         await vi.waitFor(() => {
           expect(retried.transcript).toBe('loaded');
@@ -8689,13 +8913,13 @@ describe('ChatSessionStore', () => {
         expect(session.transcript).toBe('empty');
         expect(other.transcript).toBe('loading');
         publishLogRows(store, 'chat_created_empty', [
-          ...runningRows('run_created'),
+          ...runningRows(testRunId('run_created')),
           logRow(2, {
-            runId: 'run_created',
+            runId: testRunId('run_created'),
             type: 'message.appended',
             message: { id: 'created-reply', role: 'assistant', content: 'Hello.' },
           }),
-          lifecycleRow(3, 'completed', 'run_created'),
+          lifecycleRow(3, 'completed', testRunId('run_created')),
         ]);
         await vi.waitFor(() => {
           expect(session.transcript).toBe('loaded');
@@ -9067,9 +9291,9 @@ describe('ChatSessionStore', () => {
           store,
           'chat_partial_page',
           [
-            ...runningRows('run_partial'),
+            ...runningRows(testRunId('run_partial')),
             logRow(2, {
-              runId: 'run_partial',
+              runId: testRunId('run_partial'),
               type: 'message.appended',
               message: { id: 'partial-reply', role: 'assistant', content: 'Part.' },
             }),
@@ -9160,9 +9384,9 @@ describe('ChatSessionStore', () => {
           store,
           'chat_rescan_failed',
           [
-            ...runningRows('run_rescan_failed'),
+            ...runningRows(testRunId('run_rescan_failed')),
             logRow(2, {
-              runId: 'run_rescan_failed',
+              runId: testRunId('run_rescan_failed'),
               type: 'message.appended',
               message: { id: 'rescan-reply', role: 'assistant', content: 'Part.' },
             }),
@@ -9509,7 +9733,9 @@ describe('ChatSessionStore — composer records (W7)', () => {
       new TextEncoder().encode(
         JSON.stringify({
           version: 1,
-          items: [{ id: queued.id, requestId: 'req_queued', message: queued, ...(held ? { held: true } : {}) }],
+          items: [
+            { id: queued.id, requestId: testRunId('req_queued'), message: queued, ...(held ? { held: true } : {}) },
+          ],
         }),
       ),
     );
@@ -10293,14 +10519,14 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
       const prepared = {
         id: 'queued_message',
-        requestId: 'queued_request',
+        requestId: testRunId('queued_request'),
         message: { id: 'queued_message', role: 'user', parts: [{ type: 'text', text: 'queued' }] },
         command: {
           type: 'start',
-          commandId: 'queued_request',
+          commandId: startCommandIdOf(testRunId('queued_request')),
           payload: {
             chatId,
-            runId: 'queued_request',
+            runId: testRunId('queued_request'),
             trigger: 'submit',
             message: { id: 'queued_message', role: 'user', content: 'queued' },
           },
@@ -10716,7 +10942,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
       stat: vi.fn(async (path: string) => ({ size: 0, mtimeMs: path.endsWith('.jsonl') ? receivedAt : 0 })),
     });
     const row = (sequence: number, state: string) =>
-      `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt: new Date(receivedAt).toISOString(), runId: 'run-received', type: 'run.lifecycle', state })}\n`;
+      `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt: new Date(receivedAt).toISOString(), runId: testRunId('run-received'), type: 'run.lifecycle', state })}\n`;
     await client.writeFile(
       `/projects/${projectId}/.tau/chats/${chatId}/events/device-desktop.jsonl`,
       new TextEncoder().encode(row(0, 'admitted') + row(1, 'running')),
@@ -10730,7 +10956,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
 
     await vi.waitFor(() => {
       expect(store.getProjection(chatId)?.remote?.unsettled).toEqual([
-        expect.objectContaining({ runId: 'run-received', observedAt: receivedAt }),
+        expect.objectContaining({ runId: testRunId('run-received'), observedAt: receivedAt }),
       ]);
     });
     store.release(chatId);
@@ -10752,7 +10978,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
     });
     const events = `/projects/${projectId}/.tau/chats/${chatId}/events`;
     const row = (sequence: number, state: string) =>
-      `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt: new Date(receivedAt).toISOString(), runId: 'run-pulled', type: 'run.lifecycle', state })}\n`;
+      `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt: new Date(receivedAt).toISOString(), runId: testRunId('run-pulled'), type: 'run.lifecycle', state })}\n`;
     const segment = new TextEncoder().encode(row(0, 'admitted') + row(1, 'running'));
     await client.writeFile(`${events}/device-desktop.jsonl`, segment);
     const record = (quiet: number) =>
@@ -10775,11 +11001,11 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
     await store.refreshRemoteSegments(chatId, projectId);
     await vi.waitFor(() => {
       expect(store.getProjection(chatId)?.remote?.unsettled).toEqual([
-        expect.objectContaining({ runId: 'run-pulled', observedAt: receivedAt, pulledQuiet: 60_000 }),
+        expect.objectContaining({ runId: testRunId('run-pulled'), observedAt: receivedAt, pulledQuiet: 60_000 }),
       ]);
     });
     const projection = store.getProjection(chatId)!;
-    expect(selectRunElsewhere(projection, Date.now())).toMatchObject({ runId: 'run-pulled' });
+    expect(selectRunElsewhere(projection, Date.now())).toMatchObject({ runId: testRunId('run-pulled') });
     expect(selectRunElsewhereAwaitsPull(projection, Date.now())).toBe(true);
     await vi.waitFor(() => {
       expect(pulls).toEqual([projectId]);
@@ -10814,7 +11040,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
         stat: vi.fn(async (path: string) => ({ size: 0, mtimeMs: path.endsWith('.jsonl') ? receivedAt : 0 })),
       });
       const row = (sequence: number, state: string) =>
-        `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt: new Date(receivedAt).toISOString(), runId: 'run-unpullable', type: 'run.lifecycle', state })}\n`;
+        `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt: new Date(receivedAt).toISOString(), runId: testRunId('run-unpullable'), type: 'run.lifecycle', state })}\n`;
       await client.writeFile(
         `/projects/${projectId}/.tau/chats/${chatId}/events/device-desktop.jsonl`,
         new TextEncoder().encode(row(0, 'admitted') + row(1, 'running')),
@@ -10833,7 +11059,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
       await store.refreshRemoteSegments(chatId, projectId);
       await vi.waitFor(() => {
         expect(store.getProjection(chatId)?.remote?.unsettled).toEqual([
-          expect.objectContaining({ runId: 'run-unpullable' }),
+          expect.objectContaining({ runId: testRunId('run-unpullable') }),
         ]);
       });
 
@@ -10844,7 +11070,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
       expect(asked.length).toBe(holds ? 1 : 2);
       const elsewhere = selectRunElsewhere(store.getProjection(chatId)!, Date.now());
       if (holds) {
-        expect(elsewhere).toMatchObject({ runId: 'run-unpullable' });
+        expect(elsewhere).toMatchObject({ runId: testRunId('run-unpullable') });
       } else {
         expect(elsewhere).toBeUndefined();
       }
@@ -10859,7 +11085,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
     const client = createMemoryClient();
     const recordedAt = new Date().toISOString();
     const row = (sequence: number, state: string) =>
-      `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt, runId: 'run-desk', type: 'run.lifecycle', state })}\n`;
+      `${JSON.stringify({ version: 1, leaderEpoch: 'desk', sequence, recordedAt, runId: testRunId('run-desk'), type: 'run.lifecycle', state })}\n`;
     await client.writeFile(
       `/projects/${projectId}/.tau/chats/${chatId}/events/device-desktop.jsonl`,
       new TextEncoder().encode(row(0, 'admitted') + row(1, 'running')),
@@ -10873,7 +11099,7 @@ describe('ChatSessionStore — a run on another device (XD3)', () => {
 
     await vi.waitFor(() => {
       expect(store.getProjection(chatId)?.remote?.unsettled).toEqual([
-        expect.objectContaining({ deviceId: 'device-desktop', runId: 'run-desk', state: 'running' }),
+        expect.objectContaining({ deviceId: 'device-desktop', runId: testRunId('run-desk'), state: 'running' }),
       ]);
     });
     store.release(chatId);
@@ -10951,11 +11177,11 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       return admission.promise;
     });
 
-    publishLogRows(store, session.chatId, rateLimitedRows('run_r5_rate'));
+    publishLogRows(store, session.chatId, rateLimitedRows(testRunId('run_r5_rate')));
 
     expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({
       kind: 'rateLimit',
-      runId: 'run_r5_rate',
+      runId: testRunId('run_r5_rate'),
       attempt: 1,
       delayMilliseconds: 3000,
     });
@@ -10971,7 +11197,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     await Promise.resolve();
     expect(continues()).toHaveLength(1);
     expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'resuming' })).toBe(true);
-    publishLogRows(store, session.chatId, [lifecycleRow(3, 'running', 'run_r5_rate')], 3);
+    publishLogRows(store, session.chatId, [lifecycleRow(3, 'running', testRunId('run_r5_rate'))], 3);
     expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
     admission.reject(new Error('Row over.'));
     await vi.waitFor(() => {
@@ -11032,10 +11258,10 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
   it('should end the wait when a gesture held over the resume is refused with it', async () => {
     const { clock, store, session } = await openOnClock('chat_r5_held');
-    const runId = 'run_r5_held';
+    const runId = testRunId('run_r5_held');
     const command: HostCommand = {
       type: 'resume',
-      commandId: 'req_r5_held',
+      commandId: startCommandIdOf(testRunId('req_r5_held')),
       payload: { chatId: session.chatId, runId },
     };
     const reply = Promise.withResolvers<CommandAnswer>();
@@ -11081,10 +11307,10 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
   it('should end the wait when the resume is refused by its host answer at dispatch, the turn released to refused', async () => {
     const { clock, store, session } = await openOnClock('chat_r5_answer');
-    const runId = 'run_r5_answer';
+    const runId = testRunId('run_r5_answer');
     const command: HostCommand = {
       type: 'resume',
-      commandId: 'req_r5_answer',
+      commandId: startCommandIdOf(testRunId('req_r5_answer')),
       payload: { chatId: session.chatId, runId },
     };
     const reply = Promise.withResolvers<CommandAnswer>();
@@ -11133,7 +11359,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       admitted.push(gesture);
       return admission.promise;
     });
-    publishLogRows(store, session.chatId, rateLimitedRows('run_r5_again'));
+    publishLogRows(store, session.chatId, rateLimitedRows(testRunId('run_r5_again')));
     clock.advance(3000);
     await vi.waitFor(() => {
       expect(continues()).toHaveLength(1);
@@ -11148,9 +11374,9 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       store,
       session.chatId,
       [
-        logRow(3, { runId: 'run_r5_again', type: 'run.lifecycle', state: 'running', attempt: 2 }),
+        logRow(3, { runId: testRunId('run_r5_again'), type: 'run.lifecycle', state: 'running', attempt: 2 }),
         logRow(4, {
-          runId: 'run_r5_again',
+          runId: testRunId('run_r5_again'),
           type: 'run.lifecycle',
           state: 'failed',
           attempt: 2,
@@ -11162,7 +11388,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
     await vi.waitFor(() => {
       expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({
-        key: 'rateLimit:run_r5_again:2',
+        key: `rateLimit:${testRunId('run_r5_again')}:2`,
         delayMilliseconds: 4000,
       });
     });
@@ -11346,16 +11572,16 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
       'chat_a1_later',
       [
         lifecycleRow(2, 'completed', 'run_1'),
-        lifecycleRow(3, 'admitted', 'run_2'),
-        lifecycleRow(4, 'running', 'run_2'),
-        lifecycleRow(5, 'completed', 'run_2'),
+        lifecycleRow(3, 'admitted', testRunId('run_2')),
+        lifecycleRow(4, 'running', testRunId('run_2')),
+        lifecycleRow(5, 'completed', testRunId('run_2')),
       ],
       2,
     );
 
     expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
     const { runs } = store.getProjection('chat_a1_later')!.ledger;
-    expect([runs['run_1']?.lifecycle, runs['run_2']?.lifecycle]).toEqual(['completed', 'completed']);
+    expect([runs['run_1']?.lifecycle, runs[testRunId('run_2')]?.lifecycle]).toEqual(['completed', 'completed']);
     expect(store.getChatStatus('chat_a1_later')).toBe('ready');
     store.release('chat_a1_later');
   });
@@ -11398,7 +11624,7 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
 describe('ChatSessionStore — early outbox (E2d)', () => {
   const early = (id: string): QueuedChatMessage => ({
     id,
-    requestId: `req_${id}`,
+    requestId: testRunId(`req_${id}`),
     message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
   });
 
@@ -11415,7 +11641,7 @@ describe('ChatSessionStore — early outbox (E2d)', () => {
     await expect(store.movePendingSends('project_e', 'chat_e')).resolves.toBe(false);
 
     expect(deps.client.json(chatMessageQueuePath('project_e', 'chat_e'))).toMatchObject({
-      items: [{ id: 'msg_one', requestId: 'req_msg_one' }],
+      items: [{ id: 'msg_one', requestId: testRunId('req_msg_one') }],
     });
     expect(deps.client.json('/.tau/composers/chats/project_e/pending.json')).toMatchObject({ items: [] });
     expect(refresh).toHaveBeenCalledTimes(1);

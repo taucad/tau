@@ -57,6 +57,9 @@ import {
   fixtureRun,
   fixtureTimestamp,
 } from '#registry/machine.fixture.js';
+import { generateRunId } from '@taucad/agent-host/wire';
+
+const machineRunId = generateRunId();
 
 /** The facet {@link fixtureClient} builds, with its spies. */
 type FixtureMachines = Readonly<{
@@ -1504,11 +1507,11 @@ describe('machine tool registry', () => {
       });
       await host.admit({
         chatId: 'chat-machine',
-        runId: 'run-machine',
+        runId: machineRunId,
         trigger: 'submit',
         message: { id: 'turn-machine', role: 'user', content: 'Do it.' },
       });
-      const [pending] = await host.pendingInterrupts('run-machine');
+      const [pending] = await host.pendingInterrupts(machineRunId);
       return { fixture, host, transport, interruptId: pending!.interruptId };
     };
 
@@ -1524,7 +1527,7 @@ describe('machine tool registry', () => {
       ]);
       expect(fixture.applyAction).not.toHaveBeenCalled();
 
-      await host.resolveInterrupt({ runId: 'run-machine', interruptId, outcome: 'approved' });
+      await host.resolveInterrupt({ runId: machineRunId, interruptId, outcome: 'approved' });
       await host.resume('chat-machine');
 
       expect(fixture.applyAction).toHaveBeenCalledExactlyOnceWith(
@@ -1544,7 +1547,7 @@ describe('machine tool registry', () => {
       expect(fixture.jobs.get('call-print')?.state).toBe('awaiting-approval');
 
       fixture.person('call-print', 'deny');
-      await host.resolveInterrupt({ runId: 'run-machine', interruptId, outcome: 'denied' });
+      await host.resolveInterrupt({ runId: machineRunId, interruptId, outcome: 'denied' });
       await host.resume('chat-machine');
 
       expect(fixture.jobs.get('call-print')?.state).toBe('denied');

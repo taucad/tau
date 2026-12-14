@@ -11,6 +11,9 @@ import { serializeTodoList, todoListPath } from '@taucad/chat';
 
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { placementOver, scriptedTransport } from '#registry/tau-host.fixture.js';
+import { generateRunId } from '@taucad/agent-host/wire';
+
+const runTodoRunId = generateRunId();
 
 /** A project filesystem that remembers what the tools write. */
 const memoryFileSystem = (files: Map<string, string>): RpcFileSystem => ({
@@ -113,7 +116,7 @@ describe('update_todos through createTauAgentHost', () => {
     try {
       await host.admit({
         chatId,
-        runId: 'run-todo',
+        runId: runTodoRunId,
         trigger: 'submit',
         message: { id: 'turn-todo', role: 'user', content: 'Model the pyramid, slice it and request the print.' },
       });

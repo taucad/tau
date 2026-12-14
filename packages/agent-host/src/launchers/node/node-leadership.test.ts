@@ -18,6 +18,7 @@ import { createEventLogAppender } from '#log/event-log-appender.js';
 import { followChat } from '#log/follow-chat.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ToolRegistry } from '#waist/ports.js';
+import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
@@ -42,7 +43,12 @@ const seedRunningChat = async (chatId: string): Promise<{ readonly root: string;
   roots.push(root);
   const directory = join(root, '.tau', 'chats', chatId);
   await mkdir(directory, { recursive: true });
-  const base = { version: 1, leaderEpoch: 'previous-term', recordedAt: new Date().toISOString(), runId: 'run-1' };
+  const base = {
+    version: 1,
+    leaderEpoch: 'previous-term',
+    recordedAt: new Date().toISOString(),
+    runId: testRunId('run-1'),
+  };
   const rows = [
     { ...base, sequence: 0, epoch: 1, type: 'run.lifecycle', state: 'admitted' },
     {
@@ -97,7 +103,7 @@ describe('Node leadership', () => {
     const terminal = await terminalRow(launch(root), 'chat-dead');
 
     // The claim abandoned the run as its term's first append, one epoch above the dead holder's (I13, D5).
-    expect(terminal).toMatchObject({ type: 'run.lifecycle', state: 'failed', runId: 'run-1', epoch: 2 });
+    expect(terminal).toMatchObject({ type: 'run.lifecycle', state: 'failed', runId: testRunId('run-1'), epoch: 2 });
     expect(terminal?.leaderEpoch).not.toBe('previous-term');
   });
 
@@ -127,7 +133,7 @@ describe('Node leadership', () => {
         sequence: 3,
         epoch: 1,
         recordedAt: new Date().toISOString(),
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         type: 'run.lifecycle',
         state: 'completed',
       } as AgentLogEvent),
@@ -277,7 +283,7 @@ describe('Node leadership reconciliation', () => {
       launchers.push(launcher);
       const answer = await launcher.execute({
         type: 'attach',
-        commandId: 'attach-1',
+        commandId: testCommandId('attach-1'),
         payload: { chatId: 'chat-held' },
       });
       expect(answer).toMatchObject({ status: 'applied', details: { takeover: false } });

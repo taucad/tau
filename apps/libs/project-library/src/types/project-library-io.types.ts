@@ -18,6 +18,7 @@ import type { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channe
 import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
 import type { ProjectLibraryLocatorUpdate, ProjectLibraryState } from '#types/project-library.types.js';
 import type {
+  OperationId,
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
   PendingProjectOperation,
@@ -195,7 +196,7 @@ export type ProjectLibraryWorker = ProjectLibraryObjectStore &
       projectId: ProjectId,
       storage: PendingProjectStorage,
       options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
-    ) => Promise<string>;
+    ) => Promise<OperationId>;
     touchProjectActivity: (
       workingCopyId: WorkingCopyId,
       activityAt?: number,

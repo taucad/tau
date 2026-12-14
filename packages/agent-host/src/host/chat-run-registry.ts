@@ -16,6 +16,7 @@ import type { HeldCommand } from '#host/chat-run-events.js';
 import type { ChatRunCause } from '#host/chat-run.machine.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
+import type { CommandId } from '#wire/ids.js';
 import type { RefusalCode } from '#wire/refusals.js';
 
 /** A command M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
@@ -34,7 +35,10 @@ export type ChatRunRegistryOptions = Readonly<{
 }>;
 
 /** What a claim found: whether the incarnation's opening abandoned an orphan (the attach answer's `takeover`). */
-export type ChatRunClaim = Readonly<{ takeover: boolean }> | Readonly<{ refused: CommandAnswer }>;
+export type ChatRunClaim = Readonly<{ takeover: boolean }> | Readonly<{ refused: ChatRunRefusal }>;
+
+/** A refused answer before it names the command it answers: a claim names none. */
+export type ChatRunRefusal = Omit<Extract<CommandAnswer, Readonly<{ status: 'refused' }>>, 'commandId'>;
 
 /** The registry's surface. */
 export type ChatRunRegistry = Readonly<{
@@ -70,13 +74,17 @@ type RefusedAnswer = Extract<CommandAnswer, Readonly<{ status: 'refused' }>>;
  */
 export const chatClosingWaitMilliseconds = 10_000;
 
-const refusedAnswer = (commandId: string, code: RefusalCode | string, message: string): RefusedAnswer => ({
-  commandId,
+const refusal = (code: RefusalCode | string, message: string): ChatRunRefusal => ({
   generation: 0,
   status: 'refused',
   effect: 'not-applied',
   code,
   message,
+});
+
+const refusedAnswer = (commandId: CommandId, code: RefusalCode | string, message: string): RefusedAnswer => ({
+  commandId,
+  ...refusal(code, message),
 });
 
 /**
@@ -88,7 +96,7 @@ const refusedAnswer = (commandId: string, code: RefusalCode | string, message: s
 export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunRegistry => {
   const actors = new Map<string, ChatRunActor>();
   const inflight = new Map<string, Promise<CommandAnswer>>();
-  const pending = new Map<string, Pending>();
+  const pending = new Map<CommandId, Pending>();
   const terms = new Map<string, string>();
   const fenced = new Set<string>();
   let closing = false;
@@ -253,31 +261,29 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
       clock.clearTimeout(timer);
     }
   };
-  const stillClosing = (commandId: string, chatId: string): RefusedAnswer =>
-    refusedAnswer(
-      commandId,
+  const stillClosing = (chatId: string): ChatRunRefusal =>
+    refusal(
       'WRITER_LOCKED',
       `Chat ${chatId} is still closing its log from an earlier session; send this again in a moment.`,
     );
 
   /** Why a command for the chat is refused now, without opening it: a host closed, a fence, a close past its bound. */
-  const refusedNow = (commandId: string, chatId: string): RefusedAnswer | undefined => {
+  const refusedNow = (chatId: string): ChatRunRefusal | undefined => {
     /* Read through a call: `close` or `relinquish` may land while a caller waits, which narrowing cannot see. */
     if (isClosing()) {
-      return refusedAnswer(commandId, 'HOST_CLOSED', 'The Tau agent host is closed.');
+      return refusal('HOST_CLOSED', 'The Tau agent host is closed.');
     }
     if (fenced.has(chatId)) {
-      return refusedAnswer(commandId, 'LEADERSHIP_LOST', `This host no longer leads chat ${chatId}.`);
+      return refusal('LEADERSHIP_LOST', `This host no longer leads chat ${chatId}.`);
     }
     return undefined;
   };
   /** The guard every claim and command passes before it opens the chat: refused now, or after the closing bound. */
-  const guardOpen = async (commandId: string, chatId: string): Promise<RefusedAnswer | undefined> =>
-    refusedNow(commandId, chatId) ??
-    ((await pastClosing(chatId)) ? refusedNow(commandId, chatId) : stillClosing(commandId, chatId));
+  const guardOpen = async (chatId: string): Promise<ChatRunRefusal | undefined> =>
+    refusedNow(chatId) ?? ((await pastClosing(chatId)) ? refusedNow(chatId) : stillClosing(chatId));
 
   const claim = async (chatId: string): Promise<ChatRunClaim> => {
-    const refused = await guardOpen('claim', chatId);
+    const refused = await guardOpen(chatId);
     if (refused !== undefined) {
       return { refused };
     }
@@ -293,10 +299,10 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
       await waitFor(actor, (current) => current.status !== 'active').catch(() => undefined);
       /* Read through a call: `close` may land while the claim waits, which narrowing cannot see. */
       if (isClosing()) {
-        return { refused: refusedAnswer('claim', 'HOST_CLOSED', 'The Tau agent host is closed.') };
+        return { refused: refusal('HOST_CLOSED', 'The Tau agent host is closed.') };
       }
       if (fenced.has(chatId)) {
-        return { refused: refusedAnswer('claim', 'LEADERSHIP_LOST', `This host no longer leads chat ${chatId}.`) };
+        return { refused: refusal('LEADERSHIP_LOST', `This host no longer leads chat ${chatId}.`) };
       }
       fresh = actors.get(chatId)?.getSnapshot().status !== 'active';
       actor = open(chatId);
@@ -308,7 +314,7 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
       snapshot.context.cause === 'openFailed' &&
       snapshot.context.failure !== undefined
     ) {
-      return { refused: refusedAnswer('claim', snapshot.context.failure.code, snapshot.context.failure.message) };
+      return { refused: refusal(snapshot.context.failure.code, snapshot.context.failure.message) };
     }
     /* Only the claim that opened the incarnation reports its takeover: a later attach found nothing to abandon. */
     return { takeover: fresh && snapshot.context.takeover };
@@ -316,9 +322,9 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
 
   const run = async (command: ChatRunCommand): Promise<CommandAnswer> => {
     const { chatId } = command.payload;
-    const refused = await guardOpen(command.commandId, chatId);
+    const refused = await guardOpen(chatId);
     if (refused !== undefined) {
-      return refused;
+      return { commandId: command.commandId, ...refused };
     }
     let actor = open(chatId);
     await served(actor);

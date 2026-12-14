@@ -2792,6 +2792,31 @@ it('should record a vendor call whose id no tool-call id parses under the unname
   expect(providerMessageSchema.safeParse(input).success).toBe(true);
 });
 
+it('should record a vendor call id of 8192 characters, or one with a tab, as the vendor gave it (E-3)', async () => {
+  const appended: ExternalAgentLogEvent[] = [];
+  const projection = createTurnProjection({ agentId: 'codex', createId: randomUUID, turn: stubTurn(appended) });
+  const longest = testToolCallId('c'.repeat(8192));
+  const tabbed = testToolCallId('call\twith-tab');
+
+  for (const toolCallId of [longest, tabbed]) {
+    projection.update({
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      title: 'Run it',
+      kind: 'execute',
+      status: 'pending',
+    });
+  }
+  await projection.flush();
+
+  const messages = appended.flatMap((event) => (event.type === 'message.appended' ? [event.message] : []));
+  const inputs = messages.filter((message): message is MessageOf<'tool-input'> => message.role === 'tool-input');
+  expect(inputs.map((input) => input.call?.toolCallId)).toEqual([longest, tabbed]);
+  for (const input of inputs) {
+    expect(providerMessageSchema.safeParse(input).success).toBe(true);
+  }
+});
+
 it('should give neither call a result when two open calls share an empty id (E-3)', async () => {
   const appended: ExternalAgentLogEvent[] = [];
   const projection = createTurnProjection({ agentId: 'codex', createId: randomUUID, turn: stubTurn(appended) });

@@ -19,7 +19,7 @@ import type { KicadColorName, LensAppearance, MaterialOverride } from '#presenta
  * Bump when entries, tessellation, how their materials present or how parts resolve to them change: it is part of
  * the kernel's cache identity. @public
  */
-export const kicadPackVersion = '2026.12.5';
+export const kicadPackVersion = '2026.12.6';
 
 /** The mirror the pack is built from, and where the online parts mode fetches KiCad footprints. @public */
 export const kicadFootprintCacheUrl = 'https://kicad-mod-cache.tscircuit.com';
@@ -265,6 +265,8 @@ export type PackPart = {
   readonly ftype?: string;
   /** The part's pads, centred, in its footprint's frame (before the component's rotation and layer flip). */
   readonly pads: readonly PackPad[];
+  /** The pin number of the `source_port` hinted `cathode`; a diode or LED model's pad 1 pairs with it (`padsByRole`). */
+  readonly cathodePin?: string;
 };
 
 /** The pack model a part resolves to, and the turn about +Z that lands it on the part's pads. @public */
@@ -272,10 +274,11 @@ export type PackModel = { readonly entry: KicadPackEntry } & PadFit;
 
 /**
  * The pack model for a part: among the entries its kind and name nominate ({@link KicadPack.nominate}), the one whose
- * pads fit the part's (`padFit`) with the smallest centre error, then the first in catalogue order.
+ * pads fit the part's (`padFit`, a diode or LED model by its cathode: `padsByRole`) with the smallest centre error,
+ * then the first in catalogue order.
  *
  * @param pack - The loaded pack.
- * @param part - The part's footprint string, ftype and pads.
+ * @param part - The part's footprint string, ftype, pads and cathode pin.
  * @param fetchAsset - Fetches the pack's bundled footprints.
  * @returns The model and its turn, or `undefined` when no entry fits.
  * @public
@@ -288,7 +291,11 @@ export const resolvePackModel = async (
   const nominated = pack.nominate(part.footprinterString, part.ftype);
   const fits = await Promise.all(
     nominated.map(async (entry) => {
-      const fit = pack.resolver.padFit(part.pads, await loadPackPads(pack, entry, fetchAsset));
+      const { padFit, padsByRole } = pack.resolver;
+      const fit = padFit(
+        padsByRole(part.pads, entry.name, part.cathodePin),
+        await loadPackPads(pack, entry, fetchAsset),
+      );
       return fit && { entry, ...fit };
     }),
   );

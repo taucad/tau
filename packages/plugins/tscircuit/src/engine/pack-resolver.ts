@@ -388,6 +388,40 @@ export const padFit = (part: readonly PackPad[], model: readonly PackPad[]): Pad
   return best;
 };
 
+/**
+ * The pin number KiCad gives a diode's or an LED's cathode: its models carry the cathode band, or the cathode marking,
+ * at pad 1. @public
+ */
+export const kicadCathodePin = '1';
+
+/**
+ * A part's pads numbered as an entry's model numbers them. For a diode or LED entry, when the part names its cathode
+ * pin (the `source_port` hinted `cathode`), the cathode pad takes {@link kicadCathodePin} and the pad that was
+ * numbered so takes the cathode's number, so the model's band sits on the pad the netlist wires as cathode. Any other
+ * entry, or a part without a cathode, keeps its pin numbers.
+ *
+ * @param pads - The part's pads.
+ * @param entryName - The entry's KiCad `Library/Footprint` name.
+ * @param cathodePin - The pin number of the part's cathode, when a port says which.
+ * @returns The pads to fit the entry's model to.
+ * @public
+ */
+export const padsByRole = (
+  pads: readonly PackPad[],
+  entryName: string,
+  cathodePin: string | undefined,
+): readonly PackPad[] => {
+  const kind = entryKind(entryName);
+  if (cathodePin === undefined || (kind !== 'diode' && kind !== 'led')) {
+    return pads;
+  }
+  const swap: Partial<Record<string, string>> = { [cathodePin]: kicadCathodePin, [kicadCathodePin]: cathodePin };
+  return pads.map((pad) => {
+    const pin = pad.pin === undefined ? undefined : swap[pad.pin];
+    return pin === undefined ? pad : { ...pad, pin };
+  });
+};
+
 // =============================================================================
 // Nomination
 // =============================================================================

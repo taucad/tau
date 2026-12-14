@@ -57,7 +57,7 @@ import {
   fixtureRun,
   fixtureTimestamp,
 } from '#registry/machine.fixture.js';
-import { generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateRunId } from '@taucad/agent-host/wire';
 
 const machineRunId = generateRunId();
 
@@ -1506,7 +1506,7 @@ describe('machine tool registry', () => {
         now: () => new Date(Date.UTC(2026, 9, 5, 0, 0, tick++)),
       });
       await host.admit({
-        chatId: 'chat-machine',
+        chatId: chatIdSchema.parse('chat-machine'),
         runId: machineRunId,
         trigger: 'submit',
         message: { id: 'turn-machine', role: 'user', content: 'Do it.' },
@@ -1528,7 +1528,7 @@ describe('machine tool registry', () => {
       expect(fixture.applyAction).not.toHaveBeenCalled();
 
       await host.resolveInterrupt({ runId: machineRunId, interruptId, outcome: 'approved' });
-      await host.resume('chat-machine');
+      await host.resume(chatIdSchema.parse('chat-machine'));
 
       expect(fixture.applyAction).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ operationId: 'call-cancel' }),
@@ -1548,7 +1548,7 @@ describe('machine tool registry', () => {
 
       fixture.person('call-print', 'deny');
       await host.resolveInterrupt({ runId: machineRunId, interruptId, outcome: 'denied' });
-      await host.resume('chat-machine');
+      await host.resume(chatIdSchema.parse('chat-machine'));
 
       expect(fixture.jobs.get('call-print')?.state).toBe('denied');
       expect(fixture.withdrawJob).not.toHaveBeenCalled();

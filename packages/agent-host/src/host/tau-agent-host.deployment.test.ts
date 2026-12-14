@@ -17,8 +17,8 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import type { DeploymentModeAnswer, ModelTransport } from '#waist/ports.js';
 import { refusalOf } from '#wire/refusals.js';
-import type { RunId } from '#wire/ids.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import type { ChatId, RunId } from '#wire/ids.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -106,7 +106,7 @@ const rowsOf = (events: readonly AgentLogEvent[], type: AgentLogEvent['type'], r
 const lifecycleOf = (events: readonly AgentLogEvent[], runId: RunId): Array<Record<string, unknown>> =>
   rowsOf(events, 'run.lifecycle', runId).map((event) => event as unknown as Record<string, unknown>);
 
-const admit = async (host: ReturnType<typeof createTauAgentHost>, chatId: string, runId: RunId): Promise<void> => {
+const admit = async (host: ReturnType<typeof createTauAgentHost>, chatId: ChatId, runId: RunId): Promise<void> => {
   await host.admit({
     chatId,
     runId,
@@ -122,8 +122,8 @@ describe('per-run billing mode from the deployment answer', () => {
     const deployment = vi.fn(async (): Promise<DeploymentModeAnswer> => 'funded');
     const host = hostOver({ file, transport: unifiedTransport(gateway, deployment), idPrefix: 'funded' });
     try {
-      await admit(host, 'chat-funded', testRunId('run-funded'));
-      await expect(host.snapshot('chat-funded')).resolves.toMatchObject({ state: 'completed' });
+      await admit(host, testChatId('chat-funded'), testRunId('run-funded'));
+      await expect(host.snapshot(testChatId('chat-funded'))).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }
@@ -149,8 +149,8 @@ describe('per-run billing mode from the deployment answer', () => {
     const gateway = fakeGateway(['plain']);
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => 'unfunded'), idPrefix: 'plain' });
     try {
-      await admit(host, 'chat-plain', testRunId('run-plain'));
-      await expect(host.snapshot('chat-plain')).resolves.toMatchObject({ state: 'completed' });
+      await admit(host, testChatId('chat-plain'), testRunId('run-plain'));
+      await expect(host.snapshot(testChatId('chat-plain'))).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }
@@ -177,8 +177,8 @@ describe('per-run billing mode from the deployment answer', () => {
     const gateway = fakeGateway([]);
     const host = hostOver({ file, transport: unifiedTransport(gateway, answer), idPrefix: 'unknown' });
     try {
-      await admit(host, 'chat-unknown', testRunId('run-unknown'));
-      const snapshot = await host.snapshot('chat-unknown');
+      await admit(host, testChatId('chat-unknown'), testRunId('run-unknown'));
+      const snapshot = await host.snapshot(testChatId('chat-unknown'));
       expect(snapshot).toMatchObject({ state: 'failed', failure: { code: 'DEPLOYMENT_UNKNOWN' } });
       expect(snapshot.failure && isResumableRunFailure(snapshot.failure)).toBe(true);
     } finally {
@@ -197,11 +197,11 @@ describe('per-run billing mode from the deployment answer', () => {
     let answer: DeploymentModeAnswer = 'unknown';
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => answer), idPrefix: 'retry-known' });
     try {
-      await admit(host, 'chat-retry', testRunId('run-retry'));
-      await expect(host.snapshot('chat-retry')).resolves.toMatchObject({ state: 'failed' });
+      await admit(host, testChatId('chat-retry'), testRunId('run-retry'));
+      await expect(host.snapshot(testChatId('chat-retry'))).resolves.toMatchObject({ state: 'failed' });
       answer = 'funded';
-      await host.resume('chat-retry');
-      await expect(host.snapshot('chat-retry')).resolves.toMatchObject({ state: 'completed' });
+      await host.resume(testChatId('chat-retry'));
+      await expect(host.snapshot(testChatId('chat-retry'))).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }
@@ -222,14 +222,14 @@ describe('per-run billing mode from the deployment answer', () => {
       { lostReplyRetries: 0 },
     );
     try {
-      await admit(host, 'chat-recorded', testRunId('run-recorded'));
-      await expect(host.snapshot('chat-recorded')).resolves.toMatchObject({
+      await admit(host, testChatId('chat-recorded'), testRunId('run-recorded'));
+      await expect(host.snapshot(testChatId('chat-recorded'))).resolves.toMatchObject({
         state: 'failed',
         failure: { code: 'NETWORK_ERROR' },
       });
       answer = 'unfunded';
-      await host.resume('chat-recorded');
-      await expect(host.snapshot('chat-recorded')).resolves.toMatchObject({ state: 'completed' });
+      await host.resume(testChatId('chat-recorded'));
+      await expect(host.snapshot(testChatId('chat-recorded'))).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }
@@ -254,11 +254,11 @@ describe('per-run billing mode from the deployment answer', () => {
     let answer: DeploymentModeAnswer = 'unfunded';
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => answer), idPrefix: 'switch' });
     try {
-      await admit(host, 'chat-switch', testRunId('run-a'));
-      await expect(host.snapshot('chat-switch')).resolves.toMatchObject({ state: 'completed' });
+      await admit(host, testChatId('chat-switch'), testRunId('run-a'));
+      await expect(host.snapshot(testChatId('chat-switch'))).resolves.toMatchObject({ state: 'completed' });
       answer = 'funded';
-      await admit(host, 'chat-switch', testRunId('run-b'));
-      await expect(host.snapshot('chat-switch')).resolves.toMatchObject({ state: 'completed' });
+      await admit(host, testChatId('chat-switch'), testRunId('run-b'));
+      await expect(host.snapshot(testChatId('chat-switch'))).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }
@@ -288,9 +288,9 @@ describe('per-run billing mode from the deployment answer', () => {
       lostReplyRetries: 0,
     });
     try {
-      await admit(before, 'chat-legacy', testRunId('run-old'));
-      await admit(before, 'chat-legacy', testRunId('run-cut'));
-      await expect(before.snapshot('chat-legacy')).resolves.toMatchObject({ state: 'failed' });
+      await admit(before, testChatId('chat-legacy'), testRunId('run-old'));
+      await admit(before, testChatId('chat-legacy'), testRunId('run-cut'));
+      await expect(before.snapshot(testChatId('chat-legacy'))).resolves.toMatchObject({ state: 'failed' });
     } finally {
       await before.close();
     }
@@ -305,10 +305,10 @@ describe('per-run billing mode from the deployment answer', () => {
     const deployment = vi.fn(async (): Promise<DeploymentModeAnswer> => 'funded');
     const after = hostOver({ file, transport: unifiedTransport(gateway, deployment), idPrefix: 'unified' });
     try {
-      await after.resume('chat-legacy');
-      await expect(after.snapshot('chat-legacy')).resolves.toMatchObject({ state: 'completed' });
-      await admit(after, 'chat-legacy', testRunId('run-new'));
-      await expect(after.snapshot('chat-legacy')).resolves.toMatchObject({ state: 'completed' });
+      await after.resume(testChatId('chat-legacy'));
+      await expect(after.snapshot(testChatId('chat-legacy'))).resolves.toMatchObject({ state: 'completed' });
+      await admit(after, testChatId('chat-legacy'), testRunId('run-new'));
+      await expect(after.snapshot(testChatId('chat-legacy'))).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await after.close();
     }
@@ -367,8 +367,8 @@ describe('per-run billing mode from the deployment answer', () => {
     const plain = createGatewayModelTransport({ baseUrl: 'https://api.example/', fetch: gateway.fetch });
     const host = hostOver({ file, transport: plain, idPrefix: 'mismatch' });
     try {
-      await host.resume('chat-shown');
-      const snapshot = await host.snapshot('chat-shown');
+      await host.resume(testChatId('chat-shown'));
+      const snapshot = await host.snapshot(testChatId('chat-shown'));
       expect(snapshot).toMatchObject({ state: 'failed', failure: { code: 'DEPLOYMENT_UNKNOWN' } });
       expect(snapshot.failure && isResumableRunFailure(snapshot.failure)).toBe(true);
     } finally {
@@ -386,9 +386,9 @@ describe('per-run billing mode from the deployment answer', () => {
     try {
       for (const _ of [1, 2]) {
         // oxlint-disable-next-line no-await-in-loop -- one Resume after the other.
-        await host.resume('chat-future');
+        await host.resume(testChatId('chat-future'));
         // oxlint-disable-next-line no-await-in-loop -- as above.
-        const snapshot = await host.snapshot('chat-future');
+        const snapshot = await host.snapshot(testChatId('chat-future'));
         expect(snapshot).toMatchObject({ state: 'failed', failure: { code: 'DEPLOYMENT_UNKNOWN' } });
         expect(snapshot.failure?.message).toMatch(/update Tau/u);
       }
@@ -405,8 +405,8 @@ describe('per-run billing mode from the deployment answer', () => {
     const gateway = fakeGateway(['funded']);
     const host = hostOver({ file, transport: unifiedTransport(gateway, async () => 'unfunded'), idPrefix: 'first' });
     try {
-      await host.resume('chat-first');
-      await expect(host.snapshot('chat-first')).resolves.toMatchObject({ state: 'completed' });
+      await host.resume(testChatId('chat-first'));
+      await expect(host.snapshot(testChatId('chat-first'))).resolves.toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }

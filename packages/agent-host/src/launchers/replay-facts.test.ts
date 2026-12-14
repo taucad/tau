@@ -1,6 +1,7 @@
 /** The root facts-only replay (HA-I1, HA-I3): prefix-guarded extension, torn tails and rollbacks. */
 import { describe, expect, it } from 'vitest';
 import { createReplayFacts, isBytePrefix } from '#index.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 const row = (sequence: number, state: string): string =>
@@ -14,7 +15,7 @@ const row = (sequence: number, state: string): string =>
     state,
   });
 const page = (view: ReturnType<typeof createReplayFacts>) =>
-  view.projectionBatch({ chatId: 'chat', cursor: 0, limit: 100, maxBytes: 1_000_000 });
+  view.projectionBatch({ chatId: testChatId('chat'), cursor: 0, limit: 100, maxBytes: 1_000_000 });
 
 describe('createReplayFacts', () => {
   it('should extend a view whose bytes stay a prefix and serve the same facts a rebuild does', () => {

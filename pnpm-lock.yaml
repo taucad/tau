@@ -2481,6 +2481,9 @@ importers:
         specifier: ^5.4.0
         version: 5.5.0(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2))(rxjs@7.8.2)(zod@4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315))
     devDependencies:
+      '@taucad/agent-host':
+        specifier: workspace:*
+        version: link:../../../packages/agent-host
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2

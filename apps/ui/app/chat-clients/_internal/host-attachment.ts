@@ -2,7 +2,7 @@ import { createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
 import type { SourceLiveEvent } from '@taucad/agent-host';
 import { agentWireLimits } from '@taucad/agent-host/wire';
-import type { ReadAnswer } from '@taucad/agent-host/wire';
+import type { ChatId, ReadAnswer } from '@taucad/agent-host/wire';
 import { getErrno } from '@taucad/utils/error';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { markChatTiming } from '#chat-clients/_internal/chat-timing.js';
@@ -68,7 +68,7 @@ const closeQuietly = async (client: Readonly<{ close: () => Promise<void> }>): P
 
 /** A read-only connection into one chat's projection. @public */
 export type HostAttachmentInput = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   connect: () => Promise<
     Pick<AgentHostClient, 'read' | 'catchUp' | 'subscribe' | 'close'> &
       Partial<Pick<AgentHostClient, 'subscribeLive'>> & {

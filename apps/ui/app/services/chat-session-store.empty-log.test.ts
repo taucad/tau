@@ -13,7 +13,7 @@ import { createBrowserChatStore } from '@taucad/agent-host/browser';
 import { createTauCloudGatewayModelTransport } from '@taucad/agent-host';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import type { HostCommand } from '@taucad/agent-host/wire';
-import { testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import type { AgentHostTransport } from '@taucad/chat-ui/services/agent-host-transport';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
@@ -105,7 +105,7 @@ const launchTab = (fileSystem: ReturnType<typeof memoryFileSystem>, tabId: strin
 describe('the first read of an empty log, through the real launcher (difference 8)', () => {
   for (const catchUp of ['the host’s catch-up', 'a writer-owned catch-up, then the long-poll read'] as const) {
     it(`a new chat with no own log is read through ${catchUp}, and its first queued send is delivered`, async () => {
-      const chatId = `chat_empty_log_${catchUp.startsWith('a writer') ? 'read' : 'catch_up'}`;
+      const chatId = testChatId(`chat_empty_log_${catchUp.startsWith('a writer') ? 'read' : 'catch_up'}`);
       const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-empty-log-'));
       const launcher = createLauncher(workspaceRoot);
       const executed: HostCommand[] = [];
@@ -151,7 +151,7 @@ describe('the first read of an empty log, through the real launcher (difference 
     });
   }
   it('a new chat with no own log, read in a second tab through its leadership binding, delivers its first queued send', async () => {
-    const chatId = 'chat_empty_log_tabs';
+    const chatId = testChatId('chat_empty_log_tabs');
     const fileSystem = memoryFileSystem();
     const first = launchTab(fileSystem, 'tab-first');
     const second = launchTab(fileSystem, 'tab-second');

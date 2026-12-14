@@ -6,6 +6,7 @@ import type { ProviderMessage } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 /* Regression review R3: a new prompt after Stop must carry the interrupt reminder, as a resume does. */
 
@@ -85,7 +86,7 @@ const promptAfter = async (messages: readonly ProviderMessage[]) => {
   await seed(file, messages);
   const transport = new RecordingTransport();
   const session = await createAgentSession({
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     runId: 'run-next',
     leaderEpoch: 'epoch-next',
     systemPrompt: 'system',
@@ -225,7 +226,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
     };
     const model = { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' } as const;
     const stopped = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -250,7 +251,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
 
     const transport = new RecordingTransport();
     const next = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',

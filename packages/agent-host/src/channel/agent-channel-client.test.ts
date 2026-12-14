@@ -26,7 +26,7 @@ import { serveAgentChannel } from '#launchers/agent-channel.js';
 import type { AgentLiveEvent } from '#waist/ports.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 
 type RecordingLauncher = AgentLauncher & {
   readonly seen: HostCommand[];
@@ -147,7 +147,7 @@ const serveOverWebSocket = async (launcher: AgentLauncher): Promise<ServedSocket
 const cancel: HostCommand = {
   type: 'cancel',
   commandId: testCommandId('cmd-1'),
-  payload: { chatId: 'chat-1', runId: testRunId('run-1') },
+  payload: { chatId: testChatId('chat-1'), runId: testRunId('run-1') },
 };
 
 describe('createAgentChannelClient', () => {
@@ -302,7 +302,7 @@ describe('createAgentChannelClient', () => {
     });
     const received = async () => {
       const values = [];
-      for await (const event of client.liveEvents({ chatId: 'chat-current' })) {
+      for await (const event of client.liveEvents({ chatId: testChatId('chat-current') })) {
         values.push(event);
       }
       return values;
@@ -371,7 +371,7 @@ describe('createAgentChannelClient', () => {
     });
     const received = async () => {
       const values = [];
-      for await (const frame of client.catchUp({ chatId: 'chat-catch-up', limit: 1, maxBytes: 1024 })) {
+      for await (const frame of client.catchUp({ chatId: testChatId('chat-catch-up'), limit: 1, maxBytes: 1024 })) {
         values.push(frame);
       }
       return values;
@@ -413,7 +413,7 @@ describe('createAgentChannelClient', () => {
                 chatId: 'chat-legacy',
                 event: {
                   type: 'text-delta',
-                  chatId: 'chat-legacy',
+                  chatId: testChatId('chat-legacy'),
                   runId: testRunId('run-legacy'),
                   messageId: 'assistant-legacy',
                   contentIndex: 0,
@@ -431,12 +431,15 @@ describe('createAgentChannelClient', () => {
       client.close();
       channel.port1.close();
     });
-    const live = client.liveEvents({ chatId: 'chat-legacy' })[Symbol.asyncIterator]();
+    const live = client.liveEvents({ chatId: testChatId('chat-legacy') })[Symbol.asyncIterator]();
     await expect(live.next()).rejects.toMatchObject({ code: 'WIRE_VERSION_UNSUPPORTED' });
     await expect(
-      client.catchUp({ chatId: 'chat-legacy', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]().next(),
+      client
+        .catchUp({ chatId: testChatId('chat-legacy'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]()
+        .next(),
     ).rejects.toMatchObject({ code: 'WIRE_VERSION_UNSUPPORTED' });
-    const legacyRead = client.read({ chatId: 'chat-legacy', cursor: 0, limit: 1, maxBytes: 1024 });
+    const legacyRead = client.read({ chatId: testChatId('chat-legacy'), cursor: 0, limit: 1, maxBytes: 1024 });
     await expect(legacyRead).rejects.toMatchObject({ code: 'WIRE_VERSION_UNSUPPORTED' });
     await expect(legacyRead).rejects.toThrow('Update the agent host');
     expect(subscriptions).toBe(0);

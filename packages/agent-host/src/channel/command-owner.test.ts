@@ -4,19 +4,19 @@ import { createCommandOwner } from '#channel/command-owner.js';
 import { emptyChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
 import type { HostCommand } from '#wire/commands.schema.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 
 const steer = (commandId: CommandId): HostCommand => ({
   type: 'steer',
   commandId,
-  payload: { chatId: 'c', runId: testRunId('r'), message: 'thicker' },
+  payload: { chatId: testChatId('c'), runId: testRunId('r'), message: 'thicker' },
 });
 
 const cancel = (commandId: CommandId): HostCommand => ({
   type: 'cancel',
   commandId,
-  payload: { chatId: 'c', runId: testRunId('r') },
+  payload: { chatId: testChatId('c'), runId: testRunId('r') },
 });
 
 describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
@@ -115,14 +115,18 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
     const execute = createCommandOwner({ ledger: async () => ledger, effect: async () => undefined });
 
     await expect(
-      execute({ type: 'resume', commandId: testCommandId('k1'), payload: { chatId: 'c', runId: testRunId('r1') } }),
+      execute({
+        type: 'resume',
+        commandId: testCommandId('k1'),
+        payload: { chatId: testChatId('c'), runId: testRunId('r1') },
+      }),
     ).resolves.toMatchObject({ status: 'refused', code: 'RESUME_UNAVAILABLE' });
     await expect(
       execute({
         type: 'resume',
         commandId: testCommandId('k2'),
         payload: {
-          chatId: 'c',
+          chatId: testChatId('c'),
           runId: testRunId('r2'),
           selection: { id: 'm', providerKind: 'anthropic', contextWindow: 1 },
         },

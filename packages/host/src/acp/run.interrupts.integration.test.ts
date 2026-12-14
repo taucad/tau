@@ -26,7 +26,7 @@ import type { AgentLogEvent, ToolRegistry } from '@taucad/agent-host';
 
 import { createAcpExternalAgentPort } from '#acp/run.js';
 import type { AcpAdapter } from '#acp/registry.js';
-import { testRunId, testCommandId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
 
 const fakeAgent: AcpAdapter = {
   id: 'codex',
@@ -131,7 +131,7 @@ const interruptsOf = (
 describe('an approval nobody answers', () => {
   it('settles the interrupt an external run left outstanding when it died', async () => {
     const { launcher, workspaceRoot } = await startHarness();
-    const chatId = 'chat-abandoned-approval';
+    const chatId = testChatId('chat-abandoned-approval');
     const runId = testRunId('run-abandoned-approval');
 
     await launcher.execute({
@@ -181,7 +181,7 @@ describe('an approval nobody answers', () => {
 
   it('reaches a terminal state when a cancel arrives with a permission outstanding', async () => {
     const { launcher, workspaceRoot } = await startHarness();
-    const chatId = 'chat-cancel-with-approval';
+    const chatId = testChatId('chat-cancel-with-approval');
     const runId = testRunId('run-cancel-with-approval');
 
     await launcher.execute({
@@ -232,7 +232,7 @@ describe('an approval nobody answers', () => {
    */
   const orphan = async (samePath = false) => {
     const first = await startHarness();
-    const chatId = 'chat-orphaned-approval';
+    const chatId = testChatId('chat-orphaned-approval');
     const runId = testRunId('run-orphaned-approval');
     await first.launcher.execute({
       type: 'start',

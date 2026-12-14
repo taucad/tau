@@ -5,6 +5,7 @@ import { followChat } from '#log/follow-chat.js';
 import type { ChatRead } from '#log/follow-chat.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const row = (sequence: number, body: Record<string, unknown>): AgentLogEvent =>
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- seeded rows over a closed body union.
@@ -63,10 +64,18 @@ describe('followChat', () => {
   it('should continue after an empty unchanged-health observation overtaken by a wake', async () => {
     const sourceHealth = { historyIntact: true, newerHistory: false, quarantined: false };
     const answers: ReadAnswer[] = [
-      { status: 'batch', chatId: 'c', cursor: 0, nextCursor: 0, endCursor: 0, events: [], sourceHealth },
-      { status: 'batch', chatId: 'c', cursor: 0, nextCursor: 0, endCursor: 0, events: [], sourceHealth },
-      { status: 'batch', chatId: 'c', cursor: 0, nextCursor: 1, endCursor: 1, events: [log[0]], sourceHealth },
-      { status: 'refused', chatId: 'c', reason: 'owner-fenced' },
+      { status: 'batch', chatId: testChatId('c'), cursor: 0, nextCursor: 0, endCursor: 0, events: [], sourceHealth },
+      { status: 'batch', chatId: testChatId('c'), cursor: 0, nextCursor: 0, endCursor: 0, events: [], sourceHealth },
+      {
+        status: 'batch',
+        chatId: testChatId('c'),
+        cursor: 0,
+        nextCursor: 1,
+        endCursor: 1,
+        events: [log[0]],
+        sourceHealth,
+      },
+      { status: 'refused', chatId: testChatId('c'), reason: 'owner-fenced' },
     ];
     const read: ChatRead = async () => {
       const answer = answers.shift();
@@ -75,7 +84,7 @@ describe('followChat', () => {
       }
       return answer;
     };
-    expect(await drain(followChat(read, 'c', { signal: new AbortController().signal }))).toEqual({
+    expect(await drain(followChat(read, testChatId('c'), { signal: new AbortController().signal }))).toEqual({
       cursors: [0, 1],
       ended: 'owner-fenced',
     });
@@ -89,7 +98,7 @@ describe('followChat', () => {
     };
     const base = {
       status: 'batch',
-      chatId: 'c',
+      chatId: testChatId('c'),
       cursor: 0,
       nextCursor: 0,
       endCursor: 0,
@@ -112,9 +121,25 @@ describe('followChat', () => {
     const healthy = { historyIntact: true, newerHistory: false, quarantined: false };
     const damaged = { historyIntact: false, newerHistory: false, quarantined: true };
     const answers: ReadAnswer[] = [
-      { status: 'batch', chatId: 'c', cursor: 0, nextCursor: 0, endCursor: 0, events: [], sourceHealth: healthy },
-      { status: 'batch', chatId: 'c', cursor: 0, nextCursor: 0, endCursor: 0, events: [], sourceHealth: damaged },
-      { status: 'refused', chatId: 'c', reason: 'owner-fenced' },
+      {
+        status: 'batch',
+        chatId: testChatId('c'),
+        cursor: 0,
+        nextCursor: 0,
+        endCursor: 0,
+        events: [],
+        sourceHealth: healthy,
+      },
+      {
+        status: 'batch',
+        chatId: testChatId('c'),
+        cursor: 0,
+        nextCursor: 0,
+        endCursor: 0,
+        events: [],
+        sourceHealth: damaged,
+      },
+      { status: 'refused', chatId: testChatId('c'), reason: 'owner-fenced' },
     ];
     const observed: Array<ReadInput['sourceHealth']> = [];
     const read: ChatRead = async (input) => {
@@ -125,7 +150,7 @@ describe('followChat', () => {
       }
       return answer;
     };
-    const result = await drain(followChat(read, 'c', { signal: new AbortController().signal }));
+    const result = await drain(followChat(read, testChatId('c'), { signal: new AbortController().signal }));
     expect({ observed, result }).toEqual({
       observed: [undefined, healthy, damaged],
       result: { cursors: [0, 0], ended: 'owner-fenced' },
@@ -154,17 +179,17 @@ describe('followChat', () => {
       {
         status: 'batch',
         sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-        chatId: 'c',
+        chatId: testChatId('c'),
         cursor: 0,
         nextCursor: 1,
         endCursor: 3,
         events: [log[0]],
       },
-      { status: 'refused', chatId: 'c', reason: 'identity-mismatch' },
+      { status: 'refused', chatId: testChatId('c'), reason: 'identity-mismatch' },
     ]);
 
     const result = await drain(
-      followChat(read, 'c', {
+      followChat(read, testChatId('c'), {
         signal: new AbortController().signal,
         until: (ledger) => ledger.runs['run-1']?.lifecycle === 'completed',
       }),
@@ -178,9 +203,13 @@ describe('followChat', () => {
 
   it('should return a refusal and end when the owner closes after an empty observation', async () => {
     const fenced = await drain(
-      followChat(scripted([{ status: 'refused', chatId: 'c', reason: 'owner-fenced' }]).read, 'c', {
-        signal: new AbortController().signal,
-      }),
+      followChat(
+        scripted([{ status: 'refused', chatId: testChatId('c'), reason: 'owner-fenced' }]).read,
+        testChatId('c'),
+        {
+          signal: new AbortController().signal,
+        },
+      ),
     );
     let idleReads = 0;
     const idle = await drain(
@@ -192,14 +221,14 @@ describe('followChat', () => {
           return {
             status: 'batch',
             sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-            chatId: 'c',
+            chatId: testChatId('c'),
             cursor: input.cursor,
             nextCursor: input.cursor,
             endCursor: 0,
             events: [],
           };
         },
-        'c',
+        testChatId('c'),
         { signal: new AbortController().signal },
       ),
     );

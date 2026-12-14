@@ -26,7 +26,7 @@ import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { agentLiveEventSchema, agentWireProtocolSchemas } from '#wire/frames.schema.js';
 import type { AgentWireProtocol } from '#wire/frames.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 
 const answerFor = (command: HostCommand): CommandAnswer => ({
   commandId: command.commandId,
@@ -80,7 +80,10 @@ const client = (port: Parameters<typeof createChannelClient>[0]['port']): Channe
     protocolSchemas: agentWireProtocolSchemas as WireProtocolSchemas<AgentWireProtocol>,
   });
 
-const cancel = { commandId: testCommandId('cmd-1'), payload: { chatId: 'chat-1', runId: testRunId('run-1') } } as const;
+const cancel = {
+  commandId: testCommandId('cmd-1'),
+  payload: { chatId: testChatId('chat-1'), runId: testRunId('run-1') },
+} as const;
 
 describe('serveAgentChannel', () => {
   it('should type the wire validators against the protocol', () => {
@@ -88,7 +91,7 @@ describe('serveAgentChannel', () => {
   });
 
   it('preserves live writer generation in the actual leader decoder and refuses missing or foreign generations', () => {
-    const self = { chatId: 'chat-source', sender: 'reader', wire: 3, build: 'candidate' };
+    const self = { chatId: testChatId('chat-source'), sender: 'reader', wire: 3, build: 'candidate' };
     const event = {
       type: 'text-delta',
       chatId: self.chatId,
@@ -118,7 +121,7 @@ describe('serveAgentChannel', () => {
     const schema = agentWireProtocolSchemas.listens.liveEvents.event;
     const event = {
       type: 'text-delta',
-      chatId: 'chat-source',
+      chatId: testChatId('chat-source'),
       runId: testRunId('run-source'),
       messageId: 'message-source',
       contentIndex: 0,
@@ -135,7 +138,7 @@ describe('serveAgentChannel', () => {
   it('should preserve live text offsets and reject invalid checkpoint coordinates', () => {
     const event = {
       type: 'text-delta',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: testRunId('run-1'),
       messageId: 'message-1',
       contentIndex: 0,
@@ -150,7 +153,7 @@ describe('serveAgentChannel', () => {
 
   it('validates the complete live tool-input lifecycle for every channel transport', () => {
     const base = {
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: testRunId('run-1'),
       messageId: 'assistant-1',
       contentIndex: 0,
@@ -255,10 +258,10 @@ describe('serveAgentChannel', () => {
     });
 
     await expect(
-      portChannel.call('read', { chatId: 'chat-emitter', cursor: 0, limit: 4, maxBytes: 1024 }),
+      portChannel.call('read', { chatId: testChatId('chat-emitter'), cursor: 0, limit: 4, maxBytes: 1024 }),
     ).resolves.toEqual({
       status: 'batch',
-      chatId: 'chat-emitter',
+      chatId: testChatId('chat-emitter'),
       cursor: 0,
       nextCursor: 0,
       endCursor: 0,
@@ -320,9 +323,12 @@ describe('serveAgentChannel', () => {
     });
 
     await expect(
-      portChannel.call('prewarm', { chatId: 'chat-1', agent: { kind: 'acp', id: 'claude', hostId: 'hst_1' } }),
+      portChannel.call('prewarm', {
+        chatId: testChatId('chat-1'),
+        agent: { kind: 'acp', id: 'claude', hostId: 'hst_1' },
+      }),
     ).resolves.toEqual({});
-    expect(prewarms).toEqual([{ chatId: 'chat-1', agent: { kind: 'acp', id: 'claude', hostId: 'hst_1' } }]);
+    expect(prewarms).toEqual([{ chatId: testChatId('chat-1'), agent: { kind: 'acp', id: 'claude', hostId: 'hst_1' } }]);
     expect(launcher.seen).toEqual([]);
   });
 

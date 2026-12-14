@@ -8,8 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectTurnPlacementChannel, serveTurnPlacementChannel } from '#channel/turn-placement-channel.js';
 import type { TurnPlacementSession } from '#channel/turn-placement-channel.js';
 import type { ToolRegistry, TurnPlacementFact } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
-const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+const key = { chatId: testChatId('chat-1'), turnId: 'turn-1', runId: 'run-1', attempt: 1 };
 const registry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
 const closers: Array<() => void> = [];
 
@@ -100,7 +101,7 @@ describe('the placement session channel', () => {
   it('should refuse a publish CHAT_NOT_SHARED for a session with no publish verb', async () => {
     const { client } = connect(session());
 
-    await expect(client.publish?.({ requestId: 'publish-1', chatId: 'chat-1' })).resolves.toMatchObject({
+    await expect(client.publish?.({ requestId: 'publish-1', chatId: testChatId('chat-1') })).resolves.toMatchObject({
       requestId: 'publish-1',
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
@@ -140,7 +141,7 @@ describe('the placement session channel', () => {
       port1.close();
     });
 
-    await expect(client.publish?.({ requestId: 'publish-1', chatId: 'chat-1' })).resolves.toMatchObject({
+    await expect(client.publish?.({ requestId: 'publish-1', chatId: testChatId('chat-1') })).resolves.toMatchObject({
       requestId: 'publish-1',
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
@@ -166,7 +167,9 @@ describe('the placement session channel', () => {
   it('should stream the settlement facts and tell the server when the client lets go', async () => {
     const fact: TurnPlacementFact = { kind: 'leaseHeld', key, checkoutId: 'live' };
     const change: TurnPlacementFact = { kind: 'changed', key, checkoutId: 'live' };
-    const { client, handle } = connect(session([change, fact]));
+    /* A lease record whose chat id is no chat id still streams: its reader leaves that one lease, not the listen. */
+    const unparsed: TurnPlacementFact = { kind: 'leaseHeld', key: { ...key, chatId: 'my chat' }, checkoutId: 'live' };
+    const { client, handle } = connect(session([change, unparsed, fact]));
     const closed = vi.fn();
     handle.onClose(closed);
 
@@ -174,7 +177,7 @@ describe('the placement session channel', () => {
     for await (const heard of client.settlements({ signal: new AbortController().signal })) {
       facts.push(heard);
     }
-    expect(facts).toEqual([change, fact]);
+    expect(facts).toEqual([change, unparsed, fact]);
 
     client.close();
     await vi.waitFor(() => {

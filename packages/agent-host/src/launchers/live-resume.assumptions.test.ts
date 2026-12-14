@@ -38,7 +38,8 @@ import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { ChatId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -196,7 +197,7 @@ const makeLauncher = async (
  */
 const subscribe = (
   host: AgentLauncher,
-  chatId: string,
+  chatId: ChatId,
 ): { first: Promise<IteratorResult<SourceLiveEvent>>; rest: AsyncIterator<SourceLiveEvent> } => {
   const stop = new AbortController();
   stops.push(stop);
@@ -237,7 +238,7 @@ const shape = (event: SourceLiveEvent): Record<string, unknown> => ({
 const textShapes = (events: readonly SourceLiveEvent[]): Array<Record<string, unknown>> =>
   events.filter((event) => event.type.startsWith('text-')).map((event) => shape(event));
 
-const chatId = 'chat-live-resume';
+const chatId = testChatId('chat-live-resume');
 
 /** The assistant rows of `events` that are checkpoints of a message still streaming (`streamState: 'checkpoint'`). */
 const checkpointRows = (events: readonly AgentLogEvent[]): ProviderMessage[] =>
@@ -466,7 +467,7 @@ describe('LiveResume host assumption: a relaying worker (W3)', () => {
   };
 
   it("should post a delta still in the holder's broadcast window before the tail it answers an ls with (FlushFirst)", async () => {
-    const chat = 'relay-window';
+    const chat = testChatId('relay-window');
     const fileSystem = memoryFileSystem();
     const holder = relayTab(fileSystem, 'tab-a');
     const relaying = relayTab(fileSystem, 'tab-b');
@@ -505,7 +506,7 @@ describe('LiveResume host assumption: a relaying worker (W3)', () => {
   }, 30_000);
 
   it('should withhold the next delta of a block an lt holding nothing of it un-anchors, until its end (relay-fence)', async () => {
-    const chat = 'relay-fence';
+    const chat = testChatId('relay-fence');
     const relaying = relayTab(memoryFileSystem(), 'tab-b');
     const holder = playHolder(chat, { sender: 'tab-a', epoch: 1 });
     /* Registered before any holder is heard; it anchors the block from relayed frames. */

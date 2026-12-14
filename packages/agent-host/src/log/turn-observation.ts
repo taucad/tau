@@ -9,6 +9,7 @@ import type {
 } from '#log/event-types.js';
 import type { EventLogBatch } from '#log/event-log-appender.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
+import type { ChatId, ModelAttemptId } from '#wire/ids.js';
 
 /*
  * Tau's own turn facts for agent observability (T05), read from committed rows.
@@ -37,7 +38,7 @@ import { snapshotKernel } from '#log/snapshot-kernel.js';
 export type ObservedOutcome = 'completed' | 'cancelled' | 'failed' | 'abandoned' | 'unknown';
 
 /** A committed row's identity, with the chat it belongs to. @public */
-export type ObservedSource = Readonly<{ chatId: string; leaderEpoch: string; sequence: number }>;
+export type ObservedSource = Readonly<{ chatId: ChatId; leaderEpoch: string; sequence: number }>;
 
 /** A CAD check's decided status, in the evidence contract's vocabulary: only `passed` and `failed` are decided. @public */
 export type ObservedCheckResult = 'passed' | 'failed' | 'inconclusive' | 'unsupported' | 'not-run';
@@ -94,7 +95,7 @@ export type ObserveTurnsOptions = Readonly<{
 
 /** One gateway invocation the run prepared, and what the gateway answered for it. @public */
 export type ObservedInvocation = Readonly<{
-  attemptId: string;
+  attemptId: ModelAttemptId;
   purpose: 'generation' | 'compaction';
   modelId: string;
   binding: 'pending' | 'terminal' | 'unavailable' | undefined;
@@ -122,7 +123,7 @@ export type ObservedInterval = Readonly<{
 
 /** Everything one run's committed rows say about it. @public */
 export type TurnObservation = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   runId: string;
   /** The person's turn the run answered, when its admission row names one. */
   turnId: string | undefined;
@@ -264,7 +265,7 @@ const failureOf = (detail: RunFailureDetail | undefined): ObservedFailure | unde
 const rowKeyOf = (event: RowKey): string => `${event.leaderEpoch}\u0000${event.sequence}`;
 
 type RunDraft = {
-  chatId: string;
+  chatId: ChatId;
   runId: string;
   turnId: string | undefined;
   external: boolean;
@@ -294,7 +295,7 @@ type RunDraft = {
   toolContent: Map<string, { arguments: JsonValue; result?: JsonValue }>;
 };
 
-const draftFor = (runs: Map<string, RunDraft>, chatId: string, runId: string): RunDraft => {
+const draftFor = (runs: Map<string, RunDraft>, chatId: ChatId, runId: string): RunDraft => {
   let draft = runs.get(runId);
   if (draft === undefined) {
     draft = {
@@ -605,7 +606,7 @@ const settle = (draft: RunDraft, priorTurns: number, content: boolean): TurnObse
  * @public
  */
 export const observeTurns = (
-  chatId: string,
+  chatId: ChatId,
   rows: readonly AgentLogEvent[],
   options: ObserveTurnsOptions = {},
 ): TurnObservation[] => {
@@ -639,7 +640,7 @@ export type OwnTurns = Readonly<{
 
 /** How a host reads its own rows of a chat, one bounded page at a time (`TauAgentHost.readEvents`). @public */
 export type OwnRowsRead = (
-  input: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes?: number | undefined }>,
+  input: Readonly<{ chatId: ChatId; cursor: number; limit: number; maxBytes?: number | undefined }>,
 ) => Promise<EventLogBatch>;
 
 const ownPageLimit = 256;
@@ -660,7 +661,7 @@ const ownPageBytes = 4 * 1024 * 1024;
  */
 export const observeOwnTurns = async (
   read: OwnRowsRead,
-  chatId: string,
+  chatId: ChatId,
   options: ObserveTurnsOptions = {},
 ): Promise<OwnTurns> => {
   const rows: AgentLogEvent[] = [];

@@ -23,7 +23,7 @@ import { followChat } from '#log/follow-chat.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { RunId } from '#wire/ids.js';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
@@ -70,7 +70,7 @@ const launch = (
   return { launcher, files };
 };
 
-const chatId = 'chat-1';
+const chatId = testChatId('chat-1');
 let keys = 0;
 
 /** Start a run and follow it to its end, as the page does; the chat is relinquished once it is quiescent. */

@@ -24,12 +24,13 @@ import {
   wait,
 } from '#browser/test/leadership.binding.fixture.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
-import { testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId } from '#test/wire-ids.fixture.js';
+import type { ChatId } from '#wire/ids.js';
 
 afterEach(closePorts);
 
 /** Another tab that takes the chat's lock with `{ steal: true }` and holds it until `letGo`. */
-const stealLock = (project: string, chatId: string) => {
+const stealLock = (project: string, chatId: ChatId) => {
   let letGo = (): void => undefined;
   const held = new Promise<void>((resolve) => {
     letGo = resolve;
@@ -50,11 +51,13 @@ const stealLock = (project: string, chatId: string) => {
 describe('browser leadership (RH-A3)', () => {
   it('should serve a pending command after its leader tab freezes on the provider leg', async () => {
     const project = uniqueProject();
-    const leader = await playLeader(project, 'chat-1');
+    const leader = await playLeader(project, testChatId('chat-1'));
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project, canSteal: true });
-    const answered = port.execute('chat-1', cancelCommand(testCommandId('cmd-1'), 'chat-1'), async () =>
-      applied(testCommandId('cmd-1'), 0),
+    const answered = port.execute(
+      testChatId('chat-1'),
+      cancelCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
     );
     leader.heartbeat();
     await until(() => leader.commands.length > 0);
@@ -71,11 +74,13 @@ describe('browser leadership (RH-A3)', () => {
 
   it('should not steal on OPFS and should serve the pending command from the thawed leader without abandoning its run', async () => {
     const project = uniqueProject();
-    const leader = await playLeader(project, 'chat-1');
+    const leader = await playLeader(project, testChatId('chat-1'));
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project, canSteal: false });
-    const answered = port.execute('chat-1', cancelCommand(testCommandId('cmd-1'), 'chat-1'), async () =>
-      applied(testCommandId('cmd-1'), 0),
+    const answered = port.execute(
+      testChatId('chat-1'),
+      cancelCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
     );
     leader.heartbeat();
     await until(() => leader.commands.length > 0);
@@ -110,21 +115,23 @@ describe('browser leadership (RH-A3)', () => {
     const port = bindTab(host, { project: uniqueProject(), canSteal: false });
 
     /* A frozen holder's handle refuses the first read; the reconciliation backs off, queues again and claims (RH-R17). */
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     await until(() => calls.includes('claim'), 500);
 
     expect(calls.filter((call) => call === 'openView')).toHaveLength(2);
-    expect(port.role('chat-1')).toEqual({ role: 'leader', epoch: 2 });
+    expect(port.role(testChatId('chat-1'))).toEqual({ role: 'leader', epoch: 2 });
   });
 
   it('should not steal when this tab thaws with a pending command while the leader heartbeats', async () => {
     const project = uniqueProject();
-    const leader = await playLeader(project, 'chat-1');
+    const leader = await playLeader(project, testChatId('chat-1'));
     const clock = new StepClock();
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project, canSteal: true, clock });
-    const answered = port.execute('chat-1', cancelCommand(testCommandId('cmd-1'), 'chat-1'), async () =>
-      applied(testCommandId('cmd-1'), 0),
+    const answered = port.execute(
+      testChatId('chat-1'),
+      cancelCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
     );
     leader.heartbeat();
     await until(() => leader.commands.length > 0);
@@ -156,19 +163,19 @@ describe('browser leadership (RH-A3)', () => {
       },
     });
     const port = bindTab(host, { project, canSteal: true });
-    port.reconcile('chat-1', { wait: false });
+    port.reconcile(testChatId('chat-1'), { wait: false });
     await until(() => calls.includes('openView'));
 
     /* Another tab steals while tab B's read is in flight: the notice cancels the read (RV7-F4). The relinquish is
      * ordered after that read (finding 12), so it runs once the read settles, and the read's answer claims nothing. */
-    const stealer = stealLock(project, 'chat-1');
+    const stealer = stealLock(project, testChatId('chat-1'));
     await until(stealer.granted);
     await wait(50);
     read();
     await until(() => calls.includes('relinquish'));
 
     expect(calls).not.toContain('claim');
-    expect(port.role('chat-1').role).not.toBe('leader');
+    expect(port.role(testChatId('chat-1')).role).not.toBe('leader');
     stealer.letGo();
   });
 });

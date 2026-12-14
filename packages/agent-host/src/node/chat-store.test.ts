@@ -11,6 +11,8 @@ import { createNodeAttachmentReader, createNodeChatStore } from '#node.js';
 import { chatStoreBinding } from '#launchers/chat-store.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import { createAgentSession } from '#harness/session.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
+import { chatIdSchema } from '#wire/ids.js';
 
 vi.mock('node:fs', async (original) => {
   const actual = await original<typeof NodeFileSystemModule>();
@@ -30,7 +32,7 @@ describe('Node chat source observation', () => {
       const binding = chatStoreBinding(createNodeChatStore({ workspaceRoot: root }));
       vi.mocked(watch).mockClear();
       release.push(
-        await binding.observeBytes!('shared', {
+        await binding.observeBytes!(testChatId('shared'), {
           signal: new AbortController().signal,
           onChange: vi.fn(),
           onError: vi.fn(),
@@ -44,7 +46,7 @@ describe('Node chat source observation', () => {
       const onError = vi.fn();
       const onChange = vi.fn();
       release.push(
-        await binding.observeBytes!('shared', {
+        await binding.observeBytes!(testChatId('shared'), {
           signal: new AbortController().signal,
           onChange,
           onError,
@@ -72,7 +74,7 @@ describe('Node chat source observation', () => {
       for (let index = 0; index < 32; index++) {
         release.push(
           // eslint-disable-next-line no-await-in-loop -- test successive acknowledged subscriptions.
-          await binding.observeBytes!(`chat-${index}`, {
+          await binding.observeBytes!(testChatId(`chat-${index}`), {
             signal: new AbortController().signal,
             onChange: vi.fn(),
             onError: vi.fn(),
@@ -108,7 +110,7 @@ describe('Node chat source observation', () => {
     const controller = new AbortController();
     try {
       const binding = chatStoreBinding(createNodeChatStore({ workspaceRoot: root }));
-      await binding.observeBytes!('swap', {
+      await binding.observeBytes!(testChatId('swap'), {
         signal: controller.signal,
         onChange: () => seen?.(),
         onError,
@@ -177,7 +179,7 @@ describe('Node chat store and a permanent delete', () => {
       await writeFile(join(directory, 'chat.json'), record(true));
       const binding = chatStoreBinding(createNodeChatStore({ workspaceRoot: root }));
 
-      await expect(binding.openWriter('chat')).rejects.toMatchObject({
+      await expect(binding.openWriter(testChatId('chat'))).rejects.toMatchObject({
         code: 'LOG_FENCED',
       });
 
@@ -195,7 +197,11 @@ describe('Node chat store and a permanent delete', () => {
       await writeFile(join(directory, 'chat.json'), record(true));
 
       await expect(
-        createNodeAttachmentReader(root).write!('chat', `attachments/${'b'.repeat(64)}.png`, new Uint8Array([1])),
+        createNodeAttachmentReader(root).write!(
+          testChatId('chat'),
+          `attachments/${'b'.repeat(64)}.png`,
+          new Uint8Array([1]),
+        ),
       ).rejects.toMatchObject({ code: 'LOG_FENCED' });
 
       expect(await readdir(directory)).toEqual(['chat.json']);
@@ -211,7 +217,7 @@ describe('Node chat store and a permanent delete', () => {
       await mkdir(directory, { recursive: true });
       await writeFile(join(directory, 'chat.json'), record(false));
       const binding = chatStoreBinding(createNodeChatStore({ workspaceRoot: root }));
-      const writer = await binding.openWriter('chat');
+      const writer = await binding.openWriter(testChatId('chat'));
       await writer.append(event(0));
 
       /* What the store's purge does: the tombstone, then every other entry goes. */
@@ -228,7 +234,7 @@ describe('Node chat store and a permanent delete', () => {
       });
       /* A capture the run stores before its next row is fenced the same way. */
       await expect(
-        binding.attachments.write!('chat', `attachments/${'a'.repeat(64)}.webp`, new Uint8Array([1])),
+        binding.attachments.write!(testChatId('chat'), `attachments/${'a'.repeat(64)}.webp`, new Uint8Array([1])),
       ).rejects.toMatchObject({ code: 'LOG_FENCED' });
       await writer.close();
 
@@ -240,7 +246,7 @@ describe('Node chat store and a permanent delete', () => {
 });
 
 describe('Node chat store screenshot captures (D-UI-04)', () => {
-  const chatId = 'chat-1';
+  const chatId = testChatId('chat-1');
   const webpBytes: Uint8Array<ArrayBuffer> = new Uint8Array([82, 73, 70, 70, 9, 8, 7, 6, 5]);
   const webpHash = createHash('sha256').update(webpBytes).digest('hex');
   const storedPath = `attachments/${webpHash}.webp`;
@@ -348,9 +354,8 @@ describe('Node chat store screenshot captures (D-UI-04)', () => {
     const root = await workspace();
     const reader = createNodeAttachmentReader(root);
 
-    await expect(reader.write!('../escape', storedPath, webpBytes)).rejects.toMatchObject({
-      code: 'STORAGE_PATH_INVALID',
-    });
+    /* A chat id that would leave the chats directory is not a chat id, so no writer can be handed one. */
+    expect(chatIdSchema.safeParse('../escape').success).toBe(false);
     await expect(reader.write!(chatId, '../events.jsonl', webpBytes)).rejects.toMatchObject({
       code: 'STORAGE_PATH_INVALID',
     });

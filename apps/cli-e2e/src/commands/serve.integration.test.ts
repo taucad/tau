@@ -41,7 +41,7 @@ import { detectHostIndicators, parsePluginDeployment, selectVariant } from '@tau
 import { getBoundingBoxFromInspect, getInspectReport } from '@taucad/runtime-testing';
 
 import { processTreeStopLimit, removeInBackground, stopProcessTree } from '#process-teardown.test-utils.js';
-import { generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, generateRunId } from '@taucad/agent-host/wire';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolvePath(here, '../../../..');
@@ -270,7 +270,7 @@ const runAgent = async (origin: URL, limit = runLimit): Promise<string | undefin
     type: 'start',
     commandId: generateCommandId(),
     payload: {
-      chatId: 'chat-1',
+      chatId: chatIdSchema.parse('chat-1'),
       runId: generateRunId(),
       trigger: 'submit',
       message: { id: 'user-1', role: 'user', content: 'Evaluate the native models.' },
@@ -284,7 +284,7 @@ const runAgent = async (origin: URL, limit = runLimit): Promise<string | undefin
     const answer = await client.execute({
       type: 'attach',
       commandId: generateCommandId(),
-      payload: { chatId: 'chat-1' },
+      payload: { chatId: chatIdSchema.parse('chat-1') },
     });
     const snapshot = answer.status === 'applied' && 'details' in answer ? answer.details['snapshot'] : undefined;
     const state = (snapshot as { readonly state?: string } | undefined)?.state;

@@ -31,7 +31,7 @@ import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -158,7 +158,7 @@ vi.mock('#hooks/use-cad-agent-config.js', async (importOriginal) => ({
   awaitAgentHostAvailability: async () => ({ status: 'available', durability: 'exclusive-append' }),
 }));
 
-const chatId = 'chat_seeded';
+const chatId = testChatId('chat_seeded');
 
 const pendingUserMessage: MyUIMessage = {
   id: 'msg_seeded_pending',

@@ -5,7 +5,7 @@
 
 import { agentLogEventSchema, projectionFactSchema } from '@taucad/agent-host';
 import type { ProjectionFact } from '@taucad/agent-host';
-import type { CatchUpFrame, HostCommand } from '@taucad/agent-host/wire';
+import type { CatchUpFrame, ChatId, HostCommand } from '@taucad/agent-host/wire';
 import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
 import { runOfStart } from '#services/agent-ids.fixture.js';
 
@@ -89,7 +89,7 @@ export const publishLogPage = (
 };
 
 /** Simulate the explicit in-memory writer owner for fixtures driven through ordinary read answers. */
-export const writerOwnedCatchUp = async function* ({ chatId }: { chatId: string }): AsyncIterable<CatchUpFrame> {
+export const writerOwnedCatchUp = async function* ({ chatId }: { chatId: ChatId }): AsyncIterable<CatchUpFrame> {
   yield { type: 'refused', answer: { status: 'refused', chatId, reason: 'writer-owned' } };
 };
 

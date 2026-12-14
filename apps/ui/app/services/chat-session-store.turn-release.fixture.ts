@@ -25,7 +25,7 @@ import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 
 /** The run a `continue` resumes. */
 const continuedRunId = testRunId('continued');
@@ -187,7 +187,12 @@ export const defaultAdmit: Admit = (gesture, chatId) => {
     const requestId = gesture.requestId ?? testRunId(gesture.message.id);
     const command =
       gesture.command ??
-      startCommand({ commandId: startCommandIdOf(requestId), runId: requestId, chatId, messageId: gesture.message.id });
+      startCommand({
+        commandId: startCommandIdOf(requestId),
+        runId: requestId,
+        chatId: testChatId(chatId),
+        messageId: gesture.message.id,
+      });
     return {
       runId: requestId,
       attempt: 0,
@@ -202,7 +207,11 @@ export const defaultAdmit: Admit = (gesture, chatId) => {
       leaseTurnId: undefined,
       request: {
         kind: 'continue',
-        command: { type: 'resume', commandId: testCommandId('continue'), payload: { chatId, runId: continuedRunId } },
+        command: {
+          type: 'resume',
+          commandId: testCommandId('continue'),
+          payload: { chatId: testChatId(chatId), runId: continuedRunId },
+        },
       },
     };
   }
@@ -217,7 +226,7 @@ export const defaultAdmit: Admit = (gesture, chatId) => {
         type: 'start',
         commandId: startCommandIdOf(requestId),
         payload: {
-          chatId,
+          chatId: testChatId(chatId),
           runId: requestId,
           trigger: 'submit',
           message: { id: `user_${requestId}`, role: 'user', content: requestId },

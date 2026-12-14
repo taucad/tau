@@ -7,11 +7,12 @@
 import { z } from 'zod';
 
 import { commandAnswerSchema } from '#wire/commands.schema.js';
-import { commandIdSchema } from '#wire/ids.js';
+import { chatIdSchema, commandIdSchema } from '#wire/ids.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { sourceLiveEventSchema, readAnswerSchema, readRequestSchema } from '#wire/frames.schema.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 import type { ReadAnswer, ReadRequest } from '#wire/frames.schema.js';
+import type { ChatId } from '#wire/ids.js';
 
 /** The envelope every build reads. @internal */
 export const leadershipFrameSchema = z.looseObject({
@@ -20,7 +21,7 @@ export const leadershipFrameSchema = z.looseObject({
   /** The composition root's build identity, compared only for equality (W4 T5). */
   build: z.string().min(1),
   kind: z.string().min(1),
-  chatId: z.string().min(1),
+  chatId: chatIdSchema,
   /** The worker's `tabId` (RH-R5). */
   sender: z.string().min(1),
   /** The sender's integer term epoch (D5); for `cmd` and `es`, the epoch the frame addresses. */
@@ -98,7 +99,7 @@ export type LeadershipMessage =
  */
 export const parseLeadershipFrame = (
   value: unknown,
-  self: Readonly<{ chatId: string; sender: string; wire: number; build: string }>,
+  self: Readonly<{ chatId: ChatId; sender: string; wire: number; build: string }>,
 ): LeadershipMessage | undefined => {
   const envelope = leadershipFrameSchema.safeParse(value).data;
   if (envelope === undefined || envelope.chatId !== self.chatId || envelope.sender === self.sender) {

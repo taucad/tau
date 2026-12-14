@@ -803,6 +803,57 @@ describe('chatRun durable-driver readiness (RA-A11)', () => {
     }
   });
 
+  it('should publish only the settlements whose key and row both name this chat', async () => {
+    const unused = async (): Promise<never> => {
+      throw new Error('Unexpected service call');
+    };
+    const key = { chatId, turnId: 'turn-1', runId: testRunId('run-1'), attempt: 1 };
+    const row = { type: 'turn.failed', runId: key.runId, attempt: 1, turnId: key.turnId, reason: 'Finished' } as const;
+    const placement: TurnPlacementPort = {
+      admit: unused,
+      complete: unused,
+      abandon: unused,
+      acknowledge: unused,
+      reconcile: async () => ({ status: 'applied', requestId: 'reconcile', held: [] }),
+      async *settlements() {
+        /* The placement names a chat as text: another chat's, or one whose row names a chat id that is no chat id. */
+        yield { kind: 'settled', key: { ...key, chatId: 'other-chat' }, row: { ...row, chatId: 'other-chat' } };
+        yield { kind: 'settled', key, row: { ...row, chatId: 'my chat' } };
+        yield { kind: 'settled', key, row: { ...row, chatId } };
+      },
+    };
+    const events: ChatRunOutcomeEvent[] = [];
+    const effects = createChatRunEffects(
+      inputs[0]!,
+      {
+        services: {
+          placement,
+          openLog: async () => ({ ledger: emptyChatLedger, repair: [] }),
+          append: unused,
+          prepareAdmission: unused,
+          prepareResume: unused,
+          closeLog: unused,
+          startDriver: () => {
+            throw new Error('Unexpected driver');
+          },
+        },
+        answer: () => undefined,
+        redeliver: () => undefined,
+      },
+      (event) => {
+        events.push(event);
+      },
+    );
+
+    effects.openLog({ chatId });
+    await vi.waitFor(() => {
+      expect(events.map((event) => event.type)).toContain('settlementPublished');
+    });
+    expect(events.filter((event) => event.type === 'settlementPublished')).toEqual([
+      { type: 'settlementPublished', key, row: { ...row, chatId } },
+    ]);
+  });
+
   it('should provide every effect under a Function.name equal to its key', () => {
     const never = async (): Promise<never> =>
       new Promise<never>(() => {

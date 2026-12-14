@@ -4,10 +4,12 @@ import { join, resolve } from 'node:path';
 
 import { defineCommand } from 'citty';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
-import type { CommandAnswer, RunId } from '@taucad/agent-host/wire';
+import { generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer } from '@taucad/agent-host/wire';
 
 import {
+  asChatId,
+  asRunId,
   eventLine,
   isSettled,
   oneLine,
@@ -114,7 +116,7 @@ const reportOperation = async (input: {
  */
 const streamChat = async (input: {
   readonly client: AgentChannelClient;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly from: number;
   readonly follow: boolean;
   readonly jsonl: boolean;
@@ -203,8 +205,9 @@ const showCommand = defineCommand({
   },
   args: { chat: chatArgument, host: hostArgument, jsonl: jsonlArgument },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     await withChannel(args.host, async (client) => {
-      await streamChat({ client, chatId: args.chat, from: 0, follow: false, jsonl: args.jsonl === true });
+      await streamChat({ client, chatId, from: 0, follow: false, jsonl: args.jsonl === true });
     });
   },
 });
@@ -225,6 +228,7 @@ const tailCommand = defineCommand({
     jsonl: jsonlArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const from = args.from === undefined ? 0 : Number(args.from);
     if (!Number.isInteger(from) || from < 0) {
       throw cliError(
@@ -234,7 +238,7 @@ const tailCommand = defineCommand({
       );
     }
     const { refusal } = await withChannel(args.host, async (client) =>
-      streamChat({ client, chatId: args.chat, from, follow: true, jsonl: args.jsonl === true }),
+      streamChat({ client, chatId, from, follow: true, jsonl: args.jsonl === true }),
     );
     throwRefused(refusal);
   },
@@ -268,6 +272,7 @@ const runCommand = defineCommand({
     jsonl: jsonlArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const prompt = await readPrompt({ prompt: args.prompt, file: args.file });
     const runId = generateRunId();
     const jsonl = args.jsonl === true;
@@ -286,7 +291,7 @@ const runCommand = defineCommand({
         type: 'start',
         commandId: generateCommandId(),
         payload: {
-          chatId: args.chat,
+          chatId,
           runId,
           trigger: 'submit',
           message: { id: randomUUID(), role: 'user', content: prompt },
@@ -323,7 +328,7 @@ const runCommand = defineCommand({
       /* The admission row's cursor is where this turn starts, so following it
        * replays this run rather than every turn the chat has ever held. */
       const from = started.effect === 'durable' ? started.cursor : 0;
-      return { followed: true, ...(await streamChat({ client, chatId: args.chat, from, follow: true, jsonl })) };
+      return { followed: true, ...(await streamChat({ client, chatId, from, follow: true, jsonl })) };
     });
 
     const { state } = outcome;
@@ -355,9 +360,14 @@ const cancelCommand = defineCommand({
   },
   args: { chat: chatArgument, run: runArgument, host: hostArgument, json: jsonArgument },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const runId = asRunId(args.run);
     const answer = await withChannel(args.host, async (client) =>
-      sendCommand(client, { type: 'cancel', commandId: generateCommandId(), payload: { chatId: args.chat, runId } }),
+      sendCommand(client, {
+        type: 'cancel',
+        commandId: generateCommandId(),
+        payload: { chatId, runId },
+      }),
     );
     await reportOperation({ operation: 'cancel', runId: args.run, answer, json: args.json === true });
     /* A durable answer is the terminal row itself (I18); one that recorded
@@ -386,36 +396,18 @@ const steerCommand = defineCommand({
     json: jsonArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const runId = asRunId(args.run);
     const answer = await withChannel(args.host, async (client) =>
       sendCommand(client, {
         type: 'steer',
         commandId: generateCommandId(),
-        payload: { chatId: args.chat, runId, message: args.message },
+        payload: { chatId, runId, message: args.message },
       }),
     );
     await reportOperation({ operation: 'steer', runId: args.run, answer, json: args.json === true });
   },
 });
-
-/**
- * Parse a run id typed on the command line, so a malformed one is a usage error here rather than a host refusal.
- *
- * @internal
- * @param value - The positional argument as typed.
- * @returns The run id.
- */
-export const asRunId = (value: string): RunId => {
-  const parsed = runIdSchema.safeParse(value);
-  if (parsed.success) {
-    return parsed.data;
-  }
-  throw cliError(
-    'RUN_ID_INVALID',
-    `"${oneLine(value)}" is not a run id. Pass the run id \`tau agent run\` printed (run_ and 21 letters or digits).`,
-    exitCodes.usage,
-  );
-};
 
 /**
  * Narrow a positional outcome to the three the wire accepts.
@@ -454,11 +446,12 @@ const respondCommand = defineCommand({
     json: jsonArgument,
   },
   async run({ args }) {
+    const chatId = asChatId(args.chat);
     const outcome = asInterruptOutcome(args.outcome);
     const runId = asRunId(args.run);
 
     const answer = await withChannel(args.host, async (client) => {
-      const pending = await pendingInterrupts({ client, chatId: args.chat });
+      const pending = await pendingInterrupts({ client, chatId });
       if (!pending.some((request) => request.interruptId === args.interrupt)) {
         throw cliError(
           'INTERRUPT_NOT_PENDING',
@@ -470,7 +463,7 @@ const respondCommand = defineCommand({
         type: 'resolve-interrupt',
         commandId: generateCommandId(),
         payload: {
-          chatId: args.chat,
+          chatId,
           runId,
           interruptId: args.interrupt,
           outcome,

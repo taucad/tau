@@ -20,6 +20,7 @@ import { expectCompleted, runUsage, toolCalls } from '#testing/live/live-asserti
 import { runL2Task } from '#testing/live/kernel-routing-l2.js';
 import type { L2Verdict } from '#testing/live/kernel-routing-l2.js';
 import { l2Tasks } from '#testing/live/kernel-routing-l2.tasks.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * L2 of the automatic kernel selection eval (blueprint AKS-3b, Appendix E): does the kernel a turn chooses then
@@ -72,7 +73,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
           snapshot = await runWithRateLimitRetry(async () => {
             const session = await createLiveSession({
               gateway,
-              chatId,
+              chatId: chatIdSchema.parse(chatId),
               runId: `${chatId}-run-1`,
               leaderEpoch: `${chatId}-epoch-1`,
               systemPrompt: liveCadSystemPrompt({

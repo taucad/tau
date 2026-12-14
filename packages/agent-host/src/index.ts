@@ -183,6 +183,8 @@ export type {
   RunBillingMode,
   InvocationFunding,
   InvocationResolutionRequest,
+  PlacedAttemptKey,
+  PlacedSettlementRow,
   TurnAttemptKey,
   TurnPlacementAnswer,
   TurnPlacementFact,

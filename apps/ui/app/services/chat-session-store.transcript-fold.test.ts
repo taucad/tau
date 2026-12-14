@@ -22,7 +22,7 @@ import {
 import type { ChatRequest, ChatTurnGesture } from '#machines/chat-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
@@ -37,7 +37,7 @@ afterEach(() => {
 // Harness
 // ===========================================================================
 
-const chatId = 'chat';
+const chatId = testChatId('chat');
 
 /** A store whose filesystem holds `files` (other devices' segments) by path, and nothing else. */
 type Frame = (callback: () => void) => () => void;

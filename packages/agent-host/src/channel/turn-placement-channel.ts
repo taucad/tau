@@ -27,6 +27,7 @@ import type {
   TurnPublishInput,
   TurnReconcileInput,
 } from '#waist/ports.js';
+import { chatIdSchema } from '#wire/ids.js';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -107,25 +108,35 @@ type TurnPlacementProtocol = {
 };
 
 const text = z.string().min(1);
-const keySchema = z.strictObject({ chatId: text, turnId: text, runId: text, attempt: z.number().int().positive() });
+const keySchema = z.strictObject({
+  chatId: chatIdSchema,
+  turnId: text,
+  runId: text,
+  attempt: z.number().int().positive(),
+});
 const attemptSchema = z.strictObject({ requestId: text, key: keySchema });
 /** Each verb's request, parsed strictly by the server (SC-R4). */
 const requests = {
   admit: attemptSchema.extend({ checkoutId: text.optional(), request: text.optional() }),
   complete: attemptSchema.extend({ cut: z.boolean() }),
   abandon: attemptSchema,
-  reconcile: z.strictObject({ requestId: text, chatId: text.optional() }),
+  reconcile: z.strictObject({ requestId: text, chatId: chatIdSchema.optional() }),
   acknowledge: attemptSchema,
-  publish: z.strictObject({ requestId: text, chatId: text }),
-  pull: z.strictObject({ requestId: text, chatId: text }),
+  publish: z.strictObject({ requestId: text, chatId: chatIdSchema }),
+  pull: z.strictObject({ requestId: text, chatId: chatIdSchema }),
 } as const;
 
 /* Answers and facts are the session's own; the client checks only what it routes on. */
 const answerSchema = z.looseObject({ requestId: text, status: z.enum(['applied', 'replayed', 'refused']) });
+/*
+ * A fact's key is read from a lease record, so its chat id stays text (`PlacedAttemptKey`): the facts replay on every
+ * subscribe, and one lease whose chat id does not parse must not end the listen for every other lease.
+ */
+const placedKeySchema = keySchema.extend({ chatId: text });
 const factSchema = z.discriminatedUnion('kind', [
-  z.looseObject({ kind: z.literal('settled'), key: keySchema }),
-  z.looseObject({ kind: z.literal('leaseHeld'), key: keySchema, checkoutId: text }),
-  z.looseObject({ kind: z.literal('changed'), key: keySchema, checkoutId: text }),
+  z.looseObject({ kind: z.literal('settled'), key: placedKeySchema }),
+  z.looseObject({ kind: z.literal('leaseHeld'), key: placedKeySchema, checkoutId: text }),
+  z.looseObject({ kind: z.literal('changed'), key: placedKeySchema, checkoutId: text }),
 ]);
 const call = { args: z.unknown(), result: answerSchema };
 

@@ -19,7 +19,7 @@ import { ScriptedParityModelTransport } from '#host/scripted-model.fixture.js';
 import type { ScriptedParityResponse } from '#host/scripted-model.fixture.js';
 import { hostOptions, tools } from '#host/tau-agent-host.fixture.js';
 import type { HostToolInvocation, HostToolResult } from '#waist/ports.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 import type { RunId } from '#wire/ids.js';
 
 /** An in-memory log whose appends can be held, so a test can stop a host while a row is being persisted. */
@@ -156,7 +156,7 @@ describe('durable approval spend before the effect (D23, A21)', () => {
             idPrefix: `${label}-${fault}`,
           }),
         );
-      const chatId = `chat-${fault}`;
+      const chatId = testChatId(`chat-${fault}`);
       const runId = testRunId(`run-${fault}`);
       /* Leader epochs order by label: the next incarnation's must sort after the first's. */
       const first = hostOver(
@@ -237,7 +237,7 @@ describe('durable approval spend before the effect (D23, A21)', () => {
       }),
     );
     await host.admit({
-      chatId: 'chat-released',
+      chatId: testChatId('chat-released'),
       runId: testRunId('run-released'),
       trigger: 'submit',
       message: { id: 'turn-released', role: 'user', content: 'Run it.' },
@@ -248,7 +248,7 @@ describe('durable approval spend before the effect (D23, A21)', () => {
       interruptId: asked!.interruptId,
       outcome: 'approved',
     });
-    await host.resume('chat-released');
+    await host.resume(testChatId('chat-released'));
 
     expect(outcomes).toEqual(['approved']);
     const rows = await file.rows();

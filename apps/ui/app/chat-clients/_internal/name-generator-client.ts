@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
+import { generateChatId } from '@taucad/agent-host/wire';
 import type { MyUIMessage } from '@taucad/chat';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { messageRole } from '@taucad/chat/constants';
@@ -110,7 +111,7 @@ export const useNameGeneratorPartsClient = (profile: NameProfile): NameGenerator
       }
       // Mounting the project manager does not need a naming transport.
       const sdk = await loadCode(async () => import('ai'));
-      const chatId = generatePrefixedId(idPrefix.chat);
+      const chatId = generateChatId();
       const messageId = generatePrefixedId(idPrefix.message);
       const userMessage: MyUIMessage = {
         id: messageId,

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectModelInvocationService, LlmGatewayService } from '@taucad/api-llm-gateway';
 import type { ModelInvocationIntent, ModelInvocationService, ModelService } from '@taucad/api-llm-gateway';
 import type { Environment } from '@taucad/api-core';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 
 const keyedConfig = { get: vi.fn(() => 'provider-key') } as unknown as ConfigService<Environment, true>;
 
@@ -55,7 +56,7 @@ const relay = async (invocations: ModelInvocationService) => {
     provider: 'openai-responses',
     body: { model: 'openai-gpt-6-luna', input: 'fixture', stream: true, max_output_tokens: 16 },
     principalId: 'user',
-    attemptId: 'run_1:0:0',
+    attemptId: modelAttemptIdSchema.parse('run_1:0:0'),
     reply,
     signal: new AbortController().signal,
   });

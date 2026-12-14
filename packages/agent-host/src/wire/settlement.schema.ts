@@ -5,10 +5,11 @@
  */
 
 import { z } from 'zod';
+import { chatIdSchema } from '#wire/ids.js';
 
 const nonEmpty = z.string().min(1);
 /** The attempt a row settles: required on write (D10). */
-const attemptKey = { turnId: nonEmpty, runId: nonEmpty, chatId: nonEmpty, attempt: z.number().int().positive() };
+const attemptKey = { turnId: nonEmpty, runId: nonEmpty, chatId: chatIdSchema, attempt: z.number().int().positive() };
 
 /**
  * Where an attempt was placed, as the placement answers it: `mode` follows the checkout's kind, never the client

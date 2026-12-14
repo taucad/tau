@@ -42,11 +42,11 @@ import type { LeadershipEffectArgs, LeadershipInput } from '#launchers/leadershi
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadRequest } from '#wire/frames.schema.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 import { commandIdSchema } from '#wire/ids.js';
 
-const chatId = 'chat-1';
+const chatId = testChatId('chat-1');
 const input: LeadershipInput = {
   chatId,
   sender: 'tab-a',
@@ -436,21 +436,21 @@ describe('leadership (M2)', () => {
    * the lock it holds and claims above the epoch it lost. */
   it("should write the abandonment rows as the term's first append and reread after LOG_FENCED", async () => {
     const fileSystem = memoryFileSystem();
-    seedRunningChat(fileSystem, 'chat-2');
+    seedRunningChat(fileSystem, testChatId('chat-2'));
     const viewer = launch(fileSystem, 'tab-a');
 
-    const read = await viewer.read({ chatId: 'chat-2', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const read = await viewer.read({ chatId: testChatId('chat-2'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
     expect(read).toMatchObject({ status: 'batch', endCursor: 3 });
-    await until(() => rowsOf(fileSystem, 'chat-2').length > 3);
+    await until(() => rowsOf(fileSystem, testChatId('chat-2')).length > 3);
 
-    const rows = rowsOf(fileSystem, 'chat-2');
+    const rows = rowsOf(fileSystem, testChatId('chat-2'));
     const firstOfTerm = rows.find((row) => row.epoch === 2);
     expect(firstOfTerm).toMatchObject({ type: 'run.lifecycle', state: 'failed', runId: testRunId('run-1') });
     expect(rows.indexOf(firstOfTerm!)).toBe(3);
     /* RH-A10 (EQ4): once the reconciled chat is quiescent, its lock is let go. */
     await until(async () => {
       const held = await heldLocks();
-      return !held.includes(chatLeadershipNames(projectId, 'chat-2').lock);
+      return !held.includes(chatLeadershipNames(projectId, testChatId('chat-2')).lock);
     });
 
     const leader = harness();
@@ -474,18 +474,31 @@ describe('leadership (M2)', () => {
     }) as unknown as typeof globalThis.fetch;
     const tabB = launch(fileSystem, 'tab-b', { fetch: offline });
     /* Tab B is listening before tab A claims, so it hears A's claim heartbeat. */
-    await tabB.read({ chatId: 'chat-4', cursor: 0, limit: 16, maxBytes: 1_048_576, signal: AbortSignal.timeout(20) });
-    expect(await start(tabA, 'chat-4', testRunId('run-1'))).toMatchObject({ status: 'applied', generation: 1 });
+    await tabB.read({
+      chatId: testChatId('chat-4'),
+      cursor: 0,
+      limit: 16,
+      maxBytes: 1_048_576,
+      signal: AbortSignal.timeout(20),
+    });
+    expect(await start(tabA, testChatId('chat-4'), testRunId('run-1'))).toMatchObject({
+      status: 'applied',
+      generation: 1,
+    });
     await until(() =>
-      rowsOf(fileSystem, 'chat-4').some((row) => row.type === 'run.lifecycle' && row.state === 'running'),
+      rowsOf(fileSystem, testChatId('chat-4')).some((row) => row.type === 'run.lifecycle' && row.state === 'running'),
     );
 
     /* A writer whose view is tab A's term, as a frozen tab A holds it. */
     const thawed = await (async () => {
-      const marker = `${logPath('chat-4')}.lock`;
+      const marker = `${logPath(testChatId('chat-4'))}.lock`;
       const kept = fileSystem.files.get(marker);
       fileSystem.files.delete(marker);
-      const writer = await createProviderEventLog({ fileSystem, filePath: logPath('chat-4'), access: 'write' });
+      const writer = await createProviderEventLog({
+        fileSystem,
+        filePath: logPath(testChatId('chat-4')),
+        access: 'write',
+      });
       if (kept !== undefined) {
         fileSystem.files.set(marker, kept);
       }
@@ -495,18 +508,18 @@ describe('leadership (M2)', () => {
     await new Promise((resolve) => {
       setTimeout(resolve, delays.heartbeatTimeout + 100);
     });
-    const answer = await cancel(tabB, 'chat-4', testRunId('run-1'));
+    const answer = await cancel(tabB, testChatId('chat-4'), testRunId('run-1'));
     expect(answer).not.toMatchObject({ code: 'PEER_UNRESPONSIVE' });
 
     /* Tab B claimed above tab A's epoch and abandoned the run tab A no longer drives. */
-    const rows = rowsOf(fileSystem, 'chat-4');
+    const rows = rowsOf(fileSystem, testChatId('chat-4'));
     expect(rows.find((row) => row.epoch === 2)).toMatchObject({
       type: 'run.lifecycle',
       state: 'failed',
       runId: testRunId('run-1'),
     });
     const lastOfA = rows.findLast((row) => row.leaderEpoch === rows[0]!.leaderEpoch)!;
-    const stored = fileSystem.files.get(logPath('chat-4'));
+    const stored = fileSystem.files.get(logPath(testChatId('chat-4')));
     const before = stored === undefined ? undefined : new Uint8Array(stored);
     await expect(
       thawed.append({
@@ -517,7 +530,7 @@ describe('leadership (M2)', () => {
         sequence: lastOfA.sequence + 1,
       } as AgentLogEvent),
     ).rejects.toMatchObject({ code: 'LOG_FENCED' });
-    expect(fileSystem.files.get(logPath('chat-4'))).toEqual(before);
+    expect(fileSystem.files.get(logPath(testChatId('chat-4')))).toEqual(before);
     await thawed.close();
   });
 

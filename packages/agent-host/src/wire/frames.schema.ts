@@ -11,7 +11,9 @@ import { agentChannelRunKindSchema } from '#wire/admission.schema.js';
 import type { AgentChannelRunKind } from '#wire/admission.schema.js';
 import type { JsonValue } from '#log/event-types.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
-import { chatIdSchema, commandAnswerSchema, commandFrameSchema, commandVerbs } from '#wire/commands.schema.js';
+import { commandAnswerSchema, commandFrameSchema, commandVerbs } from '#wire/commands.schema.js';
+import { chatIdSchema } from '#wire/ids.js';
+import type { ChatId } from '#wire/ids.js';
 import type { CommandAnswer, CommandFrame, CommandVerb } from '#wire/commands.schema.js';
 
 /** The agent protocol version the rpc hello carries as `wire`; today's unversioned protocol counts as 1. @public */
@@ -24,7 +26,6 @@ export const agentWireHelloSchema = z.strictObject({ wire: z.literal(agentWireVe
 export type AgentWireHello = z.infer<typeof agentWireHelloSchema>;
 
 const position = z.number().int().nonnegative();
-const chatId = chatIdSchema;
 
 /** A row's identity in the chat log: its term and its position in the term (W3's key). @public */
 export const rowKeySchema = z.strictObject({ leaderEpoch: z.string().min(1), sequence: position });
@@ -36,7 +37,7 @@ export const rowKeySchema = z.strictObject({ leaderEpoch: z.string().min(1), seq
  * @public
  */
 export const readRequestSchema = z.strictObject({
-  chatId,
+  chatId: chatIdSchema,
   cursor: position,
   last: rowKeySchema.optional(),
   /** Source identity acquired at cursor zero; launchers refuse a missing/stale token at positive cursors. */
@@ -62,7 +63,7 @@ export const readAnswerSchema = z.discriminatedUnion('status', [
   z
     .strictObject({
       status: z.literal('batch'),
-      chatId,
+      chatId: chatIdSchema,
       cursor: position,
       nextCursor: position,
       endCursor: position,
@@ -76,7 +77,7 @@ export const readAnswerSchema = z.discriminatedUnion('status', [
     }),
   z.strictObject({
     status: z.literal('refused'),
-    chatId,
+    chatId: chatIdSchema,
     reason: z.enum(['cursor-ahead', 'identity-mismatch', 'owner-fenced', 'unreadable']),
     expected: z
       .strictObject({
@@ -93,7 +94,7 @@ export const readAnswerSchema = z.discriminatedUnion('status', [
 export type ReadAnswer = z.infer<typeof readAnswerSchema>;
 
 const liveEventBase = {
-  chatId,
+  chatId: chatIdSchema,
   runId: z.string().min(1),
   messageId: z.string().min(1),
   contentIndex: z.number().int().nonnegative(),
@@ -128,7 +129,11 @@ export const catchUpFrameSchema = z.discriminatedUnion('type', [
     type: z.literal('refused'),
     answer: z.union([
       readAnswerSchema.options[1],
-      z.strictObject({ status: z.literal('refused'), chatId, reason: z.enum(['capacity-exceeded', 'writer-owned']) }),
+      z.strictObject({
+        status: z.literal('refused'),
+        chatId: chatIdSchema,
+        reason: z.enum(['capacity-exceeded', 'writer-owned']),
+      }),
     ]),
   }),
 ]);
@@ -210,7 +215,7 @@ export type AgentWireProtocol = {
   } & {
     readonly read: { args: ReadRequest; result: ReadAnswer };
     /** Open an external agent's session for a chat ahead of its turn (WP-18); answered once asked, opened or not. */
-    readonly prewarm: { args: Readonly<{ chatId: string; agent: AgentChannelRunKind }>; result: Record<never, never> };
+    readonly prewarm: { args: Readonly<{ chatId: ChatId; agent: AgentChannelRunKind }>; result: Record<never, never> };
     readonly revision: {
       args: Readonly<{ request: JsonValue }>;
       result: Readonly<{ result: JsonValue; status: JsonValue }>;
@@ -219,7 +224,7 @@ export type AgentWireProtocol = {
   readonly notifies: Record<never, never>;
   readonly listens: {
     readonly catchUp: { args: CatchUpRequest; event: CatchUpFrame };
-    readonly liveEvents: { args: Readonly<{ chatId: string }>; event: SourceLiveEvent };
+    readonly liveEvents: { args: Readonly<{ chatId: ChatId }>; event: SourceLiveEvent };
     readonly revisionEvents: { args: undefined; wireArgs: unknown; event: AgentChannelRevisionEvent };
   };
 };
@@ -239,7 +244,10 @@ export const agentWireProtocolSchemas = {
   calls: {
     ...commandCalls,
     read: { args: readRequestSchema, result: readAnswerSchema },
-    prewarm: { args: z.strictObject({ chatId, agent: agentChannelRunKindSchema }), result: z.strictObject({}) },
+    prewarm: {
+      args: z.strictObject({ chatId: chatIdSchema, agent: agentChannelRunKindSchema }),
+      result: z.strictObject({}),
+    },
     revision: {
       args: z.strictObject({ request: jsonValueSchema }),
       result: z.strictObject({ result: jsonValueSchema, status: jsonValueSchema }),
@@ -248,7 +256,7 @@ export const agentWireProtocolSchemas = {
   notifies: {},
   listens: {
     catchUp: { args: catchUpRequestSchema, event: catchUpFrameSchema },
-    liveEvents: { args: z.strictObject({ chatId }), event: sourceLiveEventSchema },
+    liveEvents: { args: z.strictObject({ chatId: chatIdSchema }), event: sourceLiveEventSchema },
     revisionEvents: { args: z.null(), event: agentChannelRevisionEventSchema },
   },
 };

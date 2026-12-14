@@ -19,6 +19,7 @@ import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
 import { createHostConnectorLogic } from '#runtime/host-connector.js';
 import type { HostConnectorChatStore } from '#runtime/host-connector.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 const agentHost = vi.hoisted(() => ({
   browserOptions: [] as Array<Readonly<Record<string, unknown>>>,
@@ -613,7 +614,7 @@ describe('host connector', () => {
     session.start();
     const [delivery] = chat.deliveries;
     expect(delivery?.projectId).toBe(projectId);
-    const rating = { chatId: 'browser-chat', runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
 
     agentHost.ratedAnswer = 'pending';
     await expect(delivery!.deliver(rating)).resolves.toEqual(['pending']);
@@ -649,7 +650,7 @@ describe('host connector', () => {
     );
     session.start();
     const [delivery] = chat.deliveries;
-    const rating = { chatId: 'browser-chat', runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
 
     await expect(delivery!.deliver(rating)).resolves.toEqual(['held', 'held']);
     expect(rated).toHaveBeenCalledExactlyOnceWith({ projectId: 'prj_held', routeKey: projectId, ...rating });
@@ -673,7 +674,12 @@ describe('host connector', () => {
     const late = Promise.withResolvers<'held' | 'pending'>();
     agentHost.ratedAnswer = late.promise;
 
-    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-unanswered', value: 'negative', at: 4 });
+    const answered = delivery!.deliver({
+      chatId: testChatId('browser-chat'),
+      runId: 'run-unanswered',
+      value: 'negative',
+      at: 4,
+    });
     await clock.advanceAsync(90_000);
     late.resolve('held');
 
@@ -698,7 +704,12 @@ describe('host connector', () => {
     const queued = Promise.withResolvers<'held' | 'pending'>();
     agentHost.ratedAnswer = queued.promise;
 
-    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-queued', value: 'positive', at: 5 });
+    const answered = delivery!.deliver({
+      chatId: testChatId('browser-chat'),
+      runId: 'run-queued',
+      value: 'positive',
+      at: 5,
+    });
     /* The reporter's whole 30 s drain bound and a slow grant read after it, on the session's clock. */
     await clock.advanceAsync(45_000);
     queued.resolve('held');

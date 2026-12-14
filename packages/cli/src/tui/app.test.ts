@@ -24,8 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
-import type { CommandAnswer, ReadAnswer, RunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer, ReadAnswer, RunId } from '@taucad/agent-host/wire';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -296,7 +296,7 @@ const startServe = async (options: {
 /** Raise an approval on a live run, which no keypress can do. */
 const raiseInterrupt = async (input: {
   readonly origin: URL;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: RunId;
   readonly interruptId: string;
 }): Promise<void> => {
@@ -359,7 +359,7 @@ let workspace = '';
 let origin = new URL('http://127.0.0.1:0');
 
 /** Read the chat's durable log, or nothing when it has not been written yet. */
-const chatLog = async (chatId: string): Promise<string> => {
+const chatLog = async (chatId: ChatId): Promise<string> => {
   try {
     return await readFile(join(workspace, '.tau', 'chats', chatId, 'events.jsonl'), 'utf8');
   } catch {
@@ -368,7 +368,7 @@ const chatLog = async (chatId: string): Promise<string> => {
 };
 
 /** The run id the daemon minted for a chat's first turn. */
-const firstRunId = async (chatId: string): Promise<RunId> =>
+const firstRunId = async (chatId: ChatId): Promise<RunId> =>
   until(async () => {
     const log = await chatLog(chatId);
     const found = /"runId":"([^"]+)"/u.exec(log)?.[1];
@@ -385,7 +385,7 @@ const mounted: Array<{ readonly terminal: Terminal; readonly finished: Promise<v
  * its test pressed `q`.
  */
 const mount = (
-  chatId: string,
+  chatId: ChatId,
   agent?: { readonly id: string; readonly model?: string },
 ): { readonly terminal: Terminal; readonly finished: Promise<void> } => {
   const terminal = createTerminal();
@@ -478,7 +478,7 @@ describe('tau tui', () => {
   }, 30_000);
 
   it('should start a run from a typed prompt, render its transcript, and restore the terminal on q', async () => {
-    const { terminal, finished } = mount('chat-tui-run');
+    const { terminal, finished } = mount(chatIdSchema.parse('chat-tui-run'));
     await untilPainted(terminal, /chat-tui-run/u);
     expect(terminal.rawModeCalls()).toContain(true);
 
@@ -488,13 +488,13 @@ describe('tau tui', () => {
     await untilPainted(terminal, /0 {2}run\.lifecycle {2}admitted/u);
     await untilPainted(terminal, /run running/u);
     // The typed keystrokes reached the daemon's durable log, not just the frame.
-    expect(await chatLog('chat-tui-run')).toContain('hello daemon');
+    expect(await chatLog(chatIdSchema.parse('chat-tui-run'))).toContain('hello daemon');
 
     terminal.stdin.write('q');
     await expect(finished).resolves.toBeUndefined();
     expect(terminal.rawModeCalls().at(-1)).toBe(false);
     // Detached, not stopped: the daemon still holds the run this chat started.
-    expect(await chatLog('chat-tui-run')).not.toContain('"state":"cancelled"');
+    expect(await chatLog(chatIdSchema.parse('chat-tui-run'))).not.toContain('"state":"cancelled"');
   }, 120_000);
 
   it.skipIf(process.env['TAU_ACP_LIVE_TESTS'] !== 'true')(
@@ -521,7 +521,7 @@ describe('tau tui', () => {
       const model = process.env['TAU_ACP_LIVE_CODEX_MODEL'] ?? 'gpt-5.6-sol';
       const finished = runTui({
         host: liveOrigin.href,
-        chatId: 'chat-live-tui',
+        chatId: chatIdSchema.parse('chat-live-tui'),
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -543,10 +543,10 @@ describe('tau tui', () => {
   );
 
   it('should resolve a pending approval with the option id the request offered', async () => {
-    const { terminal, finished } = mount('chat-tui-approve');
+    const { terminal, finished } = mount(chatIdSchema.parse('chat-tui-approve'));
     await submit(terminal, 'hold for approval');
-    const runId = await firstRunId('chat-tui-approve');
-    await raiseInterrupt({ origin, chatId: 'chat-tui-approve', runId, interruptId: 'interrupt-1' });
+    const runId = await firstRunId(chatIdSchema.parse('chat-tui-approve'));
+    await raiseInterrupt({ origin, chatId: chatIdSchema.parse('chat-tui-approve'), runId, interruptId: 'interrupt-1' });
 
     await untilPainted(terminal, /Approval needed: May I write the plate\?/u);
     // The banner names the exact ids `y` and `n` will send, and invents none.
@@ -555,7 +555,7 @@ describe('tau tui', () => {
     terminal.stdin.write('y');
     await untilPainted(terminal, /approve: (applied at \d+|nothing recorded)/u);
     const resolved = await until(async () => {
-      const log = await chatLog('chat-tui-approve');
+      const log = await chatLog(chatIdSchema.parse('chat-tui-approve'));
       return log
         .split('\n')
         .find((line) => line.includes('"phase":"resolved"') && line.includes('"interruptId":"interrupt-1"'));
@@ -574,7 +574,7 @@ describe('tau tui', () => {
    * is typed from the paint itself, so the window is open every time.
    */
   it('should start a run when the enter arrives as the prompt paints', async () => {
-    const { terminal, finished } = mount('chat-tui-enter');
+    const { terminal, finished } = mount(chatIdSchema.parse('chat-tui-enter'));
     await untilPainted(terminal, /Following /u);
     const prompt = 'sent as it paints';
     const enterOnPaint = (chunk: Uint8Array<ArrayBuffer>): void => {
@@ -587,14 +587,14 @@ describe('tau tui', () => {
 
     terminal.stdin.write(prompt);
     await untilPainted(terminal, /start: applied at \d+/u);
-    expect(await chatLog('chat-tui-enter')).toContain(prompt);
+    expect(await chatLog(chatIdSchema.parse('chat-tui-enter'))).toContain(prompt);
 
     terminal.stdin.write('q');
     await expect(finished).resolves.toBeUndefined();
   }, 120_000);
 
   it('should report the label the daemon returned for a cancel', async () => {
-    const { terminal, finished } = mount('chat-tui-cancel');
+    const { terminal, finished } = mount(chatIdSchema.parse('chat-tui-cancel'));
     await submit(terminal, 'hold this one');
     await untilPainted(terminal, /start: applied at \d+/u);
 
@@ -607,14 +607,14 @@ describe('tau tui', () => {
   }, 120_000);
 
   it('should run a turn on the named external agent, title its tool calls, and never steer it', async () => {
-    const { terminal, finished } = mount('chat-tui-acp', { id: 'codex', model: 'gpt-5.3-codex' });
+    const { terminal, finished } = mount(chatIdSchema.parse('chat-tui-acp'), { id: 'codex', model: 'gpt-5.3-codex' });
     /* The status line names both before a single event exists: what this view
      * will ask for is a fact of the invocation, not of the log. */
     await untilPainted(terminal, /codex · gpt-5\.3-codex/u);
 
     await submit(terminal, 'noask write it');
     const marker = await until(async () => {
-      const log = await chatLog('chat-tui-acp');
+      const log = await chatLog(chatIdSchema.parse('chat-tui-acp'));
       return log.includes('"kind":"external-agent"') ? log : undefined;
     }, 'external marker');
     expect(marker).toContain('"agentId":"codex"');
@@ -644,7 +644,7 @@ describe('tau tui', () => {
     terminal.stdin.write('\r');
     await untilPainted(terminal, /EXTERNAL_AGENT_UNSUPPORTED/u);
     expect(terminal.output()).not.toContain('steer failed');
-    expect(await chatLog('chat-tui-acp')).not.toContain('nudge');
+    expect(await chatLog(chatIdSchema.parse('chat-tui-acp'))).not.toContain('nudge');
 
     /* The refused prompt is still in the draft — which is the point — so it is
      * dropped with escape before `q` is a command letter again. */
@@ -695,7 +695,7 @@ describe('tau tui', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId: 'chat-tui-settling-cancel',
+        chatId: chatIdSchema.parse('chat-tui-settling-cancel'),
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -775,7 +775,7 @@ describe('tau tui', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId: 'chat-tui-cancel-unanswered',
+        chatId: chatIdSchema.parse('chat-tui-cancel-unanswered'),
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -825,7 +825,7 @@ describe('tau tui', () => {
       effect: 'durable',
       cursor: 0,
     }));
-    const chatId = 'chat-tui-late-settlement';
+    const chatId = chatIdSchema.parse('chat-tui-late-settlement');
     const base = { version: 1, leaderEpoch: 'epoch-1', recordedAt: new Date(0).toISOString() } as const;
     const events = [
       {
@@ -942,7 +942,7 @@ describe('tau tui', () => {
       effect: 'durable',
       cursor: 0,
     }));
-    const chatId = 'chat-tui-takeover-copy';
+    const chatId = chatIdSchema.parse('chat-tui-takeover-copy');
     const base = { version: 1, leaderEpoch: 'epoch-1', recordedAt: new Date(0).toISOString() } as const;
     const externalTurn = {
       id: 'abandoned-user',
@@ -1052,7 +1052,7 @@ describe('tau tui', () => {
 
   it('steers a locally started Tau run after an external turn completed', async () => {
     const client = mock<AgentChannelClient>();
-    const chatId = 'chat-tui-external-to-tau';
+    const chatId = chatIdSchema.parse('chat-tui-external-to-tau');
     const base = { version: 1, leaderEpoch: 'epoch-1', recordedAt: new Date(0).toISOString() } as const;
     const events = [
       {
@@ -1151,7 +1151,7 @@ describe('tau tui', () => {
   }, 120_000);
 
   it('shows an interrupted ACP run as abandoned on reattach without repeating the turn', async () => {
-    const chatId = 'chat-tui-acp-recovery';
+    const chatId = chatIdSchema.parse('chat-tui-acp-recovery');
     const directory = join(workspace, '.tau', 'chats', chatId);
     await mkdir(directory, { recursive: true });
     const base = {
@@ -1202,7 +1202,10 @@ describe('tau tui', () => {
   }, 120_000);
 
   it('should render a typed external-agent refusal with the code the host returned', async () => {
-    const { terminal, finished } = mount('chat-tui-acp-refused', { id: 'codex', model: 'no-such-model' });
+    const { terminal, finished } = mount(chatIdSchema.parse('chat-tui-acp-refused'), {
+      id: 'codex',
+      model: 'no-such-model',
+    });
     await submit(terminal, 'noask write it');
     await untilPainted(terminal, /EXTERNAL_AGENT_MODEL_UNAVAILABLE/u);
 
@@ -1234,7 +1237,7 @@ describe('tau tui', () => {
 });
 
 describe('TUI authoritative read health', () => {
-  it.each(['first-chat', 'another-chat'])(
+  it.each([chatIdSchema.parse('first-chat'), chatIdSchema.parse('another-chat')])(
     'echoes exact host health, clears it on replacement, and aborts the parked %s read',
     async (chatId) => {
       const client = mock<AgentChannelClient>();

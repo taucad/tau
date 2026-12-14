@@ -16,7 +16,7 @@ import type { HeldCommand } from '#host/chat-run-events.js';
 import type { ChatRunCause } from '#host/chat-run.machine.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import type { CommandId } from '#wire/ids.js';
+import type { ChatId, CommandId } from '#wire/ids.js';
 import type { RefusalCode } from '#wire/refusals.js';
 
 /** A command M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
@@ -31,7 +31,7 @@ export type ChatRunRegistryOptions = Readonly<{
   /** Forwarded to every incarnation (MC-R4). */
   actorOptions?: Pick<ActorOptions<AnyActorLogic>, 'clock' | 'inspect'> | undefined;
   /** Told each time a chat's incarnation becomes quiescent: no run, no command in flight, no settlement owed (RH-R8). */
-  onQuiescent?: ((chatId: string, quiescent: boolean) => void) | undefined;
+  onQuiescent?: ((chatId: ChatId, quiescent: boolean) => void) | undefined;
 }>;
 
 /** What a claim found: whether the incarnation's opening abandoned an orphan (the attach answer's `takeover`). */
@@ -45,25 +45,25 @@ export type ChatRunRegistry = Readonly<{
   /** Answer one command: parsed, coalesced with a duplicate in flight, delivered once the incarnation serves. */
   execute: (command: ChatRunCommand) => Promise<CommandAnswer>;
   /** Open the chat's incarnation (W6's claim) and wait until it serves. */
-  claim: (chatId: string) => Promise<ChatRunClaim>;
+  claim: (chatId: ChatId) => Promise<ChatRunClaim>;
   /** The live incarnation, for read-only selectors. */
-  actorOf: (chatId: string) => ChatRunActor | undefined;
+  actorOf: (chatId: ChatId) => ChatRunActor | undefined;
   /** Name the term the chat's next incarnation writes under. */
-  assume: (chatId: string, term: string) => void;
+  assume: (chatId: ChatId, term: string) => void;
   /** The term the chat's rows are written under now: the live incarnation's, else the one `assume` named. */
-  termOf: (chatId: string) => string | undefined;
+  termOf: (chatId: ChatId) => string | undefined;
   /** Stop the chat with no writes; commands are refused `LEADERSHIP_LOST` until `assume`. */
-  relinquish: (chatId: string) => Promise<void>;
+  relinquish: (chatId: ChatId) => Promise<void>;
   /** Close the chat's incarnation once it rests; refused `CHAT_RUN_LIVE` while a slot is held. */
-  evict: (chatId: string) => Promise<void>;
+  evict: (chatId: ChatId) => Promise<void>;
   /** The chat is fenced by `relinquish`. */
-  isFenced: (chatId: string) => boolean;
+  isFenced: (chatId: ChatId) => boolean;
   /** Close barrier: refuse every later command `HOST_CLOSED`, close every incarnation and wait (L2a D14). */
   close: () => Promise<void>;
   readonly closed: () => boolean;
 }>;
 
-type Pending = Readonly<{ chatId: string; resolve: (answer: CommandAnswer) => void }>;
+type Pending = Readonly<{ chatId: ChatId; resolve: (answer: CommandAnswer) => void }>;
 type RefusedAnswer = Extract<CommandAnswer, Readonly<{ status: 'refused' }>>;
 
 /**
@@ -112,7 +112,7 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
 
   /* An incarnation that stopped leaves nothing unanswered: whatever it still owed is refused with its cause. */
   const drain = (
-    chatId: string,
+    chatId: ChatId,
     cause: ChatRunCause | undefined,
     failure?: Readonly<{ code: string; message: string }>,
   ): void => {
@@ -133,14 +133,14 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
     }
   };
 
-  const deliver = (chatId: string, event: ChatRunEvent): void => {
+  const deliver = (chatId: ChatId, event: ChatRunEvent): void => {
     const actor = actors.get(chatId);
     if (actor?.getSnapshot().status === 'active') {
       actor.send(event);
     }
   };
 
-  const open = (chatId: string): ChatRunActor => {
+  const open = (chatId: ChatId): ChatRunActor => {
     const live = actors.get(chatId);
     if (live?.getSnapshot().status === 'active') {
       return live;
@@ -238,7 +238,7 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
    * caller re-sends once the close lands.
    * Returns `false` when the bound ran out.
    */
-  const pastClosing = async (chatId: string): Promise<boolean> => {
+  const pastClosing = async (chatId: ChatId): Promise<boolean> => {
     const live = actors.get(chatId);
     if (live?.getSnapshot().status !== 'active' || !live.getSnapshot().matches('closing')) {
       return true;
@@ -261,14 +261,14 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
       clock.clearTimeout(timer);
     }
   };
-  const stillClosing = (chatId: string): ChatRunRefusal =>
+  const stillClosing = (chatId: ChatId): ChatRunRefusal =>
     refusal(
       'WRITER_LOCKED',
       `Chat ${chatId} is still closing its log from an earlier session; send this again in a moment.`,
     );
 
   /** Why a command for the chat is refused now, without opening it: a host closed, a fence, a close past its bound. */
-  const refusedNow = (chatId: string): ChatRunRefusal | undefined => {
+  const refusedNow = (chatId: ChatId): ChatRunRefusal | undefined => {
     /* Read through a call: `close` or `relinquish` may land while a caller waits, which narrowing cannot see. */
     if (isClosing()) {
       return refusal('HOST_CLOSED', 'The Tau agent host is closed.');
@@ -279,10 +279,10 @@ export const createChatRunRegistry = (options: ChatRunRegistryOptions): ChatRunR
     return undefined;
   };
   /** The guard every claim and command passes before it opens the chat: refused now, or after the closing bound. */
-  const guardOpen = async (chatId: string): Promise<ChatRunRefusal | undefined> =>
+  const guardOpen = async (chatId: ChatId): Promise<ChatRunRefusal | undefined> =>
     refusedNow(chatId) ?? ((await pastClosing(chatId)) ? refusedNow(chatId) : stillClosing(chatId));
 
-  const claim = async (chatId: string): Promise<ChatRunClaim> => {
+  const claim = async (chatId: ChatId): Promise<ChatRunClaim> => {
     const refused = await guardOpen(chatId);
     if (refused !== undefined) {
       return { refused };

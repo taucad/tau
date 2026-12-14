@@ -20,7 +20,8 @@ import type { CatchUpFrame } from '#wire/frames.schema.js';
 import type * as ReplayViewModule from '#launchers/replay-view.js';
 import type * as SerializationModule from '#log/serialization.js';
 import type * as LedgerModule from '#log/chat-ledger.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { ChatId } from '#wire/ids.js';
 
 vi.mock('#log/serialization.js', async (original) => {
   const actual = await original<typeof SerializationModule>();
@@ -80,7 +81,7 @@ const makeLauncher = async (
   });
   return launcher;
 };
-const read = async (host: AgentLauncher, chatId: string) =>
+const read = async (host: AgentLauncher, chatId: ChatId) =>
   host.read({ chatId, cursor: 0, limit: 16, maxBytes: 1_048_576 });
 afterEach(async () => {
   await launcher?.close();
@@ -97,7 +98,13 @@ describe('launcher replay source ownership', () => {
     const observe = vi.fn(async () => vi.fn());
     const reader = await makeLauncher(acquire, observe);
     await expect(
-      reader.read({ chatId: 'already-aborted', cursor: 0, limit: 16, maxBytes: 1024, signal: AbortSignal.abort() }),
+      reader.read({
+        chatId: testChatId('already-aborted'),
+        cursor: 0,
+        limit: 16,
+        maxBytes: 1024,
+        signal: AbortSignal.abort(),
+      }),
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(acquire).not.toHaveBeenCalled();
     expect(observe).not.toHaveBeenCalled();
@@ -124,7 +131,13 @@ describe('launcher replay source ownership', () => {
     let sourceGeneration: string | undefined;
     for (;;) {
       // oxlint-disable-next-line no-await-in-loop -- sequential acquisition/release preserves the bounded ownership schedule under test.
-      const answer = await reader.read({ chatId: 'catch-up-cost', cursor, limit: 2, maxBytes: 1024, sourceGeneration });
+      const answer = await reader.read({
+        chatId: testChatId('catch-up-cost'),
+        cursor,
+        limit: 2,
+        maxBytes: 1024,
+        sourceGeneration,
+      });
       expect(answer.status).toBe('batch');
       if (answer.status !== 'batch') {
         throw new Error('Production pagination refused the unchanged fixture.');
@@ -160,7 +173,7 @@ describe('launcher replay source ownership', () => {
     }));
     await writeFile(join(directory, 'events.jsonl'), rows.map((row) => JSON.stringify(row) + '\n').join(''));
     const frames = [];
-    for await (const frame of reader.catchUp({ chatId: 'catch-up', limit: 2, maxBytes: 1024 })) {
+    for await (const frame of reader.catchUp({ chatId: testChatId('catch-up'), limit: 2, maxBytes: 1024 })) {
       frames.push(frame);
     }
     expect(frames.map((frame) => frame.type)).toEqual(['page', 'page', 'page', 'validated']);
@@ -212,7 +225,7 @@ describe('launcher replay source ownership', () => {
     path = join(directory, 'events.jsonl');
     await writeFile(path, line(0));
     const frames: CatchUpFrame[] = [];
-    for await (const frame of reader.catchUp({ chatId: 'continuous-append', limit: 1, maxBytes: 1024 })) {
+    for await (const frame of reader.catchUp({ chatId: testChatId('continuous-append'), limit: 1, maxBytes: 1024 })) {
       frames.push(frame);
     }
     expect(frames.at(-1)).toMatchObject({ type: 'validated' });
@@ -253,7 +266,7 @@ describe('launcher replay source ownership', () => {
     path = join(directory, 'events.jsonl');
     await writeFile(path, line('captured'));
     const frames: CatchUpFrame[] = [];
-    for await (const frame of reader.catchUp({ chatId: 'proof-linearization', limit: 1, maxBytes: 1024 })) {
+    for await (const frame of reader.catchUp({ chatId: testChatId('proof-linearization'), limit: 1, maxBytes: 1024 })) {
       frames.push(frame);
     }
     const proof = frames.at(-1);
@@ -264,7 +277,7 @@ describe('launcher replay source ownership', () => {
     }
     await expect(
       reader.read({
-        chatId: 'proof-linearization',
+        chatId: testChatId('proof-linearization'),
         ...proof.position,
         sourceHealth: proof.health,
         limit: 16,
@@ -304,7 +317,7 @@ describe('launcher replay source ownership', () => {
     path = join(directory, 'events.jsonl');
     await writeFile(path, line(0));
     await expect(
-      reader.read({ chatId: 'ordinary-progress', cursor: 0, limit: 16, maxBytes: 1024 }),
+      reader.read({ chatId: testChatId('ordinary-progress'), cursor: 0, limit: 16, maxBytes: 1024 }),
     ).resolves.toMatchObject({ status: 'batch', cursor: 0, nextCursor: 1, endCursor: 1 });
     expect(acquisitions).toBe(1);
   });
@@ -339,12 +352,12 @@ describe('launcher replay source ownership', () => {
         type: 'future.row',
       }) + '\n';
     await writeFile(path, line(0));
-    const first = await read(reader, 'ordinary-overlap');
+    const first = await read(reader, testChatId('ordinary-overlap'));
     if (first.status !== 'batch') {
       throw new Error('The opening row was not readable.');
     }
     const waiting = reader.read({
-      chatId: 'ordinary-overlap',
+      chatId: testChatId('ordinary-overlap'),
       cursor: 1,
       sourceGeneration: first.sourceGeneration,
       sourceHealth: first.sourceHealth,
@@ -399,7 +412,7 @@ describe('launcher replay source ownership', () => {
     await writeFile(join(directory, 'events.jsonl'), JSON.stringify(row(0)) + '\n');
     const frames: CatchUpFrame[] = [];
     const consuming = (async () => {
-      for await (const frame of reader.catchUp({ chatId: 'held-capture', limit: 1, maxBytes: 1024 })) {
+      for await (const frame of reader.catchUp({ chatId: testChatId('held-capture'), limit: 1, maxBytes: 1024 })) {
         frames.push(frame);
       }
     })();
@@ -446,14 +459,19 @@ describe('launcher replay source ownership', () => {
       async () => release,
       true,
     );
-    const pending = reader.read({ chatId: 'empty-writer-reroute', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const pending = reader.read({
+      chatId: testChatId('empty-writer-reroute'),
+      cursor: 0,
+      limit: 16,
+      maxBytes: 1_048_576,
+    });
     try {
       await captured.promise;
       const answer = await reader.execute({
         type: 'start',
         commandId: testCommandId('empty-writer-start'),
         payload: {
-          chatId: 'empty-writer-reroute',
+          chatId: testChatId('empty-writer-reroute'),
           runId: testRunId('empty-writer-run'),
           trigger: 'submit',
           message: { id: 'empty-writer-user', role: 'user', content: 'Open a writer while old empty bytes are held.' },
@@ -506,7 +524,9 @@ describe('launcher replay source ownership', () => {
         text,
       }) + '\n';
     await writeFile(path, source('before'));
-    const iterator = reader.catchUp({ chatId: 'catch-up-replace', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const iterator = reader
+      .catchUp({ chatId: testChatId('catch-up-replace'), limit: 1, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     await expect(iterator.next()).resolves.toMatchObject({ value: { type: 'page' } });
     await writeFile(path, source('edited'));
     await expect(iterator.next()).resolves.toMatchObject({
@@ -530,11 +550,13 @@ describe('launcher replay source ownership', () => {
         type: 'future.row',
       }) + '\n';
     await writeFile(path, row(0) + row(1));
-    const iterator = reader.catchUp({ chatId: 'catch-up-append', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const iterator = reader
+      .catchUp({ chatId: testChatId('catch-up-append'), limit: 1, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     const first = await iterator.next();
     expect(first.value).toMatchObject({ type: 'page', answer: { cursor: 0, nextCursor: 1, endCursor: 2 } });
     await appendFile(path, row(2));
-    await expect(read(reader, 'catch-up-append')).resolves.toMatchObject({ status: 'batch', endCursor: 3 });
+    await expect(read(reader, testChatId('catch-up-append'))).resolves.toMatchObject({ status: 'batch', endCursor: 3 });
     await expect(iterator.next()).resolves.toMatchObject({
       value: { type: 'page', answer: { cursor: 1, nextCursor: 2, endCursor: 2 } },
     });
@@ -557,7 +579,9 @@ describe('launcher replay source ownership', () => {
       type: 'future.row',
     });
     await writeFile(path, row);
-    const iterator = reader.catchUp({ chatId: 'catch-up-tail', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const iterator = reader
+      .catchUp({ chatId: testChatId('catch-up-tail'), limit: 1, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     await expect(iterator.next()).resolves.toMatchObject({ value: { type: 'page' } });
     await appendFile(path, '\n');
     await expect(iterator.next()).resolves.toMatchObject({
@@ -573,7 +597,7 @@ describe('launcher replay source ownership', () => {
     let liveNext: Promise<unknown> | undefined;
     try {
       for (let index = 0; index < 33; index++) {
-        const chatId = `catch-up-capacity-${index}`;
+        const chatId = testChatId(`catch-up-capacity-${index}`);
         const directory = join(currentRoot(), '.tau', 'chats', chatId);
         // oxlint-disable-next-line no-await-in-loop -- sequential acquisition/release preserves the bounded ownership schedule under test.
         await mkdir(directory, { recursive: true });
@@ -598,21 +622,23 @@ describe('launcher replay source ownership', () => {
           await expect(iterator.next()).resolves.toMatchObject({ value: { type: 'page' } });
         }
       }
-      const same = reader.catchUp({ chatId: 'catch-up-capacity-31', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+      const same = reader
+        .catchUp({ chatId: testChatId('catch-up-capacity-31'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]();
       iterators.push(same);
       await expect(same.next()).resolves.toMatchObject({ value: { type: 'page' } });
       if (liveOwned) {
         liveNext = reader
-          .liveEvents({ chatId: 'catch-up-capacity-32', signal: liveAbort.signal })
+          .liveEvents({ chatId: testChatId('catch-up-capacity-32'), signal: liveAbort.signal })
           [Symbol.asyncIterator]()
           .next();
       }
-      const beforeRefusal = await read(reader, 'catch-up-capacity-32');
+      const beforeRefusal = await read(reader, testChatId('catch-up-capacity-32'));
       if (beforeRefusal.status !== 'batch') {
         throw new Error('Expected a qualified source before capacity refusal.');
       }
       const refused = reader
-        .catchUp({ chatId: 'catch-up-capacity-32', limit: 1, maxBytes: 1024 })
+        .catchUp({ chatId: testChatId('catch-up-capacity-32'), limit: 1, maxBytes: 1024 })
         [Symbol.asyncIterator]();
       await expect(refused.next()).resolves.toMatchObject({
         value: { type: 'refused', answer: { reason: 'capacity-exceeded' } },
@@ -620,7 +646,7 @@ describe('launcher replay source ownership', () => {
       await refused.return?.();
       const parsedBeforeRetry = vi.mocked(parseReplayEventLogBytes).mock.calls.length;
       const afterRefusal = await reader.read({
-        chatId: 'catch-up-capacity-32',
+        chatId: testChatId('catch-up-capacity-32'),
         cursor: beforeRefusal.nextCursor,
         sourceGeneration: beforeRefusal.sourceGeneration,
         limit: 1,
@@ -634,7 +660,7 @@ describe('launcher replay source ownership', () => {
       expect(vi.mocked(parseReplayEventLogBytes).mock.calls.length - parsedBeforeRetry).toBe(liveOwned ? 0 : 1);
       firstAbort.abort();
       const admitted = reader
-        .catchUp({ chatId: 'catch-up-capacity-32', limit: 1, maxBytes: 1024 })
+        .catchUp({ chatId: testChatId('catch-up-capacity-32'), limit: 1, maxBytes: 1024 })
         [Symbol.asyncIterator]();
       iterators.push(admitted);
       await expect(admitted.next()).resolves.toMatchObject({ value: { type: 'page' } });
@@ -679,7 +705,7 @@ describe('launcher replay source ownership', () => {
     });
     try {
       for (let index = 0; index < 33; index++) {
-        const chatId = `catch-up-flow-${index}`;
+        const chatId = testChatId(`catch-up-flow-${index}`);
         const directory = join(currentRoot(), '.tau', 'chats', chatId);
         // oxlint-disable-next-line no-await-in-loop -- sequential acquisition/release preserves the bounded ownership schedule under test.
         await mkdir(directory, { recursive: true });
@@ -705,7 +731,7 @@ describe('launcher replay source ownership', () => {
         }
       }
       const slow = client
-        .catchUp({ chatId: 'catch-up-flow-31', limit: 1, maxBytes: 1024, signal: controller.signal })
+        .catchUp({ chatId: testChatId('catch-up-flow-31'), limit: 1, maxBytes: 1024, signal: controller.signal })
         [Symbol.asyncIterator]();
       await expect(slow.next()).resolves.toMatchObject({ value: { type: 'page' } });
       for (let tick = 0; tick < 10; tick++) {
@@ -716,7 +742,9 @@ describe('launcher replay source ownership', () => {
       }
       expect(pages).toBeGreaterThan(1);
       expect(pages).toBeLessThanOrEqual(17);
-      const refused = reader.catchUp({ chatId: 'catch-up-flow-32', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+      const refused = reader
+        .catchUp({ chatId: testChatId('catch-up-flow-32'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]();
       await expect(refused.next()).resolves.toMatchObject({
         value: { type: 'refused', answer: { reason: 'capacity-exceeded' } },
       });
@@ -725,7 +753,7 @@ describe('launcher replay source ownership', () => {
       await slow.return?.();
       await vi.waitFor(async () => {
         const admitted = reader
-          .catchUp({ chatId: 'catch-up-flow-32', limit: 1, maxBytes: 1024 })
+          .catchUp({ chatId: testChatId('catch-up-flow-32'), limit: 1, maxBytes: 1024 })
           [Symbol.asyncIterator]();
         const next = await admitted.next();
         await admitted.return?.();
@@ -746,7 +774,7 @@ describe('launcher replay source ownership', () => {
 
   it('completes oversized cold then new-port warm catch-up with server-received credits', async () => {
     const reader = await makeLauncher();
-    const chatId = 'repeat-capture-flow';
+    const chatId = testChatId('repeat-capture-flow');
     const directory = join(currentRoot(), '.tau', 'chats', chatId);
     await mkdir(directory, { recursive: true });
     const payload = 'x'.repeat(6000);
@@ -824,7 +852,7 @@ describe('launcher replay source ownership', () => {
     const reader = await makeLauncher();
     const controller = new AbortController();
     const iterator = reader
-      .catchUp({ chatId: 'catch-up-empty', limit: 1, maxBytes: 1024, signal: controller.signal })
+      .catchUp({ chatId: testChatId('catch-up-empty'), limit: 1, maxBytes: 1024, signal: controller.signal })
       [Symbol.asyncIterator]();
     let result: IteratorResult<CatchUpFrame> | undefined;
     const pending = (async () => {
@@ -859,7 +887,7 @@ describe('launcher replay source ownership', () => {
     );
     const controller = new AbortController();
     const iterator = reader
-      .catchUp({ chatId: 'catch-up-delete', limit: 1, maxBytes: 1024, signal: controller.signal })
+      .catchUp({ chatId: testChatId('catch-up-delete'), limit: 1, maxBytes: 1024, signal: controller.signal })
       [Symbol.asyncIterator]();
     await expect(iterator.next()).resolves.toMatchObject({ value: { type: 'page' } });
     await rm(path);
@@ -893,19 +921,23 @@ describe('launcher replay source ownership', () => {
         type: 'future.row',
       }) + '\n',
     );
-    const captured = reader.catchUp({ chatId: 'catch-up-writer', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const captured = reader
+      .catchUp({ chatId: testChatId('catch-up-writer'), limit: 1, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     await expect(captured.next()).resolves.toMatchObject({ value: { type: 'page' } });
-    await reader.host.ledger('catch-up-writer');
+    await reader.host.ledger(testChatId('catch-up-writer'));
     await expect(captured.next()).resolves.toMatchObject({
-      value: { type: 'refused', answer: { chatId: 'catch-up-writer', reason: 'identity-mismatch' } },
+      value: { type: 'refused', answer: { chatId: testChatId('catch-up-writer'), reason: 'identity-mismatch' } },
     });
-    const writer = reader.catchUp({ chatId: 'catch-up-writer', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const writer = reader
+      .catchUp({ chatId: testChatId('catch-up-writer'), limit: 1, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     await expect(writer.next()).resolves.toMatchObject({
-      value: { type: 'refused', answer: { chatId: 'catch-up-writer', reason: 'writer-owned' } },
+      value: { type: 'refused', answer: { chatId: testChatId('catch-up-writer'), reason: 'writer-owned' } },
     });
     await writer.return?.();
     await captured.return?.();
-    await expect(read(reader, 'catch-up-writer')).resolves.toMatchObject({ status: 'batch', endCursor: 1 });
+    await expect(read(reader, testChatId('catch-up-writer'))).resolves.toMatchObject({ status: 'batch', endCursor: 1 });
   });
 
   it.each(['capture', 'ordinary'] as const)(
@@ -936,7 +968,7 @@ describe('launcher replay source ownership', () => {
         chats: createChatStore({
           ...base,
           readBytes: async (chatId) => {
-            if (chatId === 'pinned-sibling' && ++siblingReads === 2) {
+            if (chatId === testChatId('pinned-sibling') && ++siblingReads === 2) {
               siblingAcquired.resolve();
             }
             return bytes;
@@ -961,7 +993,7 @@ describe('launcher replay source ownership', () => {
       const liveAdmission = vi.spyOn(reader, 'liveEvents');
       const liveController = new AbortController();
       const live = client
-        .liveEvents({ chatId: 'handed-source', signal: liveController.signal })
+        .liveEvents({ chatId: testChatId('handed-source'), signal: liveController.signal })
         [Symbol.asyncIterator]();
       const liveNext = live.next();
       onTestFinished(async () => {
@@ -975,11 +1007,11 @@ describe('launcher replay source ownership', () => {
       await vi.waitFor(() => {
         expect(
           liveAdmission.mock.calls.some(
-            ([input]) => input.chatId === 'handed-source' && input.signal instanceof AbortSignal,
+            ([input]) => input.chatId === testChatId('handed-source') && input.signal instanceof AbortSignal,
           ),
         ).toBe(true);
       });
-      const firstSibling = await read(reader, 'pinned-sibling');
+      const firstSibling = await read(reader, testChatId('pinned-sibling'));
       if (firstSibling.status !== 'batch') {
         throw new Error('The sibling must establish its initial source.');
       }
@@ -987,7 +1019,7 @@ describe('launcher replay source ownership', () => {
       let siblingSettled = false;
       const sibling = (async () => {
         const answer = await reader.read({
-          chatId: 'pinned-sibling',
+          chatId: testChatId('pinned-sibling'),
           cursor: firstSibling.nextCursor,
           sourceGeneration: firstSibling.sourceGeneration,
           sourceHealth: firstSibling.sourceHealth,
@@ -1003,7 +1035,7 @@ describe('launcher replay source ownership', () => {
         let position: { cursor: number; sourceGeneration: string };
         if (route === 'capture') {
           const capture = client
-            .catchUp({ chatId: 'handed-source', limit: 16, maxBytes: 1024 })
+            .catchUp({ chatId: testChatId('handed-source'), limit: 16, maxBytes: 1024 })
             [Symbol.asyncIterator]();
           await expect(capture.next()).resolves.toMatchObject({ value: { type: 'page' } });
           const marker = await capture.next();
@@ -1013,7 +1045,7 @@ describe('launcher replay source ownership', () => {
           position = marker.value.position;
           await expect(capture.next()).resolves.toMatchObject({ done: true });
         } else {
-          const first = await client.read({ chatId: 'handed-source', cursor: 0, limit: 1, maxBytes: 1024 });
+          const first = await client.read({ chatId: testChatId('handed-source'), cursor: 0, limit: 1, maxBytes: 1024 });
           if (first.status !== 'batch' || first.sourceGeneration === undefined) {
             throw new Error('The unchanged source must return its first ordinary page.');
           }
@@ -1021,7 +1053,7 @@ describe('launcher replay source ownership', () => {
         }
         expect(siblingSettled).toBe(false);
         // No health echo: the next fresh observation must answer, even at the captured end.
-        const next = await client.read({ chatId: 'handed-source', ...position, limit: 16, maxBytes: 1024 });
+        const next = await client.read({ chatId: testChatId('handed-source'), ...position, limit: 16, maxBytes: 1024 });
         expect.soft(next.status === 'refused' ? next.reason : undefined).toBeUndefined();
         expect(next).toMatchObject({
           status: 'batch',
@@ -1034,7 +1066,7 @@ describe('launcher replay source ownership', () => {
         const runOffset = new TextDecoder().decode(row(0)).indexOf('"runId":"r"') + '"runId":"'.length;
         bytes[runOffset] = 115; // ASCII s changes the first opaque row's run ID without changing its size.
         await expect(
-          client.read({ chatId: 'handed-source', ...position, limit: 16, maxBytes: 1024 }),
+          client.read({ chatId: testChatId('handed-source'), ...position, limit: 16, maxBytes: 1024 }),
         ).resolves.toMatchObject({ status: 'refused', reason: 'identity-mismatch' });
       } finally {
         controller.abort();
@@ -1061,7 +1093,7 @@ describe('launcher replay source ownership', () => {
         }) + '\n',
       );
       const acquire = vi.fn(async () => row);
-      const observe = vi.fn(async (chatId: string) => () => {
+      const observe = vi.fn(async (chatId: ChatId) => () => {
         released.push(chatId);
       });
       let publish: (event: SourceLiveEvent) => void = () => {
@@ -1104,9 +1136,9 @@ describe('launcher replay source ownership', () => {
         channel.port2.close();
       });
       const stream = (ending === 'channel-close' ? client : reader)
-        .liveEvents({ chatId: 'owned', signal: first.signal })
+        .liveEvents({ chatId: testChatId('owned'), signal: first.signal })
         [Symbol.asyncIterator]();
-      const peer = reader.liveEvents({ chatId: 'owned', signal: second.signal })[Symbol.asyncIterator]();
+      const peer = reader.liveEvents({ chatId: testChatId('owned'), signal: second.signal })[Symbol.asyncIterator]();
       const pending = stream.next();
       const peerPending = peer.next();
       if (ending === 'channel-close') {
@@ -1118,7 +1150,7 @@ describe('launcher replay source ownership', () => {
       expect(observe).not.toHaveBeenCalled();
       const event: SourceLiveEvent = {
         type: 'text-start',
-        chatId: 'owned',
+        chatId: testChatId('owned'),
         runId: testRunId('r'),
         messageId: 'm',
         contentIndex: 0,
@@ -1126,10 +1158,10 @@ describe('launcher replay source ownership', () => {
       };
       publish(event);
       await Promise.all([pending, peerPending]);
-      await read(reader, 'owned');
+      await read(reader, testChatId('owned'));
       for (let index = 0; index < 32; index++) {
         // oxlint-disable-next-line no-await-in-loop -- advance actual inactive LRU entries in order.
-        await read(reader, `idle-${index}`);
+        await read(reader, testChatId(`idle-${index}`));
       }
       expect.soft(released).not.toContain('owned');
       second.abort();
@@ -1188,11 +1220,13 @@ describe('launcher replay source ownership', () => {
       await stream.return?.();
       expect(released.filter((chatId) => chatId === 'owned')).toHaveLength(1);
       const acquisitions = acquire.mock.calls.length;
-      const cancelled = reader.liveEvents({ chatId: 'cancelled', signal: AbortSignal.abort() })[Symbol.asyncIterator]();
+      const cancelled = reader
+        .liveEvents({ chatId: testChatId('cancelled'), signal: AbortSignal.abort() })
+        [Symbol.asyncIterator]();
       await expect(cancelled.next()).resolves.toMatchObject({ done: true });
       if (ending === 'close') {
         const late = reader
-          .liveEvents({ chatId: 'closed', signal: new AbortController().signal })
+          .liveEvents({ chatId: testChatId('closed'), signal: new AbortController().signal })
           [Symbol.asyncIterator]();
         await expect(late.next()).resolves.toMatchObject({ done: true });
       }
@@ -1225,7 +1259,7 @@ describe('launcher replay source ownership', () => {
       chats: createChatStore({
         ...base,
         readBytes: async (chatId) => {
-          if (chatId === 'small-follow') {
+          if (chatId === testChatId('small-follow')) {
             emptyAcquired.resolve();
             return new Uint8Array();
           }
@@ -1246,11 +1280,13 @@ describe('launcher replay source ownership', () => {
       model,
       toolRegistry: emptyTools,
     });
-    const capture = launcher.catchUp({ chatId: 'large-follow', limit: 16, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const capture = launcher
+      .catchUp({ chatId: testChatId('large-follow'), limit: 16, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     await expect(capture.next()).resolves.toMatchObject({ value: { type: 'page' } });
     // Match the empty sibling's still-active cursor-zero long poll during final validation.
     const small = launcher.read({
-      chatId: 'small-follow',
+      chatId: testChatId('small-follow'),
       cursor: 0,
       limit: 16,
       maxBytes: 1024,
@@ -1270,7 +1306,7 @@ describe('launcher replay source ownership', () => {
       extended.set(append, large.length);
       large = extended;
       const next = await launcher.read({
-        chatId: 'large-follow',
+        chatId: testChatId('large-follow'),
         ...validated.position,
         limit: 16,
         maxBytes: 1024,
@@ -1309,7 +1345,7 @@ describe('launcher replay source ownership', () => {
     launcher = createAgentLauncher({
       chats: createChatStore({
         ...base,
-        readBytes: async (chatId) => (chatId === 'normal' ? row : oversized),
+        readBytes: async (chatId) => (chatId === testChatId('normal') ? row : oversized),
         observeBytes: async (chatId) => () => {
           released.push(chatId);
         },
@@ -1329,17 +1365,23 @@ describe('launcher replay source ownership', () => {
     const held: Array<AsyncIterator<CatchUpFrame>> = [];
     try {
       const first = launcher
-        .catchUp({ chatId: 'large-one', limit: 1, maxBytes: 1024, signal: controller.signal })
+        .catchUp({ chatId: testChatId('large-one'), limit: 1, maxBytes: 1024, signal: controller.signal })
         [Symbol.asyncIterator]();
       held.push(first);
       await expect(first.next()).resolves.toMatchObject({ value: { type: 'page' } });
-      const normal = launcher.catchUp({ chatId: 'normal', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+      const normal = launcher
+        .catchUp({ chatId: testChatId('normal'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]();
       held.push(normal);
       await expect(normal.next()).resolves.toMatchObject({ value: { type: 'page' } });
-      const shared = launcher.catchUp({ chatId: 'large-one', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+      const shared = launcher
+        .catchUp({ chatId: testChatId('large-one'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]();
       held.push(shared);
       await expect(shared.next()).resolves.toMatchObject({ value: { type: 'page' } });
-      const other = launcher.catchUp({ chatId: 'large-two', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+      const other = launcher
+        .catchUp({ chatId: testChatId('large-two'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]();
       await expect(other.next()).resolves.toMatchObject({
         value: { type: 'refused', answer: { reason: 'capacity-exceeded' } },
       });
@@ -1347,7 +1389,9 @@ describe('launcher replay source ownership', () => {
       expect(released).toContain('large-two');
       controller.abort();
       await shared.return?.();
-      const replacement = launcher.catchUp({ chatId: 'large-two', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+      const replacement = launcher
+        .catchUp({ chatId: testChatId('large-two'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]();
       held.push(replacement);
       await expect(replacement.next()).resolves.toMatchObject({ value: { type: 'page' } });
     } finally {
@@ -1405,13 +1449,15 @@ describe('launcher replay source ownership', () => {
     });
     const controller = new AbortController();
     const old = launcher
-      .catchUp({ chatId: 'held', limit: 1, maxBytes: 1024, signal: controller.signal })
+      .catchUp({ chatId: testChatId('held'), limit: 1, maxBytes: 1024, signal: controller.signal })
       [Symbol.asyncIterator]();
     const oldNext = old.next();
     await acquired.promise;
     controller.abort();
     expect(release).toHaveBeenCalledOnce();
-    const replacement = launcher.catchUp({ chatId: 'held', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]();
+    const replacement = launcher
+      .catchUp({ chatId: testChatId('held'), limit: 1, maxBytes: 1024 })
+      [Symbol.asyncIterator]();
     let current: IteratorResult<CatchUpFrame> | undefined;
     const currentNext = (async () => {
       current = await replacement.next();
@@ -1475,7 +1521,7 @@ describe('launcher replay source ownership', () => {
       toolRegistry: emptyTools,
     });
     const pending = Array.from({ length: 33 }, async (_, index) =>
-      launcher!.read({ chatId: `release-budget-${index}`, cursor: 0, limit: 1, maxBytes: 1024 }),
+      launcher!.read({ chatId: testChatId(`release-budget-${index}`), cursor: 0, limit: 1, maxBytes: 1024 }),
     );
     try {
       await vi.waitFor(() => {
@@ -1535,7 +1581,12 @@ describe('launcher replay source ownership', () => {
       model,
       toolRegistry: emptyTools,
     });
-    const initial = await launcher.read({ chatId: 'failure-lifetime', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const initial = await launcher.read({
+      chatId: testChatId('failure-lifetime'),
+      cursor: 0,
+      limit: 16,
+      maxBytes: 1_048_576,
+    });
     if (initial.status !== 'batch') {
       throw new Error('The retained source did not acquire its initial generation.');
     }
@@ -1575,11 +1626,11 @@ describe('launcher replay source ownership', () => {
         const controller = new AbortController();
         const input = {
           // oxlint-disable-next-line no-loop-func -- Each request owns its retired flag; the shared counter witnesses later callbacks.
-          get chatId(): string {
+          get chatId(): ChatId {
             if (retired) {
               retiredInputReads += 1;
             }
-            return 'failure-lifetime';
+            return testChatId('failure-lifetime');
           },
           cursor: index < 32 ? 0 : 1,
           sourceGeneration: initial.sourceGeneration,
@@ -1610,7 +1661,7 @@ describe('launcher replay source ownership', () => {
       const entered = Promise.withResolvers<void>();
       acquired = entered.resolve;
       const active = launcher.read({
-        chatId: 'failure-lifetime',
+        chatId: testChatId('failure-lifetime'),
         cursor: 1,
         sourceGeneration: initial.sourceGeneration,
         sourceHealth: initial.sourceHealth,
@@ -1672,7 +1723,7 @@ describe('launcher replay source ownership', () => {
       toolRegistry: emptyTools,
     });
     const aborted = new AbortController();
-    const input = { chatId: 'shared-read', cursor: 0, limit: 16, maxBytes: 1_048_576 };
+    const input = { chatId: testChatId('shared-read'), cursor: 0, limit: 16, maxBytes: 1_048_576 };
     const a = launcher.read({ ...input, signal: aborted.signal });
     const b = launcher.read(input);
     await entered.promise;
@@ -1746,7 +1797,7 @@ describe('launcher replay source ownership', () => {
       model,
       toolRegistry: emptyTools,
     });
-    const input = { chatId: 'replacement-acquisition', cursor: 0, limit: 16, maxBytes: 1_048_576 };
+    const input = { chatId: testChatId('replacement-acquisition'), cursor: 0, limit: 16, maxBytes: 1_048_576 };
     const old = launcher.read(input);
     await entered.promise;
     fail?.();
@@ -1817,7 +1868,7 @@ describe('launcher replay source ownership', () => {
       toolRegistry: emptyTools,
     });
     try {
-      const input = { chatId: 'oversized', cursor: 0, limit: 16, maxBytes: 1_048_576 };
+      const input = { chatId: testChatId('oversized'), cursor: 0, limit: 16, maxBytes: 1_048_576 };
       const first = await launcher.read(input);
       if (first.status !== 'batch') {
         throw new Error('Expected replay.');
@@ -1912,7 +1963,7 @@ describe('launcher replay source ownership', () => {
       model,
       toolRegistry: emptyTools,
     });
-    const input = { chatId: 'late-owner', cursor: 0, limit: 16, maxBytes: 1_048_576 };
+    const input = { chatId: testChatId('late-owner'), cursor: 0, limit: 16, maxBytes: 1_048_576 };
     const old = launcher.read(input);
     await firstRegistered.promise;
     oldError?.(new Error('Prior observation failed.'));
@@ -1966,7 +2017,7 @@ describe('launcher replay source ownership', () => {
       model,
       toolRegistry: emptyTools,
     });
-    const input = { chatId: 'failed-observation', cursor: 0, limit: 16, maxBytes: 1_048_576 };
+    const input = { chatId: testChatId('failed-observation'), cursor: 0, limit: 16, maxBytes: 1_048_576 };
     const waiting = launcher.read(input);
     await reading.promise;
     failed?.(new Error('Source channel closed.'));
@@ -2004,12 +2055,12 @@ describe('launcher replay source ownership', () => {
         )
         .join('');
     await writeFile(path, source('before'));
-    const first = await read(reader, 'parked-reset');
+    const first = await read(reader, testChatId('parked-reset'));
     if (first.status !== 'batch') {
       throw new Error('Expected native source.');
     }
     const input = {
-      chatId: 'parked-reset',
+      chatId: testChatId('parked-reset'),
       cursor: 2,
       sourceGeneration: first.sourceGeneration,
       sourceHealth: first.sourceHealth,
@@ -2046,12 +2097,12 @@ describe('launcher replay source ownership', () => {
         type: 'future.row',
       }) + '\n';
     await writeFile(path, line(0));
-    const first = await read(reader, 'native-source');
+    const first = await read(reader, testChatId('native-source'));
     if (first.status !== 'batch') {
       throw new Error('Expected native batch.');
     }
     const input = {
-      chatId: 'native-source',
+      chatId: testChatId('native-source'),
       cursor: 1,
       sourceGeneration: first.sourceGeneration,
       sourceHealth: first.sourceHealth,
@@ -2073,7 +2124,7 @@ describe('launcher replay source ownership', () => {
 
   it('resets an unowned evicted source despite unused and never-started live iterators', async () => {
     const reader = await makeLauncher();
-    const seed = async (chatId: string) => {
+    const seed = async (chatId: ChatId) => {
       const directory = join(currentRoot(), '.tau', 'chats', chatId);
       await mkdir(directory, { recursive: true });
       await writeFile(
@@ -2088,14 +2139,16 @@ describe('launcher replay source ownership', () => {
         }) + '\n',
       );
     };
-    await seed('cache-0');
-    const first = await read(reader, 'cache-0');
+    await seed(testChatId('cache-0'));
+    const first = await read(reader, testChatId('cache-0'));
     if (first.status !== 'batch') {
       throw new Error('Expected source batch.');
     }
     const liveAbort = new AbortController();
-    const unused = reader.liveEvents({ chatId: 'cache-0', signal: liveAbort.signal });
-    const neverStarted = reader.liveEvents({ chatId: 'cache-0', signal: liveAbort.signal })[Symbol.asyncIterator]();
+    const unused = reader.liveEvents({ chatId: testChatId('cache-0'), signal: liveAbort.signal });
+    const neverStarted = reader
+      .liveEvents({ chatId: testChatId('cache-0'), signal: liveAbort.signal })
+      [Symbol.asyncIterator]();
     await neverStarted.return?.();
     onTestFinished(() => {
       liveAbort.abort();
@@ -2103,13 +2156,13 @@ describe('launcher replay source ownership', () => {
     expect(unused[Symbol.asyncIterator]).toEqual(expect.any(Function));
     for (let index = 1; index <= 32; index++) {
       // oxlint-disable-next-line no-await-in-loop -- each acquisition advances the bounded LRU.
-      await seed(`cache-${index}`);
+      await seed(testChatId(`cache-${index}`));
       // oxlint-disable-next-line no-await-in-loop -- each acquisition advances the bounded LRU.
-      await read(reader, `cache-${index}`);
+      await read(reader, testChatId(`cache-${index}`));
     }
     await expect(
       reader.read({
-        chatId: 'cache-0',
+        chatId: testChatId('cache-0'),
         cursor: 1,
         sourceGeneration: first.sourceGeneration,
         sourceHealth: first.sourceHealth,
@@ -2117,7 +2170,7 @@ describe('launcher replay source ownership', () => {
         maxBytes: 1_048_576,
       }),
     ).resolves.toMatchObject({ status: 'refused', reason: 'identity-mismatch' });
-    const fresh = await read(reader, 'cache-0');
+    const fresh = await read(reader, testChatId('cache-0'));
     expect(fresh.status === 'batch' && fresh.sourceGeneration).not.toBe(first.sourceGeneration);
   });
 
@@ -2153,7 +2206,8 @@ describe('launcher replay source ownership', () => {
     vi.mocked(parseReplayEventLogBytes).mockClear();
     vi.mocked(foldClassifiedChatLedger).mockClear();
     vi.mocked(isBytePrefix).mockClear();
-    const readPage = async () => launcher!.read({ chatId: 'reuse', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const readPage = async () =>
+      launcher!.read({ chatId: testChatId('reuse'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
     const first = await readPage();
     const second = await readPage();
     expect(parseReplayEventLogBytes).toHaveBeenCalledOnce();
@@ -2213,7 +2267,7 @@ describe('launcher replay source ownership', () => {
       model,
       toolRegistry: emptyTools,
     });
-    const observing = launcher.read({ chatId: 'external-wake', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const observing = launcher.read({ chatId: testChatId('external-wake'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
     await Promise.resolve();
     expect(readBytes).not.toHaveBeenCalled();
     acknowledged.resolve();
@@ -2224,7 +2278,7 @@ describe('launcher replay source ownership', () => {
       throw new Error('Expected initial authoritative health.');
     }
     const waiting = launcher.read({
-      chatId: 'external-wake',
+      chatId: testChatId('external-wake'),
       cursor: 0,
       limit: 16,
       maxBytes: 1_048_576,
@@ -2271,7 +2325,7 @@ describe('launcher replay source ownership', () => {
     const source = (text: string) =>
       [row(0, text), row(1, 'boundary'), row(2, 'suffix')].map((event) => JSON.stringify(event) + '\n').join('');
     await writeFile(path, source('before'));
-    const request = { chatId: 'source-reset', cursor: 0, limit: 2, maxBytes: 1_048_576 };
+    const request = { chatId: testChatId('source-reset'), cursor: 0, limit: 2, maxBytes: 1_048_576 };
     const first = await reader.read(request);
     expect(first).toMatchObject({ status: 'batch', nextCursor: 2 });
     if (first.status !== 'batch') {

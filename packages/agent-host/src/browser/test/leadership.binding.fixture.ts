@@ -11,7 +11,7 @@ import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { testRunId } from '#test/wire-ids.fixture.js';
-import type { CommandId } from '#wire/ids.js';
+import type { ChatId, CommandId } from '#wire/ids.js';
 
 export const bindingDelays = {
   heartbeatInterval: 100,
@@ -61,13 +61,13 @@ export const applied = (commandId: CommandId, generation: number): CommandAnswer
   cursor: 0,
 });
 
-export const cancelCommand = (commandId: CommandId, chatId: string): HostCommand => ({
+export const cancelCommand = (commandId: CommandId, chatId: ChatId): HostCommand => ({
   type: 'cancel',
   commandId,
   payload: { chatId, runId: testRunId('run-1') },
 });
 
-export const startCommand = (commandId: CommandId, chatId: string): HostCommand => ({
+export const startCommand = (commandId: CommandId, chatId: ChatId): HostCommand => ({
   type: 'start',
   commandId,
   payload: {
@@ -167,7 +167,7 @@ export type PlayedLeader = Readonly<{
  * Another tab's leader (`tab-a`) at `epoch`, played by the case: it holds the chat's Web Lock and speaks on its channel.
  * A frozen leader is one the case stops speaking for.
  */
-export const playLeader = async (project: string, chatId: string, epoch = 1): Promise<PlayedLeader> => {
+export const playLeader = async (project: string, chatId: ChatId, epoch = 1): Promise<PlayedLeader> => {
   const names = chatLeadershipNames(project, chatId);
   let stolen = false;
   let letGo = (): void => undefined;

@@ -20,7 +20,7 @@ import type { AgentLauncher } from '@taucad/agent-host/launcher';
 
 import { createNodeLauncher } from '#node-launcher.fixture.js';
 import type { ToolRegistry, TurnPlacementPort } from '@taucad/agent-host';
-import type { CommandAnswer, RunId } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer, RunId } from '@taucad/agent-host/wire';
 import { RevisionPortError, createIsomorphicGitRevisionPort, readRevisionLog } from '@taucad/revisions';
 import { createNativeGitRevisionPort } from '@taucad/revisions/node';
 import type { RevisionPort, RevisionStatusProjection, TurnAttemptKey } from '@taucad/revisions';
@@ -37,7 +37,7 @@ import {
 import type { HostRevisionEvent, ProjectRevisions, TurnCheckout, TurnFinalizedEvent } from '#revisions.js';
 import type { RevisionOpenOutcome } from '#index.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { testRunId, testCommandId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const model = {
@@ -307,7 +307,7 @@ const harness = async (
  * @returns The run's entry, if the log has one.
  */
 const runOf = async (launcher: AgentLauncher, runId = testRunId('run-1')) => {
-  const ledger = await launcher.host.ledger('chat-1');
+  const ledger = await launcher.host.ledger(testChatId('chat-1'));
   return ledger.runs[runId];
 };
 
@@ -331,7 +331,7 @@ const settlementsOf = async (launcher: AgentLauncher, runId = testRunId('run-1')
  */
 const startTurn = async (
   launcher: AgentLauncher,
-  turn: { readonly chatId: string; readonly runId: RunId; readonly checkoutId?: string },
+  turn: { readonly chatId: ChatId; readonly runId: RunId; readonly checkoutId?: string },
 ): Promise<CommandAnswer> =>
   launcher.execute({
     type: 'start',
@@ -547,7 +547,7 @@ for (const row of ports) {
         },
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
 
       /* S6: the lease is the record that a run is attached to a checkout, and
@@ -587,11 +587,11 @@ for (const row of ports) {
     // W4.r1: a start re-sent under its key after the turn settled is `replayed`; the lease this call took is retired.
     it('retires the lease a replayed start admitted', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       await held.settlementFor(testRunId('run-1'));
       await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toEqual([]);
 
-      const replay = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const replay = await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
 
       expect(replay.status).toBe('replayed');
       await expect.poll(async () => held.leaseIds(), { timeout: 5000 }).toEqual([]);
@@ -605,7 +605,7 @@ for (const row of ports) {
           readTree: async (id) => (id === unavailableHead ? undefined : port.readTree(id)),
         }),
       });
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
       if (settlement.revisionId === undefined) {
         throw new Error('The fixture turn did not record a revision.');
@@ -752,7 +752,7 @@ for (const row of ports) {
 
     it('reads the files a revision holds for agent observability, never the live checkout (LW6)', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
       await writeFile(join(held.workspaceRoot, 'main.ts'), 'export const size = 99;\n');
 
@@ -764,7 +764,7 @@ for (const row of ports) {
 
     it('serves the same revision graph and branch verbs over the host channel', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
 
       const history = await held.revisions.channel.request({
@@ -840,7 +840,7 @@ for (const row of ports) {
 
       /* The page sends the person's checkout with the start; the switch alone places nothing (TS-R12). */
       await startTurn(held.launcher, {
-        chatId: 'chat-2',
+        chatId: testChatId('chat-2'),
         runId: testRunId('run-2'),
         ...(held.revisions.status().checkoutId === undefined ? {} : { checkoutId: held.revisions.status().checkoutId }),
       });
@@ -872,7 +872,7 @@ for (const row of ports) {
     /* F3 on every host (I11): the Merged toast's Undo the page sends is the restore child's, as in the browser worker. */
     it('undoes a merge over the host channel, writing the files from before it as a new entry', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
       const before = String(settlement.revisionId);
       const tree = await held.port.readTree(revisionId(before));
@@ -955,7 +955,7 @@ for (const row of ports) {
       'raises a write under a linked checkout against that checkout (L2-F4)',
       async () => {
         const held = await harness(row.create);
-        await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+        await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
         await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
@@ -985,7 +985,7 @@ for (const row of ports) {
       'records a dirty linked checkout when the host lets the project go (close ruling)',
       async () => {
         const held = await harness(row.create);
-        await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+        await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
         await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
@@ -1029,7 +1029,7 @@ for (const row of ports) {
               : port.updateRef(input),
         }),
       });
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       await held.settlementFor(testRunId('run-1'));
       const abort = new AbortController();
       const frames: Array<Readonly<{ kind: string; value: unknown }>> = [];
@@ -1090,7 +1090,7 @@ for (const row of ports) {
         },
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
       expect(settlement.revisionId).toMatch(/^[\da-f]{40}$/u);
 
@@ -1103,7 +1103,7 @@ for (const row of ports) {
     it('emits one turn.finalized per turn, with the schema every host publishes', async () => {
       const held = await harness(row.create);
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
 
       /* The two ids are the store's own; everything else is exactly the schema
@@ -1145,11 +1145,11 @@ for (const row of ports) {
       });
 
       const first = startTurn(held.launcher, {
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
       });
       await admitted.promise;
-      await startTurn(held.launcher, { chatId: 'chat-2', runId: testRunId('run-2') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-2'), runId: testRunId('run-2') });
       /* The start is answered at its intent row; its placement follows (TS-R8). */
       await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toContain(`${testRunId('run-2')}.json`);
       second.resolve();
@@ -1189,12 +1189,14 @@ for (const row of ports) {
     it('descends a chat’s next turn from the revision its last turn recorded', async () => {
       const held = await harness(row.create, { toolTurns: 'every' });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const first = await held.settlementFor(testRunId('run-1'));
       /* Asserted: refused here, the wait below would only time out, naming no cause. */
-      expect(await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-2') })).toMatchObject({
-        status: 'applied',
-      });
+      expect(await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-2') })).toMatchObject(
+        {
+          status: 'applied',
+        },
+      );
       const second = await held.settlementFor(testRunId('run-2'));
 
       /* The claim the deleted `turn-revision` suite held as "descends the next
@@ -1228,7 +1230,7 @@ for (const row of ports) {
         })(),
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
 
       await expect
         .poll(async () => runOf(held.launcher).then((run) => run?.lifecycle), { timeout: 10_000 })
@@ -1270,7 +1272,7 @@ for (const row of ports) {
         },
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       const settlement = await held.settlementFor(testRunId('run-1'));
 
       expect(leasesAfterSecondOpen).toEqual([`${testRunId('run-1')}.json`]);
@@ -1294,7 +1296,7 @@ for (const row of ports) {
           },
         }),
       });
-      await startTurn(holder.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(holder.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       await cut.promise;
       await holder.launcher.close();
       const refusals: string[] = [];
@@ -1365,7 +1367,7 @@ for (const row of ports) {
           },
         }),
       });
-      await startTurn(crashed.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(crashed.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       await cut.promise;
       await crashed.launcher.close();
       await crashed.revisions.release();
@@ -1399,7 +1401,7 @@ for (const row of ports) {
         }),
       });
 
-      const answer = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const answer = await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
 
       expect(answer.status).toBe('applied');
       await expect
@@ -1411,7 +1413,7 @@ for (const row of ports) {
           timeout: 5000,
         })
         .toBe(1);
-      const ledger = await held.launcher.host.ledger('chat-1');
+      const ledger = await held.launcher.host.ledger(testChatId('chat-1'));
       expect(ledger.runs[testRunId('run-1')]?.settlements).toEqual([
         expect.objectContaining({
           attempt: 1,
@@ -1428,11 +1430,11 @@ for (const row of ports) {
     /* HD-4, TS-R8: a replayed start is answered from the ledger's applied set before any placement. */
     it('should answer a replayed start of a settled run without placing it', async () => {
       const held = await harness(row.create);
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       await held.settlementFor(testRunId('run-1'));
       await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toEqual([]);
 
-      const replay = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      const replay = await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
 
       expect(replay.status).toBe('replayed');
       expect(held.admitted.map(({ runId, attempt }) => `${runId}/${String(attempt)}`)).toEqual([
@@ -1452,10 +1454,10 @@ for (const row of ports) {
           await release.promise;
         },
       });
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       await busy.promise;
 
-      const second = await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-2') });
+      const second = await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-2') });
 
       expect(second).toMatchObject({ status: 'refused', code: 'CHAT_RUN_LIVE' });
       expect(await held.leaseIds()).toEqual([`${testRunId('run-1')}.json`]);
@@ -1468,21 +1470,25 @@ for (const row of ports) {
     it('should settle every turn without an event watch', async () => {
       const held = await harness(row.create, { toolTurns: 'every' });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       await held.settlementFor(testRunId('run-1'));
       /* Asserted, as in the descends case: a refusal fails here with its code, not as a timeout. */
-      expect(await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-2') })).toMatchObject({
-        status: 'applied',
-      });
+      expect(await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-2') })).toMatchObject(
+        {
+          status: 'applied',
+        },
+      );
       await held.settlementFor(testRunId('run-2'));
-      expect(await startTurn(held.launcher, { chatId: 'chat-2', runId: testRunId('run-3') })).toMatchObject({
-        status: 'applied',
-      });
+      expect(await startTurn(held.launcher, { chatId: testChatId('chat-2'), runId: testRunId('run-3') })).toMatchObject(
+        {
+          status: 'applied',
+        },
+      );
       await held.settlementFor(testRunId('run-3'));
 
       await expect.poll(async () => held.leaseIds(), { timeout: 10_000 }).toEqual([]);
-      const first = await held.launcher.host.ledger('chat-1');
-      const second = await held.launcher.host.ledger('chat-2');
+      const first = await held.launcher.host.ledger(testChatId('chat-1'));
+      const second = await held.launcher.host.ledger(testChatId('chat-2'));
       /* One settlement row per attempt, appended by M1 and acknowledged (TS-R18). */
       expect(
         [first, second].flatMap((ledger) =>
@@ -1504,22 +1510,22 @@ for (const row of ports) {
         respond: (turn) => (turn === 1 ? new Response('upstream unavailable', { status: 503 }) : undefined),
       });
 
-      await startTurn(held.launcher, { chatId: 'chat-1', runId: testRunId('run-1') });
+      await startTurn(held.launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
       /* Acknowledged, not merely settled: a resume sent while M1 is still settling is `CHAT_RUN_LIVE{settling}`. */
       await held.settlementFor(testRunId('run-1'));
-      const rested = await held.launcher.host.ledger('chat-1');
+      const rested = await held.launcher.host.ledger(testChatId('chat-1'));
       expect(rested.runs[testRunId('run-1')]).toMatchObject({ lifecycle: 'failed', attempt: 1 });
       expect(rested.runs[testRunId('run-1')]?.settlements).toHaveLength(1);
 
       const resumed = await held.launcher.execute({
         type: 'resume',
         commandId: testCommandId('resume-run-1'),
-        payload: { chatId: 'chat-1', runId: testRunId('run-1') },
+        payload: { chatId: testChatId('chat-1'), runId: testRunId('run-1') },
       });
 
       expect(resumed.status).toBe('applied');
       await held.settlementFor(testRunId('run-1'), 2);
-      const settled = await held.launcher.host.ledger('chat-1');
+      const settled = await held.launcher.host.ledger(testChatId('chat-1'));
       expect(settled.runs[testRunId('run-1')]?.settlements.map(({ attempt, event }) => [attempt, event.type])).toEqual([
         [1, 'turn.finalized'],
         [2, 'turn.finalized'],

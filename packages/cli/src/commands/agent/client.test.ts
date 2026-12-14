@@ -18,7 +18,7 @@ import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
-import { generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, generateRunId } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 
 import { agentCommand } from '#commands/agent.js';
@@ -33,7 +33,7 @@ describe('sendCommand settling admission', () => {
     type: 'start',
     commandId: oneGesture,
     payload: {
-      chatId: 'chat-1',
+      chatId: chatIdSchema.parse('chat-1'),
       runId,
       trigger: 'submit',
       message: { id: 'message-1', role: 'user', content: 'make a plate' },
@@ -73,7 +73,7 @@ describe('sendCommand settling admission', () => {
     const approval: HostCommand = {
       type: 'resolve-interrupt',
       commandId: oneApproval,
-      payload: { chatId: 'chat-1', runId, interruptId: 'interrupt-1', outcome: 'approved' },
+      payload: { chatId: chatIdSchema.parse('chat-1'), runId, interruptId: 'interrupt-1', outcome: 'approved' },
     };
     client.execute.mockResolvedValueOnce({ ...settling, commandId: approval.commandId }).mockResolvedValueOnce({
       commandId: approval.commandId,
@@ -249,7 +249,7 @@ describe('replayChat', () => {
   const batch = (cursor: number, events: readonly AgentLogEvent[], endCursor: number): ReadAnswer => ({
     status: 'batch',
     sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-    chatId: 'chat-1',
+    chatId: chatIdSchema.parse('chat-1'),
     cursor,
     nextCursor: cursor + events.length,
     endCursor,
@@ -265,12 +265,18 @@ describe('replayChat', () => {
 
   it('should refold from cursor 0 when the host refuses a cursor past its end', async () => {
     const client = clientOf(2, [
-      { status: 'refused', chatId: 'chat-1', reason: 'cursor-ahead', expected: { endCursor: 2 } },
+      { status: 'refused', chatId: chatIdSchema.parse('chat-1'), reason: 'cursor-ahead', expected: { endCursor: 2 } },
       batch(0, [row(0, 'admitted'), row(1, 'completed')], 2),
     ]);
 
     await expect(
-      replayChat({ client, chatId: 'chat-1', from: 9, follow: true, onEvent: async () => undefined }),
+      replayChat({
+        client,
+        chatId: chatIdSchema.parse('chat-1'),
+        from: 9,
+        follow: true,
+        onEvent: async () => undefined,
+      }),
     ).resolves.toMatchObject({ cursor: 2, state: 'completed' });
     expect(client.read).toHaveBeenNthCalledWith(2, expect.objectContaining({ cursor: 0 }));
   });
@@ -279,7 +285,13 @@ describe('replayChat', () => {
     const client = clientOf(3, [batch(0, [row(0, 'admitted'), row(1, 'running'), row(2, 'completed')], 3)]);
 
     await expect(
-      replayChat({ client, chatId: 'chat-1', from: 0, follow: false, onEvent: async () => undefined }),
+      replayChat({
+        client,
+        chatId: chatIdSchema.parse('chat-1'),
+        from: 0,
+        follow: false,
+        onEvent: async () => undefined,
+      }),
     ).resolves.toMatchObject({ cursor: 3, state: 'completed' });
   });
 
@@ -307,7 +319,13 @@ describe('replayChat', () => {
     const timers = vi.spyOn(globalThis, 'setTimeout');
 
     try {
-      const replay = replayChat({ client, chatId: 'chat-1', from: 0, follow: true, onEvent: async () => undefined });
+      const replay = replayChat({
+        client,
+        chatId: chatIdSchema.parse('chat-1'),
+        from: 0,
+        follow: true,
+        onEvent: async () => undefined,
+      });
       await secondRead.promise;
       expect(timers).not.toHaveBeenCalled();
       appended = 3;

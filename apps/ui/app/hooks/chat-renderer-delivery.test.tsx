@@ -14,7 +14,7 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProject = routeKeyFixture('project');
@@ -171,7 +171,7 @@ it('should render first held reasoning through production ChatMessage before dur
         status: 'batch',
         sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
         sourceGeneration: 'writer-mounted',
-        chatId: 'mounted',
+        chatId: testChatId('mounted'),
         cursor: input.cursor,
         nextCursor: rows.length,
         endCursor: rows.length,
@@ -203,7 +203,7 @@ it('should render first held reasoning through production ChatMessage before dur
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: testChatId('mounted') }, async (gesture) => ({
     runId: testRunId('run'),
     attempt: 0,
     leaseTurnId: undefined,
@@ -215,7 +215,7 @@ it('should render first held reasoning through production ChatMessage before dur
         type: 'start',
         commandId: startCommandIdOf(testRunId('run')),
         payload: {
-          chatId: 'mounted',
+          chatId: testChatId('mounted'),
           runId: testRunId('run'),
           message: { id: 'u', role: 'user', content: 'hi' },
           trigger: 'submit',
@@ -252,18 +252,18 @@ it('should render first held reasoning through production ChatMessage before dur
       deliver?.();
     });
     await act(async () => {
-      deliverLive?.('mounted', {
+      deliverLive?.(testChatId('mounted'), {
         sourceGeneration: 'writer-mounted',
         type: 'thinking-start',
-        chatId: 'mounted',
+        chatId: testChatId('mounted'),
         runId: testRunId('run'),
         messageId: 'live-a',
         contentIndex: 0,
       });
-      deliverLive?.('mounted', {
+      deliverLive?.(testChatId('mounted'), {
         sourceGeneration: 'writer-mounted',
         type: 'thinking-delta',
-        chatId: 'mounted',
+        chatId: testChatId('mounted'),
         runId: testRunId('run'),
         messageId: 'live-a',
         contentIndex: 0,

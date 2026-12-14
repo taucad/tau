@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBrowserChatStore, createProviderEventLog } from '#browser.js';
 import { chatStoreBinding } from '#launchers/chat-store.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const event = (sequence: number): AgentLogEvent => ({
   version: 1,
@@ -438,7 +439,7 @@ describe('createBrowserChatStore (provider) and a permanent delete', () => {
       [recordPath]: record(true),
     });
 
-    await expect(bindingOver(fileSystem).openWriter('chat')).rejects.toMatchObject({ code: 'LOG_FENCED' });
+    await expect(bindingOver(fileSystem).openWriter(testChatId('chat'))).rejects.toMatchObject({ code: 'LOG_FENCED' });
 
     expect([...files.keys()]).toEqual([recordPath]);
   });
@@ -448,7 +449,7 @@ describe('createBrowserChatStore (provider) and a permanent delete', () => {
       [recordPath]: record(false),
     });
     const binding = bindingOver(fileSystem);
-    const writer = await binding.openWriter('chat');
+    const writer = await binding.openWriter(testChatId('chat'));
     await writer.append(event(0));
 
     files.set(recordPath, record(true));
@@ -460,7 +461,7 @@ describe('createBrowserChatStore (provider) and a permanent delete', () => {
       code: 'LOG_FENCED',
     });
     await expect(
-      binding.attachments.write!('chat', `attachments/${'a'.repeat(64)}.png`, new Uint8Array([1])),
+      binding.attachments.write!(testChatId('chat'), `attachments/${'a'.repeat(64)}.png`, new Uint8Array([1])),
     ).rejects.toMatchObject({ code: 'LOG_FENCED' });
     await writer.close();
 

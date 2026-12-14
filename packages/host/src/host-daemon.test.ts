@@ -27,6 +27,7 @@ import type { FileSystemBridgeConnection } from '@taucad/runtime/filesystem';
 import type * as runtimeFilesystem from '@taucad/runtime/filesystem';
 import type * as runtimeHost from '@taucad/runtime/host';
 import type * as runtimeHostNode from '@taucad/runtime/host/node';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { z } from 'zod';
 
 import { startHostDaemon } from '#host-daemon.js';
@@ -43,7 +44,7 @@ import * as projectHosts from '#project-host.js';
 import type { HostJobWorkerFactory } from '#job-worker.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
-import { testRunId, testCommandId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
 
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
@@ -1502,7 +1503,7 @@ describe('startHostDaemon', () => {
             commandId: testCommandId('start-on-channel-ready'),
             payload: {
               trigger: 'submit',
-              chatId: 'chat-channel-ready',
+              chatId: testChatId('chat-channel-ready'),
               runId: testRunId('run-channel-ready'),
               message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
             },
@@ -1592,7 +1593,7 @@ describe('startHostDaemon', () => {
         commandId: testCommandId('start-while-repairing'),
         payload: {
           trigger: 'submit',
-          chatId: 'chat-repair',
+          chatId: testChatId('chat-repair'),
           runId: testRunId('run-repair'),
           message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         },
@@ -1796,7 +1797,7 @@ describe('startHostDaemon', () => {
         expect(project.credential()).toMatchObject({ mode });
         /* A call is made only on its run's transport; the mode does not change how the call authenticates. */
         const stream = project.modelTransport.deployment!.forRun('unfunded').stream({
-          attemptId: 'attempt-model-auth',
+          attemptId: modelAttemptIdSchema.parse('attempt-model-auth'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',
@@ -1868,7 +1869,7 @@ describe('startHostDaemon', () => {
           throw new TypeError('Expected the daemon to open a project host.');
         }
         const stream = project.modelTransport.deployment!.forRun(tauCloudEnabled ? 'funded' : 'unfunded').stream({
-          attemptId: 'attempt-host-labels',
+          attemptId: modelAttemptIdSchema.parse('attempt-host-labels'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',
@@ -2073,7 +2074,7 @@ describe('startHostDaemon', () => {
         commandId: testCommandId('cmd-local-account'),
         payload: {
           trigger: 'submit',
-          chatId: 'chat-account',
+          chatId: testChatId('chat-account'),
           runId: testRunId('run-account'),
           message: { id: 'user-1', role: 'user', content: 'hello' },
         },
@@ -2100,7 +2101,7 @@ describe('startHostDaemon', () => {
           const answer = await second!.launcher.execute({
             type: 'attach',
             commandId: testCommandId(`attach-${String(Date.now())}`),
-            payload: { chatId: 'chat-account' },
+            payload: { chatId: testChatId('chat-account') },
           });
           expect(answer).toMatchObject({ details: { snapshot: { state: 'failed' } } });
         },
@@ -2111,7 +2112,7 @@ describe('startHostDaemon', () => {
         second.launcher.execute({
           type: 'resume',
           commandId: testCommandId('cmd-local-account-resume'),
-          payload: { chatId: 'chat-account', runId: testRunId('run-account') },
+          payload: { chatId: testChatId('chat-account'), runId: testRunId('run-account') },
         }),
       ).resolves.toMatchObject({ status: 'refused', code: 'MODEL_ATTEMPT_OTHER_ACCOUNT' });
     } finally {
@@ -2193,7 +2194,7 @@ describe('startHostDaemon', () => {
           commandId: testCommandId('cmd-lazy'),
           payload: {
             trigger: 'submit',
-            chatId: 'chat-lazy',
+            chatId: testChatId('chat-lazy'),
             runId: testRunId('run-lazy'),
             message: { id: 'user-1', role: 'user', content: 'hello' },
           },

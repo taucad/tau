@@ -5,7 +5,7 @@ import { createMemoryLogFile, hostOptions, tools, readLog } from '#host/tau-agen
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import type { ModelStreamEvent, ModelTransport } from '#waist/ports.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 
 const wireSchema = z.object({
   messages: z.array(
@@ -98,7 +98,7 @@ it.each(['follow-up', 'Resume'] as const)(
     );
     try {
       const first = host.admit({
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'user-1', role: 'user', content: 'Read main.ts' },
@@ -106,17 +106,17 @@ it.each(['follow-up', 'Resume'] as const)(
       await called.promise;
       await host.cancel({ runId: testRunId('run-1'), commandId: testCommandId('cancel-1') });
       await first;
-      expect(await host.snapshot('chat')).toMatchObject({ state: 'cancelled' });
+      expect(await host.snapshot(testChatId('chat'))).toMatchObject({ state: 'cancelled' });
       const cancelledRows = await readLog(file);
       if (mode === 'follow-up') {
         await host.admit({
-          chatId: 'chat',
+          chatId: testChatId('chat'),
           runId: testRunId('run-2'),
           trigger: 'submit',
           message: { id: 'user-2', role: 'user', content: 'Continue' },
         });
       } else {
-        await host.resume('chat', { commandId: testCommandId('resume-1') });
+        await host.resume(testChatId('chat'), { commandId: testCommandId('resume-1') });
       }
       expect(bodies).toHaveLength(1);
       const blocks = bodies[0]!.messages.flatMap((message) => (Array.isArray(message.content) ? message.content : []));
@@ -127,7 +127,7 @@ it.each(['follow-up', 'Resume'] as const)(
       expect(invoke).toHaveBeenCalledTimes(1);
       const finalRows = await readLog(file);
       expect(finalRows.slice(0, cancelledRows.length)).toEqual(cancelledRows);
-      expect(await host.snapshot('chat')).toMatchObject({ state: 'completed' });
+      expect(await host.snapshot(testChatId('chat'))).toMatchObject({ state: 'completed' });
     } finally {
       await host.close();
     }

@@ -8,6 +8,7 @@ import { parseLogEvent } from '#log/event-schema.js';
 import { parseEventLog, serializeLogEvent } from '#log/serialization.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type { AgentLogEvent, LogEventBase, MessageAppendedEvent, ProviderMessage } from '#log/event-types.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const base = (sequence: number): LogEventBase => ({
   version: 1,
@@ -93,14 +94,14 @@ describe('event-log reducer properties', () => {
     const prepared: AgentLogEvent = {
       ...base(0),
       type: 'model.invocation-prepared',
-      attemptId: 'attempt-1',
+      attemptId: testModelAttemptId('attempt-1'),
       purpose: 'generation',
       modelId: 'model-1',
     };
     const bound: AgentLogEvent = {
       ...base(1),
       type: 'model.invocation-bound',
-      attemptId: 'attempt-1',
+      attemptId: testModelAttemptId('attempt-1'),
       operationId: 'operation-1',
       status: 'pending',
     };

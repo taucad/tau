@@ -16,10 +16,11 @@ import { createHostEvidence } from '#host-evidence.js';
 import type { ObservedChat } from '#host-evidence.js';
 import { ownerOnlyFiles } from '#node-pending-files.js';
 import { filePendingStore } from '#pending-stores.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /** The launcher's quiescence hook and the close the project host calls. @public */
 export type CloudHostChatObserver = Readonly<{
-  onChatQuiescent: (chatId: string, quiescent: boolean) => void;
+  onChatQuiescent: (chatId: ChatId, quiescent: boolean) => void;
   close: () => void;
 }>;
 
@@ -59,7 +60,7 @@ export const cloudHostObserver =
   (
     environment: Environment,
     fetcher: typeof fetch = fetch,
-    observeTurns: (read: OwnRowsRead, chatId: string) => Promise<ObservedChat> = async (read, chatId) =>
+    observeTurns: (read: OwnRowsRead, chatId: ChatId) => Promise<ObservedChat> = async (read, chatId) =>
       observeOwnTurns(read, chatId, { content: true }),
   ): ((projectId: string, read: OwnRowsRead) => CloudHostChatObserver) =>
   (projectId, read) => {

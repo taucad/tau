@@ -34,7 +34,7 @@ import type { LeadershipMessage } from '#launchers/leadership/frames.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { ReadAnswer, ReadRequest } from '#wire/frames.schema.js';
 import { commandIdSchema, generateCommandId } from '#wire/ids.js';
-import type { CommandId } from '#wire/ids.js';
+import type { ChatId, CommandId } from '#wire/ids.js';
 
 /** The spec actions M2's transitions refine (`LogLeadership.tla`; the bridge table in its header). */
 export type LogLeadershipAction =
@@ -62,7 +62,7 @@ export type LockMode = 'ifAvailable' | 'steal' | 'queued';
 
 /** One chat's M2 identity. */
 export type LeadershipInput = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   /** The worker's `tabId` (RH-R5). */
   sender: string;
   /** The composition root's build and W4's wire version (RH-R7). */
@@ -120,7 +120,7 @@ type Running = Readonly<{ corr: string; commandId: CommandId; to?: Readonly<{ se
 type Read = Readonly<{ corr: string; request: ReadRequest; sent: number }>;
 
 type LeadershipContext = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   sender: string;
   build: string;
   wire: number;

@@ -26,6 +26,7 @@ import hexagonalNutLog from '#services/__fixtures__/daemon-reattach-hexnut.jsonl
 import hexagonalNutFourRunLog from '#services/__fixtures__/daemon-reattach-hexnut-4runs.jsonl?raw';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 const base = {
   version: 1,
@@ -106,7 +107,7 @@ it('should retain offered choices when unsupported provider status claims are om
 
 it('should keep external reasoning open across an interleaved tool result', async () => {
   const blocks = new Map();
-  const live = { chatId: 'chat', runId: base.runId, messageId: 'thought', contentIndex: 0 };
+  const live = { chatId: testChatId('chat'), runId: base.runId, messageId: 'thought', contentIndex: 0 };
   const chunks: UIMessageChunk[] = [
     ...projectAgentHostLiveEvent({ ...live, type: 'thinking-start' }, blocks),
     ...projectAgentHostLiveEvent({ ...live, type: 'thinking-delta', delta: 'checking' }, blocks),
@@ -169,7 +170,7 @@ it('should keep external reasoning open across an interleaved tool result', asyn
 it.each(['text', 'thinking'] as const)(
   'should reconcile %s checkpoints and live frames in either delivery order',
   async (kind) => {
-    const identity = { chatId: 'chat', runId: base.runId, messageId: 'block', contentIndex: 0 };
+    const identity = { chatId: testChatId('chat'), runId: base.runId, messageId: 'block', contentIndex: 0 };
     const live: AgentLiveEvent[] = [
       { ...identity, type: kind === 'text' ? 'text-start' : 'thinking-start' },
       { ...identity, type: kind === 'text' ? 'text-delta' : 'thinking-delta', delta: 'hello', offset: 0 },
@@ -277,7 +278,7 @@ describe('projectAgentHostEvent', () => {
     const streamedBlocks = new Map();
     const live = {
       type: 'text-delta',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       messageId: 'assistant-live',
       contentIndex: 0,
@@ -353,7 +354,7 @@ describe('projectAgentHostEvent', () => {
       projectAgentHostLiveEvent(
         {
           type: 'text-delta',
-          chatId: 'chat-1',
+          chatId: testChatId('chat-1'),
           runId: 'run-1',
           messageId: 'assistant-acp',
           contentIndex: 0,
@@ -374,7 +375,7 @@ describe('projectAgentHostEvent', () => {
   it('projects explicit reasoning, text, and partial tool lifecycle events', () => {
     const streamedBlocks = new Map();
     const event = {
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       messageId: 'assistant-live',
       contentIndex: 0,
@@ -446,7 +447,7 @@ describe('projectAgentHostEvent', () => {
   it('retains both reasoning timestamps through the AI SDK reducer', async () => {
     const streamedBlocks = new Map();
     const identity = {
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       messageId: 'assistant-live',
       contentIndex: 0,
@@ -1453,7 +1454,7 @@ describe('projectTurnFinalized', () => {
     type: 'turn.finalized',
     turnId: 'user-turn-1',
     runId: 'run-1',
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     projectId: 'project-1',
     checkoutId: 'live',
     revisionId: 'rev-1',
@@ -1469,7 +1470,7 @@ describe('projectTurnFinalized', () => {
       type: 'turn.finalized',
       turnId: 'user-turn-1',
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'project-1',
       checkoutId: 'live',
       revisionId: 'rev-1',
@@ -1487,7 +1488,7 @@ describe('projectTurnFinalized', () => {
       type: 'turn.finalized',
       turnId: 'user-turn-2',
       runId: 'run-3',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'project-1',
       changedPaths: [],
       trigger: 'turn',
@@ -1509,14 +1510,14 @@ describe('projectTurnFinalized', () => {
       type: 'turn.conflicted',
       turnId: 'user-turn-3',
       runId: 'run-4',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
     });
     const failed = parseLogEvent({
       ...base,
       type: 'turn.failed',
       turnId: 'user-turn-4',
       runId: 'run-5',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       reason: 'The turn ended before it recorded a revision.',
     });
     expect(projectAgentHostEvent(conflicted)).toEqual([]);
@@ -1532,7 +1533,7 @@ describe('projectTurnFinalized', () => {
       type: 'turn.failed',
       turnId: 'user-turn-4',
       runId: 'run-5',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       reason: 'The checkout could not record its earlier edits before the turn.',
       code: 'BASE_CUT_FAILED',
     });
@@ -2053,7 +2054,7 @@ describe('chat activity indicator closeout: projection seams', () => {
 
   const live = (event: Record<string, unknown>): AgentLiveEvent =>
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- compact live-event fixtures
-    ({ chatId: 'chat', runId: base.runId, ...event }) as AgentLiveEvent;
+    ({ chatId: testChatId('chat'), runId: base.runId, ...event }) as AgentLiveEvent;
   const lifecycle = (state: 'admitted' | 'running' | 'paused'): AgentLogEvent => ({
     ...base,
     type: 'run.lifecycle',
@@ -2204,7 +2205,7 @@ describe('chat activity indicator resting block: text rest on the part', () => {
 
   const live = (event: Record<string, unknown>): AgentLiveEvent =>
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- compact live-event fixtures
-    ({ chatId: 'chat', runId: base.runId, ...block, ...event }) as AgentLiveEvent;
+    ({ chatId: testChatId('chat'), runId: base.runId, ...block, ...event }) as AgentLiveEvent;
   const acpText = (
     text: string,
     streamState: 'checkpoint' | 'final',
@@ -2383,7 +2384,7 @@ describe('chat activity indicator resting block: text rest on the part', () => {
 it.each(['commentary', 'final_answer', 'partial_answer', 'future_phase', undefined])(
   'should preserve phase %s through live/checkpoint reconciliation and reload into the activity cue',
   async (phase) => {
-    const identity = { chatId: 'chat', runId: base.runId, messageId: 'phase-message', contentIndex: 0 };
+    const identity = { chatId: testChatId('chat'), runId: base.runId, messageId: 'phase-message', contentIndex: 0 };
     const live: AgentLiveEvent[] = [
       { ...identity, type: 'text-start', phase },
       { ...identity, type: 'text-delta', delta: 'Checking ', offset: 0, phase },
@@ -2453,7 +2454,7 @@ it.each(['commentary', 'final_answer', 'partial_answer', 'future_phase', undefin
 );
 
 it('should keep the latest structured summary through live, checkpoint, duplicate and durable-only replay', async () => {
-  const identity = { chatId: 'chat', runId: base.runId, messageId: 'summary', contentIndex: 0 };
+  const identity = { chatId: testChatId('chat'), runId: base.runId, messageId: 'summary', contentIndex: 0 };
   const first = '**Preparing supplemental CAD details**';
   const last = '**Checking plot quality**';
   const full = `${first}\n\n${last}`;
@@ -2783,7 +2784,7 @@ describe('a tool call whose live start the next run admission cuts off (WP6)', (
       type: 'live',
       event: {
         type: 'tool-input-start',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: 'run-1',
         messageId: 'assistant-1',
         contentIndex: 0,

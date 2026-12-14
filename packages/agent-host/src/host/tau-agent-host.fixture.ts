@@ -14,7 +14,7 @@ import type {
   TurnPlacementFact,
   TurnPlacementPort,
 } from '#waist/ports.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
 export const tauInternal = (message: ProviderMessage | undefined): JsonObject | undefined =>
   message?.metadata?.tauInternal;
@@ -142,7 +142,7 @@ export const completedFirstTurn: readonly SeededLogEvent[] = [
 export const settlementOnlySecondRun: SeededLogEvent = {
   type: 'turn.failed',
   runId: testRunId('run-2'),
-  chatId: 'chat-settlement-only',
+  chatId: testChatId('chat-settlement-only'),
   turnId: 'turn-2',
   reason: 'The turn ended before it recorded a revision.',
 };

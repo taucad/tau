@@ -17,13 +17,14 @@ import { randomUUID } from 'node:crypto';
 import type { AgentLogEvent, ProjectionSourceHealth } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
-import type { RunId } from '@taucad/agent-host/wire';
+import type { ChatId, RunId } from '@taucad/agent-host/wire';
 import { Box, Text, render, useApp, useInput, useStdin, useStdout } from 'ink';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 
 import {
   answerLine,
+  asChatId,
   attachChat,
   eventLine,
   externalAgentOf,
@@ -255,7 +256,7 @@ type PendingAdmission = {
  * @param runId - The exact run to cancel.
  * @returns The host's cancel answer as a notice.
  */
-const cancelRun = async (client: AgentChannelClient, chatId: string, runId: string): Promise<string> => {
+const cancelRun = async (client: AgentChannelClient, chatId: ChatId, runId: string): Promise<string> => {
   const answer = await sendCommand(client, {
     type: 'cancel',
     commandId: generateCommandId(),
@@ -285,7 +286,7 @@ type AppProps = {
   /** Absent until the channel is open: the first frame paints before the dial. */
   readonly client: AgentChannelClient | undefined;
   readonly origin: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly from: number;
   readonly agent?: AgentSelection | undefined;
 };
@@ -718,6 +719,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
 /** What {@link runTui} needs; the streams default to this process's own. */
 export type TuiOptions = {
   readonly host: string | undefined;
+  /** The chat as typed; a malformed one is a usage error before the first frame. */
   readonly chatId: string;
   readonly from: number;
   /** External ACP agent every turn is admitted with; absent runs Tau's own. */
@@ -744,7 +746,7 @@ export const runTui = async (options: TuiOptions): Promise<void> => {
    * first frame names what the caller asked for, or says it is resolving one. */
   const props = {
     origin: options.host ?? 'the configured host',
-    chatId: options.chatId,
+    chatId: asChatId(options.chatId),
     from: options.from,
     ...(options.agent === undefined ? {} : { agent: options.agent }),
   };

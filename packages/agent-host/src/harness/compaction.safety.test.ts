@@ -11,6 +11,7 @@ import type { AgentLogEvent, JsonValue, ProviderMessage } from '#log/event-types
 import { reduceEventLog } from '#log/reducer.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const contextWindow = 8192;
 const compactionBudget = Math.floor(contextWindow * 0.8);
@@ -98,7 +99,7 @@ const createSession = async (options: {
   let id = 0;
   let tick = 0;
   return createAgentSession({
-    chatId: 'compaction-safety',
+    chatId: testChatId('compaction-safety'),
     runId: 'safety-run',
     leaderEpoch: 'safety-epoch',
     systemPrompt: 'system',

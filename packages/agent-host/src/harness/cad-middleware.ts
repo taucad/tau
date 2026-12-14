@@ -13,6 +13,7 @@ import { isChatStateMessage } from '#log/event-types.js';
 import type { ModelCallMiddleware } from '#harness/model-call-middleware.js';
 import { toJsonValue } from '#harness/session-record.js';
 import type { HostToolExecutionDetails } from '#harness/tools.js';
+import type { ChatId } from '#wire/ids.js';
 
 const codeOrTextSegment = /(```[\S\s]*?```|`[^`]*`)/g;
 const doubleBackslashBeforeLetter = /\\\\([A-Za-z])/g;
@@ -107,8 +108,8 @@ export type RecentSkill = {
 
 /** Storage seam for Tau's recently activated skill set. @public */
 export type RecentSkillsPort = {
-  load(chatId: string): Promise<readonly RecentSkill[]>;
-  remove?(chatId: string, skillName: string): Promise<void>;
+  load(chatId: ChatId): Promise<readonly RecentSkill[]>;
+  remove?(chatId: ChatId, skillName: string): Promise<void>;
 };
 
 const formatRecentSkills = (skills: readonly RecentSkill[], includeContent: boolean): string =>
@@ -135,7 +136,7 @@ ${skills
 </recently_used_skills>`;
 
 const resolveRecentSkills = async (options: {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly store?: RecentSkillsPort | undefined;
   readonly currentSkills?: readonly ClientSkill[] | undefined;
 }): Promise<readonly RecentSkill[]> => {
@@ -252,7 +253,7 @@ const historyCarriesCatalog = (
  * @internal
  */
 export const createTurnContextSnapshot = async (options: {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly systemPrompt: string;
   readonly systemPromptBlocks?: readonly ModelSystemPromptBlock[] | undefined;
   readonly model?: TurnModelConfig | undefined;

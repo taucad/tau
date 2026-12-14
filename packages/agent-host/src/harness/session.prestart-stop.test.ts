@@ -19,6 +19,7 @@ import type {
   ModelTransport,
   ToolRegistry,
 } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 type Step = () => AsyncGenerator<ModelStreamEvent>;
 
@@ -115,7 +116,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
     const session = await (async () => {
       let stop = (): void => undefined;
       const created = await createAgentSession({
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: 'run-1',
         leaderEpoch: 'epoch-1',
         systemPrompt: 'system',
@@ -149,7 +150,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
     /* The next turn hands the provider that history as it stands: one result per call, each after its call. */
     const next = scriptedTransport([]);
     const sessionTwo = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
@@ -205,7 +206,7 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
       yield { type: 'completed', stopReason: 'toolUse' };
     };
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -255,7 +256,7 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
     /* The next turn hands the provider exactly one result per call, each after its call. */
     const next = scriptedTransport([]);
     const sessionTwo = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',

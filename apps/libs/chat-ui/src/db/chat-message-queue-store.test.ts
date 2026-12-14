@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createChatMessageQueueStore, chatMessageQueuePath } from '#db/chat-message-queue-store.js';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
-import { generateCommandId, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -90,6 +90,92 @@ describe('durable chat message queue', () => {
     warn.mockRestore();
   });
 
+  it('should set aside a send whose delivery names its chat by an id no host accepts, and still read the others (OQ-B5)', async () => {
+    const f = fixture();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const old = item('old');
+    const unaddressed = {
+      ...old,
+      command: {
+        type: 'start',
+        commandId: startCommandIdOf(old.requestId),
+        payload: {
+          chatId: 'my chat',
+          runId: old.requestId,
+          trigger: 'submit',
+          message: { id: old.id, role: 'user', content: 'old' },
+        },
+      },
+    };
+    f.files.set(f.path, new TextEncoder().encode(JSON.stringify({ version: 1, items: [unaddressed, item('one')] })));
+    const saved = () => JSON.parse(new TextDecoder().decode(f.files.get(f.path))) as unknown;
+
+    await expect(f.open().read()).resolves.toEqual({ version: 1, items: [item('one')], setAsideCount: 1 });
+    await f.open().enqueue(item('two'));
+    expect(saved()).toEqual({ version: 1, items: [item('one'), item('two')], setAside: [unaddressed] });
+    warn.mockRestore();
+  });
+
+  const unaddressedAs = (chatId: unknown, extra: Readonly<Record<string, unknown>> = {}) => {
+    const old = item('old');
+    return {
+      ...old,
+      ...extra,
+      command: {
+        type: 'start',
+        commandId: startCommandIdOf(old.requestId),
+        payload: {
+          chatId,
+          runId: old.requestId,
+          trigger: 'submit',
+          message: { id: old.id, role: 'user', content: 'old' },
+        },
+      },
+    };
+  };
+
+  const steerAs = (chatId: unknown) => ({
+    type: 'cancel',
+    commandId: generateCommandId(),
+    payload: { chatId, runId: runIdOf('live'), supersede: true },
+  });
+
+  it.each([
+    ['a steer (cancel) naming its chat by a refused id', { ...item('old'), steer: steerAs('my chat') }],
+    ['a start naming its chat by an earlier id over 128 characters', unaddressedAs('c'.repeat(129))],
+    ['a start and a steer both naming refused chat ids', { ...unaddressedAs('my chat'), steer: steerAs('my chat') }],
+  ])('should set aside %s and still read the others (OQ-B5)', async (_case, unaddressed) => {
+    const f = fixture();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    f.files.set(f.path, new TextEncoder().encode(JSON.stringify({ version: 1, items: [unaddressed, item('one')] })));
+    const saved = () => JSON.parse(new TextDecoder().decode(f.files.get(f.path))) as unknown;
+
+    await expect(f.open().read()).resolves.toEqual({ version: 1, items: [item('one')], setAsideCount: 1 });
+    await f.open().enqueue(item('two'));
+    expect(saved()).toEqual({ version: 1, items: [item('one'), item('two')], setAside: [unaddressed] });
+    warn.mockRestore();
+  });
+
+  it.each([
+    ['a chat id no earlier build wrote', unaddressedAs('a/b')],
+    ['an empty chat id', unaddressedAs('')],
+    ['a chat id that is not a string', unaddressedAs(7)],
+    ['a refused chat id beside another fault', unaddressedAs('my chat', { priority: 'high' })],
+  ])('should refuse and preserve the whole file for a send naming %s', async (_case, unreadable) => {
+    const f = fixture();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, items: [unreadable, item('one')] }));
+    f.files.set(f.path, bytes);
+
+    await expect(f.open().read()).rejects.toThrow(
+      'Queued messages could not be read. The saved file has been preserved.',
+    );
+    await expect(f.open().enqueue(item('two'))).rejects.toThrow('The saved file has been preserved.');
+    expect(f.files.get(f.path)).toEqual(bytes);
+    expect(f.client.writeFile).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('should refuse and preserve a file holding a send this version cannot read, rather than set a newer send aside', async () => {
     const f = fixture();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -138,7 +224,7 @@ describe('durable chat message queue', () => {
       steer: {
         type: 'cancel',
         commandId: generateCommandId(),
-        payload: { chatId: 'chat', runId: runIdOf('active') },
+        payload: { chatId: chatIdSchema.parse('chat'), runId: runIdOf('active') },
       },
     });
     const before = await a.read();
@@ -191,7 +277,7 @@ describe('durable chat message queue', () => {
       type: 'start',
       commandId: startCommandIdOf(one.requestId),
       payload: {
-        chatId: 'chat',
+        chatId: chatIdSchema.parse('chat'),
         runId: one.requestId,
         trigger: 'submit',
         message: { id: one.id, role: 'user', content: 'one' },
@@ -221,7 +307,7 @@ describe('durable chat message queue', () => {
       type: 'start',
       commandId: startCommandIdOf(one.requestId),
       payload: {
-        chatId: 'chat',
+        chatId: chatIdSchema.parse('chat'),
         runId: one.requestId,
         trigger: 'submit',
         message: { id: one.id, role: 'user', content: 'one' },

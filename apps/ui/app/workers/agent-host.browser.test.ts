@@ -5,7 +5,7 @@ import type { AgentLogEvent, HostRunSnapshot } from '@taucad/agent-host';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { agentWireLimits, startCommandIdOf } from '@taucad/agent-host/wire';
-import type { CommandAnswer, CommandVerb, RunId } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer, CommandVerb, RunId } from '@taucad/agent-host/wire';
 import { createBrowserAgentHostClient } from '#services/agent-host-client.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { AgentHostProjectProvide } from '#workers/agent-host.contract.js';
@@ -23,7 +23,7 @@ import type { BrowserProjectHost, ResidentWorkerContext } from '#workers/agent-h
 import type { FileSystemProvider } from '@taucad/filesystem';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- The browser vitest config reads this same composed source fixture until FIX-PROJ adds the UI package dependency.
 import { authoritativeGatewayWireFixtures } from '../../../../packages/agent-host/src/transport/gateway-wire.fixture.js';
-import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 
 let provider: FileSystemProvider | undefined;
 
@@ -35,13 +35,13 @@ afterEach(() => {
 
 let keys = 0;
 
-const attachBrowserChat = async (client: AgentHostClient, chatId: string) =>
+const attachBrowserChat = async (client: AgentHostClient, chatId: ChatId) =>
   client.hostCommand({ type: 'attach', commandId: testCommandId(`attach-browser-${++keys}`), payload: { chatId } });
 
 // oxlint-disable-next-line eslint/max-params -- Test helper names the exact keyed Start fields.
 const startBrowserRun = async (
   client: AgentHostClient,
-  chatId: string,
+  chatId: ChatId,
   runId: RunId,
   message: { readonly id: string; readonly role: 'user'; readonly content: string },
   trigger: 'submit' | 'regenerate' = 'submit',
@@ -54,7 +54,7 @@ const startBrowserRun = async (
 
 const completedBrowserSnapshot = async (
   client: AgentHostClient,
-  chatId: string,
+  chatId: ChatId,
   runId: string,
 ): Promise<HostRunSnapshot> =>
   vi.waitFor(
@@ -98,7 +98,7 @@ const command = async (
 };
 
 /** Every durable row of a chat up to the end `attach` reports, read page by page without parking at the end. */
-const readAll = async (sessionId: string, chatId: string, endCursor?: number): Promise<AgentLogEvent[]> => {
+const readAll = async (sessionId: string, chatId: ChatId, endCursor?: number): Promise<AgentLogEvent[]> => {
   let end = endCursor;
   if (end === undefined) {
     const answer = await command(sessionId, { type: 'attach', payload: { chatId } });
@@ -133,7 +133,7 @@ type Attached = {
 };
 
 /** The page's reattach: the `attach` command, then the chat's rows up to the end it reported. */
-const attach = async (sessionId: string, chatId: string): Promise<Attached> => {
+const attach = async (sessionId: string, chatId: ChatId): Promise<Attached> => {
   const answer = await command(sessionId, { type: 'attach', payload: { chatId } });
   const details = answer.status === 'applied' && answer.effect === 'not-applied' ? answer.details : {};
   const endCursor = Number((details as { endCursor?: number }).endCursor ?? 0);
@@ -241,15 +241,19 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
 
   try {
     await expect(
-      startBrowserRun(client, 'chat-browser-fixture', testRunId('run-browser-fixture'), {
+      startBrowserRun(client, testChatId('chat-browser-fixture'), testRunId('run-browser-fixture'), {
         id: 'user-browser-fixture',
         role: 'user',
         content: 'Confirm the browser launcher.',
       }),
     ).resolves.toMatchObject({ status: 'applied' });
-    const snapshot = await completedBrowserSnapshot(client, 'chat-browser-fixture', testRunId('run-browser-fixture'));
+    const snapshot = await completedBrowserSnapshot(
+      client,
+      testChatId('chat-browser-fixture'),
+      testRunId('run-browser-fixture'),
+    );
     expect(snapshot).toMatchObject({
-      chatId: 'chat-browser-fixture',
+      chatId: testChatId('chat-browser-fixture'),
       runId: testRunId('run-browser-fixture'),
       state: 'completed',
     });
@@ -261,7 +265,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
     const project = await root.getDirectoryHandle(providerBasePath);
     const tau = await project.getDirectoryHandle('.tau');
     const chats = await tau.getDirectoryHandle('chats');
-    const chat = await chats.getDirectoryHandle('chat-browser-fixture');
+    const chat = await chats.getDirectoryHandle(testChatId('chat-browser-fixture'));
     const logHandle = await chat.getFileHandle('events.jsonl');
     const log = await logHandle.getFile();
     const logText = await log.text();
@@ -297,7 +301,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
       await expect(
         startBrowserRun(
           retryClient,
-          'chat-browser-fixture',
+          testChatId('chat-browser-fixture'),
           testRunId('run-browser-retry'),
           {
             id: retryMessage.id,
@@ -309,11 +313,11 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
       ).resolves.toMatchObject({ status: 'applied' });
       const retried = await completedBrowserSnapshot(
         retryClient,
-        'chat-browser-fixture',
+        testChatId('chat-browser-fixture'),
         testRunId('run-browser-retry'),
       );
       expect(retried).toMatchObject({
-        chatId: 'chat-browser-fixture',
+        chatId: testChatId('chat-browser-fixture'),
         runId: testRunId('run-browser-retry'),
         state: 'completed',
       });
@@ -355,7 +359,7 @@ it('refuses initialization when the persisted project root is missing', async ()
   });
 
   await expect(
-    startBrowserRun(client, 'missing-chat', testRunId('missing-run'), {
+    startBrowserRun(client, testChatId('missing-chat'), testRunId('missing-run'), {
       id: 'user-missing',
       role: 'user',
       content: 'Do not create it.',
@@ -370,7 +374,7 @@ it('reclaims an abandoned transactional writer lock after winning attach takeove
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const providerBasePath = `agent-host-${crypto.randomUUID()}`;
-  const chatId = 'chat-browser-recovery';
+  const chatId = testChatId('chat-browser-recovery');
   const runId = testRunId('run-browser-recovery');
   const eventPath = `${providerBasePath}/.tau/chats/${chatId}/events.jsonl`;
   const event = (sequence: number, value: Readonly<Record<string, unknown>>): string =>
@@ -444,7 +448,7 @@ it('records the run a dead leader left as abandoned, observed on the stream', as
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const providerBasePath = `agent-host-${crypto.randomUUID()}`;
-  const chatId = 'chat-follower-recovery';
+  const chatId = testChatId('chat-follower-recovery');
   const runId = testRunId('run-follower-recovery');
   const eventPath = `${providerBasePath}/.tau/chats/${chatId}/events.jsonl`;
   const clientOptions = {
@@ -600,7 +604,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
       command(sessionId, {
         type: 'start',
         payload: {
-          chatId: 'chat-file-tools',
+          chatId: testChatId('chat-file-tools'),
           runId: testRunId('run-file-tools'),
           trigger: 'submit',
           message: { id: 'user-file-tools', role: 'user', content: 'Exercise the file tools.' },
@@ -611,7 +615,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
     // the client's own `waitForRunCompletion` observes it.
     const snapshot = await vi.waitFor(
       async () => {
-        const { snapshot: settled } = await attach(sessionId, 'chat-file-tools');
+        const { snapshot: settled } = await attach(sessionId, testChatId('chat-file-tools'));
         if (settled?.state !== 'completed') {
           throw new Error(`Run is ${settled?.state ?? 'unknown'}.`);
         }
@@ -677,7 +681,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
       command(sessionId, {
         type: 'start',
         payload: {
-          chatId: 'chat-external-agent',
+          chatId: testChatId('chat-external-agent'),
           runId: testRunId('run-external-agent'),
           trigger: 'submit',
           message: { id: 'user-external-agent', role: 'user', content: 'Run this on Codex.' },
@@ -687,7 +691,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
     ).resolves.toMatchObject({ status: 'refused', effect: 'not-applied', code: 'EXTERNAL_AGENT_UNAVAILABLE' });
 
     // The refusal is durable-free: nothing was admitted for the refused run.
-    await expect(readAll(sessionId, 'chat-external-agent')).resolves.toEqual([]);
+    await expect(readAll(sessionId, testChatId('chat-external-agent'))).resolves.toEqual([]);
   } finally {
     await closeSession(sessionId);
   }
@@ -783,7 +787,7 @@ it('records an attached run whose driver is gone as abandoned instead of resumin
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const providerBasePath = `agent-host-abandoned-${crypto.randomUUID()}`;
-  const chatId = 'chat-abandoned';
+  const chatId = testChatId('chat-abandoned');
   const runId = testRunId('run-abandoned');
   const sessionId = `session-${crypto.randomUUID()}`;
   // A partial stream is never durable, so the orphan carries its user turn and
@@ -846,7 +850,7 @@ it('leaves an attached paused run paused and republishes its pending interrupt',
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const providerBasePath = `agent-host-paused-${crypto.randomUUID()}`;
-  const chatId = 'chat-paused';
+  const chatId = testChatId('chat-paused');
   const runId = testRunId('run-paused');
   const sessionId = `session-${crypto.randomUUID()}`;
   await seedChatLog(fileSystemProvider, {
@@ -905,7 +909,7 @@ it('attaches to a chat whose log holds records but no admitted run', async () =>
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const providerBasePath = `agent-host-runless-${crypto.randomUUID()}`;
-  const chatId = 'chat-runless';
+  const chatId = testChatId('chat-runless');
   const runId = testRunId('run-runless');
   const sessionId = `session-${crypto.randomUUID()}`;
   await seedChatLog(fileSystemProvider, {
@@ -999,7 +1003,7 @@ const gatewayToolNames = (body: string): string[] =>
     .parse(JSON.parse(body))
     .tools.map((tool) => tool.function.name);
 
-const startPayload = (chatId: string, runId: string) => ({
+const startPayload = (chatId: ChatId, runId: string) => ({
   chatId,
   runId,
   trigger: 'submit',
@@ -1014,7 +1018,7 @@ const seededProject = async (label: string) => {
   return { fileSystemProvider, providerBasePath: `agent-host-${label}-${crypto.randomUUID()}` };
 };
 
-const settled = async (sessionId: string, chatId: string, state: HostRunSnapshot['state']) =>
+const settled = async (sessionId: string, chatId: ChatId, state: HostRunSnapshot['state']) =>
   vi.waitFor(
     async () => {
       const { snapshot } = await attach(sessionId, chatId);
@@ -1041,15 +1045,15 @@ it('should serve two chats of one project over two connections in one worker', a
 
   try {
     const [a, b] = await Promise.all([
-      startBrowserRun(first, 'chat-a', testRunId('run-a'), { id: 'user-a', role: 'user', content: 'A.' }),
-      startBrowserRun(second, 'chat-b', testRunId('run-b'), { id: 'user-b', role: 'user', content: 'B.' }),
+      startBrowserRun(first, testChatId('chat-a'), testRunId('run-a'), { id: 'user-a', role: 'user', content: 'A.' }),
+      startBrowserRun(second, testChatId('chat-b'), testRunId('run-b'), { id: 'user-b', role: 'user', content: 'B.' }),
     ]);
     expect(a).toMatchObject({ status: 'applied' });
     expect(b).toMatchObject({ status: 'applied' });
-    await expect(completedBrowserSnapshot(first, 'chat-a', testRunId('run-a'))).resolves.toMatchObject({
+    await expect(completedBrowserSnapshot(first, testChatId('chat-a'), testRunId('run-a'))).resolves.toMatchObject({
       state: 'completed',
     });
-    await expect(completedBrowserSnapshot(second, 'chat-b', testRunId('run-b'))).resolves.toMatchObject({
+    await expect(completedBrowserSnapshot(second, testChatId('chat-b'), testRunId('run-b'))).resolves.toMatchObject({
       state: 'completed',
     });
     expect(createWorker).toHaveBeenCalledOnce();
@@ -1067,7 +1071,7 @@ it('should keep executing a run after its connection closes and replay it on rea
   try {
     const host = await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
     await expect(
-      command(sessionId, { type: 'start', payload: startPayload('chat-detach', testRunId('run-detach')) }),
+      command(sessionId, { type: 'start', payload: startPayload(testChatId('chat-detach'), testRunId('run-detach')) }),
     ).resolves.toMatchObject({ status: 'applied' });
     sessionOf(sessionId).close();
     sessions.set(sessionId, {
@@ -1082,7 +1086,7 @@ it('should keep executing a run after its connection closes and replay it on rea
     });
     model.release();
 
-    const snapshot = await settled(sessionId, 'chat-detach', 'completed');
+    const snapshot = await settled(sessionId, testChatId('chat-detach'), 'completed');
     expect(snapshot).toMatchObject({ runId: testRunId('run-detach') });
   } finally {
     model.restore();
@@ -1104,14 +1108,17 @@ it('should answer a follower on another checkout within one heartbeat', async ()
       workspaceId: 'another-checkout',
     });
     /* A chat is led only while it needs a writer (RH-R8): a held run keeps the leader's lock. */
-    await command(leader, { type: 'start', payload: startPayload('chat-checkouts', testRunId('run-checkouts')) });
-    await settled(leader, 'chat-checkouts', 'running');
+    await command(leader, {
+      type: 'start',
+      payload: startPayload(testChatId('chat-checkouts'), testRunId('run-checkouts')),
+    });
+    await settled(leader, testChatId('chat-checkouts'), 'running');
 
     const began = performance.now();
-    await expect(readAll(follower, 'chat-checkouts')).resolves.not.toHaveLength(0);
+    await expect(readAll(follower, testChatId('chat-checkouts'))).resolves.not.toHaveLength(0);
     expect(performance.now() - began).toBeLessThan(1500);
     expect(await chatLocks(providerBasePath)).toMatchObject({
-      held: [chatLockName(providerBasePath, 'chat-checkouts')],
+      held: [chatLockName(providerBasePath, testChatId('chat-checkouts'))],
     });
   } finally {
     model.restore();
@@ -1176,9 +1183,9 @@ it('should construct one runtime worker across three turns on one checkout', asy
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
     for (const runId of [testRunId('run-1'), testRunId('run-2'), testRunId('run-3')]) {
       // oxlint-disable-next-line no-await-in-loop -- turns run in order.
-      await command(sessionId, { type: 'start', payload: startPayload('chat-kernel', runId) });
+      await command(sessionId, { type: 'start', payload: startPayload(testChatId('chat-kernel'), runId) });
       // oxlint-disable-next-line no-await-in-loop -- see above.
-      const snapshot = await settled(sessionId, 'chat-kernel', 'completed');
+      const snapshot = await settled(sessionId, testChatId('chat-kernel'), 'completed');
       expect(snapshot.messages).toContainEqual(
         expect.objectContaining({ role: 'tool-output', toolName: 'evaluate_model' }),
       );
@@ -1197,11 +1204,11 @@ it('should construct one runtime worker across three turns on one checkout', asy
 it("should stop an idle chat's actors and hold no lock", async () => {
   const { fileSystemProvider, providerBasePath } = await seededProject('idle');
   const sessionId = `session-${crypto.randomUUID()}`;
-  const writerLock = `${providerBasePath}/.tau/chats/chat-idle/events.jsonl.lock`;
+  const writerLock = `${providerBasePath}/.tau/chats/${testChatId('chat-idle')}/events.jsonl.lock`;
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId, delays: { idleEviction: 250 } });
-    await command(sessionId, { type: 'start', payload: startPayload('chat-idle', testRunId('run-idle')) });
-    await settled(sessionId, 'chat-idle', 'completed');
+    await command(sessionId, { type: 'start', payload: startPayload(testChatId('chat-idle'), testRunId('run-idle')) });
+    await settled(sessionId, testChatId('chat-idle'), 'completed');
 
     await vi.waitFor(
       async () => {
@@ -1210,7 +1217,7 @@ it("should stop an idle chat's actors and hold no lock", async () => {
       },
       { timeout: 5000, interval: 50 },
     );
-    await expect(attach(sessionId, 'chat-idle')).resolves.toMatchObject({
+    await expect(attach(sessionId, testChatId('chat-idle'))).resolves.toMatchObject({
       snapshot: { runId: testRunId('run-idle'), state: 'completed' },
     });
   } finally {
@@ -1225,18 +1232,18 @@ it("should stop an idle chat's actors and hold no lock", async () => {
 it("should keep chat b streaming when chat a's actor fails", async () => {
   const { fileSystemProvider, providerBasePath } = await seededProject('fault');
   const sessionId = `session-${crypto.randomUUID()}`;
-  const faultedLog = `${providerBasePath}/.tau/chats/chat-a/events.jsonl`;
+  const faultedLog = `${providerBasePath}/.tau/chats/${testChatId('chat-a')}/events.jsonl`;
   /* A directory where chat a's log belongs: every read of it throws inside the chat's actors. */
   await fileSystemProvider.mkdir(faultedLog, { recursive: true });
   const model = gateModel();
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
     await expect(
-      command(sessionId, { type: 'start', payload: startPayload('chat-b', testRunId('run-b')) }),
+      command(sessionId, { type: 'start', payload: startPayload(testChatId('chat-b'), testRunId('run-b')) }),
     ).resolves.toMatchObject({ status: 'applied' });
     const faulted = await command(sessionId, {
       type: 'start',
-      payload: startPayload('chat-a', testRunId('run-a')),
+      payload: startPayload(testChatId('chat-a'), testRunId('run-a')),
     }).then(
       (answer) => answer,
       (error: unknown) => error,
@@ -1244,15 +1251,21 @@ it("should keep chat b streaming when chat a's actor fails", async () => {
     expect(faulted).not.toMatchObject({ status: 'applied' });
 
     /* Chat b is still streaming: its gated turn is running, and it completes once the model answers. */
-    await expect(settled(sessionId, 'chat-b', 'running')).resolves.toMatchObject({ runId: testRunId('run-b') });
+    await expect(settled(sessionId, testChatId('chat-b'), 'running')).resolves.toMatchObject({
+      runId: testRunId('run-b'),
+    });
     model.release();
-    await expect(settled(sessionId, 'chat-b', 'completed')).resolves.toMatchObject({ runId: testRunId('run-b') });
+    await expect(settled(sessionId, testChatId('chat-b'), 'completed')).resolves.toMatchObject({
+      runId: testRunId('run-b'),
+    });
 
     await fileSystemProvider.rmdir(faultedLog);
     await expect(
-      command(sessionId, { type: 'start', payload: startPayload('chat-a', testRunId('run-a-again')) }),
+      command(sessionId, { type: 'start', payload: startPayload(testChatId('chat-a'), testRunId('run-a-again')) }),
     ).resolves.toMatchObject({ status: 'applied' });
-    await expect(settled(sessionId, 'chat-a', 'completed')).resolves.toMatchObject({ runId: testRunId('run-a-again') });
+    await expect(settled(sessionId, testChatId('chat-a'), 'completed')).resolves.toMatchObject({
+      runId: testRunId('run-a-again'),
+    });
   } finally {
     model.restore();
     await closeSession(sessionId);
@@ -1279,21 +1292,21 @@ it("should skip a chat another tab leads and reconcile it when that tab's lock i
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: other });
-    await command(leader, { type: 'start', payload: startPayload('chat-skip', testRunId('run-skip')) });
-    await settled(leader, 'chat-skip', 'running');
+    await command(leader, { type: 'start', payload: startPayload(testChatId('chat-skip'), testRunId('run-skip')) });
+    await settled(leader, testChatId('chat-skip'), 'running');
 
     /* RH-R1: the attach answers at once and may ask for a claim; while the leader holds the lock the claim writes
      * nothing, so the log still ends `running` a heartbeat and more later. */
-    await attach(other, 'chat-skip');
+    await attach(other, testChatId('chat-skip'));
     await new Promise((resolve) => {
       globalThis.setTimeout(resolve, 1500);
     });
-    const { snapshot, events } = await attach(other, 'chat-skip');
+    const { snapshot, events } = await attach(other, testChatId('chat-skip'));
     expect(snapshot).toMatchObject({ state: 'running' });
     expect(events.filter((event) => event.type === 'run.lifecycle' && event.state === 'failed')).toEqual([]);
     await closeSession(leader);
 
-    await expect(settled(other, 'chat-skip', 'failed')).resolves.toMatchObject({
+    await expect(settled(other, testChatId('chat-skip'), 'failed')).resolves.toMatchObject({
       failure: { code: 'RUN_ABANDONED' },
     });
   } finally {
@@ -1314,8 +1327,11 @@ it('should finish a live run after its project host is released, then close', as
     const hosts = createProjectHosts(async () => host);
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the registry reads only these two.
     await hosts.provide({ projectId: providerBasePath, hostId: host.hostId } as AgentHostProjectProvide);
-    await command(sessionId, { type: 'start', payload: startPayload('chat-drain', testRunId('run-drain')) });
-    await settled(sessionId, 'chat-drain', 'running');
+    await command(sessionId, {
+      type: 'start',
+      payload: startPayload(testChatId('chat-drain'), testRunId('run-drain')),
+    });
+    await settled(sessionId, testChatId('chat-drain'), 'running');
 
     let released = false;
     const releasing = (async (): Promise<void> => {
@@ -1331,7 +1347,7 @@ it('should finish a live run after its project host is released, then close', as
     await releasing;
 
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: reader });
-    await expect(attach(reader, 'chat-drain')).resolves.toMatchObject({
+    await expect(attach(reader, testChatId('chat-drain'))).resolves.toMatchObject({
       snapshot: { runId: testRunId('run-drain'), state: 'completed' },
     });
     expect(await chatLocks(providerBasePath)).toEqual({ held: [], pending: [] });
@@ -1348,7 +1364,7 @@ it.todo("should queue for a chat's lock on a leaseHeld fact");
 /* RH-A19 (RH-R16): a hidden page never queues for a chat's lock; it queues again once visible. */
 it('should drop a queued reconcile request when the page is hidden and queue it again when visible', async () => {
   const { fileSystemProvider, providerBasePath } = await seededProject('hidden');
-  const chatId = 'chat-hidden';
+  const chatId = testChatId('chat-hidden');
   await seedChatLog(fileSystemProvider, {
     providerBasePath,
     chatId,
@@ -1453,7 +1469,7 @@ it("should publish the worker's capability in the project-host status", async ()
       capability: expect.objectContaining({ supported: true }) as unknown,
     });
     await expect(
-      control.call('runStoppability', { projectId: 'no-such-project', chatId: 'chat-unseen' }),
+      control.call('runStoppability', { projectId: 'no-such-project', chatId: testChatId('chat-unseen') }),
     ).resolves.toBe('background-window');
   } finally {
     control.close();
@@ -1464,7 +1480,7 @@ it("should publish the worker's capability in the project-host status", async ()
 /* RH-A21 (SC-R12): a reader refused `owner-fenced` reads again from whoever holds the chat now. */
 it('should serve a re-read after owner-fenced from the new holder', async () => {
   const { fileSystemProvider, providerBasePath } = await seededProject('fenced');
-  const chatId = 'chat-fenced';
+  const chatId = testChatId('chat-fenced');
   const leader = `session-${crypto.randomUUID()}`;
   const reader = `session-${crypto.randomUUID()}`;
   const model = gateModel();
@@ -1497,12 +1513,15 @@ it("should forward a follower's cancel to the tab that leads the run", async () 
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: follower });
-    await command(leader, { type: 'start', payload: startPayload('chat-cancel', testRunId('run-cancel')) });
+    await command(leader, { type: 'start', payload: startPayload(testChatId('chat-cancel'), testRunId('run-cancel')) });
 
     await expect(
-      command(follower, { type: 'cancel', payload: { chatId: 'chat-cancel', runId: testRunId('run-cancel') } }),
+      command(follower, {
+        type: 'cancel',
+        payload: { chatId: testChatId('chat-cancel'), runId: testRunId('run-cancel') },
+      }),
     ).resolves.toMatchObject({ status: 'applied' });
-    await expect(settled(leader, 'chat-cancel', 'cancelled')).resolves.toMatchObject({
+    await expect(settled(leader, testChatId('chat-cancel'), 'cancelled')).resolves.toMatchObject({
       runId: testRunId('run-cancel'),
     });
   } finally {
@@ -1538,7 +1557,10 @@ it('should offer the history tool on the browser host', async () => {
       model: { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000 },
       runtimeConfig: { tauApiUrl: 'https://api.tau.test', tauWebSocketUrl: 'wss://api.tau.test' },
     });
-    await command(sessionId, { type: 'start', payload: startPayload('chat-revisions', testRunId('run-revisions')) });
+    await command(sessionId, {
+      type: 'start',
+      payload: startPayload(testChatId('chat-revisions'), testRunId('run-revisions')),
+    });
     await vi.waitFor(() => {
       expect(model.bodies).toHaveLength(1);
     });
@@ -1555,7 +1577,7 @@ it('should offer the history tool on the browser host', async () => {
 it('should observe fifty listed chats with no lock, writer, run actor or timer', async () => {
   const { fileSystemProvider, providerBasePath } = await seededProject('observe');
   const sessionId = `session-${crypto.randomUUID()}`;
-  const chatIds = Array.from({ length: 50 }, (_, index) => `chat-${String(index)}`);
+  const chatIds = Array.from({ length: 50 }, (_, index) => testChatId(`chat-${String(index)}`));
   for (const chatId of chatIds) {
     // oxlint-disable-next-line no-await-in-loop -- seeding is ordered.
     await seedChatLog(fileSystemProvider, {
@@ -1570,7 +1592,7 @@ it('should observe fifty listed chats with no lock, writer, run actor or timer',
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId, delays: { idleEviction } });
     /* The first read dials the stream, whose keepalive is the connection's (E3d), not a chat's. */
-    await expect(readAll(sessionId, 'chat-0', 1)).resolves.toHaveLength(1);
+    await expect(readAll(sessionId, testChatId('chat-0'), 1)).resolves.toHaveLength(1);
     const timeouts = vi.spyOn(globalThis, 'setTimeout');
     const intervals = vi.spyOn(globalThis, 'setInterval');
     let pages: AgentLogEvent[][];
@@ -1607,14 +1629,14 @@ it("should broker the revisions port only after the project's revision client op
   const model = gateModel();
   try {
     expect(openRevisionsPort).not.toHaveBeenCalled();
-    await attachBrowserChat(client, 'chat-revisions-port');
+    await attachBrowserChat(client, testChatId('chat-revisions-port'));
     expect(openRevisionsPort).toHaveBeenCalledOnce();
 
     /* The same host with no revisions port, opened in this page so its model request can be read. */
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
     await command(sessionId, {
       type: 'start',
-      payload: startPayload('chat-revisions-gate', testRunId('run-revisions-gate')),
+      payload: startPayload(testChatId('chat-revisions-gate'), testRunId('run-revisions-gate')),
     });
     await vi.waitFor(() => {
       expect(model.bodies).toHaveLength(1);

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settledInvocation } from '#harness/session.js';
 import type { InvocationFunding } from '#waist/ports.js';
 import type { InvocationResolution } from '#wire/gateway.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 /* The API's default invocation deadline and recovery grace (apps/api), which this package cannot import. */
 const invocationDeadline = 300_000;
@@ -58,7 +59,12 @@ describe('settledInvocation and the gateway-stated settlement bound (W2)', () =>
   const settle = async (answer: Answer, signal = new AbortController().signal) => {
     const start = Date.now();
     const { funding, lookups } = fundedBy(answer, start);
-    const settled = settledInvocation({ funding, attemptId: 'run-1:1:0', clock: globalThis, signal });
+    const settled = settledInvocation({
+      funding,
+      attemptId: testModelAttemptId('run-1:1:0'),
+      clock: globalThis,
+      signal,
+    });
     // Past any bound the fixtures state; the sequence ends long before.
     await vi.advanceTimersByTimeAsync(invocationDeadline + recoveryGrace);
     return { resolution: await settled, lookups };
@@ -117,7 +123,12 @@ describe('settledInvocation and the gateway-stated settlement bound (W2)', () =>
     const stop = new AbortController();
     const start = Date.now();
     const { funding, lookups } = fundedBy(() => ({ status: 'pending', settlesBy }), start);
-    const settled = settledInvocation({ funding, attemptId: 'run-1:1:0', clock: globalThis, signal: stop.signal });
+    const settled = settledInvocation({
+      funding,
+      attemptId: testModelAttemptId('run-1:1:0'),
+      clock: globalThis,
+      signal: stop.signal,
+    });
     const outcome = (async () => {
       try {
         await settled;
@@ -149,7 +160,12 @@ describe('settledInvocation and the gateway-stated settlement bound (W2)', () =>
       },
     };
 
-    const settled = settledInvocation({ funding, attemptId: 'run-1:1:0', clock, signal: new AbortController().signal });
+    const settled = settledInvocation({
+      funding,
+      attemptId: testModelAttemptId('run-1:1:0'),
+      clock,
+      signal: new AbortController().signal,
+    });
     // The first lookup arms the first wait.
     await flush();
     await clock.advanceAsync(invocationDeadline);

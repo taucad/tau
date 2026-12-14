@@ -4,6 +4,7 @@ import type { EvidenceReceipt, SubmitOutcome } from '#delivery.js';
 import { createEvidenceOutbox, evidenceContentType, memoryPendingStore, submitEvidence } from '#delivery.js';
 import { projectRun } from '#projection.js';
 import { verifyEvidenceDigest } from '#identity.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
 
@@ -16,12 +17,15 @@ const envelopes = async (
     Array.from({ length: count }, async (_, index) =>
       projectRun(
         {
-          chatId: 'chat-1',
+          chatId: chatIdSchema.parse('chat-1'),
           runId: `run-${index}`,
           termination: 'completed',
           tools: [],
           intervals: [],
-          ending: { source: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: index }, at: at + index },
+          ending: {
+            source: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: index },
+            at: at + index,
+          },
         },
         {
           principal: scope.principal ?? 'user-a',
@@ -186,12 +190,12 @@ describe('a content envelope the API will not take (LW6)', () => {
   const contentEnvelopes = async (): Promise<Evidence[]> => {
     const projection = await projectRun(
       {
-        chatId: 'chat-1',
+        chatId: chatIdSchema.parse('chat-1'),
         runId: 'run-1',
         termination: 'completed',
         tools: [],
         intervals: [],
-        ending: { source: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: 1 }, at },
+        ending: { source: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: 1 }, at },
         content: { prompt: 'SYNTHETIC_PROMPT', reply: 'SYNTHETIC_REPLY', changedPaths: [] },
       },
       {

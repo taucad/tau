@@ -13,7 +13,7 @@ import type * as FilesystemNode from '@taucad/filesystem/backend/node';
 import { createNodeEventLog } from '#node.js';
 import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
 import type { ToolRegistry } from '#waist/ports.js';
-import { testRunId, testCommandId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 
 const roots: string[] = [];
 
@@ -175,7 +175,7 @@ describe('Node writer marker boot identity (H33)', () => {
         const answer = await launcher.execute({
           type: 'attach',
           commandId: testCommandId('attach-1'),
-          payload: { chatId: 'chat' },
+          payload: { chatId: testChatId('chat') },
         });
         expect(answer).toMatchObject({ status: 'applied', details: { takeover: false } });
         expect(onClaimRefused).toHaveBeenCalledWith('chat', 'WRITER_LOCKED');

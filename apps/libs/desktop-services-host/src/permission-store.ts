@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import type { PermissionMode, ShellOutput } from '@taucad/host';
 
 import { canonicalPath } from '#project-roots.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /** The file's schema version; any other version reads as empty, so every chat is Ask. */
 const storeVersion = 1;
@@ -35,25 +36,25 @@ export type PermissionLogEntry =
       event: 'mode-changed';
       scope: 'chat';
       projectRoot: string;
-      chatId: string;
+      chatId: ChatId;
       from: PermissionMode;
       to: PermissionMode;
       by: 'person';
     }>
   | Readonly<{ event: 'mode-changed'; scope: 'default'; from: PermissionMode; to: PermissionMode; by: 'person' }>
-  | Readonly<{ event: 'chat-seeded'; projectRoot: string; chatId: string; mode: PermissionMode }>
-  | Readonly<{ event: 'chat-removed'; projectRoot: string; chatId: string; mode: PermissionMode }>
+  | Readonly<{ event: 'chat-seeded'; projectRoot: string; chatId: ChatId; mode: PermissionMode }>
+  | Readonly<{ event: 'chat-removed'; projectRoot: string; chatId: ChatId; mode: PermissionMode }>
   | Readonly<{
       event: 'mode-consulted';
       projectRoot: string;
-      chatId: string | undefined;
+      chatId: ChatId | undefined;
       runId: string;
       mode: PermissionMode;
     }>
   | Readonly<{
       event: 'shell-call';
       projectRoot: string;
-      chatId: string | undefined;
+      chatId: ChatId | undefined;
       runId: string;
       toolCallId: string;
       /** The mode in force when the call ran: the one the decision recorded, else the chat's. */
@@ -68,17 +69,17 @@ export type PermissionLogEntry =
 /** @public */
 export type PermissionStore = Readonly<{
   /** The chat's mode; Ask when it has no entry, whatever the default (D25). */
-  modeOf: (projectRoot: string, chatId: string) => Promise<PermissionMode>;
+  modeOf: (projectRoot: string, chatId: ChatId) => Promise<PermissionMode>;
   /** The mode new chats copy. Ask out of the box. */
   defaultMode: () => Promise<PermissionMode>;
   /** Copy the default into a chat that has no entry yet; an existing entry is kept. Returns the chat's mode. */
-  seed: (projectRoot: string, chatId: string) => Promise<PermissionMode>;
+  seed: (projectRoot: string, chatId: ChatId) => Promise<PermissionMode>;
   /** A person's change to one chat, logged with its from/to. Applies from the next call; answers nothing pending. */
-  setChatMode: (projectRoot: string, chatId: string, mode: PermissionMode) => Promise<PermissionMode>;
+  setChatMode: (projectRoot: string, chatId: ChatId, mode: PermissionMode) => Promise<PermissionMode>;
   /** A person's change to the default. Existing chats keep their own mode. */
   setDefaultMode: (mode: PermissionMode) => Promise<PermissionMode>;
   /** Drop a deleted chat's entry, so it never outlives the chat. Returns Ask, what a chat with no entry reads. */
-  remove: (projectRoot: string, chatId: string) => Promise<PermissionMode>;
+  remove: (projectRoot: string, chatId: ChatId) => Promise<PermissionMode>;
   /** Append one entry to the durable log. Never throws; a log that cannot be written is reported to `onError`. */
   record: (entry: PermissionLogEntry) => Promise<void>;
 }>;
@@ -205,7 +206,7 @@ export const createPermissionStore = (options: PermissionStoreOptions): Permissi
 
   const keyOf = (projectRoot: string): string => canonicalPath(projectRoot);
 
-  const read = (store: StoreState, root: string, chatId: string): PermissionMode | undefined =>
+  const read = (store: StoreState, root: string, chatId: ChatId): PermissionMode | undefined =>
     store.chats.get(root)?.get(chatId);
 
   const entriesOf = (store: StoreState, root: string): Map<string, PermissionMode> => {
@@ -293,7 +294,7 @@ export const permissionModeOfRun =
   (
     store: PermissionStore,
     projectRoot: string,
-    chatOfRun: (runId: string) => string | undefined,
+    chatOfRun: (runId: string) => ChatId | undefined,
   ): ((runId: string) => Promise<PermissionMode>) =>
   async (runId) => {
     const chatId = chatOfRun(runId);
@@ -315,7 +316,7 @@ export const recordShellCall = async (
   store: PermissionStore,
   call: Readonly<{
     projectRoot: string;
-    chatId: string | undefined;
+    chatId: ChatId | undefined;
     runId: string;
     toolCallId: string;
     widened: boolean;

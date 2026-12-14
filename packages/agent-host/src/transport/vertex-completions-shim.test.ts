@@ -7,6 +7,7 @@ import type { ModelProviderKind } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest } from '#waist/ports.js';
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { createVertexResponseShim, echoThoughtSignatures } from '#transport/vertex-completions-shim.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -367,7 +368,7 @@ describe('createVertexResponseShim', () => {
       });
       const events: ModelStreamEvent[] = [];
       for await (const event of transport.stream({
-        attemptId: 'attempt-shim-1',
+        attemptId: testModelAttemptId('attempt-shim-1'),
         invocationPurpose: 'generation',
         modelId: 'fixture-model',
         providerKind,

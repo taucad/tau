@@ -10,6 +10,7 @@
 import type { CadAgentExecution } from '@taucad/chat';
 import { dialExecutionHost } from '#chat-clients/_internal/turn-body.js';
 import { assertOriginServesProject } from '#lib/agent-host-placement.js';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 
 /* The one session this window last asked for: a re-render, a remount or a second chat surface asks once (WP-18). */
 let asked: string | undefined;
@@ -26,8 +27,10 @@ export const prewarmExternalAgent = async (
   dial: typeof dialExecutionHost = dialExecutionHost,
   servesProject: typeof assertOriginServesProject = assertOriginServesProject,
 ): Promise<void> => {
-  const { execution, chatId, projectId } = input;
-  if (execution.kind !== 'acp') {
+  const { execution, projectId } = input;
+  /* A chat stored under an id the agent host refuses has no session to open. */
+  const chatId = hostChatIdOf(input.chatId);
+  if (execution.kind !== 'acp' || chatId === undefined) {
     return;
   }
   const key = JSON.stringify([execution.hostId, execution.agentId, chatId]);

@@ -13,6 +13,7 @@ import { createCallbackLogic } from 'xstate';
 import { createAcpExternalAgentPort, handoffBlocks } from '#acp/run.js';
 import type { AcpConnectionCommand, AcpConnectionInput } from '#acp/acp-session.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { testChatId } from '#wire-ids.fixture.js';
 
 const prompts: Array<readonly ContentBlock[]> = [];
 
@@ -78,7 +79,7 @@ afterEach(async () => {
 const turnWith = (message: UserProviderMessage): ExternalAgentTurn => ({
   agentId: 'codex',
   agent: { kind: 'acp', id: 'codex' },
-  chatId: 'chat-1',
+  chatId: testChatId('chat-1'),
   runId: 'run-1',
   attempt: 1,
   message,
@@ -97,7 +98,7 @@ const run = async (message: UserProviderMessage, turns = 1): Promise<readonly Co
     // oxlint-disable-next-line no-await-in-loop -- one chat's turns are sequential.
     await port.run(turnWith(message));
   }
-  await port.closeChat?.('chat-1');
+  await port.closeChat?.(testChatId('chat-1'));
   const [prompt] = prompts;
   if (prompt === undefined) {
     throw new TypeError('The port sent no content blocks.');

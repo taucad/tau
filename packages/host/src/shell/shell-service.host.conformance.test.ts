@@ -30,7 +30,7 @@ import type { HostShell, ShellCheckout, ShellInput, ShellOutput } from '@taucad/
 import { createHostToolRegistry } from '#agent-tools.js';
 import { placementOver, scriptedTransport } from '#shell/tau-host.fixture.js';
 import type { ScriptedResponse } from '#shell/tau-host.fixture.js';
-import { testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testRunId } from '#wire-ids.fixture.js';
 
 const enabled = process.env['TAU_SHELL_CONFORMANCE'] === '1';
 const row = process.env['TAU_SHELL_CONFORMANCE_ROW'] ?? 'unnamed';
@@ -175,7 +175,7 @@ describe.runIf(enabled)('host shell conformance', () => {
   const agentHostOver = async (label: string, responses: readonly ScriptedResponse[]) => {
     const logPath = join(root, `${label}-events.jsonl`);
     const runId = testRunId(`run-${label}`);
-    const chatId = `chat-${label}`;
+    const chatId = testChatId(`chat-${label}`);
     const real = createSandboxShellProvider({
       bwrapPath,
       home,

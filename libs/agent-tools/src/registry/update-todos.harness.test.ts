@@ -11,7 +11,7 @@ import { serializeTodoList, todoListPath } from '@taucad/chat';
 
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { placementOver, scriptedTransport } from '#registry/tau-host.fixture.js';
-import { generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateRunId } from '@taucad/agent-host/wire';
 
 const runTodoRunId = generateRunId();
 
@@ -55,7 +55,7 @@ const memoryFileSystem = (files: Map<string, string>): RpcFileSystem => ({
   },
 });
 
-const chatId = 'chat_todo';
+const chatId = chatIdSchema.parse('chat_todo');
 const started = [
   { id: 'model-pyramid', title: 'Model the pyramid', status: 'in_progress' },
   { id: 'slice-pyramid', title: 'Slice the pyramid', status: 'pending' },

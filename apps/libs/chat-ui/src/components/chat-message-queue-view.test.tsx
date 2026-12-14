@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ChatMessageQueueView, sendNowTooltip } from '#components/chat-message-queue-view.js';
 import type { ChatMessageQueueProps } from '#components/chat-message-queue-view.js';
-import { commandIdSchema, runIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, commandIdSchema, runIdSchema } from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -96,7 +96,7 @@ describe('queued message adornment', () => {
       steer: {
         type: 'cancel',
         commandId: commandIdOf('samecancel'),
-        payload: { chatId: 'chat', runId: runIdOf('original') },
+        payload: { chatId: chatIdSchema.parse('chat'), runId: runIdOf('original') },
       },
     }));
     render(<ChatMessageQueueView {...props} items={items} />);
@@ -153,7 +153,7 @@ describe('queued message adornment', () => {
       steer: {
         type: 'cancel',
         commandId: commandIdOf('cancelone'),
-        payload: { chatId: 'chat', runId: runIdOf('run') },
+        payload: { chatId: chatIdSchema.parse('chat'), runId: runIdOf('run') },
       },
     }));
     rerender(<ChatMessageQueueView {...props} items={steering} />);

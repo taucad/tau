@@ -11,6 +11,8 @@ import {
 } from '#harness/session-record.js';
 import { createMemoryLogFile } from '#host/tau-agent-host.fixture.js';
 import { imageBytes as headerBytes } from '#wire/attachment-media.fixture.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
+import { chatIdSchema } from '#wire/ids.js';
 
 const imageHash = 'a'.repeat(64);
 const pdfHash = 'b'.repeat(64);
@@ -373,16 +375,17 @@ describe('createTransportFailureDiagnostic', () => {
 
 describe('chatAttachmentPath', () => {
   it('resolves an attachment beside the chat log', () => {
-    expect(chatAttachmentPath('chat-1', pdfPath)).toBe(`.tau/chats/chat-1/${pdfPath}`);
+    expect(chatAttachmentPath(testChatId('chat-1'), pdfPath)).toBe(`.tau/chats/chat-1/${pdfPath}`);
   });
 
-  it.each([
-    ['..', pdfPath],
-    ['a/b', pdfPath],
-    ['chat-1', '../events.jsonl'],
-    ['chat-1', 'attachments/short.pdf'],
-  ])('refuses chat %s path %s', (chatId, path) => {
-    expect(() => chatAttachmentPath(chatId, path)).toThrow(expect.objectContaining({ code: 'STORAGE_PATH_INVALID' }));
+  it.each(['..', 'a/b'])('refuses chat %s as a chat id, so it never names an attachment directory', (chatId) => {
+    expect(chatIdSchema.safeParse(chatId).success).toBe(false);
+  });
+
+  it.each(['../events.jsonl', 'attachments/short.pdf'])('refuses path %s', (path) => {
+    expect(() => chatAttachmentPath(testChatId('chat-1'), path)).toThrow(
+      expect.objectContaining({ code: 'STORAGE_PATH_INVALID' }),
+    );
   });
 });
 

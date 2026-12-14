@@ -81,7 +81,8 @@ import {
   treeDigestOf,
 } from '#shell/qualification.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { testRunId, testCommandId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 const enabled = process.env['TAU_SHELL_CONFORMANCE'] === '1';
 const row = process.env['TAU_SHELL_CONFORMANCE_ROW'] ?? 'unnamed';
@@ -325,7 +326,7 @@ const agentHostOver = async (
 ) => {
   const logPath = options.logPath ?? join(root, `${label}-events${runTag}.jsonl`);
   const runId = testRunId(`run-${label}`);
-  const chatId = `chat-${label}`;
+  const chatId = testChatId(`chat-${label}`);
   const cwd = options.cwd ?? project;
   const checkouts = new Map<string, ShellCheckout>([[runId, { cwd, admission: `admission-${label}` }]]);
   const { shell, counting } = await serviceOver({
@@ -649,7 +650,7 @@ const projectHostOver = async (
     throw error;
   }
   /** The shell result of one call, as the model saw it. */
-  const output = async (chatId: string, toolCallId: string): Promise<ShellOutput> => {
+  const output = async (chatId: ChatId, toolCallId: string): Promise<ShellOutput> => {
     const snapshot = await host.launcher.host.snapshot(chatId);
     const message = snapshot.messages.find((entry) => entry.role === 'tool-output' && entry.toolCallId === toolCallId);
     if (message?.role !== 'tool-output') {
@@ -1264,7 +1265,7 @@ describe.runIf(enabled)('shell qualification', () => {
       writeFileSync(liveFile, '// NEEDLE bracket\ncube(10);\n');
       const live = digestOf(liveFile);
       const marker = `tau-t12c-${String(process.pid)}`;
-      const chatId = 'chat-t12c';
+      const chatId = testChatId('chat-t12c');
       const runId = testRunId('run-t12c');
       const leasePath = join(workspaceRoot, '.tau', 'runs', `${runId}.json`);
       const executionsOf = (): readonly string[] | undefined =>

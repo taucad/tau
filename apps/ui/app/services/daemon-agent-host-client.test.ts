@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { AgentChannelClient, AgentLogEvent, HostRunSnapshot } from '@taucad/agent-host';
-import type { CatchUpFrame, CommandAnswer, HostCommand, ReadRequest } from '@taucad/agent-host/wire';
+import type { CatchUpFrame, ChatId, CommandAnswer, HostCommand, ReadRequest } from '@taucad/agent-host/wire';
 import { createAgentHostClient } from '#services/agent-host-client.js';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
-import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 
 type FakeChannel = AgentChannelClient & {
   readonly commands: HostCommand[];
@@ -14,7 +14,7 @@ type FakeChannel = AgentChannelClient & {
   parked(): number;
 };
 
-const snapshotFor = (chatId: string, runId: string, state: HostRunSnapshot['state']): HostRunSnapshot => ({
+const snapshotFor = (chatId: ChatId, runId: string, state: HostRunSnapshot['state']): HostRunSnapshot => ({
   chatId,
   runId,
   turnId: `turn-${runId}`,
@@ -111,7 +111,7 @@ describe('createDaemonAgentHostTransport', () => {
     const client = createAgentHostClient(createDaemonAgentHostTransport(channel));
     const ended = Promise.withResolvers<void>();
     client.subscribe(
-      { chatId: 'chat-owner-recovery', cursor: 0 },
+      { chatId: testChatId('chat-owner-recovery'), cursor: 0 },
       () => undefined,
       () => {
         ended.resolve();
@@ -120,7 +120,11 @@ describe('createDaemonAgentHostTransport', () => {
     try {
       await ended.promise;
       const frames: CatchUpFrame[] = [];
-      for await (const frame of client.catchUp({ chatId: 'chat-owner-recovery', limit: 2, maxBytes: 1024 })) {
+      for await (const frame of client.catchUp({
+        chatId: testChatId('chat-owner-recovery'),
+        limit: 2,
+        maxBytes: 1024,
+      })) {
         frames.push(frame);
       }
       expect(frames).toEqual([
@@ -140,7 +144,7 @@ describe('createDaemonAgentHostTransport', () => {
     const client = createAgentHostClient(createDaemonAgentHostTransport(fakeChannel()));
     try {
       const frames: CatchUpFrame[] = [];
-      for await (const frame of client.catchUp({ chatId: 'chat-catch-up', limit: 2, maxBytes: 1024 })) {
+      for await (const frame of client.catchUp({ chatId: testChatId('chat-catch-up'), limit: 2, maxBytes: 1024 })) {
         frames.push(frame);
       }
       expect(frames).toEqual([
@@ -168,7 +172,7 @@ describe('createDaemonAgentHostTransport', () => {
         type: 'start',
         commandId: testCommandId('gesture-start-1'),
         payload: {
-          chatId: 'chat-1',
+          chatId: testChatId('chat-1'),
           runId: testRunId('run-1'),
           trigger: 'submit',
           message: { id: 'user-1', role: 'user', content: 'Build it.' },
@@ -191,7 +195,7 @@ describe('createDaemonAgentHostTransport', () => {
       commandId: testCommandId('gesture-start-1'),
       payload: {
         trigger: 'submit',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
         message: { id: 'user-1', role: 'user', content: 'Build it.' },
         config: {
@@ -218,7 +222,7 @@ describe('createDaemonAgentHostTransport', () => {
       type: 'start',
       commandId: testCommandId('gesture-agent-1'),
       payload: {
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'user-1', role: 'user', content: 'Build it.' },
@@ -243,20 +247,20 @@ describe('createDaemonAgentHostTransport', () => {
     await client.hostCommand({
       type: 'attach',
       commandId: testCommandId('attach-1'),
-      payload: { chatId: 'chat-attached' },
+      payload: { chatId: testChatId('chat-attached') },
     });
     await expect(
       client.hostCommand({
         type: 'cancel',
         commandId: testCommandId('stop-1'),
-        payload: { chatId: 'chat-attached', runId: testRunId('run-1') },
+        payload: { chatId: testChatId('chat-attached'), runId: testRunId('run-1') },
       }),
     ).resolves.toMatchObject({ status: 'applied' });
 
     expect(channel.commands.find((command) => command.type === 'cancel')).toEqual({
       type: 'cancel',
       commandId: testCommandId('stop-1'),
-      payload: { chatId: 'chat-attached', runId: testRunId('run-1') },
+      payload: { chatId: testChatId('chat-attached'), runId: testRunId('run-1') },
     });
     await client.close();
   });
@@ -269,7 +273,7 @@ describe('createDaemonAgentHostTransport', () => {
       type: 'resolve-interrupt',
       commandId: testCommandId('approval-click-1'),
       payload: {
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
         interruptId: 'approval-1',
         outcome: 'approved',
@@ -279,7 +283,7 @@ describe('createDaemonAgentHostTransport', () => {
       type: 'resolve-interrupt',
       commandId: testCommandId('approval-click-2'),
       payload: {
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
         interruptId: 'approval-2',
         outcome: 'denied',
@@ -288,8 +292,8 @@ describe('createDaemonAgentHostTransport', () => {
 
     const resolutions = channel.commands.filter((command) => command.type === 'resolve-interrupt');
     expect(resolutions.map((command) => command.payload)).toEqual([
-      { chatId: 'chat-1', runId: testRunId('run-1'), interruptId: 'approval-1', outcome: 'approved' },
-      { chatId: 'chat-1', runId: testRunId('run-1'), interruptId: 'approval-2', outcome: 'denied' },
+      { chatId: testChatId('chat-1'), runId: testRunId('run-1'), interruptId: 'approval-1', outcome: 'approved' },
+      { chatId: testChatId('chat-1'), runId: testRunId('run-1'), interruptId: 'approval-2', outcome: 'denied' },
     ]);
     expect(new Set(resolutions.map((command) => command.commandId)).size).toBe(2);
     await client.close();
@@ -299,7 +303,7 @@ describe('createDaemonAgentHostTransport', () => {
     const channel = fakeChannel();
     const client = createAgentHostClient(createDaemonAgentHostTransport(channel));
     const seen: number[] = [];
-    const unsubscribe = client.subscribe({ chatId: 'chat-1', cursor: 0 }, (_chatId, event) => {
+    const unsubscribe = client.subscribe({ chatId: testChatId('chat-1'), cursor: 0 }, (_chatId, event) => {
       seen.push(event.sequence);
     });
 
@@ -344,7 +348,7 @@ describe('createDaemonAgentHostTransport', () => {
       client.hostCommand({
         type: 'resume',
         commandId: testCommandId('resume-9'),
-        payload: { chatId: 'chat-1', runId: testRunId('run-9') },
+        payload: { chatId: testChatId('chat-1'), runId: testRunId('run-9') },
       }),
     ).resolves.toMatchObject({
       status: 'refused',
@@ -368,7 +372,7 @@ describe('createDaemonAgentHostTransport', () => {
       client.hostCommand({
         type: 'attach',
         commandId: testCommandId('attach-rejected'),
-        payload: { chatId: 'chat-1' },
+        payload: { chatId: testChatId('chat-1') },
       }),
     ).rejects.toMatchObject({
       code: 'HOST_NOT_PAIRED',

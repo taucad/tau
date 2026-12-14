@@ -31,12 +31,12 @@ import { parseEventLog } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { HostCommand } from '#wire/commands.schema.js';
 import type { ToolRegistry } from '#waist/ports.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
-const chatId = 'chat-seam';
+const chatId = testChatId('chat-seam');
 
 const sseResponse = (): Response => {
   const encoder = new TextEncoder();

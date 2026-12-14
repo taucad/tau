@@ -4,7 +4,7 @@ import { createTauAgentHost } from '@taucad/agent-host';
 import { ScriptedParityModelTransport, scriptedParityResponses } from '#host/scripted-model.fixture.js';
 import { fakePlacement } from '#host/tau-agent-host.fixture.js';
 import type { ToolRegistry } from '#waist/ports.js';
-import { testRunId } from '#test/wire-ids.fixture.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
 type TestSyncAccessHandle = {
   truncate(size: number): void;
@@ -42,7 +42,7 @@ globalThis.addEventListener('message', async (event: MessageEvent<'run' | 'attac
   const root = await navigator.storage.getDirectory();
   const tau = await root.getDirectoryHandle('.tau', { create: true });
   const chats = await tau.getDirectoryHandle('chats', { create: true });
-  const chatId = withAttachment ? 'host-worker-attachment' : 'host-worker-smoke';
+  const chatId = testChatId(withAttachment ? 'host-worker-attachment' : 'host-worker-smoke');
   try {
     const chat = await chats.getDirectoryHandle(chatId, { create: true });
     const fileHandle = (await chat.getFileHandle('events.jsonl', { create: true })) as TestFileHandle;

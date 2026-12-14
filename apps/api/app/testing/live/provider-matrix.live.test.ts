@@ -35,6 +35,7 @@ import {
   refusal,
   toolCalls,
 } from '#testing/live/live-assertions.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Live provider matrix.
@@ -262,7 +263,7 @@ const liveThread = async (options: LiveThreadOptions): Promise<HostRunSnapshot> 
       for (const [index, prompt] of options.prompts.entries()) {
         const session = await createLiveSession({
           gateway,
-          chatId,
+          chatId: chatIdSchema.parse(chatId),
           runId: `${chatId}-run-${String(index + 1)}`,
           leaderEpoch: `${chatId}-epoch-1`,
           systemPrompt,

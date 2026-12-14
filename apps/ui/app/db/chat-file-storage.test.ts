@@ -24,6 +24,8 @@ import type { ProjectLibraryState } from '@taucad/project-library/types/project-
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
+import { testChatId } from '#services/agent-ids.fixture.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The chat store's behaviour, re-pointed from `indexeddb-storage.test.ts`.
@@ -406,7 +408,7 @@ describe('chat file store — chats scoped by working copy', () => {
     const store = files.reopen(async () => [copy]);
     const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
     const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
-    await ratings.rate({ chatId: chat.id, runId: 'run-1' }, 'positive', 1);
+    await ratings.rate({ chatId: chatIdSchema.parse(chat.id), runId: 'run-1' }, 'positive', 1);
     const rated = await ratings.read();
 
     await store.softDeleteChat(copy.workingCopyId, chat.id);
@@ -737,7 +739,7 @@ describe('chat file store', () => {
       ['invalid shape', { id: 'msg_pending', role: 'user', parts: [{ type: 'text' }] }],
     ])('keeps malformed %s intent undispatched and visible as history error', async (_, message) => {
       const files = createStoreWithFiles();
-      const chatId = 'chat_malformed';
+      const chatId = testChatId('chat_malformed');
       const record = {
         id: chatId,
         resourceId: testProject,
@@ -1350,7 +1352,7 @@ describe('chat file store — composer record deletion (D11)', () => {
 
 /** Record lookup discovers logs but never reads transcript bytes. */
 describe('chat file store — log ownership boundary', () => {
-  const chatId = 'chat_from_files';
+  const chatId = testChatId('chat_from_files');
   const projectId = fixtureProjectId('fromfiles');
   const record = `${JSON.stringify(
     { id: chatId, resourceId: projectId, name: 'From the log', createdAt: 1, updatedAt: 2 },
@@ -1427,7 +1429,7 @@ describe('chat file store — log ownership boundary', () => {
 
   it('should not list the desktop registration probe as a chat in either project', async () => {
     const { store, write } = createStoreWithFiles();
-    const probeChatId = '00000000-0000-4000-8000-000000000000';
+    const probeChatId = testChatId('00000000-0000-4000-8000-000000000000');
     const home = homeProject;
     const workspace = workspaceProject;
     await write(`/projects/${home}/.tau/chats/${probeChatId}/events.jsonl`, '');
@@ -1502,7 +1504,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
     ['loopback', 'loopback:http://127.0.0.1:4100'],
   ])('should read a %s placement another device wrote as local placement', async (_label, hostId) => {
     const files = createStoreWithFiles();
-    const chatId = `chat_${_label}`;
+    const chatId = testChatId(`chat_${_label}`);
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({
@@ -1532,7 +1534,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
     'should keep a legacy %s placement through unrelated writes and through every device that adopts it',
     async (_label, hostId) => {
       const files = createStoreWithFiles();
-      const chatId = `chat_legacy_${_label}`;
+      const chatId = testChatId(`chat_legacy_${_label}`);
       await files.write(
         recordOf(chatId),
         `${JSON.stringify({
@@ -1575,7 +1577,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
     ['the same model', { kind: 'tau', model }],
   ] as const)('should drop a legacy placement when the execution is chosen again, with %s', async (_label, chosen) => {
     const files = createStoreWithFiles();
-    const chatId = 'chat_legacy_superseded';
+    const chatId = testChatId('chat_legacy_superseded');
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({
@@ -1601,7 +1603,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
   /* A session's open reads the chat record once: the legacy host is answered from that read, not a second one. */
   it('should answer the legacy host from the record the open already read', async () => {
     const files = createStoreWithFiles();
-    const chatId = 'chat_legacy_read_once';
+    const chatId = testChatId('chat_legacy_read_once');
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({
@@ -1625,7 +1627,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
   /* Every writer that sets the chat's execution supersedes a legacy pin, not just a patch of it. */
   it('should drop a legacy placement when an update sets a new execution', async () => {
     const files = createStoreWithFiles();
-    const chatId = 'chat_legacy_updated';
+    const chatId = testChatId('chat_legacy_updated');
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({

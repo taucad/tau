@@ -25,8 +25,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 
 import { descendantsOf, reap } from '#process-teardown.test-utils.js';
-import { generateCommandId, runIdSchema } from '@taucad/agent-host/wire';
-import type { RunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, runIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolvePath(here, '../../../..');
@@ -297,7 +297,7 @@ const startServe = async (options: {
 /** Raise an approval on a live run, which no `tau agent` command can do. */
 const raiseInterrupt = async (input: {
   readonly origin: URL;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: RunId;
   readonly interruptId: string;
 }): Promise<void> => {
@@ -518,7 +518,7 @@ describe('tau agent (scripted command projections)', () => {
     const following = tau({ args: ['agent', 'run', 'chat-cancel', 'hold this one'], origin });
     const admission = await firstRecord({
       origin,
-      chatId: 'chat-cancel',
+      chatId: chatIdSchema.parse('chat-cancel'),
       match: (record) => typeof (record['event'] as { runId?: unknown } | undefined)?.runId === 'string',
     });
     const heldRunId = (admission['event'] as { runId: string }).runId;
@@ -534,7 +534,7 @@ describe('tau agent (scripted command projections)', () => {
     expect(tailed.code).toBe(0);
     const records = jsonRecords(tailed.stdout);
     expect(records.every((record) => record['v'] === 1)).toBe(true);
-    expect(records.at(-1)).toMatchObject({ kind: 'outcome', ok: true, chatId: 'chat-1' });
+    expect(records.at(-1)).toMatchObject({ kind: 'outcome', ok: true, chatId: chatIdSchema.parse('chat-1') });
     expect(records.some((record) => record['kind'] === 'event')).toBe(true);
 
     // Plain mode is line-oriented, not JSON.
@@ -560,7 +560,12 @@ describe('tau agent (scripted command projections)', () => {
     const second = await tau({ args: ['agent', 'run', 'chat-2', 'hello again', '--detach'], origin });
     expect(second.code).toBe(0);
     const secondRunId = runIdOf(second);
-    await raiseInterrupt({ origin, chatId: 'chat-2', runId: secondRunId, interruptId: 'interrupt-1' });
+    await raiseInterrupt({
+      origin,
+      chatId: chatIdSchema.parse('chat-2'),
+      runId: secondRunId,
+      interruptId: 'interrupt-1',
+    });
 
     const unknownInterrupt = await tau({
       args: ['agent', 'respond', 'chat-2', secondRunId, 'interrupt-missing', 'approved'],
@@ -648,7 +653,7 @@ describe('tau agent (scripted command projections)', () => {
     /* The vendor session is remembered once the agent has opened it; the turn is mid-run from then on. */
     await firstRecord({
       origin: first.url,
-      chatId: 'chat-acp',
+      chatId: chatIdSchema.parse('chat-acp'),
       match: (record) => JSON.stringify(record['event']).includes('"acpSessionId"'),
     });
     const admitted = await readFile(log, 'utf8');

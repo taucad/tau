@@ -28,6 +28,7 @@ import {
   withKernelText,
 } from '#testing/live/kernel-routing.runner.js';
 import type { KernelRoutingObservation } from '#testing/live/kernel-routing.grader.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /** A small runtime table in the shape `resolveRuntimeDefinition` returns: OpenSCAD by extension, two `.ts` kernels. */
 const kernels: readonly BindingKernelRow[] = [
@@ -70,7 +71,7 @@ const assistant = (text: string, index: number): ProviderMessage => ({
 });
 
 const snapshotOf = (messages: readonly ProviderMessage[]): HostRunSnapshot => ({
-  chatId: 'c',
+  chatId: chatIdSchema.parse('c'),
   runId: 'run',
   turnId: 't',
   state: 'completed',

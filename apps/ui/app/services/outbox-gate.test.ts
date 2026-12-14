@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { isAfterRunUnseen, selectDepartingSend, selectOutboxGate, selectQueueStrip } from '#services/outbox-gate.js';
 import type { OutboxGateFacts, OutboxReadiness } from '#services/outbox-gate.js';
-import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
 
@@ -18,12 +18,19 @@ const prepared = (id: string): QueuedChatMessage =>
     command: {
       type: 'start',
       commandId: startCommandIdOf(testRunId(id)),
-      payload: { chatId: 'chat', runId: testRunId(id), trigger: 'submit', message: { id, role: 'user', parts: [] } },
+      payload: {
+        chatId: testChatId('chat'),
+        runId: testRunId(id),
+        trigger: 'submit',
+        message: { id, role: 'user', parts: [] },
+      },
     } as unknown as QueuedChatMessage['command'],
   });
 
 const steering = (id: string, runId: RunId): QueuedChatMessage =>
-  entry(id, { steer: { type: 'cancel', commandId: testCommandId(`steer_${id}`), payload: { chatId: 'chat', runId } } });
+  entry(id, {
+    steer: { type: 'cancel', commandId: testCommandId(`steer_${id}`), payload: { chatId: testChatId('chat'), runId } },
+  });
 
 const ready: OutboxReadiness = {
   deliverable: true,

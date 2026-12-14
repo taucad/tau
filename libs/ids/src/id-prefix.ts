@@ -35,8 +35,8 @@ export const idPrefix = {
   /** A durable ordered event stream. */
   stream: 'str',
   /**
-   * A request id: an HTTP request the API answers, or a chat's startup request. Never a run, a command or an operation,
-   * which have their own prefixes (branded-ids blueprint R6).
+   * An HTTP request id: a request the API answers (`genReqId`). Never a run, a command, an operation, a placement
+   * request or a chat's startup request, which have their own prefixes (branded-ids blueprint R6).
    */
   request: 'req',
   /**
@@ -44,6 +44,13 @@ export const idPrefix = {
    * retry, so the owner applies the command at most once.
    */
   command: 'cmd',
+  /**
+   * A turn placement request id (`TurnPlacementPort`): the id an agent host gives one request to a project's placement
+   * session, which every answer echoes.
+   */
+  placementRequest: 'plr',
+  /** A chat's startup request (`Chat.startupRequest.id`): the one-shot intent to run a new chat's first message. */
+  chatStartupRequest: 'csr',
   /** An agent run id: one turn's run, minted by the client that starts it and named by every command about it. */
   run: 'run',
   /**

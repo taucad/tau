@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T04:38:56.123Z",
+  "updatedAt": "2026-12-14T04:45:09.350Z",
   "ingested": [
     {
       "run": 46353373213,
@@ -11,19 +11,6 @@
       "conclusion": "success",
       "artifacts": 4,
       "counted": 311,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46353619828,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3085",
-      "sha": "e36d36a78ff9cca21319d59709a0bf79548e2c26",
-      "at": "2026-11-30T04:44:07Z",
-      "conclusion": "success",
-      "artifacts": 39,
-      "counted": 23258,
       "replayed": 0,
       "rejected": 0
     },
@@ -50,19 +37,6 @@
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46354260786,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3077",
-      "sha": "8b78466f7505bc38d44f49775fb7a3357f3cee22",
-      "at": "2026-11-30T04:42:17Z",
-      "conclusion": "cancelled",
-      "artifacts": 19,
-      "counted": 14149,
-      "replayed": 31386,
       "rejected": 0
     },
     {
@@ -21680,6 +21654,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49213803404,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "3c1d286de5cb562170b6d876580e4fdfd60b3ef2",
+      "at": "2026-12-14T04:44:53Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -22026,14 +22013,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 608,
-      "tests": 608,
+      "executions": 609,
+      "tests": 609,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T04:35:46Z",
+      "lastSeen": "2026-12-14T04:44:53Z",
       "targets": {
-        "vitest linux-x64 project=suites": 575
+        "vitest linux-x64 project=suites": 576
       }
     },
     "archive-core:test": {
@@ -193581,20 +193568,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46353619828,
-          "attempt": 1,
-          "at": "2026-11-30T04:44:07Z",
-          "hash": "10932469622790720620",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "e36d36a78ff9cca21319d59709a0bf79548e2c26",
-          "lineage": "pr-3085",
-          "base": "d7ed38f1ac6a2737f77cb6c6c77b048168f9c501",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: expected 3.99920654296875 to be 4 // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 46363267719,
           "attempt": 1,

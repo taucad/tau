@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { MonitorSmartphone, Repeat } from 'lucide-react';
 import type { CadAgentExecution } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
@@ -43,7 +44,7 @@ const tauHere = (execution: CadAgentExecution): CadAgentExecution => {
   const { hostId } = execution;
   /* `desktop` is this build's own launcher; `origin` and a loopback daemon are this device's only once found so. */
   const own =
-    hostId === 'desktop' ? isDeviceRelativeHostReachable(hostId) : isPlacementOnThisDeviceNow(hostId) === true;
+    hostId === desktopAgentHostId ? isDeviceRelativeHostReachable(hostId) : isPlacementOnThisDeviceNow(hostId) === true;
   return own ? execution : withoutHostId(execution);
 };
 

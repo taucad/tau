@@ -31,6 +31,7 @@ import type { AcpSessionEvent } from '#acp/acp-machine-schemas.js';
 import { protocolVersion } from '#acp/session.js';
 import { grokPermissionConfigId, grokPlanningConfigId } from '#acp/grok-controls.js';
 import { grokNoAutoFallback } from '#acp/acp-modes.js';
+import { acpSessionIdSchema } from '@taucad/agent-host/wire';
 
 const adapter: AcpAdapter = {
   id: 'fake',
@@ -934,7 +935,7 @@ describe('acpSession', () => {
 
   it('moves down the restore ladder on a recoverable loss and says the context was lost', async () => {
     const { actor, answer, lastCall } = start({
-      opening: { ...input().opening, acpSessionId: 'acp-old' },
+      opening: { ...input().opening, acpSessionId: acpSessionIdSchema.parse('acp-old') },
     });
     await flush();
     answer({
@@ -958,6 +959,24 @@ describe('acpSession', () => {
     expect(lastCall()).toMatchObject({ method: 'session/new' });
     answer({ sessionId: 'acp-new' });
     expect(actor.getSnapshot().context).toMatchObject({ acpSessionId: 'acp-new', contextLost: true });
+  });
+
+  /* The agent mints the session id: one no ACP session id parses could never be resumed or recorded, so the open is
+   * abandoned with the agent's failure rather than adopted. */
+  it.each([
+    ['an empty session id', ''],
+    ['a session id over 1024 characters', 's'.repeat(1025)],
+  ])('abandons an open whose session/new answers %s', async (_case, sessionId) => {
+    const { actor, answer, lastCall, parent } = start();
+    await flush();
+    answer({ protocolVersion, agentCapabilities: {} });
+    expect(lastCall()).toMatchObject({ method: 'session/new' });
+    answer({ sessionId });
+    expect(actor.getSnapshot().context.acpSessionId).toBeUndefined();
+    expect(parent.events.map((event) => event.type)).not.toContain('opened');
+    expect(parent.events.find((event) => event.type === 'turnEnded')).toMatchObject({
+      outcome: { ok: false, failure: { code: 'EXTERNAL_AGENT_FAILED' } },
+    });
   });
 });
 
@@ -1053,7 +1072,7 @@ const sampled = (snapshot: AnyMachineSnapshot): AnyEventObject[] => {
 const graph = (withRecord: boolean): PathOptions => ({
   input: input({
     parentRef: undefined,
-    ...(withRecord ? { opening: { ...input().opening, acpSessionId: 'acp-old' } } : {}),
+    ...(withRecord ? { opening: { ...input().opening, acpSessionId: acpSessionIdSchema.parse('acp-old') } } : {}),
   }),
   events: sampled,
   limit: 200_000,

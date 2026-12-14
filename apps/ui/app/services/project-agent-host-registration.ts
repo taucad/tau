@@ -1,4 +1,5 @@
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { registrationProbeChatId } from '@taucad/ui-core/lib/chat-observation-guard';
 import { desktopWorkspaceRoot, localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { probeBrowserAgentHostCapability } from '#services/agent-host-client.js';
@@ -66,8 +67,8 @@ export const registerProjectAgentHost = async (
   attachmentId: string,
 ): Promise<ProjectAgentHostRegistration> => {
   const localHost = localAgentHostId();
-  if (localHost === 'origin') {
-    const client = await openProjectAgentHostChannel('origin', projectId);
+  if (localHost === originAgentHostId) {
+    const client = await openProjectAgentHostChannel(originAgentHostId, projectId);
     try {
       await probeAttach(client);
     } finally {
@@ -94,7 +95,7 @@ export const registerProjectAgentHost = async (
   const heldProject = row?.projectId ?? projectId;
   await bridge.agentHost.retain(workspaceRoot, heldProject, attachmentId);
   try {
-    const client = await openProjectAgentHostChannel('desktop', projectId);
+    const client = await openProjectAgentHostChannel(desktopAgentHostId, projectId);
     try {
       await probeAttach(client);
     } finally {

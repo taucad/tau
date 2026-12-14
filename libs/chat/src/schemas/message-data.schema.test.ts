@@ -29,6 +29,18 @@ describe('acpSessionDataSchema', () => {
       }),
     ).toMatchObject({ commands: [{ input: null }], configOptions: [{ description: null, category: null }] });
   });
+
+  /* The session row names its agent host and the agent's ACP session by their kinds: the agent mints the session id in
+   * its own shape, and only an empty or over-long one is refused. */
+  it('should parse the host and session ids by their kinds', () => {
+    const row = { type: 'acp-session', id: 'state', agentId: 'codex', commands: [], configOptions: [] };
+    expect(
+      acpSessionDataSchema.parse({ ...row, hostId: 'desktop', sessionId: '0b6f1c1e-6a4e-4a4e-9d55-0c1f3c1e2a4b' }),
+    ).toMatchObject({ hostId: 'desktop', sessionId: '0b6f1c1e-6a4e-4a4e-9d55-0c1f3c1e2a4b' });
+    expect(acpSessionDataSchema.safeParse({ ...row, sessionId: '' }).success).toBe(false);
+    expect(acpSessionDataSchema.safeParse({ ...row, sessionId: 's'.repeat(1025) }).success).toBe(false);
+    expect(acpSessionDataSchema.safeParse({ ...row, hostId: 'h'.repeat(257) }).success).toBe(false);
+  });
 });
 
 describe('contextCompactionDataSchema', () => {

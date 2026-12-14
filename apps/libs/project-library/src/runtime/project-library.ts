@@ -35,7 +35,8 @@ import { createActor, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
 import type { QueryClient } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
-import type { CadAgentExecution, Chat, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentExecution, Chat } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { ProjectLocator } from '@taucad/filesystem';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
@@ -210,8 +211,8 @@ export type ProjectLibraryChatPorts = Readonly<{
   adoptLegacyChatPlacement: (
     workingCopyId: WorkingCopyId,
     chatId: ChatId,
-    accept: (hostId: TauAgentHostId) => Promise<boolean>,
-  ) => Promise<TauAgentHostId | undefined>;
+    accept: (hostId: AgentHostId) => Promise<boolean>,
+  ) => Promise<AgentHostId | undefined>;
   touchChatRecency: (workingCopyId: WorkingCopyId, chatId: ChatId, requestedAt: number) => Promise<Chat | undefined>;
   consumeChatStartupRequest: (
     workingCopyId: WorkingCopyId,

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { act, renderHook } from '@testing-library/react';
 import type { AcpSessionData } from '@taucad/chat';
 import type { ChatComposerContextValue } from '#hooks/active-chat-provider.js';
 
 const execution: { current: ChatComposerContextValue['execution']['execution'] } = {
-  current: { kind: 'acp', hostId: 'origin', agentId: 'codex' },
+  current: { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' },
 };
 const setActiveExecution = vi.fn<ChatComposerContextValue['execution']['setActiveExecution']>();
 
@@ -31,7 +33,7 @@ const session = (
   type: 'acp-session',
   id: 'state',
   agentId: 'codex',
-  hostId: 'origin',
+  hostId: originAgentHostId,
   commands: [],
   configOptions,
   ...overrides,
@@ -54,7 +56,7 @@ const thoughtValue = (config: ReturnType<typeof useAgentConfig>): string | boole
 describe('useAgentConfig', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    execution.current = { kind: 'acp', hostId: 'origin', agentId: 'codex' };
+    execution.current = { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' };
   });
 
   it('reads the mode the desktop session runs, not the requested one, from its unstamped record', () => {
@@ -66,7 +68,7 @@ describe('useAgentConfig', () => {
       currentValue,
       options: ['auto', 'acceptEdits'].map((value) => ({ value, name: value })),
     });
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'claude', config: { mode: 'auto' } };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude', config: { mode: 'auto' } };
     /* The desktop launcher records no host; a model without `auto` moved the session to Accept Edits. */
     const { hostId: _hostId, ...unstamped } = session([mode('acceptEdits')], { agentId: 'claude' });
     const { result } = renderConfig({ sessionData: unstamped, status: 'ready', discoveredOptions: [mode('auto')] });
@@ -84,7 +86,7 @@ describe('useAgentConfig', () => {
       currentValue,
       options: ['auto', 'default'].map((value) => ({ value, name: value })),
     });
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'claude' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude' };
     /* The record a new Claude session opens with still reads `default`; Tau moves it to `auto` before the prompt. */
     const { hostId: _hostId, ...opened } = session([mode('default')], { agentId: 'claude' });
     const view = renderConfig({ sessionData: opened, status: 'streaming', discoveredOptions: [mode('auto')] });
@@ -117,7 +119,7 @@ describe('useAgentConfig', () => {
     });
     expect(setActiveExecution).toHaveBeenCalledWith({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'codex',
       config: Object.fromEntries([['thought_level', 'high']]),
     });
@@ -133,13 +135,13 @@ describe('useAgentConfig', () => {
     });
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'codex',
       // eslint-disable-next-line @typescript-eslint/naming-convention -- ACP option IDs retain the provider's wire spelling.
       config: { thought_level: 'high' },
     });
     // eslint-disable-next-line @typescript-eslint/naming-convention -- ACP option IDs retain the provider's wire spelling.
-    execution.current = { kind: 'acp', hostId: 'origin', agentId: 'codex', config: { thought_level: 'high' } };
+    execution.current = { kind: 'acp', hostId: originAgentHostId, agentId: 'codex', config: { thought_level: 'high' } };
     view.rerender({ sessionData: undefined, status: 'ready', discoveredOptions });
     expect(thoughtValue(view.result.current)).toBe('high');
     view.rerender({
@@ -155,7 +157,7 @@ describe('useAgentConfig', () => {
   });
 
   it('should store pre-session permissions in an immutable execution choice and prefer later session controls', () => {
-    execution.current = { kind: 'acp', hostId: 'origin', agentId: 'grok' };
+    execution.current = { kind: 'acp', hostId: originAgentHostId, agentId: 'grok' };
     const permissions: AcpSessionData['configOptions'][number] = {
       type: 'select',
       id: 'tau.grok.permissions',
@@ -176,7 +178,7 @@ describe('useAgentConfig', () => {
     const selected: unknown = setActiveExecution.mock.lastCall?.[0];
     expect(selected).toEqual({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'grok',
       config: { 'tau.grok.permissions': 'always-approve' },
     });
@@ -185,7 +187,7 @@ describe('useAgentConfig', () => {
     });
     expect(selected).toEqual({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'grok',
       config: { 'tau.grok.permissions': 'always-approve' },
     });
@@ -194,11 +196,11 @@ describe('useAgentConfig', () => {
   });
 
   it.each([
-    { hostId: 'origin', agentId: 'codex', model: 'model-a' },
-    { hostId: 'other-host', agentId: 'grok', model: 'model-a' },
-    { hostId: 'origin', agentId: 'grok', model: 'model-b' },
+    { hostId: originAgentHostId, agentId: 'codex', model: 'model-a' },
+    { hostId: agentHostIdSchema.parse('other-host'), agentId: 'grok', model: 'model-a' },
+    { hostId: originAgentHostId, agentId: 'grok', model: 'model-b' },
   ])('should discard pending choices and stale callbacks when execution changes to $hostId/$agentId/$model', (next) => {
-    execution.current = { kind: 'acp', hostId: 'origin', agentId: 'grok', model: 'model-a' };
+    execution.current = { kind: 'acp', hostId: originAgentHostId, agentId: 'grok', model: 'model-a' };
     const view = renderConfig({ sessionData: undefined, status: 'ready', discoveredOptions: [thinking('medium')] });
     const oldSelect = view.result.current.select;
     act(() => {
@@ -224,7 +226,7 @@ describe('useAgentConfig', () => {
   it.each(['other-host', undefined])(
     'should ignore another or unknown session host %s even for the same agent',
     (hostId) => {
-      execution.current = { kind: 'acp', hostId: 'origin', agentId: 'grok' };
+      execution.current = { kind: 'acp', hostId: originAgentHostId, agentId: 'grok' };
       const permissions: AcpSessionData['configOptions'][number] = {
         type: 'select',
         id: 'tau.grok.permissions',
@@ -236,7 +238,10 @@ describe('useAgentConfig', () => {
           { value: 'always-approve', name: 'Always approve' },
         ],
       };
-      const foreign = session([{ ...permissions, currentValue: 'always-approve' }], { agentId: 'grok', hostId });
+      const foreign = session([{ ...permissions, currentValue: 'always-approve' }], {
+        agentId: 'grok',
+        hostId: hostId === undefined ? undefined : agentHostIdSchema.parse(hostId),
+      });
       const view = renderConfig({ sessionData: foreign, status: 'ready', discoveredOptions: [permissions] });
       expect(view.result.current.options).toEqual([permissions]);
       expect(view.result.current.valueOf(permissions)).toBe('ask');
@@ -248,7 +253,7 @@ describe('useAgentConfig', () => {
   );
 
   it('should use selected model reasoning while keeping the same session general controls', () => {
-    execution.current = { kind: 'acp', hostId: 'origin', agentId: 'codex', model: 'model-b' };
+    execution.current = { kind: 'acp', hostId: originAgentHostId, agentId: 'codex', model: 'model-b' };
     const mode: AcpSessionData['configOptions'][number] = {
       type: 'select',
       id: 'mode',
@@ -280,7 +285,7 @@ describe('useAgentConfig', () => {
     });
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'codex',
       model: 'model-b',
       config: Object.fromEntries([['thought_level', 'medium']]),
@@ -290,7 +295,7 @@ describe('useAgentConfig', () => {
   it('shows the agent-confirmed value instead of a stale requested one', () => {
     execution.current = {
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'codex',
       config: Object.fromEntries([['thought_level', 'high']]),
     };
@@ -323,7 +328,7 @@ describe('useAgentConfig', () => {
     expect(thoughtValue(view.result.current)).toBe('medium');
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'codex',
       config: Object.fromEntries([['thought_level', 'medium']]),
     });
@@ -344,14 +349,14 @@ describe('useAgentConfig', () => {
     expect(thoughtValue(view.result.current)).toBe('max');
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'codex',
       config: Object.fromEntries([['thought_level', 'max']]),
     });
   });
 
   it('waits for the turn boundary before acknowledging unchanged startup configuration', () => {
-    const confirmed = session([thinking('medium')], { sessionId: 'session' });
+    const confirmed = session([thinking('medium')], { sessionId: acpSessionIdSchema.parse('session') });
     const view = renderConfig({ sessionData: confirmed, status: 'ready' });
     act(() => {
       view.result.current.select('thought_level', 'high');
@@ -365,17 +370,20 @@ describe('useAgentConfig', () => {
   });
 
   it('drops unsubmitted settings when the session is replaced', () => {
-    const confirmed = session([thinking('medium')], { sessionId: 'session-before' });
+    const confirmed = session([thinking('medium')], { sessionId: acpSessionIdSchema.parse('session-before') });
     const view = renderConfig({ sessionData: confirmed, status: 'ready' });
     act(() => {
       view.result.current.select('thought_level', 'high');
     });
-    view.rerender({ sessionData: { ...confirmed, sessionId: 'session-after' }, status: 'ready' });
+    view.rerender({
+      sessionData: { ...confirmed, sessionId: acpSessionIdSchema.parse('session-after') },
+      status: 'ready',
+    });
 
     expect(thoughtValue(view.result.current)).toBe('medium');
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
-      hostId: 'origin',
+      hostId: originAgentHostId,
       agentId: 'codex',
       config: Object.fromEntries([['thought_level', 'medium']]),
     });

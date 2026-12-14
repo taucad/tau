@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CadAgentExecution } from '@taucad/chat';
@@ -64,7 +65,7 @@ vi.mock('#lib/agent-host-placement.js', () => ({
 
 const { ChatPlacementNotice } = await import('#components/chat/chat-placement-notice.js');
 
-const desktopCodex: CadAgentExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+const desktopCodex: CadAgentExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
 const reason = 'Codex runs in Tau Desktop. Open this chat there, or choose Tau to continue here.';
 
 beforeEach(() => {
@@ -97,7 +98,11 @@ describe('ChatPlacementNotice', () => {
   });
 
   it('should say nothing for a Tau chat on a placement this tab reaches', () => {
-    harness.execution = { kind: 'tau', model: 'anthropic-claude-opus-4.8', hostId: 'loopback:http://127.0.0.1:4100' };
+    harness.execution = {
+      kind: 'tau',
+      model: 'anthropic-claude-opus-4.8',
+      hostId: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100'),
+    };
     harness.unplaceable = undefined;
 
     const { container } = render(<ChatPlacementNotice />);
@@ -106,7 +111,11 @@ describe('ChatPlacementNotice', () => {
   });
 
   it('should not say a chat runs in this tab once it is placed on a host', () => {
-    harness.execution = { kind: 'tau', model: 'anthropic-claude-opus-4.8', hostId: 'dev_studio_mini' };
+    harness.execution = {
+      kind: 'tau',
+      model: 'anthropic-claude-opus-4.8',
+      hostId: agentHostIdSchema.parse('dev_studio_mini'),
+    };
     harness.unplaceable = undefined;
     harness.heldPlacement = 'loopback:http://127.0.0.1:4100';
 
@@ -141,7 +150,7 @@ describe('ChatPlacementNotice', () => {
       kind: 'tau',
       model: 'anthropic-claude-opus-4.8',
       effort: 'high',
-      hostId: 'loopback:http://127.0.0.1:4100',
+      hostId: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100'),
     };
     harness.reachable = () => false;
     render(<ChatPlacementNotice />);
@@ -161,7 +170,7 @@ describe('ChatPlacementNotice', () => {
       kind: 'tau',
       model: 'anthropic-claude-opus-4.8',
       effort: 'high',
-      hostId: 'dev_studio_mini',
+      hostId: agentHostIdSchema.parse('dev_studio_mini'),
     };
     render(<ChatPlacementNotice />);
 
@@ -176,7 +185,12 @@ describe('ChatPlacementNotice', () => {
 
   /* A page a daemon may have served reaches `origin` only once discovery says so: until then it runs here. */
   it('should continue with Tau on this tab when the origin has not been found to host Tau', async () => {
-    harness.lastTauExecution = { kind: 'tau', model: 'anthropic-claude-opus-4.8', effort: 'high', hostId: 'origin' };
+    harness.lastTauExecution = {
+      kind: 'tau',
+      model: 'anthropic-claude-opus-4.8',
+      effort: 'high',
+      hostId: originAgentHostId,
+    };
     render(<ChatPlacementNotice />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Continue here with Tau' }));
@@ -189,7 +203,12 @@ describe('ChatPlacementNotice', () => {
   });
 
   it('should continue with Tau on the origin once discovery found it hosts Tau', async () => {
-    harness.lastTauExecution = { kind: 'tau', model: 'anthropic-claude-opus-4.8', effort: 'high', hostId: 'origin' };
+    harness.lastTauExecution = {
+      kind: 'tau',
+      model: 'anthropic-claude-opus-4.8',
+      effort: 'high',
+      hostId: originAgentHostId,
+    };
     harness.now = () => true;
     render(<ChatPlacementNotice />);
 
@@ -216,7 +235,11 @@ describe('ChatPlacementNotice', () => {
   });
 
   it('should leave once this tab is handed the daemon the chat is pinned to', () => {
-    harness.execution = { kind: 'acp', hostId: 'loopback:http://127.0.0.1:4100', agentId: 'codex' };
+    harness.execution = {
+      kind: 'acp',
+      hostId: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100'),
+      agentId: 'codex',
+    };
     render(<ChatPlacementNotice />);
     expect(screen.getByRole('status')).toBeInTheDocument();
 

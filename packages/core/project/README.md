@@ -97,6 +97,15 @@ which parses what it generates.
 | `TurnId`, `turnIdSchema`, `turnIdOf`                | One turn: its user message's id (`turnIdOf`), or its run's id when it has none.                               |
 | `ToolCallId`, `toolCallIdSchema`                    | One tool call, in whatever shape the model provider gave it.                                                  |
 
+`@taucad/project-core/agent-host-id` declares the agent host id kind, the place a chat's turn runs (`@taucad/agent-host/wire` re-exports it). It is opaque: any characters, 1 to 256 of them.
+
+| Exports                                   | Purpose                                                                                                   |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `AgentHostId`, `agentHostIdSchema`        | One agent host: `origin`, `desktop`, a `loopback:` daemon named by its origin, or a paired device's id.   |
+| `originAgentHostId`, `desktopAgentHostId` | The two reserved hosts: the daemon that served the page and the desktop app's launcher, each parsed once. |
+
+`@taucad/project-core/acp-session-id` declares `AcpSessionId` and `acpSessionIdSchema`: one session an external agent opened over the Agent Client Protocol, in whatever shape the agent minted it. It is opaque: any characters, 1 to 1024 of them. An ACP frame keeps the protocol's own string; Tau parses the id where it records or resumes the session.
+
 `@taucad/project-core/checkout-id` declares the two ids a checkout comparison names, as opaque kinds kept apart by their brands: `CheckoutId` and `checkoutIdSchema` (the live checkout or a linked one), and `TreeId` and `treeIdSchema` (a git tree object id). `@taucad/project-core/revision-id` brands one immutable revision: `RevisionId`, validated by `revisionId`.
 
 `@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.

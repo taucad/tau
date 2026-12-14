@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CadAgentExecution } from '@taucad/chat';
@@ -112,7 +113,7 @@ describe('CaptureViewControl', () => {
 
   it('should admit a viewer capture for a local ACP agent without a Tau model row', async () => {
     mockSelectedModel = { name: 'Stale Tau' };
-    mockExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    mockExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     const user = userEvent.setup();
     render(<CaptureViewControl />);
     await user.click(screen.getByTestId('capture-button'));

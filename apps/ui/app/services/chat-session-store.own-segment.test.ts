@@ -5,6 +5,7 @@
  * (HA-I7). The harness rows these stand for are named in each test (blueprint "Regression harness (HA0)").
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import type { Chat as ChatEntity } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
@@ -259,7 +260,7 @@ describe('the whole pick deferred while an own run is unsettled (HA-I7)', () => 
 
       chat.session.persistenceActorRef.send({
         type: 'setActiveExecution',
-        execution: { kind: 'tau', model: 'model-picked', hostId: 'paired-computer' },
+        execution: { kind: 'tau', model: 'model-picked', hostId: agentHostIdSchema.parse('paired-computer') },
       });
       await new Promise((resolve) => {
         setTimeout(resolve, 100);
@@ -328,7 +329,7 @@ const queuedGesture = (id: string): Extract<ChatTurnGesture, { kind: 'send' }> =
 const pick = (session: ReturnType<typeof open>['session'], model: string): void => {
   session.persistenceActorRef.send({
     type: 'setActiveExecution',
-    execution: { kind: 'tau', model, hostId: 'paired-computer' },
+    execution: { kind: 'tau', model, hostId: agentHostIdSchema.parse('paired-computer') },
   });
 };
 const executionWrites = (deps: ReturnType<typeof createStore>['deps']): number =>
@@ -340,7 +341,7 @@ describe('locality is the placement, not the folder (HA-I1, residual R1)', () =>
     const disk = createDisk({ [recordPath]: '{"id":"chat_own"}', [ownLog]: settledLog });
     const { store } = createStore(
       disk,
-      record({ activeExecution: { kind: 'tau', model: 'm', hostId: 'paired-computer' } }),
+      record({ activeExecution: { kind: 'tau', model: 'm', hostId: agentHostIdSchema.parse('paired-computer') } }),
     );
     const reads = { count: 0 };
     const chat = open(store, quietHost([], reads));
@@ -359,7 +360,7 @@ describe('locality is the placement, not the folder (HA-I1, residual R1)', () =>
     const disk = createDisk({ [recordPath]: '{"id":"chat_own"}', [ownLog]: unsettledLog });
     const { store, deps } = createStore(
       disk,
-      record({ activeExecution: { kind: 'tau', model: 'm', hostId: 'paired-computer' } }),
+      record({ activeExecution: { kind: 'tau', model: 'm', hostId: agentHostIdSchema.parse('paired-computer') } }),
     );
     const chat = open(store, quietHost([]));
     try {
@@ -394,7 +395,9 @@ describe('the own source decides locality and follows the file (HA-I1)', () => {
       await settle();
       expect(reads.count).toBe(0);
       deps.getChat.mockResolvedValue(
-        record({ activeExecution: { kind: 'tau', model: 'model-picked', hostId: 'paired-computer' } }),
+        record({
+          activeExecution: { kind: 'tau', model: 'model-picked', hostId: agentHostIdSchema.parse('paired-computer') },
+        }),
       );
       pick(chat.session, 'model-picked');
       await vi.waitFor(() => {
@@ -426,12 +429,12 @@ describe('the own source decides locality and follows the file (HA-I1)', () => {
       });
       chat.session.persistenceActorRef.send({
         type: 'setActiveExecution',
-        execution: { kind: 'tau', model: 'model-a', hostId: 'loopback:a' },
+        execution: { kind: 'tau', model: 'model-a', hostId: agentHostIdSchema.parse('loopback:a') },
       });
       await settle();
       chat.session.persistenceActorRef.send({
         type: 'setActiveExecution',
-        execution: { kind: 'tau', model: 'model-b', hostId: 'loopback:b' },
+        execution: { kind: 'tau', model: 'model-b', hostId: agentHostIdSchema.parse('loopback:b') },
       });
       await settle();
       gate.resolve(undefined);
@@ -658,7 +661,12 @@ describe('the in-page attach after a stale span (HA-I5)', () => {
   it('should route attach in-page once the span completes, and back off while the run stays unsettled', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const disk = createDisk({ [recordPath]: '{"id":"chat_own"}', [ownLog]: unsettledLog });
-    await writeChatPlacement({ client: disk, routeKey: projectId, chatId, placement: 'loopback:serve' });
+    await writeChatPlacement({
+      client: disk,
+      routeKey: projectId,
+      chatId,
+      placement: agentHostIdSchema.parse('loopback:serve'),
+    });
     const { store } = createStore(disk);
     const commands: HostCommand[] = [];
     const host = quietHost(commands);

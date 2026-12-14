@@ -1,4 +1,6 @@
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatId, CommandAnswer, HostCommand, ReadAnswer } from '@taucad/agent-host/wire';
 import { ChatSessionStore } from '#services/chat-session-store.js';
@@ -402,7 +404,7 @@ describe('ChatSessionStore.observe', () => {
     });
     const attachedCancel = async (
       options: Readonly<{
-        placement: (chatId: string) => Promise<{ hostId: string | undefined } | undefined>;
+        placement: (chatId: string) => Promise<{ hostId: AgentHostId | undefined } | undefined>;
         hostCommand: (command: HostCommand) => Promise<CommandAnswer>;
         chatId: ChatId;
         runId?: string;
@@ -481,7 +483,7 @@ describe('ChatSessionStore.observe', () => {
     it('dials its own connection when the chat now runs on another host', async () => {
       const { connect, close, hostCommand, dispose } = await attachedCancel({
         chatId: testChatId('chat_moved'),
-        placement: async () => ({ hostId: 'daemon-elsewhere' }),
+        placement: async () => ({ hostId: agentHostIdSchema.parse('daemon-elsewhere') }),
         hostCommand: applied,
       });
       expect(hostCommand).toHaveBeenCalledOnce();

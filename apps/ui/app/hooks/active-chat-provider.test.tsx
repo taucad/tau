@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1237,7 +1238,10 @@ describe('ActiveChatProvider', () => {
 
     it('should persist the chosen reasoning level on the chat execution, keeping its model', async () => {
       harness.getChat.mockResolvedValue(
-        makeChat({ id: 'chat_effort', activeExecution: { kind: 'tau', model: 'old-model', hostId: 'dev_studio' } }),
+        makeChat({
+          id: 'chat_effort',
+          activeExecution: { kind: 'tau', model: 'old-model', hostId: agentHostIdSchema.parse('dev_studio') },
+        }),
       );
 
       const { result } = renderHook(() => useChatComposer(), {

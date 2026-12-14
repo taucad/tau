@@ -1,4 +1,5 @@
 import { memo, useCallback, useMemo } from 'react';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ReactNode } from 'react';
 import { Bot, Check, Server } from 'lucide-react';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
@@ -12,7 +13,8 @@ import { daemonPlacementOf, localAgentHostId, placementRungOf } from '#lib/agent
 import { externalAgentRefusalReasons } from '@taucad/chat-ui/utils/external-agent';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import { withoutHostId, withTauExecutionModel } from '@taucad/chat-ui/utils/chat-execution';
-import type { CadAgentExecution, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentExecution } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 
 type TauTarget = {
   readonly key: 'tau';
@@ -53,7 +55,7 @@ type ChatExecutionSelectorProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'ch
  * the turn; it never silently runs somewhere else.
  */
 const tauTarget: TauTarget = { key: 'tau', kind: 'tau', label: 'Tau' };
-const tauHostKey = (hostId: TauAgentHostId): string => `tau-host:${encodeURIComponent(hostId)}`;
+const tauHostKey = (hostId: AgentHostId): string => `tau-host:${encodeURIComponent(hostId)}`;
 
 /**
  * A daemon's row label.
@@ -64,7 +66,7 @@ const tauHostKey = (hostId: TauAgentHostId): string => `tau-host:${encodeURIComp
  * two of them apart.
  */
 const tauHostLabel = (placement: AgentHostPlacementTarget): string =>
-  placement.hostId === 'desktop' ? 'Tau' : `Tau Host · ${placement.label}`;
+  placement.hostId === desktopAgentHostId ? 'Tau' : `Tau Host · ${placement.label}`;
 
 const tauHostTarget = (placement: AgentHostPlacementTarget): TauHostTarget => ({
   key: tauHostKey(placement.hostId),
@@ -74,7 +76,7 @@ const tauHostTarget = (placement: AgentHostPlacementTarget): TauHostTarget => ({
   ...(placement.workspaceRoot === '' ? {} : { note: placement.workspaceRoot }),
 });
 
-const acpAgentKey = (hostId: TauAgentHostId, agentId: string): string =>
+const acpAgentKey = (hostId: AgentHostId, agentId: string): string =>
   `acp:${encodeURIComponent(hostId)}:${encodeURIComponent(agentId)}`;
 
 /**
@@ -112,7 +114,7 @@ const localExecution = (execution: CadAgentExecution): CadAgentExecution =>
 
 /** Launcher 2's own row — the one the desktop tier drives by label and test id. */
 const isDesktopRow = (target: ExecutionTarget): target is TauHostTarget =>
-  target.kind === 'tau-host' && target.placement.hostId === 'desktop' && target.agentId === undefined;
+  target.kind === 'tau-host' && target.placement.hostId === desktopAgentHostId && target.agentId === undefined;
 
 const placementTargets = (placement: AgentHostPlacementTarget): readonly TauHostTarget[] => [
   tauHostTarget(placement),
@@ -267,7 +269,7 @@ export const ChatExecutionSelector = memo(function ({
         if (!hostTarget.placement.online || hostTarget.agent?.refusal !== undefined) {
           return;
         }
-        const placeOn = (hostId: TauAgentHostId): void => {
+        const placeOn = (hostId: AgentHostId): void => {
           /* An external agent carries no *Tau* model: it runs on its own
            * subscription, in its own model namespace (VI3), so the row is
            * seeded with the model the host probed as that agent's current one

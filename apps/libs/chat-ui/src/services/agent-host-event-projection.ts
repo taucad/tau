@@ -11,12 +11,14 @@ import {
 } from '@taucad/agent-host/wire';
 import type { ChatId, ProviderPermission } from '@taucad/agent-host/wire';
 import type { AcpSessionData, BillingInvocationStatus, MyUIMessage, ShellApprovalPayload } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import {
   acpActivityDataSchema,
   acpSessionDataSchema,
   billingInvocationStatusSchema,
   shellApprovalPayloadSchema,
   usageDataSchema,
+  withUnreadableAcpSessionIdsDropped,
 } from '@taucad/chat';
 import { errorCategoryTitles, httpStatusToCategory } from '@taucad/chat/utils';
 import { errorCategory } from '@taucad/types/constants';
@@ -529,7 +531,8 @@ const assistantChunks = (
     }
     if (value['type'] === 'acp-session') {
       const id = `${message.id}:acp-session:${String(index)}`;
-      const parsed = acpSessionDataSchema.safeParse({ ...value, id });
+      // An id this build does not read costs the session that id alone, as it does a stored part.
+      const parsed = acpSessionDataSchema.safeParse(withUnreadableAcpSessionIdsDropped({ ...value, id }));
       if (parsed.success) {
         chunks.push({ type: 'data-acp-session', id, data: parsed.data });
       }
@@ -682,7 +685,7 @@ const messageChunks = (
 export const latestAcpSessionData = (
   messages: readonly MyUIMessage[],
   agentId: string,
-  hostId?: string,
+  hostId?: AgentHostId,
 ): AcpSessionData | undefined => {
   for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex--) {
     const parts = messages[messageIndex]?.parts ?? [];

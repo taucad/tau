@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi, beforeEach } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { CadAgentConfigInput, ChatSnapshot, ContextPayload } from '@taucad/chat';
+import type { CadAgentConfig, ChatSnapshot, ContextPayload } from '@taucad/chat';
 import type { GoalId, LanguageId, PersonField } from '@taucad/preferences';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import type { KernelId } from '@taucad/types/constants';
@@ -362,7 +363,9 @@ describe('useCadAgentConfig', () => {
 
     // The dispatch arrives after discovery has already given up, so nothing
     // will ever publish that host's key: it must refuse now, not in 20 seconds.
-    await expect(awaitAgentHostAvailability({ projectId: 'project-test', hostId: 'device-1' }, 50)).resolves.toEqual({
+    await expect(
+      awaitAgentHostAvailability({ projectId: 'project-test', hostId: agentHostIdSchema.parse('device-1') }, 50),
+    ).resolves.toEqual({
       status: 'unavailable',
       reason: 'That computer is offline. Start `tau serve` on it.',
     });
@@ -371,7 +374,9 @@ describe('useCadAgentConfig', () => {
   it('should judge a desktop placement by its discovery, never refuse it by build', async () => {
     /* XD2: a Tau chat's stored `desktop` placement is local placement on every device, so admission never asks for
      * it off-desktop; an external agent's refusal is decided from its execution before this wait. */
-    await expect(awaitAgentHostAvailability({ projectId: 'project-test', hostId: 'desktop' }, 10)).resolves.toEqual({
+    await expect(
+      awaitAgentHostAvailability({ projectId: 'project-test', hostId: desktopAgentHostId }, 10),
+    ).resolves.toEqual({
       status: 'unavailable',
       reason: 'That computer didn’t answer in time.',
     });
@@ -382,9 +387,9 @@ describe('useCadAgentConfig', () => {
      * left its message behind, then the person signed in and sent a turn on a
      * project whose key nothing has published yet. */
     directoryHarness.outage = 'Tau Host refused the request (UNAUTHORIZED).';
-    const settled = awaitAgentHostAvailability({ projectId: 'project-test', hostId: 'desktop' }, 1000);
+    const settled = awaitAgentHostAvailability({ projectId: 'project-test', hostId: desktopAgentHostId }, 1000);
     directoryHarness.listings = [
-      [{ hostId: 'desktop', rung: 'in-process', label: 'This computer', workspaceRoot: '', online: true }],
+      [{ hostId: desktopAgentHostId, rung: 'in-process', label: 'This computer', workspaceRoot: '', online: true }],
     ];
 
     renderHook(() => useAgentHostPlacements());
@@ -394,7 +399,7 @@ describe('useCadAgentConfig', () => {
 
   it('should not refuse a loopback daemon handed over by URL over a pairing directory outage', async () => {
     directoryHarness.outage = 'Tau Host refused the request (UNAUTHORIZED).';
-    const hostId = 'loopback:http://127.0.0.1:7180';
+    const hostId = agentHostIdSchema.parse('loopback:http://127.0.0.1:7180');
     const settled = awaitAgentHostAvailability({ projectId: 'project-test', hostId }, 1000);
     directoryHarness.listings = [[{ hostId, rung: 5, label: 'studio-mini', workspaceRoot: '/w', online: true }]];
 
@@ -405,7 +410,10 @@ describe('useCadAgentConfig', () => {
 
   it('settles a dispatch already waiting when the directory fails under it', async () => {
     // The seeded first turn waits on its host before discovery answers.
-    const settled = awaitAgentHostAvailability({ projectId: 'project-test', hostId: 'device-1' }, 50);
+    const settled = awaitAgentHostAvailability(
+      { projectId: 'project-test', hostId: agentHostIdSchema.parse('device-1') },
+      50,
+    );
 
     renderHook(() => useAgentHostPlacements());
 
@@ -419,7 +427,7 @@ describe('useCadAgentConfig', () => {
     directoryHarness.incomplete = true;
     const recovered = [
       {
-        hostId: 'desktop',
+        hostId: desktopAgentHostId,
         rung: 'in-process',
         label: 'This computer',
         workspaceRoot: '',
@@ -448,7 +456,7 @@ describe('useCadAgentConfig', () => {
      * re-discovery has the agent back, but only a fresh listing carries it to a
      * window that is already open. */
     const host = (agent: Readonly<Record<string, unknown>>) => ({
-      hostId: 'desktop',
+      hostId: desktopAgentHostId,
       rung: 'in-process',
       label: 'This computer',
       workspaceRoot: '',
@@ -628,7 +636,7 @@ describe('the person field', () => {
     personHarness.profile = { version: 1, goals: ['art'], languages: [] };
     mountSwitch(true);
     useChatComposerMock.mockReturnValue(
-      buildComposer({ execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' } }),
+      buildComposer({ execution: { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' } }),
     );
 
     const { result } = renderHook(() => useCadAgentConfig());
@@ -637,11 +645,11 @@ describe('the person field', () => {
   });
 
   it('should keep the two enums in step with setup', () => {
-    expectTypeOf<NonNullable<CadAgentConfigInput['person']>['makes'][number]>().toEqualTypeOf<
+    expectTypeOf<NonNullable<CadAgentConfig['person']>['makes'][number]>().toEqualTypeOf<
       Exclude<GoalId, 'exploring'>
     >();
-    expectTypeOf<NonNullable<CadAgentConfigInput['person']>['reads'][number]>().toEqualTypeOf<LanguageId>();
-    expectTypeOf<PersonField>().toEqualTypeOf<NonNullable<CadAgentConfigInput['person']>>();
+    expectTypeOf<NonNullable<CadAgentConfig['person']>['reads'][number]>().toEqualTypeOf<LanguageId>();
+    expectTypeOf<PersonField>().toEqualTypeOf<NonNullable<CadAgentConfig['person']>>();
   });
 });
 
@@ -652,7 +660,7 @@ describe('the prose style', () => {
     expect(useChatSnapshotMock).toHaveBeenLastCalledWith('replicad');
 
     useChatComposerMock.mockReturnValue(
-      buildComposer({ execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' } }),
+      buildComposer({ execution: { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' } }),
     );
     const external = renderHook(() => useCadAgentConfig());
     expect('proseStyle' in external.result.current).toBe(false);

@@ -2,7 +2,8 @@
 
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { createAsyncLogic, setup, types } from 'xstate';
-import type { CadAgentExecution, Chat, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentExecution, Chat } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ChatError } from '@taucad/types';
 import type { KernelId, KernelPreference } from '@taucad/types/constants';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
@@ -40,7 +41,7 @@ export type ChatPersistenceMachineContext = {
    * This device's placement for the chat that this tab cannot reach (a loopback daemon another tab was handed, or
    * `origin` on a page no daemon served), so `activeExecution` runs locally instead and the composer says so (XD2).
    */
-  heldPlacement?: TauAgentHostId;
+  heldPlacement?: AgentHostId;
   /**
    * The person chose `activeExecution` and it is not written yet. A change of where the chat runs that only this tab's
    * reach made (`placementReachable`, `placementUnreachable`) goes through the same persistence step, which moves the
@@ -54,7 +55,7 @@ export type ChatPersistenceMachineContext = {
 };
 
 /** What loading a chat answers: its row, or `undefined` when it has none yet. @public */
-export type ChatLoadOutput = Readonly<{ chat: Chat | undefined; heldPlacement?: TauAgentHostId | undefined }>;
+export type ChatLoadOutput = Readonly<{ chat: Chat | undefined; heldPlacement?: AgentHostId | undefined }>;
 
 type ChatPersistenceMachineEvents =
   | { type: 'setActiveChatId'; chatId: ChatId }
@@ -69,7 +70,7 @@ type ChatPersistenceMachineEvents =
   | { type: 'placementReachable'; execution: CadAgentExecution }
   /** A placement applied before its reach was known turned out unreachable: the chat runs here, holding it if it is
    * this device's own (XD2). */
-  | { type: 'placementUnreachable'; execution: CadAgentExecution; heldPlacement?: TauAgentHostId }
+  | { type: 'placementUnreachable'; execution: CadAgentExecution; heldPlacement?: AgentHostId }
   | { type: 'setActiveKernel'; kernel: KernelId | undefined }
   | { type: 'setKernelPreference'; preference: KernelPreference };
 
@@ -80,7 +81,7 @@ type ChatPersistenceMachineEvents =
 const stillHeld = (
   context: ChatPersistenceMachineContext,
   execution: CadAgentExecution | undefined,
-): TauAgentHostId | undefined =>
+): AgentHostId | undefined =>
   execution?.kind === 'tau' && execution.hostId === undefined ? context.heldPlacement : undefined;
 
 /** The chat an actor reads or writes. */
@@ -92,7 +93,7 @@ type PersistActiveExecutionInput = {
   chatId: ChatId;
   activeExecution: CadAgentExecution | undefined;
   /** The placement this tab holds but cannot reach, which a local choice leaves in place for the tab that can. */
-  heldPlacement: TauAgentHostId | undefined;
+  heldPlacement: AgentHostId | undefined;
   /** Write the execution (the person chose it); else only follow it, as for a change of this tab's reach. */
   persist: boolean;
 };

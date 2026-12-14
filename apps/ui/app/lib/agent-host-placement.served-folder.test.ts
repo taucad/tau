@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import {
   AgentHostPlacementError,
   assertOriginServesProject,
@@ -137,7 +138,7 @@ const recordingSocket =
 describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
   it('should name the project root and id on the origin upgrade, as desktop names them to its launcher', async () => {
     const urls: string[] = [];
-    const client = await openProjectAgentHostChannel('origin', 'prj_1', {
+    const client = await openProjectAgentHostChannel(originAgentHostId, 'prj_1', {
       origin: 'http://127.0.0.1:7777',
       createSocket: recordingSocket(urls),
       /* A migrated row: its key is its project id. */
@@ -156,7 +157,7 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
   it('should name the row’s project id on the origin upgrade for a working copy dialled by its minted key', async () => {
     const urls: string[] = [];
     const readConfig = config(diskProject('/Users/x/parts', 'lamp'));
-    const client = await openProjectAgentHostChannel('origin', 'wc_copy', {
+    const client = await openProjectAgentHostChannel(originAgentHostId, 'wc_copy', {
       origin: 'http://127.0.0.1:7777',
       createSocket: recordingSocket(urls),
       readConfig,
@@ -169,7 +170,7 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
 
   it('should tell the desktop launcher the row’s project id and the working copy’s route key apart', async () => {
     const connect = vi.fn(async () => new MessageChannel().port1 as unknown as MessagePort);
-    const client = await openProjectAgentHostChannel('desktop', 'wc_copy', {
+    const client = await openProjectAgentHostChannel(desktopAgentHostId, 'wc_copy', {
       bridge: () => ({ agentHost: { connect } }),
       machinesSetting: async () => false,
       readConfig: config(diskProject('/Users/x/parts', 'lamp')),
@@ -185,7 +186,7 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
   it('should name the project id its row read at the folder, not a minted copy’s route key', async () => {
     const urls: string[] = [];
     const readConfig = config({ ...diskProject('/Users/x/parts', 'lamp'), projectId: 'proj_2' });
-    const client = await openProjectAgentHostChannel('origin', 'wc_mintedservedcopy00000', {
+    const client = await openProjectAgentHostChannel(originAgentHostId, 'wc_mintedservedcopy00000', {
       origin: 'http://127.0.0.1:7777',
       createSocket: recordingSocket(urls),
       readConfig,
@@ -201,7 +202,7 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
 
   it('should dial the origin by id alone for a project with no root on disk, so its chats stay readable', async () => {
     const urls: string[] = [];
-    const client = await openProjectAgentHostChannel('origin', 'proj_1', {
+    const client = await openProjectAgentHostChannel(originAgentHostId, 'proj_1', {
       origin: 'http://127.0.0.1:7777',
       createSocket: recordingSocket(urls),
       readConfig: config(browserProject),

@@ -8,6 +8,9 @@ import { transportFailureDiagnosticType } from '#harness/session-record.js';
 import { isAbandonedTurn } from '#log/event-types.js';
 import { toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { reduceEventLog } from '#log/reducer.js';
 import type { LogRowBody } from '#log/chat-ledger.js';
 import type { AgentLogEvent, JsonObject, JsonValue, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
@@ -141,6 +144,32 @@ export const externalTurnOf = (
 };
 
 /**
+ * The host an external run's agent selector names (`config.agent.hostId`), parsed. A selector with no host id, or one
+ * that is not text, names no host, as always. One whose host id is text this build does not read is unreadable: the
+ * admission refuses such a host id, so only a stored selector carries one. It is reported, and its run is read as
+ * another host's, never as naming no host, which would match every host's records.
+ *
+ * @param agent - The run's agent selector, as admitted or stored.
+ * @returns Whether its host is readable, and the host it names, if any.
+ */
+export const selectedHostOf = (
+  agent: Readonly<Record<string, JsonValue | undefined>>,
+): Readonly<{ readable: true; hostId: AgentHostId | undefined }> | Readonly<{ readable: false }> => {
+  const { hostId } = agent;
+  if (typeof hostId !== 'string') {
+    return { readable: true, hostId: undefined };
+  }
+  const parsed = agentHostIdSchema.safeParse(hostId);
+  if (!parsed.success) {
+    console.warn(
+      `[agent-host] An external agent's selector names a host id this build does not read; it remembers no session.`,
+    );
+    return { readable: false };
+  }
+  return { readable: true, hostId: parsed.data };
+};
+
+/**
  * The session one agent last held in this chat, across every run in its log.
  *
  * Deliberately *not* {@link externalTurnOf}: that one answers "is the last run
@@ -165,7 +194,7 @@ export const externalSessionOf = (
     hostId,
     deviceId,
     turnId,
-  }: Readonly<{ hostId?: string | undefined; deviceId?: string | undefined; turnId?: TurnId | undefined }> = {},
+  }: Readonly<{ hostId?: AgentHostId | undefined; deviceId?: string | undefined; turnId?: TurnId | undefined }> = {},
 ): (JsonObject & ExternalSessionState) | undefined => {
   /* Reduced, not raw: `remember` records the session id by *replacing* the
    * user message's envelope, so only the reducer's view carries it. */
@@ -192,9 +221,20 @@ export const externalSessionOf = (
     ) {
       continue;
     }
-    const { kind: _kind, runKind: _runKind, ...state } = marker;
+    const { kind: _kind, runKind: _runKind, acpSessionId: recorded, ...state } = marker;
+    /* A marker whose session id does not parse still ends the agent's earlier session here: its turn opened another,
+     * so it is read without a session id and the runner opens a fresh one, never resuming the earlier session (the
+     * same rule the ACP runner's handoff keeps). An empty id is the session machine's own mark for a session it never
+     * opened, so it is read the same way without a report; any other id is one this build reads more strictly. */
+    const acpSessionId = acpSessionIdSchema.safeParse(recorded);
+    if (!acpSessionId.success && recorded !== '') {
+      console.warn(
+        `[agent-host] The ${agentId} session recorded on message ${message.id} names a session id this build does not read; a fresh session opens.`,
+      );
+    }
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- `agentId` is checked above and every other field is optional.
-    return state as JsonObject & ExternalSessionState;
+    return (acpSessionId.success ? { ...state, acpSessionId: acpSessionId.data } : state) as JsonObject &
+      ExternalSessionState;
   }
   return undefined;
 };

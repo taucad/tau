@@ -147,6 +147,16 @@ test('opens a named view through the desktop utility MCP endpoint and renders it
     const frontTab = page.locator('.dv-tab[data-tab-panel-id="front"]');
     await expectVisible(frontTab, 120_000);
     expect(await frontTab.locator('.dockview-tab-title').textContent()).toBe('main.scad');
+    /* The finished turn rests folded behind its "Worked for …" line (#2860); its arrangements fold under one
+     * "Arranged the workbench" line inside it. */
+    await page
+      .getByRole('button', { name: /^Worked\b/u })
+      .last()
+      .click();
+    await page
+      .getByRole('button', { name: /^Arranged the workbench/u })
+      .last()
+      .click();
     const arrangeCard = page
       .locator('[data-variant="minimal"][data-status="ready"]')
       .filter({ has: page.getByRole('button', { name: /^Arranged 1 view/u }) });

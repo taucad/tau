@@ -25,7 +25,8 @@ import type { GrokNotification } from '#acp/grok-notifications.js';
 import type { GrokModels } from '#acp/grok-models.js';
 import type { JsonObject } from '@taucad/agent-host';
 import type { GrokPromptUsage } from '#acp/grok-usage.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema, chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import type { AcpSessionId } from '@taucad/agent-host/wire';
 
 const json = <T>() => z.custom<T>();
 
@@ -33,6 +34,19 @@ const failureSchema = json<AcpFailure>();
 const lendSchema = json<AcpLend>();
 
 /** Events `acpSession` takes (MC-R30). */
+/**
+ * The session id an agent's `session/new` answer gave, parsed by its kind, or `undefined` when none parses: one that
+ * could never be resumed or recorded. Here rather than in the machine, which imports values only from `xstate` and its
+ * own modules (MC-R2).
+ *
+ * @param sessionId - The id as the agent sent it.
+ * @returns The ACP session id, or `undefined`.
+ */
+export const parseAcpSessionId = (sessionId: string): AcpSessionId | undefined => {
+  const parsed = acpSessionIdSchema.safeParse(sessionId);
+  return parsed.success ? parsed.data : undefined;
+};
+
 export const childEventSchemas = {
   /* From the parent (or `openAcpSession`). */
   lend: z.object({ lend: lendSchema }),
@@ -92,7 +106,7 @@ export const childContextSchema = z.object({
   /* The mode Tau last chose by default (PR5); `null` once the person picked one; absent until a turn decides. */
   defaultModeId: z.string().nullable().optional(),
   /* The session the record names until the restore ladder answers; then the one this child prompts. */
-  acpSessionId: z.string().optional(),
+  acpSessionId: acpSessionIdSchema.optional(),
   contextLost: z.boolean(),
   /** Request whose prompt was dispatched; cleared for every new lend. */
   promptedRequestId: z.string().optional(),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { agentHostIdSchema, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { mockDeep } from 'vitest-mock-extended';
 import { Reflector } from '@nestjs/core';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -25,7 +26,7 @@ const generatorBody = (profile: 'project_name' | 'commit_name'): ChatTurnRequest
 const cadBody = (): ChatTurnRequest => ({
   id: 'chat_1',
   projectId,
-  execution: { hostId: 'host_1', workspaceId: 'workspace_1', baseRevisionId: 'rev_1' },
+  execution: { hostId: agentHostIdSchema.parse('host_1'), workspaceId: 'workspace_1', baseRevisionId: 'rev_1' },
   admission: { version: 1, idempotencyKey: chatAdmissionKeySchema.parse('request_chat_1_00000000') },
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }],
   agent: {
@@ -131,7 +132,7 @@ describe('ChatController after the API chat plane deletion', () => {
 
   it.each([
     ['tau', { kind: 'tau', model: 'openai-gpt-5.5' }],
-    ['acp', { kind: 'acp', hostId: 'origin', agentId: 'codex' }],
+    ['acp', { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' }],
   ] as const)('refuses a %s CAD turn with a typed placement error', async (_kind, execution) => {
     const { controller, chatService } = harness();
     const request = cadBody();

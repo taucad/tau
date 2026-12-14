@@ -1,6 +1,6 @@
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { maxSnapshotManifestBytes } from '@taucad/chat';
-import type { CadAgentConfigInput, ChatSnapshot } from '@taucad/chat';
+import type { CadAgentConfig, ChatSnapshot } from '@taucad/chat';
 import { cadReferenceToken } from '@taucad/chat/references';
 import type { CadReference } from '@taucad/chat/references';
 import { describe, expect, it } from 'vitest';
@@ -58,7 +58,7 @@ const resolvedModel = {
 describe('browser agent host snapshot context', () => {
   it('admits the complete workbench snapshot as lower-trust data on the next Tau turn', () => {
     const snapshot: ChatSnapshot = { workbench };
-    const agent: CadAgentConfigInput = {
+    const agent: CadAgentConfig = {
       profile: 'cad',
       execution: { kind: 'tau', model: 'openai-gpt-5.5' },
       kernel: 'replicad',
@@ -223,7 +223,7 @@ describe('browser agent host snapshot context', () => {
       },
     };
     const text = `Hide ${cadReferenceToken(chip)}`;
-    const agent: CadAgentConfigInput = {
+    const agent: CadAgentConfig = {
       profile: 'cad',
       execution: { kind: 'tau', model: 'openai-gpt-5.5' },
       kernel: 'replicad',

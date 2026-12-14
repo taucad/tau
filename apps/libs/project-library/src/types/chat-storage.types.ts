@@ -5,7 +5,8 @@
  * @module
  */
 import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
-import type { Chat, TauAgentHostId } from '@taucad/chat';
+import type { Chat } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
@@ -100,8 +101,8 @@ export type ChatStorage = {
   adoptLegacyChatPlacement?(
     workingCopyId: WorkingCopyId,
     chatId: ChatId,
-    accept: (hostId: TauAgentHostId) => Promise<boolean>,
-  ): Promise<TauAgentHostId | undefined>;
+    accept: (hostId: AgentHostId) => Promise<boolean>,
+  ): Promise<AgentHostId | undefined>;
   /** Advance user-action recency monotonically. */
   touchChatRecency(workingCopyId: WorkingCopyId, chatId: ChatId, requestedAt: number): Promise<Chat | undefined>;
   /**

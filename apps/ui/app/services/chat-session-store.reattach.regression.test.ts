@@ -8,6 +8,7 @@
  * build, are inventoried in Brain `artifacts/host-attachment-reliability/ha0-results.md`.
  */
 import { readFileSync } from 'node:fs';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Chat as ChatEntity } from '@taucad/chat';
 import type { HostCommand, ReadAnswer } from '@taucad/agent-host/wire';
@@ -292,7 +293,7 @@ describe('host attachment regression harness (HA0 rows, green since HA1)', () =>
 // ===========================================================================
 
 /** A host that connects and streams live deltas the test pushes, and whose live subscription the test can end. */
-const overlayHost = (hostId?: 'desktop') => {
+const overlayHost = (hostId?: typeof desktopAgentHostId) => {
   let listener: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
   let ended: ((error?: unknown) => void) | undefined;
   const release = vi.fn();
@@ -353,7 +354,7 @@ describe('host attachment regression harness (HA2 rows)', () => {
   /* Row 3 (U7): a writer reopen mints a new generation. On T4 the read went `lost` and every command gate closed until
    * a re-read; a local placement's read is the file's, so a new writer is only the overlay's next deltas. */
   it('row 3: keeps the chat read and caught up across a writer reopen', async () => {
-    const host = overlayHost('desktop');
+    const host = overlayHost(desktopAgentHostId);
     const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), host.connect);
     const seen: Array<readonly [string, boolean, string | undefined]> = [];
     const unsubscribe = chat.store.subscribeProjection(chatId, () => {
@@ -711,10 +712,10 @@ describe('HA2 successors: a local placement keeps no attachment state', () => {
     ['send a command on the subscribed overlay client', false],
     ['not send a command on the client of an overlay that was lost', true],
   ] as const)('should %s', async (_name, lose) => {
-    const host = overlayHost('desktop');
+    const host = overlayHost(desktopAgentHostId);
     const store = createStore(createDisk({ [ownLog]: unsettledLog }));
     const unpublish = store.publishProjectHostConnector(projectId, host.connect, {
-      placement: async () => ({ hostId: 'desktop' }),
+      placement: async () => ({ hostId: desktopAgentHostId }),
     });
     const unobserve = store.observe(chatId, projectId);
     store.acquire(chatId, projectId);
@@ -743,7 +744,7 @@ describe('HA2 successors: a local placement keeps no attachment state', () => {
   /* `getAttachedHostId` no longer reads the attachment state: a local chat's connected placement outlives an overlay
    * loss, so approvals and the sign-in card keep the run's host (U7). */
   it('should keep the connected placement of a local chat across an overlay loss', async () => {
-    const host = overlayHost('desktop');
+    const host = overlayHost(desktopAgentHostId);
     const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), host.connect);
     try {
       await vi.waitFor(() => {

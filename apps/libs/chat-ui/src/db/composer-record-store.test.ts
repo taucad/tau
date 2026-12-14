@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import {
@@ -41,7 +42,7 @@ const edit = (text: string): MyUIMessage => userMessage([{ type: 'text', text }]
 const tau: CadAgentExecution = {
   kind: 'tau',
   model: 'openai/gpt-5.5',
-  hostId: 'desktop',
+  hostId: desktopAgentHostId,
 };
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -226,6 +227,90 @@ describe('composer record store', () => {
       expect(result.status).toBe('invalid');
     });
 
+    /* The placements record is read per chat: one placement no agent host id parses is reported and dropped, and every
+     * other chat keeps its own. */
+    it('should drop and report a placement that is not an agent host id, and keep the rest', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const placementsPath = composerRecordPaths.placements('proj_1');
+        const client = memoryClient({
+          [placementsPath]: JSON.stringify({ version: 1, placements: { chatOne: 'origin', chatTwo: 'h'.repeat(257) } }),
+        });
+        await expect(createComposerRecordStore(client, placementsPath).read()).resolves.toEqual({
+          status: 'valid',
+          record: { version: 1, placements: { chatOne: 'origin' } },
+        });
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('chatTwo'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    /* The record is read per field: an execution host this build does not read is reported and dropped. Tau's own
+     * execution keeps the rest of itself, an external agent's is dropped whole, and every other field still reads. */
+    it('should drop and report a Tau execution host that is too long, and keep the execution', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const client = memoryClient({
+          [chatPath]: JSON.stringify({
+            version: 1,
+            mode: 'agent',
+            execution: { kind: 'tau', model: 'm', hostId: 'h'.repeat(257) },
+          }),
+        });
+        await expect(createComposerRecordStore(client, chatPath).read()).resolves.toEqual({
+          status: 'valid',
+          record: { version: 1, mode: 'agent', execution: { kind: 'tau', model: 'm' } },
+        });
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('the host is dropped'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it.each([
+      { label: 'too long', hostId: 'h'.repeat(257) },
+      { label: 'empty', hostId: '' },
+    ])('should drop and report an ACP execution whose host is $label, and keep the rest', async ({ hostId }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const client = memoryClient({
+          [chatPath]: JSON.stringify({
+            version: 1,
+            mode: 'agent',
+            execution: { kind: 'acp', hostId, agentId: 'codex' },
+          }),
+        });
+        await expect(createComposerRecordStore(client, chatPath).read()).resolves.toEqual({
+          status: 'valid',
+          record: { version: 1, mode: 'agent' },
+        });
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('the execution is dropped'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    /* Only a text host is read per field: a missing or non-text host is a malformed execution, as it always was. */
+    it.each([
+      { label: 'no host', execution: { kind: 'acp', agentId: 'codex' } },
+      { label: 'a numeric host', execution: { kind: 'acp', hostId: 7, agentId: 'codex' } },
+      { label: 'a null host', execution: { kind: 'acp', hostId: null, agentId: 'codex' } },
+    ])('should leave a record whose ACP execution has $label invalid', async ({ execution }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const client = memoryClient({
+          [chatPath]: JSON.stringify({ version: 1, mode: 'agent', execution }),
+        });
+        await expect(createComposerRecordStore(client, chatPath).read()).resolves.toMatchObject({ status: 'invalid' });
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it('should accept a legacy data URL attachment on read', async () => {
       const legacy = userMessage([
         {
@@ -341,9 +426,14 @@ describe('composer record store', () => {
       },
       {
         name: 'placements',
-        first: { placements: { chatTwo: 'origin' } },
-        second: { placements: { chatTwo: 'loopback:http://127.0.0.1:4100' } },
-        expected: { placements: { chatNine: 'origin', chatTwo: 'loopback:http://127.0.0.1:4100' } },
+        first: { placements: { chatTwo: originAgentHostId } },
+        second: { placements: { chatTwo: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100') } },
+        expected: {
+          placements: {
+            chatNine: originAgentHostId,
+            chatTwo: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100'),
+          },
+        },
       },
     ] satisfies ReadonlyArray<{
       name: string;
@@ -361,7 +451,7 @@ describe('composer record store', () => {
         unread: { chatNine: true },
         readThrough: { chatNine: { leaderEpoch: 'g1', sequence: 1 } },
         execution: tau,
-        placements: { chatNine: 'origin' },
+        placements: { chatNine: originAgentHostId },
       };
 
       await store.patch(everything);
@@ -520,7 +610,9 @@ describe('composer record store', () => {
       const placementsPath = composerRecordPaths.placements('proj_1');
       const store = createComposerRecordStore(client, placementsPath);
 
-      await store.patch({ placements: { chatOne: 'origin', chatTwo: 'loopback:http://127.0.0.1:4100' } });
+      await store.patch({
+        placements: { chatOne: originAgentHostId, chatTwo: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100') },
+      });
       await store.patch({ placements: { chatOne: false } });
 
       await expect(store.read()).resolves.toEqual({
@@ -538,11 +630,13 @@ describe('composer record store', () => {
           const placementsPath = composerRecordPaths.placements('proj_1');
           const first = createComposerRecordStore(client, placementsPath);
           const second = createComposerRecordStore(client, placementsPath);
-          const placement = index % 2 === 0 ? 'origin' : `loopback:http://127.0.0.1:${String(4000 + index)}`;
+          const placement = agentHostIdSchema.parse(
+            index % 2 === 0 ? 'origin' : `loopback:http://127.0.0.1:${String(4000 + index)}`,
+          );
 
           await Promise.all([
             first.patch({ placements: { chatOne: placement } }),
-            second.patch({ placements: { chatTwo: 'origin' } }),
+            second.patch({ placements: { chatTwo: originAgentHostId } }),
           ]);
 
           await expect(first.read()).resolves.toEqual({

@@ -5,7 +5,7 @@ import type { MessageAnnotations } from '@taucad/chat/annotations';
 import type { AnnotatedSend } from '#components/comments/prepare-annotated-send.js';
 import { useCallback, useEffect, useRef } from 'react';
 import type { ChatStatus } from 'ai';
-import type { CadAgentConfigInput, MyUIMessage } from '@taucad/chat';
+import type { CadAgentConfig, MyUIMessage } from '@taucad/chat';
 import { toast } from 'sonner';
 import { useCadAgentConfig } from '#hooks/use-cad-agent-config.js';
 import { useChatActions, useChatSelector } from '#hooks/use-chat.js';
@@ -95,7 +95,7 @@ export type CadChatClient = {
   /**
    * Snapshot of the agent config the next turn's admission will use.
    */
-  agent: CadAgentConfigInput;
+  agent: CadAgentConfig;
 };
 
 /** Stable, so a retried send replaces its toast instead of stacking another. */

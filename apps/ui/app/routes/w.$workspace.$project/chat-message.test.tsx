@@ -1613,7 +1613,7 @@ describe('ChatMessage external Tau MCP porcelain', () => {
   });
 
   it.each(['direct', 'qualified MCP'] as const)(
-    'should keep the %s arrangement standalone and its routine details collapsed',
+    'should fold the %s arrangement into the activity group with its routine details collapsed',
     (carrier) => {
       const digest: `sha256:${string}` = `sha256:${'a'.repeat(64)}`;
       const arrangement: Extract<ToolInvocation<typeof toolName.arrangeWorkbench>, { state: 'output-available' }> = {
@@ -1651,8 +1651,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
 
       render(<ChatMessage messageId={message.id} />);
 
-      expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files');
-      expect(screen.getByText('Arranged')).toBeVisible();
+      const [group, ...others] = screen.getAllByTestId('chat-activity-group');
+      expect(others).toHaveLength(0);
+      expect(group).toHaveAttribute('data-summary', 'Read files, arranged the workbench');
+      expect(within(group!).getAllByTestId('chat-activity-row')).toHaveLength(2);
+      expect(within(group!).getByText('Arranged')).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Restore previous layout' })).toBeNull();
       const header = screen.getByRole('button', { name: /Arranged 1 view/u });
       expect(header).toHaveAttribute('aria-expanded', 'false');
@@ -1739,7 +1742,8 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       /* A step the person stopped reads as theirs, and history is silent (R10): no alert. */
       expect(screen.getByRole('button', { name: 'Stopped · arrange the workbench' })).toBeVisible();
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(screen.queryByTestId('chat-activity-group')).toBeNull();
+      /* A stopped arrangement still folds with the turn's work, named as what it was doing. */
+      expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Arranged the workbench');
     },
   );
 

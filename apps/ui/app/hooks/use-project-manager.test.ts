@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
 import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
+import { agentHostIdSchema, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeIdOf, routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
@@ -4498,9 +4499,13 @@ describe('useProjectManager.createProject', () => {
     });
 
     it.each([
-      ['an explicit daemon on this device', { kind: 'tau', model: 'gpt-test', hostId: 'origin' }, 'origin'],
+      ['an explicit daemon on this device', { kind: 'tau', model: 'gpt-test', hostId: originAgentHostId }, 'origin'],
       ['this device’s default', { kind: 'tau', model: 'gpt-test' }, undefined],
-      ['a paired device the chat names itself', { kind: 'tau', model: 'gpt-test', hostId: 'dev_studio' }, undefined],
+      [
+        'a paired device the chat names itself',
+        { kind: 'tau', model: 'gpt-test', hostId: agentHostIdSchema.parse('dev_studio') },
+        undefined,
+      ],
     ] as const)('should keep the new chat’s placement on this device for %s (XD2)', async (_label, execution, kept) => {
       mockPrepareProjectCreation.mockImplementationOnce(prepareWithChat);
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
@@ -4588,7 +4593,7 @@ describe('useProjectManager.createProject', () => {
         library: { ...pendingCreate.library, workingCopyId: minted },
         chat: {
           ...pendingCreate.chat!,
-          activeExecution: { kind: 'tau', model: 'gpt-test', hostId: 'origin' } as const,
+          activeExecution: { kind: 'tau', model: 'gpt-test', hostId: originAgentHostId } as const,
         },
       };
       mockGetPendingProjectOperations.mockResolvedValue([persisted]);
@@ -4619,7 +4624,7 @@ describe('useProjectManager.createProject', () => {
         ...pendingCreate,
         chat: {
           ...pendingCreate.chat!,
-          activeExecution: { kind: 'tau', model: 'gpt-test', hostId: 'origin' } as const,
+          activeExecution: { kind: 'tau', model: 'gpt-test', hostId: originAgentHostId } as const,
         },
       };
       mockGetPendingProjectOperations.mockResolvedValue([persisted]);

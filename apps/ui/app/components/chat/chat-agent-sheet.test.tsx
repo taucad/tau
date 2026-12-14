@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
@@ -140,7 +141,7 @@ const { ChatAgentSheet } = await import('#components/chat/chat-agent-sheet.js');
 const noConfig: AgentConfig = { options: [], valueOf: () => '', select: vi.fn() };
 
 const codex = (refusal?: ExternalAgentDescriptor['refusal'], fixCommand?: string): AgentHostPlacementTarget => ({
-  hostId: 'desktop',
+  hostId: desktopAgentHostId,
   rung: 'in-process',
   label: 'This Mac',
   workspaceRoot: '',
@@ -323,7 +324,7 @@ describe('ChatAgentSheet', () => {
   it('chooses the agent in a row of its own, listing each host’s agents under that host', async () => {
     state.placements = [
       codex(),
-      { ...codex('EXTERNAL_AGENT_AUTH_REQUIRED'), hostId: 'studio', label: 'studio', rung: 2 },
+      { ...codex('EXTERNAL_AGENT_AUTH_REQUIRED'), hostId: agentHostIdSchema.parse('studio'), label: 'studio', rung: 2 },
     ];
     renderSheet();
     await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
@@ -459,14 +460,14 @@ describe('ChatAgentSheet', () => {
 
     expect(setActiveExecution).toHaveBeenCalledWith({
       kind: 'acp',
-      hostId: 'desktop',
+      hostId: desktopAgentHostId,
       agentId: 'codex',
       model: 'gpt-5.6-sol',
     });
   });
 
   it('returns from an external agent to the last Tau level, even when the new-chat default is that agent', async () => {
-    const acp = { kind: 'acp', hostId: 'desktop', agentId: 'codex', model: 'gpt-5.6-sol' } as const;
+    const acp = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex', model: 'gpt-5.6-sol' } as const;
     state.execution = acp;
     models.defaultExecution = acp;
     state.placements = [codex()];
@@ -480,7 +481,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('should let a saved Codex chat switch to Tau when its host is absent from discovery', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex', model: 'gpt-6-sol' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex', model: 'gpt-6-sol' };
     renderSheet();
     await openSheet();
 
@@ -493,7 +494,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('should hide agent switching for a read-only saved Codex chat', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex', model: 'gpt-6-sol' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex', model: 'gpt-6-sol' };
     state.canSelectExecution = false;
     renderSheet();
     await openSheet();
@@ -519,7 +520,7 @@ describe('ChatAgentSheet', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Codex' }));
     await userEvent.click(screen.getByRole('option', { name: 'Default model' }));
 
-    expect(setActiveExecution).toHaveBeenCalledWith({ kind: 'acp', hostId: 'desktop', agentId: 'codex' });
+    expect(setActiveExecution).toHaveBeenCalledWith({ kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' });
   });
 
   it('lists an agent its host cannot start, with the reason, the fix and the code — never as a choice', async () => {
@@ -577,7 +578,7 @@ describe('ChatAgentSheet', () => {
     state.placements = [
       {
         ...codex(),
-        hostId: 'studio',
+        hostId: agentHostIdSchema.parse('studio'),
         label: 'studio',
         rung: 2,
         workspaceRoot: String.raw`C:\Users\tau\work`,
@@ -610,7 +611,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('reads an external agent’s reasoning from its own thought level, and hides its “Default”', () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     const agentConfig: AgentConfig = {
       options: [
@@ -636,7 +637,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('keeps a sole level choosable while the agent’s “Default” names none', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     const select = vi.fn();
     renderSheet(vi.fn(), {
@@ -663,7 +664,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('hands focus to the model row once the sole level is taken and its row goes', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     let current = 'default';
     const config = (): AgentConfig => ({
@@ -699,7 +700,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('leaves focus where the person moved it when the sole level is taken later', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     let current = 'default';
     const config = (): AgentConfig => ({
@@ -741,7 +742,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('shows and changes a discovered ACP reasoning option before the first session', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     const select = vi.fn();
     renderSheet(vi.fn(), {
@@ -770,7 +771,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('orders Grok reasoning from low to extra high while preserving the selected wire value', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'grok' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'grok' };
     state.placements = [
       {
         ...codex(),
@@ -826,7 +827,7 @@ describe('ChatAgentSheet', () => {
   it('clears a previous model’s reasoning choice when choosing another ACP model', async () => {
     state.execution = {
       kind: 'acp',
-      hostId: 'desktop',
+      hostId: desktopAgentHostId,
       agentId: 'codex',
       model: 'gpt-5.6-sol',
       config: {
@@ -874,14 +875,14 @@ describe('ChatAgentSheet', () => {
 
     expect(setActiveExecution).toHaveBeenCalledWith({
       kind: 'acp',
-      hostId: 'desktop',
+      hostId: desktopAgentHostId,
       agentId: 'codex',
       model: 'gpt-5.5-sol',
     });
   });
 
   it('lines up Claude Code as its own picker does: the default resolved, older models under More, Medium recommended', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'claude' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude' };
     const effort: NonNullable<ExternalAgentDescriptor['thoughtLevel']> = {
       type: 'select',
       id: 'effort',
@@ -964,7 +965,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('keeps the agent’s options on a Settings page behind a row that names what is not at its default', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     renderSheet(vi.fn(), codexConfig({ mode: 'plan', fast: 'on' }));
     await openSheet();
@@ -987,7 +988,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('should draw a value choice as a radio group, never as tabs, and write the pressed value', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     const select = vi.fn();
     renderSheet(vi.fn(), codexConfig({ mode: 'default', fast: 'off' }, select));
@@ -1009,7 +1010,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('draws an Off/On choice as a switch row, writes the agent’s own values and marks the trigger', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     const select = vi.fn();
     renderSheet(vi.fn(), codexConfig({ mode: 'default', fast: 'off' }, select));
@@ -1025,7 +1026,7 @@ describe('ChatAgentSheet', () => {
 
   it('draws a phone drawer’s switches as drawer rows in one card, and a tap on the row writes the value', async () => {
     viewport.isMobile = true;
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     const select = vi.fn();
     try {
@@ -1048,7 +1049,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('names Codex Fast mode on the trigger when its Off/On choice is on', () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     renderSheet(vi.fn(), codexConfig({ mode: 'default', fast: 'on' }));
 
@@ -1056,7 +1057,7 @@ describe('ChatAgentSheet', () => {
   });
 
   it('offers no Settings row to an agent without options, and no credential note', async () => {
-    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.execution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     state.placements = [codex()];
     renderSheet();
     await openSheet();
@@ -1066,8 +1067,16 @@ describe('ChatAgentSheet', () => {
   });
 
   it('puts Runs on under Settings and keeps an offline host’s notice on the sheet', async () => {
-    state.execution = { kind: 'tau', model: fable.id, hostId: 'workshop' };
-    state.placements = [{ hostId: 'workshop', rung: 2, label: 'Workshop', workspaceRoot: '/srv/tau', online: false }];
+    state.execution = { kind: 'tau', model: fable.id, hostId: agentHostIdSchema.parse('workshop') };
+    state.placements = [
+      {
+        hostId: agentHostIdSchema.parse('workshop'),
+        rung: 2,
+        label: 'Workshop',
+        workspaceRoot: '/srv/tau',
+        online: false,
+      },
+    ];
     renderSheet();
     await openSheet();
 
@@ -1080,7 +1089,7 @@ describe('ChatAgentSheet', () => {
   it('should list a daemon handed over by URL under Runs on, and place the chat on it (X54)', async () => {
     state.placements = [
       {
-        hostId: 'loopback:http://127.0.0.1:7180',
+        hostId: agentHostIdSchema.parse('loopback:http://127.0.0.1:7180'),
         rung: 5,
         label: 'studio-mini',
         workspaceRoot: '/Users/x/lamp',
@@ -1097,8 +1106,25 @@ describe('ChatAgentSheet', () => {
     expect(setActiveExecution).toHaveBeenCalledWith({
       kind: 'tau',
       model: fable.id,
-      hostId: 'loopback:http://127.0.0.1:7180',
+      hostId: agentHostIdSchema.parse('loopback:http://127.0.0.1:7180'),
     });
+  });
+
+  /* Choosing the browser drops the host; choosing a listed host keeps its parsed id (X54 above). */
+  it('should return a chat placed on a listed host to this browser', async () => {
+    const studio = agentHostIdSchema.parse('loopback:http://127.0.0.1:7180');
+    state.execution = { kind: 'tau', model: fable.id, hostId: studio };
+    state.placements = [
+      { hostId: studio, rung: 5, label: 'studio-mini', workspaceRoot: '/Users/x/lamp', online: true },
+    ];
+    renderSheet();
+    await openSheet();
+    await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
+
+    const runsOn = screen.getByRole('radiogroup', { name: 'Runs on' });
+    await userEvent.click(within(runsOn).getByRole('radio', { name: 'This browser' }));
+
+    expect(setActiveExecution).toHaveBeenLastCalledWith({ kind: 'tau', model: fable.id });
   });
 
   it('draws the model as one row, without its provider line', async () => {

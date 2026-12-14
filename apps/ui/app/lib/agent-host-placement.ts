@@ -3,7 +3,9 @@ import { Topic } from '@taucad/events';
 import { packageVersion } from '@taucad/runtime/metadata';
 import { agentChannelPort, createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentChannelEndpoint } from '@taucad/agent-host/channel-client';
-import type { CadAgentExecution, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentExecution } from '@taucad/chat';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 import type { AgentChannelClient } from '@taucad/agent-host';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
@@ -60,8 +62,8 @@ export type AgentHostPlacementRung = 'in-process' | 1 | 2 | 5;
  * @returns The local host id, or `undefined` for this page's worker.
  * @public
  */
-export const localAgentHostId = (): TauAgentHostId | undefined =>
-  isDesktopTarget ? 'desktop' : isServedPage() ? 'origin' : undefined;
+export const localAgentHostId = (): AgentHostId | undefined =>
+  isDesktopTarget ? desktopAgentHostId : isServedPage() ? originAgentHostId : undefined;
 
 /**
  * The daemon one execution is placed on, or `undefined` for this page's own
@@ -82,12 +84,12 @@ export const localAgentHostId = (): TauAgentHostId | undefined =>
  * @returns The host id, or `undefined` for the browser worker.
  * @public
  */
-export const daemonPlacementOf = (execution: CadAgentExecution): TauAgentHostId | undefined => {
+export const daemonPlacementOf = (execution: CadAgentExecution): AgentHostId | undefined => {
   if (execution.kind !== 'tau') {
     return execution.hostId;
   }
   const { hostId } = execution;
-  return hostId === undefined || (hostId === 'desktop' && !isDesktopTarget) ? localAgentHostId() : hostId;
+  return hostId === undefined || (hostId === desktopAgentHostId && !isDesktopTarget) ? localAgentHostId() : hostId;
 };
 
 /** Descriptors by agent id, as of the last discovery pass. */
@@ -109,7 +111,7 @@ export const agentPlacementOf = (execution: CadAgentExecution): 'browser' | 'des
   if (hostId === undefined) {
     return 'browser';
   }
-  if (hostId === 'desktop') {
+  if (hostId === desktopAgentHostId) {
     return 'desktop';
   }
   return cloudHostIds.has(hostId) ? 'cloud' : 'daemon';
@@ -137,11 +139,11 @@ export const externalAgentDisplayName = (agentId: string): string =>
  * @returns `in-process` for this computer, 1 for this page's origin, 5 for a loopback daemon by URL, else 2.
  * @public
  */
-export const placementRungOf = (hostId: TauAgentHostId): AgentHostPlacementRung => {
-  if (hostId === 'desktop') {
+export const placementRungOf = (hostId: AgentHostId): AgentHostPlacementRung => {
+  if (hostId === desktopAgentHostId) {
     return 'in-process';
   }
-  if (hostId === 'origin') {
+  if (hostId === originAgentHostId) {
     return 1;
   }
   return hostId.startsWith(loopbackHostIdPrefix) ? 5 : 2;
@@ -201,7 +203,7 @@ export type TauHostDescriptor = z.infer<typeof tauHostDescriptorSchema>;
 
 /** One daemon the page may place a turn on. @public */
 export type AgentHostPlacementTarget = {
-  readonly hostId: TauAgentHostId;
+  readonly hostId: AgentHostId;
   readonly rung: AgentHostPlacementRung;
   readonly label: string;
   /**
@@ -382,7 +384,7 @@ export const discoverOriginAgentHost = async (
 type LoopbackAdmission = { readonly origin: string; readonly session: string };
 
 /** Loopback daemons this page holds a session for, by host id. */
-const loopbackAdmissions = new Map<TauAgentHostId, LoopbackAdmission>();
+const loopbackAdmissions = new Map<AgentHostId, LoopbackAdmission>();
 /** Test-only: forget what this page's origin answered. @internal */
 export const resetOriginAgentHostAnswer = (): void => {
   originHostsAgent = undefined;
@@ -404,6 +406,9 @@ const isLoopbackOrigin = (origin: string): boolean => {
   return port !== undefined && Number(port) <= 65_535;
 };
 
+/* A loopback daemon's host id: its origin after the prefix. A loopback origin is a short URL, so it always parses. */
+const loopbackHostIdOf = (origin: string): AgentHostId => agentHostIdSchema.parse(`${loopbackHostIdPrefix}${origin}`);
+
 const restoreLoopbackAdmissions = (): void => {
   if (loopbackRestored) {
     return;
@@ -414,7 +419,7 @@ const restoreLoopbackAdmissions = (): void => {
     for (const entry of Array.isArray(stored) ? stored : []) {
       const { origin, session } = (entry ?? {}) as { readonly origin?: unknown; readonly session?: unknown };
       if (typeof origin === 'string' && typeof session === 'string' && isLoopbackOrigin(origin)) {
-        loopbackAdmissions.set(`${loopbackHostIdPrefix}${origin}`, { origin, session });
+        loopbackAdmissions.set(loopbackHostIdOf(origin), { origin, session });
       }
     }
   } catch {
@@ -422,9 +427,9 @@ const restoreLoopbackAdmissions = (): void => {
   }
 };
 
-const admitLoopbackHost = (admission: LoopbackAdmission): TauAgentHostId => {
+const admitLoopbackHost = (admission: LoopbackAdmission): AgentHostId => {
   restoreLoopbackAdmissions();
-  const hostId: TauAgentHostId = `${loopbackHostIdPrefix}${admission.origin}`;
+  const hostId = loopbackHostIdOf(admission.origin);
   loopbackAdmissions.set(hostId, admission);
   try {
     globalThis.sessionStorage.setItem(loopbackStorageKey, JSON.stringify([...loopbackAdmissions.values()]));
@@ -497,11 +502,11 @@ const originNeverHostsAgent = (): boolean => import.meta.env.TAU_ORIGIN_AGENT_HO
  * @returns Whether this tab may reach it.
  * @public
  */
-export const isDeviceRelativeHostReachable = (hostId: TauAgentHostId): boolean => {
-  if (hostId === 'desktop') {
+export const isDeviceRelativeHostReachable = (hostId: AgentHostId): boolean => {
+  if (hostId === desktopAgentHostId) {
     return isDesktopTarget;
   }
-  if (hostId === 'origin') {
+  if (hostId === originAgentHostId) {
     return !originNeverHostsAgent();
   }
   if (hostId.startsWith(loopbackHostIdPrefix)) {
@@ -634,14 +639,14 @@ const originAnswerReuse = 30_000;
  * @param hostId - The placement's host id.
  * @returns The answer, or `undefined` for `origin` on a page a daemon may have served.
  */
-const placementReachWithoutOrigin = (hostId: TauAgentHostId): boolean | undefined => {
-  if (hostId !== 'origin' && !hostId.startsWith(loopbackHostIdPrefix)) {
+const placementReachWithoutOrigin = (hostId: AgentHostId): boolean | undefined => {
+  if (hostId !== originAgentHostId && !hostId.startsWith(loopbackHostIdPrefix)) {
     return false;
   }
   if (!isDeviceRelativeHostReachable(hostId)) {
     return false;
   }
-  return hostId === 'origin' ? undefined : true;
+  return hostId === originAgentHostId ? undefined : true;
 };
 
 /**
@@ -653,7 +658,7 @@ const placementReachWithoutOrigin = (hostId: TauAgentHostId): boolean | undefine
  * @returns Whether this tab reaches it, or `undefined` when only the network can say.
  * @public
  */
-export const isPlacementOnThisDeviceNow = (hostId: TauAgentHostId): boolean | undefined => {
+export const isPlacementOnThisDeviceNow = (hostId: AgentHostId): boolean | undefined => {
   const known = placementReachWithoutOrigin(hostId);
   if (known !== undefined) {
     return known;
@@ -681,7 +686,7 @@ export const isPlacementOnThisDeviceNow = (hostId: TauAgentHostId): boolean | un
  * @returns Whether this tab can reach it.
  * @public
  */
-export const isPlacementOnThisDevice = async (hostId: TauAgentHostId): Promise<boolean> => {
+export const isPlacementOnThisDevice = async (hostId: AgentHostId): Promise<boolean> => {
   const known = placementReachWithoutOrigin(hostId);
   if (known !== undefined) {
     return known;
@@ -699,7 +704,7 @@ export const isPlacementOnThisDevice = async (hostId: TauAgentHostId): Promise<b
  * @returns The reason.
  * @public
  */
-export const heldPlacementReason = (hostId: TauAgentHostId): string =>
+export const heldPlacementReason = (hostId: AgentHostId): string =>
   hostId.startsWith(loopbackHostIdPrefix)
     ? 'This chat runs in `tau serve`, which this tab hasn’t been handed, so Tau runs here. Run `tau open --desktop` to hand it over.'
     : 'This chat runs on the computer that served its page, which this page can’t reach, so Tau runs here. Open the chat from that computer to run it there.';
@@ -734,16 +739,16 @@ export const unplaceableExecutionReason = (execution: CadAgentExecution): string
   if (isDeviceRelativeHostReachable(hostId)) {
     return undefined;
   }
-  if (hostId === 'desktop') {
+  if (hostId === desktopAgentHostId) {
     return `${name} runs in Tau Desktop. Open this chat there, or choose Tau to continue here.`;
   }
-  return hostId === 'origin'
+  return hostId === originAgentHostId
     ? `${name} runs on the computer that served this chat’s page. Open this chat from that computer, or choose Tau to continue here.`
     : `${name} runs in \`tau serve\`, which this tab hasn’t been handed. Run \`tau open --desktop\` to hand it over, or choose Tau to continue here.`;
 };
 
 const loopbackTarget = (
-  hostId: TauAgentHostId,
+  hostId: AgentHostId,
   origin: string,
   descriptor: TauHostDescriptor | undefined,
 ): AgentHostPlacementTarget => ({
@@ -948,7 +953,7 @@ export const listAgentHostPlacements = async (
     (options.desktop ?? isDesktopTarget)
       ? [
           {
-            hostId: 'desktop',
+            hostId: desktopAgentHostId,
             rung: 'in-process',
             label: 'This computer',
             workspaceRoot: '',
@@ -960,7 +965,7 @@ export const listAgentHostPlacements = async (
   const originTarget: readonly AgentHostPlacementTarget[] = origin
     ? [
         {
-          hostId: 'origin',
+          hostId: originAgentHostId,
           rung: 1,
           label: origin.label,
           workspaceRoot: origin.workspaceRoot,
@@ -970,20 +975,29 @@ export const listAgentHostPlacements = async (
       ]
     : [];
   const pairedTargets: readonly AgentHostPlacementTarget[] = paired.flatMap(
-    (device): readonly AgentHostPlacementTarget[] =>
-      device.agent && device.revokedAt === null
-        ? [
-            {
-              hostId: device.id,
-              rung: 2,
-              label: device.label,
-              workspaceRoot: device.agent.workspaceRoot,
-              online: device.online,
-              ...(device.agent.externalAgents ? { externalAgents: device.agent.externalAgents } : {}),
-              ...(device.cloudProjectId ? { cloudProjectId: device.cloudProjectId } : {}),
-            },
-          ]
-        : [],
+    (device): readonly AgentHostPlacementTarget[] => {
+      if (!device.agent || device.revokedAt !== null) {
+        return [];
+      }
+      /* A paired device is placed on by its id. One no agent host id parses is reported and left out of the listing,
+       * and every other device is still listed. */
+      const hostId = agentHostIdSchema.safeParse(device.id);
+      if (!hostId.success) {
+        console.warn('[placement] A paired computer names an id this build does not read; it is not listed.');
+        return [];
+      }
+      return [
+        {
+          hostId: hostId.data,
+          rung: 2,
+          label: device.label,
+          workspaceRoot: device.agent.workspaceRoot,
+          online: device.online,
+          ...(device.agent.externalAgents ? { externalAgents: device.agent.externalAgents } : {}),
+          ...(device.cloudProjectId ? { cloudProjectId: device.cloudProjectId } : {}),
+        },
+      ];
+    },
   );
   const targets = [...desktopTarget, ...originTarget, ...pairedTargets, ...loopbackTargets];
   discoveredAgents.clear();
@@ -1340,12 +1354,12 @@ const daemonLivenessTimeout = 10_000;
  * @public
  */
 export const openAgentHostChannel = async (
-  hostId: TauAgentHostId,
+  hostId: AgentHostId,
   options: OpenAgentHostChannelOptions = {},
 ): Promise<AgentChannelClient> => {
   const closes = new Topic<AgentHostSocketClose>({ name: 'agentHostPlacement.socketCloses' });
   const dial = async (): Promise<AgentChannelEndpoint> => {
-    if (hostId === 'desktop') {
+    if (hostId === desktopAgentHostId) {
       /* Wrapped the instant the port arrives: the utility posts its channel
        * hello on claim, and wrapping is what starts the port. */
       return agentChannelPort(await desktopAgentPort(options));
@@ -1435,20 +1449,20 @@ export const openAgentHostChannel = async (
  * @public
  */
 export const openProjectAgentHostChannel = async (
-  hostId: TauAgentHostId,
+  hostId: AgentHostId,
   projectId: Parameters<typeof getProjectFileSystemConfig>[0],
   options: Omit<OpenAgentHostChannelOptions, 'workspaceRoot' | 'projectId'> & {
     readonly readConfig?: typeof getProjectFileSystemConfig | undefined;
   } = {},
 ): Promise<AgentChannelClient> => {
   const { readConfig, ...dial } = options;
-  if (hostId === 'desktop' || hostId === 'origin') {
+  if (hostId === desktopAgentHostId || hostId === originAgentHostId) {
     /* The channel is asked for by the working copy's route key; the dial names the project id its row holds, which a
      * minted key never is (project identity W8). */
     const routeKey = projectId;
     const config = await (readConfig ?? getProjectFileSystemConfig)(routeKey);
     const workspaceRoot = projectDiskRoot(config);
-    if (hostId === 'desktop') {
+    if (hostId === desktopAgentHostId) {
       if (workspaceRoot === undefined || config === undefined) {
         throw desktopRootRefusal();
       }

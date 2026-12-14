@@ -8,6 +8,7 @@
  * `project-live-sessions.test.tsx` characterise the same behaviour through the binding.
  */
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor, setup, types } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
@@ -210,7 +211,7 @@ const createChatStore = (settings: Map<string, Awaited<ReturnType<HostConnectorC
   return { store, published, withdrawn, deliveries };
 };
 
-const daemonExecution: CadAgentExecution = { kind: 'tau', model: 'm', hostId: 'hst_daemon' };
+const daemonExecution: CadAgentExecution = { kind: 'tau', model: 'm', hostId: agentHostIdSchema.parse('hst_daemon') };
 
 const workerA = { name: 'worker-a' } as unknown as Worker;
 const workerB = { name: 'worker-b' } as unknown as Worker;

@@ -4,7 +4,8 @@ import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-r
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
 import { safeValidateUiMessages } from '@taucad/chat';
-import type { Chat, TauAgentHostId } from '@taucad/chat';
+import type { Chat } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import { parseChatRecord, serializeChatRecord } from '@taucad/chat/schemas';
 import { chatLogFileName, chatRecordFileName, chatRecordsPath } from '@taucad/revisions';
@@ -236,8 +237,8 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * The legacy device-relative host each chat's record held when this store last read or wrote it (XD2), per working
    * copy: the store's only index, keyed by `(workingCopyId, chatId)`.
    */
-  const legacyHosts = new Map<WorkingCopyId, Map<string, TauAgentHostId | undefined>>();
-  const legacyHostsOf = (workingCopyId: WorkingCopyId): Map<string, TauAgentHostId | undefined> => {
+  const legacyHosts = new Map<WorkingCopyId, Map<string, AgentHostId | undefined>>();
+  const legacyHostsOf = (workingCopyId: WorkingCopyId): Map<string, AgentHostId | undefined> => {
     let hosts = legacyHosts.get(workingCopyId);
     if (hosts === undefined) {
       hosts = new Map();
@@ -465,7 +466,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    *
    * @throws Error when the record names no project: a log-only chat of a working copy this profile does not list.
    */
-  const writeRecord = async (workingCopyId: WorkingCopyId, chat: Chat, legacy?: TauAgentHostId): Promise<void> => {
+  const writeRecord = async (workingCopyId: WorkingCopyId, chat: Chat, legacy?: AgentHostId): Promise<void> => {
     if (chat.resourceId === '') {
       throw new Error('This chat cannot be saved: the project that holds it is not listed on this device.');
     }

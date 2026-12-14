@@ -1,4 +1,5 @@
 import { arriveFirstMessage, departingFirstMessageOf } from '#lib/departing-first-message.js';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { readPhoneFrameHint } from '#lib/frame-hint.js';
 import { act, fireEvent, render } from '@testing-library/react';
 import { useImperativeHandle } from 'react';
@@ -110,11 +111,16 @@ describe('NewProjectChatComposer', () => {
    * daemon, and the whole run happened in the page.
    */
   it.each([
-    ['a paired Tau Host daemon', { kind: 'tau', model: 'gpt-test', hostId: 'device-av4' }],
+    ['a paired Tau Host daemon', { kind: 'tau', model: 'gpt-test', hostId: agentHostIdSchema.parse('device-av4') }],
     [
       'an external ACP agent on a daemon',
-      // eslint-disable-next-line @typescript-eslint/naming-convention -- ACP option IDs retain the provider's wire spelling.
-      { kind: 'acp', hostId: 'device-av4', agentId: 'codex', config: { thought_level: 'high' } },
+      {
+        kind: 'acp',
+        hostId: agentHostIdSchema.parse('device-av4'),
+        agentId: 'codex',
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- ACP option IDs retain the provider's wire spelling.
+        config: { thought_level: 'high' },
+      },
     ],
   ] as ReadonlyArray<readonly [string, CadAgentExecution]>)(
     'seeds the created chat with %s exactly as the chip shows it',
@@ -175,7 +181,7 @@ describe('NewProjectChatComposer', () => {
     expect(mockPrewarmBrowserAgentHost).toHaveBeenCalledOnce();
 
     mockPrewarmBrowserAgentHost.mockClear();
-    composerExecution = { kind: 'tau', model: 'gpt-test', hostId: 'hst_daemon' };
+    composerExecution = { kind: 'tau', model: 'gpt-test', hostId: agentHostIdSchema.parse('hst_daemon') };
     view.rerender(<NewProjectChatComposer />);
     await act(async () => {
       await capturedTextarea?.onSubmit({ content: 'Build a bracket', attachments: [] });

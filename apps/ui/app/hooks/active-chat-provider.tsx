@@ -50,7 +50,8 @@ import type { ForeignRun } from '@taucad/agent-host';
 import { createAsyncLogic } from 'xstate';
 import { waitUnlessGone } from '@taucad/ui-core/lib/xstate.lib';
 import type { ActorRefFrom } from 'xstate';
-import type { CadAgentExecution, ContextUsageData, MyUIMessage, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentExecution, ContextUsageData, MyUIMessage } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { KernelEntry, KernelId, KernelPreference } from '@taucad/types/constants';
 import { isKernelId, resolveKernel } from '@taucad/types/constants';
 import { isKernelAvailable } from '#constants/available-kernel-configurations.js';
@@ -137,7 +138,7 @@ export type ActiveChatExecution = {
    * This device's placement for the chat that this tab cannot reach, so `execution` runs locally instead (XD2). The
    * composer names it; it stays this device's placement for the tab that can reach it.
    */
-  heldPlacement?: TauAgentHostId | undefined;
+  heldPlacement?: AgentHostId | undefined;
 };
 
 /**

@@ -134,6 +134,28 @@ describe('durable chat message queue', () => {
     };
   };
 
+  const steerAs = (chatId: unknown) => ({
+    type: 'cancel',
+    commandId: generateCommandId(),
+    payload: { chatId, runId: runIdOf('live'), supersede: true },
+  });
+
+  it.each([
+    ['a steer (cancel) naming its chat by a refused id', { ...item('old'), steer: steerAs('my chat') }],
+    ['a start naming its chat by an earlier id over 128 characters', unaddressedAs('c'.repeat(129))],
+    ['a start and a steer both naming refused chat ids', { ...unaddressedAs('my chat'), steer: steerAs('my chat') }],
+  ])('should set aside %s and still read the others (OQ-B5)', async (_case, unaddressed) => {
+    const f = fixture();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    f.files.set(f.path, new TextEncoder().encode(JSON.stringify({ version: 1, items: [unaddressed, item('one')] })));
+    const saved = () => JSON.parse(new TextDecoder().decode(f.files.get(f.path))) as unknown;
+
+    await expect(f.open().read()).resolves.toEqual({ version: 1, items: [item('one')], setAsideCount: 1 });
+    await f.open().enqueue(item('two'));
+    expect(saved()).toEqual({ version: 1, items: [item('one'), item('two')], setAside: [unaddressed] });
+    warn.mockRestore();
+  });
+
   it.each([
     ['a chat id no earlier build wrote', unaddressedAs('a/b')],
     ['an empty chat id', unaddressedAs('')],

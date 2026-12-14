@@ -635,15 +635,17 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
           return launcher.execute(command);
         }
         const { chatId, runId } = command.payload;
-        /* A chat id no log could live under is refused before anything counts or records it (W6.r1 round 5). */
-        if (!chatIdSchema.safeParse(chatId).success) {
+        /* The channel parses every command, so only an in-process caller that bypassed the `ChatId` type reaches here
+         * with another chat id: it is refused before anything counts or records it (W6.r1 round 5). */
+        const parsedChat = chatIdSchema.safeParse(chatId);
+        if (!parsedChat.success) {
           return {
             commandId: command.commandId,
             generation: 0,
             status: 'refused',
             effect: 'not-applied',
             code: 'STORAGE_PATH_INVALID',
-            message: 'chatId must be one storage path segment.',
+            message: parsedChat.error.issues[0]?.message ?? 'Expected a chat id.',
           };
         }
         if (admitting?.() === false) {

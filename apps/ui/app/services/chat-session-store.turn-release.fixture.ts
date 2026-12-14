@@ -99,7 +99,16 @@ export const createStore = (device: Device, chatId: Session['chatId']): Store =>
         return record;
       }),
       touchChatRecency: vi.fn(async () => undefined),
-      consumeChatStartupRequest: vi.fn(async () => undefined),
+      /* As the records store does: only the request it names is cleared, so a newer one survives a late consume. */
+      consumeChatStartupRequest: vi.fn(async (id: string, requestId: string) => {
+        const record = chatRecord(device, id);
+        if (record.startupRequest?.id !== requestId) {
+          return record;
+        }
+        const { startupRequest: _consumed, ...rest } = record;
+        device.records.set(id, rest);
+        return rest;
+      }),
       commitCancelledDraftRestore: vi.fn(async () => undefined),
     }),
     client: device.disk,

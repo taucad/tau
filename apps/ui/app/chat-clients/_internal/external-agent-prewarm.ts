@@ -7,6 +7,7 @@
  * and the turn finds the session open. The host decides whether it opens anything: one prewarm at a time, never by
  * closing a lent session, never for an agent it cannot start, and an unused one is evicted first and idle-expires.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CadAgentExecution } from '@taucad/chat';
 import { dialExecutionHost } from '#chat-clients/_internal/turn-body.js';
 import { assertOriginServesProject } from '#lib/agent-host-placement.js';
@@ -23,7 +24,7 @@ let asked: string | undefined;
  * @param servesProject - Refuses the daemon that served this page when its folder is not the project's.
  */
 export const prewarmExternalAgent = async (
-  input: Readonly<{ projectId: string; chatId: string; execution: CadAgentExecution }>,
+  input: Readonly<{ projectId: string; chatId: ChatId; execution: CadAgentExecution }>,
   dial: typeof dialExecutionHost = dialExecutionHost,
   servesProject: typeof assertOriginServesProject = assertOriginServesProject,
 ): Promise<void> => {

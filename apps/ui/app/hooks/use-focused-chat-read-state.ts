@@ -20,7 +20,7 @@ export function useFocusedChatReadState(): void {
   const { routeKey, editorRef } = useProject();
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
   const chatSessions = useChatSessionStore();
-  const unread = useChatSidebarStatus(routeKey, focusedChatId ?? '')?.unread === true;
+  const unread = useChatSidebarStatus(routeKey, focusedChatId)?.unread === true;
   const subscribeUnread = useCallback((listener: () => void) => chatSessions.subscribeUnread(listener), [chatSessions]);
   const marked = useSyncExternalStore(
     subscribeUnread,

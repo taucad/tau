@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { leaseChatLogs } from '#browser.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import { testChatId } from '#test/wire-ids.fixture.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const uniqueProject = (): string => `proj_lease_${crypto.randomUUID()}`;
 

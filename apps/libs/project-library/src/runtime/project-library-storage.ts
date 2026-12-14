@@ -13,6 +13,7 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type {
   LibraryDiscoveryEntry,
   LibraryDiscoveryResult,
@@ -498,7 +499,7 @@ export const composerAttachmentsOf = (
  */
 export const rememberChatPlacement = async (
   recordFiles: ProjectLibraryFileManager['recordFiles'],
-  { routeKey, chatId, execution }: Readonly<{ routeKey: WorkingCopyId; chatId: string; execution?: CadAgentExecution }>,
+  { routeKey, chatId, execution }: Readonly<{ routeKey: WorkingCopyId; chatId: ChatId; execution?: CadAgentExecution }>,
 ): Promise<void> => {
   const placement = chatPlacementOf(execution);
   if (placement === undefined) {

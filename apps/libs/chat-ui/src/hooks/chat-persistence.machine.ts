@@ -1,5 +1,6 @@
 /** Chat metadata persistence: loading, execution, kernel and command refusals. */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { createAsyncLogic, setup, types } from 'xstate';
 import type { CadAgentExecution, Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
@@ -8,7 +9,7 @@ import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 
 /** @public */
 export type ChatPersistenceMachineInput = {
-  activeChatId?: string;
+  activeChatId?: ChatId;
   resourceId?: string;
 };
 
@@ -17,7 +18,7 @@ export type RequestTerminationCause = 'user_stop' | 'preempt' | 'disconnect' | '
 
 /** @public */
 export type ChatPersistenceMachineContext = {
-  activeChatId?: string;
+  activeChatId?: ChatId;
   resourceId?: string;
   isLoadingChat: boolean;
   loadError?: Error;
@@ -56,7 +57,7 @@ export type ChatPersistenceMachineContext = {
 export type ChatLoadOutput = Readonly<{ chat: Chat | undefined; heldPlacement?: TauAgentHostId | undefined }>;
 
 type ChatPersistenceMachineEvents =
-  | { type: 'setActiveChatId'; chatId: string }
+  | { type: 'setActiveChatId'; chatId: ChatId }
   | { type: 'handleError'; error: Error }
   | { type: 'setPersistedError'; error: ChatError }
   | { type: 'clearPersistedError' }
@@ -82,13 +83,31 @@ const stillHeld = (
 ): TauAgentHostId | undefined =>
   execution?.kind === 'tau' && execution.hostId === undefined ? context.heldPlacement : undefined;
 
-const loadChatActor = createAsyncLogic<ChatLoadOutput, { chatId: string }>({
+/** The chat an actor reads or writes. */
+type ChatActorInput = { chatId: ChatId };
+/** A refusal to persist on the chat's record. */
+type PersistErrorInput = { chatId: ChatId; error: ChatError };
+/** The execution to write or follow, for the chat. */
+type PersistActiveExecutionInput = {
+  chatId: ChatId;
+  activeExecution: CadAgentExecution | undefined;
+  /** The placement this tab holds but cannot reach, which a local choice leaves in place for the tab that can. */
+  heldPlacement: TauAgentHostId | undefined;
+  /** Write the execution (the person chose it); else only follow it, as for a change of this tab's reach. */
+  persist: boolean;
+};
+/** The kernel the chat runs. */
+type PersistActiveKernelInput = { chatId: ChatId; activeKernel: KernelId | undefined };
+/** The chat's kernel preference. */
+type PersistKernelPreferenceInput = { chatId: ChatId; kernelPreference: KernelPreference | undefined };
+
+const loadChatActor = createAsyncLogic<ChatLoadOutput, ChatActorInput>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the loadChatActor actor was not provided.');
   },
 });
 
-const persistErrorActor = createAsyncLogic<void, { chatId: string; error: ChatError }>({
+const persistErrorActor = createAsyncLogic<void, PersistErrorInput>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the persistErrorActor actor was not provided.');
   },
@@ -97,44 +116,31 @@ const persistErrorActor = createAsyncLogic<void, { chatId: string; error: ChatEr
 /** What a re-read of the chat's record answers: the chat it read, and the error it holds there. @public */
 export type ChatErrorReadOutput = Readonly<{ chatId: Chat['id']; error: ChatError | undefined }>;
 
-const readErrorActor = createAsyncLogic<ChatErrorReadOutput, { chatId: string }>({
+const readErrorActor = createAsyncLogic<ChatErrorReadOutput, ChatActorInput>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the readErrorActor actor was not provided.');
   },
 });
 
-const clearErrorActor = createAsyncLogic<void, { chatId: string }>({
+const clearErrorActor = createAsyncLogic<void, ChatActorInput>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the clearErrorActor actor was not provided.');
   },
 });
 
-const persistActiveExecutionActor = createAsyncLogic<
-  void,
-  {
-    chatId: string;
-    activeExecution: CadAgentExecution | undefined;
-    /** The placement this tab holds but cannot reach, which a local choice leaves in place for the tab that can. */
-    heldPlacement: TauAgentHostId | undefined;
-    /** Write the execution (the person chose it); else only follow it, as for a change of this tab's reach. */
-    persist: boolean;
-  }
->({
+const persistActiveExecutionActor = createAsyncLogic<void, PersistActiveExecutionInput>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the persistActiveExecutionActor actor was not provided.');
   },
 });
 
-const persistActiveKernelActor = createAsyncLogic<void, { chatId: string; activeKernel: KernelId | undefined }>({
+const persistActiveKernelActor = createAsyncLogic<void, PersistActiveKernelInput>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the persistActiveKernelActor actor was not provided.');
   },
 });
 
-const persistKernelPreferenceActor = createAsyncLogic<
-  void,
-  { chatId: string; kernelPreference: KernelPreference | undefined }
->({
+const persistKernelPreferenceActor = createAsyncLogic<void, PersistKernelPreferenceInput>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the persistKernelPreferenceActor actor was not provided.');
   },

@@ -35,7 +35,7 @@ import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 

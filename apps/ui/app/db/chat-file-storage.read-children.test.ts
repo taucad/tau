@@ -3,6 +3,7 @@
  * was a listing, a record read per chat and two probes per chat with no record. It answers what the file-by-file reads
  * answered, and a peer that predates the call, or a call that fails, is read file by file as before.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { describe, expect, it } from 'vitest';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
@@ -344,9 +345,9 @@ describe('chat file store — one bridge call per project', () => {
     const [listed] = await store.getChatsForResource(copyOf(projectId));
     files.calls.length = 0;
 
-    await expect(store.adoptLegacyChatPlacement?.(copyOf(projectId), 'chat_pinned', async () => true)).resolves.toBe(
-      'origin',
-    );
+    await expect(
+      store.adoptLegacyChatPlacement?.(copyOf(projectId), testChatId('chat_pinned'), async () => true),
+    ).resolves.toBe('origin');
 
     expect(listed?.activeExecution).toEqual({ kind: 'tau', model: 'model_test' });
     expect(files.calls).toEqual([]);
@@ -370,7 +371,7 @@ describe('chat file store — one bridge call per project', () => {
 
     /* The record is gone, so no host is answered from what the first listing read. */
     await expect(
-      store.adoptLegacyChatPlacement?.(copyOf(projectId), 'chat_pinned', async () => true),
+      store.adoptLegacyChatPlacement?.(copyOf(projectId), testChatId('chat_pinned'), async () => true),
     ).resolves.toBeUndefined();
   });
 

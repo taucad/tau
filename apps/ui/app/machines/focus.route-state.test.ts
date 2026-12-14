@@ -2,6 +2,7 @@
  * The route-state selector (plan § 4 A5a item 7): one row per `ProjectRouteState` member, and the mismatch rows. The
  * committed route is compared with focus's request by project, never by request id or chat.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { describe, expect, it } from 'vitest';
 import type { PendingProjectRecovery } from '@taucad/project-library/types/pending-project-operation.types';
@@ -217,8 +218,11 @@ describe('selectProjectRouteState: a mismatch derives resolving, never another p
     focused.focusOn('r1', keyA);
 
     expect(
-      select(focused, registry({ [keyA]: live }), { slugs: slugsOf(keyA), routeKey: keyA, chatId: 'another-chat' })
-        ?.kind,
+      select(focused, registry({ [keyA]: live }), {
+        slugs: slugsOf(keyA),
+        routeKey: keyA,
+        chatId: testChatId('another-chat'),
+      })?.kind,
     ).toBe('editor');
   });
 });

@@ -1,4 +1,5 @@
 /* oxlint-disable new-cap -- NestJS decorators are factories, not constructors. */
+import { chatIdSchema } from '@taucad/agent-host/wire';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Module, VersioningType } from '@nestjs/common';
@@ -254,7 +255,7 @@ export const liveCadSystemPrompt = (options: {
 }): string => {
   const entry = row(options.modelId);
   const promptOptions: NonNullable<Parameters<typeof getCadSystemPrompt>[3]> = {
-    chatId: options.chatId,
+    chatId: chatIdSchema.parse(options.chatId),
     modelId: entry.id,
     contextWindow: entry.details.contextWindow,
     ...(entry.details.knowledgeCutoff === undefined ? {} : { knowledgeCutoff: entry.details.knowledgeCutoff }),

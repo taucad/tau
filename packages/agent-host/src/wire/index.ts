@@ -52,17 +52,17 @@ export type {
   ProviderPermissionResolution,
 } from '#wire/provider-permission.schema.js';
 export { commandAnswerSchema, commandPayloads } from '#wire/commands.schema.js';
+export { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';
+export type { ChatId } from '@taucad/project-core/chat-id';
 export {
-  chatIdSchema,
   commandIdSchema,
-  generateChatId,
   generateCommandId,
   generateRunId,
   modelAttemptIdSchema,
   runIdSchema,
   startCommandIdOf,
 } from '#wire/ids.js';
-export type { ChatId, CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
+export type { CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
 export type {
   CommandAnswer,
   CommandFrame,

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { RevisionGraph, RevisionLogRequest, RevisionRow, RevisionStatusProjection } from '@taucad/revisions';
@@ -121,7 +122,7 @@ const client = mock<RevisionClient>({
 });
 
 const store: RevisionSettlementStore = {
-  observedChatIdsOf: () => (state.settlements.length === 0 ? [] : ['chat-1']),
+  observedChatIdsOf: () => (state.settlements.length === 0 ? [] : [chatIdSchema.parse('chat-1')]),
   subscribeMembership: () => () => undefined,
   subscribeProjection: () => () => undefined,
   getProjection: () =>

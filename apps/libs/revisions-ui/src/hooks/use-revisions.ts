@@ -22,6 +22,7 @@
  * records ({@link RevisionPushRecords}). Each is read when it is used.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
@@ -210,11 +211,11 @@ export type RevisionPushRecords = Readonly<{
  * @public
  */
 export type RevisionSettlementStore = Readonly<{
-  observedChatIdsOf: (projectId: string) => readonly string[];
+  observedChatIdsOf: (projectId: string) => readonly ChatId[];
   subscribeMembership: (listener: () => void) => () => void;
-  subscribeProjection: (chatId: string, listener: () => void) => () => void;
+  subscribeProjection: (chatId: ChatId, listener: () => void) => () => void;
   getProjection: (
-    chatId: string,
+    chatId: ChatId,
   ) => Readonly<{ ledger: ChatLedger; remote?: Readonly<{ digest: string }> }> | undefined;
 }>;
 

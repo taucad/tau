@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { ChatTurn, ChatTurnGesture } from '#machines/chat-session.machine.js';
 
@@ -22,7 +23,7 @@ export type ChatTurnAdmit = (
  *
  * @public
  */
-export type ChatTurnKey = Readonly<{ routeKey: string; chatId: string }>;
+export type ChatTurnKey = Readonly<{ routeKey: string; chatId: ChatId }>;
 
 /* By route key, then chat id. */
 const admissionsByChat = new Map<string, Map<string, ChatTurnAdmit>>();
@@ -139,7 +140,7 @@ export class ChatTurnUnpublishedError extends Error {
 }
 
 /** What `chatSessionMachine.run.queued` hands its admission. @public */
-export type ChatTurnAdmissionInput = Readonly<{ chatId: string; routeKey: string; gesture: ChatTurnGesture }>;
+export type ChatTurnAdmissionInput = Readonly<{ chatId: ChatId; routeKey: string; gesture: ChatTurnGesture }>;
 
 /** What the admission answers the machine. @public */
 export type ChatTurnAdmitted = Readonly<{ type: 'turnAdmitted'; turn: ChatTurn }>;

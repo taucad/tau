@@ -89,7 +89,7 @@ export function ChatLaneToggle({ place }: { readonly place: Place }): React.JSX.
   const { chat: isOpen } = useWorkspaceLanes();
   const { editorRef, routeKey } = useProject();
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
-  const status = useChatSidebarStatus(routeKey, focusedChatId ?? '');
+  const status = useChatSidebarStatus(routeKey, focusedChatId);
   const facts: SidebarFacts =
     place === 'viewer' && status !== undefined ? selectChatFacts(status) : { mark: 'none', sentence: undefined };
 

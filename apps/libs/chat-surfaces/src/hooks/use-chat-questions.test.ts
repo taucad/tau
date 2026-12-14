@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ReactNode } from 'react';
 import { renderHook as renderHookBare, act } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -32,7 +33,7 @@ function withFileManager({ children }: { readonly children: ReactNode }): ReactN
 }
 
 const renderHook = <Result>(hook: () => Result) => renderHookBare(hook, { wrapper: withFileManager });
-const chatId = 'chat_answers';
+const chatId = chatIdSchema.parse('chat_answers');
 const legacyAskId = 'ask_legacy';
 const newLegacyAskId = 'ask_new_legacy';
 const at = '2026-10-03T00:00:00.000Z';

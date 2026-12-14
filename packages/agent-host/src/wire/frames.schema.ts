@@ -12,8 +12,8 @@ import type { AgentChannelRunKind } from '#wire/admission.schema.js';
 import type { JsonValue } from '#log/event-types.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 import { commandAnswerSchema, commandFrameSchema, commandVerbs } from '#wire/commands.schema.js';
-import { chatIdSchema } from '#wire/ids.js';
-import type { ChatId } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CommandAnswer, CommandFrame, CommandVerb } from '#wire/commands.schema.js';
 
 /** The agent protocol version the rpc hello carries as `wire`; today's unversioned protocol counts as 1. @public */

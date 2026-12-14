@@ -1,5 +1,6 @@
 import type { ModelCostRates, StopReason, Usage } from '@earendil-works/pi-ai';
-import type { ChatId, ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** A JSON object that is safe to persist in the session log. @public */
 export type JsonObject = { readonly [key: string]: JsonValue };

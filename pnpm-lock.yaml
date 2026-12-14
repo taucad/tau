@@ -6391,6 +6391,9 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../filesystem
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/rpc':
         specifier: workspace:*
         version: link:../rpc

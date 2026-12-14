@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type {
   GitRemoteCredential,
@@ -167,7 +168,7 @@ export type RevisionClient = Readonly<{
    * can pull the chat at all (round 27): `false` where the placement's pull is refused `CHAT_NOT_SHARED`. A root that
    * answers nothing (an older host) is taken to pull, as the agent host takes a placement with no pull verb.
    */
-  pullRemote: (chatId: string) => Promise<boolean>;
+  pullRemote: (chatId: ChatId) => Promise<boolean>;
   /**
    * Record what is on disk and wait for the answer (C16, contract §6).
    *

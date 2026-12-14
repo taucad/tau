@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -27,7 +29,6 @@ import { presentMessages } from '#services/chat-session-store.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
 import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
@@ -202,7 +203,7 @@ const defaultTestChatId = chatIdSchema.parse('chat_test_default');
  * `chatId: string`. For draft-only / marketing tests, use
  * {@link createComposerWrapper} instead.
  */
-function createWrapper(chatId: string = defaultTestChatId) {
+function createWrapper(chatId: ChatId = defaultTestChatId) {
   return function Wrapper({ children }: { readonly children: ReactNode }) {
     return (
       <ChatSessionStoreProvider projectSessions={liveSessions}>
@@ -268,7 +269,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
  * a real project session with a real chat session under it, and the route's
  * admission published through the same seam production uses.
  */
-function startTurnOwner(store: ChatSessionStore, chatId: string, admit = testAdmission): () => void {
+function startTurnOwner(store: ChatSessionStore, chatId: ChatId, admit = testAdmission): () => void {
   const session = createActor(projectSessionMachine, { input: { routeKey: testProjectId } });
   session.start();
   const unpublish = publishChatTurnAdmission({ routeKey: testProjectId, chatId }, admit);
@@ -471,9 +472,9 @@ describe('hooks resolution rules', () => {
       return (
         <ChatSessionStoreProvider projectSessions={liveSessions}>
           {/* Background session: ActiveChatProvider acquires chat_background from the store. */}
-          <ActiveChatProvider chatId='chat_background' projectId={testProjectId}>
+          <ActiveChatProvider chatId={testChatId('chat_background')} projectId={testProjectId}>
             {/* Inner foreground binding: ActiveChatProvider acquires chat_foreground. */}
-            <ActiveChatProvider chatId='chat_foreground' projectId={testProjectId}>
+            <ActiveChatProvider chatId={testChatId('chat_foreground')} projectId={testProjectId}>
               {children}
             </ActiveChatProvider>
           </ActiveChatProvider>
@@ -484,7 +485,7 @@ describe('hooks resolution rules', () => {
     const { result } = renderHook(
       () => ({
         active: useChatSelector((s) => s.status),
-        background: useChatById('chat_background', (s) => s.status),
+        background: useChatById(testChatId('chat_background'), (s) => s.status),
       }),
       { wrapper: MultiChatWrapper },
     );
@@ -508,10 +509,10 @@ describe('hooks resolution rules', () => {
         renderCount++;
         return { status: useChatSelector((state) => state.status), store: useChatSessionStore() };
       },
-      { wrapper: createWrapper('chat_selector_stability') },
+      { wrapper: createWrapper(testChatId('chat_selector_stability')) },
     );
     act(() => {
-      publishLogRows(result.current.store, 'chat_selector_stability', runningRows());
+      publishLogRows(result.current.store, testChatId('chat_selector_stability'), runningRows());
     });
     expect(result.current.status).toBe('streaming');
     const beforeMessageUpdate = renderCount;
@@ -519,7 +520,7 @@ describe('hooks resolution rules', () => {
     act(() => {
       publishLogRows(
         result.current.store,
-        'chat_selector_stability',
+        testChatId('chat_selector_stability'),
         [
           logRow(2, {
             type: 'message.appended',
@@ -532,7 +533,7 @@ describe('hooks resolution rules', () => {
     expect(renderCount).toBe(beforeMessageUpdate);
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_selector_stability', [lifecycleRow(3, 'completed')], 3);
+      publishLogRows(result.current.store, testChatId('chat_selector_stability'), [lifecycleRow(3, 'completed')], 3);
     });
     expect(result.current.status).toBe('ready');
     expect(renderCount).toBe(beforeMessageUpdate + 1);
@@ -551,7 +552,7 @@ describe('hooks resolution rules', () => {
       draftText = useChatSelector(draftSelector);
       return null;
     });
-    const Base = createWrapper('chat_selector_reads');
+    const Base = createWrapper(testChatId('chat_selector_reads'));
     const { result } = renderHook(() => ({ actions: useDraftActions(), store: useChatSessionStore() }), {
       wrapper: ({ children }: { readonly children: ReactNode }) => (
         <Base>
@@ -571,7 +572,7 @@ describe('hooks resolution rules', () => {
 
     const draftRuns = draftSelector.mock.calls.length;
     act(() => {
-      publishLogRows(result.current.store, 'chat_selector_reads', runningRows());
+      publishLogRows(result.current.store, testChatId('chat_selector_reads'), runningRows());
     });
     /* The log moved what the transcript selector reads and nothing the draft selector reads. */
     expect(transcriptSelector.mock.calls.length).toBeGreaterThan(transcriptRuns);
@@ -581,15 +582,15 @@ describe('hooks resolution rules', () => {
   it('shows Stop status for a reattached host run', () => {
     const { result } = renderHook(
       () => ({ status: useChatSelector((state) => state.status), store: useChatSessionStore() }),
-      { wrapper: createWrapper('chat_reattached_stop') },
+      { wrapper: createWrapper(testChatId('chat_reattached_stop')) },
     );
     expect(result.current.status).toBe('ready');
     act(() => {
-      publishLogRows(result.current.store, 'chat_reattached_stop', runningRows());
+      publishLogRows(result.current.store, testChatId('chat_reattached_stop'), runningRows());
     });
     expect(result.current.status).toBe('streaming');
     act(() => {
-      publishLogRows(result.current.store, 'chat_reattached_stop', [lifecycleRow(2, 'completed')], 2);
+      publishLogRows(result.current.store, testChatId('chat_reattached_stop'), [lifecycleRow(2, 'completed')], 2);
     });
     expect(result.current.status).toBe('ready');
   });
@@ -597,7 +598,7 @@ describe('hooks resolution rules', () => {
   /* Project identity W8: two working copies hold one chat id, and the other copy is the one opened last. A view of this
    * copy reads this copy's chat, never the other's: its status, its transcript and its commands. */
   it("reads its own working copy's chat when another copy of the project opened the same chat id last", () => {
-    const chatId = 'chat_two_copies';
+    const chatId = testChatId('chat_two_copies');
     const otherCopy = 'wc_othercopy000000000000';
     const { result } = renderHook(
       () => ({
@@ -670,14 +671,14 @@ describe('hooks resolution rules', () => {
         order: useChatSelector((state) => state.messageOrder),
         messagesById: useChatSelector((state) => state.messagesById),
       }),
-      { wrapper: createWrapper('chat_middle_replace') },
+      { wrapper: createWrapper(testChatId('chat_middle_replace')) },
     );
     await waitFor(() => {
-      expect(result.current.store.get('chat_middle_replace')).toBeDefined();
+      expect(result.current.store.get(testChatId('chat_middle_replace'))).toBeDefined();
     });
     const assistant = (text: string) => ({ id: 'step-1', role: 'assistant', content: [{ type: 'text', text }] });
     act(() => {
-      publishLogRows(result.current.store, 'chat_middle_replace', [
+      publishLogRows(result.current.store, testChatId('chat_middle_replace'), [
         ...runningRows(),
         logRow(2, { type: 'message.appended', message: { id: 'first', role: 'user', content: 'first' } }),
         logRow(3, { type: 'message.appended', message: assistant('old') }),
@@ -699,7 +700,7 @@ describe('hooks resolution rules', () => {
     act(() => {
       publishLogRows(
         result.current.store,
-        'chat_middle_replace',
+        testChatId('chat_middle_replace'),
         [logRow(8, { type: 'message.envelope-replaced', messageId: 'step-1', replacement: assistant('new') })],
         8,
       );
@@ -734,7 +735,7 @@ describe('hooks resolution rules', () => {
         activeExecution: useChatSelector((s) => s.activeExecution),
         activeKernel: useChatSelector((s) => s.activeKernel),
       }),
-      { wrapper: createWrapper('chat_active_selection') },
+      { wrapper: createWrapper(testChatId('chat_active_selection')) },
     );
 
     await waitFor(() => {
@@ -758,7 +759,7 @@ describe('hooks resolution rules', () => {
         activeExecution: useChatSelector((s) => s.activeExecution),
         activeKernel: useChatSelector((s) => s.activeKernel),
       }),
-      { wrapper: createWrapper('chat_no_selection') },
+      { wrapper: createWrapper(testChatId('chat_no_selection')) },
     );
 
     await waitFor(() => {

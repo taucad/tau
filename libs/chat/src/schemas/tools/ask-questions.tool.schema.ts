@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { z } from 'zod';
 import { askQuestionsDefaultWaitSeconds, askQuestionsMaxWaitSeconds } from '#schemas/questions.schema.js';
 
@@ -39,10 +40,12 @@ export const askQuestionsQuestionSchema = z.object({
 
 /** @public */
 export const askQuestionsInputSchema = z.object({
+  /* The model reads the narrower segment form it is told; the tool receives the chat id kind. */
   chatId: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,128}$/u, 'chatId is one path segment: letters, digits, "-" and "_".')
-    .describe('Your chat id: the <chatId> segment of your conversation log path.'),
+    .describe('Your chat id: the <chatId> segment of your conversation log path.')
+    .pipe(chatIdSchema),
   questions: z
     .array(askQuestionsQuestionSchema)
     .min(1)

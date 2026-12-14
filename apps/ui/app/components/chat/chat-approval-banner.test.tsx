@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { createContext, useCallback, useContext } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -51,7 +52,7 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
 }));
 
 let signInBridge: unknown;
-const requestAgentSignIn = vi.fn<(agentId: string, chatId?: string) => void>();
+const requestAgentSignIn = vi.fn<(agentId: string, chatId?: ChatId) => void>();
 vi.mock('#components/terminal/agent-sign-ins.js', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentSignIns>();
   /* Recorded and real: the card's request is what binds a sign-in's success to its chat. */

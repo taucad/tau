@@ -422,7 +422,7 @@ const regenerate: ChatTurnGesture = { kind: 'regenerate' };
 const edit: ChatTurnGesture = { kind: 'edit', messageId: 'msg_edited', text: 'Edited.' };
 
 /** The log, read in pages, each one read answer from where the last ended. Every tab reads the same log. */
-const createLog = (chatId: string, ...stores: Store[]) => {
+const createLog = (chatId: ChatId, ...stores: Store[]) => {
   const rows: Array<Record<string, unknown>> = [];
   const readers = [...stores];
   return {
@@ -499,7 +499,7 @@ function Row({
   listedError,
   history,
 }: {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly listedError?: ChatError;
   readonly history: string[];
 }): React.JSX.Element {
@@ -520,7 +520,7 @@ function Row({
 }
 
 /** Render a chat's row in one tab, and count its paints. */
-const renderRow = (tab: Tab, chatId: string, listedError?: ChatError) => {
+const renderRow = (tab: Tab, chatId: ChatId, listedError?: ChatError) => {
   const paints: string[] = [];
   /* Every value the row drew, in order, so a row can say what it never read. */
   const history: string[] = [];
@@ -551,7 +551,7 @@ const renderRow = (tab: Tab, chatId: string, listedError?: ChatError) => {
 };
 
 /** The row's status, read the way the rendered row reads it. */
-const readSessionRow = (tab: Tab, chatId: string): ChatSidebarStatus => {
+const readSessionRow = (tab: Tab, chatId: ChatId): ChatSidebarStatus => {
   let status: ChatSidebarStatus | undefined;
   function Probe(): undefined {
     status = useChatSidebarStatus(projectId, chatId);
@@ -567,11 +567,11 @@ const readSessionRow = (tab: Tab, chatId: string): ChatSidebarStatus => {
 };
 
 /** The row as the project row reads it: no saved error (P57). */
-const projectRowState = (tab: Tab, chatId: string): string | undefined =>
+const projectRowState = (tab: Tab, chatId: ChatId): string | undefined =>
   readProjectStatus(registry.actor, tab.store, projectId).chats.get(chatId)?.state;
 
 /** What the chat's card shows on this tab. */
-const cardError = (tab: Tab, chatId: string): ChatError | undefined => {
+const cardError = (tab: Tab, chatId: ChatId): ChatError | undefined => {
   const session = tab.store.get(chatId)!;
   return selectVisibleChatError({
     projection: tab.store.getProjection(chatId),
@@ -581,7 +581,7 @@ const cardError = (tab: Tab, chatId: string): ChatError | undefined => {
 };
 
 /** The chat's outbox store on this tab, to hold its next exclusive section. */
-const queueStoreOf = (store: Store, chatId: string): ChatMessageQueueStore => {
+const queueStoreOf = (store: Store, chatId: ChatId): ChatMessageQueueStore => {
   const session = store.get(chatId);
   if (session === undefined || !('messageQueueStore' in session)) {
     throw new Error('The session keeps no outbox store.');

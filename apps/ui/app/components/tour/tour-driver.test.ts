@@ -1,3 +1,5 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { Topic } from '@taucad/events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -43,7 +45,9 @@ const editorFakes = () => {
       mainEntryPath: 'main.ts',
     },
   });
-  const editor = observed<{ context: { focusedChatId?: string } }>({ context: { focusedChatId: 'chat-1' } });
+  const editor = observed<{ context: { focusedChatId?: ChatId } }>({
+    context: { focusedChatId: testChatId('chat-1') },
+  });
   let chat: { status: string; messages: readonly MyUIMessage[] } = { status: 'ready', messages: [] };
   const chatTopic = new Topic<void>({ name: 'test.chat' });
   const actions = new Topic<TourStepId>({ name: 'test.actions' });

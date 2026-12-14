@@ -13,7 +13,7 @@ import { isChatStateMessage } from '#log/event-types.js';
 import type { ModelCallMiddleware } from '#harness/model-call-middleware.js';
 import { toJsonValue } from '#harness/session-record.js';
 import type { HostToolExecutionDetails } from '#harness/tools.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const codeOrTextSegment = /(```[\S\s]*?```|`[^`]*`)/g;
 const doubleBackslashBeforeLetter = /\\\\([A-Za-z])/g;

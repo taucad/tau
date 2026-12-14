@@ -9,6 +9,7 @@
  * chats this project has.
  */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -101,7 +102,7 @@ describe('revision numbering across chat deletion (north star W0)', () => {
     });
     await act(async () => {
       for (const entry of chatsRef.current) {
-        releases.push(result.current.store.observe(entry.id, 'p'));
+        releases.push(result.current.store.observe(testChatId(entry.id), 'p'));
       }
     });
     await waitFor(() => {

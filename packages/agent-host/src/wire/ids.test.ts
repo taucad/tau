@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  chatIdSchema,
   commandIdFrom,
   commandIdSchema,
-  generateChatId,
   generateCommandId,
   generateRunId,
   modelAttemptIdSchema,
   runIdSchema,
   startCommandIdOf,
 } from '#wire/ids.js';
+import { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';
+import { chatIdSchema as wireChatIdSchema, generateChatId as wireGenerateChatId } from '#wire/index.js';
 import { commandFrameSchema } from '#wire/commands.schema.js';
 import { testRunId } from '#test/wire-ids.fixture.js';
 
@@ -85,32 +85,12 @@ describe('model attempt ids', () => {
   });
 });
 
-/* A chat id is chosen by its client (`tau agent run chat-1`) as often as a page mints one, so it is opaque: bounded,
- * one storage path segment, and a kind of its own. */
+/* The chat id kind is declared in `@taucad/project-core/chat-id` (whose tests hold its format); the wire re-exports that
+ * one kind, so a host and a page that import it from either place name the same chats. */
 describe('chat ids', () => {
-  it('should mint a chat id under the chat prefix that parses as a chat id', () => {
-    const chatId = generateChatId();
-
-    expect(chatId).toMatch(/^chat_[\dA-Za-z]{21}$/u);
-    expect(chatIdSchema.safeParse(chatId).success).toBe(true);
-  });
-
-  it.each(['chat-1', 'tau-live-openai-m3x', '00000000-0000-4000-8000-000000000000', 'c'.repeat(128)])(
-    'should accept a chat id a client chose: %s',
-    (chatId) => {
-      expect(chatIdSchema.parse(chatId)).toBe(chatId);
-    },
-  );
-
-  it.each([
-    ['a space', 'my chat', ['invalid_format']],
-    ['a path', '../escape', ['invalid_format']],
-    ['an empty id', '', ['too_small', 'invalid_format']],
-    ['129 characters', 'c'.repeat(129), ['too_big']],
-  ])('should refuse a chat id with %s', (_case, chatId, codes) => {
-    const result = chatIdSchema.safeParse(chatId);
-
-    expect(result.success).toBe(false);
-    expect(result.error?.issues.map((issue) => issue.code)).toEqual(codes);
+  it("should re-export the project core's chat id kind from the wire", () => {
+    expect(wireChatIdSchema).toBe(chatIdSchema);
+    expect(wireGenerateChatId).toBe(generateChatId);
+    expect(wireChatIdSchema.parse('chat-1')).toBe('chat-1');
   });
 });

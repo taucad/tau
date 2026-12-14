@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
+import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeIdOf, routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
@@ -694,7 +696,7 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
     workingCopyId: fakeCopy,
     openFiles: [],
     activePaneId: undefined,
-    focusedChatId: 'cht_create',
+    focusedChatId: testChatId('cht_create'),
     panelState: defaultPanelState,
     fileSidebars: {},
     graphicsBackendPreferences: {},
@@ -772,8 +774,8 @@ const mockTrashProject = vi.fn<(projectId: string) => Promise<ProjectLibraryStat
 const mockRestoreProject = vi.fn<(projectId: string) => Promise<ProjectLibraryState | undefined>>(
   async (projectId: string) => migratedLibraryState(projectId, { lastActivityAt: 10 }),
 );
-const activityChat: Chat = {
-  id: 'chat_activity',
+const activityChat: CreatedChat = {
+  id: testChatId('chat_activity'),
   resourceId: fakeProject.id,
   name: 'Activity',
   messages: [],

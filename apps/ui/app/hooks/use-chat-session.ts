@@ -14,6 +14,7 @@
  * live session without manual memoisation gymnastics.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChatKey, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
@@ -25,7 +26,7 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
  * @param projectId - The chat's own project; focus never names it (PV-S4, L3 D9).
  * @returns The committed session (previous chat during a same-project handoff), or `undefined` before acquisition.
  */
-export function useChatSession(chatId: string | undefined, projectId: string): ChatSession | undefined {
+export function useChatSession(chatId: ChatId | undefined, projectId: string): ChatSession | undefined {
   const store = useChatSessionStore();
 
   const [acquired, setAcquired] = useState<{
@@ -153,7 +154,7 @@ function shallowEqual<T>(a: T, b: T): boolean {
  * id alone it reads the copy that last opened the chat.
  */
 export function useChatSessionSnapshot<T>(
-  chat: string | ChatKey | undefined,
+  chat: ChatId | ChatKey | undefined,
   selector: (session: ChatSession | undefined) => T,
 ): T {
   const store = useChatSessionStore();

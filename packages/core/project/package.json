@@ -38,6 +38,7 @@
     "./publication-id": "./src/publication-id.ts",
     "./revision-id": "./src/revision-id.ts",
     "./checkout-id": "./src/checkout-id.ts",
+    "./chat-id": "./src/chat-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
     "./share-artifact": "./src/share-artifact.ts",
     "./share-direct": "./src/share-direct.ts",
@@ -74,6 +75,11 @@
         "types": "./dist/checkout-id.d.mts",
         "import": "./dist/checkout-id.mjs",
         "default": "./dist/checkout-id.mjs"
+      },
+      "./chat-id": {
+        "types": "./dist/chat-id.d.mts",
+        "import": "./dist/chat-id.mjs",
+        "default": "./dist/chat-id.mjs"
       },
       "./cloud-path": {
         "types": "./dist/cloud-path.d.mts",

@@ -10,6 +10,7 @@
  * - The stored tour and the device's pause, which another tab may change.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { MyUIMessage } from '@taucad/chat';
 import { activityFamily } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TourStepId } from '@taucad/preferences';
@@ -45,10 +46,10 @@ export type TourSignalSources = Readonly<{
       }>;
     }>
   >;
-  editor: Observed<Readonly<{ context: Readonly<{ focusedChatId?: string }> }>>;
+  editor: Observed<Readonly<{ context: Readonly<{ focusedChatId?: ChatId }> }>>;
   chats: Readonly<{
-    subscribeChat: (chatId: string, listener: () => void) => () => void;
-    read: (chatId: string) => Readonly<{ status: string; messages: readonly MyUIMessage[] }> | undefined;
+    subscribeChat: (chatId: ChatId, listener: () => void) => () => void;
+    read: (chatId: ChatId) => Readonly<{ status: string; messages: readonly MyUIMessage[] }> | undefined;
   }>;
   /** The tip actions controls report. */
   actions: (listener: (step: TourStepId) => void) => () => void;
@@ -72,7 +73,7 @@ const selectProjectContext = (
  * @param editor - The editor actor.
  * @returns Its id, or `undefined` while none is open.
  */
-export const selectFocusedChatId = (editor: TourSignalSources['editor']): string | undefined =>
+export const selectFocusedChatId = (editor: TourSignalSources['editor']): ChatId | undefined =>
   editor.getSnapshot().context.focusedChatId;
 
 const selectParameterDefaults = (unit: ObservedUnit | undefined): Readonly<Record<string, unknown>> | undefined =>
@@ -187,7 +188,7 @@ export const connectTourSignals = (
   };
 
   /* The chat open in the chat lane, followed as the lane switches chats. */
-  let chatId: string | undefined;
+  let chatId: ChatId | undefined;
   let stopChat: (() => void) | undefined;
   const syncChat = (): void => {
     const next = selectFocusedChatId(sources.editor);

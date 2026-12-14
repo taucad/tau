@@ -13,6 +13,7 @@
  * settled whatever stream reached it. These tests drive that delivered stream through the real projection and fold.
  */
 
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, expect, it } from 'vitest';
 import type { AgentLogEvent } from '@taucad/agent-host';
 import type { UIMessageChunk } from 'ai';
@@ -64,7 +65,7 @@ const incidentDelivery = (): Readonly<{ delivered: UIMessageChunk[]; durable: UI
     ...projectAgentHostLiveEvent(
       {
         type: 'tool-input-start',
-        chatId: 'chat-1',
+        chatId: chatIdSchema.parse('chat-1'),
         runId: 'run-1',
         messageId: 'assistant-1',
         contentIndex: 0,

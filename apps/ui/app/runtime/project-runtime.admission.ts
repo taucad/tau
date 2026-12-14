@@ -25,6 +25,7 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
 import type { RevisionStatusProjection } from '@taucad/revisions';
@@ -184,7 +185,7 @@ export const createAdmissionFactsLogic = (
     followClient();
 
     /* The focused chat and its transcript, followed across a chat switch. */
-    let chatId: string | undefined;
+    let chatId: ChatId | undefined;
     let unsubscribeChat: (() => void) | undefined;
     const readHistory = (): void => {
       report({

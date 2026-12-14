@@ -1,3 +1,4 @@
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 import { Heading } from '@taucad/ui/components/heading';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
@@ -42,7 +43,7 @@ export function ChatDetailsUsageTable({
 }): React.JSX.Element | undefined {
   const { routeKey } = useProject();
   const { chats } = useChatRecords(routeKey, { enabled: isEnabled });
-  const chatIds = useMemo(() => chats.map((chat) => chat.id), [chats]);
+  const chatIds = useMemo(() => chats.flatMap((chat) => hostChatIdOf(chat.id) ?? []), [chats]);
   const history = useProjectChatUsage(routeKey, chatIds, isEnabled);
 
   const { tokens, operationIds } = useMemo(() => {

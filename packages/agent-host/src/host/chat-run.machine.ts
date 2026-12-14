@@ -42,7 +42,8 @@ import type {
 } from '#host/chat-run-events.js';
 import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import type { ChatId, CommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 

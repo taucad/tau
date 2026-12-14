@@ -5,6 +5,7 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import {
   describeProjectManifestIssue,
   parameterEntryPath,
@@ -23,6 +24,7 @@ import type { Chat } from '@taucad/chat';
 import type { ChatStorage, ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import { chatsLanded, chatsOpen } from '#hooks/use-project-availability.js';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Parameter operation failed.';
@@ -41,8 +43,8 @@ export function isKnownChatId({
   projectId,
   queryClient,
 }: {
-  readonly chatId: string;
-  readonly createdChatId: string | undefined;
+  readonly chatId: ChatId;
+  readonly createdChatId: ChatId | undefined;
   readonly projectId: string;
   readonly queryClient: QueryClient;
 }): boolean {
@@ -106,33 +108,42 @@ export async function ensureFocusedChatForProject({
 }: {
   /** The working copy the project route names: its chats, and the project a new chat's record names. */
   readonly copy: ChatWorkingCopy;
-  readonly requestedChatId: string | undefined;
-  readonly persistedChatId: string | undefined;
+  readonly requestedChatId: ChatId | undefined;
+  readonly persistedChatId: ChatId | undefined;
   readonly worker: FocusedChatWorker;
   /** Called with the chat it created empty. */
-  readonly onCreatedChat?: (chatId: string) => void;
+  readonly onCreatedChat?: (chatId: ChatId) => void;
   readonly canCreateChat?: () => boolean;
 }): Promise<
-  { type: 'focusedChatEnsured'; focusedChatId: string } | { type: 'focusedChatDeferred'; focusedChatId?: undefined }
+  { type: 'focusedChatEnsured'; focusedChatId: ChatId } | { type: 'focusedChatDeferred'; focusedChatId?: undefined }
 > {
+  /* A refused selection falls back silently, by design (operator ruling OQ-B5: refused, never migrated). A chat named
+   * in the address that the chat id kind refuses reads as no request (`projectChatIdFromSearch`), and a persisted focus an older build wrote
+   * under a refused id reads as none (`withAdmittedFocusedChat`), so neither reaches here: the route opens the most
+   * recent chat the kind admits, or makes one. The refused chat stays listed, renamable and deletable; it is not
+   * opened, so there is nothing to tell the person beyond the row they can still see. */
   const couldCreateBeforeRead = canCreateChat();
   const chats = await worker.getChatRecordsForResource(copy.workingCopyId);
 
   for (const candidateChatId of [requestedChatId, persistedChatId]) {
-    const match = chats.find((chat) => chat.id === candidateChatId);
-    if (match) {
-      return { type: 'focusedChatEnsured', focusedChatId: match.id };
+    if (candidateChatId !== undefined && chats.some((chat) => chat.id === candidateChatId)) {
+      return { type: 'focusedChatEnsured', focusedChatId: candidateChatId };
     }
   }
 
-  if (chats.length > 0) {
-    let mostRecent = chats[0]!;
-    for (const candidate of chats) {
-      if (compareChatsByRecency(candidate, mostRecent) < 0) {
+  /* Only a chat whose stored id the kind admits can be focused; one it refuses stays listed, never opened. */
+  const openable = chats.flatMap((chat) => {
+    const chatId = hostChatIdOf(chat.id);
+    return chatId === undefined ? [] : [{ chat, chatId }];
+  });
+  if (openable.length > 0) {
+    let mostRecent = openable[0]!;
+    for (const candidate of openable) {
+      if (compareChatsByRecency(candidate.chat, mostRecent.chat) < 0) {
         mostRecent = candidate;
       }
     }
-    return { type: 'focusedChatEnsured', focusedChatId: mostRecent.id };
+    return { type: 'focusedChatEnsured', focusedChatId: mostRecent.chatId };
   }
 
   if (!couldCreateBeforeRead || !canCreateChat()) {

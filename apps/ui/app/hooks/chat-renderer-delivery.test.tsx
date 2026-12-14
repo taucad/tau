@@ -144,7 +144,7 @@ it('should render first held reasoning through production ChatMessage before dur
   }
   function Transcript(): React.JSX.Element {
     store = useChatSessionStore();
-    const acquired = useChatSession('mounted', 'project');
+    const acquired = useChatSession(testChatId('mounted'), 'project');
     dependencies.activeSession = acquired;
     return acquired === undefined ? <div /> : <ProductionTranscript />;
   }
@@ -156,7 +156,7 @@ it('should render first held reasoning through production ChatMessage before dur
     </ChatSessionStoreProvider>,
   );
   const current = store!;
-  const session = current.get('mounted')!;
+  const session = current.get(testChatId('mounted'))!;
   const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
   liveSessions.set(keyProject, owner);
@@ -228,7 +228,7 @@ it('should render first held reasoning through production ChatMessage before dur
       await vi.waitFor(() => {
         expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      await current.requestTurn('mounted', {
+      await current.requestTurn(testChatId('mounted'), {
         kind: 'send',
         requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
@@ -272,7 +272,9 @@ it('should render first held reasoning through production ChatMessage before dur
     });
     await vi.waitFor(() => {
       expect(
-        [...current.getMessagePresentation('mounted').messagesById.values()].flatMap((entry) => entry.parts),
+        [...current.getMessagePresentation(testChatId('mounted')).messagesById.values()].flatMap(
+          (entry) => entry.parts,
+        ),
       ).toContainEqual(expect.objectContaining({ type: 'reasoning', text: 'Unique mounted held reasoning' }));
     });
     const assistant = session.messages.find((entry) => entry.role === 'assistant');
@@ -280,7 +282,7 @@ it('should render first held reasoning through production ChatMessage before dur
     if (assistant === undefined) {
       throw new Error('The displayed assistant message is absent');
     }
-    const presentation = current.getMessagePresentation('mounted');
+    const presentation = current.getMessagePresentation(testChatId('mounted'));
     expect(presentation.messagesById.get(assistant.id)?.id).toBe(assistant.id);
     expect(session.draftActorRef.getSnapshot().context.messageEdits[assistant.id]).toBeUndefined();
     /* A thought rests closed while it streams; the reader opens it to see the delivered text. */
@@ -290,10 +292,10 @@ it('should render first held reasoning through production ChatMessage before dur
       expect(rendered.getByText('Unique mounted held reasoning')).toBeVisible();
     });
     expect(current.getLivenessSnapshot().chats['mounted']?.phase).toBe('running');
-    expect(current.get('mounted')).toBe(session);
+    expect(current.get(testChatId('mounted'))).toBe(session);
     expect(hostCommand).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
-    const releaseSidebar = current.observe('mounted', 'project');
+    const releaseSidebar = current.observe(testChatId('mounted'), 'project');
     releaseSidebar();
     expect(detach).not.toHaveBeenCalled();
   } finally {

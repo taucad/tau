@@ -15,7 +15,8 @@ import type {
   TurnPlacement,
 } from '#log/event-types.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
-import type { ChatId, ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** W1: ordered, durable event-log port owned by the active host. @public */
 export type DurableEventLog = EventLogAppender;

@@ -27,7 +27,7 @@ import type {
   TurnPublishInput,
   TurnReconcileInput,
 } from '#waist/ports.js';
-import { chatIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;

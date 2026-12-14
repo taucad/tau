@@ -20,6 +20,7 @@
  * visibility from `environment` and focus.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
 import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
@@ -86,7 +87,7 @@ export type SessionRuntimeFacts = Readonly<{
   /** The editor deferred its focused chat until the chats arrive (`ready.operation.focusedChatDeferred`, row S1). */
   chatDeferred: boolean;
   /** The chat the editor focused, and the chat it was asked for, once its operation settled. */
-  focusedChat: Readonly<{ requestedChatId: string | undefined; chatId: string }> | undefined;
+  focusedChat: Readonly<{ requestedChatId: ChatId | undefined; chatId: ChatId }> | undefined;
 }>;
 
 /**
@@ -139,7 +140,7 @@ export type SessionRuntime = Readonly<{
 export type SessionRuntimeFlushKind = 'close' | 'replace' | ProjectSessionFlushKind;
 
 /** The chat fields of a session's open request. @public */
-export type SessionRuntimeChat = Readonly<{ chatId?: string; createdChatId?: string }>;
+export type SessionRuntimeChat = Readonly<{ chatId?: ChatId; createdChatId?: ChatId }>;
 
 /**
  * How a session builds its project runtime (A6d): behind a dynamic import (D5), from its file manager, the library,

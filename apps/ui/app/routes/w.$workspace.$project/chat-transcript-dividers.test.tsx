@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
@@ -87,7 +88,7 @@ describe('useFirstUnseenMessageId', () => {
   let visibility: DocumentVisibilityState = 'visible';
 
   function Probe(): React.JSX.Element {
-    return <span data-testid='first'>{useFirstUnseenMessageId('chat-1') ?? 'none'}</span>;
+    return <span data-testid='first'>{useFirstUnseenMessageId(testChatId('chat-1')) ?? 'none'}</span>;
   }
 
   const setVisibility = (state: DocumentVisibilityState): void => {
@@ -113,11 +114,11 @@ describe('useFirstUnseenMessageId', () => {
   });
 
   it('marks what arrived since the chat was last open on this device', () => {
-    globalThis.localStorage.setItem(chatSeenStorageKey('chat-1'), String(95 * minute));
+    globalThis.localStorage.setItem(chatSeenStorageKey(testChatId('chat-1')), String(95 * minute));
     chat.messages = [...chat.messages, message('c', 'assistant', { createdAt: 97 * minute, endedAt: 98 * minute })];
     render(<Probe />);
     expect(screen.getByTestId('first')).toHaveTextContent('c');
-    expect(Number(globalThis.localStorage.getItem(chatSeenStorageKey('chat-1')))).toBe(100 * minute);
+    expect(Number(globalThis.localStorage.getItem(chatSeenStorageKey(testChatId('chat-1'))))).toBe(100 * minute);
   });
 
   it('marks what arrived while the page was hidden, once it is back in view', () => {

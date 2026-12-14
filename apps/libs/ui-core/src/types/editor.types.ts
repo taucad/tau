@@ -1,5 +1,6 @@
 import type { WorkbenchLayout, WorkbenchView } from '@taucad/workbench';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 import type { MobilePanelId } from '#constants/editor.constants.js';
 import type { GraphicsBackendPreference } from '@taucad/viewer/graphics/graphics-settings';
@@ -104,7 +105,7 @@ export type EditorState = {
   /** Currently active pane id (stable across renames) */
   activePaneId: string | undefined;
   /** Currently focused chat ID (the chat the user is actively viewing) */
-  focusedChatId: string | undefined;
+  focusedChatId: ChatId | undefined;
   /** Panel layout state (open/close, sizes, mobile tab) */
   panelState: PanelState;
   /** Pixel width of each file tab's sidebar on this device, keyed by project path. */

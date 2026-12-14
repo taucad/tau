@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { randomUuid } from '@taucad/utils/id';
 import { assertRootedPath } from '@taucad/utils/path';
 import type { AskQuestionsRpcInput, AskQuestionsRpcResult } from '#schemas/rpc.schema.js';
@@ -62,7 +63,7 @@ export const createAskId = (): string => `ask_${randomUuid().replaceAll('-', '')
  * @returns The record path.
  * @public
  */
-export const recordAsk = async (fileSystem: QuestionRecordFileSystem, chatId: string, ask: Ask): Promise<string> => {
+export const recordAsk = async (fileSystem: QuestionRecordFileSystem, chatId: ChatId, ask: Ask): Promise<string> => {
   askSchema.parse(ask);
   const path = assertRootedPath(questionsPath(chatId));
   await withRecordLock(path, async () => {
@@ -87,7 +88,7 @@ export const recordAsk = async (fileSystem: QuestionRecordFileSystem, chatId: st
  */
 export const settleAsk = async (
   fileSystem: QuestionRecordFileSystem,
-  { chatId, askId, outcome }: Readonly<{ chatId: string; askId: string; outcome: AskOutcome }>,
+  { chatId, askId, outcome }: Readonly<{ chatId: ChatId; askId: string; outcome: AskOutcome }>,
 ): Promise<void> => {
   const path = assertRootedPath(questionsPath(chatId));
   await withRecordLock(path, async () => {
@@ -112,7 +113,7 @@ export const settleAsk = async (
  */
 export const readAskAnswers = async (
   fileSystem: QuestionRecordFileSystem,
-  chatId: string,
+  chatId: ChatId,
   askId: string,
 ): Promise<AskAnswers | undefined> =>
   parseAnswersFile(await readOptional(fileSystem, assertRootedPath(answersPath(chatId)))).answers[askId];
@@ -144,7 +145,7 @@ const sleep = async (ms: number, signal: AbortSignal | undefined): Promise<void>
  */
 export const waitForAnswers = async (
   fileSystem: QuestionRecordFileSystem,
-  { chatId, ask, signal }: Readonly<{ chatId: string; ask: Ask; signal?: AbortSignal | undefined }>,
+  { chatId, ask, signal }: Readonly<{ chatId: ChatId; ask: Ask; signal?: AbortSignal | undefined }>,
 ): Promise<AskAnswers | undefined> => {
   for (;;) {
     signal?.throwIfAborted();

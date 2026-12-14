@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
@@ -70,7 +72,7 @@ vi.mock('#hooks/active-chat-provider.js', async () => {
       projectId,
     }: {
       readonly children: ReactNode;
-      readonly chatId: string;
+      readonly chatId: ChatId;
       readonly projectId: string;
     }) {
       const session = useSession(chatId, projectId);
@@ -118,7 +120,7 @@ describe('useChatSession', () => {
 
     function Inner() {
       captured.store = useChatSessionStore();
-      useChatSession('chat_a', 'proj_a');
+      useChatSession(testChatId('chat_a'), 'proj_a');
       return null;
     }
 
@@ -128,9 +130,9 @@ describe('useChatSession', () => {
       </ChatSessionStoreProvider>,
     );
 
-    expect(captured.store!.get('chat_a')).toBeDefined();
+    expect(captured.store!.get(testChatId('chat_a'))).toBeDefined();
     unmount();
-    expect(captured.store!.get('chat_a')).toBeUndefined();
+    expect(captured.store!.get(testChatId('chat_a'))).toBeUndefined();
     void wrapper;
   });
 
@@ -141,7 +143,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession('chat_a', 'proj_a');
+      useChatSession(testChatId('chat_a'), 'proj_a');
       return null;
     }
 
@@ -153,7 +155,7 @@ describe('useChatSession', () => {
       </ChatSessionStoreProvider>,
     );
 
-    const first = storeRef!.get('chat_a');
+    const first = storeRef!.get(testChatId('chat_a'));
     expect(first).toBeDefined();
     rerender(
       <ChatSessionStoreProvider>
@@ -162,7 +164,7 @@ describe('useChatSession', () => {
         <ProbeSession />
       </ChatSessionStoreProvider>,
     );
-    expect(storeRef!.get('chat_a')).toBe(first);
+    expect(storeRef!.get(testChatId('chat_a'))).toBe(first);
   });
 
   it('keeps the session live until the last consumer unmounts', () => {
@@ -172,7 +174,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession('chat_a', 'proj_a');
+      useChatSession(testChatId('chat_a'), 'proj_a');
       return null;
     }
 
@@ -200,18 +202,18 @@ describe('useChatSession', () => {
     }
 
     const { getByTestId } = render(<Container />);
-    const sessionBefore = storeRef!.get('chat_a');
+    const sessionBefore = storeRef!.get(testChatId('chat_a'));
     expect(sessionBefore).toBeDefined();
 
     act(() => {
       getByTestId('toggle').click();
     });
 
-    expect(storeRef!.get('chat_a')).toBe(sessionBefore);
+    expect(storeRef!.get(testChatId('chat_a'))).toBe(sessionBefore);
   });
 
   it('returns the session record', () => {
-    const { result } = renderHook(() => useChatSession('chat_a', 'proj_a'), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useChatSession(testChatId('chat_a'), 'proj_a'), { wrapper: createWrapper() });
     expect(result.current?.chatId).toBe('chat_a');
     expect(result.current?.persistenceActorRef).toBeDefined();
     expect(result.current?.draftActorRef).toBeDefined();
@@ -225,9 +227,9 @@ describe('useChatSession', () => {
         seen.push({ projectId, chatId: session?.chatId });
         return session;
       },
-      { wrapper: createWrapper(), initialProps: { chatId: 'chat_a', projectId: 'proj_a' } },
+      { wrapper: createWrapper(), initialProps: { chatId: testChatId('chat_a'), projectId: 'proj_a' } },
     );
-    rerender({ chatId: 'chat_b', projectId: 'proj_b' });
+    rerender({ chatId: testChatId('chat_b'), projectId: 'proj_b' });
     expect(result.current?.chatId).toBe('chat_b');
     expect(seen).not.toContainEqual({ projectId: 'proj_b', chatId: 'chat_a' });
   });
@@ -239,7 +241,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession('chat_a', 'proj_a');
+      useChatSession(testChatId('chat_a'), 'proj_a');
       return null;
     }
 
@@ -251,14 +253,14 @@ describe('useChatSession', () => {
     );
 
     const { rerender, unmount } = render(tree);
-    const first = storeRef!.get('chat_a');
+    const first = storeRef!.get(testChatId('chat_a'));
     expect(first).toBeDefined();
 
     rerender(tree);
-    expect(storeRef!.get('chat_a')).toBe(first);
+    expect(storeRef!.get(testChatId('chat_a'))).toBe(first);
 
     unmount();
-    expect(storeRef!.get('chat_a')).toBeUndefined();
+    expect(storeRef!.get(testChatId('chat_a'))).toBeUndefined();
   });
   it('leaks no view reference from a render that never commits', () => {
     let storeRef: ChatSessionStore | undefined;
@@ -270,7 +272,7 @@ describe('useChatSession', () => {
       // Never settles: the render stays abandoned.
     });
     function AbandonedSession(): never {
-      useChatSession('chat_a', 'proj_a');
+      useChatSession(testChatId('chat_a'), 'proj_a');
       // oxlint-disable-next-line @typescript-eslint/only-throw-error -- Suspense protocol: the render is abandoned.
       throw never;
     }
@@ -287,7 +289,7 @@ describe('useChatSession', () => {
     );
     unmount();
     // A render React throws away holds no view reference (PV-A11).
-    expect(storeRef!.get('chat_a')).toBeUndefined();
+    expect(storeRef!.get(testChatId('chat_a'))).toBeUndefined();
   });
 
   /* T3 (phone open, R2): a hidden view's cleanup released the session's last view and the store disposed it. Shown again,
@@ -297,7 +299,7 @@ describe('useChatSession', () => {
     const captured: { store?: ChatSessionStore; session?: ChatSession } = {};
     function Probe() {
       captured.store = useChatSessionStore();
-      captured.session = useChatSession('chat_a', 'proj_a');
+      captured.session = useChatSession(testChatId('chat_a'), 'proj_a');
       return null;
     }
     const tree = (mode: 'visible' | 'hidden') => (
@@ -310,7 +312,7 @@ describe('useChatSession', () => {
 
     const view = render(tree('visible'));
     const first = captured.session;
-    expect(first).toBe(captured.store!.get('chat_a'));
+    expect(first).toBe(captured.store!.get(testChatId('chat_a')));
     // The chat's record never answers from here on: its persistence load stays open.
     harness.projectManager.getChat.mockReturnValue(
       new Promise(() => {
@@ -319,13 +321,13 @@ describe('useChatSession', () => {
     );
 
     view.rerender(tree('hidden'));
-    expect(captured.store!.get('chat_a')).toBeUndefined();
+    expect(captured.store!.get(testChatId('chat_a'))).toBeUndefined();
     view.rerender(tree('visible'));
     await act(async () => {
       await Promise.resolve();
     });
 
-    const live = captured.store!.get('chat_a');
+    const live = captured.store!.get(testChatId('chat_a'));
     expect(live).toBeDefined();
     expect(live).not.toBe(first);
     expect(captured.session).toBe(live);
@@ -384,7 +386,7 @@ describe('useChatSession', () => {
     expect(view.getByText('Composer')).toBeDefined();
     expect(seen).not.toContain('stopped');
     expect(captured.acquired).toHaveLength(1);
-    expect(captured.store!.get('chat_a')).toBe(captured.acquired[0]);
+    expect(captured.store!.get(testChatId('chat_a'))).toBe(captured.acquired[0]);
     view.unmount();
   });
 
@@ -395,7 +397,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession('chat_a', 'proj_a');
+      useChatSession(testChatId('chat_a'), 'proj_a');
       return null;
     }
 
@@ -407,11 +409,11 @@ describe('useChatSession', () => {
         </ChatSessionStoreProvider>
       </StrictMode>,
     );
-    expect(storeRef!.get('chat_a')).toBeDefined();
+    expect(storeRef!.get(testChatId('chat_a'))).toBeDefined();
 
     unmount();
     // An abandoned StrictMode render holds no view reference (PV-A11).
-    expect(storeRef!.get('chat_a')).toBeUndefined();
+    expect(storeRef!.get(testChatId('chat_a'))).toBeUndefined();
   });
 });
 
@@ -426,9 +428,9 @@ describe('useChatSessionSnapshot', () => {
     const { result } = renderHook(
       () => {
         renderCount += 1;
-        captured.session = useChatSession('chat_a', 'proj_a');
+        captured.session = useChatSession(testChatId('chat_a'), 'proj_a');
         captured.store = useChatSessionStore();
-        return useChatSessionSnapshot('chat_a', (session) => session?.messages);
+        return useChatSessionSnapshot(testChatId('chat_a'), (session) => session?.messages);
       },
       { wrapper: createWrapper() },
     );
@@ -438,7 +440,7 @@ describe('useChatSessionSnapshot', () => {
     expect(result.current).toEqual([]);
 
     act(() => {
-      publishLogRows(captured.store!, 'chat_a', [
+      publishLogRows(captured.store!, testChatId('chat_a'), [
         lifecycleRow(0, 'admitted'),
         logRow(1, { type: 'message.appended', message: { id: 'msg_1', role: 'user', content: 'Hello' } }),
         lifecycleRow(2, 'completed'),
@@ -455,10 +457,10 @@ describe('useChatSessionSnapshot', () => {
     const captured: { store?: ChatSessionStore } = {};
     const { result } = renderHook(
       () => {
-        useChatSession('chat_a', 'proj_a');
+        useChatSession(testChatId('chat_a'), 'proj_a');
         const store = useChatSessionStore();
         captured.store = store;
-        return useChatSessionSnapshot('chat_a', () => store.getChatStatus('chat_a'));
+        return useChatSessionSnapshot(testChatId('chat_a'), () => store.getChatStatus(testChatId('chat_a')));
       },
       { wrapper: createWrapper() },
     );
@@ -466,7 +468,7 @@ describe('useChatSessionSnapshot', () => {
     expect(result.current).toBe('ready');
 
     act(() => {
-      publishLogRows(captured.store!, 'chat_a', runningRows());
+      publishLogRows(captured.store!, testChatId('chat_a'), runningRows());
     });
 
     expect(result.current).toBe('streaming');
@@ -477,14 +479,14 @@ describe('useChatSessionSnapshot', () => {
 
     function ProbeA() {
       renderCountA += 1;
-      useChatSession('chat_a', 'proj_a');
-      useChatSessionSnapshot('chat_a', (session) => session?.messages);
+      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSessionSnapshot(testChatId('chat_a'), (session) => session?.messages);
       return null;
     }
 
     const captured: { store?: ChatSessionStore } = {};
     function ProbeB() {
-      useChatSession('chat_b', 'proj_a');
+      useChatSession(testChatId('chat_b'), 'proj_a');
       captured.store = useChatSessionStore();
       return null;
     }
@@ -498,7 +500,7 @@ describe('useChatSessionSnapshot', () => {
 
     const initial = renderCountA;
     act(() => {
-      publishLogRows(captured.store!, 'chat_b', [
+      publishLogRows(captured.store!, testChatId('chat_b'), [
         lifecycleRow(0, 'admitted'),
         logRow(1, { type: 'message.appended', message: { id: 'msg_b', role: 'user', content: 'Hello' } }),
         lifecycleRow(2, 'completed'),

@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import { chatIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const nonEmpty = z.string().min(1);
 /** The attempt a row settles: required on write (D10). */

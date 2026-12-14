@@ -22,7 +22,7 @@ import {
   requireChatPathSegment,
 } from '#launchers/chat-store.js';
 import type { ChatStore, ChatWriterOpen } from '#launchers/chat-store.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 type SyncAccessHandle = {
   getSize(): number;

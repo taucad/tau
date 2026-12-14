@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -209,7 +210,7 @@ describe('ChatSessionStoreProvider', () => {
 
     // Acquire a session so a hydration call materialises and we can assert
     // the store invokes the library's ports.
-    store.acquire('chat_a', projectA);
+    store.acquire(testChatId('chat_a'), projectA);
     await settle();
 
     /* The library is asked by the working copy the session's route names: a migrated row's key is its project id. */
@@ -219,7 +220,7 @@ describe('ChatSessionStoreProvider', () => {
       expect(harness.client.readFile).toHaveBeenCalledWith(`/.tau/composers/chats/${projectA}/chat_a.json`);
     });
 
-    await store.touchChatRecency('chat_a', 123);
+    await store.touchChatRecency(testChatId('chat_a'), 123);
     expect(harness.projectManager.touchChatRecency).toHaveBeenCalledWith(projectA, 'chat_a', 123);
   });
 
@@ -227,8 +228,8 @@ describe('ChatSessionStoreProvider', () => {
     const store = selectRuntimeChatSessions(runtime);
 
     /* The chat is observed in its project: its recency is touched in that working copy (project identity W3). */
-    const unobserve = store.observe('chat_a', projectA);
-    await store.touchChatRecency('chat_a', 7);
+    const unobserve = store.observe(testChatId('chat_a'), projectA);
+    await store.touchChatRecency(testChatId('chat_a'), 7);
 
     expect(harness.projectManager.touchChatRecency).toHaveBeenCalledExactlyOnceWith(projectA, 'chat_a', 7);
     unobserve();
@@ -244,15 +245,15 @@ describe('ChatSessionStoreProvider', () => {
       updatedAt: 0,
     });
     const store = selectRuntimeChatSessions(runtime);
-    store.acquire('chat_a', projectA);
+    store.acquire(testChatId('chat_a'), projectA);
     await vi.waitFor(() => {
       expect(harness.client.readFile).toHaveBeenCalled();
     });
 
     const replaced = { ...harness.client, readFile: vi.fn(harness.client.readFile) };
     harness.root!.replace(fileManagerOf(replaced));
-    store.release('chat_a');
-    store.acquire('chat_a', projectA);
+    store.release(testChatId('chat_a'));
+    store.acquire(testChatId('chat_a'), projectA);
 
     await vi.waitFor(() => {
       expect(replaced.readFile).toHaveBeenCalledWith(`/.tau/composers/chats/${projectA}/chat_a.json`);

@@ -11,6 +11,8 @@
  * by each answer this page receives) makes them pass (formal verification policy rule 1; the model's
  * `QuietLogFreesQueue` in `specs/message-queue/MessageQueue.tla`).
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostCommand } from '@taucad/agent-host/wire';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
@@ -34,7 +36,6 @@ import {
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Tab } from '#services/chat-session-store.turn-release.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { testRunId } from '#services/agent-ids.fixture.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -53,7 +54,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
    * This tab's send X is admitted, accepted and running; one read folds X completed and another tab's run Z
    * admitted; then Z runs and completes. The log is quiet, and the tab's machine still holds its turn for X.
    */
-  const r1 = async (tab: Tab, chatId: string): Promise<ReturnType<typeof createLog>> => {
+  const r1 = async (tab: Tab, chatId: ChatId): Promise<ReturnType<typeof createLog>> => {
     const log = createLog(tab.store, chatId);
     log.read([]);
     await tab.store.requestTurn(chatId, send('x'));
@@ -69,7 +70,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
   };
 
   it('delivery: a send queued over X is delivered once Z ends', async () => {
-    const chatId = 'r1_delivery';
+    const chatId = testChatId('r1_delivery');
     const tab = await openTab(createDevice(), chatId);
     try {
       const log = await r1(tab, chatId);
@@ -85,7 +86,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
   });
 
   it('status: once Z ends the chat is not submitted and the composer offers Send', async () => {
-    const chatId = 'r1_status';
+    const chatId = testChatId('r1_status');
     const tab = await openTab(createDevice(), chatId);
     try {
       const log = await r1(tab, chatId);
@@ -124,7 +125,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(a) the replay is refused for good', () => {
     it('delivery: once the person removes X, the next send is delivered', async () => {
-      const chatId = 'h1_a_delivery';
+      const chatId = testChatId('h1_a_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -141,7 +142,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_a_status';
+      const chatId = testChatId('h1_a_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -158,7 +159,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(b) the replay is answered with nothing applied', () => {
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_b_delivery';
+      const chatId = testChatId('h1_b_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -177,7 +178,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_b_status';
+      const chatId = testChatId('h1_b_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -194,7 +195,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(c) the replay throws for another reason', () => {
     it('delivery: once the person removes X, the next send is delivered', async () => {
-      const chatId = 'h1_c_delivery';
+      const chatId = testChatId('h1_c_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -211,7 +212,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_c_status';
+      const chatId = testChatId('h1_c_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -228,7 +229,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(d) the entry is removed', () => {
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_d_delivery';
+      const chatId = testChatId('h1_d_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -244,7 +245,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_d_status';
+      const chatId = testChatId('h1_d_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -261,7 +262,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(e) the entry is sent here under a new id', () => {
     it('delivery: the entry is delivered under its new command', async () => {
-      const chatId = 'h1_e_delivery';
+      const chatId = testChatId('h1_e_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -276,7 +277,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: until it is delivered, the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_e_status';
+      const chatId = testChatId('h1_e_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         const log = createLog(tab.store, chatId);
@@ -297,7 +298,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(f) a second store over the same outbox ends it', () => {
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_f_delivery';
+      const chatId = testChatId('h1_f_delivery');
       const device = createDevice();
       const tab = await openTab(device, chatId, { answer: waitThen(unanswered) });
       try {
@@ -322,7 +323,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_f_status';
+      const chatId = testChatId('h1_f_status');
       const device = createDevice();
       const tab = await openTab(device, chatId, { answer: waitThen(unanswered) });
       try {
@@ -351,7 +352,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       command.commandId === startCommandIdOf(testRunId('x')) ? nothingApplied(command) : applied(command);
 
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_g_delivery';
+      const chatId = testChatId('h1_g_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });
       try {
         createLog(tab.store, chatId).read([]);
@@ -370,7 +371,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_g_status';
+      const chatId = testChatId('h1_g_status');
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });
       try {
         createLog(tab.store, chatId).read([]);

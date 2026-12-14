@@ -11,6 +11,8 @@
  * - A pending open the registry drops as stale is re-sent from a fresh answer.
  * - A chat the route switches to while the open is out reaches the session once it is live.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +55,7 @@ type Composition = Readonly<{
   registryEvents: Array<Readonly<{ type: string } & Record<string, unknown>>>;
   /** Move the library to its next epoch, as `ProjectLibrary`'s change does. */
   bumpEpoch: () => void;
-  route: (projectId: WorkingCopyId, chatId?: string) => void;
+  route: (projectId: WorkingCopyId, chatId?: ChatId) => void;
 }>;
 
 /* A session runtime that is never built: with no file manager its `project` child waits, so the runtime region stays
@@ -236,7 +238,7 @@ describe('focus and the registry, wired (A5b)', () => {
     /* Project p1 is running, so the budget cannot close it: p2 waits in the pending slot. */
     registry
       .getSnapshot()
-      .context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+      .context.refs[keyP1]?.send({ type: 'projectedRunsChanged', runs: [testChatId('run')], stoppableRuns: [] });
     await flushTasks();
     route(keyP2);
     await vi.waitFor(() => {
@@ -271,13 +273,13 @@ describe('focus and the registry, wired (A5b)', () => {
 
   it('should hand the session a chat the route switched to while the open was out, once the session is live', async () => {
     const { registry, route } = compose({ holdRuntime: true });
-    route(keyP1, 'chat-1');
+    route(keyP1, testChatId('chat-1'));
     await vi.waitFor(() => {
       expect(registry.getSnapshot().context.refs[keyP1]).toBeDefined();
     });
     /* Still opening: the runtime region has not reported. */
     expect(registry.getSnapshot().context.status[keyP1]?.state).toBe('opening');
-    route(keyP1, 'chat-2');
+    route(keyP1, testChatId('chat-2'));
     await flushTasks();
     registry.getSnapshot().context.refs[keyP1]?.send({ type: 'childReady', region: 'runtime' });
     await vi.waitFor(() => {
@@ -298,12 +300,12 @@ describe("focus and the session's runtime (A6d)", () => {
     const { registry, host, route } = compose({ runtime: opener });
     const commands: FocusRouteCommand[] = [];
     cleanups.push(host.bindings.bindRoute((command) => commands.push(command)));
-    route(keyP1, 'chat-1');
+    route(keyP1, testChatId('chat-1'));
     await vi.waitFor(() => {
       expect(registry.getSnapshot().context.status[keyP1]?.state).toBe('live');
     });
 
-    opener.built[0]?.set({ focusedChat: { requestedChatId: 'chat-1', chatId: 'chat-1' } });
+    opener.built[0]?.set({ focusedChat: { requestedChatId: testChatId('chat-1'), chatId: testChatId('chat-1') } });
 
     await vi.waitFor(() => {
       expect(commands).toContainEqual({ type: 'chatShown', routeKey: keyP1, chatId: 'chat-1' });

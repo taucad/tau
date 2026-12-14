@@ -17,6 +17,7 @@
  * 5. `forced`, `a` live: `open`, `quit`, `quitAnyway`
  * 6. `forced`, nothing live: then `sessionClosed`, which the root still folds into a done snapshot's context
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { describe, expect, it } from 'vitest';
@@ -34,11 +35,11 @@ type Samples = { [T in SessionsMachineEvent['type']]: ReadonlyArray<Extract<Sess
 const samples: Samples = {
   open: [
     { type: 'open', routeKey: keyA, request: { workspace: '' } },
-    { type: 'open', routeKey: keyA, request: { workspace: 'w', chatId: 'chat-1', epoch: 0 } },
+    { type: 'open', routeKey: keyA, request: { workspace: 'w', chatId: testChatId('chat-1'), epoch: 0 } },
   ],
   close: [{ type: 'close', routeKey: keyA, reason: 'user' }],
   touch: [{ type: 'touch', routeKey: keyA }],
-  chatRequested: [{ type: 'chatRequested', routeKey: keyA, chatId: 'chat-1' }],
+  chatRequested: [{ type: 'chatRequested', routeKey: keyA, chatId: testChatId('chat-1') }],
   libraryEpochChanged: [{ type: 'libraryEpochChanged', epoch: 1 }],
   idleExpired: [{ type: 'idleExpired', routeKey: keyA }],
   releaseMemory: [{ type: 'releaseMemory', keepRouteKey: keyA }],
@@ -47,7 +48,9 @@ const samples: Samples = {
     { type: 'sessionState', routeKey: keyA, state: 'closing', runs: 0, dirty: false, pushed: true, pending: 1 },
   ],
   sessionClosed: [{ type: 'sessionClosed', routeKey: keyA, reason: 'user' }],
-  sessionChatFocused: [{ type: 'sessionChatFocused', routeKey: keyA, requestedChatId: 'chat-1', chatId: 'chat-1' }],
+  sessionChatFocused: [
+    { type: 'sessionChatFocused', routeKey: keyA, requestedChatId: testChatId('chat-1'), chatId: testChatId('chat-1') },
+  ],
   cancelPendingOpen: [{ type: 'cancelPendingOpen' }],
   quit: [{ type: 'quit' }],
   quitAnyway: [{ type: 'quitAnyway' }],

@@ -21,6 +21,7 @@
  * one it is leaving with that flush, whether its open is out and went live, the module, and the selector's route
  * state.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -218,7 +219,7 @@ const apply = async (harness: Harness, previous: SpecState, state: SpecState): P
       if (req.project === home) {
         focus.home(requestId(req.id));
       } else {
-        focus.route(requestId(req.id), keyOf(req.project), req.chat === none ? {} : { chatId: req.chat });
+        focus.route(requestId(req.id), keyOf(req.project), req.chat === none ? {} : { chatId: testChatId(req.chat) });
       }
       break;
     }
@@ -296,7 +297,7 @@ const view = (harness: Harness): SpecView => {
       : {
           slugs: slugsOf(keyOf(route.project)),
           routeKey: keyOf(route.project),
-          chatId: route.chat === none ? undefined : route.chat,
+          chatId: route.chat === none ? undefined : testChatId(route.chat),
         };
   const kind = selectProjectRouteState(snapshot, registry, committed)?.kind;
   const status = answer?.answer.status;

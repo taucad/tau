@@ -12,6 +12,8 @@
  * does in development.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { StrictMode, createContext, useContext, useEffect, useSyncExternalStore } from 'react';
@@ -598,7 +600,7 @@ const chatSessions = mock<ChatSessionStore>({
   getChatHostSettings: vi.fn(async () => undefined),
   cancelProjectedRun: vi.fn(stopProjectedRun),
   refreshRemoteSegments: vi.fn(async () => undefined),
-  observedChatIdsOf: vi.fn(() => ['chat-observed']),
+  observedChatIdsOf: vi.fn(() => [testChatId('chat-observed')]),
   ratings: { publishDelivery: vi.fn(() => ({ redeliver: async () => undefined, withdraw: vi.fn() })) },
 });
 
@@ -757,7 +759,7 @@ const closeThroughRegistry = async (projectIds: readonly WorkingCopyId[]): Promi
 const openAndRender = async (
   projectIds: readonly WorkingCopyId[],
   focus: Focus,
-  chat?: Readonly<{ chatId?: string; createdChatId?: string }>,
+  chat?: Readonly<{ chatId?: ChatId; createdChatId?: ChatId }>,
 ): Promise<ReturnType<typeof render>> => {
   for (const projectId of projectIds) {
     registry.send({
@@ -902,7 +904,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
 
     const connect = published?.[1];
     await act(async () => {
-      await connect?.('chat-1');
+      await connect?.(testChatId('chat-1'));
     });
 
     const options = browserClientOptions.at(-1) as {
@@ -931,7 +933,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
     await openAndRender([projectA], { routeKey: projectA });
     const connect = vi.mocked(chatSessions.publishProjectHostConnector).mock.calls.at(-1)?.[1];
     await act(async () => {
-      await connect?.('chat-1');
+      await connect?.(testChatId('chat-1'));
     });
     /* The kernel and the model reach the host through the system prompt it is built with. */
     const promptOf = (): string =>
@@ -946,7 +948,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
     });
     await flushTasks();
     await act(async () => {
-      await connect?.('chat-2');
+      await connect?.(testChatId('chat-2'));
     });
 
     /* The same connector, not a republished one, reads the new choices through the ref. */
@@ -960,8 +962,8 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
     await openAndRender([projectA], { routeKey: projectA });
     const connect = vi.mocked(chatSessions.publishProjectHostConnector).mock.calls.at(-1)?.[1];
     await act(async () => {
-      await connect?.('chat-1');
-      await connect?.('chat-2');
+      await connect?.(testChatId('chat-1'));
+      await connect?.(testChatId('chat-2'));
     });
     expect(browserLease).toEqual({ retained: [projectA], released: [] });
 
@@ -1049,7 +1051,7 @@ describe('ProjectSessionBinding relays (A0.2 item 7)', () => {
   it("should close through the session's children in order: cancel, producers, stores, quiesce, runtime (S7, A7c)", async () => {
     await openAndRender([projectA], { routeKey: projectA });
     act(() => {
-      sessionOf(projectA)?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: ['chat-1'] });
+      sessionOf(projectA)?.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [testChatId('chat-1')] });
     });
     fixtures.order.length = 0;
 
@@ -1261,21 +1263,21 @@ describe('cancelRuns on close (A0.2 item 8, D18)', () => {
     vi.mocked(chatSessions.cancelProjectedRun).mockImplementation(async (chat) => {
       const chatId = typeof chat === 'string' ? chat : chat.chatId;
       fixtures.order.push(`cancel:${chatId}`);
-      return chatId === 'chat-still' ? 'absent' : 'stopped';
+      return chatId === testChatId('chat-still') ? 'absent' : 'stopped';
     });
     try {
       await openAndRender([projectA], { routeKey: projectA });
       act(() => {
         sessionOf(projectA)?.send({
           type: 'projectedRunsChanged',
-          runs: ['chat-still'],
-          stoppableRuns: ['chat-still'],
+          runs: [testChatId('chat-still')],
+          stoppableRuns: [testChatId('chat-still')],
         });
         /* Only `chat-moving` moves: it joins the projection; `chat-still` is listed as it was. */
         sessionOf(projectA)?.send({
           type: 'projectedRunsChanged',
-          runs: ['chat-moving', 'chat-still'],
-          stoppableRuns: ['chat-moving', 'chat-still'],
+          runs: [testChatId('chat-moving'), testChatId('chat-still')],
+          stoppableRuns: [testChatId('chat-moving'), testChatId('chat-still')],
         });
       });
 
@@ -1309,7 +1311,7 @@ describe('cancelRuns on close (A0.2 item 8, D18)', () => {
 
 describe("the chat request after open reaches the project's editor (A0.2 item 3, S12)", () => {
   /* A6d: focus's `chatRequested` reaches the session, whose `project` child asks the editor; no prop carries it. */
-  const requestChat = async (routeKey: WorkingCopyId, chatId?: string, createdChatId?: string): Promise<void> => {
+  const requestChat = async (routeKey: WorkingCopyId, chatId?: ChatId, createdChatId?: ChatId): Promise<void> => {
     act(() => {
       registry.send({
         type: 'chatRequested',
@@ -1322,12 +1324,12 @@ describe("the chat request after open reaches the project's editor (A0.2 item 3,
   };
 
   it('should send an unknown chat as setRequestedChatId and a created chat as focusKnownChat', async () => {
-    await openAndRender([projectA], { routeKey: projectA }, { chatId: 'chat-1' });
+    await openAndRender([projectA], { routeKey: projectA }, { chatId: testChatId('chat-1') });
     const editor = actorFor(`editor:${projectA}`);
     const send = vi.spyOn(editor, 'send');
 
-    await requestChat(projectA, 'chat-2');
-    await requestChat(projectA, 'chat-new', 'chat-new');
+    await requestChat(projectA, testChatId('chat-2'));
+    await requestChat(projectA, testChatId('chat-new'), testChatId('chat-new'));
 
     expect(send.mock.calls.map(([event]) => event)).toEqual([
       { type: 'setRequestedChatId', chatId: 'chat-2' },
@@ -1337,22 +1339,22 @@ describe("the chat request after open reaches the project's editor (A0.2 item 3,
 
   it('should send a listed chat as focusKnownChat', async () => {
     queryClient.setQueryData(['chats', projectA, { includeDeleted: false }], [{ id: 'chat-listed' }]);
-    await openAndRender([projectA], { routeKey: projectA }, { chatId: 'chat-1' });
+    await openAndRender([projectA], { routeKey: projectA }, { chatId: testChatId('chat-1') });
     const send = vi.spyOn(actorFor(`editor:${projectA}`), 'send');
 
-    await requestChat(projectA, 'chat-listed');
+    await requestChat(projectA, testChatId('chat-listed'));
 
     expect(send.mock.calls.map(([event]) => event)).toEqual([{ type: 'focusKnownChat', chatId: 'chat-listed' }]);
   });
 
   it('should keep the request while the project is retained (D14), and send the chat it regains focus with', async () => {
-    const view = await openAndRender([projectA, projectB], { routeKey: projectA }, { chatId: 'chat-1' });
+    const view = await openAndRender([projectA, projectB], { routeKey: projectA }, { chatId: testChatId('chat-1') });
     const send = vi.spyOn(actorFor(`editor:${projectA}`), 'send');
 
     view.rerender(tree({ routeKey: projectB }));
     await flushTasks();
     view.rerender(tree({ routeKey: projectA }));
-    await requestChat(projectA, 'chat-2');
+    await requestChat(projectA, testChatId('chat-2'));
 
     expect(send.mock.calls.map(([event]) => event)).toEqual([{ type: 'setRequestedChatId', chatId: 'chat-2' }]);
   });

@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { dump, load } from 'js-yaml';
 import { z } from 'zod';
 
@@ -146,10 +147,10 @@ export type AnswersFile = z.infer<typeof answersFileSchema>;
  * @returns `.tau/chats/<chatId>/questions.v2.yaml`, relative to the project root.
  * @public
  */
-export const questionsPath = (chatId: string): string => `.tau/chats/${chatId}/questions.v2.yaml`;
+export const questionsPath = (chatId: ChatId): string => `.tau/chats/${chatId}/questions.v2.yaml`;
 
 /** Preserved v1 record path, read only by new clients. @public */
-export const legacyQuestionsPath = (chatId: string): string => `.tau/chats/${chatId}/questions.yaml`;
+export const legacyQuestionsPath = (chatId: ChatId): string => `.tau/chats/${chatId}/questions.yaml`;
 
 /**
  * Where a chat keeps the person's answers.
@@ -158,10 +159,10 @@ export const legacyQuestionsPath = (chatId: string): string => `.tau/chats/${cha
  * @returns `.tau/chats/<chatId>/answers.v2.yaml`, relative to the project root.
  * @public
  */
-export const answersPath = (chatId: string): string => `.tau/chats/${chatId}/answers.v2.yaml`;
+export const answersPath = (chatId: ChatId): string => `.tau/chats/${chatId}/answers.v2.yaml`;
 
 /** Preserved v1 answers path, read only by new clients. @public */
-export const legacyAnswersPath = (chatId: string): string => `.tau/chats/${chatId}/answers.yaml`;
+export const legacyAnswersPath = (chatId: ChatId): string => `.tau/chats/${chatId}/answers.yaml`;
 
 /** An empty questions record. @public */
 export const emptyQuestionsFile = (): QuestionsFile => ({ version: 2, asks: [] });

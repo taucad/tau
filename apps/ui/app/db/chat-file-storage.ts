@@ -18,12 +18,14 @@ import type {
   ChatStorage,
   ChatWorkingCopy,
   CommitCancelledDraftRestoreInput,
+  CreatedChat,
   WorkingCopyChat,
 } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad/chat-ui/utils/chat-execution';
-import { generateChatId } from '@taucad/agent-host/wire';
+import { generateChatId } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * The chat store, on the filesystem.
@@ -549,9 +551,9 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     workingCopyId: WorkingCopyId,
     projectId: ProjectId,
     chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
-      id?: string;
+      id?: ChatId;
     },
-  ): Promise<Chat> => {
+  ): Promise<CreatedChat> => {
     const id = chat.id ?? generateChatId();
     const timestamp = Date.now();
     const created: Chat = {
@@ -569,7 +571,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       }
       await writeRecord(workingCopyId, created);
     });
-    return hydrate(created);
+    return { ...(await hydrate(created)), id };
   };
 
   /**

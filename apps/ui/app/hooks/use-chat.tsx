@@ -38,6 +38,7 @@
  *   on missing sessions to keep cross-chat dispatch safe.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ChatStatus } from 'ai';
 import { useSelector } from '@xstate/react';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -83,7 +84,7 @@ export type ChatContextValue = {
    * session-required hooks resolve it from `<ActiveChatProvider>` (or the
    * explicit `chatId` argument).
    */
-  activeChatId: string;
+  activeChatId: ChatId;
   /**
    * The resolved chat in the active working copy (project identity W8): every store read is by it, so a view of this
    * copy never reads another copy's chat of the same id.
@@ -125,7 +126,7 @@ function selectSessionSnapshot(session: ChatSession | undefined): SessionSnapsho
  * The chat a hook names, in the active chat's working copy: the active chat's own key, or an explicit chat id's in the
  * same copy (project identity W8). Memoised by its two strings, so a render keeps one key object.
  */
-function useResolvedChatKey(active: Readonly<{ activeChatKey: ChatKey }>, chatId: string | undefined): ChatKey {
+function useResolvedChatKey(active: Readonly<{ activeChatKey: ChatKey }>, chatId: ChatId | undefined): ChatKey {
   const { activeChatKey } = active;
   return useMemo(
     () =>
@@ -141,7 +142,7 @@ function useResolvedChatKey(active: Readonly<{ activeChatKey: ChatKey }>, chatId
  * explicit) chat. Requires an `<ActiveChatProvider>` upstream — calling this
  * from a subtree wired only with `<ChatComposerProvider>` throws.
  */
-export function useChatContext(chatId?: string): ChatContextValue {
+export function useChatContext(chatId?: ChatId): ChatContextValue {
   const active = useActiveChatSession();
   const resolvedChatKey = useResolvedChatKey(active, chatId);
   const snapshot = useChatSessionSnapshot(resolvedChatKey, selectSessionSnapshot);
@@ -415,7 +416,7 @@ class ChatStateView implements CombinedChatState {
  * streamed delta. The selected value is cached, so a wake only re-renders
  * consumers whose selected data changed.
  */
-export function useChatSelector<T>(selector: (state: CombinedChatState) => T, chatId?: string): T {
+export function useChatSelector<T>(selector: (state: CombinedChatState) => T, chatId?: ChatId): T {
   const { activeChatKey, persistenceActorRef, draftActorRef } = useChatContext(chatId);
   const store = useChatSessionStore();
   const cacheRef = useRef<{ readonly value: T } | undefined>(undefined);
@@ -472,7 +473,7 @@ export function useChatSelector<T>(selector: (state: CombinedChatState) => T, ch
  * by mounting `<ActiveChatProvider chatId={chatId} projectId={projectId}>` higher up or calling
  * `useChatSession(chatId, projectId)` in the same component).
  */
-export function useChatById<T>(chatId: string, selector: (state: CombinedChatState) => T): T {
+export function useChatById<T>(chatId: ChatId, selector: (state: CombinedChatState) => T): T {
   return useChatSelector(selector, chatId);
 }
 
@@ -735,7 +736,7 @@ function warnNoCrossChatSession(action: string, chatId: string): void {
  *
  * Composer-only routes should call {@link useDraftActions} instead.
  */
-export function useChatActions(chatId?: string): ChatActions {
+export function useChatActions(chatId?: ChatId): ChatActions {
   const store = useChatSessionStore();
   const active = useActiveChatSession();
   /* This working copy's chat (project identity W8): every command names the copy, never the chat id alone. */

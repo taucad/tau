@@ -35,7 +35,7 @@ import {
   until,
 } from '#browser/leadership.fixture.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 afterEach(closeLaunchers);
 

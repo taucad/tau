@@ -5,6 +5,7 @@ import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import { useAllChats } from '#hooks/use-all-chats.js';
 import { useProjects } from '#hooks/use-projects.js';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import { projectChatUrl, projectUrl } from '@taucad/files-ui/utils/project-url.utils';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
@@ -108,7 +109,9 @@ export function ProjectNavigationCommandItems(): undefined {
         .sort((left, right) => compareChatsByRecency(left.chat, right.chat))
         .flatMap(({ workingCopyId, chat }): CommandPaletteItem[] => {
           const project = projectsByWorkingCopy.get(workingCopyId);
-          if (!project?.slugs) {
+          /* A chat stored under an id the host refuses cannot be opened, so the palette does not offer it. */
+          const chatId = hostChatIdOf(chat.id);
+          if (!project?.slugs || chatId === undefined) {
             return [];
           }
           return [
@@ -119,7 +122,7 @@ export function ProjectNavigationCommandItems(): undefined {
               searchValue: `${chat.name} ${project.name}`,
               group: 'Chats',
               icon: <MessageSquare aria-hidden />,
-              link: projectChatUrl(project.slugs, chat.id),
+              link: projectChatUrl(project.slugs, chatId),
             },
           ];
         }),

@@ -132,9 +132,20 @@ vi.mock('@taucad/ui/components/dropdown-menu', () => ({
   ),
 }));
 vi.mock('#components/inline-text-editor.js', () => ({
-  InlineTextEditor: ({ value, className }: { readonly value: string; readonly className?: string }) => (
+  InlineTextEditor: ({
+    value,
+    className,
+    onSave,
+  }: {
+    readonly value: string;
+    readonly className?: string;
+    readonly onSave?: (value: string) => Promise<void>;
+  }) => (
     <div data-testid='inline-editor' className={className}>
       <input value={value} readOnly />
+      <button type='button' onClick={async () => onSave?.(`${value} renamed`)}>
+        Save name
+      </button>
     </div>
   ),
 }));
@@ -594,6 +605,51 @@ describe('ProjectChatList', () => {
       expect(mockRelease).toHaveBeenCalledTimes(Math.min(chats.length, 5));
     },
   );
+
+  /* Branded ids ID2 (OQ-B5): a chat an older build stored under an id the chat id kind refuses stays listed, renamable
+   * and deletable, but no host opens, observes or stops it. */
+  describe('a chat stored under a refused id', () => {
+    const legacy: ChatRecord = { ...chat(20), id: 'chat/legacy', name: 'Legacy chat' };
+
+    beforeEach(() => {
+      mockUseChatRecords.mockReturnValue({ ...defaultChatsResult, chats: [legacy, chat(1)] });
+      mockChatStatus.mockReturnValue(status({ state: 'working' }));
+    });
+
+    it('should list the row by name without a link, and never observe it', () => {
+      render(<ProjectChatList project={project} isProjectActive />);
+      const row = screen.getByText('Legacy chat').closest<HTMLElement>('[data-slot=chat-trigger]')!;
+      expect(within(row).queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Chat 1' })).toBeInTheDocument();
+      expect(mockObserve.mock.calls.map(([chatId]) => chatId)).toEqual(['chat_1']);
+      /* The row asks for its status with no chat id: its listed record is all it has. */
+      expect(mockChatStatus).toHaveBeenCalledWith(project.id, undefined);
+    });
+
+    it('should hide Stop while keeping Rename and Move to Trash', () => {
+      render(<ProjectChatList project={project} isProjectActive />);
+      expect(screen.queryByRole('button', { name: 'Stop Legacy chat' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Stop Chat 1' })).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Rename' })).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: 'Move to Trash' })).toHaveLength(2);
+    });
+
+    it('should rename and trash the row by its stored id', async () => {
+      const updateChatName = vi.fn().mockResolvedValue(undefined);
+      const deleteChat = vi.fn().mockResolvedValue(undefined);
+      mockUseChats.mockReturnValue({ ...defaultChatsResult, updateChatName, deleteChat });
+      render(<ProjectChatList project={project} isProjectActive />);
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Move to Trash' })[0]!);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Rename' })[0]!);
+      fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+      await vi.waitFor(() => {
+        expect(updateChatName).toHaveBeenCalledExactlyOnceWith('chat/legacy', 'Legacy chat renamed');
+        expect(deleteChat).toHaveBeenCalledExactlyOnceWith('chat/legacy');
+      });
+      expect(mockCloseChat).not.toHaveBeenCalled();
+    });
+  });
 
   /* D17: renaming keeps the status column and outlines the whole row. */
   it('outlines the whole row while it is renamed and keeps its status column', () => {

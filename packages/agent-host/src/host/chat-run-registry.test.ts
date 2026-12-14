@@ -37,7 +37,8 @@ import type { CommandAnswer } from '#wire/commands.schema.js';
 import { emptyChatLedger } from '#log/chat-ledger.js';
 import { isResumableRun } from '#log/resumable.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId, CommandId, RunId } from '#wire/ids.js';
+import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** A model call that waits until released, as a call binding at the gateway does. */
 const heldTransport = () => {

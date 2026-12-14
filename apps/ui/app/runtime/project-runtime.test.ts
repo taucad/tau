@@ -4,6 +4,8 @@
  *
  * 1. `running`: initial; `retryManifestObservation` and `manifestObservationChanged` are answered at the root
  */
+import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -22,7 +24,6 @@ import { reconciledManifest } from '#lib/manifest-reconciliation.js';
 import type { ObservationWatch } from '@taucad/fs-client/observation-service';
 import type { FileContentResult } from '@taucad/fs-client/file-content-service';
 import { parameterEntryPath, projectToManifest, serializeProjectManifest } from '@taucad/types';
-import type { Chat } from '@taucad/chat';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import type { ParameterFilesClient } from '#hooks/use-file-manager.js';
 import { editorIgnoredEvents, editorMachine } from '#machines/editor.machine.js';
@@ -198,7 +199,7 @@ const createLibrary = () => {
   const library = {
     touchProject: vi.fn(async () => undefined),
     getChatRecordsForResource: vi.fn(async () => []),
-    createNavigationRepairChat: vi.fn(async () => mock<Chat>({ id: 'chat_created' })),
+    createNavigationRepairChat: vi.fn(async () => mock<CreatedChat>({ id: testChatId('chat_created') })),
     getEditorState: vi.fn(async (): Promise<EditorState | undefined> => undefined),
     updateEditorState: vi.fn(async () => undefined),
     invalidateProjectListing: vi.fn(async () => undefined),

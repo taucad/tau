@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop -- settling is sequential by nature: each
    microtask turn has to land before the next one starts. */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
@@ -826,7 +827,7 @@ describe('sessionsMachine', async () => {
 const requestFor = (projectId: string, extra?: Partial<ProjectSessionOpenRequest>): ProjectSessionOpenRequest => ({
   workspace: `ws-${projectId}`,
   nativeKernelId: 'build123d',
-  chatId: `chat-${projectId}`,
+  chatId: testChatId(`chat-${projectId}`),
   ...extra,
 });
 
@@ -845,7 +846,7 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
   it('should give the request of an open to the session it spawns', async () => {
     const { actor } = harness();
-    const request = requestFor(keyProjA, { createdChatId: 'chat-new', epoch: 3 });
+    const request = requestFor(keyProjA, { createdChatId: testChatId('chat-new'), epoch: 3 });
 
     actor.send({ type: 'open', routeKey: keyProjA, request });
     await settle();
@@ -940,12 +941,12 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     await openIdle(actor, keyProjA);
 
     actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB) });
-    actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB, { chatId: 'chat-2' }) });
+    actor.send({ type: 'open', routeKey: keyProjB, request: requestFor(keyProjB, { chatId: testChatId('chat-2') }) });
     await settle();
     closeFlush.resolve();
     await settle();
 
-    expect(sessionRequest(actor, keyProjB)).toEqual(requestFor(keyProjB, { chatId: 'chat-2' }));
+    expect(sessionRequest(actor, keyProjB)).toEqual(requestFor(keyProjB, { chatId: testChatId('chat-2') }));
     actor.stop();
   });
 
@@ -979,7 +980,7 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     await openIdle(actor, keyProjA);
     actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
-    const request = requestFor(keyProjA, { chatId: 'chat-back' });
+    const request = requestFor(keyProjA, { chatId: testChatId('chat-back') });
 
     actor.send({ type: 'open', routeKey: keyProjA, request });
     await settle();
@@ -994,14 +995,18 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
   it('should touch a live project on an open and forward the chat of its request to its session', async () => {
     const { actor, started } = harness();
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: testChatId('chat-1') }) });
     await settle();
     const before = actor.getSnapshot().context.touchOrder[keyProjA] ?? 0;
 
     actor.send({
       type: 'open',
       routeKey: keyProjA,
-      request: requestFor(keyProjA, { chatId: 'chat-2', createdChatId: 'chat-2', nativeKernelId: 'replicad' }),
+      request: requestFor(keyProjA, {
+        chatId: testChatId('chat-2'),
+        createdChatId: testChatId('chat-2'),
+        nativeKernelId: 'replicad',
+      }),
     });
     await settle();
 
@@ -1009,17 +1014,25 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     expect(actor.getSnapshot().context.touchOrder[keyProjA]).toBeGreaterThan(before);
     /* Only the chat fields move: the session keeps the kernel and workspace it opened with. */
     expect(sessionRequest(actor, keyProjA)).toEqual(
-      requestFor(keyProjA, { chatId: 'chat-2', createdChatId: 'chat-2', nativeKernelId: 'build123d' }),
+      requestFor(keyProjA, {
+        chatId: testChatId('chat-2'),
+        createdChatId: testChatId('chat-2'),
+        nativeKernelId: 'build123d',
+      }),
     );
     actor.stop();
   });
 
   it.each([
-    ['a chat id alone', { chatId: 'chat-9' }, { chatId: 'chat-9', createdChatId: undefined }],
-    ['a created chat id alone', { createdChatId: 'chat-new' }, { chatId: undefined, createdChatId: 'chat-new' }],
+    ['a chat id alone', { chatId: testChatId('chat-9') }, { chatId: testChatId('chat-9'), createdChatId: undefined }],
+    [
+      'a created chat id alone',
+      { createdChatId: testChatId('chat-new') },
+      { chatId: undefined, createdChatId: testChatId('chat-new') },
+    ],
   ])('should forward the chat of a live open whose request carries %s', async (_name, chat, expected) => {
     const { actor } = harness();
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: testChatId('chat-1') }) });
     await settle();
 
     actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: `ws-${keyProjA}`, ...chat } });
@@ -1032,13 +1045,13 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
   it('should forward the chat to a closing session, so a return its refused close keeps live holds the new chat', async () => {
     const producerFlush = Promise.withResolvers<void>();
     const { actor } = harness({ producerFlush: producerFlush.promise, flushRefuses: true });
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: testChatId('chat-1') }) });
     await settle();
     actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
     expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
 
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-2' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: testChatId('chat-2') }) });
     producerFlush.resolve();
     await settle();
 
@@ -1048,7 +1061,7 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
     actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
-    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-3' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: testChatId('chat-3') });
     await settle();
     expect(sessionRequest(actor, keyProjA)?.chatId).toBe('chat-3');
     actor.stop();
@@ -1057,13 +1070,13 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
   it('should forward chatRequested from the registry to a session that is closing', async () => {
     const closeFlush = Promise.withResolvers<void>();
     const { actor } = harness({ closeFlush: closeFlush.promise });
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: testChatId('chat-1') }) });
     await settle();
     actor.send({ type: 'close', routeKey: keyProjA, reason: 'user' });
     await settle();
     expect(actor.getSnapshot().context.status[keyProjA]?.state).toBe('closing');
 
-    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-3' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: testChatId('chat-3') });
 
     expect(sessionRequest(actor, keyProjA)?.chatId).toBe('chat-3');
     closeFlush.resolve();
@@ -1072,7 +1085,11 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
   it('should forward a chatRequested that names no chat, clearing both fields', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { createdChatId: 'chat-new' }) });
+    actor.send({
+      type: 'open',
+      routeKey: keyProjA,
+      request: requestFor(keyProjA, { createdChatId: testChatId('chat-new') }),
+    });
     await settle();
 
     actor.send({ type: 'chatRequested', routeKey: keyProjA });
@@ -1090,7 +1107,7 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
    * always hears the open's chat; the next row holds a request that names none. Only the chat fields move. */
   it('should forward the chat of every open to a live project, keeping its workspace and kernel', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: testChatId('chat-1') }) });
     await settle();
 
     actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: '' } });
@@ -1108,7 +1125,7 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
    * editor shows; before A6d the provider's prop carried that to the editor. */
   it('should hand a live project the chat of an open whose request carries none, clearing its chat', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: 'chat-1' }) });
+    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { chatId: testChatId('chat-1') }) });
     await settle();
 
     actor.send({ type: 'open', routeKey: keyProjA, request: { workspace: `ws-${keyProjA}` } });
@@ -1120,16 +1137,20 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
   it('should forward chatRequested to a live session, an undefined chat clearing its field', async () => {
     const { actor } = harness();
-    actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA, { createdChatId: 'chat-new' }) });
+    actor.send({
+      type: 'open',
+      routeKey: keyProjA,
+      request: requestFor(keyProjA, { createdChatId: testChatId('chat-new') }),
+    });
     await settle();
 
-    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-2' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: testChatId('chat-2') });
     await settle();
 
     expect(sessionRequest(actor, keyProjA)).toEqual({
       workspace: `ws-${keyProjA}`,
       nativeKernelId: 'build123d',
-      chatId: 'chat-2',
+      chatId: testChatId('chat-2'),
       createdChatId: undefined,
     });
     actor.stop();
@@ -1140,11 +1161,16 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     actor.send({ type: 'open', routeKey: keyProjA, request: requestFor(keyProjA) });
     await settle();
 
-    actor.send({ type: 'chatRequested', routeKey: keyProjA, chatId: 'chat-2', createdChatId: 'chat-3' });
+    actor.send({
+      type: 'chatRequested',
+      routeKey: keyProjA,
+      chatId: testChatId('chat-2'),
+      createdChatId: testChatId('chat-3'),
+    });
     await settle();
 
     expect(sessionRequest(actor, keyProjA)).toEqual(
-      requestFor(keyProjA, { chatId: 'chat-2', createdChatId: 'chat-3' }),
+      requestFor(keyProjA, { chatId: testChatId('chat-2'), createdChatId: testChatId('chat-3') }),
     );
     actor.stop();
   });
@@ -1196,7 +1222,7 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     await openIdle(actor, keyProjA);
     const before = actor.getSnapshot().context;
 
-    actor.send({ type: 'chatRequested', routeKey: keyProjGone, chatId: 'chat-1' });
+    actor.send({ type: 'chatRequested', routeKey: keyProjGone, chatId: testChatId('chat-1') });
     await settle();
 
     expect(actor.getSnapshot().context).toBe(before);
@@ -1371,7 +1397,7 @@ describe('sessionsMachine — the machine contract (PV-S5, MC-R17)', () => {
       { type: 'quitAnyway' },
       { type: 'cancelPendingOpen' },
       { type: 'releaseMemory', keepRouteKey: keyA },
-      { type: 'chatRequested', routeKey: keyA, chatId: 'chat-1' },
+      { type: 'chatRequested', routeKey: keyA, chatId: testChatId('chat-1') },
       { type: 'libraryEpochChanged', epoch: 1 },
     ] satisfies SessionsMachineEvent[];
     expect(

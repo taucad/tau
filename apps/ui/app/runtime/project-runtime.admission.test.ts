@@ -1,6 +1,8 @@
 /**
  * The admission fold's facts child (STO-25 E2c-2): each fact from its own emitter, fed to the real fold.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { createActor, waitFor } from 'xstate';
@@ -68,11 +70,11 @@ const startEditor = () => {
     ),
     ensureFocusedChatActor: fromSafeAsync(
       async (): Promise<
-        | { type: 'focusedChatEnsured'; focusedChatId: string }
+        | { type: 'focusedChatEnsured'; focusedChatId: ChatId }
         | { type: 'focusedChatDeferred'; focusedChatId?: undefined }
       > => ({
         type: 'focusedChatEnsured',
-        focusedChatId: 'chat_1',
+        focusedChatId: testChatId('chat_1'),
       }),
     ),
     saveEditorStateActor: fromSafeAsync(async (): Promise<void> => undefined),

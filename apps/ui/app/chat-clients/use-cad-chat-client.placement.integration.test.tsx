@@ -8,6 +8,8 @@
  * were previously green and untested together (2-review B1). `vi.mock` is
  * per-file, which is why this cannot be a case inside the existing suite.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { mock } from 'vitest-mock-extended';
@@ -245,7 +247,7 @@ const installSessionStore = (partial: Partial<ChatSessionStore>): void => {
     captureMessageQueueIntent: vi.fn(() => ({})),
     subscribeProjection: vi.fn(() => vi.fn()),
     /* The turn host reads the fold as it is now; here that is the session's shown messages. */
-    getCurrentTranscript(this: ChatSessionStore, chatId: string) {
+    getCurrentTranscript(this: ChatSessionStore, chatId: ChatId) {
       return this.get(chatId)?.messages ?? [];
     },
     getProjection: () => undefined,
@@ -336,9 +338,9 @@ describe('admission against the placement book a real discovery pass filled', ()
       expect(actions.sendMessage).toHaveBeenCalled();
     });
     await waitFor(() => {
-      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeDefined();
     });
-    const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })!({
+    const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })!({
       kind: 'send',
       message: { id: 'm', role: 'user', parts: [] },
     });

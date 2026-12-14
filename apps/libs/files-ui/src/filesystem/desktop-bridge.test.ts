@@ -8,6 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type * as DesktopBridgeModule from '#filesystem/desktop-bridge.js';
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
@@ -342,7 +343,7 @@ describe('desktopBridge', () => {
     const rating = {
       projectId: 'project-widget',
       routeKey: 'wc_widget',
-      chatId: 'chat-1',
+      chatId: chatIdSchema.parse('chat-1'),
       runId: 'run-1',
       value: 'positive',
       at: 1,
@@ -364,7 +365,7 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.rated({
         projectId: 'p',
         routeKey: 'w',
-        chatId: 'c',
+        chatId: chatIdSchema.parse('c'),
         runId: 'r',
         value: 'negative',
         at: 1,
@@ -384,7 +385,7 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.rated({
         projectId: 'p',
         routeKey: 'w',
-        chatId: 'c',
+        chatId: chatIdSchema.parse('c'),
         runId: 'r',
         value: 'negative',
         at: 1,

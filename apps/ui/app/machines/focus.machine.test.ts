@@ -13,6 +13,8 @@
  * 7. `leaving`: then a request for another project and its ready answer
  * 8. `flushFailed`: then the leave flush fails
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { describe, expect, it } from 'vitest';
 import type { FocusRegistryCommand } from '#machines/focus.machine.js';
@@ -47,7 +49,7 @@ const registryWith = (...routeKeys: WorkingCopyId[]): FocusRegistryView => ({
 const routeState = (
   harness: FocusHarness,
   routeKey: WorkingCopyId,
-  { live = [], chatId }: Readonly<{ live?: readonly WorkingCopyId[]; chatId?: string }> = {},
+  { live = [], chatId }: Readonly<{ live?: readonly WorkingCopyId[]; chatId?: ChatId }> = {},
 ): string | undefined =>
   selectProjectRouteState(harness.focus.getSnapshot(), registryWith(...live), {
     slugs: slugsOf(routeKey),
@@ -543,12 +545,12 @@ describe('focus: the same project keeps its editor (D7)', () => {
     harness.focusOn('r1', keyA);
 
     expect(routeState(harness, keyA, { live: [keyA] })).toBe('editor');
-    expect(routeState(harness, keyA, { live: [keyA], chatId: 'chat-2' })).toBe('editor');
+    expect(routeState(harness, keyA, { live: [keyA], chatId: testChatId('chat-2') })).toBe('editor');
 
-    harness.route('r2', keyA, { chatId: 'chat-2' });
+    harness.route('r2', keyA, { chatId: testChatId('chat-2') });
 
     expect(harness.state()).toBe('focused');
-    expect(routeState(harness, keyA, { live: [keyA], chatId: 'chat-2' })).toBe('editor');
+    expect(routeState(harness, keyA, { live: [keyA], chatId: testChatId('chat-2') })).toBe('editor');
     expect(registryOf(harness, 'chatRequested')).toEqual([{ type: 'chatRequested', routeKey: keyA, chatId: 'chat-2' }]);
     expect(harness.ofType('library', 'accessAsked')).toHaveLength(1);
     expect(harness.ofType('flush', 'leaveFlushAsked')).toEqual([]);
@@ -559,22 +561,22 @@ describe('focus: the same project keeps its editor (D7)', () => {
   it("should keep focused and send no chatRequested when the editor's focused chat replaces the URL", () => {
     const harness = createFocusHarness();
     harness.focusOn('r1', keyA);
-    harness.send({ type: 'focusedChatResolved', routeKey: keyA, chatId: 'chat-9' });
+    harness.send({ type: 'focusedChatResolved', routeKey: keyA, chatId: testChatId('chat-9') });
 
     expect(harness.sent.route).toEqual([{ type: 'chatShown', routeKey: keyA, chatId: 'chat-9' }]);
-    expect(routeState(harness, keyA, { live: [keyA], chatId: 'chat-9' })).toBe('editor');
+    expect(routeState(harness, keyA, { live: [keyA], chatId: testChatId('chat-9') })).toBe('editor');
 
-    harness.route('r2', keyA, { chatId: 'chat-9' });
+    harness.route('r2', keyA, { chatId: testChatId('chat-9') });
 
     expect(harness.state()).toBe('focused');
-    expect(routeState(harness, keyA, { live: [keyA], chatId: 'chat-9' })).toBe('editor');
+    expect(routeState(harness, keyA, { live: [keyA], chatId: testChatId('chat-9') })).toBe('editor');
     expect(registryOf(harness, 'chatRequested')).toEqual([]);
   });
 
   it('should ask again under the new request id when a same-project request lands while resolving', () => {
     const harness = createFocusHarness();
     harness.route('r1', keyA);
-    harness.route('r2', keyA, { chatId: 'chat-2', createdChatId: 'chat-2' });
+    harness.route('r2', keyA, { chatId: testChatId('chat-2'), createdChatId: testChatId('chat-2') });
 
     expect(harness.state()).toBe('resolving');
     expect(harness.ofType('library', 'accessCancelled')).toEqual([{ type: 'accessCancelled', requestId: 'r1' }]);
@@ -600,7 +602,7 @@ describe("focus: a person's open goes through focus (S39)", () => {
     const harness = createFocusHarness({
       kernel: { kernelName: 'Native', runtimeKernelId: 'native', available: true },
     });
-    harness.route('r1', keyA, { chatId: 'c1' });
+    harness.route('r1', keyA, { chatId: testChatId('c1') });
     harness.ready('r1', keyA);
     harness.loaded();
     harness.facts(keyA, 'live');
@@ -839,10 +841,10 @@ describe('focus: replies that arrive out of turn', () => {
 
   it('should give the session a chat the route switched to while its open waited', () => {
     const harness = createFocusHarness();
-    harness.route('r1', keyA, { chatId: 'c1' });
+    harness.route('r1', keyA, { chatId: testChatId('c1') });
     harness.ready('r1', keyA);
     harness.settleOpen('waiting');
-    harness.route('r2', keyA, { chatId: 'c2' });
+    harness.route('r2', keyA, { chatId: testChatId('c2') });
     harness.loaded();
     harness.facts(keyA, 'live');
     harness.settleOpen('live', harness.opens()[0]?.requestId);
@@ -1436,7 +1438,7 @@ describe('focus: a session replaced by a resume no snapshot showed absent', () =
   /** Opening `b` with chat `x`, live, the join held by the import. */
   const heldByImport = (): FocusHarness => {
     const harness = createFocusHarness();
-    harness.route('r1', keyB, { chatId: keyX });
+    harness.route('r1', keyB, { chatId: testChatId(keyX) });
     harness.ready('r1', keyB);
     harness.settleOpen('live');
     harness.facts(keyB, 'starting');
@@ -1474,7 +1476,7 @@ describe('focus: a session replaced by a resume no snapshot showed absent', () =
     const harness = heldByImport();
     let forwardedBeforeResume = 0;
     reopenedBehindClose(harness, () => {
-      harness.route('r2', keyB, { chatId: 'y' });
+      harness.route('r2', keyB, { chatId: testChatId('y') });
       forwardedBeforeResume = registryOf(harness, 'chatRequested').length;
     });
     harness.loaded();

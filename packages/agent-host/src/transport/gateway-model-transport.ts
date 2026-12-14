@@ -47,7 +47,8 @@ import { attemptReceiptSchema, gatewayErrorCodes } from '#wire/gateway.js';
 import type { GatewayErrorCode, GatewayHostLabels, GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import { modelAttemptIdSchema } from '#wire/ids.js';
-import type { ChatId, ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const openAiGatewayPath = 'v1/llm/openai/v1';
 const anthropicGatewayPath = 'v1/llm/anthropic';

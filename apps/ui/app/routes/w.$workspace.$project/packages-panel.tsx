@@ -1,3 +1,5 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { Heading } from '@taucad/ui/components/heading';
 import { useState } from 'react';
 import { CircleAlert, Lock, LockOpen } from 'lucide-react';
@@ -19,6 +21,9 @@ import { toolPartRenderers } from '#routes/w.$workspace.$project/chat-message-to
 import { ChatPart } from '#routes/w.$workspace.$project/chat-part.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+
+/* The panel's installs run as the RPC handlers' own calls, under a chat id no chat is stored under. */
+const packagesPanelChatId: ChatId = chatIdSchema.parse('packages-panel');
 
 /** The Install outcome as an `install_packages` part, so it renders through the gate and the seam as the chat's does. */
 type InstallPackagesPart = Extract<MyMessagePart, { type: `tool-${typeof toolName.installPackages}` }>;
@@ -164,7 +169,7 @@ export function PackagesPanel(): React.JSX.Element {
       }
       // X43: under the locked profile Install makes no registry request and reports registry-unavailable.
       const handlers = handlersModule.createRpcHandlers({
-        chatId: 'packages-panel',
+        chatId: packagesPanelChatId,
         routeKey,
         fileManager,
         acquisition: ENV.TAU_ACQUISITION,

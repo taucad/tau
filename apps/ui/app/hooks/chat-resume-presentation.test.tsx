@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, render, screen, cleanup } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -53,7 +54,7 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       }),
     );
     binding.store = store;
-    const session = store.acquire('chat_1', 'project_1');
+    const session = store.acquire(testChatId('chat_1'), 'project_1');
     binding.session = session;
     const admitted = (sequence: number, runId: string): Record<string, unknown> => ({
       ...lifecycleRow(sequence, 'admitted', runId),
@@ -72,7 +73,7 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
     await vi.waitFor(() => {
       expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
-    publishLogRows(store, 'chat_1', [
+    publishLogRows(store, testChatId('chat_1'), [
       admitted(0, 'earlier'),
       lifecycleRow(1, 'running', 'earlier'),
       prose(2, 'earlier', 'Earlier completed answer'),
@@ -146,13 +147,13 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       await act(async () => {
         publishLogRows(
           store,
-          'chat_1',
+          testChatId('chat_1'),
           [logRow(sequence(8), { runId: 'current', type: 'run.lifecycle', state: 'running', attempt: 2 })],
           sequence(8),
         );
       });
       await vi.waitFor(() => {
-        expect(store.getChatStatus('chat_1')).toBe('streaming');
+        expect(store.getChatStatus(testChatId('chat_1'))).toBe('streaming');
       });
       expect(commits.every((messages) => messages.filter((text) => text === 'Prior paragraph').length === 1)).toBe(
         true,
@@ -162,7 +163,7 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       await act(async () => {
         publishLogRows(
           store,
-          'chat_1',
+          testChatId('chat_1'),
           [
             logRow(sequence(9), {
               runId: 'current',
@@ -192,7 +193,7 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       await act(async () => {
         publishLogRows(
           store,
-          'chat_1',
+          testChatId('chat_1'),
           [
             {
               ...lifecycleRow(sequence(10), 'cancelled', 'current'),
@@ -203,18 +204,18 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
         );
       });
       await vi.waitFor(() => {
-        expect(store.getChatStatus('chat_1')).toBe('ready');
+        expect(store.getChatStatus(testChatId('chat_1'))).toBe('ready');
       });
       await act(async () => {
         publishLogRows(
           store,
-          'chat_1',
+          testChatId('chat_1'),
           [logRow(sequence(11), { runId: 'current', type: 'run.lifecycle', state: 'running', attempt: 3 })],
           sequence(11),
         );
       });
       await vi.waitFor(() => {
-        expect(store.getChatStatus('chat_1')).toBe('streaming');
+        expect(store.getChatStatus(testChatId('chat_1'))).toBe('streaming');
       });
       expect(screen.getByText(/Prior paragraph/)).toBe(prior);
       expect(session.messages.filter((message) => message.role === 'user').map((message) => message.id)).toEqual([
@@ -223,11 +224,11 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       ]);
       expect(commits.every((messages) => messages.join('|').split('Prior paragraph').length === 2)).toBe(true);
       await act(async () => {
-        store.receiveHostReadAnswer('chat_1', {
+        store.receiveHostReadAnswer(testChatId('chat_1'), {
           status: 'refused',
           reason: 'identity-mismatch',
         });
-        publishLogRows(store, 'chat_1', [
+        publishLogRows(store, testChatId('chat_1'), [
           admitted(0, 'replacement'),
           lifecycleRow(1, 'running', 'replacement'),
           prose(2, 'replacement', 'Replacement source'),
@@ -240,9 +241,9 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       expect(screen.getByText('Replacement source')).toBeDefined();
     } finally {
       cleanup();
-      const cursor = store.getProjection('chat_1')?.ledger.position.cursor ?? 0;
-      publishLogRows(store, 'chat_1', [lifecycleRow(cursor, 'completed', 'replacement')], cursor);
-      store.release('chat_1');
+      const cursor = store.getProjection(testChatId('chat_1'))?.ledger.position.cursor ?? 0;
+      publishLogRows(store, testChatId('chat_1'), [lifecycleRow(cursor, 'completed', 'replacement')], cursor);
+      store.release(testChatId('chat_1'));
       binding.session = undefined;
       binding.store = undefined;
     }

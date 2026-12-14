@@ -1,6 +1,7 @@
 import type { AnthropicOptions } from '@earendil-works/pi-ai';
 import type { ModelStreamRequest } from '#waist/ports.js';
-import type { ChatId, ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * The parent span one model invocation's native Pi spans hang from.

@@ -1,5 +1,6 @@
 // @vitest-environment node
 /* oxlint-disable max-lines -- RPC adapter coverage shares one typed actor/service fixture matrix. */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import type * as ChatRpc from '@taucad/chat/rpc';
@@ -326,7 +327,7 @@ function buildDeps(overrides?: {
   vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
   createRpcHandlers({
-    chatId: 'chat_rpc_handlers_test_deps',
+    chatId: testChatId('chat_rpc_handlers_test_deps'),
     routeKey: 'wc_rpcledgercopy',
     fileManager: mockFm as RpcHandlerDependencies['fileManager'],
     projectRef: (overrides?.projectRef ?? createMockProjectRef()) as unknown as RpcHandlerDependencies['projectRef'],
@@ -1047,13 +1048,13 @@ describe('rpc-handlers', () => {
         const treeService = createMockTreeService();
         mockFm.whenServicesReady.mockResolvedValue({ treeService });
         createRpcHandlers({
-          chatId: 'chat_concurrent_edit_a',
+          chatId: testChatId('chat_concurrent_edit_a'),
           routeKey: 'wc_rpcledgercopy',
           fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         });
         const firstAdapter = capturedDeps!.fileSystem;
         createRpcHandlers({
-          chatId: 'chat_concurrent_edit_b',
+          chatId: testChatId('chat_concurrent_edit_b'),
           routeKey: 'wc_rpcledgercopy',
           fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         });
@@ -1087,7 +1088,7 @@ describe('rpc-handlers', () => {
         mockFm.stat.mockImplementation(async () => textFileStat(current.byteLength));
         mockFm.whenServicesReady.mockResolvedValue({ treeService: createMockTreeService() });
         createRpcHandlers({
-          chatId: 'chat_parallel_edits',
+          chatId: testChatId('chat_parallel_edits'),
           routeKey: 'wc_rpcledgercopy',
           fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         });
@@ -2254,7 +2255,7 @@ describe('rpc-handlers', () => {
       vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
       const handlers = createRpcHandlers({
-        chatId: 'chat_ledger_ok',
+        chatId: testChatId('chat_ledger_ok'),
         routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
@@ -2285,7 +2286,7 @@ describe('rpc-handlers', () => {
       vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
       const handlers = createRpcHandlers({
-        chatId: 'chat_ledger_err',
+        chatId: testChatId('chat_ledger_err'),
         routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
@@ -2321,7 +2322,7 @@ describe('rpc-handlers', () => {
       vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
       const handlers = createRpcHandlers({
-        chatId: 'chat_ledger_numeric',
+        chatId: testChatId('chat_ledger_numeric'),
         routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
@@ -2355,7 +2356,7 @@ describe('rpc-handlers', () => {
       vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
       const handlers = createRpcHandlers({
-        chatId: 'chat_ledger_nocode',
+        chatId: testChatId('chat_ledger_nocode'),
         routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
@@ -2391,7 +2392,7 @@ describe('rpc-handlers', () => {
       vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
       const handlers = createRpcHandlers({
-        chatId: 'chat_ledger_strcode',
+        chatId: testChatId('chat_ledger_strcode'),
         routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
@@ -2427,7 +2428,7 @@ describe('rpc-handlers', () => {
       vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
       const handlers = createRpcHandlers({
-        chatId: 'chat_ledger_readonly',
+        chatId: testChatId('chat_ledger_readonly'),
         routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
@@ -2459,7 +2460,7 @@ describe('rpc-handlers', () => {
       vi.mocked(mockFm.whenServicesReady).mockResolvedValue({ treeService: ts });
 
       const handlers = createRpcHandlers({
-        chatId: 'chat_rpc_handlers_factory_test',
+        chatId: testChatId('chat_rpc_handlers_factory_test'),
         routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],

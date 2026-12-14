@@ -8,6 +8,8 @@
  * runtime built the library with instead of the components' hooks (row L7). `useProjectManager()` keeps its shape: its
  * commands are wrappers over these.
  */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
@@ -306,10 +308,10 @@ export type ProjectLibrarySessions = Readonly<{
  * @public
  */
 export type ProjectLibraryChatSessions<Projection = unknown> = Readonly<{
-  noteCreatedEmpty: (routeKey: string, chatId: string) => void;
-  observedChatIdsOf: (routeKey: WorkingCopyId) => readonly string[];
-  getProjection: (chatId: string) => Projection | undefined;
-  getProjectClosePlan: (routeKey: WorkingCopyId) => Promise<Readonly<{ liveChatIds: readonly string[] }>>;
+  noteCreatedEmpty: (routeKey: string, chatId: ChatId) => void;
+  observedChatIdsOf: (routeKey: WorkingCopyId) => readonly ChatId[];
+  getProjection: (chatId: ChatId) => Projection | undefined;
+  getProjectClosePlan: (routeKey: WorkingCopyId) => Promise<Readonly<{ liveChatIds: readonly ChatId[] }>>;
 }>;
 
 /**
@@ -1097,8 +1099,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const observed = new Set(chatSessions.observedChatIdsOf(routeKey));
     if (
       chats.some((chat: Chat) => {
-        const projection = chatSessions.getProjection(chat.id);
-        return !observed.has(chat.id) || projection === undefined || !this.#host.services.isCaughtUp(projection);
+        /* A chat stored under an id the chat id kind refuses has no log a host observes or writes: nothing to wait for. */
+        const chatId = chatIdSchema.safeParse(chat.id).data;
+        if (chatId === undefined) {
+          return false;
+        }
+        const projection = chatSessions.getProjection(chatId);
+        return !observed.has(chatId) || projection === undefined || !this.#host.services.isCaughtUp(projection);
       })
     ) {
       throw new Error('Wait for every chat history to load before deleting this project.');
@@ -1537,16 +1544,18 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       });
     mutation.journaled(operation);
     await mutation.apply(operation, worker);
-    if (operation.chat !== undefined) {
+    /* The worker mints the first chat's id with `generateChatId`; the journal hands it back unparsed. */
+    const firstChatId = chatIdSchema.safeParse(operation.chat?.id).data;
+    if (operation.chat !== undefined && firstChatId !== undefined) {
       /* Device state of the working copy, by its row's key. */
       await rememberChatPlacement(fileManager.recordFiles, {
         routeKey: operation.library.workingCopyId,
-        chatId: operation.chat.id,
+        chatId: firstChatId,
         execution: seededActiveExecution,
       });
       if (chatMessages.length === 0) {
         // Created empty here: its lane shows the empty state at once, not after its log answers (A12, I21).
-        this.#host.chatSessions()?.noteCreatedEmpty(operation.library.workingCopyId, operation.chat.id);
+        this.#host.chatSessions()?.noteCreatedEmpty(operation.library.workingCopyId, firstChatId);
       }
     }
     /* Route callers navigate with the returned slugs immediately. Publish

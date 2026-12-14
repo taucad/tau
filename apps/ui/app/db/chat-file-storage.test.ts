@@ -16,7 +16,7 @@ import type { FileSystemProvider } from '@taucad/filesystem';
 import { createChatFileStore } from '#db/chat-file-storage.js';
 import type { ChatStoreClient } from '#db/chat-file-storage.js';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
-import type { ChatStorage, ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
+import type { ChatStorage, ChatWorkingCopy, CreatedChat } from '@taucad/project-library/types/chat-storage.types';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
@@ -542,7 +542,7 @@ const sampleError = (title: string): ChatError => ({
   message: title,
 });
 
-async function freshChat(store: ChatStorage): Promise<Chat> {
+async function freshChat(store: ChatStorage): Promise<CreatedChat> {
   return store.createChat(copyOf(testProject), projectOf(testProject), { name: 'Test Chat', messages: [] });
 }
 
@@ -1065,7 +1065,7 @@ describe('chat file store', () => {
     it('returns undefined for a missing recency target', async () => {
       const store = createStore();
 
-      await expect(store.touchChatRecency(copyOf(testProject), 'chat_missing', 1)).resolves.toBeUndefined();
+      await expect(store.touchChatRecency(copyOf(testProject), testChatId('chat_missing'), 1)).resolves.toBeUndefined();
     });
 
     it('preserves recency, name, and execution across repeated concurrent writes', async () => {

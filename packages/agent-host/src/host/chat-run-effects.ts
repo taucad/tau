@@ -27,7 +27,8 @@ import type { JsonValue, RunFailureDetail } from '#log/event-types.js';
 import { codedFailureDetail } from '#harness/coded-failure.js';
 import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import type { ChatId, CommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** One running attempt, as M1 reaches it (D18 condition 9: a plain handle, not a child). */
 export type DriverHandle = Readonly<{

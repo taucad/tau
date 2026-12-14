@@ -1,4 +1,5 @@
 import type { KernelProvider } from '@taucad/runtime';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { kernelProviders } from '@taucad/types/constants';
 import { describe, expect, it } from 'vitest';
 import { getCadSystemPrompt, getChatStateNote, getConversationLogNote } from '#prompts/cad-agent.prompt.js';
@@ -55,7 +56,7 @@ const estimatedTokens = (value: string): number => value.length / 4;
 
 const renderDefaultPrompt = (kernel: KernelProvider) =>
   getCadSystemPrompt(kernel, 'agent', true, {
-    chatId: 'prompt-budget-test',
+    chatId: chatIdSchema.parse('prompt-budget-test'),
     modelId: 'prompt-budget-model',
     contextWindow: 200_000,
     knowledgeCutoff: '2026-01',
@@ -135,7 +136,7 @@ describe('getCadSystemPrompt progressive-disclosure contract', () => {
     ({ mode, testingEnabled, supportsImageInput }) => {
       const sections: ResolvedSection[] = [];
       getCadSystemPrompt('replicad', mode, testingEnabled, {
-        chatId: 'section-contract',
+        chatId: chatIdSchema.parse('section-contract'),
         modelId: 'section-contract-model',
         supportsImageInput,
         onSectionResolved: (section) => sections.push(section),
@@ -357,8 +358,8 @@ Stop after creating the plan. Do not begin implementation until the user approve
 
 describe('transcript_path', () => {
   it('should name the log only when a chat id is given, so a prompt without one is the same for every chat', () => {
-    expect(getCadSystemPrompt('replicad', 'agent', true, { chatId: 'chat_1' }).dynamic).toContain(
-      getConversationLogNote('chat_1'),
+    expect(getCadSystemPrompt('replicad', 'agent', true, { chatId: chatIdSchema.parse('chat_1') }).dynamic).toContain(
+      getConversationLogNote(chatIdSchema.parse('chat_1')),
     );
     expect(getCadSystemPrompt('replicad', 'agent', true, {}).dynamic).not.toContain('Your conversation log:');
   });
@@ -377,7 +378,7 @@ describe('kernel_skill states (automatic kernel selection D2)', () => {
   it('should keep Block 1 byte-identical for Auto and every manual preference', () => {
     const reference = renderDefaultPrompt('replicad').static;
     const auto = getCadSystemPrompt('auto', 'agent', true, {
-      chatId: 'prompt-budget-test',
+      chatId: chatIdSchema.parse('prompt-budget-test'),
       modelId: 'prompt-budget-model',
       contextWindow: 200_000,
       knowledgeCutoff: '2026-01',
@@ -442,7 +443,7 @@ describe('the person block', () => {
   ];
   const render = (state: (typeof kernelStates)[number], withPerson?: AgentPerson) =>
     getCadSystemPrompt(state.preference, 'agent', true, {
-      chatId: 'person-block',
+      chatId: chatIdSchema.parse('person-block'),
       modelId: 'person-block-model',
       kernelProfile: profile,
       ...(state.owner === undefined ? {} : { kernelOwner: state.owner }),
@@ -484,7 +485,10 @@ describe('the person block', () => {
 
 describe('the person-facing prose', () => {
   const render = () =>
-    getCadSystemPrompt('replicad', 'agent', true, { chatId: 'prose-style', modelId: 'prose-style-model' });
+    getCadSystemPrompt('replicad', 'agent', true, {
+      chatId: chatIdSchema.parse('prose-style'),
+      modelId: 'prose-style-model',
+    });
   const section = (prompt: string, name: string): string | undefined =>
     new RegExp(String.raw`<${name}>\n[\s\S]*?\n</${name}>`, 'u').exec(prompt)?.[0];
   const dynamicBehavior =
@@ -493,7 +497,7 @@ describe('the person-facing prose', () => {
   it('should end the per-chat block with the user-facing prose section, within its byte cap', () => {
     const sections: ResolvedSection[] = [];
     const prompt = getCadSystemPrompt('replicad', 'agent', true, {
-      chatId: 'prose-style',
+      chatId: chatIdSchema.parse('prose-style'),
       modelId: 'prose-style-model',
       person: { makes: ['printing'], reads: ['none'] },
       onSectionResolved: (resolved) => sections.push(resolved),
@@ -561,7 +565,7 @@ Length limits: keep text between tool calls to <=25 words. The final reply follo
       const profile = { available: ['openscad', 'replicad'] } as const;
       const person: AgentPerson = { makes: ['printing'], reads: ['typescript'] };
       const { dynamic } = getCadSystemPrompt(state.preference, 'agent', true, {
-        chatId: 'prose-style',
+        chatId: chatIdSchema.parse('prose-style'),
         modelId: 'prose-style-model',
         kernelProfile: profile,
         person,

@@ -8,6 +8,7 @@
  * holds each mutation to its counts, with the discovery reads and browser calls they cost at the per-call figures the
  * filesystem cost test measures. Counts are the minimum for one tab: no observation runs, so no watch adds a pass.
  */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { createElement } from 'react';
 import type { ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
@@ -313,7 +314,7 @@ const rowKeyAt = (profile: LibraryProfile, relativeDirectory: string): string =>
 
 /** The mutations of the blueprint's scan table (Finding 2), each on the profile. */
 const homeId = libraryProfileHomeId;
-const chatId = `chat_${homeId(13)}`;
+const chatId = chatIdSchema.parse(`chat_${homeId(13)}`);
 /* The profile's rows are migrated: each copy's key is its project id's (OQ3). */
 const chatCopy = migratedWorkingCopyId(homeId(13));
 const mutations: Readonly<Record<string, (harness: Harness) => Promise<unknown>>> = {

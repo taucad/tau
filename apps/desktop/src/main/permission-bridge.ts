@@ -10,7 +10,8 @@
 import { isAbsolute } from 'node:path';
 
 import { canonicalPath } from '@taucad/desktop-services-host/project-roots';
-import { isPermissionChatId, isPermissionMode, permissionChannels } from '@taucad/types/desktop';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { isPermissionMode, permissionChannels, permissionChatIdOf } from '@taucad/types/desktop';
 import type {
   DesktopPermissionMode,
   PermissionAnswerFrame,
@@ -87,15 +88,16 @@ export const registerPermissionBridge = (options: PermissionBridgeOptions): Perm
     event: InvokeEvent,
     payload: unknown,
     admitted: boolean,
-  ): Readonly<{ projectRoot: string; chatId: string; mode: unknown; confirmed: unknown }> => {
+  ): Readonly<{ projectRoot: string; chatId: ChatId; mode: unknown; confirmed: unknown }> => {
     if (!options.trusted(event.senderFrame)) {
       return refuse('untrusted-sender');
     }
-    const { projectRoot, chatId, mode, confirmed } = (payload ?? {}) as Record<string, unknown>;
+    const { projectRoot, chatId: rawChatId, mode, confirmed } = (payload ?? {}) as Record<string, unknown>;
     if (typeof projectRoot !== 'string' || projectRoot.includes('\0') || !isAbsolute(projectRoot)) {
       return refuse('invalid-root');
     }
-    if (!isPermissionChatId(chatId)) {
+    const chatId = permissionChatIdOf(rawChatId);
+    if (chatId === undefined) {
       return refuse('invalid-chat');
     }
     if (admitted) {

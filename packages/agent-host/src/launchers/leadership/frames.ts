@@ -7,12 +7,13 @@
 import { z } from 'zod';
 
 import { commandAnswerSchema } from '#wire/commands.schema.js';
-import { chatIdSchema, commandIdSchema } from '#wire/ids.js';
+import { commandIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { sourceLiveEventSchema, readAnswerSchema, readRequestSchema } from '#wire/frames.schema.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 import type { ReadAnswer, ReadRequest } from '#wire/frames.schema.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** The envelope every build reads. @internal */
 export const leadershipFrameSchema = z.looseObject({

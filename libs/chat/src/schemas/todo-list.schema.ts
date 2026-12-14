@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { dump, load } from 'js-yaml';
 import { z } from 'zod';
 
@@ -61,7 +62,7 @@ export type TodoList = z.infer<typeof todoListSchema>;
  * const path = todoListPath('chat_01');
  * ```
  */
-export const todoListPath = (chatId: string): string => `.tau/chats/${chatId}/todo.yaml`;
+export const todoListPath = (chatId: ChatId): string => `.tau/chats/${chatId}/todo.yaml`;
 
 /**
  * The bytes a list is stored as: fixed key order and no line folding, so two

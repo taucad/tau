@@ -11,7 +11,8 @@ import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId, CommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 export const bindingDelays = {
   heartbeatInterval: 100,

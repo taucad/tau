@@ -1,3 +1,5 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { CadAgentConfigInput, CadAgentExecution, MyUIMessage } from '@taucad/chat';
@@ -22,7 +24,6 @@ import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { HostCommand } from '@taucad/agent-host/wire';
-import { testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 /* Whether the project's revision root is connected yet (W8 TS-S5): the host places turns through it. */
@@ -259,9 +260,9 @@ const admittedTurns: ChatTurn[] = [];
  */
 const composeTurn = async (gesture: ChatTurnGesture): Promise<ChatTurn> => {
   await waitFor(() => {
-    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeDefined();
   });
-  const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })!(gesture);
+  const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })!(gesture);
   admittedTurns.push(turn);
   return turn;
 };
@@ -340,7 +341,7 @@ const installSessionStore = (partial: Partial<ChatSessionStore>): void => {
     respondToProjectedApproval: browserHostHarness.resolveInterrupt,
     getAttachmentStatus: () => 'attached',
     /* The turn host reads the fold as it is now; here that is the session's shown messages. */
-    getCurrentTranscript(this: ChatSessionStore, chatId: string) {
+    getCurrentTranscript(this: ChatSessionStore, chatId: ChatId) {
       return this.get(chatId)?.messages ?? [];
     },
     getProjection: () => {
@@ -1072,7 +1073,7 @@ describe('useCadChatClient', () => {
     unmount();
 
     // An admitted command is already composed; a later seed must not call stale route hooks.
-    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeUndefined();
   });
 
   /** Mounts the client over a fixed transcript and returns its durable Start command. */
@@ -1126,16 +1127,16 @@ describe('useCadChatClient', () => {
     const { rerender } = renderClient();
 
     await waitFor(() => {
-      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeDefined();
     });
 
     installActiveSession('chat_second');
     rerender();
 
     await waitFor(() => {
-      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_second' })).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_second') })).toBeDefined();
     });
-    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeUndefined();
   });
 
   /* Resume never changes kind into a replay after its gesture was taken. */

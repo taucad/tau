@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 
@@ -25,7 +26,7 @@ describe('chatTurnAdmission', () => {
   /* An absent focused publisher is an answer, not a peer timer. */
   it('should refuse an admission no route ever publishes without waiting', async () => {
     const actor = createActor(chatTurnAdmission, {
-      input: { chatId: 'chat-unpublished', routeKey: 'wc_copy', gesture: { kind: 'regenerate' } },
+      input: { chatId: testChatId('chat-unpublished'), routeKey: 'wc_copy', gesture: { kind: 'regenerate' } },
     });
     const failures: unknown[] = [];
     actor.subscribe({ error: (error: unknown) => failures.push(error) });
@@ -44,14 +45,14 @@ describe('chatTurnAdmission', () => {
    */
   it('should park an admission until its debug hold is released', async () => {
     const admitted: string[] = [];
-    publishChatTurnAdmission({ routeKey: 'wc_copy', chatId: 'chat-held-admission' }, async () => {
+    publishChatTurnAdmission({ routeKey: 'wc_copy', chatId: testChatId('chat-held-admission') }, async () => {
       admitted.push('admitted');
       return turn;
     });
     armChatTurnHold('admission');
 
     const actor = createActor(chatTurnAdmission, {
-      input: { chatId: 'chat-held-admission', routeKey: 'wc_copy', gesture: { kind: 'regenerate' } },
+      input: { chatId: testChatId('chat-held-admission'), routeKey: 'wc_copy', gesture: { kind: 'regenerate' } },
     });
     actor.start();
     await new Promise<void>((resolve) => {
@@ -71,16 +72,19 @@ describe('chatTurnAdmission', () => {
   /* SP2h review: a turn held while a cloud open writes the files ends when its dispatch stops. */
   it('should hand the admission its dispatch’s stop', async () => {
     const signals: AbortSignal[] = [];
-    publishChatTurnAdmission({ routeKey: 'wc_copy', chatId: 'chat-stopped-admission' }, async (_gesture, signal) => {
-      if (signal !== undefined) {
-        signals.push(signal);
-      }
-      return new Promise<ChatTurn>(() => {
-        /* Never settles: the stop is what the test watches. */
-      });
-    });
+    publishChatTurnAdmission(
+      { routeKey: 'wc_copy', chatId: testChatId('chat-stopped-admission') },
+      async (_gesture, signal) => {
+        if (signal !== undefined) {
+          signals.push(signal);
+        }
+        return new Promise<ChatTurn>(() => {
+          /* Never settles: the stop is what the test watches. */
+        });
+      },
+    );
     const actor = createActor(chatTurnAdmission, {
-      input: { chatId: 'chat-stopped-admission', routeKey: 'wc_copy', gesture: { kind: 'regenerate' } },
+      input: { chatId: testChatId('chat-stopped-admission'), routeKey: 'wc_copy', gesture: { kind: 'regenerate' } },
     });
     actor.start();
     await vi.waitFor(() => {
@@ -95,12 +99,15 @@ describe('chatTurnAdmission', () => {
   it('should admit a working copy’s turn through that copy’s admission, never another copy’s', async () => {
     const admitA = vi.fn(async () => turn);
     const admitB = vi.fn(async () => ({ ...turn, runId: 'run-b' }));
-    const unpublishA = publishChatTurnAdmission({ routeKey: 'wc_copyalpha', chatId: 'chat-shared' }, admitA);
-    publishChatTurnAdmission({ routeKey: 'wc_copybravo', chatId: 'chat-shared' }, admitB);
+    const unpublishA = publishChatTurnAdmission(
+      { routeKey: 'wc_copyalpha', chatId: testChatId('chat-shared') },
+      admitA,
+    );
+    publishChatTurnAdmission({ routeKey: 'wc_copybravo', chatId: testChatId('chat-shared') }, admitB);
     unpublishA();
 
     const actor = createActor(chatTurnAdmission, {
-      input: { chatId: 'chat-shared', routeKey: 'wc_copyalpha', gesture: { kind: 'regenerate' } },
+      input: { chatId: testChatId('chat-shared'), routeKey: 'wc_copyalpha', gesture: { kind: 'regenerate' } },
     });
     const failures: unknown[] = [];
     actor.subscribe({ error: (error: unknown) => failures.push(error) });
@@ -111,7 +118,7 @@ describe('chatTurnAdmission', () => {
     expect(admitB).not.toHaveBeenCalled();
 
     const inB = createActor(chatTurnAdmission, {
-      input: { chatId: 'chat-shared', routeKey: 'wc_copybravo', gesture: { kind: 'regenerate' } },
+      input: { chatId: testChatId('chat-shared'), routeKey: 'wc_copybravo', gesture: { kind: 'regenerate' } },
     });
     const failuresInB: unknown[] = [];
     inB.subscribe({ error: (error: unknown) => failuresInB.push(error) });

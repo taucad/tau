@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { AnyActorRef, AnyEventObject, EventObject } from 'xstate';
@@ -456,10 +457,14 @@ describe('projectSessionMachine', () => {
     const { actor } = harness();
     await settle();
 
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-1', 'chat-2'], stoppableRuns: ['chat-1', 'chat-2'] });
+    actor.send({
+      type: 'projectedRunsChanged',
+      runs: [testChatId('chat-1'), testChatId('chat-2')],
+      stoppableRuns: [testChatId('chat-1'), testChatId('chat-2')],
+    });
     expect(actor.getSnapshot().matches({ live: 'busy' })).toBe(true);
 
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-2'], stoppableRuns: ['chat-2'] });
+    actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-2')], stoppableRuns: [testChatId('chat-2')] });
     expect(actor.getSnapshot().matches({ live: 'busy' })).toBe(true);
 
     actor.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
@@ -565,7 +570,7 @@ describe('projectSessionMachine', () => {
     await settle();
     await vi.advanceTimersByTimeAsync(200);
 
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+    actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-1')], stoppableRuns: [testChatId('chat-1')] });
 
     expect(parking).toEqual([true, false]);
     expect(actor.getSnapshot().matches({ live: 'busy' })).toBe(true);
@@ -586,7 +591,7 @@ describe('projectSessionMachine', () => {
   it('asks before closing a project with a live run, and a cancel keeps it live', async () => {
     const { actor } = harness();
     await settle();
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+    actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-1')], stoppableRuns: [testChatId('chat-1')] });
 
     actor.send({ type: 'close', reason: 'user' });
     expect(actor.getSnapshot().matches({ closing: 'asking' })).toBe(true);
@@ -613,7 +618,7 @@ describe('projectSessionMachine', () => {
     actor.send({ type: 'replaceRuntime' });
     expect(received).toEqual(['project:replaceRuntime']);
 
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+    actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-1')], stoppableRuns: [testChatId('chat-1')] });
     actor.send({ type: 'close', reason: 'user' });
     expect(actor.getSnapshot().matches({ closing: 'asking' })).toBe(true);
     /* Entering `asking` hands any held replacement back; a change while it asks is handed on too. */
@@ -639,7 +644,7 @@ describe('projectSessionMachine', () => {
     const parent = recordingParent();
     const { actor, order, live } = harness({ parentRef: parent.ref });
     await settle();
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+    actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-1')], stoppableRuns: [testChatId('chat-1')] });
     /* Four regions, the session's presence and unload registration, its file check's patience (A14), the file
      * manager's revision client and connector, and no chat: the store owns each chat's root (PV-S5). */
     expect(Object.keys(actor.getSnapshot().children).length).toBe(9);
@@ -672,7 +677,7 @@ describe('projectSessionMachine', () => {
   it('never asks on a policy or quit close', async () => {
     const { actor } = harness();
     await settle();
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+    actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-1')], stoppableRuns: [testChatId('chat-1')] });
 
     actor.send({ type: 'close', reason: 'quit' });
     await settle();
@@ -784,7 +789,7 @@ describe('projectSessionMachine', () => {
       const parent = recordingParent();
       const { actor, live } = harness({ parentRef: parent.ref, failCloseStep });
       await settle();
-      actor.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+      actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-1')], stoppableRuns: [testChatId('chat-1')] });
       actor.send({ type: 'close', reason: 'quit' });
       await settle();
       await settle();
@@ -830,7 +835,7 @@ describe('projectSessionMachine', () => {
   });
 
   it('should keep the request it was opened with in context (A5c, R3-F2)', async () => {
-    const request = { workspace: 'ws', nativeKernelId: 'build123d', chatId: 'chat-1', epoch: 2 };
+    const request = { workspace: 'ws', nativeKernelId: 'build123d', chatId: testChatId('chat-1'), epoch: 2 };
     const { actor } = harness({ request });
     await settle();
 
@@ -839,12 +844,16 @@ describe('projectSessionMachine', () => {
   });
 
   it('should move only the chat fields of its request on chatRequested, in any state', async () => {
-    const request = { workspace: 'ws', nativeKernelId: 'build123d', chatId: 'chat-1', epoch: 2 };
+    const request = { workspace: 'ws', nativeKernelId: 'build123d', chatId: testChatId('chat-1'), epoch: 2 };
     const { actor } = harness({ request, readyRegions: [] });
 
-    actor.send({ type: 'chatRequested', chatId: 'chat-2', createdChatId: 'chat-2' });
+    actor.send({ type: 'chatRequested', chatId: testChatId('chat-2'), createdChatId: testChatId('chat-2') });
     expect(actor.getSnapshot().matches('opening')).toBe(true);
-    expect(actor.getSnapshot().context.request).toEqual({ ...request, chatId: 'chat-2', createdChatId: 'chat-2' });
+    expect(actor.getSnapshot().context.request).toEqual({
+      ...request,
+      chatId: testChatId('chat-2'),
+      createdChatId: testChatId('chat-2'),
+    });
 
     actor.send({ type: 'chatRequested' });
     expect(actor.getSnapshot().context.request).toEqual({
@@ -860,7 +869,7 @@ describe('projectSessionMachine', () => {
     await settle();
     const before = actor.getSnapshot().context;
 
-    actor.send({ type: 'chatRequested', chatId: 'chat-1' });
+    actor.send({ type: 'chatRequested', chatId: testChatId('chat-1') });
 
     expect(actor.getSnapshot().context).toBe(before);
     expect(actor.getSnapshot().context.request).toBeUndefined();
@@ -901,7 +910,7 @@ describe('projectSessionMachine', () => {
 
     expect(isProjectSessionClosable(base)).toBe(true);
     expect(projectSessionCloseRefusal(base)).toBeUndefined();
-    expect(projectSessionCloseRefusal({ ...base, runs: ['chat-1'] })).toBe('running');
+    expect(projectSessionCloseRefusal({ ...base, runs: [testChatId('chat-1')] })).toBe('running');
     expect(projectSessionCloseRefusal({ ...base, dirty: true })).toBe('dirty');
     expect(projectSessionCloseRefusal({ ...base, pushed: false })).toBe('unpushed');
   });
@@ -934,14 +943,14 @@ describe('projectSessionMachine — the machine contract (PV-S5, MC-R17)', () =>
       { type: 'cancelClose' },
       ...regions.map((region) => ({ type: 'childReady', region }) as const),
       { type: 'childFailed', region: 'runtime', reason: 'x' },
-      { type: 'projectedRunsChanged', runs: ['c'], stoppableRuns: ['c'] },
+      { type: 'projectedRunsChanged', runs: [testChatId('c')], stoppableRuns: [testChatId('c')] },
       { type: 'projectedRunsChanged', runs: [], stoppableRuns: [] },
       { type: 'activity' },
       { type: 'visibilityChanged', visible: true, focused: true },
       { type: 'visibilityChanged', visible: false, focused: false },
       { type: 'attention', count: 1 },
       { type: 'revisionState', dirty: true, pushed: false },
-      { type: 'chatRequested', chatId: 'c' },
+      { type: 'chatRequested', chatId: testChatId('c') },
     ] satisfies ProjectSessionMachineEvent[];
     expect(
       unansweredEvents(projectSessionMachine, {
@@ -964,7 +973,7 @@ describe('projectSessionMachine — the machine contract (PV-S5, MC-R17)', () =>
     const guard = guardActors({ ignore: { 'project-session': projectSessionIgnoredEvents } });
     const { actor } = harness({ inspect: guard.inspect });
     await settle();
-    actor.send({ type: 'projectedRunsChanged', runs: ['chat-1'], stoppableRuns: ['chat-1'] });
+    actor.send({ type: 'projectedRunsChanged', runs: [testChatId('chat-1')], stoppableRuns: [testChatId('chat-1')] });
     actor.send({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
     actor.send({ type: 'close', reason: 'user' });
     await settle();

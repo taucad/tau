@@ -44,8 +44,9 @@ import { createLiveTail, liveTailProcessBytes, processLiveTailPool } from '#laun
 import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
-import { chatIdSchema } from '#wire/ids.js';
-import type { ChatId, CommandId } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * Whether this host may admit a Tau run (RH-R13): only `unpaired` refuses, with `HOST_NOT_PAIRED`. `principal` is the

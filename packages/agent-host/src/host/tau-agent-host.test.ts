@@ -41,7 +41,8 @@ import {
 } from '#host/tau-agent-host.fixture.js';
 import type { SeededLogEvent } from '#host/tau-agent-host.fixture.js';
 import { testChatId, testCommandId, testModelAttemptId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId, RunId } from '#wire/ids.js';
+import type { RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * M1's append of one settlement row (`appendChatRows`, the host's only writer of `turn.*` rows; W8 M2) under a new

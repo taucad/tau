@@ -3,6 +3,7 @@
  * never says "Nothing to save", because the person's edits are saved with that agent's revision (V5 Q10, option A).
  */
 
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import type { TurnAttemptKey } from '@taucad/revisions';
@@ -79,20 +80,23 @@ export function useHeldSaveToast(): (heldBy: TurnAttemptKey) => void {
   const navigate = useNavigate();
   return useCallback(
     (heldBy: TurnAttemptKey) => {
+      /* The revision engine names the chat as its record stores it; one the kind refuses cannot be opened here. */
+      const chatId = hostChatIdOf(heldBy.chatId);
       /* This page follows the run: its log is open here, so the chat is one click away. */
-      const isHere = store.getProjection(heldBy.chatId)?.ledger.runs[heldBy.runId]?.appendState === 'open';
+      const isHere =
+        chatId !== undefined && store.getProjection(chatId)?.ledger.runs[heldBy.runId]?.appendState === 'open';
       const copy = heldSaveCopy(
         chats.find((chat) => chat.id === heldBy.chatId)?.name,
         isHere ? 'thisWindow' : 'otherWindow',
       );
       toast.info(copy.title, {
         description: copy.description,
-        ...(copy.canOpen && slugs.status === 'resolved'
+        ...(copy.canOpen && slugs.status === 'resolved' && chatId !== undefined
           ? {
               action: {
                 label: 'Open chat',
                 onClick: () => {
-                  void navigate(projectChatUrl(slugs.value, heldBy.chatId));
+                  void navigate(projectChatUrl(slugs.value, chatId));
                 },
               },
             }

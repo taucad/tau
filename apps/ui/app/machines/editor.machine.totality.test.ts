@@ -27,6 +27,7 @@
  * 9. each `operation` row with `storing.pending` (a write verb), `storing.writing` (`flushNow`) and `storing.idle`
  *    (the write's done event): eighteen state values in all
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { describe, expect, it } from 'vitest';
@@ -63,12 +64,12 @@ const samples: Samples = {
   renameFile: [{ type: 'renameFile', oldPath: 'main.ts', newPath: 'part.ts' }],
   closeAll: [{ type: 'closeAll' }],
   setRequestedChatId: [
-    { type: 'setRequestedChatId', chatId: 'chat_2' },
+    { type: 'setRequestedChatId', chatId: testChatId('chat_2') },
     { type: 'setRequestedChatId', chatId: undefined },
   ],
-  focusKnownChat: [{ type: 'focusKnownChat', chatId: 'chat_1' }],
+  focusKnownChat: [{ type: 'focusKnownChat', chatId: testChatId('chat_1') }],
   setFocusedChatId: [
-    { type: 'setFocusedChatId', chatId: 'chat_1' },
+    { type: 'setFocusedChatId', chatId: testChatId('chat_1') },
     { type: 'setFocusedChatId', chatId: undefined },
   ],
   setPanelState: [{ type: 'setPanelState', panelState: {} }],
@@ -77,7 +78,7 @@ const samples: Samples = {
   setGraphicsBackendPreference: [{ type: 'setGraphicsBackendPreference', viewId: 'view_1', preference: 'webgl' }],
   flushNow: [{ type: 'flushNow' }],
   editorStateRetrieved: [{ type: 'editorStateRetrieved', state: undefined }],
-  focusedChatEnsured: [{ type: 'focusedChatEnsured', focusedChatId: 'chat_1' }],
+  focusedChatEnsured: [{ type: 'focusedChatEnsured', focusedChatId: testChatId('chat_1') }],
   focusedChatDeferred: [{ type: 'focusedChatDeferred' }],
   retryEnsureFocusedChat: [{ type: 'retryEnsureFocusedChat' }],
   // A layout-less page's workbench adapter, answered at the root in every state (A8c).

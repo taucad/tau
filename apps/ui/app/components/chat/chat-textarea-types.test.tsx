@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ChatAttachmentDirectoriesContext, chatAttachmentDirectories } from '#components/chat/attachment-preview.js';
@@ -841,7 +842,7 @@ describe('useChatTextareaLogic — multi-image OS drag-drop dispatch', () => {
   });
 
   it('should resolve a project chat rail against its composer directory, then its transcript (F5)', () => {
-    const directories = chatAttachmentDirectories('p1', 'c1');
+    const directories = chatAttachmentDirectories('p1', testChatId('c1'));
     const { result } = renderHook(
       () => useChatTextareaLogic({ ref: undefined, onSubmit: vi.fn(async () => undefined) }),
       {

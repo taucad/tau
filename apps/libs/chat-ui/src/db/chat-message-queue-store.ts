@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { cadAgentExecutionSchema, safeValidateUiMessages } from '@taucad/chat';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
-import { commandIdSchema, commandPayloads, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatIdSchema, commandIdSchema, commandPayloads, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import { idPrefix, prefixedIdFormat } from '@taucad/ids';
 import { composerRecordPaths } from '#db/composer-record-store.js';
@@ -197,20 +197,37 @@ const isLegacyItem = (entry: unknown): boolean => {
   );
 };
 
+/** The chat id an earlier build accepted: any one storage path segment, never a whole `.` or `..`. */
+const legacyChatIdFormat = /^(?!\.\.?$)[^/\\]+$/u;
+/** One field of a saved value, when it is an object. */
+const fieldOf = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null ? (value as Readonly<Record<string, unknown>>)[key] : undefined;
+/** Whether a saved chat id is one an earlier build could have written and this build's chat id kind refuses. */
+const isRefusedLegacyChatId = (value: unknown): boolean =>
+  typeof value === 'string' && legacyChatIdFormat.test(value) && !chatIdSchema.safeParse(value).success;
 /**
- * Whether an item failed to read only because its delivery names a chat by an id the agent host no longer accepts (one
- * queued before chats had their own id kind, refused rather than migrated, OQ-B5). Such a send can never be delivered,
- * so it is set aside like an earlier build's send instead of refusing every item beside it.
+ * Whether an item failed to read only because its delivery names a chat by an id an earlier build accepted and the
+ * agent host no longer does (one queued before chats had their own id kind, refused rather than migrated, OQ-B5). Such
+ * a send can never be delivered, so it is set aside like an earlier build's send instead of refusing every item beside
+ * it. A chat id no earlier build could have written, such as one a newer build accepts, is not read as one: that item
+ * refuses the whole file.
  */
-const namesNoChat = (error: z.ZodError): boolean =>
-  error.issues.every(
-    (issue) => (issue.path[0] === 'command' || issue.path[0] === 'steer') && issue.path.at(-1) === 'chatId',
-  );
+const namesNoChat = (entry: unknown, error: z.ZodError): boolean =>
+  error.issues.every((issue) => {
+    const [delivery, payload, field] = issue.path;
+    return (
+      issue.path.length === 3 &&
+      (delivery === 'command' || delivery === 'steer') &&
+      payload === 'payload' &&
+      field === 'chatId' &&
+      isRefusedLegacyChatId(fieldOf(fieldOf(fieldOf(entry, delivery), payload), field))
+    );
+  });
 
 /**
  * Read the saved file one item at a time. A send queued before run and command ids had their own kinds (it holds a
- * request id, refused rather than migrated, OQ-B5), or one whose delivery names its chat by an id no host accepts, is
- * set aside: it is kept in the file's `setAside` list, never
+ * request id, refused rather than migrated, OQ-B5), or one whose delivery names its chat by an id an earlier build
+ * accepted and no host now does, is set aside: it is kept in the file's `setAside` list, never
  * delivered, and no longer blocks the items beside it or a later send. Any other item this build cannot read, such as
  * one a newer build wrote, refuses the whole file, which is preserved, so this build never takes that send from it. A
  * file that is not a queue record at all is refused whole and preserved too.
@@ -227,7 +244,7 @@ const readSaved = async (input: unknown): Promise<SavedQueue> => {
     const item = itemSchema.safeParse(entry);
     if (item.success) {
       items.push(item.data);
-    } else if (isLegacyItem(entry) || namesNoChat(item.error)) {
+    } else if (isLegacyItem(entry) || namesNoChat(entry, item.error)) {
       setAside.push(entry);
     } else {
       throw new Error(unreadableFile, { cause: item.error });

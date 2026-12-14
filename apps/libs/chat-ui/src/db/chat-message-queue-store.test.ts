@@ -116,6 +116,44 @@ describe('durable chat message queue', () => {
     warn.mockRestore();
   });
 
+  const unaddressedAs = (chatId: unknown, extra: Readonly<Record<string, unknown>> = {}) => {
+    const old = item('old');
+    return {
+      ...old,
+      ...extra,
+      command: {
+        type: 'start',
+        commandId: startCommandIdOf(old.requestId),
+        payload: {
+          chatId,
+          runId: old.requestId,
+          trigger: 'submit',
+          message: { id: old.id, role: 'user', content: 'old' },
+        },
+      },
+    };
+  };
+
+  it.each([
+    ['a chat id no earlier build wrote', unaddressedAs('a/b')],
+    ['an empty chat id', unaddressedAs('')],
+    ['a chat id that is not a string', unaddressedAs(7)],
+    ['a refused chat id beside another fault', unaddressedAs('my chat', { priority: 'high' })],
+  ])('should refuse and preserve the whole file for a send naming %s', async (_case, unreadable) => {
+    const f = fixture();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, items: [unreadable, item('one')] }));
+    f.files.set(f.path, bytes);
+
+    await expect(f.open().read()).rejects.toThrow(
+      'Queued messages could not be read. The saved file has been preserved.',
+    );
+    await expect(f.open().enqueue(item('two'))).rejects.toThrow('The saved file has been preserved.');
+    expect(f.files.get(f.path)).toEqual(bytes);
+    expect(f.client.writeFile).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('should refuse and preserve a file holding a send this version cannot read, rather than set a newer send aside', async () => {
     const f = fixture();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

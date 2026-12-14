@@ -550,11 +550,17 @@ describe('createGatewayModelTransport', () => {
 
     expect(events.filter((event) => event.type.startsWith('tool-input'))).toEqual([
       {
+        type: 'tool-input-start',
+        contentIndex: 0,
+        toolCallId: testToolCallId('call-late'),
+        toolName: 'read_file',
+      },
+      {
         type: 'tool-input-delta',
         contentIndex: 0,
         toolCallId: testToolCallId('call-late'),
         toolName: 'read_file',
-        delta: 'File":"main.ts"}',
+        delta: '{"targetFile":"main.ts"}',
       },
       {
         type: 'tool-input',
@@ -565,6 +571,27 @@ describe('createGatewayModelTransport', () => {
       },
     ]);
     expect(events.at(-1)).toEqual({ type: 'completed', stopReason: 'toolUse' });
+  });
+
+  it('should refuse a streamed tool call that ends with no tool-call id Tau accepts', async () => {
+    const transport = createGatewayModelTransport({
+      baseUrl: 'https://gateway.example',
+      fetch: vi.fn(async () =>
+        responseFromChunks([
+          'data: {"id":"chatcmpl-nameless","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"name":"read_file","arguments":"{\\"targetFile\\":\\"main.ts\\"}"}}]}}]}\n\n',
+          'data: {"id":"chatcmpl-nameless","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+      ),
+    });
+
+    const failure = await collect(transport.stream(request())).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(GatewayModelTransportError);
+    expect(failure).toMatchObject({
+      code: 'MALFORMED_RESPONSE',
+      message: 'pi-ai ended a tool call at content index 0 with no tool-call id Tau accepts.',
+    });
   });
 
   it('should preserve a Vertex tool-call thought signature through durable replay', async () => {

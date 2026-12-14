@@ -1356,6 +1356,10 @@ const streamPiEvents = async function* (options: {
   readonly prefix: PrefixStamp | undefined;
 }): AsyncGenerator<ModelStreamEvent> {
   const emittedSignatures = new Map<number, string>();
+  /** Argument text of tool calls whose id does not parse yet, by content index. */
+  const heldToolInput = new Map<number, string>();
+  /** Content indexes whose tool call has had its `tool-input-start`. */
+  const openedToolCalls = new Set<number>();
   let terminal = false;
   let unsentStamp = options.prefix;
   for await (const event of options.events) {
@@ -1391,12 +1395,20 @@ const streamPiEvents = async function* (options: {
       continue;
     }
     /* A provider may start a tool call before it names it (the OpenAI completions adapter opens the block with an
-     * empty id and fills it in from a later chunk), so a live event whose id does not parse yet is not shown; the
-     * call's id is parsed strictly at `toolcall_end`, where the generation settles it. */
-    if (event.type === 'toolcall_start') {
+     * empty id and fills it in from a later chunk). Until the id parses, the call is not shown and its argument text
+     * is held per content index; the first event that names the call opens it and sends the held text with its own,
+     * so the live preview still sees every argument character. The call's id is parsed strictly at `toolcall_end`,
+     * where the generation settles it. */
+    if (event.type === 'toolcall_start' || event.type === 'toolcall_delta') {
       const toolCall = streamedToolCall(event);
+      const delta = event.type === 'toolcall_delta' ? event.delta : '';
       const toolCallId = toolCallIdSchema.safeParse(toolCall.id);
-      if (toolCallId.success) {
+      if (!toolCallId.success) {
+        heldToolInput.set(event.contentIndex, (heldToolInput.get(event.contentIndex) ?? '') + delta);
+        continue;
+      }
+      if (!openedToolCalls.has(event.contentIndex)) {
+        openedToolCalls.add(event.contentIndex);
         yield {
           type: 'tool-input-start',
           contentIndex: event.contentIndex,
@@ -1404,28 +1416,34 @@ const streamPiEvents = async function* (options: {
           toolName: toolCall.name,
         };
       }
-      continue;
-    }
-    if (event.type === 'toolcall_delta') {
-      const toolCall = streamedToolCall(event);
-      const toolCallId = toolCallIdSchema.safeParse(toolCall.id);
-      if (toolCallId.success) {
+      const text = (heldToolInput.get(event.contentIndex) ?? '') + delta;
+      heldToolInput.delete(event.contentIndex);
+      if (event.type === 'toolcall_delta' || text !== '') {
         yield {
           type: 'tool-input-delta',
           contentIndex: event.contentIndex,
           toolCallId: toolCallId.data,
           toolName: toolCall.name,
-          delta: event.delta,
+          delta: text,
         };
       }
       continue;
     }
     if (event.type === 'toolcall_end') {
+      heldToolInput.delete(event.contentIndex);
+      openedToolCalls.delete(event.contentIndex);
+      const toolCallId = toolCallIdSchema.safeParse(event.toolCall.id);
+      if (!toolCallId.success) {
+        throw new GatewayModelTransportError({
+          code: 'MALFORMED_RESPONSE',
+          message: `pi-ai ended a tool call at content index ${event.contentIndex} with no tool-call id Tau accepts.`,
+        });
+      }
       const thoughtSignature = options.thoughtSignatures.get(event.toolCall.id);
       yield {
         type: 'tool-input',
         contentIndex: event.contentIndex,
-        toolCallId: toolCallIdSchema.parse(event.toolCall.id),
+        toolCallId: toolCallId.data,
         toolName: event.toolCall.name,
         input: event.toolCall.arguments,
         ...(thoughtSignature === undefined ? {} : { thoughtSignature }),
@@ -1434,6 +1452,7 @@ const streamPiEvents = async function* (options: {
     }
     if (event.type === 'done') {
       terminal = true;
+      heldToolInput.clear();
       yield* signatureEvents(event.message, emittedSignatures);
       const metadata = metadataFor(event.message);
       if (metadata) {
@@ -1445,6 +1464,7 @@ const streamPiEvents = async function* (options: {
     }
     if (event.type === 'error') {
       terminal = true;
+      heldToolInput.clear();
       yield* signatureEvents(event.error, emittedSignatures);
       const metadata = metadataFor(event.error);
       if (metadata) {

@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, expect, it } from 'vitest';
 import { generatePrefixedId, idPrefix } from '@taucad/ids';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
@@ -55,8 +56,12 @@ describe('createLibraryProfile chat store', () => {
     const first = workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
     const second = workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
 
-    const created = await chatStore.createChat(first, projectId, { id: 'chat_shared', name: 'One', messages: [] });
-    await chatStore.createChat(second, projectId, { id: 'chat_shared', name: 'Two', messages: [] });
+    const created = await chatStore.createChat(first, projectId, {
+      id: chatIdSchema.parse('chat_shared'),
+      name: 'One',
+      messages: [],
+    });
+    await chatStore.createChat(second, projectId, { id: chatIdSchema.parse('chat_shared'), name: 'Two', messages: [] });
     await chatStore.deleteChat(second, 'chat_shared');
 
     expect(created.resourceId).toBe(projectId);

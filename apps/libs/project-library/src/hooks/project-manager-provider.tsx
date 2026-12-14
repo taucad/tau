@@ -10,7 +10,8 @@ import type { PartialDeep } from 'type-fest';
 import { useMemo, useCallback, useSyncExternalStore } from 'react';
 import type { Chat } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
-import type { ChatStorage, WorkingCopyChat } from '#types/chat-storage.types.js';
+import type { ChatStorage, CreatedChat, WorkingCopyChat } from '#types/chat-storage.types.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
 import type {
@@ -43,8 +44,8 @@ export type ProjectManagerServices = Readonly<{
   /** Name a new project from its prompt (the app's project-name client). */
   generateProjectName: ProjectNaming['generate'];
   /** Copy the Settings permission default to a new chat. */
-  seedChatPermission: (routeKey: WorkingCopyId, chatId: string) => Promise<void>;
-  /** Drop a deleted chat's permission mode. */
+  seedChatPermission: (routeKey: WorkingCopyId, chatId: ChatId) => Promise<void>;
+  /** Drop a deleted chat's permission mode; it takes the chat's id as its record names it, as deletion does. */
   removeChatPermission: (routeKey: WorkingCopyId, chatId: string) => Promise<void>;
   /**
    * Decide, before a project is created, whether it is a newcomer's first; resolves to the call that asks for the
@@ -218,9 +219,9 @@ export function ProjectManagerProvider<
       workingCopyId: WorkingCopyId,
       projectId: ProjectId,
       chatData: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
-        id?: string;
+        id?: ChatId;
       },
-    ): Promise<Chat> => {
+    ): Promise<CreatedChat> => {
       const chat = await chatStoreOf().createChat(workingCopyId, projectId, chatData);
       await library.rememberChatPlacement({
         routeKey: workingCopyId,
@@ -244,7 +245,7 @@ export function ProjectManagerProvider<
   );
 
   const applyGeneratedChatName = useCallback(
-    async (workingCopyId: WorkingCopyId, chatId: string, name: string): Promise<Chat | undefined> =>
+    async (workingCopyId: WorkingCopyId, chatId: ChatId, name: string): Promise<Chat | undefined> =>
       chatStoreOf().applyGeneratedChatName(workingCopyId, chatId, name),
     [chatStoreOf],
   );

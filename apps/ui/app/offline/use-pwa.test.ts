@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkForRetiringWorker, leaveServiceWorker, startKernelPacks, stopWorkerCaching } from '#offline/use-pwa.js';
 import { stopCachingMessageType } from '#offline/pwa-messages.js';
 
-const install = (controller: Pick<ServiceWorker, 'postMessage'> | undefined) => {
+const install = (
+  controller: Pick<ServiceWorker, 'postMessage'> | undefined,
+  pending: Readonly<{
+    installing?: Pick<ServiceWorker, 'postMessage'>;
+    waiting?: Pick<ServiceWorker, 'postMessage'>;
+  }> = {},
+) => {
   const names = new Set(['tau-assets-v3', 'tau-precache-v3-http://localhost/', 'tau-versions-v3', 'another-app']);
   const steps: string[] = [];
   const unregister = vi.fn(async () => {
@@ -17,7 +23,10 @@ const install = (controller: Pick<ServiceWorker, 'postMessage'> | undefined) => 
     configurable: true,
     // oxlint-disable-next-line unicorn/no-null -- the browser's own value for an uncontrolled page.
     value: {
-      getRegistrations: async () => [{ unregister }],
+      // oxlint-disable-next-line unicorn/no-null -- the browser's own value for an empty place.
+      getRegistrations: async () => [
+        { unregister, installing: pending.installing ?? null, waiting: pending.waiting ?? null },
+      ],
       getRegistration: async () => undefined,
       controller: controller ?? null,
     },
@@ -56,6 +65,22 @@ describe('leaveServiceWorker (FP5)', () => {
     expect([...names]).toStrictEqual(['another-app']);
     expect(steps).toStrictEqual([`message ${stopCachingMessageType}`]);
     expect(recorded[0]).toBe('unregister');
+  });
+
+  it('should stop the installing and waiting workers too, so an update’s diff batch writes nothing more (OW3, F5)', async () => {
+    const controllerSteps: string[] = [];
+    const installingSteps: string[] = [];
+    const waitingSteps: string[] = [];
+    const { names, steps: recorded } = install(confirmingWorker(controllerSteps), {
+      installing: confirmingWorker(installingSteps),
+      waiting: confirmingWorker(waitingSteps),
+    });
+    await leaveServiceWorker();
+    for (const steps of [controllerSteps, installingSteps, waitingSteps]) {
+      expect(steps).toStrictEqual([`message ${stopCachingMessageType}`]);
+    }
+    expect(recorded[0]).toBe('unregister');
+    expect([...names]).toStrictEqual(['another-app']);
   });
 
   it('should unregister and sweep with no controlling worker', async () => {

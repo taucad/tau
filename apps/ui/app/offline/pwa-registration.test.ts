@@ -1,17 +1,40 @@
 // @vitest-environment jsdom
 /* oxlint-disable typescript/no-restricted-types -- `ServiceWorkerRegistration.waiting` and `installing` are `null` when absent; the double models the platform. */
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerVerdict } from '#filesystem/build-skew.js';
 import type { ReportedBuildFloor } from '#lib/build-identity.js';
-import { activateIfBuildMessageType, buildFloorMessageType, skipWaitingMessageType } from '#offline/pwa-messages.js';
+import {
+  activateIfBuildMessageType,
+  buildFloorMessageType,
+  fillHoldLease,
+  fillHoldMessageType,
+  fillMessageType,
+  serviceWorkerMessageType,
+  skipWaitingMessageType,
+  versionStateCacheName,
+} from '#offline/pwa-messages.js';
+import type { FillAnswer, FillResult } from '#offline/pwa-messages.js';
+import { versionRecordKeys } from '#offline/service-worker-store.js';
+import type { InstallStarted } from '#offline/service-worker-store.js';
+import { offlineRequestDatabase, writeOfflineRequest } from '#offline/offline-request.js';
 
 import {
+  askWorkerForFill,
+  countedInstallsKey,
+  countFailedInstall,
+  createFillDriver,
+  createOpenHold,
   failedInstallLimit,
   failedInstallsKey,
+  fillBackoffLimit,
+  fillBackoffStart,
+  judgeRedundantInstall,
   recordInstallOutcome,
   startServiceWorker,
   updateAction,
 } from '#offline/pwa-registration.js';
+import type { FillDriverDeps, FleetLock, PageClock, RedundantInstall } from '#offline/pwa-registration.js';
 
 const skew = {
   verdict: 'unknown' as ServerVerdict,
@@ -45,7 +68,7 @@ const createRegistration = (): {
   update: ReturnType<typeof vi.fn>;
   unregister: ReturnType<typeof vi.fn>;
   installNewWorker: () => void;
-  failNewInstall: () => void;
+  failNewInstall: (beforeRedundant?: (worker: EventTarget) => void) => void;
 } => {
   const updateListeners: Array<() => void> = [];
   const state = {
@@ -89,13 +112,14 @@ const createRegistration = (): {
     },
     update,
     unregister,
-    failNewInstall: () => {
+    failNewInstall: (beforeRedundant) => {
       // A worker whose install started and ended `redundant` without reaching `installed`.
       const worker = Object.assign(new EventTarget(), { state: 'installing' as ServiceWorkerState });
       state.installing = worker;
       for (const listener of updateListeners) {
         listener();
       }
+      beforeRedundant?.(worker);
       state.installing = null;
       worker.state = 'redundant';
       worker.dispatchEvent(new Event('statechange'));
@@ -498,5 +522,546 @@ describe('recordInstallOutcome (fleet rule)', () => {
       removeItem: vi.fn(),
     };
     expect(recordInstallOutcome(throwing, 'failed')).toBe(false);
+  });
+});
+
+/** One `localStorage` and one exclusive lock that every page instance (tab) of a test shares. */
+const createSharedTabs = (): { store: Storage; lock: FleetLock } => {
+  const entries = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      entries.set(key, value);
+    },
+    removeItem: (key: string) => {
+      entries.delete(key);
+    },
+  } as unknown as Storage;
+  let queue: Promise<void> = Promise.resolve();
+  const lock: FleetLock = async <T>(_name: string, callback: () => Promise<T>): Promise<T> => {
+    const previous = queue;
+    let release: () => void = () => undefined;
+    queue = new Promise((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      // Yield inside the lock, so an unlocked count would interleave.
+      await Promise.resolve();
+      return await callback();
+    } finally {
+      release();
+    }
+  };
+  return { store, lock };
+};
+
+const started = (nonce: string, buildId: number): InstallStarted => ({ nonce, buildId, time: 0 });
+
+/** A tab's handling of one `redundant` install: the judgement, then the count across tabs. */
+const tabSeesRedundant = async (
+  tabs: ReturnType<typeof createSharedTabs>,
+  install: Partial<RedundantInstall>,
+): Promise<boolean> => {
+  const full: RedundantInstall = {
+    replacedBy: null,
+    messagedBootTier: false,
+    newest: undefined,
+    storedNonce: undefined,
+    ...install,
+  };
+  return judgeRedundantInstall(full) === 'count' && countFailedInstall(tabs.store, full.newest?.nonce, tabs.lock);
+};
+
+const failedCount = (tabs: ReturnType<typeof createSharedTabs>): number =>
+  Number(tabs.store.getItem(failedInstallsKey) ?? '0');
+
+describe('the fleet rule’s nonce check (OW3, H3)', () => {
+  it('should count nothing for an install made redundant after it stored its boot tier, by message or by record', async () => {
+    const tabs = createSharedTabs();
+    expect(await tabSeesRedundant(tabs, { messagedBootTier: true, newest: started('a', 2) })).toBe(false);
+    expect(await tabSeesRedundant(tabs, { newest: started('a', 2), storedNonce: 'a' })).toBe(false);
+    expect(failedCount(tabs)).toBe(0);
+    expect(
+      judgeRedundantInstall({ replacedBy: null, messagedBootTier: false, newest: started('a', 2), storedNonce: 'a' }),
+    ).toBe('stored');
+  });
+
+  it('should count an install made redundant before its boot tier, as before', async () => {
+    const tabs = createSharedTabs();
+    await tabSeesRedundant(tabs, { newest: started('a', 2) });
+    expect(failedCount(tabs)).toBe(1);
+  });
+
+  it('should not let a leftover record hide a later fault: three cut installs of N+2 count and the third retires', async () => {
+    const tabs = createSharedTabs();
+    // N+1's install was cut after its boot tier: its "boot tier stored" record for build 2 stays.
+    const retires = [];
+    for (const nonce of ['b1', 'b2', 'b3']) {
+      // The records the page reads: the newest "install started" is N+2's, and build 3 has no "boot tier stored".
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each install of N+2 ends before the next starts.
+      retires.push(await tabSeesRedundant(tabs, { newest: started(nonce, 3), storedNonce: undefined }));
+    }
+    expect(retires).toStrictEqual([false, false, true]);
+  });
+
+  it('should count a retry of a cut install that ends before its own boot tier, though the earlier record is there', async () => {
+    const tabs = createSharedTabs();
+    expect(await tabSeesRedundant(tabs, { newest: started('c', 2), storedNonce: 'a' })).toBe(false);
+    expect(failedCount(tabs)).toBe(1);
+  });
+
+  it('should count nothing for an install whose place another installing or waiting worker took (the guard)', async () => {
+    const tabs = createSharedTabs();
+    expect(
+      judgeRedundantInstall({
+        replacedBy: {},
+        messagedBootTier: false,
+        newest: started('a', 2),
+        storedNonce: undefined,
+      }),
+    ).toBe('replaced');
+    expect(await tabSeesRedundant(tabs, { replacedBy: {}, newest: started('a', 2) })).toBe(false);
+    expect(failedCount(tabs)).toBe(0);
+  });
+
+  it('should count one install once across three tabs, and three installs three times with exactly one retirement', async () => {
+    const tabs = createSharedTabs();
+    const once = await Promise.all([0, 1, 2].map(async () => tabSeesRedundant(tabs, { newest: started('x', 2) })));
+    expect(once).toStrictEqual([false, false, false]);
+    expect(failedCount(tabs)).toBe(1);
+
+    const fresh = createSharedTabs();
+    const retirements: boolean[] = [];
+    for (const nonce of ['x1', 'x2', 'x3']) {
+      retirements.push(
+        // oxlint-disable-next-line eslint/no-await-in-loop -- the installs end one after another, each seen by every tab.
+        ...(await Promise.all([0, 1, 2].map(async () => tabSeesRedundant(fresh, { newest: started(nonce, 2) })))),
+      );
+    }
+    expect(retirements.filter(Boolean)).toHaveLength(1);
+    expect(retirements.slice(-3).some(Boolean)).toBe(true);
+  });
+
+  it('should count nothing for a frozen tab’s late redundant of an install the other tabs counted, with no time window', async () => {
+    vi.useFakeTimers();
+    const tabs = createSharedTabs();
+    await Promise.all([0, 1].map(async () => tabSeesRedundant(tabs, { newest: started('x', 2) })));
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await tabSeesRedundant(tabs, { newest: started('x', 2) })).toBe(false);
+    expect(failedCount(tabs)).toBe(1);
+  });
+
+  it.each([
+    ['with a request', 'y'],
+    ['under Save-Data without a request', 'y'],
+  ])(
+    'should count nothing for a frozen tab’s redundant of X after a newer install Y stored its boot tier and activated (%s)',
+    async (_case, nonce) => {
+      const tabs = createSharedTabs();
+      await Promise.all([0, 1].map(async () => tabSeesRedundant(tabs, { newest: started('x', 2) })));
+      // Y ran no diff batch, wrote "boot tier stored" with its nonce and activated; no installing or waiting worker.
+      expect(await tabSeesRedundant(tabs, { replacedBy: null, newest: started(nonce, 3), storedNonce: nonce })).toBe(
+        false,
+      );
+      expect(failedCount(tabs)).toBe(1);
+    },
+  );
+
+  it('should count nothing for an install that never wrote "install started" when the newest nonce is already counted', async () => {
+    const tabs = createSharedTabs();
+    await tabSeesRedundant(tabs, { newest: started('x', 2) });
+    expect(await tabSeesRedundant(tabs, { newest: started('x', 2) })).toBe(false);
+    expect(failedCount(tabs)).toBe(1);
+    expect(JSON.parse(tabs.store.getItem(countedInstallsKey) ?? '[]')).toStrictEqual(['x']);
+  });
+});
+
+describe('startServiceWorker’s fleet rule with the worker’s message and the version records (OW3, H3)', () => {
+  const recordCaches = (records: Record<string, unknown>) => {
+    const state = {
+      match: async (key: string) => (key in records ? Response.json(records[key]) : undefined),
+    };
+    Object.defineProperty(globalThis, 'caches', {
+      configurable: true,
+      value: {
+        ...cacheStorage,
+        has: async (name: string) => name === versionStateCacheName,
+        open: async () => state,
+      },
+    });
+  };
+
+  it('should count nothing when the page got the worker’s "boot tier stored" message before it turned redundant', async () => {
+    recordCaches({});
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus });
+    await vi.runAllTimersAsync();
+    const container = globalThis.navigator.serviceWorker as unknown as { addEventListener: ReturnType<typeof vi.fn> };
+    const onMessage = container.addEventListener.mock.calls.find(([type]) => type === 'message')?.[1] as (
+      event: MessageEvent,
+    ) => void;
+    for (let failure = 0; failure < failedInstallLimit; failure += 1) {
+      current.failNewInstall((worker) => {
+        onMessage({
+          data: {
+            type: serviceWorkerMessageType,
+            status: 'installing',
+            bootTierStored: { nonce: `n${failure}`, buildId: 2 },
+          },
+          source: worker,
+        } as unknown as MessageEvent);
+      });
+    }
+    await vi.runAllTimersAsync();
+    expect(globalThis.localStorage.getItem(failedInstallsKey)).toBeNull();
+    expect(current.unregister).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('should count nothing when the version records hold the newest nonce’s "boot tier stored"', async () => {
+    const { origin } = globalThis.location;
+    recordCaches({
+      [versionRecordKeys.installStarted(origin)]: started('n', 2),
+      [versionRecordKeys.bootTierStored(origin, 2)]: { nonce: 'n' },
+    });
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus });
+    await vi.runAllTimersAsync();
+    for (let failure = 0; failure < failedInstallLimit; failure += 1) {
+      current.failNewInstall();
+    }
+    await vi.runAllTimersAsync();
+    expect(globalThis.localStorage.getItem(failedInstallsKey)).toBeNull();
+    expect(current.unregister).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('should count a redundant install once when the records hold no "boot tier stored" for the newest nonce', async () => {
+    const { origin } = globalThis.location;
+    recordCaches({ [versionRecordKeys.installStarted(origin)]: started('n', 2) });
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus });
+    await vi.runAllTimersAsync();
+    current.failNewInstall();
+    current.failNewInstall();
+    await vi.runAllTimersAsync();
+    expect(globalThis.localStorage.getItem(failedInstallsKey)).toBe('1');
+    stop();
+  });
+});
+
+/** A fake clock whose timers run on `advance`. */
+const createFakeClock = (): PageClock & { advance: (milliseconds: number) => Promise<void> } => {
+  let now = 1_000_000;
+  let timers: Array<{ at: number; callback: () => void }> = [];
+  return {
+    now: () => now,
+    setTimer: (callback, milliseconds) => {
+      const timer = { at: now + milliseconds, callback };
+      timers.push(timer);
+      return () => {
+        timers = timers.filter((other) => other !== timer);
+      };
+    },
+    advance: async (milliseconds) => {
+      const end = now + milliseconds;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (due === undefined) {
+          break;
+        }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.callback();
+        // oxlint-disable-next-line eslint/no-await-in-loop -- each due timer runs, and its effects settle, before the next.
+        await flush();
+      }
+      now = end;
+      await flush();
+    },
+  };
+};
+
+const flush = async (): Promise<void> => {
+  for (let turn = 0; turn < 10; turn += 1) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each turn lets one more microtask settle.
+    await Promise.resolve();
+  }
+};
+
+/** A fill driver over fakes: the test sets each answer, idles the page and flips the network. */
+const createDriverHarness = (overrides: Partial<FillDriverDeps> = {}) => {
+  const clock = createFakeClock();
+  const idle: Array<() => void> = [];
+  const online = new Set<() => void>();
+  const answers: Array<FillAnswer | undefined> = [];
+  const state = { online: true, holding: false, mayAsk: true };
+  const ask = vi.fn<() => Promise<FillAnswer | undefined>>(
+    async () => answers.shift() ?? { type: fillMessageType, result: 'stored', stored: 1 },
+  );
+  const driver = createFillDriver({
+    clock,
+    whenIdle: (callback) => {
+      idle.push(callback);
+      return () => {
+        idle.splice(idle.indexOf(callback), 1);
+      };
+    },
+    isOnline: () => state.online,
+    subscribeOnline: (listener) => {
+      online.add(listener);
+      return () => {
+        online.delete(listener);
+      };
+    },
+    mayAsk: async () => state.mayAsk,
+    isHolding: () => state.holding,
+    ask,
+    ...overrides,
+  });
+  return {
+    clock,
+    driver,
+    state,
+    ask,
+    answers,
+    answer: (result: FillResult, extra: Partial<FillAnswer> = {}) => {
+      answers.push({ type: fillMessageType, result, ...extra });
+    },
+    /** Runs every pending idle callback, as an idle page would. */
+    idle: async () => {
+      for (const callback of idle.splice(0)) {
+        callback();
+      }
+      await flush();
+    },
+    pendingIdle: () => idle.length,
+    goOnline: async () => {
+      state.online = true;
+      for (const listener of online) {
+        listener();
+      }
+      await flush();
+    },
+  };
+};
+
+describe('the page’s fill trigger (OW3, F6 page side)', () => {
+  it('should send no request offline, under Save-Data without the request, or while the page’s own open holds', async () => {
+    const harness = createDriverHarness();
+    harness.state.online = false;
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).not.toHaveBeenCalled();
+
+    harness.state.online = true;
+    harness.state.mayAsk = false;
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).not.toHaveBeenCalled();
+
+    harness.state.mayAsk = true;
+    harness.state.holding = true;
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).not.toHaveBeenCalled();
+  });
+
+  it('should ask again at idle after stored n, and after stored 0 until nothing-storable ends its requests', async () => {
+    const harness = createDriverHarness();
+    harness.answer('stored', { stored: 3 });
+    harness.answer('stored', { stored: 0 });
+    harness.answer('nothing-storable');
+    harness.driver.schedule();
+    await harness.idle();
+    await harness.idle();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledTimes(3);
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledTimes(3);
+    expect(harness.pendingIdle()).toBe(0);
+  });
+
+  it.each(['stopped', 'nothing-storable', 'whole', 'no-headroom'] as const)(
+    'should end its requests on %s until a new worker takes control',
+    async (result) => {
+      const harness = createDriverHarness();
+      harness.answer(result);
+      harness.driver.schedule();
+      await harness.idle();
+      harness.driver.schedule();
+      await harness.idle();
+      await harness.clock.advance(fillBackoffLimit * 2);
+      await harness.goOnline();
+      expect(harness.ask).toHaveBeenCalledOnce();
+
+      harness.driver.onControllerChange();
+      await harness.idle();
+      expect(harness.ask).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('should ask again when another client’s hold lease ends on the fake clock', async () => {
+    const harness = createDriverHarness();
+    harness.answer('held', { until: harness.clock.now() + fillHoldLease });
+    harness.driver.schedule();
+    await harness.idle();
+    await harness.clock.advance(fillHoldLease - 1);
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledOnce();
+    await harness.clock.advance(1);
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('should ask again on online after a network answer, or after a backoff of 30 s doubling to 10 min', async () => {
+    const harness = createDriverHarness();
+    harness.answer('network');
+    harness.driver.schedule();
+    await harness.idle();
+    await harness.goOnline();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledTimes(2);
+
+    const backoff = createDriverHarness();
+    for (let answer = 0; answer < 7; answer += 1) {
+      backoff.answer('network');
+    }
+    backoff.driver.schedule();
+    await backoff.idle();
+    const waits = [];
+    let expected = fillBackoffStart;
+    for (let retry = 0; retry < 6; retry += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each wait of the backoff elapses before the next.
+      await backoff.clock.advance(expected - 1);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each wait of the backoff elapses before the next.
+      await backoff.idle();
+      const before = backoff.ask.mock.calls.length;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each wait of the backoff elapses before the next.
+      await backoff.clock.advance(1);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each wait of the backoff elapses before the next.
+      await backoff.idle();
+      waits.push(backoff.ask.mock.calls.length - before);
+      expected = Math.min(expected * 2, fillBackoffLimit);
+    }
+    expect(waits).toStrictEqual([1, 1, 1, 1, 1, 1]);
+    expect(expected).toBe(fillBackoffLimit);
+  });
+
+  it('should ask again once the page’s own hold is released', async () => {
+    const harness = createDriverHarness();
+    harness.state.holding = true;
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).not.toHaveBeenCalled();
+    harness.state.holding = false;
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledOnce();
+  });
+
+  it('should follow the stored request: with it under Save-Data the page asks until whole, and with it removed asks for none', async () => {
+    // The fake IndexedDB settles on real macrotasks.
+    vi.useRealTimers();
+    const settleStore = async (): Promise<void> => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+    };
+    const { saveDataBlocksFill } = await import('#offline/offline-request.js');
+    const factory = new IDBFactory();
+    const saveData = { connection: { saveData: true } };
+    const harness = createDriverHarness({ mayAsk: async () => !(await saveDataBlocksFill(saveData, factory)) });
+    harness.answer('stored', { stored: 5 });
+    harness.answer('whole');
+
+    harness.driver.schedule();
+    await harness.idle();
+    await settleStore();
+    expect(harness.ask).not.toHaveBeenCalled();
+
+    await writeOfflineRequest(factory, true);
+    harness.driver.schedule();
+    for (let round = 0; round < 3; round += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each batch is answered before the page asks again.
+      await harness.idle();
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each batch is answered before the page asks again.
+      await settleStore();
+    }
+    expect(harness.ask).toHaveBeenCalledTimes(2);
+    // The request is standing: still stored after whole.
+    expect(await saveDataBlocksFill(saveData, factory)).toBe(false);
+
+    await writeOfflineRequest(factory, false);
+    harness.driver.onControllerChange();
+    await harness.idle();
+    await settleStore();
+    expect(harness.ask).toHaveBeenCalledTimes(2);
+    expect(offlineRequestDatabase).toBe('tau-offline-request');
+  });
+});
+
+describe('askWorkerForFill', () => {
+  it('should send no request without a controller, and read network when no answer comes', async () => {
+    expect(await askWorkerForFill(null)).toBeUndefined();
+    const clock = createFakeClock();
+    const pending = askWorkerForFill({ postMessage: () => undefined }, clock);
+    await clock.advance(180_000);
+    expect(await pending).toStrictEqual({ type: fillMessageType, result: 'network' });
+  });
+
+  it('should hand back the worker’s answer from the port', async () => {
+    const answer = await askWorkerForFill({
+      postMessage: (_message: unknown, transfer?: Transferable[] | StructuredSerializeOptions) => {
+        const [port] = (Array.isArray(transfer) ? transfer : []) as MessagePort[];
+        port?.postMessage({ type: fillMessageType, result: 'held', until: 5 });
+      },
+    });
+    expect(answer).toStrictEqual({ type: fillMessageType, result: 'held', until: 5 });
+  });
+});
+
+describe('a project open’s hold (OW3, H1)', () => {
+  const createHold = () => {
+    const clock = createFakeClock();
+    const posted: Array<{ id: string; until: number }> = [];
+    let mark: (() => void) | undefined;
+    const onRelease = vi.fn();
+    const hold = createOpenHold({
+      clock,
+      post: (message) => {
+        expect(message.type).toBe(fillHoldMessageType);
+        posted.push({ id: message.id, until: message.until });
+      },
+      watchUsefulMark: (callback) => {
+        mark = callback;
+        return () => {
+          mark = undefined;
+        };
+      },
+      onRelease,
+      newId: () => 'open-1',
+    });
+    return { clock, posted, hold, onRelease, reachMark: () => mark?.() };
+  };
+
+  it('should hold until the open’s useful mark, then release', () => {
+    const { clock, posted, hold, onRelease, reachMark } = createHold();
+    hold.start();
+    expect(hold.isHolding()).toBe(true);
+    expect(posted).toStrictEqual([{ id: 'open-1', until: clock.now() + fillHoldLease }]);
+    reachMark();
+    expect(hold.isHolding()).toBe(false);
+    expect(posted.at(-1)).toStrictEqual({ id: 'open-1', until: 0 });
+    expect(onRelease).toHaveBeenCalledOnce();
+  });
+
+  it('should end at the lease when the useful mark never comes', async () => {
+    const { clock, posted, hold } = createHold();
+    hold.start();
+    await clock.advance(fillHoldLease - 1);
+    expect(hold.isHolding()).toBe(true);
+    await clock.advance(1);
+    expect(hold.isHolding()).toBe(false);
+    expect(posted.at(-1)).toStrictEqual({ id: 'open-1', until: 0 });
   });
 });

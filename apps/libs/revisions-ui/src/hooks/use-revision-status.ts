@@ -12,6 +12,7 @@
  * handed in as {@link RevisionStatusServices}; the app binds them once.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useCallback, useSyncExternalStore } from 'react';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
@@ -290,7 +291,7 @@ export type RevisionCommands = Readonly<{
   /** The *Merged* toast's *Undo*: return `<current>` to `before` while `revisionId` is still its head (I11). */
   undoMerge: (revisionId: string, before: string) => void;
   switchTo: (branch: string) => void;
-  followChat: (chatId: string) => void;
+  followChat: (chatId: ChatId) => void;
   pinTo: (checkoutId: string) => void;
   /** The *Branches* region's verbs; each one is `branch.machine`'s own event. */
   /** Resolves with the checkout the branch was made on; rejects with its code (P4). */
@@ -497,7 +498,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     const toasts = new Topic<RevisionToast>({ name: 'HostRevisionClientToasts' });
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
-    const projectedChatIds = new Set<string>();
+    const projectedChatIds = new Set<ChatId>();
     /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
     let projectedProjectId: string | undefined;
     let status: RevisionStatusProjection | undefined;
@@ -1458,7 +1459,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     const toasts = new Topic<RevisionToast>({ name: 'RevisionClientToasts' });
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
-    const projectedChatIds = new Set<string>();
+    const projectedChatIds = new Set<ChatId>();
     /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
     let projectedProjectId: string | undefined;
     const pending = new Map<number, PromiseWithResolvers<WorkerRevisionResult>>();
@@ -1840,7 +1841,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     undoOperation: () => client?.send({ command: 'undoOperation' }),
     undoMerge: (revisionId: string, before: string) => client?.send({ command: 'undoMerge', revisionId, before }),
     switchTo: (branch: string) => client?.send({ command: 'switch', branch }),
-    followChat: (chatId: string) => client?.send({ command: 'followChat', chatId }),
+    followChat: (chatId: ChatId) => client?.send({ command: 'followChat', chatId }),
     pinTo: (checkoutId: string) => client?.send({ command: 'pinTo', checkoutId }),
     createBranch: async (name: string, from?: string) => {
       if (client === undefined) {

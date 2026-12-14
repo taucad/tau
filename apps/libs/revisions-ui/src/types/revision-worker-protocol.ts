@@ -4,6 +4,7 @@
  * serves the port share one contract without either importing the other.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type {
   CheckoutCutsOutcome,
@@ -58,7 +59,7 @@ export type WorkerRevisionCommand =
   /** The *Merged* toast's *Undo*: a new entry with `before`'s files, while the merge is still the head (I11). */
   | Readonly<{ command: 'undoMerge'; revisionId: string; before: string }>
   | Readonly<{ command: 'switch'; branch: string }>
-  | Readonly<{ command: 'followChat'; chatId: string }>
+  | Readonly<{ command: 'followChat'; chatId: ChatId }>
   | Readonly<{ command: 'pinTo'; checkoutId: string }>
   /*
    * The *Branches* region's verbs (S26, A2/D10).
@@ -109,7 +110,7 @@ export type WorkerRevisionCommand =
    * while, and only pulls show whether it stayed quiet there. A question since round 27: answered `pulled`, with
    * whether this device can pull the chat at all, as the placement session's own pull answers it.
    */
-  | Readonly<{ command: 'pullRemote'; chatId?: string }>
+  | Readonly<{ command: 'pullRemote'; chatId: ChatId }>
   /** Separate, consent-gated candidate artifact route; never authored sync. */
   | Readonly<{ command: 'fetchGeoSpecCandidates' }>
   | Readonly<{ command: 'publishGeoSpecCandidate'; candidate: Uint8Array<ArrayBuffer> }>
@@ -253,7 +254,7 @@ export type WorkerRevisionEvent =
       type: 'chats.projected';
       /** The copy's project id, which for a minted copy is not its route key: consumers key by their own route. */
       projectId: string;
-      chatIds: readonly string[];
+      chatIds: readonly ChatId[];
     }>
   | Readonly<{ type: 'checkout.changed'; checkoutId: string; paths: readonly string[] }>;
 

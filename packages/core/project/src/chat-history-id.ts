@@ -7,15 +7,15 @@
  * page mints `msg_` and 21 letters or digits, a terminal client a UUID) or minted by the agent host (32 hex digits, or
  * a reminder's id, which older builds built from a tool name and a whole file path). A turn id is its user message's
  * id, or its run's id when the turn has no user message. A tool-call id is minted by the model provider, in whatever
- * shape it chooses. Older builds wrote them as any non-empty string, and a history row is never refused for its id: the
- * format refuses only an empty value and one over 8192 characters, a bound that holds a safeguard reminder's id naming
- * a path as long as a path can be, or an answer's id naming hundreds of approval interrupts. Ids Tau mints stay short
- * by construction.
+ * shape it chooses. Older builds wrote them as any non-empty string with no bound, so every stored id of 1 to 8192
+ * characters parses. The bound holds a safeguard reminder's id naming a path as long as a path can be, or an answer's
+ * id naming hundreds of approval interrupts; a stored id over it is not expected in practice, and such a row is kept
+ * opaque and the chat reports RUN_UNREADABLE. Ids Tau mints stay short by construction.
  */
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
-/** The most characters a history id may have: room for every id stored history holds. */
+/** The most characters a history id may have: room for every id stored history is expected to hold. */
 const historyIdMaxLength = 8192;
 
 /**

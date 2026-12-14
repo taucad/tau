@@ -117,10 +117,9 @@ export function ChatMessageReasoning({
         {formatElapsed(duration)}
       </span>
     );
-  /* A row keeps the thought glyph that marks it among tool rows; a top-level line is text-first like every line. */
-  const leading = isLive ? (
-    <LiveActivityLeading />
-  ) : isContained ? (
+  /* A row keeps the thought glyph that marks it among tool rows; a top-level line is text-first like every line, and
+   * its live spinner hangs in the gutter (`ChatRow`'s marker), so its words stay put as the thought settles. */
+  const leading = isContained ? (
     isThinking ? (
       <Loader className='size-3 shrink-0' />
     ) : (
@@ -134,7 +133,7 @@ export function ChatMessageReasoning({
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <ChatRow>
+      <ChatRow marker={isLive ? <LiveActivityLeading /> : undefined}>
         <CollapsibleTrigger asChild>
           <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
             <ChatActivityLineContent

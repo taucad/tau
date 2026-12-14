@@ -416,7 +416,7 @@ const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => 
                             </div>
                           ))}
                         {/* The latest turn's standalone live line, always mounted, as `ChatTurnGroup` draws it. */}
-                        <ChatMessagePlanning className='mx-4' />
+                        <ChatMessagePlanning />
                       </div>
                     </FirstUnseenMessageContext>
                   </div>
@@ -632,10 +632,17 @@ describe('Activity feed screenshots', () => {
     expect(line).toHaveAccessibleName('Reading files');
     expect(line.querySelector('[data-slot="activity-elapsed"]')?.textContent).toMatch(/^1m 1\ds$/u);
     expect(line).toHaveAttribute('aria-busy', 'true');
-    // The composer status's gap-3 between the spinner's slot and the words, and the words stay muted when hovered.
-    const glyph = line.querySelector('[data-slot="activity-leading"] > *')!.getBoundingClientRect();
+    // The spinner hangs in the gutter, 4px before the words, which start at the answer's column, where its prose and
+    // every settled line start; the words stay muted when hovered.
+    const glyph = line
+      .closest('[data-slot="chat-row"]')!
+      .querySelector('[data-slot="activity-marker"] [data-slot="activity-leading"] > *')!
+      .getBoundingClientRect();
     const words = line.querySelector('[data-slot="activity-line-label"]')!.getBoundingClientRect();
-    expect(words.left - glyph.right).toBe(12);
+    expect(words.left - glyph.right).toBe(4);
+    expect(words.left).toBe(
+      screen.getByText('Checking the current geometry before editing.').getBoundingClientRect().left,
+    );
     const resting = getComputedStyle(line).color;
     await page.elementLocator(line).hover();
     expect(getComputedStyle(line).color).toBe(resting);
@@ -2283,5 +2290,135 @@ describe('Delivery', () => {
       await userEvent.keyboard('{Escape}');
       cleanup();
     }
+  });
+});
+
+/*
+ * The live line moves between owners as a turn runs: the turn's tail draws it until the answer's trailing thought or
+ * tool row takes it over, and it leaves a row that settles for the next. Each handoff draws the line exactly where it
+ * stood, and a line that settles keeps its words where they were: the spinner hangs in the gutter before the words.
+ */
+describe('Live line geometry', () => {
+  type Rect = Readonly<{ x: number; y: number; height: number }>;
+  const rectOf = (element: Element | undefined, origin: DOMRect): Rect | undefined => {
+    if (element === undefined) {
+      return undefined;
+    }
+    const rect = element.getBoundingClientRect();
+    return { x: Math.round(rect.x - origin.x), y: Math.round(rect.y - origin.y), height: Math.round(rect.height) };
+  };
+  type Frame = Readonly<{
+    owner: 'tail' | 'row' | 'none';
+    row: Rect | undefined;
+    marker: Rect | undefined;
+    frame: Rect;
+    words: number[];
+  }>;
+  const measureFrame = (): Frame => {
+    const frame = screen.getByTestId('frame');
+    const origin = frame.getBoundingClientRect();
+    const live =
+      document.querySelector('[data-slot="activity-live-line"]') ?? document.querySelector('button[aria-busy="true"]');
+    const row = live?.closest('[data-slot="chat-row"]');
+    return {
+      owner: live?.matches('[data-slot="activity-live-line"]') ? 'tail' : live ? 'row' : 'none',
+      row: rectOf(row ?? undefined, origin),
+      marker: rectOf(row?.querySelector('[data-slot="activity-marker"]') ?? undefined, origin),
+      frame: rectOf(frame, origin)!,
+      words: [...frame.querySelectorAll('[data-slot="activity-line-label"]')].map((label) => rectOf(label, origin)!.x),
+    };
+  };
+  const steps = [{ type: 'step-start' }] as MyMessagePart[];
+  const read = [...steps, thought('**Sizing the blade**'), readFile('r1', 'main.ts')];
+  const commentary = [...read, text('Checking the socket next.')];
+  const approval = {
+    type: 'dynamic-tool',
+    toolName: 'exec',
+    toolCallId: 'c1',
+    state: 'approval-requested',
+    input: { command: 'pnpm format' },
+    approval: { id: 'approval-1' },
+    toolMetadata: { tau: { kind: 'execute', title: 'pnpm format' } },
+  } as unknown as MyMessagePart;
+  /* One turn, frame by frame: what the transcript holds, the chat's status and the run's state. */
+  const frames: ReadonlyArray<readonly [string, MyMessagePart[] | undefined, ChatStatus, ChatSidebarState]> = [
+    ['sent', undefined, 'submitted', 'queued'],
+    ['step-start', steps, 'streaming', 'working'],
+    ['empty thought', [...steps, thought('', 'streaming')], 'streaming', 'working'],
+    ['thinking', [...steps, thought('**Sizing the blade**', 'streaming')], 'streaming', 'working'],
+    ['reading', [...steps, thought('**Sizing the blade**'), readFile('r1', 'main.ts', true)], 'streaming', 'working'],
+    ['read', read, 'streaming', 'working'],
+    ['commentary', commentary, 'streaming', 'working'],
+    ['approval', [...commentary, approval], 'streaming', 'approval'],
+    ['reading again', [...commentary, readFile('r2', 'socket.ts', true)], 'streaming', 'working'],
+    [
+      'writing',
+      [...commentary, readFile('r2', 'socket.ts'), text('The shovel is', 'streaming')],
+      'streaming',
+      'working',
+    ],
+  ];
+  const replay = async (isMobile: boolean): Promise<Map<string, Frame>> => {
+    const started = request(2 * second);
+    const live = answer([]);
+    const measured = new Map<string, Frame>();
+    for (const [name, parts, status, run] of frames) {
+      /* A memoized message reads the store, which this harness stubs: each frame mounts afresh. */
+      cleanup();
+      mount({
+        messages: parts === undefined ? [started] : [started, { ...live, parts }],
+        status,
+        run,
+        transcript: true,
+        isMobile,
+        width: isMobile ? 390 : 440,
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      await expect.poll(() => measureFrame().owner !== 'none' || name === 'writing').toBe(true);
+      measured.set(name, measureFrame());
+    }
+    return measured;
+  };
+  const expectStill = (measured: Map<string, Frame>, names: readonly string[]): void => {
+    const [first, ...rest] = names.map((name) => ({ name, frame: measured.get(name)! }));
+    for (const { name, frame } of rest) {
+      expect({ name, row: frame.row, marker: frame.marker, height: frame.frame.height }).toEqual({
+        name,
+        row: first!.frame.row,
+        marker: first!.frame.marker,
+        height: first!.frame.frame.height,
+      });
+    }
+  };
+  const assertTurn = (measured: Map<string, Frame>): void => {
+    /* The tail hands the line to the answer's first row, which stands where the tail stood: nothing moves. */
+    expect(
+      ['sent', 'step-start', 'empty thought', 'thinking', 'reading', 'read'].map((name) => measured.get(name)!.owner),
+    ).toEqual(['tail', 'tail', 'tail', 'row', 'row', 'row']);
+    expectStill(measured, ['sent', 'step-start', 'empty thought', 'thinking', 'reading', 'read']);
+    /* After the answer has drawn, the tail is the surface's next block, and the row that takes it over stands there. */
+    expect(['commentary', 'approval', 'reading again'].map((name) => measured.get(name)!.owner)).toEqual([
+      'tail',
+      'row',
+      'row',
+    ]);
+    expectStill(measured, ['commentary', 'approval', 'reading again']);
+    /* Every line's words, live or settled, start at the answer's column: a line that settles moves none of them. */
+    const column = measured.get('sent')!.row!.x;
+    for (const [name, frame] of measured) {
+      expect({ name, words: frame.words }).toEqual({ name, words: frame.words.map(() => column) });
+    }
+    /* The marker hangs in the gutter, inside the frame, 4 px before the words. */
+    const marker = measured.get('sent')!.marker!;
+    expect(marker.x).toBeGreaterThanOrEqual(0);
+    expect(marker.x + 16 + 4).toBe(column);
+  };
+  it('moves nothing as the line changes owner or settles, on a desktop', async () => {
+    assertTurn(await replay(false));
+  });
+  it('moves nothing as the line changes owner or settles, on a phone', async () => {
+    await withTouch(async () => {
+      assertTurn(await replay(true));
+    });
   });
 });

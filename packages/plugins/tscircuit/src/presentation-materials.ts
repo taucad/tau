@@ -238,11 +238,12 @@ export type MaterialOverride = { readonly color: Rgb; readonly finish: FinishNam
 /**
  * Which of a part's materials is its LED lens: `body` recolours the material of that KiCad colour as the lens (a
  * THT LED's dome); `cap` keeps the lower half of that material as the package and turns its upper half into a lens
- * (an SMD LED, which KiCad models as a plain white block).
+ * (an SMD LED, which KiCad models as a plain white block); `window` reads that material as the floor of a PLCC cup,
+ * where the dies sit on the lead frame, and fills the cup above it with clear epoxy (a 5050 RGB LED's window).
  *
  * @public
  */
-export type LensAppearance = { readonly color: Rgb; readonly form: 'body' | 'cap' };
+export type LensAppearance = { readonly color: Rgb; readonly form: 'body' | 'cap' | 'window' };
 
 /** What the presentation pass knows about one part's node. @public */
 export type PartAppearance = {
@@ -300,6 +301,10 @@ export const resolveFinish = (factor: readonly number[], appearance: PartAppeara
   const { lens } = appearance;
   if (lens?.form === 'body' && distance(lens.color, color) <= kicadPaletteTolerance) {
     return { finish: lensFinish(appearance.ledColor ?? color), rule: 'lens' };
+  }
+  if (lens?.form === 'window' && distance(lens.color, color) <= kicadPaletteTolerance) {
+    // The cup floor is the lead frame the dies sit on; the clear epoxy above it is added as its own primitive.
+    return { finish: namedFinish('leadframe', color), rule: 'window' };
   }
   const name = matchKicadPalette(color);
   if (name) {
@@ -583,6 +588,42 @@ const addLensCap = (
 };
 
 /**
+ * Fill a PLCC LED's cup with clear epoxy: a copy of its flat floor, raised to just under the package top. The fill's
+ * volume thickness is the cup's depth, so the floor shows through it refracted, as through a real part's window.
+ */
+const addWindowFill = (
+  floor: Primitive,
+  fill: { readonly up: 1 | -1; readonly top: number; readonly lens: (depth: number) => Material },
+  document: Document,
+): Primitive | undefined => {
+  const { up, top, lens } = fill;
+  const position = floor.getAttribute('POSITION');
+  const array = position?.getArray();
+  const bounds = boundsOf([floor]);
+  if (!position || !array || !bounds) {
+    return undefined;
+  }
+  const level = up > 0 ? bounds.max[1] : bounds.min[1];
+  const depth = (top - level) * up;
+  // Only a flat floor below the package top is a window.
+  if (depth <= 0 || bounds.max[1] - bounds.min[1] > 0.01 * depth) {
+    return undefined;
+  }
+  // A hair under the rim, so the fill does not fight the package's top face.
+  const surface = top - up * 0.02 * depth;
+  const raised = new Float32Array(array);
+  for (let index = 1; index < raised.length; index += 3) {
+    raised[index] = surface;
+  }
+  const accessor = document.createAccessor().setType('VEC3').setArray(raised);
+  const buffer = position.getBuffer();
+  return floor
+    .clone()
+    .setAttribute('POSITION', buffer ? accessor.setBuffer(buffer) : accessor)
+    .setMaterial(lens(depth));
+};
+
+/**
  * Give every part material its presentation finish. `appearanceOf` describes a part node by its name (the
  * converter names part nodes after their source component); nodes it does not know are treated as authored sRGB.
  * A mesh shared by several part nodes is copied before one of them is recoloured, so each LED keeps its own lens.
@@ -632,6 +673,7 @@ export const applyPartAppearances = (
   for (const { mesh, appearance, nodes: members } of work) {
     // A part on the bottom layer hangs below the board (the converter's board sits about y = 0).
     const up: 1 | -1 = (members[0]?.getTranslation()[1] ?? 0) < 0 ? -1 : 1;
+    const meshBounds = boundsOf(mesh.listPrimitives());
     for (const primitive of mesh.listPrimitives()) {
       weldSmoothSeams(primitive);
     }
@@ -672,6 +714,21 @@ export const applyPartAppearances = (
         );
         if (cap) {
           mesh.addPrimitive(cap);
+        }
+      }
+      if (rule === 'window' && meshBounds) {
+        // Clear whatever the dies' colours: they show only when lit.
+        const epoxy = addWindowFill(
+          primitive,
+          {
+            up,
+            top: up > 0 ? meshBounds.max[1] : meshBounds.min[1],
+            lens: (depth) => writer.write(material, lensFinish(ledTints['white']!), depth),
+          },
+          document,
+        );
+        if (epoxy) {
+          mesh.addPrimitive(epoxy);
         }
       }
     }

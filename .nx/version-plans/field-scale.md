@@ -1,7 +1,7 @@
 ---
 taucad-ui: minor
-viewer: patch
-workbench-panes: patch
+viewer: minor
+workbench-panes: minor
 ---
 
 Fields take their height, corner and fill from one field scale (`@taucad/ui/components/field-size.variants`). `Input`, `InputGroup` (and so `PasswordInput`), `SearchInput`, a default-size `SelectTrigger`, `Textarea` and the new `FieldTrigger` draw 36px on a phone and 32px from `md` up (`fieldSize='dense'` is 28px under a fine pointer), with one corner, `rounded-field` (`--radius-field`, the `rounded-md` step), at every width, and fill from `--field-fill`, the page background resolved at the root, so a field stays white inside a surface that remaps `--background`. A search field (`SearchInput`, `CommandInput`, an `Input` of `type='search'`) is a capsule at every width, with a round clear concentric with its end. A page or sheet search's phone height is the new `--field-search-size` token (44px). `Input`, `InputGroup`, `SearchInput` and `SelectTrigger` take `controlSize`, and `Input`, `InputGroup` and `SearchInput` take `fieldSize`. `FieldTrigger` is a picker's trigger drawn as a field, with a trailing chevron, exempt from `surface`. `cn` treats `rounded-field` as a radius.

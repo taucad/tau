@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   chatAdmissionKeySchema,
   chatRunAdmissionSchema,
@@ -41,6 +41,42 @@ describe('parseChatTurnRequest', () => {
     const message: MyUIMessage = { id: 'message_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] };
 
     await expect(parseChatTurnRequest(request([message]))).resolves.toMatchObject({ messages: [message] });
+  });
+});
+
+describe('parseChatTurnRequest ACP session parts', () => {
+  const sessionPart = (ids: Readonly<{ hostId?: string; sessionId?: string }>) => ({
+    type: 'data-acp-session',
+    id: 'state',
+    data: { type: 'acp-session', id: 'state', agentId: 'codex', commands: [], configOptions: [], ...ids },
+  });
+
+  /* A stored session part is read per id: one its kind does not parse is reported and dropped from that part, and the
+   * request, with every other part, is admitted. */
+  it.each([
+    { label: 'an empty session id', ids: { hostId: 'desktop', sessionId: '' }, kept: { hostId: 'desktop' } },
+    { label: 'an over-long session id', ids: { sessionId: 's'.repeat(1025) }, kept: {} },
+    {
+      label: 'an over-long host id',
+      ids: { hostId: 'h'.repeat(257), sessionId: 'session-1' },
+      kept: { sessionId: 'session-1' },
+    },
+  ])('drops $label from its part and admits the request', async ({ ids, kept }) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const user = { id: 'message_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] };
+      const session = { id: 'message_0', role: 'assistant', parts: [sessionPart(ids)] };
+
+      const parsed = await parseChatTurnRequest(request([session, user]));
+
+      expect(parsed.messages[0]?.parts).toEqual([
+        { type: 'data-acp-session', id: 'state', data: { ...sessionPart(kept).data } },
+      ]);
+      expect(parsed.messages[1]).toMatchObject(user);
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

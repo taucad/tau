@@ -1,3 +1,4 @@
+import type { MyUIMessage } from '@taucad/chat';
 import { messageRole } from '@taucad/chat/constants';
 import {
   ChatActivityAnnouncement,
@@ -9,20 +10,24 @@ import {
 import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import { useProject } from '#hooks/use-project.js';
 import { useChatSidebarStatus } from '#hooks/use-sidebar-status.js';
-import { selectChatActivityCue } from '@taucad/chat-ui/utils/chat-activity-cue';
+import { selectLiveLine } from '@taucad/chat-ui/utils/chat-live-line';
 import type { ChatActivityCue } from '@taucad/chat-ui/utils/chat-activity-cue';
+import type { LiveLinePlacement } from '@taucad/chat-ui/utils/chat-live-line';
 
-/** The turn's live activity and when its request was sent. */
+/** The turn's live line, where it is drawn, and when its request was sent. */
 export type ChatActivity = Readonly<{
   cue: ChatActivityCue | undefined;
+  /** Where the line is drawn: the one decision every renderer of the line reads (`selectLiveLine`). */
+  placement: LiveLinePlacement;
   /** The latest request's submission time, epoch milliseconds: the live line's time counts from it. */
   startedAt: number | undefined;
 }>;
 
 /**
- * The active chat's current activity: the one fact the transcript's live line words, wherever that line is drawn.
+ * The active chat's live line: what it says and where it is drawn, wherever that line is drawn. Every renderer of the
+ * line reads this one answer, so they cannot disagree about whether the line exists.
  *
- * @returns The cue, or `undefined` once the turn has settled, and when the request was sent.
+ * @returns The cue (`undefined` once the turn has settled), its placement, and when the request was sent.
  */
 export function useChatActivity(): ChatActivity {
   const { routeKey } = useProject();
@@ -30,43 +35,52 @@ export function useChatActivity(): ChatActivity {
   const run = useChatSidebarStatus(routeKey, activeChatId);
   const chatStatus = useChatSelector((state) => state.status);
   const trailing = useChatSelector((state) => state.messages.at(-1));
+  /* The answer as the transcript displays it: placement groups the parts its renderer groups. */
+  const displayed = useChatSelector((state) => {
+    const lastId = state.messageOrder.at(-1);
+    return lastId === undefined ? undefined : state.messagesById.get(lastId);
+  });
+  const promotedPart = useChatSelector((state) => state.latestTaskList?.part);
   const request = useChatSelector((state) => state.messages.findLast((message) => message.role === messageRole.user));
   const sending = useChatSelector((state) => state.departingMessageId !== undefined);
   const queued = useChatSelector((state) => state.hostWait);
-  const cue = selectChatActivityCue({
+  const { cue, placement } = selectLiveLine({
     runState: run?.state,
     chatStatus,
     parts: trailing?.role === messageRole.assistant ? trailing.parts : undefined,
     sending,
     ...(queued === undefined ? {} : { queued }),
+    ...(displayed?.role === messageRole.assistant ? { answer: displayed } : {}),
+    ...(promotedPart === undefined ? {} : { promotedPart }),
   });
-  return { cue, startedAt: request?.metadata?.createdAt };
+  return { cue, placement, startedAt: request?.metadata?.createdAt };
 }
 
 /**
- * The latest turn's live line while no streaming answer draws it: the request is leaving or queued, the host is
- * reconnecting, or the run is live without a streaming assistant message. Once the answer streams, its own message
- * draws the line at its tail (`AssistantParts`), so the transcript always ends on exactly one live line.
+ * The latest turn's standalone live line: the only component that draws it. It stands at the turn's end whenever the
+ * line is not merged into the streaming answer's trailing thought or tool row, so a message that draws nothing (only
+ * `step-start` or an empty thought yet, a phone's hidden task list) never takes the line with it.
  */
 export function ChatMessagePlanning({ className }: { readonly className?: string }): React.JSX.Element | undefined {
-  const { cue, startedAt } = useChatActivity();
-  const isAnswerStreaming = useChatSelector(
-    (state) => state.status === 'streaming' && state.messages.at(-1)?.role === messageRole.assistant,
-  );
-  return cue && !isAnswerStreaming ? (
+  const { cue, placement, startedAt } = useChatActivity();
+  return cue && placement.at === 'tail' ? (
     <ChatActivityStatus cue={cue} startedAt={startedAt} className={className} />
   ) : undefined;
 }
 
 /**
- * A streaming answer's live line when nothing at its tail can hold it: a task card, a resting checkpoint or nothing
- * visible ends it. While its words stream there is no cue, so no line: the words themselves say the turn is writing.
- *
- * @returns The line, or nothing while the answer streams or once the turn has settled.
+ * The live line of a message that failed to render while the line was merged into one of its rows: the failure took
+ * that row with it, so the line stands beneath the failed step instead.
  */
-export function ChatMessageLiveLine(): React.JSX.Element | undefined {
-  const { cue, startedAt } = useChatActivity();
-  return cue ? <ChatActivityStatus cue={cue} startedAt={startedAt} /> : undefined;
+export function ChatMessageFailedLiveLine({
+  messageId,
+}: {
+  readonly messageId: MyUIMessage['id'];
+}): React.JSX.Element | undefined {
+  const { cue, placement, startedAt } = useChatActivity();
+  return cue && placement.at === 'group' && placement.messageId === messageId ? (
+    <ChatActivityStatus cue={cue} startedAt={startedAt} />
+  ) : undefined;
 }
 
 /*

@@ -104,7 +104,11 @@ vi.doMock('#routes/w.$workspace.$project/chat-error.js', () => ({
 // The zero-balance note has its own suite and reads the account's plan; the row measures the trays.
 vi.doMock('#components/chat/chat-credits-notice.js', () => ({ ChatCreditsNotice: () => null }));
 // A settled chat has no activity cue; the row measures the trays, not the activity line.
-vi.doMock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({ ChatMessagePlanning: () => null }));
+vi.doMock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
+  ChatMessagePlanning: () => null,
+  useChatActivity: () => ({ cue: undefined, placement: { at: 'none' }, startedAt: undefined }),
+  ChatMessageFailedLiveLine: () => null,
+}));
 vi.doMock('#components/chat/chat-message-queue.js', () => ({ ChatMessageQueue: () => null }));
 vi.doMock('#components/chat/chat-question-queue.js', () => ({ ChatQuestionQueue: () => null }));
 vi.doMock('#components/chat/chat-questions-context.js', () => ({

@@ -246,6 +246,28 @@ describe('composer record store', () => {
       }
     });
 
+    /* The record is read per field: an execution this build does not read is reported and dropped, and every other
+     * field still reads. */
+    it.each([
+      { label: 'a Tau host that is too long', execution: { kind: 'tau', model: 'm', hostId: 'h'.repeat(257) } },
+      { label: 'an empty ACP host', execution: { kind: 'acp', hostId: '', agentId: 'codex' } },
+    ])('should drop and report an execution with $label, and keep the rest', async ({ execution }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const client = memoryClient({
+          [chatPath]: JSON.stringify({ version: 1, mode: 'agent', execution }),
+        });
+        await expect(createComposerRecordStore(client, chatPath).read()).resolves.toEqual({
+          status: 'valid',
+          record: { version: 1, mode: 'agent' },
+        });
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('execution'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it('should accept a legacy data URL attachment on read', async () => {
       const legacy = userMessage([
         {

@@ -160,7 +160,8 @@ const envelopeSchema = z
     mode: z.enum(chatMode).optional(),
     unread: z.record(z.string(), z.literal(true)).optional(),
     readThrough: z.record(z.string(), rowKeySchema).optional(),
-    execution: cadAgentExecutionSchema.optional(),
+    /* Parsed apart (`readExecution`): an execution whose host this build cannot read costs the record that field alone. */
+    execution: z.unknown().optional(),
     placements: z.record(z.string(), z.string().min(1)).optional(),
   })
   .strict();
@@ -218,6 +219,29 @@ const readPlacements = (stored: Readonly<Record<string, string>> | undefined): R
       return [[chatId, parsed.data] as const];
     }),
   );
+
+/**
+ * The stored execution, parsed by its schema. The record is read per field for the execution's host: one no agent host
+ * id parses (a host id kind this build reads more strictly than the build that wrote it) is reported and costs the
+ * record its execution alone, so the composer takes the default execution and every other field still reads. Any other
+ * malformed execution leaves the record invalid, as it always has.
+ */
+const readExecution = (
+  stored: unknown,
+): Readonly<{ execution: CadAgentExecution | undefined }> | Readonly<{ error: Error }> => {
+  if (stored === undefined) {
+    return { execution: undefined };
+  }
+  const parsed = cadAgentExecutionSchema.safeParse(stored);
+  if (parsed.success) {
+    return { execution: parsed.data };
+  }
+  if (!parsed.error.issues.every((issue) => issue.path.length === 1 && issue.path[0] === 'hostId')) {
+    return { error: parsed.error };
+  }
+  console.warn('[composer-record] The stored execution names a host this build does not read; the default is taken.');
+  return { execution: undefined };
+};
 
 /**
  * Every file part must point at this record's own attachment directory.
@@ -292,7 +316,11 @@ const parseRecord = async (text: string): Promise<ComposerRecordReadResult> => {
   if (!envelope.success) {
     return invalid(envelope.error);
   }
-  const { version, draft, messageEdits, toolChoice, mode, unread, readThrough, execution, placements } = envelope.data;
+  const { version, draft, messageEdits, toolChoice, mode, unread, readThrough, placements } = envelope.data;
+  const execution = readExecution(envelope.data.execution);
+  if ('error' in execution) {
+    return invalid(execution.error);
+  }
 
   // Records written before empties were omitted still carry `parts: []` (D8); they mean "no field".
   const storedDraft = draft === undefined || isClearedMessage(draft) ? undefined : draft;
@@ -326,7 +354,7 @@ const parseRecord = async (text: string): Promise<ComposerRecordReadResult> => {
       ...withField('mode', mode),
       ...withField('unread', nonEmptyMap({ ...unread })),
       ...withField('readThrough', nonEmptyMap({ ...readThrough })),
-      ...withField('execution', execution),
+      ...withField('execution', execution.execution),
       ...withField('placements', nonEmptyMap(readPlacements(placements))),
     },
   };

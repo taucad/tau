@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- environment variables keep their wire names. */
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile, readdir, readFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -90,7 +91,7 @@ describe.runIf(process.platform === 'linux' || process.platform === 'darwin')('c
     }
     await probe.shell.run({
       runId: 'run-bracket',
-      toolCallId: 'call-git',
+      toolCallId: toolCallIdSchema.parse('call-git'),
       signal: new AbortController().signal,
       input: { command: 'git --version' },
     });
@@ -126,7 +127,7 @@ describe.runIf(process.platform === 'linux' || process.platform === 'darwin')('c
     const run = async (runId: string) =>
       probe.shell.run({
         runId,
-        toolCallId: `call-${runId}`,
+        toolCallId: toolCallIdSchema.parse(`call-${runId}`),
         signal: new AbortController().signal,
         input: { command: 'pwd' },
       });
@@ -162,7 +163,7 @@ describe.runIf(process.platform === 'linux' || process.platform === 'darwin')('c
     const run = async (runId: string) =>
       current()!.run({
         runId,
-        toolCallId: `call-${runId}`,
+        toolCallId: toolCallIdSchema.parse(`call-${runId}`),
         signal: new AbortController().signal,
         input: { command: 'npm ping', access: { reason: 'Reach the registry', domains: ['registry.npmjs.org'] } },
       });
@@ -250,7 +251,7 @@ describe.runIf(process.platform === 'linux' || process.platform === 'darwin')('c
     await expect(
       probe.shell.run({
         runId: 'run-1',
-        toolCallId: 'call-1',
+        toolCallId: toolCallIdSchema.parse('call-1'),
         signal: new AbortController().signal,
         input: { command: 'pwd' },
       }),

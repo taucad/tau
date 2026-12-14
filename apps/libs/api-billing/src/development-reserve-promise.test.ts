@@ -99,6 +99,7 @@ describe('development reserve promise', () => {
     expect(tiered.map((route) => route.routeId)).toEqual([
       'anthropic-claude-haiku-5.5:long-context',
       'openai-gpt-6.1-terra:long-context',
+      'openai-gpt-6.3-astra:long-context',
       'openai-gpt-6.2-astra:long-context',
       'openai-gpt-6.2-sol:long-context',
       'openai-gpt-6-luna:long-context',

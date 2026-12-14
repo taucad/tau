@@ -232,6 +232,7 @@ describe('BillableModelInvocationService', () => {
         ['anthropic-claude-sonnet-4.6', 'claude-sonnet-4-6', 'anthropic', 'max_tokens'],
         ['anthropic-claude-haiku-5.5', 'claude-haiku-5-5', 'anthropic', 'max_tokens'],
         ['openai-gpt-6.1-terra', 'gpt-6.1-terra', 'openai-responses', 'max_output_tokens'],
+        ['openai-gpt-6.3-astra', 'gpt-6.3-astra', 'openai-responses', 'max_output_tokens'],
         ['openai-gpt-6.2-astra', 'gpt-6.2-astra', 'openai-responses', 'max_output_tokens'],
         ['openai-gpt-6.2-sol', 'gpt-6.2-sol', 'openai-responses', 'max_output_tokens'],
         ['openai-gpt-6-luna', 'gpt-6-luna', 'openai-responses', 'max_output_tokens'],

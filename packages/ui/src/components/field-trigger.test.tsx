@@ -76,8 +76,6 @@ describe('FieldTrigger', () => {
       </>,
     );
 
-    expect(screen.getByRole('group', { name: 'File to export' })).toHaveAccessibleDescription(
-      "The project's main file",
-    );
+    expect(screen.getByRole('group', { name: 'File to export' })).toHaveAccessibleDescription('The main file');
   });
 });

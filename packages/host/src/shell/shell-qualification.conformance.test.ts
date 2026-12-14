@@ -3068,7 +3068,7 @@ describe.runIf(enabled)('shell qualification', () => {
       expect(hostSamples).toBeGreaterThan(0);
       expect(samples).toBeGreaterThan(0);
       expect(malformedSamples).toBe(0);
-      expect(commandId).toBe('shell:run-s01:s01-flood');
+      expect(commandId).toBe(`shell:${testRunId('run-s01')}:s01-flood`);
       expect([...queues.values()].map((queue) => queue.stream).toSorted()).toEqual(['stderr', 'stdout']);
       /*
        * The supervisor never carries the streams: it answers once and then holds the sandbox. Its growth is judged
@@ -3290,8 +3290,8 @@ describe.runIf(enabled)('shell qualification', () => {
       'eight concurrent executions across two roots stay separate; oversubscription queues within the limit',
       async () => {
         const checkouts = new Map<string, ShellCheckout>([
-          ['run-s04-a', { cwd: project, admission: 'admission-s04-a' }],
-          ['run-s04-b', { cwd: second, admission: 'admission-s04-b' }],
+          [testRunId('run-s04-a'), { cwd: project, admission: 'admission-s04-a' }],
+          [testRunId('run-s04-b'), { cwd: second, admission: 'admission-s04-b' }],
         ]);
         const counting = countingProvider();
         const { shell } = await serviceOver({ checkouts, counting, maxExecutions: 8 });
@@ -3305,7 +3305,7 @@ describe.runIf(enabled)('shell qualification', () => {
           const other = index % 2 === 0 ? second : project;
           return shell.run({
             toolCallId: `s04-${String(attempt)}-${String(index)}`,
-            runId: index % 2 === 0 ? 'run-s04-a' : 'run-s04-b',
+            runId: index % 2 === 0 ? testRunId('run-s04-a') : testRunId('run-s04-b'),
             signal: controller.signal,
             input: {
               command: `printf ready > ${readyPath(index)}; while [ ! -f ${releasePath(index)} ]; do sleep 0.02; done; printf ${String(index)} > ${join(own, `s04-${String(attempt)}-${String(index)}.txt`)}; cat ${join(other, 'marker.txt')} 2>/dev/null || cat ${join(other, 'src', 'main.scad')} 2>/dev/null || echo isolated`,

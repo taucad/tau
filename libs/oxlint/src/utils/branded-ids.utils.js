@@ -99,7 +99,11 @@ export const suggestedKind = (name) => {
 /** A schema whose name ends in `IdSchema`, `IdsSchema` or `DigestSchema`: a kind's schema by convention. */
 export const KIND_SCHEMA_NAME = /(?:Id|Ids|Digest)Schema$/u;
 
-/** Methods that wrap a schema without changing what it holds. */
+/**
+ * Methods that wrap a schema without changing what it holds. A bound on how many items an array holds (`min`, `max`,
+ * `length`, `nonempty`) keeps its items' kind; on a string it unwraps to the `z.string()` it bounds, which is still a
+ * schema built in place.
+ */
 const WRAPPER_METHODS = new Set([
   'optional',
   'nullable',
@@ -110,6 +114,10 @@ const WRAPPER_METHODS = new Set([
   'readonly',
   'meta',
   'catch',
+  'min',
+  'max',
+  'length',
+  'nonempty',
 ]);
 
 /** `z.` functions that wrap the schema they take. */

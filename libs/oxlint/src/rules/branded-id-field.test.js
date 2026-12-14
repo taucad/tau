@@ -49,6 +49,8 @@ describe('branded-id-field', () => {
         },
         { code: 'z.object({ projectId: ids.projectIdSchema })', name: 'a namespaced kind schema' },
         { code: 'z.object({ chatIds: chatIdSchema.array().readonly().default([]) })', name: 'chained wrappers' },
+        { code: 'z.object({ messageIds: z.array(messageIdSchema).min(1) })', name: 'a bounded array of a kind' },
+        { code: 'z.object({ chatIds: chatIdSchema.array().nonempty().max(8) })', name: 'a bounded kind array' },
         {
           code: "z.object({ mode: z.union([z.literal('a'), z.literal('b')]), paneId: z.union([z.literal('a'), z.enum(more)]) })",
           name: 'a union of closed sets',
@@ -276,6 +278,11 @@ describe('branded-id-field', () => {
           code: "z.looseObject({ 'requestId': z.string().min(1).max(128) })",
           errors: [{ messageId: 'inlineId' }],
           name: 'a string key',
+        },
+        {
+          code: 'z.object({ messageIds: z.array(z.string()).min(1) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'a bounded array of text',
         },
         {
           code: 'other.extend({ projectId: z.string() })',

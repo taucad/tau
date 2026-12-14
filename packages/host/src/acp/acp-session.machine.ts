@@ -44,7 +44,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 
 import type { JsonObject, JsonValue } from '@taucad/agent-host';
-import type { ExternalAgentStop, MessageId } from '@taucad/agent-host/wire';
+import type { AcpSessionId, AgentHostId, ExternalAgentStop, MessageId } from '@taucad/agent-host/wire';
 
 import {
   advertised,
@@ -91,6 +91,7 @@ import {
   closingContextSchema,
   childContextSchema as contextSchema,
   childEventSchemas as eventSchemas,
+  parseAcpSessionId,
   reportSchemas,
 } from '#acp/acp-machine-schemas.js';
 import type { AcpBusyContext, AcpSessionContext, AcpSessionEvent } from '#acp/acp-machine-schemas.js';
@@ -166,12 +167,12 @@ export type AcpLend = {
 /** What a child is spawned with, besides its first lend. */
 export type AcpOpening = {
   /** Admitted placement identity; configuration never crosses hosts. */
-  readonly hostId?: string | undefined;
+  readonly hostId?: AgentHostId | undefined;
   readonly adapter: AcpAdapter;
   readonly cwd: string;
   readonly mcpServers: readonly McpServer[];
   /** The session the record names, to resume or load. */
-  readonly acpSessionId?: string | undefined;
+  readonly acpSessionId?: AcpSessionId | undefined;
   readonly priorUsage?: AcpUsage | undefined;
   readonly limit?: AcpLimitReset | undefined;
   /** The chat's replaceable `acp-session` envelope. */
@@ -700,7 +701,7 @@ const modeDecision = (context: AcpSessionContext, lent: AcpLend): ModeDecision |
 };
 
 /* The session the restore ladder answered with, as context. */
-const adopt = (context: AcpSessionContext, sessionId: string, answer: SessionAnswer) => {
+const adopt = (context: AcpSessionContext, sessionId: AcpSessionId, answer: SessionAnswer) => {
   const listed = answer.configOptions ?? undefined;
   /* A model list pushed before this answer is the newer one: the answer may hold only the built-in models. */
   const configOptions = withGrokControls(
@@ -1577,8 +1578,9 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
                   ? restore(context, enq, { from: 'loading' })
                   : abandonOpen(context, enq, failureOfCall(context, event.answer.error));
               }
-              return event.answer.method === 'session/resume'
-                ? opened(context, enq, adopt(context, context.acpSessionId ?? '', event.answer.result))
+              /* `restore` asks to resume only a session the record names. */
+              return event.answer.method === 'session/resume' && context.acpSessionId !== undefined
+                ? opened(context, enq, adopt(context, context.acpSessionId, event.answer.result))
                 : {};
             }),
           },
@@ -1594,8 +1596,9 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
                   ? restore(context, enq, { from: 'creating' })
                   : abandonOpen(context, enq, failureOfCall(context, event.answer.error));
               }
-              return event.answer.method === 'session/load'
-                ? opened(context, enq, adopt(context, context.acpSessionId ?? '', event.answer.result))
+              /* `restore` asks to load only a session the record names. */
+              return event.answer.method === 'session/load' && context.acpSessionId !== undefined
+                ? opened(context, enq, adopt(context, context.acpSessionId, event.answer.result))
                 : {};
             }),
           },
@@ -1609,9 +1612,21 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
               if ('error' in event.answer) {
                 return abandonOpen(context, enq, failureOfCall(context, event.answer.error));
               }
-              return event.answer.method === 'session/new'
-                ? opened(context, enq, adopt(context, event.answer.result.sessionId, event.answer.result))
-                : {};
+              if (event.answer.method !== 'session/new') {
+                return {};
+              }
+              /* The agent mints the session id; one no ACP session id parses could never be resumed or recorded. */
+              const sessionId = parseAcpSessionId(event.answer.result.sessionId);
+              return sessionId === undefined
+                ? abandonOpen(
+                    context,
+                    enq,
+                    failureOfCall(context, {
+                      message: 'session/new answered with a session id Tau cannot read',
+                      stderr: '',
+                    }),
+                  )
+                : opened(context, enq, adopt(context, sessionId, event.answer.result));
             }),
           },
         },

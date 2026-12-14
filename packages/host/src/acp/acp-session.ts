@@ -117,9 +117,15 @@ export const openAcpSession = async (options: OpenAcpSessionOptions): Promise<Ac
   }
 
   const context = () => actor.getSnapshot().context;
+  /* An open settles only once the restore ladder adopted a session, so this names it. */
+  const { acpSessionId } = context();
+  if (acpSessionId === undefined) {
+    actor.send({ type: 'close' });
+    throw failureError(sessionClosed);
+  }
   let sequence = 0;
   return {
-    acpSessionId: context().acpSessionId ?? '',
+    acpSessionId,
     contextLost: context().contextLost,
     agent: context().facts,
     get configOptions() {
@@ -206,7 +212,7 @@ export const openAcpSession = async (options: OpenAcpSessionOptions): Promise<Ac
         const settled = context();
         return {
           stopReason: result.stopReason as AcpTurnOutcome['stopReason'],
-          acpSessionId: settled.acpSessionId ?? '',
+          acpSessionId: settled.acpSessionId ?? acpSessionId,
           model: modelChoice(settled.configOptions)?.currentValue ?? model,
           title: result.title,
           ...(settled.priorUsage === undefined ? {} : { usage: settled.priorUsage }),

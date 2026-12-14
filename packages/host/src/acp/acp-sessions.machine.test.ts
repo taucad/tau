@@ -19,6 +19,7 @@ import type { AcpAcquire, AcpPrewarm, AcpSlot } from '#acp/acp-sessions.machine.
 import type { AcpAdapter } from '#acp/registry.js';
 import { testChatId, testMessageId } from '#wire-ids.fixture.js';
 import type { ChatId } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema } from '@taucad/agent-host/wire';
 
 const adapter: AcpAdapter = {
   id: 'fake',
@@ -262,7 +263,7 @@ describe('acpSessions prewarm (WP-18)', () => {
     const resumed = acquire(testChatId('a'), 'run-a:0');
     actor.send({
       type: 'acquire',
-      acquire: { ...resumed, opening: { ...resumed.opening, acpSessionId: 'vendor-1' } },
+      acquire: { ...resumed, opening: { ...resumed.opening, acpSessionId: acpSessionIdSchema.parse('vendor-1') } },
     });
     expect(actor.getSnapshot().context.slots['fake:a']).toMatchObject({ status: 'closing' });
 

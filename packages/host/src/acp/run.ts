@@ -19,7 +19,7 @@
  * a chat asks for it, a revision checkout rather than the authority root.
  */
 
-import { messageIdSchema } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema, agentHostIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -61,7 +61,7 @@ import type { AcpWireFrame } from '#acp/spawn.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { defaultConfigDirectory } from '#credential-store.js';
-import type { ChatId, MessageId } from '@taucad/agent-host/wire';
+import type { AcpSessionId, AgentHostId, ChatId, MessageId } from '@taucad/agent-host/wire';
 
 /** Name the daemon's own MCP server carries inside an agent session. @public */
 export const tauMcpServerName = 'tau';
@@ -626,6 +626,27 @@ const stringField = (state: JsonObject | undefined, name: string): string | unde
 };
 
 /**
+ * A stored host or session id, parsed by its kind. A record is read per field: an id that is text but does not parse is
+ * reported and read as absent, as one that is not text always has been, so the turn opens a fresh session rather than
+ * fail.
+ */
+const parsedField = <Kind extends string>(
+  value: JsonValue | undefined,
+  schema: Readonly<{ safeParse: (value: unknown) => { success: true; data: Kind } | { success: false } }>,
+  noun: 'host' | 'session',
+): Kind | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    console.warn(`[host] A recorded external agent ${noun} id does not parse; it is read as absent.`);
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/**
  * What a resumed turn says when it has no new message of its own.
  *
  * A resume re-enters the vendor session that already holds this turn, so it
@@ -742,21 +763,26 @@ const recordedSession = (
   turn: Pick<ExternalAgentTurn, 'agent' | 'state'>,
   cwd: string,
 ): Readonly<{
-  hostId: string | undefined;
+  hostId: AgentHostId | undefined;
   ownedState: JsonObject | undefined;
   cwdMoved: boolean;
-  acpSessionId: string | undefined;
+  acpSessionId: AcpSessionId | undefined;
 }> => {
   /* A vendor session and its permission selections belong to the admitted host. */
-  const hostId = typeof turn.agent['hostId'] === 'string' ? turn.agent['hostId'] : undefined;
+  const hostId = parsedField(turn.agent['hostId'], agentHostIdSchema, 'host');
   const ownedState = hostId === undefined || turn.state?.['hostId'] === hostId ? turn.state : undefined;
   const rememberedCwd = stringField(ownedState, 'cwd');
   const cwdMoved = rememberedCwd !== undefined && rememberedCwd !== cwd;
-  return { hostId, ownedState, cwdMoved, acpSessionId: cwdMoved ? undefined : stringField(ownedState, 'acpSessionId') };
+  return {
+    hostId,
+    ownedState,
+    cwdMoved,
+    acpSessionId: cwdMoved ? undefined : parsedField(ownedState?.['acpSessionId'], acpSessionIdSchema, 'session'),
+  };
 };
 
 /* The parent's key for a chat's session with one agent on one host. */
-const sessionKeyOf = (hostId: string | undefined, agentId: string, chatId: ChatId): string =>
+const sessionKeyOf = (hostId: AgentHostId | undefined, agentId: string, chatId: ChatId): string =>
   hostId === undefined ? `${agentId}:${chatId}` : JSON.stringify([hostId, agentId, chatId]);
 
 /**
@@ -872,7 +898,8 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
    * clears the mark. */
   const signInNeeded = new Set<string>();
   const warmAgents = new Map<string, string>();
-  const agentMark = (hostId: string | undefined, agentId: string): string => JSON.stringify([hostId ?? null, agentId]);
+  const agentMark = (hostId: AgentHostId | undefined, agentId: string): string =>
+    JSON.stringify([hostId ?? null, agentId]);
   const noteOutcome = (mark: string, failure: AcpFailure | undefined): void => {
     if (failure?.code === 'EXTERNAL_AGENT_AUTH_REQUIRED') {
       signInNeeded.add(mark);

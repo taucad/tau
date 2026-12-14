@@ -77,6 +77,8 @@ import type {
 import type { ExternalAgentTurn } from '@taucad/agent-host/launcher';
 import { messageIdSchema, providerPermissionSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import type {
+  AcpSessionId,
+  AgentHostId,
   ExternalAgentLogin,
   ExternalAgentStop,
   MessageId,
@@ -222,7 +224,7 @@ const textIdleFlushDelay = 250;
 export type AcpTurnOutcome = {
   readonly stopReason: StopReason;
   /** ACP session id, so a later turn can prompt the same conversation. */
-  readonly acpSessionId: string;
+  readonly acpSessionId: AcpSessionId;
   /**
    * The model the session was actually on when the turn ended.
    *
@@ -1319,7 +1321,7 @@ export type OpenAcpSessionOptions = {
   /** Standard ACP roots used by the adapter's native skill discovery. */
   readonly additionalDirectories?: readonly string[] | undefined;
   /** Existing ACP session to restore rather than create. */
-  readonly acpSessionId?: string | undefined;
+  readonly acpSessionId?: AcpSessionId | undefined;
   /** Cumulative usage remembered with that session. */
   readonly priorUsage?: AcpUsage | undefined;
   /** The limit reset the chat's record holds, so a stop in a new session can still name it (W10 F8). */
@@ -1356,7 +1358,7 @@ export type AcpAgentFacts = {
 /** One live ACP session: an adapter child, its connection, and the vendor session. @public */
 export type AcpSession = {
   /** The vendor session this connection is prompting. */
-  readonly acpSessionId: string;
+  readonly acpSessionId: AcpSessionId;
   /** What the agent advertised at `initialize`. */
   readonly agent: AcpAgentFacts;
   /** Config options as the session last reported them, `config_option_update` and pushed model lists included. */
@@ -1425,8 +1427,8 @@ type TurnProjection = {
 
 /** Latest replaceable presentation facts for one ACP session. @internal */
 export type AcpSessionPresentation = Partial<GrokPresentation> & {
-  readonly hostId?: string | undefined;
-  readonly sessionId?: string | undefined;
+  readonly hostId?: AgentHostId | undefined;
+  readonly sessionId?: AcpSessionId | undefined;
   readonly title?: string | undefined;
   readonly plan?: JsonValue | undefined;
   readonly commands: readonly JsonValue[];

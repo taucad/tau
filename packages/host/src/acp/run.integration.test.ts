@@ -65,7 +65,7 @@ import { createNodeLauncher } from '#node-launcher.fixture.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 /* The model is not decoration: the `codex` pin carries one (`registry.ts`), an
  * adapter override spreads the whole pin, and a fixture that offered no
@@ -2005,7 +2005,7 @@ describe('one ACP session per chat', () => {
         createId: randomUUID,
         additionalDirectories: [cwd],
         mcpServers,
-        ...(operation === 'new' ? {} : { acpSessionId: 'previous-session' }),
+        ...(operation === 'new' ? {} : { acpSessionId: acpSessionIdSchema.parse('previous-session') }),
         onFrame: (frame) => frames.push(frame),
       });
       await session.close();
@@ -2611,7 +2611,7 @@ describe('restoring a session a cold start lost', () => {
       openAcpSession({
         adapter,
         cwd,
-        acpSessionId: 'expired-session',
+        acpSessionId: acpSessionIdSchema.parse('expired-session'),
         createId: () => randomUUID(),
         onFrame: (frame) => frames.push(frame),
       }),
@@ -2790,6 +2790,57 @@ describe('restoring a session a cold start lost', () => {
     const envelope = { version: 1, leaderEpoch: 'epoch', recordedAt: 'now', runId: testRunId('run-lost') };
     for (const [sequence, event] of appended.entries()) {
       expect(() => parseLogEvent({ ...event, ...envelope, sequence })).not.toThrow();
+    }
+  }, 30_000);
+
+  /* A record is read per field: a recorded session id no ACP session id parses names no session, so the turn opens a
+   * fresh one, reports the id, and says nothing was lost. */
+  it('opens a fresh session and reports a recorded session id that does not parse', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-unreadable-'));
+      roots.push(workspaceRoot);
+      const frames: AcpWireFrame[] = [];
+      const port = createAcpExternalAgentPort({
+        agents: [fakeAgent],
+        workspaceRoot,
+        createId: () => randomUUID(),
+        onFrame: (frame) => frames.push(frame),
+      });
+      const appended: AgentLogEvent[] = [];
+
+      await port.run({
+        agentId: 'codex',
+        agent: { kind: 'acp', id: 'codex' },
+        chatId: testChatId('chat-unreadable-session'),
+        runId: testRunId('run-unreadable-session'),
+        attempt: 1,
+        message: { id: testMessageId('user-1'), role: 'user', content: 'noask' },
+        state: { agentId: 'codex', acpSessionId: '' },
+        history: [],
+        signal: new AbortController().signal,
+        // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the log fills every base field; this stub only records bodies.
+        append: async (events) => {
+          appended.push(...(events as readonly AgentLogEvent[]));
+        },
+        remember: async () => undefined,
+        approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+      });
+      await port.closeChat?.(testChatId('chat-unreadable-session'));
+
+      expect(sent(frames, 'session/resume') + sent(frames, 'session/load')).toBe(0);
+      expect(sent(frames, 'session/new')).toBe(1);
+      expect(
+        appended.some(
+          (event) =>
+            event.type === 'message.appended' &&
+            event.message.role === 'assistant' &&
+            textOfMessage(event.message).includes('could not restore'),
+        ),
+      ).toBe(false);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('session id does not parse'));
+    } finally {
+      warn.mockRestore();
     }
   }, 30_000);
 });

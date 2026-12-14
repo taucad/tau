@@ -28,6 +28,7 @@ import { openAcpSession } from '#acp/acp-session.js';
 import { chooseOption, createTurnProjection, promptUsageOf } from '#acp/session.js';
 import type { AcpPromptTurn } from '#acp/session.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { acpSessionIdSchema } from '@taucad/agent-host/wire';
 
 type MessageOf<Role extends ProviderMessage['role']> = Extract<ProviderMessage, { role: Role }>;
 
@@ -2128,7 +2129,7 @@ it('should durably retain Grok activity, child outcomes and served model without
     createId: randomUUID,
   });
   projection.sessionState({
-    sessionId: 'session-1',
+    sessionId: acpSessionIdSchema.parse('session-1'),
     commands: [],
     configOptions: [{ id: 'model', currentValue: 'selected-model' }],
   });

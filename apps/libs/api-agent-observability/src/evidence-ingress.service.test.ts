@@ -15,6 +15,7 @@ import { openEvidence } from '#evidence-seal.js';
 import { projectRun } from '@taucad/agent-observability/projection';
 import { encodeEvidence, evidenceFixture, privateMarker } from '#testing/evidence.fixture.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /** The cloud host's own project: the one its evidence names. */
 const hostProject = generateProjectId();
@@ -189,7 +190,7 @@ describe('EvidenceIngressService', () => {
   ])('admits a host’s root and tool content under the content purpose alone: $allowed', async ({ allowed, admit }) => {
     const { evidence } = await projectRun(
       {
-        chatId: 'chat-1',
+        chatId: chatIdSchema.parse('chat-1'),
         runId: 'run-1',
         termination: 'completed',
         tools: [
@@ -197,8 +198,8 @@ describe('EvidenceIngressService', () => {
             call: 'call-1',
             toolName: 'edit_file',
             outcome: 'completed',
-            input: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: 1 },
-            output: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: 2 },
+            input: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: 1 },
+            output: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: 2 },
             startedAt: Date.now() - 2000,
             settledAt: Date.now() - 1000,
             arguments: { targetFile: 'main.ts' },
@@ -206,7 +207,10 @@ describe('EvidenceIngressService', () => {
           },
         ],
         intervals: [],
-        ending: { source: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: 3 }, at: Date.now() },
+        ending: {
+          source: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: 3 },
+          at: Date.now(),
+        },
         content: { prompt: privateMarker, reply: privateMarker, changedPaths: [] },
       },
       {

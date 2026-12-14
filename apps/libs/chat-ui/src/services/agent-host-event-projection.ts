@@ -22,6 +22,7 @@ import { errorCategoryTitles, httpStatusToCategory } from '@taucad/chat/utils';
 import { errorCategory } from '@taucad/types/constants';
 import type { TurnConflictedEvent, TurnFailedEvent, TurnFinalizedEvent } from '@taucad/revisions/revision-effects';
 import { isRecord } from '@taucad/utils/schema';
+import { turnIdOf } from '@taucad/project-core/chat-history-id';
 import { externalToolOutputText } from '#utils/external-tool-output.js';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
 import { imageUrlsOf } from '#chat-clients/turn-intent.js';
@@ -855,7 +856,7 @@ export const projectAgentHostUserTurn = (event: PresentationEvent): MyUIMessage 
     if (
       (admission?.kind === 'tau' || admission?.kind === 'external') &&
       message.success &&
-      admission.turnId === message.data.id
+      admission.turnId === turnIdOf(message.data.id)
     ) {
       return projectAgentHostUserMessage(message.data, event.recordedAt);
     }

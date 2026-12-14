@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { createChatMessageQueueStore, chatMessageQueuePath } from '#db/chat-message-queue-store.js';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
-import { chatIdSchema, generateCommandId, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import {
+  chatIdSchema,
+  generateCommandId,
+  messageIdSchema,
+  runIdSchema,
+  startCommandIdOf,
+} from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -280,7 +286,7 @@ describe('durable chat message queue', () => {
         chatId: chatIdSchema.parse('chat'),
         runId: one.requestId,
         trigger: 'submit',
-        message: { id: one.id, role: 'user', content: 'one' },
+        message: { id: messageIdSchema.parse(one.id), role: 'user', content: 'one' },
       },
     } as const;
     await q.enqueue({ ...one, command });
@@ -310,7 +316,7 @@ describe('durable chat message queue', () => {
         chatId: chatIdSchema.parse('chat'),
         runId: one.requestId,
         trigger: 'submit',
-        message: { id: one.id, role: 'user', content: 'one' },
+        message: { id: messageIdSchema.parse(one.id), role: 'user', content: 'one' },
       },
     } as const;
     await q.enqueue({ ...one, command });

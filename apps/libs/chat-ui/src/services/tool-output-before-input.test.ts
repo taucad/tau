@@ -14,6 +14,7 @@
  */
 
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema, toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it } from 'vitest';
 import type { AgentLogEvent } from '@taucad/agent-host';
 import type { UIMessageChunk } from 'ai';
@@ -67,9 +68,9 @@ const incidentDelivery = (): Readonly<{ delivered: UIMessageChunk[]; durable: UI
         type: 'tool-input-start',
         chatId: chatIdSchema.parse('chat-1'),
         runId: 'run-1',
-        messageId: 'assistant-1',
+        messageId: messageIdSchema.parse('assistant-1'),
         contentIndex: 0,
-        toolCallId: 'call-1',
+        toolCallId: toolCallIdSchema.parse('call-1'),
         toolName: 'update_todos',
       },
       liveBlocks,

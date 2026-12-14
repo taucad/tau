@@ -1,5 +1,5 @@
 import { chatComposerModelPillProps } from '@taucad/chat-ui/components/chat-input-styles';
-import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agent-host-id';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 /**
  * The composer's one agent control: who runs the next turn, on which model,
  * how hard it thinks, and where (D5, Direction 1).
@@ -863,10 +863,17 @@ const useRunsOn = (
             /* Dropping `hostId` is what returns a chat to this page's local host: its worker, Tau Desktop's launcher, or the
              * daemon that served it. */
             const { hostId: _hostId, ...local } = execution;
-            const nextHost = next === 'browser' ? undefined : agentHostIdSchema.safeParse(next).data;
-            setActiveExecution(
-              nextHost === undefined || nextHost === localAgentHostId() ? local : { ...local, hostId: nextHost },
-            );
+            if (next === 'browser') {
+              setActiveExecution(local);
+              return;
+            }
+            /* The chosen option names one of the listed placements, whose host ids are already parsed: an option no
+             * placement names any more changes nothing, never moving the chat to the local host. */
+            const chosen = placements.find((entry) => entry.hostId === next);
+            if (chosen === undefined) {
+              return;
+            }
+            setActiveExecution(chosen.hostId === localAgentHostId() ? local : { ...local, hostId: chosen.hostId });
           },
         };
   return { setting, notice };

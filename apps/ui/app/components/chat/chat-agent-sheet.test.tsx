@@ -1110,6 +1110,23 @@ describe('ChatAgentSheet', () => {
     });
   });
 
+  /* Choosing the browser drops the host; choosing a listed host keeps its parsed id (X54 above). */
+  it('should return a chat placed on a listed host to this browser', async () => {
+    const studio = agentHostIdSchema.parse('loopback:http://127.0.0.1:7180');
+    state.execution = { kind: 'tau', model: fable.id, hostId: studio };
+    state.placements = [
+      { hostId: studio, rung: 5, label: 'studio-mini', workspaceRoot: '/Users/x/lamp', online: true },
+    ];
+    renderSheet();
+    await openSheet();
+    await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
+
+    const runsOn = screen.getByRole('radiogroup', { name: 'Runs on' });
+    await userEvent.click(within(runsOn).getByRole('radio', { name: 'This browser' }));
+
+    expect(setActiveExecution).toHaveBeenLastCalledWith({ kind: 'tau', model: fable.id });
+  });
+
   it('draws the model as one row, without its provider line', async () => {
     renderSheet();
     await openSheet();

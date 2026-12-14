@@ -217,7 +217,7 @@ test.skipIf(!enabled)(
       expect(sources).toMatch(/def motion\(/u);
       await expectVisible(page.getByTestId('cad-viewer-canvas-region').locator('canvas'), 120_000);
       await page.keyboard.press('Control+m');
-      await expectVisible(page.getByTestId('kinematics-pane'), 60_000);
+      await expectVisible(page.getByTestId('motion-pane'), 60_000);
       await expect
         .poll(async () => page.locator('[data-driver-control]').count(), {
           timeout: 60_000,
@@ -227,11 +227,11 @@ test.skipIf(!enabled)(
         page.evaluate((componentIds) => {
           const bridge = (
             globalThis as typeof globalThis & {
-              __TAU_KINEMATICS_TEST__?: {
+              __TAU_MOTION_TEST__?: {
                 getComponentWorldMatrix(unit: string, component: string): number[] | undefined;
               };
             }
-          ).__TAU_KINEMATICS_TEST__;
+          ).__TAU_MOTION_TEST__;
           return componentIds.map((id) => bridge?.getComponentWorldMatrix('file:main.py', id));
         }, Object.values(assemblyComponents));
       await expect
@@ -241,15 +241,15 @@ test.skipIf(!enabled)(
         })
         .toBe(true);
       const before = await matrices();
-      await page.getByTestId('kinematics-play').click();
-      await expectVisible(page.getByTestId('kinematics-pause'), 10_000);
+      await page.getByTestId('motion-play').click();
+      await expectVisible(page.getByTestId('motion-pause'), 10_000);
       await expect
         .poll(async () => {
           const after = await matrices();
           return [1, 4, 5, 6, 7].every((index) => JSON.stringify(after[index]) !== JSON.stringify(before[index]));
         })
         .toBe(true);
-      await page.getByTestId('kinematics-pause').click();
+      await page.getByTestId('motion-pause').click();
       const after = await matrices();
       expect(after[0]).toEqual(before[0]);
       const assertAssemblyPose = async (coordinates: { carrier: number; left: number; right: number }) => {
@@ -257,7 +257,7 @@ test.skipIf(!enabled)(
           const control = page
             .locator('[data-driver-control]')
             .filter({
-              has: page.getByTestId(`kinematics-dof-${assemblyDrivers[key]}`),
+              has: page.getByTestId(`motion-dof-${assemblyDrivers[key]}`),
             })
             .getByRole('spinbutton');
           // oxlint-disable-next-line no-await-in-loop -- Each user control commits a distinct independent coordinate.
@@ -531,12 +531,12 @@ test.skipIf(!enabled)(
         const state = await page.evaluate(() => {
           const bridge = (
             globalThis as typeof globalThis & {
-              __TAU_KINEMATICS_TEST__?: {
+              __TAU_MOTION_TEST__?: {
                 getState(unit: string): { coordinates: Record<string, number> } | undefined;
                 getComponentWorldMatrix(unit: string, component: string): number[] | undefined;
               };
             }
-          ).__TAU_KINEMATICS_TEST__;
+          ).__TAU_MOTION_TEST__;
           const sceneBridge = globalThis.__TAU_SECTION_VIEW_TEST__;
           const surfaceCenter = (id: string) => {
             const bounds = sceneBridge?.getRenderedModelComponentSurfaceBounds(`occurrence:path/0/${id}`);
@@ -644,14 +644,14 @@ test.skipIf(!enabled)(
       const planetarySecondPose = await planetary();
       expect(planetarySecondPose.coordinates).not.toEqual(planetaryFirstPose.coordinates);
       expect(planetarySecondPose.matrices[0]).toEqual(planetaryInitial.matrices[0]);
-      await page.getByTestId('kinematics-play').click();
+      await page.getByTestId('motion-play').click();
       await expect
         .poll(async () => {
           const state = await planetary();
           return JSON.stringify(state.matrices[1]) !== JSON.stringify(planetarySecondPose.matrices[1]);
         })
         .toBe(true);
-      await page.getByTestId('kinematics-pause').click();
+      await page.getByTestId('motion-pause').click();
       await page.keyboard.press('Control+a');
       await expectVisible(page.getByText('Weight · 0 of 34 parts known', { exact: true }), 60_000);
       const planetaryParts = await page.evaluate(() => {
@@ -739,7 +739,7 @@ test.skipIf(!enabled)(
         await page.reload();
         await expectVisible(page.getByText('Weight · 0 of 34 parts known', { exact: true }), 120_000);
         await page.keyboard.press('Control+m');
-        await expectVisible(page.getByTestId('kinematics-pane'));
+        await expectVisible(page.getByTestId('motion-pane'));
         await driver.fill('0');
         await driver.press('Enter');
         await expect

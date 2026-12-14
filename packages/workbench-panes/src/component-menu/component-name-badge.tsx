@@ -148,7 +148,7 @@ export function createModelComponentNameBadgePlacement(): ModelComponentNameBadg
 export type ModelComponentNameBadgeProps = {
   /** The hovered part's name, as the Model pane's row names it. */
   readonly componentName: string;
-  /** A second, quieter line: what the part does in the mechanism while the Kinematics pane is open. */
+  /** A second, quieter line: what the part does in the mechanism while the Motion pane is open. */
   readonly detail?: string;
   /** Where the label goes; without one it sits at the top left of its positioned parent. */
   readonly placement?: ModelComponentNameBadgePlacement;

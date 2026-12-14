@@ -99,7 +99,7 @@ const issuesFrom = (error: unknown, fileName?: string): KernelIssue[] => {
 /**
  * Admit authored motion independently of solver support, then expose retained intent warnings.
  * @param artifact - Native artifact and its projected mechanical metadata.
- * @returns Unsupported intent warnings shown by the Kinematics pane.
+ * @returns Unsupported intent warnings shown by the Motion pane.
  * @throws {Build123dKernelError} When intent or compiled playback violates the shared contract.
  */
 const mechanismIssues = (artifact: Build123dArtifact): KernelIssue[] => {

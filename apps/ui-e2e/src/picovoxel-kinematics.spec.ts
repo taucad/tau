@@ -17,7 +17,7 @@ type BufferCounts = Readonly<{ allocations: number; updates: number }>;
  */
 type BufferUploads = Readonly<{ mesh: BufferCounts; overlay: BufferCounts; uniform: BufferCounts }>;
 type ViewerWindow = typeof globalThis & {
-  __TAU_KINEMATICS_TEST__?: {
+  __TAU_MOTION_TEST__?: {
     getState(unitId: string): State | undefined;
     getComponentWorldMatrix(unitId: string, componentId: string): number[] | undefined;
   };
@@ -39,9 +39,9 @@ const names = [
 ] as const;
 const component = (index: number): string => `component:node-${index}`;
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const;
-const field = (id: string) => selectors.getByTestId(`kinematics-dof-${id}`).getByRole('spinbutton');
+const field = (id: string) => selectors.getByTestId(`motion-dof-${id}`).getByRole('spinbutton');
 /** The slide follows the handwheel: a one-line row whose text ends with its value in millimetres. */
-const slide = selectors.getByTestId('kinematics-dof-slide');
+const slide = selectors.getByTestId('motion-dof-slide');
 const expectSlide = async (millimetres: number): Promise<void> =>
   target.expectText(slide, new RegExp(`×${millimetres}mm$`, 'u'));
 
@@ -51,14 +51,14 @@ async function openCommand(name: string): Promise<void> {
   await target.click(selectors.getByRole('option', { name: new RegExp(`^${name}(?:\\s|$)`, 'u') }));
 }
 
-async function activateKinematics(): Promise<void> {
-  await target.click(selectors.getByCss('.dv-tab[aria-label="Kinematics"]'));
-  await target.expectVisible(selectors.getByTestId('kinematics-pane'));
+async function activateMotion(): Promise<void> {
+  await target.click(selectors.getByCss('.dv-tab[aria-label="Motion"]'));
+  await target.expectVisible(selectors.getByTestId('motion-pane'));
 }
 
 async function state(): Promise<State> {
   const value = await target.evaluate(
-    (unit) => (globalThis as ViewerWindow).__TAU_KINEMATICS_TEST__?.getState(unit),
+    (unit) => (globalThis as ViewerWindow).__TAU_MOTION_TEST__?.getState(unit),
     unitId,
   );
   if (!value) {
@@ -74,7 +74,7 @@ async function stateField<Key extends keyof State>(key: Key): Promise<State[Key]
 
 async function matrices(): Promise<ReadonlyArray<readonly number[]>> {
   return target.evaluate((unit) => {
-    const bridge = (globalThis as ViewerWindow).__TAU_KINEMATICS_TEST__;
+    const bridge = (globalThis as ViewerWindow).__TAU_MOTION_TEST__;
     return Array.from({ length: 10 }, (_, index) => {
       const matrix = bridge?.getComponentWorldMatrix(unit, `component:node-${index}`);
       if (!matrix) {
@@ -221,7 +221,7 @@ test('should play, pause and reset the shipped PicoVoxel stage without remeshing
   expect(renderer?.api).toBe('webgl');
   await expect.poll(state, { timeout: 120_000 }).toMatchObject({ coordinates: { turn: 0 } });
   await target.keyboardPress('Control+m');
-  await target.expectVisible(selectors.getByTestId('kinematics-pane'), 30_000);
+  await target.expectVisible(selectors.getByTestId('motion-pane'), 30_000);
   await target.expectValue(field('turn'), '0');
   const components = await target.evaluate(() => globalThis.__TAU_SECTION_VIEW_TEST__?.getModelComponents());
   expect(components).toEqual(names.map((name, index) => ({ id: component(index), name })));
@@ -242,7 +242,7 @@ test('should play, pause and reset the shipped PicoVoxel stage without remeshing
   expectPose(await matrices(), 90, 1);
   await reset();
 
-  await target.click(selectors.getByTestId('kinematics-play'));
+  await target.click(selectors.getByTestId('motion-play'));
   await expect.poll(async () => stateField('playback')).toMatchObject({ status: 'playing', animationId: 'traverse' });
   await expect
     .poll(
@@ -253,7 +253,7 @@ test('should play, pause and reset the shipped PicoVoxel stage without remeshing
       { timeout: 10_000 },
     )
     .toBeGreaterThan(0.2);
-  await target.click(selectors.getByTestId('kinematics-pause'));
+  await target.click(selectors.getByTestId('motion-pause'));
   await expect.poll(async () => stateField('playback')).toMatchObject({ status: 'paused' });
   const paused = await state();
   const pausedMatrices = await matrices();
@@ -281,7 +281,7 @@ test('should play, pause and reset the shipped PicoVoxel stage without remeshing
   await target.expectVisible(lead, 30_000);
   await target.fill(lead, '8');
   await target.press(lead, 'Enter');
-  await activateKinematics();
+  await activateMotion();
   // The rebuilt mechanism changes the follower ratio and driver limits; both prove new metadata was presented.
   await target.expectAttribute(field('turn'), 'aria-valuemax', '900', 120_000);
   expectAsBuilt(await matrices());
@@ -293,7 +293,7 @@ test('should play, pause and reset the shipped PicoVoxel stage without remeshing
   const position = selectors.getByLabelText('Input for Carriage Position').first();
   await target.fill(position, '15');
   await target.press(position, 'Enter');
-  await activateKinematics();
+  await activateMotion();
   await target.expectAttribute(field('turn'), 'aria-valuemin', '-675', 120_000);
   expectAsBuilt(await matrices());
   await setDriver(90);
@@ -329,7 +329,7 @@ test('should play, pause and reset the shipped PicoVoxel stage without remeshing
   );
   await target.hover(carriage);
   await target.click(parts.getByRole('button', { name: 'Actions for Carriage' }));
-  await target.click(selectors.getByRole('menuitem', { name: 'Show kinematics' }));
+  await target.click(selectors.getByRole('menuitem', { name: 'Show motion' }));
   await target.expectVisible(slide);
   await expectSlide(0);
   await target.screenshot(selectors.getByCss('body'), 'picovoxel-kinematics-selection.png');
@@ -360,8 +360,8 @@ export const mechanism = {
     })
     .toEqual([{ id: component(0), name: 'Body' }]);
   await target.expectGeometryFramed();
-  await activateKinematics();
-  const warning = selectors.getByRole('alert', { name: 'Kinematics error' });
+  await activateMotion();
+  const warning = selectors.getByRole('alert', { name: 'Motion error' });
   await target.expectVisible(warning.getByText('The mechanism could not be loaded', { exact: true }));
   await target.expectVisible(warning.getByText(/Absent/u));
   await target.expectCount(field('turn'), 0);

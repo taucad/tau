@@ -40,7 +40,7 @@ export const poseModelMechanismSchema = z.strictObject({
   animations: z.array(animationIdSchema).describe('Animation ids pose_model takes.'),
 });
 
-/** The viewer's playback of one model, as its Kinematics pane runs it. @public */
+/** The viewer's playback of one model, as its Motion pane runs it. @public */
 export const poseModelPlaybackSchema = z.strictObject({
   status: z.enum(['stopped', 'playing', 'paused']),
   animationId: animationIdSchema.optional().describe('The selected animation; absent for none.'),

@@ -729,14 +729,14 @@ describe('a moving assembly (LRP-9)', () => {
   };
 
   /**
-   * Open the Kinematics pane and check that its animation picker lists the fixture's animation.
+   * Open the Motion pane and check that its animation picker lists the fixture's animation.
    *
    * @param root - The frame or page the viewer is in, drawn in the tab composition with the lane open.
    */
-  const checkKinematicsPane = async (root: Frame | Page): Promise<void> => {
+  const checkMotionPane = async (root: Frame | Page): Promise<void> => {
     const lane = root.getByRole('complementary', { name: 'Workbench' });
-    await lane.getByRole('tab', { name: 'Kinematics' }).click();
-    const panel = lane.getByRole('tabpanel', { name: 'Kinematics' });
+    await lane.getByRole('tab', { name: 'Motion' }).click();
+    const panel = lane.getByRole('tabpanel', { name: 'Motion' });
     await panel.getByRole('group', { name: 'Playback' }).waitFor({ timeout: 60_000 });
     await panel.getByRole('button', { name: /^Animation: /u }).click();
     await root.getByRole('option', { name: animation.name }).waitFor();
@@ -750,7 +750,7 @@ describe('a moving assembly (LRP-9)', () => {
       const page = await mountInHarness(client, result, { displayMode: 'fullscreen' });
       const frame = viewerFrame(page);
       await drawn(frame, 'Export');
-      await checkKinematicsPane(frame);
+      await checkMotionPane(frame);
       await capture(page, 'basic-host-kinematics');
       expect(pageErrors).toEqual([]);
       await page.close();
@@ -766,7 +766,7 @@ describe('a moving assembly (LRP-9)', () => {
       const page = await launched().newPage({ viewport: { width: 900, height: 640 } });
       await page.goto(viewerUrl ?? '');
       await drawn(page, 'Export');
-      await checkKinematicsPane(page);
+      await checkMotionPane(page);
       await capture(page, 'loopback-kinematics');
       await page.close();
     },
@@ -1695,7 +1695,7 @@ describe('the viewer page from a text host', () => {
       const lane = page.getByRole('complementary', { name: 'Workbench' });
       const tablist = lane.getByRole('tablist', { name: 'Open panes' });
       const tabs = tablist.getByRole('tab');
-      expect(await tabs.allTextContents()).toEqual(['Parameters', 'Model tree', 'Kinematics']);
+      expect(await tabs.allTextContents()).toEqual(['Parameters', 'Model tree', 'Motion']);
       expect(await lane.getByRole('button', { name: 'Hide workbench' }).count()).toBe(0);
       expect(await tablist.evaluate((list) => list.scrollWidth <= list.clientWidth)).toBe(true);
       /* Each tab's centre hits the tab, never a header button drawn over it. */
@@ -1707,12 +1707,12 @@ describe('the viewer page from a text host', () => {
       );
       expect(hits).toEqual([true, true, true]);
       /* A pointer click at the centre, as a browser agent clicks, with nothing scrolling the tab into view first. */
-      const kinematics = await tablist.getByRole('tab', { name: 'Kinematics' }).boundingBox();
-      if (kinematics === null) {
-        throw new Error('The Kinematics tab has no box.');
+      const motion = await tablist.getByRole('tab', { name: 'Motion' }).boundingBox();
+      if (motion === null) {
+        throw new Error('The Motion tab has no box.');
       }
-      await page.mouse.click(kinematics.x + kinematics.width / 2, kinematics.y + kinematics.height / 2);
-      await lane.getByRole('tabpanel', { name: 'Kinematics' }).waitFor();
+      await page.mouse.click(motion.x + motion.width / 2, motion.y + motion.height / 2);
+      await lane.getByRole('tabpanel', { name: 'Motion' }).waitFor();
       expect(await tablist.evaluate((list) => list.scrollLeft)).toBe(0);
       await capture(page, 'lane-header');
       await page.close();

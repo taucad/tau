@@ -4,7 +4,7 @@ import type { ActorRefFrom } from 'xstate';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ExportSource } from '#export/export-source.js';
 import type { FilesSource } from '#files/files-source.js';
-import type { KinematicsSource } from '#kinematics/kinematics-source.js';
+import type { MotionSource } from '#motion/motion-source.js';
 import type { ModelSource } from '#model/model-source.js';
 import type { ParametersSource } from '#parameters/parameters-source.js';
 import type { ShareSource } from '#share/share-source.js';
@@ -49,7 +49,7 @@ export type WorkbenchPanesHost = Readonly<{
   useStageEntryPath?: () => string | undefined;
   /** An entry's file icon, for its row in a pane's model list and its title pill; a generic file glyph without it. */
   renderUnitIcon?: (entryPath: string) => ReactNode;
-  kinematics?: KinematicsSource;
+  motion?: MotionSource;
   parameters?: ParametersSource;
   model?: ModelSource;
   export?: ExportSource;

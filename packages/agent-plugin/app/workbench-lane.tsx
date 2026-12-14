@@ -1,5 +1,5 @@
 /**
- * The tab's workbench panes (viewer parity R1, R3, PAR-9): the Tau app's own Parameters, Model, Kinematics, Export,
+ * The tab's workbench panes (viewer parity R1, R3, PAR-9): the Tau app's own Parameters, Model, Motion, Export,
  * Share and Files panes from `@taucad/workbench-panes`, in a lane beside the canvas, each fed by a page source over the
  * host bridge.
  */
@@ -9,7 +9,7 @@ import { WorkbenchPanesHostProvider } from '@taucad/workbench-panes/host/workben
 import type { GraphicsRef, WorkbenchPanesHost, WorkbenchUnit } from '@taucad/workbench-panes/host/workbench-host';
 import { ExportPane } from '@taucad/workbench-panes/export/export-pane';
 import { FilesPane } from '@taucad/workbench-panes/files/files-pane';
-import { KinematicsPane } from '@taucad/workbench-panes/kinematics/kinematics-pane';
+import { MotionPane } from '@taucad/workbench-panes/motion/motion-pane';
 import { PaneLane } from '@taucad/workbench-panes/lane/pane-lane';
 import { ModelPane } from '@taucad/workbench-panes/model/model-pane';
 import { ParametersPane } from '@taucad/workbench-panes/parameters/parameters-pane';
@@ -24,7 +24,7 @@ import type { PartThumbnails } from '#app/part-previews.jsx';
 import type { ComponentReveal } from '#app/sources/component-menu.jsx';
 import { createExportSource } from '#app/sources/export-source.js';
 import type { PageFilesSource } from '#app/sources/files-source.js';
-import { createKinematicsSource } from '#app/sources/kinematics-source.js';
+import { createMotionSource } from '#app/sources/motion-source.js';
 import { createModelSource } from '#app/sources/model-source.js';
 import { createParametersSource } from '#app/sources/parameters-source.js';
 import { createShareSource } from '#app/sources/share-source.js';
@@ -40,10 +40,10 @@ const exportNotices: ExportNotices = {
 };
 
 /** The panes the page offers; Details and Revisions belong to the agent's host (R3). */
-const offeredPanes: readonly WorkbenchPaneId[] = ['parameters', 'model', 'kinematics', 'export', 'share', 'files'];
+const offeredPanes: readonly WorkbenchPaneId[] = ['parameters', 'model', 'motion', 'export', 'share', 'files'];
 
 /** The tabs the lane opens with, as the workbench opens a project. */
-const openingPanes: readonly WorkbenchPaneId[] = ['parameters', 'model', 'kinematics'];
+const openingPanes: readonly WorkbenchPaneId[] = ['parameters', 'model', 'motion'];
 
 type WorkbenchLaneProps = Readonly<{
   bridge: HostBridge;
@@ -60,7 +60,7 @@ type WorkbenchLaneProps = Readonly<{
   thumbnails: PartThumbnails | undefined;
   /** Opens the page's part gallery. */
   openPartGallery: NonNullable<ModelSource['openPartGallery']>;
-  /** Where the part menu's reveal requests reach the Model and Kinematics panes. */
+  /** Where the part menu's reveal requests reach the Model and Motion panes. */
   reveal: ComponentReveal;
   /** The part menu on the Model pane's rows. */
   componentActions: ModelSource['componentActions'];
@@ -112,11 +112,11 @@ export function WorkbenchLane({
     },
     [parameters],
   );
-  /* One kinematics source per bridge, reading the newest status the page holds. */
-  const kinematics = useMemo(() => createKinematicsSource(), []);
+  /* One Motion source per bridge, reading the newest status the page holds. */
+  const motion = useMemo(() => createMotionSource(), []);
   useEffect(() => {
-    kinematics.setStatus(status);
-  }, [kinematics, status]);
+    motion.setStatus(status);
+  }, [motion, status]);
   useEffect(() => {
     files.setShownFile(entryPath);
   }, [entryPath, files]);
@@ -132,7 +132,7 @@ export function WorkbenchLane({
     (): WorkbenchPanesHost => ({
       useUnits: () => units,
       parameters,
-      kinematics: { useUnitStatus: kinematics.useUnitStatus, subscribeReveal: reveal.subscribeKinematics },
+      motion: { useUnitStatus: motion.useUnitStatus, subscribeReveal: reveal.subscribeMotion },
       model: createModelSource({ store, thumbnails, openPartGallery, componentActions, reveal: reveal.model }),
       files,
       ...(model === undefined
@@ -145,7 +145,7 @@ export function WorkbenchLane({
             share: createShareSource(bridge, model),
           }),
     }),
-    [bridge, componentActions, files, kinematics, model, openPartGallery, parameters, reveal, store, thumbnails, units],
+    [bridge, componentActions, files, model, motion, openPartGallery, parameters, reveal, store, thumbnails, units],
   );
   /* Read once per store: the lane restores what it last showed in this project. */
   const initialLayout = useMemo(() => store.readLane(), [store]);
@@ -167,8 +167,8 @@ export function WorkbenchLane({
             case 'model': {
               return <ModelPane />;
             }
-            case 'kinematics': {
-              return <KinematicsPane />;
+            case 'motion': {
+              return <MotionPane />;
             }
             case 'export': {
               return <ExportPane />;

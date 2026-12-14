@@ -130,7 +130,7 @@ const dragNoticeLabels: Record<KinematicsDragNotice, string> = {
 };
 
 /**
- * The kinematics line the viewer's hover label adds under a part's name while the Kinematics pane arms
+ * The kinematics line the viewer's hover label adds under a part's name while the Motion pane arms
  * drags: why a drag of that part is blocked, that it is grounded, or the joint that moves it.
  * @public
  */
@@ -175,12 +175,12 @@ export type KinematicsUnitState = Readonly<{
   playback: KinematicsPlayback;
   drag: KinematicsDrag | undefined;
   /**
-   * Whether a press in the viewer may start a part drag. The Kinematics pane arms it while it shows the unit;
+   * Whether a press in the viewer may start a part drag. The Motion pane arms it while it shows the unit;
    * `loadMechanism` and `clearMechanism` keep it.
    */
   dragEnabled: boolean;
   /**
-   * Components the Kinematics pane points at: a hovered or focused row's parts. The viewer highlights them
+   * Components the Motion pane points at: a hovered or focused row's parts. The viewer highlights them
    * as it does a hovered part. Changing them never changes `revision`.
    */
   hoveredComponentIds: readonly string[];

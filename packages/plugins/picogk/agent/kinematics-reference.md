@@ -111,7 +111,7 @@ Each animation has unique `id`, optional `name`, positive `duration` in seconds,
 ## Verify delivery
 
 1. Render the final parameters and inspect `get_kernel_result`. Geometry success can coexist with mechanism warnings. Fix `INVALID_REFERENCE`/`INVALID_ANNOTATION` warnings; their mechanism detail includes a JSON path and cause such as `UNKNOWN_COMPONENT`. Invalid metadata leaves geometry without the rejected mechanism.
-2. Hover several parts, including repeated instances. Confirm exact semantic labels, not `Shape N` or group-derived names. Open Kinematics and confirm every intended driver and follower is present.
+2. Hover several parts, including repeated instances. Confirm exact semantic labels, not `Shape N` or group-derived names. Open Motion and confirm every intended driver and follower is present.
 3. Select each authored clip (selection starts playback), check direction and travel of every independent body and coupled follower, then Reset. Test a parameter variant and any filtered view. Fixed-only mechanisms have no playback.
 4. Export GLB and check that names, ownership and mechanism survive together. Tau writes resolved IDs to `TAU_cad_topology.mechanism` and node `tauComponentId`; authors do not construct those IDs. Validate mesh integrity, dimensions and interference with GeoSpec separately. Discrete pose checks establish only sampled clearance.
 

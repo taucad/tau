@@ -6,7 +6,7 @@ import type { LucideIcon } from 'lucide-react';
  *
  * @public
  */
-export const workbenchPaneIds = ['parameters', 'model', 'kinematics', 'export', 'share', 'files'] as const;
+export const workbenchPaneIds = ['parameters', 'model', 'motion', 'export', 'share', 'files'] as const;
 
 /**
  * One of {@link workbenchPaneIds}.
@@ -51,9 +51,9 @@ export const workbenchPanes: Readonly<Record<WorkbenchPaneId, WorkbenchPaneDefin
     shortcut: { key: 'x', ctrlKey: true },
   },
   model: { id: 'model', title: 'Model tree', icon: Box, group: 'design', shortcut: { key: 'a', ctrlKey: true } },
-  kinematics: {
-    id: 'kinematics',
-    title: 'Kinematics',
+  motion: {
+    id: 'motion',
+    title: 'Motion',
     icon: Rotate3d,
     group: 'design',
     shortcut: { key: 'm', ctrlKey: true },

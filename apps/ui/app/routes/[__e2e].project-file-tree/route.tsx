@@ -200,7 +200,7 @@ const buildDesktopArrangement = (
             tabs: [
               { kind: 'pane', pane: 'parameters' },
               { kind: 'pane', pane: 'model' },
-              { kind: 'pane', pane: 'kinematics' },
+              { kind: 'pane', pane: 'motion' },
               { kind: 'pane', pane: 'export' },
             ],
             active: 0,

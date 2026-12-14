@@ -2,8 +2,8 @@ import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { useSelector } from '@xstate/react';
 import type { DockviewPanelApi } from 'dockview-react';
 import type { KernelIssue } from '@taucad/runtime';
-import { KinematicsPane } from '@taucad/workbench-panes/kinematics/kinematics-pane';
-import type { KinematicsSource, KinematicsUnitStatus } from '@taucad/workbench-panes/kinematics/kinematics-source';
+import { MotionPane } from '@taucad/workbench-panes/motion/motion-pane';
+import type { MotionSource, MotionUnitStatus } from '@taucad/workbench-panes/motion/motion-source';
 import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { useProject } from '#hooks/use-project.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
@@ -16,10 +16,10 @@ const isMechanismIssue = (issue: KernelIssue): boolean =>
   typeof issue.details === 'object' && issue.details !== null && 'mechanism' in issue.details;
 
 /** The dockview API of the workbench panel hosting the pane; dockview keeps a hidden panel mounted. */
-type KinematicsHostPanelApi = Pick<DockviewPanelApi, 'isVisible' | 'onDidVisibilityChange'>;
+type MotionHostPanelApi = Pick<DockviewPanelApi, 'isVisible' | 'onDidVisibilityChange'>;
 
 /** An entry's build status from its CAD actor: building while tagged `cad-loading`, and the kernel's mechanism issue. */
-function useProjectKinematicsUnitStatus(entryPath: string): KinematicsUnitStatus {
+function useProjectMotionUnitStatus(entryPath: string): MotionUnitStatus {
   const { geometryUnits } = useProject();
   const cadRef = geometryUnits.get(entryPath);
   const isUpdating = useSelector(cadRef, (state) => state?.hasTag('cad-loading') ?? false);
@@ -30,7 +30,7 @@ function useProjectKinematicsUnitStatus(entryPath: string): KinematicsUnitStatus
 }
 
 /** Whether the workbench panel and its lane are on screen; a hidden panel and a hidden lane both stay mounted. */
-function useWorkbenchPanelShown(panelApi: KinematicsHostPanelApi | undefined): boolean {
+function useWorkbenchPanelShown(panelApi: MotionHostPanelApi | undefined): boolean {
   const subscribeVisibility = useCallback(
     (onChange: () => void) => {
       const subscription = panelApi?.onDidVisibilityChange(onChange);
@@ -51,36 +51,36 @@ function useWorkbenchPanelShown(panelApi: KinematicsHostPanelApi | undefined): b
   return isPanelShown && (lanes?.workbench ?? true);
 }
 
-function KinematicsPanelBodyContent({ panelApi }: { readonly panelApi?: KinematicsHostPanelApi }): React.JSX.Element {
+function MotionPanelBodyContent({ panelApi }: { readonly panelApi?: MotionHostPanelApi }): React.JSX.Element {
   const { editorRef } = useProject();
-  const sources = useMemo((): { kinematics: KinematicsSource } => {
+  const sources = useMemo((): { motion: MotionSource } => {
     const useIsShown = (): boolean => useWorkbenchPanelShown(panelApi);
     return {
-      kinematics: {
+      motion: {
         useIsShown,
-        // "Show kinematics" from the part menu.
+        // "Show motion" from the part menu.
         // A reveal that opened the pane arrives held, before this pane subscribed.
         subscribeReveal: (listener) =>
-          subscribeWorkbenchReveal(editorRef, 'kinematics', ({ entryPath, componentId }) => {
+          subscribeWorkbenchReveal(editorRef, 'motion', ({ entryPath, componentId }) => {
             listener({ entryPath, componentId });
           }),
-        useUnitStatus: useProjectKinematicsUnitStatus,
+        useUnitStatus: useProjectMotionUnitStatus,
       },
     };
   }, [editorRef, panelApi]);
 
   return (
     <ProjectWorkbenchPanesHost sources={sources}>
-      <KinematicsPane />
+      <MotionPane />
     </ProjectWorkbenchPanesHost>
   );
 }
 
-export function KinematicsPanelBody(props: Parameters<typeof KinematicsPanelBodyContent>[0]): React.JSX.Element {
+export function MotionPanelBody(props: Parameters<typeof MotionPanelBodyContent>[0]): React.JSX.Element {
   const availability = useModelAvailability();
   return availability === 'ready' ? (
-    <KinematicsPanelBodyContent {...props} />
+    <MotionPanelBodyContent {...props} />
   ) : (
-    <ProjectWaitSkeleton state={availability} shape='list' label='Kinematics' />
+    <ProjectWaitSkeleton state={availability} shape='list' label='Motion' />
   );
 }

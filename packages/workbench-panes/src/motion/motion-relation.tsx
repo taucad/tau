@@ -5,7 +5,7 @@
 import type { DegreeOfFreedom, Mechanism } from '@taucad/kinematics';
 import { Badge } from '@taucad/ui/components/badge';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
-import { CurveSparkline, curveRange } from '#kinematics/kinematics-instruments.jsx';
+import { CurveSparkline, curveRange } from '#motion/motion-instruments.jsx';
 import {
   capitalize,
   describeCoupling,
@@ -16,7 +16,7 @@ import {
   linkLabel,
   plural,
   withSymbol,
-} from '#kinematics/kinematics-format.js';
+} from '#motion/motion-format.js';
 
 type RelationProps = Readonly<{
   dof: DegreeOfFreedom;
@@ -162,7 +162,7 @@ export function RelationBadge({
         <Badge
           variant='outline'
           tabIndex={0}
-          data-slot='kinematics-relation'
+          data-slot='motion-relation'
           aria-label={`Follows ${driverName}: ${describeCoupling(dof, dofs, mechanism)}`}
           className='h-6 min-w-0 shrink-[3] gap-1.5 px-2 font-mono text-[13px] font-normal text-muted-foreground tabular-nums outline-none focus-visible:focus-outline'
         >

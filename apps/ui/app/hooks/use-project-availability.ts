@@ -317,7 +317,7 @@ export type ModelStatus = Readonly<{
 }>;
 
 /**
- * The model surfaces: the viewer and what draws from its render (Parameters, the model panel, kinematics) render from
+ * The model surfaces: the viewer and what draws from its render (Parameters, the model panel, Motion) render from
  * a Tau Cloud open's first view; export and print need every authored file (D10).
  */
 export type ModelSurface = 'viewer' | 'export';

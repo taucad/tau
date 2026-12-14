@@ -20,7 +20,7 @@ import { createLayoutBridgeLogic, createProjectShellPort } from '#runtime/projec
 /*
  * A part-menu reveal opens a pane that is a cold lazy chunk on a phone. The editor emits the reveal once, before that
  * chunk loads and its pane subscribes, so the pane must still get it: the part is expanded and scrolled to on first
- * use. Real shell, real lazy Model and Kinematics bodies and real workspace; only the pane internals are stand-ins.
+ * use. Real shell, real lazy Model and Motion bodies and real workspace; only the pane internals are stand-ins.
  */
 
 type RevealEvent = {
@@ -44,7 +44,7 @@ const chunks = vi.hoisted(() => {
     });
     return { promise, open };
   };
-  return { gate, model: gate(), kinematics: gate(), files: gate() };
+  return { gate, model: gate(), motion: gate(), files: gate() };
 });
 const editor = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
@@ -59,7 +59,7 @@ const editor = vi.hoisted(() => ({
 const emitByCommand: Record<string, string> = {
   revealFileInTree: 'fileRevealRequested',
   revealModelComponentInExplorer: 'modelComponentRevealRequested',
-  revealModelComponentInKinematics: 'kinematicsRevealRequested',
+  revealModelComponentInMotion: 'motionRevealRequested',
 };
 const editorRef = {
   send(event: { readonly type: string; readonly panelState?: PartialDeep<PanelState> } & Partial<RevealEvent>): void {
@@ -142,8 +142,8 @@ vi.mock('#routes/w.$workspace.$project/chat-explorer.js', async (importOriginal)
   await chunks.model.promise;
   return importOriginal();
 });
-vi.mock('#routes/w.$workspace.$project/chat-kinematics.js', async (importOriginal) => {
-  await chunks.kinematics.promise;
+vi.mock('#routes/w.$workspace.$project/chat-motion.js', async (importOriginal) => {
+  await chunks.motion.promise;
   return importOriginal();
 });
 vi.mock('#routes/w.$workspace.$project/chat-file-tree.js', async (importOriginal) => {
@@ -183,9 +183,9 @@ vi.mock('@taucad/workbench-panes/model/model-pane', () => ({
     return <p>{`Model tree revealed ${heard}`}</p>;
   },
 }));
-vi.mock('@taucad/workbench-panes/kinematics/kinematics-pane', () => ({
-  KinematicsPane(): React.JSX.Element {
-    const subscribeReveal = useWorkbenchPanesHost().kinematics?.subscribeReveal;
+vi.mock('@taucad/workbench-panes/motion/motion-pane', () => ({
+  MotionPane(): React.JSX.Element {
+    const subscribeReveal = useWorkbenchPanesHost().motion?.subscribeReveal;
     const [heard, setHeard] = useState('nothing');
     useEffect(
       () =>
@@ -194,7 +194,7 @@ vi.mock('@taucad/workbench-panes/kinematics/kinematics-pane', () => ({
         }),
       [subscribeReveal],
     );
-    return <p>{`Kinematics revealed ${heard}`}</p>;
+    return <p>{`Motion revealed ${heard}`}</p>;
   },
 }));
 vi.mock('#routes/w.$workspace.$project/workbench-panes-host.js', () => ({
@@ -246,10 +246,10 @@ vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', async () => {
           <button
             type='button'
             onClick={() => {
-              actions.showKinematics(target, 'axle');
+              actions.showMotion(target, 'axle');
             }}
           >
-            Show axle kinematics
+            Show axle motion
           </button>
         </>
       );
@@ -276,7 +276,7 @@ vi.mock('#routes/w.$workspace.$project/mobile-project-top-bar.js', () => ({ Mobi
 // The lazy mocks still withhold these modules until the test opens their gates after the reveal.
 await Promise.all([
   vi.importActual('#routes/w.$workspace.$project/chat-explorer.js'),
-  vi.importActual('#routes/w.$workspace.$project/chat-kinematics.js'),
+  vi.importActual('#routes/w.$workspace.$project/chat-motion.js'),
   vi.importActual('#routes/w.$workspace.$project/chat-file-tree.js'),
 ]);
 
@@ -336,19 +336,19 @@ describe('phone part-menu reveal into a lazy pane', { timeout: 30_000 }, () => {
     ).toBeVisible();
   });
 
-  it('should show the part in kinematics although its chunk loads after the request', async () => {
+  it('should show the part in Motion although its chunk loads after the request', async () => {
     renderShell();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show axle kinematics' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show axle motion' }));
     await waitFor(() => {
-      expect(editor.emitted).toEqual(['kinematicsRevealRequested']);
+      expect(editor.emitted).toEqual(['motionRevealRequested']);
     });
-    expect(editor.snapshot.context.panelState.mobileActiveTab).toBe('kinematics');
-    expect(screen.queryByText(/^Kinematics revealed/u)).not.toBeInTheDocument();
+    expect(editor.snapshot.context.panelState.mobileActiveTab).toBe('motion');
+    expect(screen.queryByText(/^Motion revealed/u)).not.toBeInTheDocument();
 
-    chunks.kinematics.open();
+    chunks.motion.open();
 
-    expect(await screen.findByText('Kinematics revealed main.ts axle', undefined, { timeout: 15_000 })).toBeVisible();
+    expect(await screen.findByText('Motion revealed main.ts axle', undefined, { timeout: 15_000 })).toBeVisible();
   });
 
   it('should deliver a file reveal after the cold Files chunk mounts', async () => {

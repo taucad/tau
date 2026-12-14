@@ -83,7 +83,7 @@ export function mechanism(p = defaultParams) {
 }
 ```
 
-The lid remains closed in `main`; the Kinematics pane rotates it about the X-axis through `[0, 0, 4]`, the lid's back edge on the base's top face. Halfway through the clip (time 1 of 2 s) the hinge is at `maxOpen / 2`.
+The lid remains closed in `main`; the Motion pane rotates it about the X-axis through `[0, 0, 4]`, the lid's back edge on the base's top face. Halfway through the clip (time 1 of 2 s) the hinge is at `maxOpen / 2`.
 
 ## Joints and degree-of-freedom IDs
 
@@ -119,7 +119,7 @@ Author at least one meaningful clip for a moving assembly. Keyframe every indepe
 ## Verify the finished model
 
 1. Render the entry with the final parameter set and inspect `get_kernel_result`. A geometry success can coexist with a mechanism warning. Fix every `Mechanism ...` warning; the kernel otherwise writes geometry without motion. An unknown shape name reports `UNKNOWN_COMPONENT` at `/links/<link>/shapes/<index>`.
-2. Open the **Kinematics** pane after the build. Confirm each intended moving body appears under its joint, with the expected driver and any coupled followers. An empty or rejected-mechanism state is incomplete for a moving model.
+2. Open the **Motion** pane after the build. Confirm each intended moving body appears under its joint, with the expected driver and any coupled followers. An empty or rejected-mechanism state is incomplete for a moving model.
 3. Select each authored clip and Play. Watch every intended independent body move, verify directions and travel, then Reset to the exact as-built pose. Test a parameter variant that changes dimensions, filters parts, or changes the as-built pose if the model offers one.
 
 `@taucad/kinematics`'s `MechanismSource` type is the exact schema; compiler support is type-only in the model editor.

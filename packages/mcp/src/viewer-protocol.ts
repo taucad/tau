@@ -115,9 +115,9 @@ export type TauViewerModel = Readonly<{
   projectKey?: string | undefined;
 }>;
 
-/** What a shown GLB carries of its source's mechanism, for the page's Kinematics pane. @public */
+/** What a shown GLB carries of its source's mechanism, for the page's Motion pane. @public */
 export type TauViewerMechanism = Readonly<{
-  /** The GLB carries a mechanism payload for the page's Kinematics pane. */
+  /** The GLB carries a mechanism payload for the page's Motion pane. */
   preserved: boolean;
   /** Joints in that payload; 0 when there is none. */
   joints: number;
@@ -303,7 +303,7 @@ export type TauViewerViewState = Readonly<{
    * leaves it out.
    */
   viewFieldSequence?: TauViewerViewFieldSequence | undefined;
-  /** The mechanism the page's Kinematics pane loaded from the shown GLB. Sent only to a server that `accepts` it. */
+  /** The mechanism the page's Motion pane loaded from the shown GLB. Sent only to a server that `accepts` it. */
   mechanism?: TauViewerMechanism | undefined;
   /** The animation playback. Sent only to a server that `accepts` it. */
   playback?: TauViewerPlayback | undefined;
@@ -311,7 +311,7 @@ export type TauViewerViewState = Readonly<{
   coordinates?: Readonly<Record<string, number>> | undefined;
 }>;
 
-/** The page's playback of one model's animation, as its Kinematics pane runs it. @public */
+/** The page's playback of one model's animation, as its Motion pane runs it. @public */
 export type TauViewerPlayback = Readonly<{
   status: 'stopped' | 'playing' | 'paused';
   /** The selected animation; absent for none. */

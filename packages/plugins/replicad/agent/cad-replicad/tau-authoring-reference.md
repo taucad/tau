@@ -117,4 +117,4 @@ const part = {
 };
 ```
 
-The STEP/AP242 exporter carries named products, interfaces and density. Its appearance channel uses base color/alpha and metallic/roughness factors; texture maps, transmission, coat, sheen, dispersion and the other glTF optical effects remain glTF appearance. Density is physical mass metadata, not an appearance control. Validate STEP or GLB output for the requested deliverable, and inspect the Tau viewer for visual appearance. For moving assemblies, also follow `kinematics-reference.md` and play the authored animation in the Kinematics pane.
+The STEP/AP242 exporter carries named products, interfaces and density. Its appearance channel uses base color/alpha and metallic/roughness factors; texture maps, transmission, coat, sheen, dispersion and the other glTF optical effects remain glTF appearance. Density is physical mass metadata, not an appearance control. Validate STEP or GLB output for the requested deliverable, and inspect the Tau viewer for visual appearance. For moving assemblies, also follow `kinematics-reference.md` and play the authored animation in the Motion pane.

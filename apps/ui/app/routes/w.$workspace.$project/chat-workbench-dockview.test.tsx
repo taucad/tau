@@ -2924,7 +2924,7 @@ describe('Workbench file reconciliation', () => {
       'parameters',
       'model',
       'print',
-      'kinematics',
+      'motion',
       'browser',
       'revisions',
       'agents',
@@ -2992,7 +2992,7 @@ describe('Workbench file reconciliation', () => {
     expect(isWorkbenchSurfaceAllowed('agents', 'shared')).toBe(false);
     expect(isWorkbenchSurfaceAllowed('export', 'shared')).toBe(true);
     // Posing is transient view state, so shared and builtin example pages offer it too.
-    expect(isWorkbenchSurfaceAllowed('kinematics', 'shared')).toBe(true);
+    expect(isWorkbenchSurfaceAllowed('motion', 'shared')).toBe(true);
   });
 
   it('clears corrupt layouts and removes restored debug panels when the flag is off', () => {

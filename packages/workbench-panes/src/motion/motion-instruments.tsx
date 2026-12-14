@@ -1,5 +1,5 @@
 /**
- * The Kinematics pane's live instruments. Every one shares one grammar: a faint path for where a joint can go (a
+ * The Motion pane's live instruments. Every one shares one grammar: a faint path for where a joint can go (a
  * dial's ring or limits arc, a track's bar, a curve over one driver period), a darker trail for where it has gone
  * since the as-built pose, and one dot for where it is now (a dial keeps a hand, since a dot on a 12 px ring does not
  * read as an angle). No end marks: the extents are numbers, and they live in the relation card. Monochrome, drawn

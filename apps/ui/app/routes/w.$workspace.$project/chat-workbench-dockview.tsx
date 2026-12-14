@@ -173,9 +173,9 @@ const ParametersPanelBody = lazyCode(async () => {
   const module = await import('#routes/w.$workspace.$project/chat-parameters.js');
   return { default: module.ParametersPanelBody };
 });
-const KinematicsPanelBody = lazyCode(async () => {
-  const module = await import('#routes/w.$workspace.$project/chat-kinematics.js');
-  return { default: module.KinematicsPanelBody };
+const MotionPanelBody = lazyCode(async () => {
+  const module = await import('#routes/w.$workspace.$project/chat-motion.js');
+  return { default: module.MotionPanelBody };
 });
 const ModelPanelBody = lazyCode(async () => {
   const module = await import('#routes/w.$workspace.$project/chat-explorer.js');
@@ -383,10 +383,10 @@ function ParametersWorkbenchPanel(): React.JSX.Element {
   );
 }
 
-function KinematicsWorkbenchPanel({ api }: IDockviewPanelProps): React.JSX.Element {
+function MotionWorkbenchPanel({ api }: IDockviewPanelProps): React.JSX.Element {
   return (
-    <PaneBody shape='list' label='Kinematics'>
-      <KinematicsPanelBody panelApi={api} />
+    <PaneBody shape='list' label='Motion'>
+      <MotionPanelBody panelApi={api} />
     </PaneBody>
   );
 }
@@ -579,11 +579,11 @@ const workbenchSurfaceGroups: readonly WorkbenchSurfaceGroup[] = [
         panel: { id: 'workbench:print', component: 'print', title: paneTitle('print') },
       },
       {
-        id: 'kinematics',
-        label: paneTitle('kinematics'),
+        id: 'motion',
+        label: paneTitle('motion'),
         icon: Rotate3d,
-        shortcut: projectWorkspaceKeyCombinations.kinematics,
-        panel: { id: 'workbench:kinematics', component: 'kinematics', title: paneTitle('kinematics') },
+        shortcut: projectWorkspaceKeyCombinations.motion,
+        panel: { id: 'workbench:motion', component: 'motion', title: paneTitle('motion') },
       },
     ],
   },
@@ -687,7 +687,7 @@ const getWorkbenchSurface = (id: WorkbenchPanelId): WorkbenchSurface =>
 const sharedWorkbenchSurfaceIds = new Set<WorkbenchPanelId>([
   'parameters',
   'model',
-  'kinematics',
+  'motion',
   'files',
   'export',
   'details',
@@ -1031,7 +1031,7 @@ const components = {
   newTab: desktopOnlyPanel(WorkbenchPlaceholderPanel),
   parameters: desktopOnlyPanel(ParametersWorkbenchPanel),
   model: desktopOnlyPanel(ModelWorkbenchPanel),
-  kinematics: desktopOnlyPanel(KinematicsWorkbenchPanel),
+  motion: desktopOnlyPanel(MotionWorkbenchPanel),
   revisions: desktopOnlyPanel(RevisionsWorkbenchPanel),
   agents: desktopOnlyPanel(AgentsWorkbenchPanel),
   jobs: desktopOnlyPanel(JobsWorkbenchPanel),
@@ -1051,7 +1051,7 @@ export const workbenchPanels = {
   browser: getWorkbenchSurface('browser').panel!,
   parameters: getWorkbenchSurface('parameters').panel!,
   model: getWorkbenchSurface('model').panel!,
-  kinematics: getWorkbenchSurface('kinematics').panel!,
+  motion: getWorkbenchSurface('motion').panel!,
   revisions: getWorkbenchSurface('revisions').panel!,
   agents: getWorkbenchSurface('agents').panel!,
   jobs: getWorkbenchSurface('jobs').panel!,

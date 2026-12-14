@@ -348,9 +348,9 @@ export function ProjectWorkspaceProvider({
     { enabled: !isMobile },
   );
   useKeybinding(
-    projectWorkspaceKeyCombinations.kinematics,
+    projectWorkspaceKeyCombinations.motion,
     () => {
-      openPanel('kinematics');
+      openPanel('motion');
     },
     // CodeMirror binds Ctrl+M on Windows and Linux to toggle Tab focus mode.
     { enabled: !isMobile, ignoreInputs: true },

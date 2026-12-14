@@ -58,7 +58,7 @@ export type PaneLaneProps = Readonly<{
   onLayoutChange?: ((layout: PaneLaneLayout) => void) | undefined;
   /** Draws one pane's body. */
   renderPane: (pane: WorkbenchPaneId) => ReactNode;
-  /** Opens `pane` and makes it the active tab each time `requestId` changes (a part menu's "Show kinematics"). */
+  /** Opens `pane` and makes it the active tab each time `requestId` changes (a part menu's "Show motion"). */
   openRequest?: Readonly<{ pane: WorkbenchPaneId; requestId: number }>;
   /**
    * Drawn at the end of the lane's header, after the `+` menu. A host whose own header sits beside the lane puts its

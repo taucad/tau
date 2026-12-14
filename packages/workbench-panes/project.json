@@ -36,7 +36,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The panes' selector-driven rules as real Chromium computes them under real Dockview layouts: kinematics pane, Dockview theme and paneview (panes.vitest.browser.config.ts). One task of test:e2e, on probation in test:e2e:shadow.",
+        "description": "The panes' selector-driven rules as real Chromium computes them under real Dockview layouts: Motion pane, Dockview theme and paneview (panes.vitest.browser.config.ts). One task of test:e2e, on probation in test:e2e:shadow.",
         "browsers": ["chromium"]
       },
       "options": {

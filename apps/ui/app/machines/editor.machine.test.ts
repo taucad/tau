@@ -379,20 +379,20 @@ describe('editorMachine', () => {
       actor.stop();
     });
 
-    it('should emit Kinematics reveal requests', async () => {
+    it('should emit Motion reveal requests', async () => {
       const actor = await startAndLoad({ loadResult: undefined });
       const emitted: unknown[] = [];
-      actor.on('kinematicsRevealRequested', (event) => emitted.push(event));
+      actor.on('motionRevealRequested', (event) => emitted.push(event));
 
       actor.send({
-        type: 'revealModelComponentInKinematics',
+        type: 'revealModelComponentInMotion',
         entryPath: 'src/main.ts',
         unitId: 'file:src/main.ts',
         componentId: 'component:blocker-door-3',
       });
       expect(emitted).toEqual([
         {
-          type: 'kinematicsRevealRequested',
+          type: 'motionRevealRequested',
           entryPath: 'src/main.ts',
           unitId: 'file:src/main.ts',
           componentId: 'component:blocker-door-3',

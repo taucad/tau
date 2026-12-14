@@ -170,8 +170,8 @@ export type EditorStateEvent =
   | { type: 'setActiveFile'; path: string }
   | { type: 'revealFileInTree'; path: string; expandTarget?: boolean }
   | { type: 'revealModelComponentInExplorer'; entryPath: string; unitId: string; componentId: string }
-  /** Open the Kinematics pane at the joint that moves a part. */
-  | { type: 'revealModelComponentInKinematics'; entryPath: string; unitId: string; componentId: string }
+  /** Open the Motion pane at the joint that moves a part. */
+  | { type: 'revealModelComponentInMotion'; entryPath: string; unitId: string; componentId: string }
   | { type: 'renameFile'; oldPath: string; newPath: string }
   | { type: 'closeAll' }
   // Chat operations
@@ -220,7 +220,7 @@ export const editorEventTypes = [
   'setActiveFile',
   'revealFileInTree',
   'revealModelComponentInExplorer',
-  'revealModelComponentInKinematics',
+  'revealModelComponentInMotion',
   'renameFile',
   'closeAll',
   'setRequestedChatId',
@@ -247,7 +247,7 @@ const editorReadyOnlyEvents = [
   'setActiveFile',
   'revealFileInTree',
   'revealModelComponentInExplorer',
-  'revealModelComponentInKinematics',
+  'revealModelComponentInMotion',
   'renameFile',
   'closeAll',
   'setFocusedChatId',
@@ -311,7 +311,7 @@ type EditorStateEmitted =
   | { type: 'fileOpenFailed'; path: string; error: Error }
   | { type: 'fileRevealRequested'; path: string; expandTarget?: boolean }
   | { type: 'modelComponentRevealRequested'; entryPath: string; unitId: string; componentId: string }
-  | { type: 'kinematicsRevealRequested'; entryPath: string; unitId: string; componentId: string };
+  | { type: 'motionRevealRequested'; entryPath: string; unitId: string; componentId: string };
 
 // Actors to be provided by the consumer
 const loadEditorStateActor = fromSafeAsync<
@@ -808,9 +808,9 @@ export const editorMachine = setup({
               });
               return {};
             },
-            revealModelComponentInKinematics: ({ event }, enq) => {
+            revealModelComponentInMotion: ({ event }, enq) => {
               enq.emit({
-                type: 'kinematicsRevealRequested',
+                type: 'motionRevealRequested',
                 entryPath: event.entryPath,
                 unitId: event.unitId,
                 componentId: event.componentId,

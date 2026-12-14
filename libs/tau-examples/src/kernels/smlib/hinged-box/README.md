@@ -6,6 +6,6 @@ An original Tau example (Apache-2.0): a shelled walnut box whose lid opens on a 
 - Joint: `hinge`, revolute about the pin axis behind the back wall, from `0` (closed) to `maxOpening` degrees.
 - Animation: `Open and close`, four seconds, opening fully, holding and closing.
 
-Geometry uses millimetres, Z-up. Parameters size the box (`length`, `width`, `height`, `wall`, `lidThickness`), the hinge barrel (`hingeRadius`) and the opening limit (`maxOpening`). Drive the joint in the Kinematics pane, then Play, scrub and Reset. GLB/glTF exports carry the mechanism only with `content: { includeTopology: true }`; STL and STEP are static.
+Geometry uses millimetres, Z-up. Parameters size the box (`length`, `width`, `height`, `wall`, `lidThickness`), the hinge barrel (`hingeRadius`) and the opening limit (`maxOpening`). Drive the joint in the Motion pane, then Play, scrub and Reset. GLB/glTF exports carry the mechanism only with `content: { includeTopology: true }`; STL and STEP are static.
 
 `libs/tau-examples/src/smlib-examples.test.ts` checks the delivered part names, the admitted mechanism and the open pose through the public runtime. Expected cost: light.

@@ -58,8 +58,8 @@ const samples: Samples = {
   revealModelComponentInExplorer: [
     { type: 'revealModelComponentInExplorer', entryPath: 'main.ts', unitId: 'main.ts', componentId: 'root' },
   ],
-  revealModelComponentInKinematics: [
-    { type: 'revealModelComponentInKinematics', entryPath: 'main.ts', unitId: 'main.ts', componentId: 'root' },
+  revealModelComponentInMotion: [
+    { type: 'revealModelComponentInMotion', entryPath: 'main.ts', unitId: 'main.ts', componentId: 'root' },
   ],
   renameFile: [{ type: 'renameFile', oldPath: 'main.ts', newPath: 'part.ts' }],
   closeAll: [{ type: 'closeAll' }],

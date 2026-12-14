@@ -3,7 +3,7 @@ import type { MechanismSource } from '@taucad/kinematics';
 
 // The worm gear system's mechanism on stand-in shapes. `replicad/worm-gear-system` builds a
 // hob-generated 30-tooth wheel whose 30 B-spline gap cuts take about a minute in a browser;
-// this fixture keeps its links, joints, coupling and shape names, so the Kinematics pane
+// this fixture keeps its links, joints, coupling and shape names, so the Motion pane
 // tests exercise the same mechanism without that build. Keep it in step with that example.
 export const defaultParams = {
   wheelTeeth: 30,

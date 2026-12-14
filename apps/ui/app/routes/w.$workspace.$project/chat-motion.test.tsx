@@ -9,7 +9,7 @@ import type { Mechanism } from '@taucad/kinematics';
 import type { KernelIssue } from '@taucad/runtime';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { getKinematicsUnitState, kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
-import { KinematicsPanelBody } from '#routes/w.$workspace.$project/chat-kinematics.js';
+import { MotionPanelBody } from '#routes/w.$workspace.$project/chat-motion.js';
 import { WorkspaceLanesContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
 
 const solvePose = vi.hoisted(() => vi.fn());
@@ -56,7 +56,7 @@ const revealListeners = new Set<RevealListener>();
 /** The editor as the pane reads it: view settings, and the reveal the part menu emits. */
 const editorRef = (viewSettings: Record<string, { entryPath: string }>) => ({
   ...staticRef({ context: { viewSettings } }),
-  on: (_type: 'kinematicsRevealRequested', listener: RevealListener) => {
+  on: (_type: 'motionRevealRequested', listener: RevealListener) => {
     revealListeners.add(listener);
     return {
       unsubscribe: () => {
@@ -253,10 +253,10 @@ function renderPane({
     <TooltipProvider>
       {virtualViewport ? (
         <VirtuosoMockContext.Provider value={mockViewport}>
-          <KinematicsPanelBody panelApi={panelApi} />
+          <MotionPanelBody panelApi={panelApi} />
         </VirtuosoMockContext.Provider>
       ) : (
-        <KinematicsPanelBody panelApi={panelApi} />
+        <MotionPanelBody panelApi={panelApi} />
       )}
     </TooltipProvider>,
   );
@@ -268,19 +268,19 @@ const workbenchHidden = { chat: true, workbench: false };
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 const trigger = (name: string | RegExp) => screen.getByRole('button', { name });
 /** A follower's one-line row, found by its degree of freedom id. */
-const follower = (id: string) => screen.getByTestId(`kinematics-dof-${id}`);
+const follower = (id: string) => screen.getByTestId(`motion-dof-${id}`);
 /** A follower's relation badge, which opens the relation card on hover and on focus. */
 const relation = (id: string) => within(follower(id)).getByLabelText(/^Follows /u);
 
-const statusRegion = () => screen.getByRole('status', { name: 'Kinematics status' });
-const alertRegion = () => screen.getByRole('alert', { name: 'Kinematics error' });
+const statusRegion = () => screen.getByRole('status', { name: 'Motion status' });
+const alertRegion = () => screen.getByRole('alert', { name: 'Motion error' });
 
 /*
  * The adapter only: what the app hands the shared pane (units and claims from the project, visibility from dockview and
  * the workspace lanes, reveals from the editor, build status and mechanism issues from each entry's CAD actor). The
- * pane itself is tested in @taucad/workbench-panes (src/kinematics/kinematics-pane.test.tsx).
+ * pane itself is tested in @taucad/workbench-panes (src/motion/motion-pane.test.tsx).
  */
-describe('KinematicsPanelBody', () => {
+describe('MotionPanelBody', () => {
   beforeEach(() => {
     solvePose.mockReset();
     project.projectRef.send.mockClear();
@@ -289,7 +289,7 @@ describe('KinematicsPanelBody', () => {
   it('should render the shared pane over the project unit a viewer shows', () => {
     renderPane();
 
-    expect(screen.getByTestId('kinematics-pane')).toBeInTheDocument();
+    expect(screen.getByTestId('motion-pane')).toBeInTheDocument();
     expect(field('Sun')).toBeInTheDocument();
     expect(statusRegion()).toHaveTextContent('Ready');
   });
@@ -370,7 +370,7 @@ describe('KinematicsPanelBody', () => {
         view.rerender(
           <WorkspaceLanesContext.Provider value={workbench ? workbenchShown : workbenchHidden}>
             <TooltipProvider>
-              <KinematicsPanelBody />
+              <MotionPanelBody />
             </TooltipProvider>
           </WorkspaceLanesContext.Provider>,
         );
@@ -403,7 +403,7 @@ describe('KinematicsPanelBody', () => {
       project.viewEntryPaths = new Map([['view-2', 'main.ts']]);
       view.rerender(
         <TooltipProvider>
-          <KinematicsPanelBody />
+          <MotionPanelBody />
         </TooltipProvider>,
       );
 
@@ -487,7 +487,7 @@ describe('large generated kinematics collections', () => {
     await waitFor(() => {
       expect(relation('vane-1709')).toHaveFocus();
     });
-    expect(document.querySelectorAll('[data-slot=kinematics-follower]').length).toBeLessThan(30);
+    expect(document.querySelectorAll('[data-slot=motion-follower]').length).toBeLessThan(30);
     expect(trigger('Followers of Arm')).toHaveAttribute('aria-expanded', 'true');
   });
 });

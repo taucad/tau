@@ -1916,7 +1916,7 @@ export type ApplyModelComponentVisualStateToSceneOptions = Readonly<{
     | 'hoveredComponentId'
     | 'selectedComponentIds'
   > & {
-    /** Parts the Kinematics pane points at; they light as a hovered part does. */
+    /** Parts the Motion pane points at; they light as a hovered part does. */
     readonly kinematicsHoveredComponentIds?: readonly string[];
   };
   enableSurfaces: boolean;

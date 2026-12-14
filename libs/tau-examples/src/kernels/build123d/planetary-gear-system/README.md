@@ -4,7 +4,7 @@ A native build123d port of Tau's Replicad planetary gear example. The default mo
 
 ## Open and explore
 
-Open this directory as a project in **Tau desktop**, then open `main.py` in the viewer and **Model** in the workbench. Select or isolate a `Planet Unit` to act on its ten descendants. Edit parameters in the Parameters pane to set the authored initial pose. Open **Kinematics** to scrub the sun input or play the four-turn clip without rebuilding geometry.
+Open this directory as a project in **Tau desktop**, then open `main.py` in the viewer and **Model** in the workbench. Select or isolate a `Planet Unit` to act on its ten descendants. Edit parameters in the Parameters pane to set the authored initial pose. Open **Motion** to scrub the sun input or play the four-turn clip without rebuilding geometry.
 
 | Parameter     | Default | Meaning                                                               |
 | ------------- | ------- | --------------------------------------------------------------------- |

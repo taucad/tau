@@ -263,7 +263,7 @@ describe('Build123d kernel lifecycle errors', () => {
     ).rejects.toThrow(/stale/);
   });
 
-  it('should surface preserved unsupported mechanism intent in the Kinematics pane', async () => {
+  it('should surface preserved unsupported mechanism intent in the Motion pane', async () => {
     const context = createContext();
     const diagnostic = {
       code: 'UNSUPPORTED_MECHANISM',

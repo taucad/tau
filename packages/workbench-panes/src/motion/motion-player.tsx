@@ -1,5 +1,5 @@
 /**
- * The Kinematics pane's player, pinned at the top of each file panel above the joints that scroll under it.
+ * The Motion pane's player, pinned at the top of each file panel above the joints that scroll under it.
  * Design: docs/research/kinematics-pane-ux-blueprint.md § Refinement round.
  */
 import { useMemo } from 'react';
@@ -21,8 +21,8 @@ import {
 } from '@taucad/viewer/machines/kinematics.machine';
 import type { KinematicsUnitState, kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
 import { PaneButton } from '#components/pane-button.jsx';
-import { useReducedMotion } from '#kinematics/use-reduced-motion.js';
-import { LoopGlyph, ProgressRing } from '#kinematics/kinematics-instruments.jsx';
+import { useReducedMotion } from '#motion/use-reduced-motion.js';
+import { LoopGlyph, ProgressRing } from '#motion/motion-instruments.jsx';
 
 /** The kinematics actor a graphics actor owns. */
 export type KinematicsRef = ActorRefFrom<typeof kinematicsMachine>;
@@ -50,7 +50,7 @@ const playbackSpeedGroups = [
 
 const renderAnimationItem = (item: PickerItem): React.JSX.Element => (
   <span
-    data-testid={`kinematics-animation-${item.id === sweepAnimationId ? 'sweep' : item.id}`}
+    data-testid={`motion-animation-${item.id === sweepAnimationId ? 'sweep' : item.id}`}
     className='truncate text-sm'
   >
     {item.label}
@@ -69,7 +69,7 @@ const renderSpeedItem = (item: PickerItem): React.JSX.Element => (
  * @param props - The unit's actor and id, its mechanism and degrees of freedom, and whether it is a phone card.
  * @returns The player.
  */
-export function KinematicsPlayer({
+export function MotionPlayer({
   kinematicsRef,
   unitId,
   mechanism,
@@ -126,7 +126,7 @@ export function KinematicsPlayer({
 
   return (
     <div
-      data-slot='kinematics-player'
+      data-slot='motion-player'
       className={cn(
         'shrink-0 px-2.5 pt-2 pb-1.5',
         isCard ? cn(drawerGroupCardClass, 'mt-2') : 'border-b border-border bg-card',
@@ -141,7 +141,7 @@ export function KinematicsPlayer({
                 size='icon-dense'
                 shape='round'
                 aria-label={playLabel}
-                data-testid={isPlaying ? 'kinematics-pause' : 'kinematics-play'}
+                data-testid={isPlaying ? 'motion-pause' : 'motion-play'}
                 disabled={!hasMotion}
                 onClick={() => {
                   kinematicsRef.send(isPlaying ? { type: 'pause', unitId } : { type: 'play', unitId });

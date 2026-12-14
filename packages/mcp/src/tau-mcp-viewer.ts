@@ -160,7 +160,7 @@ export type TauMcpViewer = Readonly<{
 
 const descriptions = {
   showModel:
-    'Show a CAD source file (targetFile), a STEP, STL, 3MF or OBJ file (converted to GLB), or a GLB or SVG file, in the Tau viewer the person sees; omit targetFile to show the model shown last or the project main file. Call it after evaluate_model succeeds when the person should look at the result. Pass the CAD source, not a GLB exported from it: the viewer shows a source with its parameters, kinematics and exports.',
+    'Show a CAD source file (targetFile), a STEP, STL, 3MF or OBJ file (converted to GLB), or a GLB or SVG file, in the Tau viewer the person sees; omit targetFile to show the model shown last or the project main file. Call it after evaluate_model succeeds when the person should look at the result. Pass the CAD source, not a GLB exported from it: the viewer shows a source with its parameters, motion and exports.',
   openModelFile:
     'Open one project model file in the Tau viewer. The host calls this when the person opens a file with Tau.',
   appRead: 'Read a byte range of a model the Tau viewer shows. Only the viewer page calls this.',

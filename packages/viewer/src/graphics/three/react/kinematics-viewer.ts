@@ -1,6 +1,6 @@
 /**
  * Kinematics in the Three viewer: hands graphics the presented scene's pose adapter, drives playback ticks while
- * playing and visible, owns drag-to-IK and, under the `tauDebug` flag, exposes `window.__TAU_KINEMATICS_TEST__` for
+ * playing and visible, owns drag-to-IK and, under the `tauDebug` flag, exposes `window.__TAU_MOTION_TEST__` for
  * end-to-end assertions. Graphics loads the presented unit's mechanism into its kinematics child.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -21,13 +21,10 @@ import { useViewerFeature } from '#environment/viewer-environment.jsx';
 /** Longest wall-clock step one playback tick may take, so a stalled or resumed tab does not jump. */
 const maxTickMilliseconds = 100;
 
-export type KinematicsTestState = Pick<
-  KinematicsUnitState,
-  'coordinates' | 'revision' | 'playback' | 'drag' | 'atLimit'
->;
+export type MotionTestState = Pick<KinematicsUnitState, 'coordinates' | 'revision' | 'playback' | 'drag' | 'atLimit'>;
 
-export type KinematicsTestBridgeApi = Readonly<{
-  getState: (unitId: string) => KinematicsTestState | undefined;
+export type MotionTestBridgeApi = Readonly<{
+  getState: (unitId: string) => MotionTestState | undefined;
   /**
    * The component's rendered placement in the mechanism frame (GLB space): identity as built, the link
    * delta when posed. Column-major, 16 numbers; `undefined` when the component is not in the scene.
@@ -39,7 +36,7 @@ export type KinematicsTestBridgeApi = Readonly<{
 
 type KinematicsTestViewer = Readonly<{ kinematicsRef: KinematicsRef; scene: Object3D; get: () => RootState }>;
 
-type KinematicsTestGlobal = typeof globalThis & { __TAU_KINEMATICS_TEST__?: KinematicsTestBridgeApi };
+type MotionTestGlobal = typeof globalThis & { __TAU_MOTION_TEST__?: MotionTestBridgeApi };
 
 const testViewers = new Map<string, KinematicsTestViewer>();
 
@@ -57,7 +54,7 @@ const collectComponentObjects = (scene: Object3D, componentId: string): Object3D
   return objects;
 };
 
-const kinematicsTestBridge: KinematicsTestBridgeApi = {
+const motionTestBridge: MotionTestBridgeApi = {
   getState(unitId) {
     const viewer = testViewers.get(unitId);
     if (!viewer) {
@@ -109,15 +106,15 @@ function useKinematicsTestBridge(unitId: string, scene: Object3D | undefined): v
       return undefined;
     }
     const viewer: KinematicsTestViewer = { kinematicsRef, scene, get };
-    const bridgeGlobal = globalThis as KinematicsTestGlobal;
+    const bridgeGlobal = globalThis as MotionTestGlobal;
     testViewers.set(unitId, viewer);
-    bridgeGlobal.__TAU_KINEMATICS_TEST__ = kinematicsTestBridge;
+    bridgeGlobal.__TAU_MOTION_TEST__ = motionTestBridge;
     return () => {
       if (testViewers.get(unitId) === viewer) {
         testViewers.delete(unitId);
       }
       if (testViewers.size === 0) {
-        delete bridgeGlobal.__TAU_KINEMATICS_TEST__;
+        delete bridgeGlobal.__TAU_MOTION_TEST__;
       }
     };
   }, [get, isTauDebugEnabled, kinematicsRef, scene, unitId]);

@@ -133,7 +133,7 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
           specSha256,
           unitId,
           instructions:
-            'Principal opens kinematics (Control+m), selects Two spool rotation, plays/pauses, adjusts coordinates and hovers rotor. Driver performs only explicit named screenshots/end; no physical print.',
+            'Principal opens Motion (Control+m), selects Two spool rotation, plays/pauses, adjusts coordinates and hovers rotor. Driver performs only explicit named screenshots/end; no physical print.',
         };
         await writeFile(join(session.homeRoot, 'kinematics-manual-ready.json'), JSON.stringify(receipt, null, 2));
         console.info('KINEMATICS MANUAL READY', JSON.stringify(receipt));
@@ -188,21 +188,19 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
       }
 
       await page.keyboard.press('Control+m');
-      await expectVisible(page.getByTestId('kinematics-pane'), 60_000);
-      await expect
-        .poll(async () => page.locator('[data-testid^="kinematics-dof-"]').count(), { timeout: 60_000 })
-        .toBe(2);
+      await expectVisible(page.getByTestId('motion-pane'), 60_000);
+      await expect.poll(async () => page.locator('[data-testid^="motion-dof-"]').count(), { timeout: 60_000 }).toBe(2);
       const bridge = async () =>
         page.evaluate((id) => {
           const api = (
             globalThis as typeof globalThis & {
-              __TAU_KINEMATICS_TEST__?: {
+              __TAU_MOTION_TEST__?: {
                 getState(unit: string): { revision: number; coordinates: Record<string, number> } | undefined;
                 getComponentWorldMatrix(unit: string, component: string): number[] | undefined;
                 projectComponent(unit: string, component: string): { x: number; y: number } | undefined;
               };
             }
-          ).__TAU_KINEMATICS_TEST__;
+          ).__TAU_MOTION_TEST__;
           return {
             state: api?.getState(id),
             fixed: api?.getComponentWorldMatrix(id, 'component:picogk-1'),
@@ -226,11 +224,11 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
 
       await page.getByRole('button', { name: /^Animation:/u }).click();
       await page.getByRole('option', { name: 'Two spool rotation' }).click();
-      const play = page.getByTestId('kinematics-play');
+      const play = page.getByTestId('motion-play');
       if ((await play.count()) > 0) {
         await play.click();
       }
-      await expectVisible(page.getByTestId('kinematics-pause'), 10_000);
+      await expectVisible(page.getByTestId('motion-pause'), 10_000);
       await expect
         .poll(
           async () => {

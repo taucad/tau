@@ -1,5 +1,5 @@
 /**
- * How the Kinematics pane names and formats a mechanism's joints and values: display units, labels and the
+ * How the Motion pane names and formats a mechanism's joints and values: display units, labels and the
  * relation of a follower to its driver. Pure; shared by the pane and its relation card.
  */
 import { convert, createQuantity, quantityKinds } from '@taucad/units/quantity';

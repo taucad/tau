@@ -579,7 +579,7 @@ vi.mock('#components/geometry/cad/model-component-action-menu.js', () => ({
   useModelComponentMenuActions: () => ({
     addToChat: () => undefined,
     revealInExplorer: () => undefined,
-    showKinematics: () => undefined,
+    showMotion: () => undefined,
     openPreview: () => undefined,
   }),
 }));

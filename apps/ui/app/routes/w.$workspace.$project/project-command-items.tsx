@@ -436,12 +436,12 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
         },
       },
       {
-        id: 'open-kinematics',
-        label: 'Open kinematics',
+        id: 'open-motion',
+        label: 'Open motion',
         group: 'Workbench',
         icon: <Rotate3d />,
         action: () => {
-          openPanel('kinematics');
+          openPanel('motion');
         },
       },
       {

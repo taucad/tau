@@ -8,7 +8,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost } from '#host/workbench-host.jsx';
-import { KinematicsPane } from '#kinematics/kinematics-pane.jsx';
+import { MotionPane } from '#motion/motion-pane.jsx';
 
 /*
  * A driver group's header lights while the driver's own control row is pointed at or holds focus, as the viewer shows
@@ -53,7 +53,7 @@ function renderPane(): void {
   const host: WorkbenchPanesHost = {
     useUnits: () => units,
     claimUnits: () => vi.fn(),
-    kinematics: {
+    motion: {
       useIsShown: () => true,
       subscribeReveal: () => vi.fn(),
       useUnitStatus: () => ({ isUpdating: false, mechanismIssue: undefined }),
@@ -63,7 +63,7 @@ function renderPane(): void {
     <div style={{ width: 360, height: 640 }}>
       <WorkbenchPanesHostProvider value={host}>
         <TooltipProvider>
-          <KinematicsPane />
+          <MotionPane />
         </TooltipProvider>
       </WorkbenchPanesHostProvider>
       <div data-testid='lit-reference' className='bg-sidebar-accent' />
@@ -79,7 +79,7 @@ const driverControl = (): HTMLElement =>
 const lit = (): string => getComputedStyle(screen.getByTestId('lit-reference')).backgroundColor;
 const headerFill = (): string => getComputedStyle(header()).backgroundColor;
 
-describe('KinematicsPane driver group header', () => {
+describe('MotionPane driver group header', () => {
   it('lights while the driver control is hovered and rests unlit otherwise', async () => {
     renderPane();
     await screen.findByRole('spinbutton', { name: 'Sun' });

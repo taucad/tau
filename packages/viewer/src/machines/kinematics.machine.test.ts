@@ -346,7 +346,7 @@ describe('kinematicsMachine', () => {
   });
 
   describe('drag', () => {
-    // The Kinematics pane arms drags while it shows the unit.
+    // The Motion pane arms drags while it shows the unit.
     const startArmed = (loaded?: Mechanism) => {
       const started = startLoaded(loaded);
       started.actor.send({ type: 'setDragEnabled', unitId, enabled: true });

@@ -5,17 +5,17 @@
   "src/components/workbench-tab.tsx": {
     "overrides": 3
   },
-  "src/kinematics/kinematics-pane.tsx": {
-    "overrides": 2
-  },
-  "src/kinematics/kinematics-player.tsx": {
-    "glyphs": 2
-  },
   "src/lane/pane-lane.tsx": {
     "glyphs": 1
   },
   "src/model/component-row.tsx": {
     "overrides": 1
+  },
+  "src/motion/motion-pane.tsx": {
+    "overrides": 2
+  },
+  "src/motion/motion-player.tsx": {
+    "glyphs": 2
   },
   "src/parameters/parameter-group-selector.tsx": {
     "glyphs": 1

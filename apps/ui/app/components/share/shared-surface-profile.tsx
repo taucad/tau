@@ -1,7 +1,7 @@
 /**
  * The shared pages' phone surfaces (Mobile UI Policy, Rule 14): the owned preview and a shared project mount the
  * project page's phone shell with this profile. The bar holds Model, Parameters and All; All lists Model tree,
- * Kinematics, Files, Export and Details. A file opened from Files shows in the read-only Editor. The pages have no chat
+ * Motion, Files, Export and Details. A file opened from Files shows in the read-only Editor. The pages have no chat
  * and change nothing in the project, so every body here is its desktop shared Workbench pane's read-only form.
  */
 import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
@@ -34,9 +34,9 @@ const ModelPanelBody = lazyCode(async () => {
   const module = await import('#routes/w.$workspace.$project/chat-explorer.js');
   return { default: module.ModelPanelBody };
 });
-const KinematicsPanelBody = lazyCode(async () => {
-  const module = await import('#routes/w.$workspace.$project/chat-kinematics.js');
-  return { default: module.KinematicsPanelBody };
+const MotionPanelBody = lazyCode(async () => {
+  const module = await import('#routes/w.$workspace.$project/chat-motion.js');
+  return { default: module.MotionPanelBody };
 });
 
 /** A shared page's surface; one the page does not offer has no body. */
@@ -64,10 +64,10 @@ function SharedSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
         </MobilePane>
       );
     }
-    case 'kinematics': {
+    case 'motion': {
       return (
         <MobilePane id={id}>
-          <KinematicsPanelBody />
+          <MotionPanelBody />
         </MobilePane>
       );
     }
@@ -88,14 +88,14 @@ export const sharedSurfaceIds: ReadonlySet<MobilePanelId> = new Set<MobilePanelI
   'details',
   'converter',
   'model-tree',
-  'kinematics',
+  'motion',
 ]);
 
 /** The shared pages' phone shell: Model, Parameters and All on the bar, with no chat. */
 export const sharedSurfaceProfile: MobileSurfaceProfile = {
   destinations: ['model', 'parameters', 'all'],
   surfaceGroups: [
-    { label: 'Design', surfaces: ['model-tree', 'kinematics'] },
+    { label: 'Design', surfaces: ['model-tree', 'motion'] },
     { label: 'Project', surfaces: ['files', 'converter', 'details'] },
   ],
   Surface: SharedSurface,

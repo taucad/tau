@@ -16,7 +16,7 @@ describe('editor device defaults', () => {
       'share',
       'revisions',
       'model-tree',
-      'kinematics',
+      'motion',
       'print',
       'browser',
       'agents',

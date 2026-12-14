@@ -6,4 +6,4 @@ An original Tau example (Apache-2.0): a shelled walnut box whose lid opens on a 
 - Joint: `hinge`, revolute about the pin axis behind the back wall, from `0` (closed) to `max_opening` degrees.
 - Animation: `Open and close`, four seconds, opening fully, holding and closing.
 
-Geometry uses millimetres, Z-up. Drive the joint in the Kinematics pane, then Play, scrub and Reset. GLB and glTF exports carry the mechanism only with `content: { includeTopology: true }`; STL and STEP are static. Expected cost: light.
+Geometry uses millimetres, Z-up. Drive the joint in the Motion pane, then Play, scrub and Reset. GLB and glTF exports carry the mechanism only with `content: { includeTopology: true }`; STL and STEP are static. Expected cost: light.

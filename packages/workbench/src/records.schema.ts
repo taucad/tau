@@ -33,7 +33,7 @@ export const paneIds = [
   'parameters',
   'model',
   'print',
-  'kinematics',
+  'motion',
   'revisions',
   'agents',
   'jobs',

@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { listDegreesOfFreedom } from '@taucad/kinematics';
 import type { Mechanism } from '@taucad/kinematics';
-import {
-  findKinematicsJointByComponent,
-  getKinematicsRootDriver,
-  getKinematicsStructure,
-} from '#kinematics/kinematics-structure.js';
+import { findMotionJointByComponent, getMotionRootDriver, getMotionStructure } from '#motion/motion-structure.js';
 
 // A ring drives a second ring, which drives a vane (a chain); a sleeve drives a door on a welded bracket.
 const mechanism: Mechanism = {
@@ -37,9 +33,9 @@ const mechanism: Mechanism = {
 };
 const degreesOfFreedom = listDegreesOfFreedom(mechanism);
 
-describe('getKinematicsStructure', () => {
+describe('getMotionStructure', () => {
   it('should group a chain of followers under the driver it starts from', () => {
-    const structure = getKinematicsStructure(mechanism, degreesOfFreedom);
+    const structure = getMotionStructure(mechanism, degreesOfFreedom);
 
     expect(structure.drivers.map((dof) => dof.id)).toEqual(['ring', 'sleeve']);
     expect(structure.followersByDriver.get('ring')?.map((dof) => dof.id)).toEqual(['stage', 'vane']);
@@ -47,7 +43,7 @@ describe('getKinematicsStructure', () => {
   });
 
   it('should list the parts a joint carries through welded links and a driver moves through its followers', () => {
-    const structure = getKinematicsStructure(mechanism, degreesOfFreedom);
+    const structure = getMotionStructure(mechanism, degreesOfFreedom);
 
     expect(structure.componentsByJoint.get('sleeve')).toEqual(['sleeve', 'bracket', 'bolt', 'door']);
     expect(structure.componentsByDriver.get('ring')).toEqual(['ring', 'stage', 'vane']);
@@ -55,27 +51,25 @@ describe('getKinematicsStructure', () => {
   });
 
   it('should compute a loaded mechanism once', () => {
-    expect(getKinematicsStructure(mechanism, degreesOfFreedom)).toBe(
-      getKinematicsStructure(mechanism, degreesOfFreedom),
-    );
+    expect(getMotionStructure(mechanism, degreesOfFreedom)).toBe(getMotionStructure(mechanism, degreesOfFreedom));
   });
 });
 
-describe('getKinematicsRootDriver', () => {
+describe('getMotionRootDriver', () => {
   it('should resolve a follower of a follower to the chain driver', () => {
     const vane = degreesOfFreedom.find((dof) => dof.id === 'vane')!;
 
-    expect(getKinematicsRootDriver(vane, degreesOfFreedom)).toBe('ring');
+    expect(getMotionRootDriver(vane, degreesOfFreedom)).toBe('ring');
   });
 });
 
-describe('findKinematicsJointByComponent', () => {
+describe('findMotionJointByComponent', () => {
   it.each([
     ['a part on a moving link', 'door', 'door'],
     ['a part welded to a moving link', 'bolt', 'sleeve'],
     ['a grounded part', 'engine', undefined],
     ['a part in no link', 'label', undefined],
   ])('should resolve %s', (_name, componentId, jointId) => {
-    expect(findKinematicsJointByComponent(mechanism, componentId)).toBe(jointId);
+    expect(findMotionJointByComponent(mechanism, componentId)).toBe(jointId);
   });
 });

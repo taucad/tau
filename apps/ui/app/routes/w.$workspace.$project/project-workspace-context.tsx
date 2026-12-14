@@ -18,7 +18,7 @@ export const projectWorkspaceKeyCombinations = {
   files: { key: 'f', ctrlKey: true },
   model: { key: 'a', ctrlKey: true },
   parameters: { key: 'x', ctrlKey: true },
-  kinematics: { key: 'm', ctrlKey: true },
+  motion: { key: 'm', ctrlKey: true },
   editor: { key: 'e', ctrlKey: true },
   details: { key: 'i', ctrlKey: true },
   export: { key: 'd', ctrlKey: true },

@@ -319,9 +319,9 @@ export const createLayoutBridgeLogic = (
         holdUnheardReveal(editor, 'model', event);
         shell.get()?.openPanel('model', 'editor');
       }),
-      editor.on('kinematicsRevealRequested', (event) => {
-        holdUnheardReveal(editor, 'kinematics', event);
-        shell.get()?.openPanel('kinematics', 'editor');
+      editor.on('motionRevealRequested', (event) => {
+        holdUnheardReveal(editor, 'motion', event);
+        shell.get()?.openPanel('motion', 'editor');
       }),
     ];
     const { host } = options;

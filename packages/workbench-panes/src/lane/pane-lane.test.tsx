@@ -87,18 +87,18 @@ describe('PaneLane', () => {
 
     fireEvent.keyDown(document, { key: 'm', ctrlKey: true });
 
-    expect(screen.getByRole('tab', { name: 'Kinematics' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Motion' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('should open the requested pane each time the request changes', () => {
     const { rerenderLane } = renderLane();
 
-    rerenderLane({ openRequest: { pane: 'kinematics', requestId: 1 } });
-    expect(screen.getByRole('tab', { name: 'Kinematics' })).toHaveAttribute('aria-selected', 'true');
+    rerenderLane({ openRequest: { pane: 'motion', requestId: 1 } });
+    expect(screen.getByRole('tab', { name: 'Motion' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('tab', { name: 'Parameters' }));
-    rerenderLane({ openRequest: { pane: 'kinematics', requestId: 2 } });
+    rerenderLane({ openRequest: { pane: 'motion', requestId: 2 } });
 
-    expect(screen.getByRole('tab', { name: 'Kinematics' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Motion' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('should resize within its bounds from the keyboard', () => {
@@ -116,15 +116,15 @@ describe('PaneLane', () => {
 
   it('should name each tab in full and show its whole title as a tooltip beside the + button', async () => {
     const user = userEvent.setup();
-    renderLane({ initialOpen: ['parameters', 'model', 'kinematics'] });
+    renderLane({ initialOpen: ['parameters', 'model', 'motion'] });
 
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Parameters', 'Model tree', 'Kinematics']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Parameters', 'Model tree', 'Motion']);
     expect(screen.getByRole('button', { name: 'Open workbench tab' })).toBeVisible();
 
-    await user.hover(screen.getByRole('tab', { name: 'Kinematics' }));
+    await user.hover(screen.getByRole('tab', { name: 'Motion' }));
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Kinematics');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Motion');
   });
 
   it('should draw each tab with the shared tab leaf, shrinking to 48 px and scrolling past that', () => {

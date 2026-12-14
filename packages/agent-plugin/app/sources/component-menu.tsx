@@ -3,18 +3,18 @@
  * press Shift+F10 or the Menu key with the canvas region focused, open the header's "Actions for <name>", or open a
  * row's menu in the Model pane. The menu itself is `useViewerPartMenu` from `@taucad/workbench-panes`, as on the
  * desktop; the page's verbs are "Add to chat" (the host bridge), "Reveal in model tree" (the Model pane), "Show
- * kinematics" (the Kinematics pane) and "Open preview" (the page's part gallery).
+ * motion" (the Motion pane) and "Open preview" (the page's part gallery).
  */
 import type { GeometryComponentReference } from '@taucad/types';
 import type {
   ModelComponentHostActions,
   ModelComponentPreviewRequest,
 } from '@taucad/workbench-panes/component-menu/component-actions';
-import type { KinematicsRevealRequest, KinematicsSource } from '@taucad/workbench-panes/kinematics/kinematics-source';
+import type { MotionRevealRequest, MotionSource } from '@taucad/workbench-panes/motion/motion-source';
 import type { ModelComponentTarget, ModelSource } from '@taucad/workbench-panes/model/model-source';
 
 /** A pane a part verb opens in the lane. */
-export type ComponentMenuPane = 'model' | 'kinematics';
+export type ComponentMenuPane = 'model' | 'motion';
 
 /**
  * One reveal channel: a request waits for the first listener when none is subscribed yet, so a pane the request
@@ -53,30 +53,30 @@ function createRevealChannel<Request>(): RevealChannel<Request> {
 }
 
 /**
- * The page's reveal channels: what the Model pane's `reveal` and the Kinematics pane's `subscribeReveal` listen to.
+ * The page's reveal channels: what the Model pane's `reveal` and the Motion pane's `subscribeReveal` listen to.
  * Create it once per page, above the lane, so a reveal survives the lane mounting.
  */
 export type ComponentReveal = Readonly<{
   /** The Model pane source's `reveal`. */
   model: NonNullable<ModelSource['reveal']>;
-  /** The Kinematics pane source's `subscribeReveal`. */
-  subscribeKinematics: NonNullable<KinematicsSource['subscribeReveal']>;
-  /** Ask the Kinematics pane to show the joint that moves a part. */
-  requestKinematics: (request: KinematicsRevealRequest) => void;
+  /** The Motion pane source's `subscribeReveal`. */
+  subscribeMotion: NonNullable<MotionSource['subscribeReveal']>;
+  /** Ask the Motion pane to show the joint that moves a part. */
+  requestMotion: (request: MotionRevealRequest) => void;
 }>;
 
 /**
  * Creates the page's reveal channels.
  *
- * @returns The Model and Kinematics reveal channels.
+ * @returns The Model and Motion reveal channels.
  */
 export function createComponentReveal(): ComponentReveal {
   const model = createRevealChannel<ModelComponentTarget>();
-  const kinematics = createRevealChannel<KinematicsRevealRequest>();
+  const motion = createRevealChannel<MotionRevealRequest>();
   return {
     model,
-    subscribeKinematics: kinematics.subscribe,
-    requestKinematics: kinematics.request,
+    subscribeMotion: motion.subscribe,
+    requestMotion: motion.request,
   };
 }
 
@@ -127,13 +127,13 @@ export function createPageComponentActions({
       openPane('model');
       reveal.model.request({ entryPath, unitId, componentId: node.id });
     },
-    showKinematics: ({ manifest }, componentId) => {
+    showMotion: ({ manifest }, componentId) => {
       const entryPath = manifest.sourceFile;
       if (entryPath === undefined) {
         return;
       }
-      openPane('kinematics');
-      reveal.requestKinematics({ entryPath, componentId });
+      openPane('motion');
+      reveal.requestMotion({ entryPath, componentId });
     },
   };
 }

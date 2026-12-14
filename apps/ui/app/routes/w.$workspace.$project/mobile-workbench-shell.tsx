@@ -82,7 +82,7 @@ const mobileSurfaceShapes: Readonly<Partial<Record<MobilePanelId, ProjectWaitSha
   share: 'list',
   revisions: 'list',
   'model-tree': 'tree',
-  kinematics: 'list',
+  motion: 'list',
   print: 'fields',
   agents: 'list',
   jobs: 'list',

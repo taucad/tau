@@ -66,7 +66,7 @@ def mechanism(p: Params):
     }
 ```
 
-The lid stays closed in `main`; the Kinematics pane rotates it about the X axis through `[0, 0, 4]`, the lid's back edge on the base's top face.
+The lid stays closed in `main`; the Motion pane rotates it about the X axis through `[0, 0, 4]`, the lid's back edge on the base's top face.
 
 ## Joints and degree-of-freedom IDs
 
@@ -90,4 +90,4 @@ An animation is `{"id", "name"?, "duration", "loop"?, "keyframes"}` with `loop` 
 
 ## Verify and export
 
-Render the entry and read the result: a geometry success can carry a `Mechanism ...` warning, in which case geometry is written without motion; an unknown shape name reports `UNKNOWN_COMPONENT` at `/links/<link>/shapes/<index>`. Open the Kinematics pane, play each clip, check directions and travel, then Reset. A GLB/glTF export keeps the mechanism only with `content: { includeTopology: true }`; STEP and STL carry no mechanism.
+Render the entry and read the result: a geometry success can carry a `Mechanism ...` warning, in which case geometry is written without motion; an unknown shape name reports `UNKNOWN_COMPONENT` at `/links/<link>/shapes/<index>`. Open the Motion pane, play each clip, check directions and travel, then Reset. A GLB/glTF export keeps the mechanism only with `content: { includeTopology: true }`; STEP and STL carry no mechanism.

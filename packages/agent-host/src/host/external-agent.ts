@@ -15,7 +15,7 @@ import type {
   UserProviderMessage,
 } from '#log/event-types.js';
 import type { AgentLiveEventPayload, InterruptResolution } from '#waist/ports.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * Which agent runs the turn.

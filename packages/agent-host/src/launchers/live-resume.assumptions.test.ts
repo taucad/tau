@@ -39,7 +39,7 @@ import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 

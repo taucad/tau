@@ -7,7 +7,7 @@
 
 import type { LeadershipHost, LeadershipPort } from '#launchers/chat-store.js';
 import { claimRefusalRetryMilliseconds, claimRetryMilliseconds } from '#launchers/leadership/leadership.machine.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** The Node binding's bounds; tests shorten them. @internal */
 export type NodeLeadershipDelays = Readonly<{ claimRetry?: number; claimRefusalRetry?: number }>;

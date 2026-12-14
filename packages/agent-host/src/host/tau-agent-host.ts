@@ -107,7 +107,8 @@ import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import { turnSettlementSchema } from '#wire/settlement.schema.js';
 import { commandIdFrom, generateCommandId, runIdSchema, startCommandIdOf } from '#wire/ids.js';
-import type { ChatId, CommandId, RunId } from '#wire/ids.js';
+import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** One client-generated turn admitted to the portable host. @public */
 type TauAgentTurnRequestBase = {

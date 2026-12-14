@@ -16,7 +16,8 @@ import type { HeldCommand } from '#host/chat-run-events.js';
 import type { ChatRunCause } from '#host/chat-run.machine.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import type { ChatId, CommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RefusalCode } from '#wire/refusals.js';
 
 /** A command M1 serves: every wire verb but `attach`, which is a read (RH-R1). */

@@ -12,7 +12,7 @@ import {
 import { createMemoryLogFile } from '#host/tau-agent-host.fixture.js';
 import { imageBytes as headerBytes } from '#wire/attachment-media.fixture.js';
 import { testChatId } from '#test/wire-ids.fixture.js';
-import { chatIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const imageHash = 'a'.repeat(64);
 const pdfHash = 'b'.repeat(64);

@@ -6,8 +6,10 @@
 
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { chatIdSchema, commandIdSchema, modelAttemptIdSchema, runIdSchema } from '#wire/ids.js';
-import type { ChatId, CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
+import { commandIdSchema, modelAttemptIdSchema, runIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** A short, stable tag for a seed too long to keep whole. */
 const tagOf = (seed: string): string => {

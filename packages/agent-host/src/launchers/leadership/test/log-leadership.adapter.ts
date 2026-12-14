@@ -42,7 +42,8 @@ import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { chatIdSchema, commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 /** The export's workers. */
 export const workers = ['w1', 'w2'] as const;

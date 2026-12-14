@@ -21,7 +21,7 @@ import type * as ReplayViewModule from '#launchers/replay-view.js';
 import type * as SerializationModule from '#log/serialization.js';
 import type * as LedgerModule from '#log/chat-ledger.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 vi.mock('#log/serialization.js', async (original) => {
   const actual = await original<typeof SerializationModule>();

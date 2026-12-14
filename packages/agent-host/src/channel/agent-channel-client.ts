@@ -32,7 +32,7 @@ import { agentWireCompatSchemas, helloWire, v1RequestFor } from '#channel/wire-v
 import type { AgentWireCompatProtocol, V1Response } from '#channel/wire-v1.js';
 import type { CommandAnswer, CommandInput, CommandVerb, HostCommand } from '#wire/commands.schema.js';
 import type { RefusalCode } from '#wire/refusals.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** Options for {@link createAgentChannelClient}. @public */
 export type AgentChannelClientOptions = Readonly<{

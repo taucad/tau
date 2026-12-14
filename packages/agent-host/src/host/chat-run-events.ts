@@ -15,7 +15,8 @@ import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, CommandVerb } from '#wire/commands.schema.js';
 import { commandIdSchema } from '#wire/ids.js';
-import type { ChatId, CommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** One command verb M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
 export type ChatRunVerb = Exclude<CommandVerb, 'attach'>;

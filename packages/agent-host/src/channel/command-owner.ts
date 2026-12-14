@@ -9,7 +9,7 @@ import type { ChatLedger } from '#log/chat-ledger.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { RefusalCode } from '#wire/refusals.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** What a leg does for one parsed command: the effect, and the state it names when nothing was recorded. @public */
 export type CommandEffect = (command: HostCommand) => Promise<Readonly<Record<string, unknown>> | undefined>;

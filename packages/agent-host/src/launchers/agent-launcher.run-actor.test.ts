@@ -18,7 +18,8 @@ import { reduceEventLog } from '#log/reducer.js';
 import type { ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId, CommandId, RunId } from '#wire/ids.js';
+import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 

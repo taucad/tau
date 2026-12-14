@@ -40,8 +40,8 @@ import type { AgentWireProtocol } from '#wire/frames.schema.js';
 import type { HostCommand } from '#wire/commands.schema.js';
 import type { AgentLiveEvent, HostRunSnapshot } from '#waist/ports.js';
 import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
-import type { ChatId } from '#wire/ids.js';
-import { chatIdSchema } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const text = z.string().min(1);
 const batchRows = 16;

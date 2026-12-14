@@ -92,7 +92,8 @@ import { turnLabelsOf } from '#harness/turn-labels.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
-import type { ChatId, ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { modelAttemptIdSchema } from '#wire/ids.js';
 
 const zeroUsage: Usage = {

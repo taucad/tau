@@ -9,7 +9,8 @@ import type {
 } from '#log/event-types.js';
 import type { EventLogBatch } from '#log/event-log-appender.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
-import type { ChatId, ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /*
  * Tau's own turn facts for agent observability (T05), read from committed rows.

@@ -34,7 +34,8 @@ import type { LeadershipMessage } from '#launchers/leadership/frames.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { ReadAnswer, ReadRequest } from '#wire/frames.schema.js';
 import { commandIdSchema, generateCommandId } from '#wire/ids.js';
-import type { ChatId, CommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** The spec actions M2's transitions refine (`LogLeadership.tla`; the bridge table in its header). */
 export type LogLeadershipAction =

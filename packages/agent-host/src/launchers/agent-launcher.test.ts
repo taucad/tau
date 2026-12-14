@@ -36,7 +36,8 @@ import { commandPayloads } from '#wire/commands.schema.js';
 import type { ReadAnswer } from '#wire/frames.schema.js';
 import type * as TauAgentHostModule from '#host/tau-agent-host.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId, CommandId, RunId } from '#wire/ids.js';
+import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /* A seam on the launcher's host: while set, its `command` throws, as an admission that failed outright does. It
  * passes through otherwise. */

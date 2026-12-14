@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { jsonValueSchema, userProviderMessageSchema } from '#log/event-schema.js';
 import type { UserProviderMessage } from '#log/event-types.js';
 import { agentChannelAdmissionConfigSchema, agentChannelModelSchema } from '#wire/admission.schema.js';
-import { chatIdSchema, commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { CommandId } from '#wire/ids.js';
 
 const id = z.string().min(1);

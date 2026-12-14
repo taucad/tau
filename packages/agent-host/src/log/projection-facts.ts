@@ -9,7 +9,7 @@ import {
 } from '#log/event-schema.js';
 import type { AgentLogEvent, LogEventBase, UserProviderMessage } from '#log/event-types.js';
 import type { ReadRow } from '#log/serialization.js';
-import { chatIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 type EventBody<Event extends AgentLogEvent> = Event extends AgentLogEvent
   ? Omit<Event, Event extends { type: 'turn.changed' } ? Exclude<keyof LogEventBase, 'attempt'> : keyof LogEventBase>

@@ -25,7 +25,7 @@ import {
 } from '#browser/test/leadership.binding.fixture.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import { testChatId, testCommandId } from '#test/wire-ids.fixture.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 afterEach(closePorts);
 

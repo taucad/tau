@@ -1,4 +1,4 @@
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 /**
  * One key function derives both cross-tab names of a chat (W6 RH-R6, W0.17's O3 fix): `KeysAgree` by construction.
  * The lock keeps today's name, so builds before and after this change still exclude each other during the deploy that

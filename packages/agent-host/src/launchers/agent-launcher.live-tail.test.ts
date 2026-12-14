@@ -28,7 +28,8 @@ import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeChatStore } from '#node.js';
 import type { ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
-import type { ChatId, RunId } from '#wire/ids.js';
+import type { RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const emptyTools: ToolRegistry = {
   list: () => [],

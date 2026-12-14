@@ -12,7 +12,7 @@ import { chatStoreBinding } from '#launchers/chat-store.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import { createAgentSession } from '#harness/session.js';
 import { testChatId } from '#test/wire-ids.fixture.js';
-import { chatIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 vi.mock('node:fs', async (original) => {
   const actual = await original<typeof NodeFileSystemModule>();

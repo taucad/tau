@@ -9,7 +9,7 @@ import { projectLogRow } from '#log/projection-facts.js';
 import type { ProjectionBatch, ProjectionFact, ProjectionSourceHealth } from '#log/projection-facts.js';
 import { parseReplayEventLogBytes } from '#log/serialization.js';
 import type { LogFileDictionary } from '#log/compact-rows.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** Immutable published view over a privately maintained tolerant replay. @internal */
 export type ReplayView = Readonly<{

@@ -3,7 +3,8 @@ import { EventLogError } from '#log/event-log-error.js';
 import { modelProviderKinds, storageDurabilityClasses } from '#log/event-types.js';
 import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import type { AgentLogEvent, FileRefContentBlock, JsonValue } from '#log/event-types.js';
-import { chatIdSchema, modelAttemptIdSchema } from '#wire/ids.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const nonEmptyString = z.string().min(1);
 const opaqueInvocationId = z

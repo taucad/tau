@@ -28,7 +28,7 @@ import {
 } from '#launchers/chat-store.js';
 import type { ChatStore, ChatWriterOpen } from '#launchers/chat-store.js';
 import { createNodeLeadership } from '#launchers/node/node-leadership.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /* A host-saved tool result (the MCP endpoint's oversized `test_model` verdict) shares the chat's attachment directory
  * but is never a durable `file-ref`, so the shared writer admits it beside the durable shapes. */

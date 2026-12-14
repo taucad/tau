@@ -23,7 +23,7 @@ import {
   restoreScreenshotImages,
   storeScreenshotImages,
 } from '#harness/screenshot-attachments.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 type WithoutBase<Event> = Event extends LogEventBase ? Omit<Event, Exclude<keyof LogEventBase, 'attempt'>> : never;
 

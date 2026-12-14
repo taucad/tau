@@ -10,7 +10,7 @@ import { sameSourceHealth } from '#log/projection-facts.js';
 import type { ProjectionSourceHealth } from '#log/projection-facts.js';
 import { agentWireLimits } from '#wire/limits.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
-import type { ChatId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** A long-poll read of one chat: a launcher's, a host's or a channel client's. @public */
 export type ChatRead = (input: ReadInput) => Promise<ReadAnswer>;

@@ -20,6 +20,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, expectPairedToolMessages, finalText, toolCalls } from '#testing/live/live-assertions.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /** Same supported model/harness pairs as the existing provider matrix. */
 const modelIds: readonly string[] = [
@@ -233,7 +234,7 @@ for (const modelId of modelIds) {
         const reads: string[] = [];
         const session = await createLiveSession({
           gateway,
-          chatId: id,
+          chatId: chatIdSchema.parse(id),
           runId: `${id}-run`,
           leaderEpoch: `${id}-epoch`,
           systemPrompt: liveCadSystemPrompt({ chatId: id, modelId, kernel: 'tscircuit' }),

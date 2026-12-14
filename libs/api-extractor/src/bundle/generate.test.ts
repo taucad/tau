@@ -80,8 +80,9 @@ describe('generateBundles', () => {
     const shipped = readFileSync(join(workspaceRoot, 'packages/workbench/agent/workbench/SKILL.md'), 'utf8');
     // The document API migration retains evaluate_model while durable records retain renderTimeout;
     // INVALID_RECORD guidance points at the project's Settings not applied action; `screenshot`
-    // captures a saved workbench view; the display list has no retired `postProcessing`.
-    expect(digest(Buffer.from(shipped))).toBe('c874914b70cc18414d76e7eb48f2bdfcdd4fd8fde81002cc1b0372e544c5115e');
+    // captures a saved workbench view; the display list has no retired `postProcessing`; the pane vocabulary
+    // names `motion`, not the retired `kinematics`.
+    expect(digest(Buffer.from(shipped))).toBe('771b85389cbe6fbd8a09598dea91260c5fd69dd7ac715bbdbb63d12d4a0310fc');
   });
 
   it('should expose all PicoVoxel Tau authoring types through the shipped reference index', () => {

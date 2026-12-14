@@ -106,6 +106,29 @@ it.each(['stop', 'purge'])('propagates %s failure without invalidating caches', 
   expect(invalidate).not.toHaveBeenCalled();
 });
 
+/* Branded ids ID2 (OQ-B5): a chat an older build stored under an id the chat id kind refuses never had a session, so
+ * deleting it touches its record alone. */
+it.each(['deleteChat', 'softDeleteChat', 'purgeChat'] as const)(
+  'should %s a chat stored under a refused id without asking the store to stop a session',
+  async (verb) => {
+    const store = mock<ChatSessionStore>();
+    const manager = mock<ReturnType<typeof useProjectManager>>();
+    manager.deleteChat.mockResolvedValue();
+    manager.softDeleteChat.mockResolvedValue(undefined);
+    manager.purgeChat.mockResolvedValue();
+    vi.mocked(useChatSessionStore).mockReturnValue(store);
+    vi.mocked(useProjectManager).mockReturnValue(manager);
+    const client = new QueryClient();
+    const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
+    await result.current[verb]('chat/legacy');
+    expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat/legacy');
+    expect(store.removeChat).not.toHaveBeenCalled();
+  },
+);
+
 it('starts at most four history observations and releases each slot after its complete read', async () => {
   const store = mock<ChatSessionStore>();
   const listeners = new Map<string, Set<() => void>>();

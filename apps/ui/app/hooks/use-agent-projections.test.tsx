@@ -14,6 +14,7 @@ import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { buildAgentProjection, sortAgentProjections, useAgentProjections } from '#hooks/use-agent-projections.js';
 import type { AgentProjection } from '#hooks/use-agent-projections.js';
 import { useChatRecords } from '#hooks/use-chat-records.js';
+import { useProjectChatUsage } from '#hooks/use-chats.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useModels } from '#hooks/use-models.js';
 import { useProject } from '#hooks/use-project.js';
@@ -461,6 +462,53 @@ describe('useAgentProjections', () => {
 
     expect(result.current.agents.find((agent) => agent.chatId === testChatId('chat-background'))?.state).toBe('idle');
     expect(result.current.agents.find((agent) => agent.chatId === testChatId('chat-focused'))?.state).toBe('running');
+  });
+
+  /* Branded ids ID2 (OQ-B5): a chat an older build stored under an id the chat id kind refuses stays in the sidebar,
+   * but no agent can run it, so the pane leaves it out and asks no store nor usage read about it. */
+  it('should leave out a chat stored under a refused id, asking the store and the usage read nothing of it', () => {
+    const kept = chat('chat-kept', 100);
+    const legacy = chat('chat/legacy', 200);
+    const asked: string[] = [];
+    const store = {
+      get: (key: Readonly<{ chatId: string }>) => {
+        asked.push(key.chatId);
+        return undefined;
+      },
+      getChatPageFacts: (key: Readonly<{ chatId: string }>) => {
+        asked.push(key.chatId);
+        return undefined;
+      },
+      getProjection: (chatId: string) => {
+        asked.push(chatId);
+        return undefined;
+      },
+      subscribeChat: (chatId: string) => {
+        asked.push(chatId);
+        return () => undefined;
+      },
+      subscribeProjection: (chatId: string) => {
+        asked.push(chatId);
+        return () => undefined;
+      },
+      subscribeMembership: () => () => undefined,
+      isUnread: () => false,
+      isReconnecting: () => false,
+      subscribeUnread: () => () => undefined,
+    } as unknown as ChatSessionStore;
+    vi.mocked(useChatRecords).mockReturnValue({
+      chats: [legacy, kept],
+      isLoading: false,
+      error: undefined,
+      retry: vi.fn(),
+    } as unknown as ReturnType<typeof useChatRecords>);
+    vi.mocked(useChatSessionStore).mockReturnValue(store);
+
+    const { result } = renderHook(() => useAgentProjections());
+
+    expect(result.current.agents.map((agent) => agent.chatId)).toEqual(['chat-kept']);
+    expect(asked).not.toContain('chat/legacy');
+    expect(vi.mocked(useProjectChatUsage).mock.lastCall?.[1]).toEqual(['chat-kept']);
   });
 
   it.each([

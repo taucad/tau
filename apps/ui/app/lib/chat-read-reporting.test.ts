@@ -90,4 +90,18 @@ describe('forwarded claim refusals (HA4)', () => {
       expect.objectContaining({ tags: { 'chat.read': 'claim.refused', code: 'WRITER_LOCKED' } }),
     ]);
   });
+
+  /* Branded ids ID2: the forwarded chat id is parsed again here; one the chat id kind refuses is not reported. */
+  it('should consume a forwarded claim refusal whose chat id is refused, reporting nothing', () => {
+    const report = vi.fn();
+    const sink = createChatReadReporter(report);
+
+    expect(
+      reportForwardedClaimRefusal({ kind: 'claim.refused', chatId: 'chat/legacy', code: 'WRITER_LOCKED' }, sink),
+    ).toBe(true);
+    expect(reportForwardedClaimRefusal({ kind: 'claim.refused', chatId: 7, code: 'WRITER_LOCKED' }, sink)).toBe(true);
+    expect(reportForwardedClaimRefusal({ kind: 'claim.refused', chatId: 'chat_1', code: 7 }, sink)).toBe(true);
+
+    expect(report).not.toHaveBeenCalled();
+  });
 });

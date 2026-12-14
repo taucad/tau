@@ -5,6 +5,7 @@ import type { MyUIMessage } from '@taucad/chat';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { lifecycleRow, logRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
+import { testChatId, testMessageId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const visible = (messages: readonly MyUIMessage[]): Array<{ id: string; text: string }> =>
   messages.map((message) => ({
@@ -57,24 +58,28 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         encode.encode(foreignRows.map((row) => JSON.stringify(row)).join('\n') + '\n'),
       );
       const store = createStore({ readdir: async () => (foreignRows.length === 0 ? [] : ['peer.jsonl']), readFile });
-      const session = store.acquire('chat', 'project');
+      const session = store.acquire(testChatId('chat'), 'project');
       await vi.waitFor(() => {
-        expect(store.get('chat')?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+        expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      publishLogRows(store, 'chat', [
+      publishLogRows(store, testChatId('chat'), [
         {
           ...lifecycleRow(0, 'admitted', 'local'),
           admission: {
             kind: 'tau',
-            turnId: 'local-u',
-            message: { id: 'local-u', role: 'user', content: 'Local prompt' },
+            turnId: testTurnId('local-u'),
+            message: { id: testMessageId('local-u'), role: 'user', content: 'Local prompt' },
           },
         },
         lifecycleRow(1, 'running', 'local'),
         logRow(2, {
           runId: 'local',
           type: 'message.appended',
-          message: { id: 'local-a', role: 'assistant', content: [{ type: 'text', text: 'Held local output' }] },
+          message: {
+            id: testMessageId('local-a'),
+            role: 'assistant',
+            content: [{ type: 'text', text: 'Held local output' }],
+          },
         }),
       ]);
       await vi.waitFor(() => {
@@ -87,8 +92,8 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           recordedAt: '2026-09-27T00:00:00.000Z',
           admission: {
             kind: 'tau',
-            turnId: 'peer-u',
-            message: { id: 'peer-u', role: 'user', content: 'Foreign prompt' },
+            turnId: testTurnId('peer-u'),
+            message: { id: testMessageId('peer-u'), role: 'user', content: 'Foreign prompt' },
           },
         },
         { ...lifecycleRow(1, 'running', 'foreign'), leaderEpoch: 'peer' },
@@ -96,24 +101,28 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           ...logRow(2, {
             runId: 'foreign',
             type: 'message.appended',
-            message: { id: 'peer-a', role: 'assistant', content: [{ type: 'text', text: 'Unique foreign answer' }] },
+            message: {
+              id: testMessageId('peer-a'),
+              role: 'assistant',
+              content: [{ type: 'text', text: 'Unique foreign answer' }],
+            },
           }),
           leaderEpoch: 'peer',
         },
         { ...lifecycleRow(3, 'completed', 'foreign'), leaderEpoch: 'peer' },
       ];
       if (phase === 'paused') {
-        publishLogRows(store, 'chat', [lifecycleRow(3, 'paused', 'local')], 3);
+        publishLogRows(store, testChatId('chat'), [lifecycleRow(3, 'paused', 'local')], 3);
         await vi.waitFor(() => {
-          expect(store.getChatStatus('chat')).toBe('ready');
+          expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
         });
       }
       const terminalCursor = phase === 'paused' ? 4 : 3;
       try {
-        await store.refreshFromStorage('chat');
+        await store.refreshFromStorage(testChatId('chat'));
         expect(readFile).not.toHaveBeenCalled();
         expect(visible(session.messages).map((message) => message.text)).toContain('Held local output');
-        publishLogRows(store, 'chat', [lifecycleRow(terminalCursor, 'completed', 'local')], terminalCursor);
+        publishLogRows(store, testChatId('chat'), [lifecycleRow(terminalCursor, 'completed', 'local')], terminalCursor);
         await vi.waitFor(() => {
           expect(visible(session.messages).map((message) => message.text)).toEqual([
             'Foreign prompt',
@@ -124,8 +133,13 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         });
         expect(readFile).toHaveBeenCalledTimes(1);
       } finally {
-        publishLogRows(store, 'chat', [lifecycleRow(terminalCursor + 1, 'completed', 'local')], terminalCursor + 1);
-        store.release('chat');
+        publishLogRows(
+          store,
+          testChatId('chat'),
+          [lifecycleRow(terminalCursor + 1, 'completed', 'local')],
+          terminalCursor + 1,
+        );
+        store.release(testChatId('chat'));
       }
     },
   );
@@ -141,7 +155,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       const store = createStore();
       const startCursor = checkpoint ? 3 : 2;
       const canonical: Extract<ProviderMessage, { role: 'assistant' }> = {
-        id: 'assistant-1',
+        id: testMessageId('assistant-1'),
         role: 'assistant',
         content: [kind === 'text' ? { type: 'text', text: 'BBBB' } : { type: 'thinking', thinking: 'BBBB' }],
       };
@@ -158,7 +172,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
               status: 'batch',
               sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
               sourceGeneration: 'writer-live',
-              chatId: 'chat',
+              chatId: testChatId('chat'),
               cursor: parameters[0].cursor,
               nextCursor: startCursor,
               endCursor: startCursor,
@@ -167,7 +181,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
                   ? [
                       {
                         ...lifecycleRow(0, 'admitted'),
-                        admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'Prompt' } },
+                        admission: {
+                          kind: 'tau',
+                          turnId: testTurnId('u'),
+                          message: { id: testMessageId('u'), role: 'user', content: 'Prompt' },
+                        },
                       },
                       lifecycleRow(1, 'running'),
                       ...(checkpoint
@@ -203,8 +221,8 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         },
         close: vi.fn(async () => undefined),
       });
-      const session = store.acquire('chat', 'project');
-      const unobserve = store.observe('chat', 'project');
+      const session = store.acquire(testChatId('chat'), 'project');
+      const unobserve = store.observe(testChatId('chat'), 'project');
       const unpublish = store.publishProjectHostConnector('project', connect);
       const output = (): string =>
         session.messages
@@ -218,12 +236,12 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       });
       const identity = {
         sourceGeneration: 'writer-live',
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
       };
-      deliverLive?.('chat', {
+      deliverLive?.(testChatId('chat'), {
         ...identity,
         type: kind === 'text' ? 'text-delta' : 'thinking-delta',
         delta: 'AAAA',
@@ -232,13 +250,17 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       await vi.waitFor(() => {
         expect(output()).toBe('Prompt|AAAA');
       });
-      deliverLive?.('chat', { ...identity, type: kind === 'text' ? 'text-end' : 'thinking-end', content: 'BBBB' });
+      deliverLive?.(testChatId('chat'), {
+        ...identity,
+        type: kind === 'text' ? 'text-end' : 'thinking-end',
+        content: 'BBBB',
+      });
       await vi.waitFor(() => {
         expect(output()).toBe('Prompt|BBBB');
       });
       publishLogRows(
         store,
-        'chat',
+        testChatId('chat'),
         [
           logRow(
             startCursor,
@@ -257,15 +279,15 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       await vi.waitFor(() => {
         expect(output()).toBe('Prompt|BBBB');
       });
-      publishLogRows(store, 'chat', [lifecycleRow(startCursor + 1, 'completed')], startCursor + 1);
+      publishLogRows(store, testChatId('chat'), [lifecycleRow(startCursor + 1, 'completed')], startCursor + 1);
       await vi.waitFor(() => {
-        expect(store.getChatStatus('chat')).toBe('ready');
+        expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
         expect(output()).toBe('Prompt|BBBB');
       });
       expect(hostCommand).not.toHaveBeenCalled();
       unpublish();
       unobserve();
-      store.release('chat');
+      store.release(testChatId('chat'));
     },
   );
 
@@ -296,7 +318,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
               status: 'batch',
               sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
               sourceGeneration: 'writer-live',
-              chatId: 'chat',
+              chatId: testChatId('chat'),
               cursor: parameters[0].cursor,
               nextCursor: seeded ? 3 : 2,
               endCursor: seeded ? 3 : 2,
@@ -305,7 +327,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
                   ? [
                       {
                         ...lifecycleRow(0, 'admitted'),
-                        admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'Prompt' } },
+                        admission: {
+                          kind: 'tau',
+                          turnId: testTurnId('u'),
+                          message: { id: testMessageId('u'), role: 'user', content: 'Prompt' },
+                        },
                       },
                       lifecycleRow(1, 'running'),
                       /* A page that opens mid-run finds text it did not see arrive. */
@@ -314,7 +340,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
                             logRow(2, {
                               type: 'message.appended',
                               message: {
-                                id: 'assistant-0',
+                                id: testMessageId('assistant-0'),
                                 role: 'assistant',
                                 content: [{ type: 'text', text: 'Earlier' }],
                               },
@@ -334,8 +360,8 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         close: vi.fn(async () => undefined),
       });
       const presented = vi.fn<(chatId: string, runId: string, at: number) => Promise<void>>(async () => undefined);
-      const session = store.acquire('chat', 'project');
-      const unobserve = store.observe('chat', 'project');
+      const session = store.acquire(testChatId('chat'), 'project');
+      const unobserve = store.observe(testChatId('chat'), 'project');
       const unpublish = store.publishProjectHostConnector('project', connect, { presented });
       await vi.waitFor(() => {
         expect(deliverLive).toBeDefined();
@@ -343,14 +369,14 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       });
       const identity = {
         sourceGeneration: 'writer-live',
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
       };
       const before = Date.now();
-      deliverLive?.('chat', { ...identity, type: 'text-delta', delta: 'AA', offset: 0 });
-      deliverLive?.('chat', { ...identity, type: 'text-delta', delta: 'BB', offset: 2 });
+      deliverLive?.(testChatId('chat'), { ...identity, type: 'text-delta', delta: 'AA', offset: 0 });
+      deliverLive?.(testChatId('chat'), { ...identity, type: 'text-delta', delta: 'BB', offset: 2 });
       await vi.waitFor(() => {
         expect(visible(session.messages).some((message) => message.text.endsWith('AABB'))).toBe(true);
       });
@@ -365,7 +391,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       }
       unpublish();
       unobserve();
-      store.release('chat');
+      store.release(testChatId('chat'));
       vi.unstubAllGlobals();
     },
   );
@@ -374,90 +400,100 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
    * re-rendered the transcript once per token. */
   it('should coalesce a burst of message updates into one leading and one trailing notification', async () => {
     const store = createStore();
-    store.acquire('chat', 'project');
+    store.acquire(testChatId('chat'), 'project');
     await vi.waitFor(() => {
-      expect(store.get('chat')?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+      expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
     /* T2: the transcript is the fold of the projection, so the burst is a run of live text deltas. */
-    publishLogRows(store, 'chat', [
+    publishLogRows(store, testChatId('chat'), [
       lifecycleRow(0, 'admitted'),
       lifecycleRow(1, 'running'),
-      logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
+      logRow(2, { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Go.' } }),
     ]);
-    const text = { chatId: 'chat', runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
-    store.receiveHostLiveEvent('chat', { type: 'text-start', ...text });
+    const text = {
+      chatId: testChatId('chat'),
+      runId: 'run_1',
+      messageId: testMessageId('step-1'),
+      contentIndex: 0,
+    } as const;
+    store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
     const listener = vi.fn();
-    const unsubscribe = store.subscribeChat('chat', listener);
+    const unsubscribe = store.subscribeChat(testChatId('chat'), listener);
     for (let index = 0; index < 20; index++) {
-      store.receiveHostLiveEvent('chat', { type: 'text-delta', ...text, delta: 'x', offset: index });
+      store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-delta', ...text, delta: 'x', offset: index });
     }
     expect(listener.mock.calls.length).toBeLessThanOrEqual(1);
     // A trailing announcement carries the burst's last delta; a timer still open from the text start may absorb the
     // leading one under load, so at most two wake the subscriber.
     await vi.waitFor(() => {
-      expect(visible(store.get('chat')!.messages).at(-1)?.text).toBe('x'.repeat(20));
+      expect(visible(store.get(testChatId('chat'))!.messages).at(-1)?.text).toBe('x'.repeat(20));
       expect(listener.mock.calls.length).toBeGreaterThanOrEqual(1);
     });
     await new Promise((resolve) => {
       setTimeout(resolve, 120);
     });
     expect(listener.mock.calls.length).toBeLessThanOrEqual(2);
-    expect(visible(store.get('chat')!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
+    expect(visible(store.get(testChatId('chat'))!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
     unsubscribe();
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 
   it('should hold the throttled transcript for a reader the projection topic wakes per live event (D-UI-10)', async () => {
     const store = createStore();
-    store.acquire('chat', 'project');
+    store.acquire(testChatId('chat'), 'project');
     await vi.waitFor(() => {
-      expect(store.get('chat')?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+      expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
-    publishLogRows(store, 'chat', [
+    publishLogRows(store, testChatId('chat'), [
       lifecycleRow(0, 'admitted'),
       lifecycleRow(1, 'running'),
-      logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
+      logRow(2, { type: 'message.appended', message: { id: testMessageId('user-1'), role: 'user', content: 'Go.' } }),
     ]);
-    const text = { chatId: 'chat', runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
-    store.receiveHostLiveEvent('chat', { type: 'text-start', ...text });
+    const text = {
+      chatId: testChatId('chat'),
+      runId: 'run_1',
+      messageId: testMessageId('step-1'),
+      contentIndex: 0,
+    } as const;
+    store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
     /* A `useChatSelector` reader: subscribed to both topics, reading the transcript whenever either wakes it. */
     const seen = new Set<unknown>();
     const read = (): void => {
-      seen.add(store.get('chat')!.messages);
+      seen.add(store.get(testChatId('chat'))!.messages);
     };
     read();
     seen.clear();
-    const unsubscribeChat = store.subscribeChat('chat', read);
-    const unsubscribeProjection = store.subscribeProjection('chat', read);
+    const unsubscribeChat = store.subscribeChat(testChatId('chat'), read);
+    const unsubscribeProjection = store.subscribeProjection(testChatId('chat'), read);
     for (let index = 0; index < 20; index++) {
-      store.receiveHostLiveEvent('chat', { type: 'text-delta', ...text, delta: 'x', offset: index });
+      store.receiveHostLiveEvent(testChatId('chat'), { type: 'text-delta', ...text, delta: 'x', offset: index });
     }
     expect(seen.size).toBeLessThanOrEqual(1);
     await new Promise((resolve) => {
       setTimeout(resolve, 120);
     });
     expect(seen.size).toBeLessThanOrEqual(2);
-    expect(visible(store.get('chat')!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
+    expect(visible(store.get(testChatId('chat'))!.messages).at(-1)).toEqual({ id: 'run_1', text: 'x'.repeat(20) });
     unsubscribeChat();
     unsubscribeProjection();
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 
   it('keeps durable steering between preceding and subsequent output throughout live delivery', async () => {
     const store = createStore();
-    const session = store.acquire('chat', 'project');
-    const user = { id: 'original', role: 'user', content: 'Make a part' };
+    const session = store.acquire(testChatId('chat'), 'project');
+    const user = { id: testMessageId('original'), role: 'user', content: 'Make a part' };
     const snapshots: Array<ReturnType<typeof visible>> = [];
-    const unsubscribe = store.subscribeChat('chat', () => {
+    const unsubscribe = store.subscribeChat(testChatId('chat'), () => {
       snapshots.push(visible(session.messages));
     });
-    publishLogRows(store, 'chat', [
+    publishLogRows(store, testChatId('chat'), [
       {
         ...lifecycleRow(0, 'admitted'),
         admission: { kind: 'tau', turnId: user.id, message: user },
@@ -466,7 +502,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       logRow(2, {
         type: 'message.appended',
         message: {
-          id: 'before',
+          id: testMessageId('before'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Before steering' }],
         },
@@ -480,11 +516,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     });
     publishLogRows(
       store,
-      'chat',
+      testChatId('chat'),
       [
         logRow(3, {
           type: 'message.appended',
-          message: { id: 'steer:command', role: 'user', content: 'Use PETG' },
+          message: { id: testMessageId('steer:command'), role: 'user', content: 'Use PETG' },
         }),
       ],
       3,
@@ -498,12 +534,12 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     });
     publishLogRows(
       store,
-      'chat',
+      testChatId('chat'),
       [
         logRow(4, {
           type: 'message.appended',
           message: {
-            id: 'after',
+            id: testMessageId('after'),
             role: 'assistant',
             content: [{ type: 'text', text: 'After steering' }],
           },
@@ -519,9 +555,9 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         { id: 'run_1:steer:command', text: 'After steering' },
       ]);
     });
-    publishLogRows(store, 'chat', [lifecycleRow(5, 'completed')], 5);
+    publishLogRows(store, testChatId('chat'), [lifecycleRow(5, 'completed')], 5);
     await vi.waitFor(() => {
-      expect(store.getChatStatus('chat')).toBe('ready');
+      expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
     });
     expect(snapshots.every((snapshot) => new Set(snapshot.map((message) => message.id)).size === snapshot.length)).toBe(
       true,
@@ -534,14 +570,14 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
     ]);
     expect(snapshots.length).toBeGreaterThan(0);
     unsubscribe();
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 
   it('should show no answer for a new run until its canonical input is available', async () => {
     const store = createStore();
-    const session = store.acquire('chat', 'project');
-    const first = { id: 'original', role: 'user', content: 'Which printer?' };
-    publishLogRows(store, 'chat', [
+    const session = store.acquire(testChatId('chat'), 'project');
+    const first = { id: testMessageId('original'), role: 'user', content: 'Which printer?' };
+    publishLogRows(store, testChatId('chat'), [
       {
         ...lifecycleRow(0, 'admitted'),
         admission: { kind: 'tau', turnId: first.id, message: first },
@@ -550,7 +586,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       logRow(2, {
         type: 'message.appended',
         message: {
-          id: 'before',
+          id: testMessageId('before'),
           role: 'assistant',
           content: [{ type: 'text', text: 'Use X1C' }],
         },
@@ -563,7 +599,12 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         { id: 'run_1', text: 'Use X1C' },
       ]);
     });
-    publishLogRows(store, 'chat', [lifecycleRow(4, 'admitted', 'next'), lifecycleRow(5, 'running', 'next')], 4);
+    publishLogRows(
+      store,
+      testChatId('chat'),
+      [lifecycleRow(4, 'admitted', 'next'), lifecycleRow(5, 'running', 'next')],
+      4,
+    );
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 20);
     });
@@ -571,16 +612,16 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       { id: 'original', text: 'Which printer?' },
       { id: 'run_1', text: 'Use X1C' },
     ]);
-    expect(store.getChatStatus('chat')).toBe('streaming');
+    expect(store.getChatStatus(testChatId('chat'))).toBe('streaming');
     publishLogRows(
       store,
-      'chat',
+      testChatId('chat'),
       [
         logRow(6, {
           runId: 'next',
           type: 'message.appended',
           message: {
-            id: 'next-user',
+            id: testMessageId('next-user'),
             role: 'user',
             content: 'What other printers?',
           },
@@ -589,7 +630,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
           runId: 'next',
           type: 'message.appended',
           message: {
-            id: 'after',
+            id: testMessageId('after'),
             role: 'assistant',
             content: [{ type: 'text', text: 'A1 is available' }],
           },
@@ -606,6 +647,6 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         'A1 is available',
       ]);
     });
-    store.release('chat');
+    store.release(testChatId('chat'));
   });
 });

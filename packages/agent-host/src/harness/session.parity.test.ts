@@ -29,6 +29,8 @@ import {
   createGatewayModelTransport,
   GatewayModelTransportError,
 } from '#transport/gateway-model-transport.js';
+import { testChatId, testMessageId, testModelAttemptId, testToolCallId, testTurnId } from '#test/wire-ids.fixture.js';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 const usage = (input: number, output: number): Usage => ({
   input,
@@ -49,9 +51,9 @@ const seedHistory = (): AgentLogEvent[] => {
     runId: 'run-1',
   });
   for (let index = 0; index < 7; index++) {
-    const toolCallId = `old-call-${index}`;
+    const toolCallId = testToolCallId(`old-call-${index}`);
     const assistant: ProviderMessage = {
-      id: `old-assistant-${index}`,
+      id: testMessageId(`old-assistant-${index}`),
       role: 'assistant',
       content: [
         {
@@ -75,7 +77,7 @@ const seedHistory = (): AgentLogEvent[] => {
         ...base(events.length + 1),
         type: 'message.appended',
         message: {
-          id: `old-input-${index}`,
+          id: testMessageId(`old-input-${index}`),
           role: 'tool-input',
           toolCallId,
           toolName: 'read_file',
@@ -86,7 +88,7 @@ const seedHistory = (): AgentLogEvent[] => {
         ...base(events.length + 2),
         type: 'message.appended',
         message: {
-          id: `old-output-${index}`,
+          id: testMessageId(`old-output-${index}`),
           role: 'tool-output',
           toolCallId,
           toolName: 'read_file',
@@ -120,7 +122,7 @@ class DeterministicToolCallingTransport implements ModelTransport {
     if (this.primaryCalls === 1) {
       yield {
         type: 'tool-input',
-        toolCallId: 'new-call-1',
+        toolCallId: testToolCallId('new-call-1'),
         toolName: 'read_file',
         input: { targetFile: '/cached.ts' },
       };
@@ -146,7 +148,7 @@ describe('pi full-turn parity fixture', () => {
         recordedAt: '2026-09-01T00:00:00.000Z',
         runId: 'run-lost-result',
         type: 'model.invocation-prepared',
-        attemptId: 'attempt-lost-result',
+        attemptId: testModelAttemptId('attempt-lost-result'),
         purpose: 'generation',
         modelId: 'stub-model',
       },
@@ -157,7 +159,7 @@ describe('pi full-turn parity fixture', () => {
         recordedAt: '2026-09-01T00:00:01.000Z',
         runId: 'run-lost-result',
         type: 'model.invocation-bound',
-        attemptId: 'attempt-lost-result',
+        attemptId: testModelAttemptId('attempt-lost-result'),
         operationId: 'operation-lost-result',
         status: 'pending',
       },
@@ -168,7 +170,7 @@ describe('pi full-turn parity fixture', () => {
     const resolveInvocation = vi.fn(async (): Promise<InvocationResolution> => ({ status: 'pending' }));
     const resume = async (resumedLog: typeof log, suffix: string): Promise<AgentRunOutcome> => {
       const session = await createAgentSession({
-        chatId: 'chat-lost-result',
+        chatId: testChatId('chat-lost-result'),
         runId: 'run-lost-result',
         leaderEpoch: 'epoch-1',
         systemPrompt: 'system',
@@ -185,14 +187,14 @@ describe('pi full-turn parity fixture', () => {
       });
 
       return session.prompt({
-        id: `user-lost-result-${suffix}`,
+        id: testMessageId(`user-lost-result-${suffix}`),
         role: 'user',
         content: 'continue',
       });
     };
     await expect(resume(log, 'first')).resolves.toMatchObject({
       outcome: 'failed',
-      failure: { code: 'MODEL_ATTEMPT_PENDING', details: { attemptId: 'attempt-lost-result' } },
+      failure: { code: 'MODEL_ATTEMPT_PENDING', details: { attemptId: testModelAttemptId('attempt-lost-result') } },
     });
     const firstEvents = await log.read();
     await resume(await createMemoryEventLog(firstEvents.slice(0, 2)), 'second');
@@ -215,7 +217,7 @@ describe('pi full-turn parity fixture', () => {
           recordedAt: '2026-09-01T00:00:00.000Z',
           runId: 'run-refused',
           type: 'model.invocation-prepared',
-          attemptId: 'attempt-refused',
+          attemptId: testModelAttemptId('attempt-refused'),
           purpose,
           modelId: 'stub-model',
         },
@@ -223,7 +225,7 @@ describe('pi full-turn parity fixture', () => {
       const attempts: string[] = [];
       const resolveInvocation = vi.fn(async (): Promise<InvocationResolution> => ({ status: 'voided' }));
       const session = await createAgentSession({
-        chatId: 'chat-refused',
+        chatId: testChatId('chat-refused'),
         runId: 'run-refused',
         leaderEpoch: 'epoch-1',
         systemPrompt: 'system',
@@ -241,7 +243,7 @@ describe('pi full-turn parity fixture', () => {
         eventLog: log,
       });
 
-      await session.prompt({ id: 'user-refused', role: 'user', content: 'continue' });
+      await session.prompt({ id: testMessageId('user-refused'), role: 'user', content: 'continue' });
 
       expect(resolveInvocation).toHaveBeenCalledWith('attempt-refused');
       /* The next key is deterministic: `${runId}:${attempt}:${position}` (RA-R11). */
@@ -250,7 +252,7 @@ describe('pi full-turn parity fixture', () => {
       expect(events.filter((event) => event.type === 'model.invocation-prepared')).toHaveLength(2);
       /* The void is recorded before the next prepared row (ChargeAfterRecordedLoss). */
       const settled = events.findIndex((event) => event.type === 'model.invocation-settled');
-      expect(events[settled]).toMatchObject({ attemptId: 'attempt-refused', outcome: 'voided' });
+      expect(events[settled]).toMatchObject({ attemptId: testModelAttemptId('attempt-refused'), outcome: 'voided' });
       expect(settled).toBeLessThan(events.findLastIndex((event) => event.type === 'model.invocation-prepared'));
       expect(events.filter((event) => event.type === 'model.invocation-bound')).toHaveLength(1);
     },
@@ -270,7 +272,7 @@ describe('pi full-turn parity fixture', () => {
       },
     };
     const session = await createAgentSession({
-      chatId: 'chat-bound',
+      chatId: testChatId('chat-bound'),
       runId: 'run-bound',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -289,7 +291,7 @@ describe('pi full-turn parity fixture', () => {
       eventLog,
     });
 
-    await session.prompt({ id: 'user-bound', role: 'user', content: 'hi' });
+    await session.prompt({ id: testMessageId('user-bound'), role: 'user', content: 'hi' });
 
     const events = await stored.read();
     const bound = events.findIndex((event) => event.type === 'model.invocation-bound');
@@ -309,7 +311,7 @@ describe('pi full-turn parity fixture', () => {
     });
     const sent: boolean[] = [];
     const session = await createAgentSession({
-      chatId: 'chat-barrier',
+      chatId: testChatId('chat-barrier'),
       runId: 'run-barrier',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -327,7 +329,7 @@ describe('pi full-turn parity fixture', () => {
       durable,
     });
 
-    const ended = session.prompt({ id: 'user-barrier', role: 'user', content: 'hi' });
+    const ended = session.prompt({ id: testMessageId('user-barrier'), role: 'user', content: 'hi' });
     await vi.waitFor(() => {
       expect(durable).toHaveBeenCalled();
     });
@@ -344,7 +346,7 @@ describe('pi full-turn parity fixture', () => {
     const eventLog = await createMemoryEventLog();
     let calls = 0;
     const session = await createAgentSession({
-      chatId: 'chat-undurable',
+      chatId: testChatId('chat-undurable'),
       runId: 'run-undurable',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -367,7 +369,9 @@ describe('pi full-turn parity fixture', () => {
       },
     });
 
-    await expect(session.prompt({ id: 'user-undurable', role: 'user', content: 'hi' })).resolves.toMatchObject({
+    await expect(
+      session.prompt({ id: testMessageId('user-undurable'), role: 'user', content: 'hi' }),
+    ).resolves.toMatchObject({
       outcome: 'failed',
       failure: { code: 'LOG_POISONED' },
     });
@@ -385,7 +389,7 @@ describe('pi full-turn parity fixture', () => {
       },
     };
     const session = await createAgentSession({
-      chatId: 'chat-unbound',
+      chatId: testChatId('chat-unbound'),
       runId: 'run-unbound',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -402,7 +406,7 @@ describe('pi full-turn parity fixture', () => {
       eventLog,
     });
 
-    await session.prompt({ id: 'user-unbound', role: 'user', content: 'hi' });
+    await session.prompt({ id: testMessageId('user-unbound'), role: 'user', content: 'hi' });
 
     const events = await stored.read();
     expect(events.some((event) => event.type === 'model.invocation-bound')).toBe(false);
@@ -428,7 +432,7 @@ describe('pi full-turn parity fixture', () => {
       yield { type: 'completed', stopReason: 'stop' } as const;
     });
     const session = await createAgentSession({
-      chatId: 'chat-append-failure',
+      chatId: testChatId('chat-append-failure'),
       runId: 'run-append-failure',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -442,7 +446,7 @@ describe('pi full-turn parity fixture', () => {
     });
 
     await session.prompt({
-      id: 'user-append-failure',
+      id: testMessageId('user-append-failure'),
       role: 'user',
       content: 'continue',
     });
@@ -467,7 +471,7 @@ describe('pi full-turn parity fixture', () => {
         if (calls === 1) {
           yield {
             type: 'tool-input',
-            toolCallId: 'call-1',
+            toolCallId: testToolCallId('call-1'),
             toolName: 'inspect',
             input: {},
           };
@@ -479,7 +483,7 @@ describe('pi full-turn parity fixture', () => {
       },
     };
     const fundedSession = await createAgentSession({
-      chatId: 'chat-funded-steps',
+      chatId: testChatId('chat-funded-steps'),
       runId: 'run-funded-steps',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -499,7 +503,7 @@ describe('pi full-turn parity fixture', () => {
       eventLog: fundedLog,
     });
     await fundedSession.prompt({
-      id: 'user-funded-steps',
+      id: testMessageId('user-funded-steps'),
       role: 'user',
       content: 'inspect',
     });
@@ -510,7 +514,7 @@ describe('pi full-turn parity fixture', () => {
     const localLog = await createMemoryEventLog();
     const localRequests: ModelStreamRequest[] = [];
     const localSession = await createAgentSession({
-      chatId: 'chat-local',
+      chatId: testChatId('chat-local'),
       runId: 'run-local',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -527,7 +531,7 @@ describe('pi full-turn parity fixture', () => {
       eventLog: localLog,
     });
     await localSession.prompt({
-      id: 'user-local',
+      id: testMessageId('user-local'),
       role: 'user',
       content: 'local',
     });
@@ -546,7 +550,7 @@ describe('pi full-turn parity fixture', () => {
       return { content: 'ok', isError: false };
     });
     const session = await createAgentSession({
-      chatId: 'eager-chat',
+      chatId: testChatId('eager-chat'),
       runId: 'eager-run',
       leaderEpoch: 'eager-epoch',
       systemPrompt: 'system',
@@ -559,21 +563,31 @@ describe('pi full-turn parity fixture', () => {
             yield { type: 'completed', stopReason: 'stop' };
             return;
           }
-          yield { type: 'tool-input-start', contentIndex: 0, toolCallId: 'call-a', toolName: 'read_file' };
+          yield {
+            type: 'tool-input-start',
+            contentIndex: 0,
+            toolCallId: testToolCallId('call-a'),
+            toolName: 'read_file',
+          };
           yield {
             type: 'tool-input',
             contentIndex: 0,
-            toolCallId: 'call-a',
+            toolCallId: testToolCallId('call-a'),
             toolName: 'read_file',
             input: { targetFile: 'a.ts' },
           };
-          yield { type: 'tool-input-start', contentIndex: 1, toolCallId: 'call-b', toolName: 'read_file' };
+          yield {
+            type: 'tool-input-start',
+            contentIndex: 1,
+            toolCallId: testToolCallId('call-b'),
+            toolName: 'read_file',
+          };
           held.resolve();
           await release.promise;
           yield {
             type: 'tool-input',
             contentIndex: 1,
-            toolCallId: 'call-b',
+            toolCallId: testToolCallId('call-b'),
             toolName: 'read_file',
             input: { targetFile: 'b.ts' },
           };
@@ -602,21 +616,21 @@ describe('pi full-turn parity fixture', () => {
       eventLog: await createMemoryEventLog(),
     });
 
-    const prompt = session.prompt({ id: 'eager-user', role: 'user', content: 'read both' });
+    const prompt = session.prompt({ id: testMessageId('eager-user'), role: 'user', content: 'read both' });
     await held.promise;
     await vi.waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ toolCallId: 'call-a' }));
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ toolCallId: testToolCallId('call-a') }));
     });
     expect(live).toContainEqual(
       expect.objectContaining({
         type: 'tool-output-update',
-        toolCallId: 'call-a',
+        toolCallId: testToolCallId('call-a'),
         toolName: 'read_file',
         output: 'call-a:halfway',
         isError: false,
       }),
     );
-    expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ toolCallId: 'call-b' }));
+    expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ toolCallId: testToolCallId('call-b') }));
     release.resolve();
     await prompt;
 
@@ -630,7 +644,7 @@ describe('pi full-turn parity fixture', () => {
     const log = await createMemoryEventLog();
     let calls = 0;
     const session = await createAgentSession({
-      chatId: 'prestart-checkpoint',
+      chatId: testChatId('prestart-checkpoint'),
       runId: 'prestart-checkpoint',
       leaderEpoch: 'prestart-checkpoint',
       systemPrompt: 'system',
@@ -643,7 +657,7 @@ describe('pi full-turn parity fixture', () => {
             yield { type: 'text-delta', text: 'Reading.' } as const;
             yield {
               type: 'tool-input',
-              toolCallId: 'eager-call',
+              toolCallId: testToolCallId('eager-call'),
               toolName: 'read_file',
               input: { targetFile: 'main.ts' },
             } as const;
@@ -671,7 +685,7 @@ describe('pi full-turn parity fixture', () => {
       },
       eventLog: log,
     });
-    await session.prompt({ id: 'prestart-user', role: 'user', content: 'read' });
+    await session.prompt({ id: testMessageId('prestart-user'), role: 'user', content: 'read' });
     const events = await log.read();
     await session.close();
 
@@ -711,7 +725,7 @@ describe('pi full-turn parity fixture', () => {
       let calls = 0;
       const log = eventLog ?? (await createMemoryEventLog());
       const session = await createAgentSession({
-        chatId: `eager-guard-${JSON.stringify(input)}`,
+        chatId: testChatId('eager-guard'),
         runId: `eager-guard-${JSON.stringify(input)}`,
         leaderEpoch: 'eager-guard',
         systemPrompt: 'system',
@@ -721,7 +735,12 @@ describe('pi full-turn parity fixture', () => {
           async *stream() {
             calls++;
             if (calls === 1) {
-              yield { type: 'tool-input', toolCallId: 'guarded-call', toolName: 'read_file', input } as const;
+              yield {
+                type: 'tool-input',
+                toolCallId: testToolCallId('guarded-call'),
+                toolName: 'read_file',
+                input,
+              } as const;
               yield { type: 'completed', stopReason: 'toolUse' } as const;
               return;
             }
@@ -731,7 +750,7 @@ describe('pi full-turn parity fixture', () => {
         toolRegistry: { list: () => [definition], invoke },
         eventLog: log,
       });
-      await session.prompt({ id: 'guard-user', role: 'user', content: 'read' });
+      await session.prompt({ id: testMessageId('guard-user'), role: 'user', content: 'read' });
       await session.close();
       return invoke;
     };
@@ -782,7 +801,7 @@ describe('pi full-turn parity fixture', () => {
     let tick = 0;
     const compactions: string[] = [];
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'You are a CAD agent.',
@@ -807,7 +826,7 @@ describe('pi full-turn parity fixture', () => {
     });
 
     await session.prompt({
-      id: 'turn-1',
+      id: testMessageId('turn-1'),
       role: 'user',
       content: 'Read the cached file and finish.',
     });
@@ -816,10 +835,10 @@ describe('pi full-turn parity fixture', () => {
     const snapshot = await session.snapshot();
     const replay = reduceEventLog(parseEventLog(events.map((event) => serializeLogEvent(event)).join('')));
     const toolInput = snapshot.messages.find(
-      (message) => message.role === 'tool-input' && message.toolCallId === 'new-call-1',
+      (message) => message.role === 'tool-input' && message.toolCallId === testToolCallId('new-call-1'),
     );
     const toolOutput = snapshot.messages.find(
-      (message) => message.role === 'tool-output' && message.toolCallId === 'new-call-1',
+      (message) => message.role === 'tool-output' && message.toolCallId === testToolCallId('new-call-1'),
     );
     const final = snapshot.messages.findLast((message) => message.role === 'assistant');
     const healedAssistant = snapshot.messages.find(
@@ -849,7 +868,7 @@ describe('pi full-turn parity fixture', () => {
       safeguardEvents[0]?.type === 'safeguard.recorded' && safeguardEvents[0].action === 'nudge'
         ? safeguardEvents[0].message.id
         : '',
-    ).toMatch(/^tau:safeguard:/u);
+    ).toMatch(/^tau:safeguard:[\da-f]{16}:/u);
     expect(safeguardMessage?.role).toBe('user');
     expect(JSON.stringify(safeguardMessage?.metadata?.tauInternal)).toContain('"kind":"safeguard"');
     expect(JSON.stringify(safeguardMessage?.metadata?.tauInternal)).toContain('"pruning":"preserve-until-compaction"');
@@ -880,7 +899,7 @@ describe('pi full-turn parity fixture', () => {
     expect(snapshot).toMatchObject({
       chatId: 'chat-1',
       runId: 'run-1',
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       state: 'completed',
     });
     await session.close();
@@ -903,7 +922,7 @@ describe('pi full-turn parity fixture', () => {
       invoke: async () => ({ content: null, isError: false }),
     };
     const first = await createAgentSession({
-      chatId: 'chat-consecutive',
+      chatId: testChatId('chat-consecutive'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'committed system',
@@ -914,11 +933,11 @@ describe('pi full-turn parity fixture', () => {
       createId: () => 'run-1-message-0',
       now: () => new Date('2026-09-01T00:00:00.000Z'),
     });
-    await first.prompt({ id: 'turn-1', role: 'user', content: 'first turn' });
+    await first.prompt({ id: testMessageId('turn-1'), role: 'user', content: 'first turn' });
     await first.close();
 
     const second = await createAgentSession({
-      chatId: 'chat-consecutive',
+      chatId: testChatId('chat-consecutive'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'committed system',
@@ -929,20 +948,20 @@ describe('pi full-turn parity fixture', () => {
       createId: () => 'run-2-message-0',
       now: () => new Date('2026-09-01T00:00:01.000Z'),
     });
-    await second.prompt({ id: 'turn-2', role: 'user', content: 'second turn' });
+    await second.prompt({ id: testMessageId('turn-2'), role: 'user', content: 'second turn' });
 
     expect(requests[1]?.systemPrompt).toBe('committed system');
     const priorTimestamp = requests[1]?.messages[1]?.metadata?.timestamp;
     expect(typeof priorTimestamp).toBe('number');
     expect(requests[1]?.messages).toEqual([
       {
-        id: 'turn-1',
+        id: testMessageId('turn-1'),
         role: 'user',
         content: 'first turn',
         metadata: { timestamp: 0 },
       },
       {
-        id: 'run-1-message-0',
+        id: testMessageId('run-1-message-0'),
         role: 'assistant',
         content: [{ type: 'text', text: 'first answer' }],
         metadata: {
@@ -968,7 +987,7 @@ describe('pi full-turn parity fixture', () => {
         },
       },
       {
-        id: 'turn-2',
+        id: testMessageId('turn-2'),
         role: 'user',
         content: 'second turn',
         metadata: { timestamp: 0 },
@@ -991,7 +1010,7 @@ describe('pi full-turn parity fixture', () => {
       status: 503,
     });
     const session = await createAgentSession({
-      chatId: 'chat-failed',
+      chatId: testChatId('chat-failed'),
       runId: 'run-failed',
       leaderEpoch: 'epoch-failed',
       systemPrompt: 'You are a CAD agent.',
@@ -1013,7 +1032,7 @@ describe('pi full-turn parity fixture', () => {
     });
 
     const outcome = await session.prompt({
-      id: 'turn-failed',
+      id: testMessageId('turn-failed'),
       role: 'user',
       content: 'build a drone',
     });
@@ -1036,7 +1055,7 @@ describe('pi full-turn parity fixture', () => {
   it('should report an abort with no failure detail so the UI keeps its own abort copy', async () => {
     const log = await createMemoryEventLog();
     const session = await createAgentSession({
-      chatId: 'chat-cancelled',
+      chatId: testChatId('chat-cancelled'),
       runId: 'run-cancelled',
       leaderEpoch: 'epoch-cancelled',
       systemPrompt: 'You are a CAD agent.',
@@ -1062,7 +1081,7 @@ describe('pi full-turn parity fixture', () => {
     });
 
     const pending = session.prompt({
-      id: 'turn-cancelled',
+      id: testMessageId('turn-cancelled'),
       role: 'user',
       content: 'build a drone',
     });
@@ -1079,7 +1098,7 @@ describe('pi full-turn parity fixture', () => {
     const log = await createMemoryEventLog();
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
-      chatId: 'chat-context',
+      chatId: testChatId('chat-context'),
       runId: 'run-context',
       leaderEpoch: 'epoch-context',
       systemPrompt: 'static system\n\ndynamic system',
@@ -1123,7 +1142,7 @@ describe('pi full-turn parity fixture', () => {
       now: () => new Date('2026-09-01T00:00:00.000Z'),
     });
     await session.prompt({
-      id: 'turn-context',
+      id: testMessageId('turn-context'),
       role: 'user',
       content: 'Build it.',
     });
@@ -1153,16 +1172,17 @@ describe('pi full-turn parity fixture', () => {
       }),
       { type: 'text', text: 'dynamic system' },
     ]);
-    expect(projection.context.initialMessages.find((message) => message.id === 'tau:client-memory')?.content).toContain(
-      'Use millimetres.',
-    );
     expect(
-      projection.context.initialMessages.find((message) => message.id === 'tau:recent-skills:chat-context:summary')
-        ?.content,
+      projection.context.initialMessages.find((message) => message.id === testMessageId('tau:client-memory'))?.content,
+    ).toContain('Use millimetres.');
+    expect(
+      projection.context.initialMessages.find(
+        (message) => message.id === testMessageId('tau:recent-skills:chat-context:summary'),
+      )?.content,
     ).toContain('skill://brep');
     expect(
       projection.context.postCompactionMessages.find(
-        (message) => message.id === 'tau:recent-skills:chat-context:content',
+        (message) => message.id === testMessageId('tau:recent-skills:chat-context:content'),
       )?.content,
     ).toContain('Exact BRep instructions.');
     expect(requests[0]?.systemPrompt).toContain('**brep**');
@@ -1174,7 +1194,7 @@ describe('pi full-turn parity fixture', () => {
 
   it('should rebuild the first model call from its committed context instead of ambient options', async () => {
     const contextMessage: ProviderMessage = {
-      id: 'tau:client-memory',
+      id: testMessageId('tau:client-memory'),
       role: 'user',
       content: '<system-reminder>committed memory</system-reminder>',
       metadata: {
@@ -1195,7 +1215,7 @@ describe('pi full-turn parity fixture', () => {
         sequence: 1,
         retainedMessageIds: [],
         message: {
-          id: 'committed-turn',
+          id: testMessageId('committed-turn'),
           role: 'user',
           content: 'continue committed turn',
         },
@@ -1211,7 +1231,7 @@ describe('pi full-turn parity fixture', () => {
     const log = await createMemoryEventLog(seeded);
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'ambient replacement system',
@@ -1236,7 +1256,7 @@ describe('pi full-turn parity fixture', () => {
     expect(requests[0]?.messages).toEqual([
       contextMessage,
       {
-        id: 'committed-turn',
+        id: testMessageId('committed-turn'),
         role: 'user',
         content: 'continue committed turn',
         metadata: { timestamp: 0 },
@@ -1250,7 +1270,7 @@ describe('pi full-turn parity fixture', () => {
    * session sends the committed post-compaction context. */
   it('should send the post-compaction context when a resumed history already holds a summary', async () => {
     const context = (text: string): ProviderMessage => ({
-      id: 'tau:client-memory',
+      id: testMessageId('tau:client-memory'),
       role: 'user',
       content: `<system-reminder>${text}</system-reminder>`,
       metadata: { tauInternal: { kind: 'client-memory', pruning: 'replace-by-id' } },
@@ -1268,7 +1288,7 @@ describe('pi full-turn parity fixture', () => {
         type: 'turn.history-projection-committed',
         sequence: 1,
         retainedMessageIds: [],
-        message: { id: 'committed-turn', role: 'user', content: 'continue committed turn' },
+        message: { id: testMessageId('committed-turn'), role: 'user', content: 'continue committed turn' },
         context: {
           version: 1,
           systemPrompt: 'committed system',
@@ -1281,13 +1301,13 @@ describe('pi full-turn parity fixture', () => {
         ...eventBase,
         type: 'history.compacted',
         sequence: 3,
-        evictedMessageIds: ['committed-turn'],
-        summary: { id: 'summary-1', role: 'user', content: '<summary>\nEarlier work.\n</summary>' },
+        evictedMessageIds: [testMessageId('committed-turn')],
+        summary: { id: testMessageId('summary-1'), role: 'user', content: '<summary>\nEarlier work.\n</summary>' },
       },
     ] as AgentLogEvent[];
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'ambient system',
@@ -1324,7 +1344,7 @@ describe('pi full-turn parity fixture', () => {
         type: 'message.appended',
         sequence,
         message: {
-          id: `history-${sequence}`,
+          id: testMessageId(`history-${sequence}`),
           role: 'user',
           content: String(sequence).repeat(4000),
         },
@@ -1344,10 +1364,10 @@ describe('pi full-turn parity fixture', () => {
         type: 'turn.history-projection-committed',
         sequence: 9,
         retainedMessageIds: history.map((event) =>
-          event.type === 'message.appended' ? event.message.id : 'unreachable',
+          event.type === 'message.appended' ? event.message.id : testMessageId('unreachable'),
         ),
         message: {
-          id: 'durable-turn',
+          id: testMessageId('durable-turn'),
           role: 'user',
           content: 'resume this turn',
         },
@@ -1370,7 +1390,7 @@ describe('pi full-turn parity fixture', () => {
     ]);
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
-      chatId: 'durable-model-chat',
+      chatId: testChatId('durable-model-chat'),
       runId: 'durable-model-run',
       leaderEpoch: 'durable-model-epoch',
       systemPrompt: 'ambient system',
@@ -1435,7 +1455,7 @@ describe('pi full-turn parity fixture', () => {
       runId: 'history-run',
       type: 'message.appended',
       message: {
-        id: `history-${sequence}`,
+        id: testMessageId(`history-${sequence}`),
         role: 'user',
         content: String(sequence).repeat(4000),
       },
@@ -1443,7 +1463,7 @@ describe('pi full-turn parity fixture', () => {
     const log = await createMemoryEventLog(initial);
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
-      chatId: 'chat-summary-stop',
+      chatId: testChatId('chat-summary-stop'),
       runId: 'run-summary-stop',
       leaderEpoch: 'summary-epoch',
       systemPrompt: 'system',
@@ -1471,7 +1491,7 @@ describe('pi full-turn parity fixture', () => {
     });
 
     await session.prompt({
-      id: 'summary-turn',
+      id: testMessageId('summary-turn'),
       role: 'user',
       content: 'continue after summary',
     });
@@ -1506,7 +1526,7 @@ describe('pi full-turn parity fixture', () => {
       recordedAt: '2026-09-01T00:00:00.000Z',
       runId: 'history-run',
       type: 'message.appended',
-      message: { id: `history-${sequence}`, role: 'user', content: String(sequence).repeat(4000) },
+      message: { id: testMessageId(`history-${sequence}`), role: 'user', content: String(sequence).repeat(4000) },
     }));
     const stored = await createMemoryEventLog(initial);
     const preparing = Promise.withResolvers<void>();
@@ -1517,7 +1537,7 @@ describe('pi full-turn parity fixture', () => {
       yield { type: 'completed', stopReason: 'stop' };
     });
     const session = await createAgentSession({
-      chatId: 'chat-cancel-compaction',
+      chatId: testChatId('chat-cancel-compaction'),
       runId: 'run-cancel-compaction',
       leaderEpoch: 'cancel-epoch',
       systemPrompt: 'system',
@@ -1536,7 +1556,7 @@ describe('pi full-turn parity fixture', () => {
       },
     });
 
-    const running = session.prompt({ id: 'cancel-turn', role: 'user', content: 'Stop.' });
+    const running = session.prompt({ id: testMessageId('cancel-turn'), role: 'user', content: 'Stop.' });
     await preparing.promise;
     session.abort();
     release.resolve();
@@ -1551,7 +1571,7 @@ describe('pi full-turn parity fixture', () => {
 
 /* W7.r1 finding 11 (RV5-F2): the funding account is read, and checked against every open attempt, before any lookup. */
 describe('model attempts another account funded', () => {
-  const prepared = (sequence: number, attemptId: string, principal: string): AgentLogEvent => ({
+  const prepared = (sequence: number, attemptId: ModelAttemptId, principal: string): AgentLogEvent => ({
     version: 1,
     leaderEpoch: 'epoch-1',
     sequence,
@@ -1582,7 +1602,7 @@ describe('model attempts another account funded', () => {
       resolveInvocation: async () => resolveInvocation(),
     };
     const session = await createAgentSession({
-      chatId: 'chat-accounts',
+      chatId: testChatId('chat-accounts'),
       runId: 'run-accounts',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -1591,21 +1611,21 @@ describe('model attempts another account funded', () => {
       toolRegistry: { list: () => [], invoke: vi.fn() },
       eventLog: log,
     });
-    const outcome = await session.prompt({ id: 'user-accounts', role: 'user', content: 'continue' });
+    const outcome = await session.prompt({ id: testMessageId('user-accounts'), role: 'user', content: 'continue' });
     return { outcome, resolveInvocation, stream };
   };
 
   it('should refuse MODEL_ATTEMPT_OTHER_ACCOUNT before recording an earlier attempt of its own', async () => {
     const log = await createMemoryEventLog([
-      prepared(0, 'attempt-own', 'account-a'),
-      prepared(1, 'attempt-other', 'account-b'),
+      prepared(0, testModelAttemptId('attempt-own'), 'account-a'),
+      prepared(1, testModelAttemptId('attempt-other'), 'account-b'),
     ]);
 
     const { outcome, resolveInvocation, stream } = await prompt(log, async () => 'account-a');
 
     expect(outcome).toMatchObject({
       outcome: 'failed',
-      failure: { code: 'MODEL_ATTEMPT_OTHER_ACCOUNT', details: { attemptId: 'attempt-other' } },
+      failure: { code: 'MODEL_ATTEMPT_OTHER_ACCOUNT', details: { attemptId: testModelAttemptId('attempt-other') } },
     });
     expect(resolveInvocation).not.toHaveBeenCalled();
     expect(stream).not.toHaveBeenCalled();
@@ -1614,7 +1634,7 @@ describe('model attempts another account funded', () => {
   });
 
   it('should refuse UNAUTHENTICATED when the funding account cannot be read', async () => {
-    const log = await createMemoryEventLog([prepared(0, 'attempt-own', 'account-a')]);
+    const log = await createMemoryEventLog([prepared(0, testModelAttemptId('attempt-own'), 'account-a')]);
 
     const { outcome, resolveInvocation } = await prompt(log, async () => {
       throw new Error('The session expired.');
@@ -1628,7 +1648,7 @@ describe('model attempts another account funded', () => {
 describe('transport stream state', () => {
   it('should stop before requesting a model when cancellation lands during invocation preparation', async () => {
     const preparing = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<string>();
+    const release = Promise.withResolvers<ModelAttemptId>();
     const controller = new AbortController();
     const stream = vi.fn(async function* (): AsyncGenerator<ModelStreamEvent> {
       yield { type: 'completed', stopReason: 'stop' };
@@ -1652,7 +1672,7 @@ describe('transport stream state', () => {
 
     await preparing.promise;
     controller.abort();
-    release.resolve('attempt-cancelled');
+    release.resolve(testModelAttemptId('attempt-cancelled'));
     await reading;
     expect(stream).not.toHaveBeenCalled();
   });
@@ -1679,7 +1699,7 @@ describe('transport stream state', () => {
       { type: 'text-delta', text: 'before' },
       {
         type: 'tool-input',
-        toolCallId: 'call-1',
+        toolCallId: testToolCallId('call-1'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
       },
@@ -1736,14 +1756,14 @@ describe('transport stream state', () => {
         {
           type: 'tool-input-start',
           contentIndex: 1,
-          toolCallId: 'call-streamed',
+          toolCallId: testToolCallId('call-streamed'),
           toolName: 'read_file',
         },
         { type: 'text-delta', contentIndex: 0, text: 'for' },
         {
           type: 'tool-input-delta',
           contentIndex: 1,
-          toolCallId: 'call-streamed',
+          toolCallId: testToolCallId('call-streamed'),
           toolName: 'read_file',
           delta: '{"target',
         },
@@ -1751,7 +1771,7 @@ describe('transport stream state', () => {
         {
           type: 'tool-input',
           contentIndex: 1,
-          toolCallId: 'call-streamed',
+          toolCallId: testToolCallId('call-streamed'),
           toolName: 'read_file',
           input: { targetFile: 'main.ts' },
         },
@@ -1778,30 +1798,30 @@ describe('transport stream state', () => {
       ],
     });
     expect(live).toEqual([
-      { type: 'text-start', messageId: 'stream-id', contentIndex: 0 },
-      { type: 'text-delta', messageId: 'stream-id', contentIndex: 0, delta: 'be' },
+      { type: 'text-start', messageId: testMessageId('stream-id'), contentIndex: 0 },
+      { type: 'text-delta', messageId: testMessageId('stream-id'), contentIndex: 0, delta: 'be' },
       {
         type: 'tool-input-start',
-        messageId: 'stream-id',
+        messageId: testMessageId('stream-id'),
         contentIndex: 1,
-        toolCallId: 'call-streamed',
+        toolCallId: testToolCallId('call-streamed'),
         toolName: 'read_file',
       },
-      { type: 'text-delta', messageId: 'stream-id', contentIndex: 0, delta: 'for' },
+      { type: 'text-delta', messageId: testMessageId('stream-id'), contentIndex: 0, delta: 'for' },
       {
         type: 'tool-input-delta',
-        messageId: 'stream-id',
+        messageId: testMessageId('stream-id'),
         contentIndex: 1,
-        toolCallId: 'call-streamed',
+        toolCallId: testToolCallId('call-streamed'),
         toolName: 'read_file',
         delta: '{"target',
       },
-      { type: 'text-end', messageId: 'stream-id', contentIndex: 0, content: 'before' },
+      { type: 'text-end', messageId: testMessageId('stream-id'), contentIndex: 0, content: 'before' },
       {
         type: 'tool-input-end',
-        messageId: 'stream-id',
+        messageId: testMessageId('stream-id'),
         contentIndex: 1,
-        toolCallId: 'call-streamed',
+        toolCallId: testToolCallId('call-streamed'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
       },
@@ -1823,7 +1843,7 @@ describe('transport stream state', () => {
     const stream = await streamFor([
       {
         type: 'tool-input',
-        toolCallId: 'call-signed',
+        toolCallId: testToolCallId('call-signed'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
         thoughtSignature: 'opaque-Gemini+/=signature',
@@ -1937,7 +1957,7 @@ describe('transport stream state', () => {
   it('rehydrates a persisted deferred stop without coercing it to stop', () => {
     const hydrated = providerMessageToPi(
       {
-        id: 'deferred-assistant',
+        id: testMessageId('deferred-assistant'),
         role: 'assistant',
         content: [],
         metadata: { stopReason: 'deferred' },
@@ -1960,7 +1980,7 @@ describe('transport stream state', () => {
     };
     const hydrated = providerMessageToPi(
       {
-        id: 'historical-claude',
+        id: testMessageId('historical-claude'),
         role: 'assistant',
         content: [{ type: 'thinking', thinking: 'prior', thinkingSignature: 'opaque-signature' }],
         metadata: {

@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -154,7 +155,7 @@ const renderViewer = (pick?: CommentSurfacePick): void => {
   // The app's root layout holds the tooltip provider the card's actions need.
   render(
     <TooltipProvider>
-      <ShownCommentsProvider chatId='chat-1'>
+      <ShownCommentsProvider chatId={testChatId('chat-1')}>
         <ShowSent />
         <ViewerComments entryPath='main.ts' kernelView={undefined} instance={undefined} isOffered>
           <Surface pick={pick} />

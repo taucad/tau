@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createAsyncLogic, createCallbackLogic, setup, types } from 'xstate';
 import type { ActorRefFrom, AnyActorRef, EnqueueObject, EventObject, SystemRegistry } from 'xstate';
@@ -96,8 +97,8 @@ export type ProjectSessionState = 'opening' | 'live' | 'closing' | 'closed' | 'f
 export type ProjectSessionOpenRequest = Readonly<{
   workspace: string;
   nativeKernelId?: string;
-  chatId?: string;
-  createdChatId?: string;
+  chatId?: ChatId;
+  createdChatId?: ChatId;
   /** The library epoch of the ready answer the request was built from. */
   epoch?: number;
 }>;
@@ -159,9 +160,9 @@ export type ProjectSessionMachineContext = Readonly<{
   /** How many close steps have asked a child, for the next one's id. */
   closeSteps: number;
   /** Chats with a run in flight. `busy` is `runs.length > 0`. */
-  runs: readonly string[];
+  runs: readonly ChatId[];
   /** Subset this window can stop, from the same projected close plan the dialog reads. */
-  stoppableRuns: readonly string[];
+  stoppableRuns: readonly ChatId[];
   /** The live checkout has unsaved changes (A25 — a policy never closes it). */
   dirty: boolean;
   /** Everything this device recorded has been acknowledged by the remote. */
@@ -234,11 +235,11 @@ export type ProjectSessionMachineEvent =
   /** The `project` child built and started the project runtime, or stopped it to build another (A6d). */
   | { readonly type: 'runtimeChanged'; readonly runtimeRef: AnyActorRef | undefined }
   /** The editor focused `chatId` for the chat this session was asked for (`requestedChatId`). */
-  | { readonly type: 'chatFocused'; readonly requestedChatId?: string; readonly chatId: string }
+  | { readonly type: 'chatFocused'; readonly requestedChatId?: ChatId; readonly chatId: ChatId }
   | {
       readonly type: 'projectedRunsChanged';
-      readonly runs: readonly string[];
-      readonly stoppableRuns: readonly string[];
+      readonly runs: readonly ChatId[];
+      readonly stoppableRuns: readonly ChatId[];
     }
   | { readonly type: 'activity' }
   | {
@@ -269,7 +270,7 @@ export type ProjectSessionMachineEvent =
    * Focus's request moved to another chat of this project (R3-F1). It sets both chat fields, so an `undefined`
    * clears one. A session opened without a request has no request to update, and keeps none.
    */
-  | { readonly type: 'chatRequested'; readonly chatId?: string; readonly createdChatId?: string }
+  | { readonly type: 'chatRequested'; readonly chatId?: ChatId; readonly createdChatId?: ChatId }
   /**
    * Flush what the runtime owes (A7c): focus's leave flush, or the unload's producer stage from the `unload` child. The
    * session answers with `flushSettled` under the same id, in every state (I18).
@@ -397,7 +398,7 @@ export type ProjectSessionChildInput = Readonly<{ routeKey: WorkingCopyId }>;
 export type ProjectSessionProjectInput = Readonly<{ routeKey: WorkingCopyId; request?: ProjectSessionOpenRequest }>;
 
 /** What the session invokes `cancelRuns` with: the route key and the runs it holds. @public */
-export type ProjectSessionRunsInput = Readonly<{ routeKey: WorkingCopyId; runs: readonly string[] }>;
+export type ProjectSessionRunsInput = Readonly<{ routeKey: WorkingCopyId; runs: readonly ChatId[] }>;
 
 /* An unprovided close effect fails the close rather than pretending it ran (MC-R8, PV-S5). */
 const unprovided = (name: string) => async (): Promise<never> => {

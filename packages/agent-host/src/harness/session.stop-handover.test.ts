@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#waist/ports.js';
+import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
 
 class RecordingTransport implements ModelTransport {
   public readonly funding = { type: 'unfunded' } as const;
@@ -30,7 +31,7 @@ describe('a Stop between the commit and the start of the loop', () => {
     const reading = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -50,7 +51,7 @@ describe('a Stop between the commit and the start of the loop', () => {
     let committed = false;
     const running = session.prompt(
       {
-        id: 'user-1',
+        id: testMessageId('user-1'),
         role: 'user',
         content: [
           { type: 'text', text: 'Describe this image.' },

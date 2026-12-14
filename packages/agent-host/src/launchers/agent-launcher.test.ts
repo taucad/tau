@@ -32,8 +32,19 @@ import type {
   TurnPlacementPort,
 } from '#waist/ports.js';
 import type { CommandAnswer, CommandPayload } from '#wire/commands.schema.js';
+import { commandPayloads } from '#wire/commands.schema.js';
 import type { ReadAnswer } from '#wire/frames.schema.js';
 import type * as TauAgentHostModule from '#host/tau-agent-host.js';
+import {
+  testChatId,
+  testCommandId,
+  testMessageId,
+  testRunId,
+  testToolCallId,
+  testTurnId,
+} from '#test/wire-ids.fixture.js';
+import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /* A seam on the launcher's host: while set, its `command` throws, as an admission that failed outright does. It
  * passes through otherwise. */
@@ -157,9 +168,9 @@ type AttachDetails = {
 };
 
 let keys = 0;
-const key = (): string => {
+const key = (): CommandId => {
   keys += 1;
-  return `cmd-${String(keys)}`;
+  return testCommandId(`cmd-${String(keys)}`);
 };
 
 const start = async (
@@ -169,10 +180,14 @@ const start = async (
   host.execute({
     type: 'start',
     commandId: key(),
-    payload: { trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'hello' }, ...payload },
+    payload: {
+      trigger: 'submit',
+      message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
+      ...payload,
+    },
   });
 
-const attach = async (host: AgentLauncher, chatId: string): Promise<AttachDetails> => {
+const attach = async (host: AgentLauncher, chatId: ChatId): Promise<AttachDetails> => {
   const answer = await host.execute({ type: 'attach', commandId: key(), payload: { chatId } });
   if (answer.status !== 'applied' || answer.effect !== 'not-applied') {
     throw new Error(`attach must answer with details: ${JSON.stringify(answer)}`);
@@ -183,7 +198,7 @@ const attach = async (host: AgentLauncher, chatId: string): Promise<AttachDetail
 /** Poll `attach` until the chat's run reaches one of `states`. */
 const settle = async (
   host: AgentLauncher,
-  chatId: string,
+  chatId: ChatId,
   until: Readonly<{ states?: readonly string[]; attempts?: number }> = {},
 ): Promise<AttachDetails> => {
   const { states = ['completed'], attempts = 200 } = until;
@@ -199,7 +214,7 @@ const settle = async (
   return attached;
 };
 
-const read = async (host: AgentLauncher, chatId: string, cursor = 0): Promise<ReadAnswer> =>
+const read = async (host: AgentLauncher, chatId: ChatId, cursor = 0): Promise<ReadAnswer> =>
   host.read({ chatId, cursor, limit: 16, maxBytes: 1_048_576 });
 
 afterEach(async () => {
@@ -228,7 +243,12 @@ describe('createAgentLauncher', () => {
           calls += 1;
           if (calls === 1) {
             yield { type: 'text-delta', text: 'Retained before failure.' };
-            yield { type: 'tool-input', toolCallId: 'resume-tool', toolName: 'fixture_tool', input: {} };
+            yield {
+              type: 'tool-input',
+              toolCallId: testToolCallId('resume-tool'),
+              toolName: 'fixture_tool',
+              input: {},
+            };
             yield { type: 'completed', stopReason: 'toolUse' };
             return;
           }
@@ -261,7 +281,10 @@ describe('createAgentLauncher', () => {
       const controller = new AbortController();
       const events: SourceLiveEvent[] = [];
       const consume = (async () => {
-        for await (const event of client.liveEvents({ chatId: 'chat-resume-live', signal: controller.signal })) {
+        for await (const event of client.liveEvents({
+          chatId: testChatId('chat-resume-live'),
+          signal: controller.signal,
+        })) {
           events.push(event);
         }
       })();
@@ -284,13 +307,13 @@ describe('createAgentLauncher', () => {
         type: 'start',
         commandId: key(),
         payload: {
-          chatId: 'chat-resume-live',
-          runId: 'run-resume-live',
+          chatId: testChatId('chat-resume-live'),
+          runId: testRunId('run-resume-live'),
           trigger: 'submit',
-          message: { id: 'resume-user', role: 'user', content: 'Fail then Resume.' },
+          message: { id: testMessageId('resume-user'), role: 'user', content: 'Fail then Resume.' },
         },
       });
-      const failed = await settle(host, 'chat-resume-live', { states: ['failed'] });
+      const failed = await settle(host, testChatId('chat-resume-live'), { states: ['failed'] });
       expect({ calls, failed }).toMatchObject({ calls: 2, failed: { snapshot: { state: 'failed' } } });
       await vi.waitFor(() => {
         expect(first.events.some((event) => event.type === 'text-delta')).toBe(true);
@@ -298,8 +321,8 @@ describe('createAgentLauncher', () => {
       const oldGeneration = first.events[0]!.sourceGeneration;
       first.close();
       await first.consume;
-      await host.host.relinquish('chat-resume-live');
-      host.host.assumeLeadership('chat-resume-live', 2);
+      await host.host.relinquish(testChatId('chat-resume-live'));
+      host.host.assumeLeadership(testChatId('chat-resume-live'), 2);
       const second = connect();
       await vi.waitFor(() => {
         expect(listen).toHaveBeenCalledTimes(2);
@@ -308,18 +331,22 @@ describe('createAgentLauncher', () => {
         type: 'resume',
         commandId: key(),
         payload: {
-          chatId: 'chat-resume-live',
-          runId: 'run-resume-live',
+          chatId: testChatId('chat-resume-live'),
+          runId: testRunId('run-resume-live'),
         },
       });
       await resumed.promise;
       await vi.waitFor(() => {
         expect(second.events).toContainEqual(
-          expect.objectContaining({ type: 'text-delta', delta: 'Held Resume alpha.', runId: 'run-resume-live' }),
+          expect.objectContaining({
+            type: 'text-delta',
+            delta: 'Held Resume alpha.',
+            runId: testRunId('run-resume-live'),
+          }),
         );
       });
       const answer = await second.client.read({
-        chatId: 'chat-resume-live',
+        chatId: testChatId('chat-resume-live'),
         cursor: 0,
         limit: 16,
         maxBytes: 1_048_576,
@@ -331,7 +358,7 @@ describe('createAgentLauncher', () => {
       expect(second.events[0]!.sourceGeneration).toBe(answer.sourceGeneration);
       expect(answer.sourceGeneration).not.toBe(oldGeneration);
       finish.resolve();
-      await settle(host, 'chat-resume-live');
+      await settle(host, testChatId('chat-resume-live'));
       second.close();
       await second.consume;
     } finally {
@@ -361,7 +388,12 @@ describe('createAgentLauncher', () => {
           calls += 1;
           if (calls === 1) {
             yield { type: 'text-delta', text: 'Retained before failure.' };
-            yield { type: 'tool-input', toolCallId: 'resume-tool', toolName: 'fixture_tool', input: {} };
+            yield {
+              type: 'tool-input',
+              toolCallId: testToolCallId('resume-tool'),
+              toolName: 'fixture_tool',
+              input: {},
+            };
             yield { type: 'completed', stopReason: 'toolUse' };
             return;
           }
@@ -394,7 +426,10 @@ describe('createAgentLauncher', () => {
       const controller = new AbortController();
       const events: SourceLiveEvent[] = [];
       const consume = (async () => {
-        for await (const event of client.liveEvents({ chatId: 'chat-resume-live', signal: controller.signal })) {
+        for await (const event of client.liveEvents({
+          chatId: testChatId('chat-resume-live'),
+          signal: controller.signal,
+        })) {
           events.push(event);
         }
       })();
@@ -420,20 +455,20 @@ describe('createAgentLauncher', () => {
         type: 'start',
         commandId: key(),
         payload: {
-          chatId: 'chat-resume-live',
-          runId: 'run-resume-live',
+          chatId: testChatId('chat-resume-live'),
+          runId: testRunId('run-resume-live'),
           trigger: 'submit',
-          message: { id: 'resume-user', role: 'user', content: 'Fail then Resume.' },
+          message: { id: testMessageId('resume-user'), role: 'user', content: 'Fail then Resume.' },
         },
       });
-      const failed = await settle(host, 'chat-resume-live', { states: ['failed'] });
+      const failed = await settle(host, testChatId('chat-resume-live'), { states: ['failed'] });
       expect({ calls, failed }).toMatchObject({ calls: 2, failed: { snapshot: { state: 'failed' } } });
       await vi.waitFor(() => {
         expect(first.events.some((event) => event.type === 'text-delta')).toBe(true);
       });
       const oldGeneration = first.events[0]!.sourceGeneration;
       const initial = await first.client.read({
-        chatId: 'chat-resume-live',
+        chatId: testChatId('chat-resume-live'),
         cursor: 0,
         limit: 16,
         maxBytes: 1_048_576,
@@ -451,7 +486,7 @@ describe('createAgentLauncher', () => {
         readOwner.mockRestore();
       };
       const fencedRead = first.client.read({
-        chatId: 'chat-resume-live',
+        chatId: testChatId('chat-resume-live'),
         cursor: initial.endCursor,
         sourceGeneration: initial.sourceGeneration,
         limit: 16,
@@ -459,27 +494,36 @@ describe('createAgentLauncher', () => {
       });
       await readEntered.promise;
       expect(readOwner).toHaveBeenCalledOnce();
-      await host.host.relinquish('chat-resume-live');
+      await host.host.relinquish(testChatId('chat-resume-live'));
       releaseRead.resolve();
       const fencedAnswer = await fencedRead;
       expect(fencedAnswer).toMatchObject({ status: 'refused', reason: 'owner-fenced' });
       readOwner.mockRestore();
-      host.host.assumeLeadership('chat-resume-live', 2);
+      host.host.assumeLeadership(testChatId('chat-resume-live'), 2);
       await first.client.execute({
         type: 'resume',
         commandId: key(),
         payload: {
-          chatId: 'chat-resume-live',
-          runId: 'run-resume-live',
+          chatId: testChatId('chat-resume-live'),
+          runId: testRunId('run-resume-live'),
         },
       });
       await resumed.promise;
       await vi.waitFor(() => {
         expect(first.events).toContainEqual(
-          expect.objectContaining({ type: 'text-delta', delta: 'Held Resume alpha.', runId: 'run-resume-live' }),
+          expect.objectContaining({
+            type: 'text-delta',
+            delta: 'Held Resume alpha.',
+            runId: testRunId('run-resume-live'),
+          }),
         );
       });
-      const answer = await first.client.read({ chatId: 'chat-resume-live', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+      const answer = await first.client.read({
+        chatId: testChatId('chat-resume-live'),
+        cursor: 0,
+        limit: 16,
+        maxBytes: 1_048_576,
+      });
       expect(answer.status).toBe('batch');
       if (answer.status !== 'batch') {
         throw new Error('Replacement writer read refused.');
@@ -491,7 +535,7 @@ describe('createAgentLauncher', () => {
       expect(listen).toHaveBeenCalledTimes(1);
       expect(answer.sourceGeneration).not.toBe(oldGeneration);
       finish.resolve();
-      await settle(host, 'chat-resume-live');
+      await settle(host, testChatId('chat-resume-live'));
       first.close();
       await first.consume;
     } finally {
@@ -507,15 +551,17 @@ describe('createAgentLauncher', () => {
   it('qualifies live deltas with the same generation as their actual writer read', async () => {
     const host = await makeLauncher(scriptedGateway());
     const controller = new AbortController();
-    const stream = host.liveEvents({ chatId: 'chat-qualified', signal: controller.signal })[Symbol.asyncIterator]();
+    const stream = host
+      .liveEvents({ chatId: testChatId('chat-qualified'), signal: controller.signal })
+      [Symbol.asyncIterator]();
     const pending = stream.next();
     try {
-      await start(host, { chatId: 'chat-qualified', runId: 'run-qualified' });
+      await start(host, { chatId: testChatId('chat-qualified'), runId: testRunId('run-qualified') });
       const first = await pending;
       expect(first.done).toBe(false);
-      await settle(host, 'chat-qualified');
+      await settle(host, testChatId('chat-qualified'));
       const read = await host.read({
-        chatId: 'chat-qualified',
+        chatId: testChatId('chat-qualified'),
         cursor: 0,
         limit: 1,
         maxBytes: 1_048_576,
@@ -524,7 +570,7 @@ describe('createAgentLauncher', () => {
       if (read.status !== 'batch') {
         throw new Error('Writer read did not produce a batch.');
       }
-      expect(first.value).toMatchObject({ sourceGeneration: read.sourceGeneration, runId: 'run-qualified' });
+      expect(first.value).toMatchObject({ sourceGeneration: read.sourceGeneration, runId: testRunId('run-qualified') });
       expect(read.sourceGeneration).toEqual(expect.any(String));
     } finally {
       controller.abort();
@@ -534,11 +580,11 @@ describe('createAgentLauncher', () => {
 
   it('writes the workspace event log and replays a completed transcript from a read cursor', async () => {
     const host = await makeLauncher(scriptedGateway());
-    const started = await start(host, { chatId: 'chat-1', runId: 'run-1' });
+    const started = await start(host, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
     expect(started).toMatchObject({ status: 'applied', effect: 'durable', cursor: 0 });
 
     // The run continues after admission answered; drive it to a terminal state.
-    const attached = await settle(host, 'chat-1');
+    const attached = await settle(host, testChatId('chat-1'));
     expect(attached.snapshot?.state).toBe('completed');
 
     const logPath = join(currentRoot(), '.tau', 'chats', 'chat-1', 'events.jsonl');
@@ -552,7 +598,7 @@ describe('createAgentLauncher', () => {
     expect(durableLog).toContain(`"commandId":"${started.commandId}"`);
 
     // A reconnecting client reads the same transcript from a cursor.
-    const replayed = await read(host, 'chat-1');
+    const replayed = await read(host, testChatId('chat-1'));
     expect(replayed).toMatchObject({ status: 'batch', cursor: 0 });
     expect(replayed.status === 'batch' && replayed.events.length > 0).toBe(true);
   });
@@ -578,8 +624,8 @@ describe('createAgentLauncher', () => {
       },
     });
 
-    await start(launcher, { chatId: 'chat-1', runId: 'run-1' });
-    await settle(launcher, 'chat-1');
+    await start(launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
+    await settle(launcher, testChatId('chat-1'));
     await vi.waitFor(() => {
       expect(quiescence.at(-1)).toEqual(['chat-1', true]);
     });
@@ -607,8 +653,8 @@ describe('createAgentLauncher', () => {
       },
     });
 
-    await start(launcher, { chatId: 'chat-1', runId: 'run-1' });
-    await settle(launcher, 'chat-1');
+    await start(launcher, { chatId: testChatId('chat-1'), runId: testRunId('run-1') });
+    await settle(launcher, testChatId('chat-1'));
 
     await vi.waitFor(() => {
       expect(logged).toHaveBeenCalledWith('[agent-launcher] a quiescence observer threw', 'chat-1', expect.any(Error));
@@ -624,16 +670,18 @@ describe('createAgentLauncher', () => {
    */
   it('refuses a second start on a live chat with its own reason, not the running run', async () => {
     const host = await makeLauncher(stalledGateway({}));
-    await expect(start(host, { chatId: 'chat-conflict', runId: 'run-first' })).resolves.toMatchObject({
+    await expect(
+      start(host, { chatId: testChatId('chat-conflict'), runId: testRunId('run-first') }),
+    ).resolves.toMatchObject({
       status: 'applied',
       effect: 'durable',
     });
 
     await expect(
       start(host, {
-        chatId: 'chat-conflict',
-        runId: 'run-second',
-        message: { id: 'user-2', role: 'user', content: 'again' },
+        chatId: testChatId('chat-conflict'),
+        runId: testRunId('run-second'),
+        message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
       }),
     ).resolves.toMatchObject({ status: 'refused', effect: 'not-applied', code: 'CHAT_RUN_LIVE' });
   });
@@ -643,12 +691,12 @@ describe('createAgentLauncher', () => {
     const host = await makeLauncher(stalledGateway({}));
     const command = {
       type: 'start',
-      commandId: 'cmd-replayed',
+      commandId: testCommandId('cmd-replayed'),
       payload: {
-        chatId: 'chat-replayed',
-        runId: 'run-replayed',
+        chatId: testChatId('chat-replayed'),
+        runId: testRunId('run-replayed'),
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
       },
     } as const;
     const first = await host.execute(command);
@@ -670,8 +718,8 @@ describe('createAgentLauncher', () => {
     await writeFile(join(directory, 'chat.json'), JSON.stringify({ id: 'chat-purged', deletedAt: 1, purgedAt: 2 }));
 
     const answer = await start(host, {
-      chatId: 'chat-purged',
-      runId: 'run-purged',
+      chatId: testChatId('chat-purged'),
+      runId: testRunId('run-purged'),
     });
 
     expect(answer).toMatchObject({ status: 'refused', effect: 'not-applied' });
@@ -684,9 +732,11 @@ describe('createAgentLauncher', () => {
     const directory = join(currentRoot(), '.tau', 'chats', 'chat-live');
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, 'chat.json'), JSON.stringify({ id: 'chat-live', deletedAt: 1 }));
-    await expect(start(host, { chatId: 'chat-live', runId: 'run-live' })).resolves.toMatchObject({
-      status: 'applied',
-    });
+    await expect(start(host, { chatId: testChatId('chat-live'), runId: testRunId('run-live') })).resolves.toMatchObject(
+      {
+        status: 'applied',
+      },
+    );
 
     /* What the store's purge does: the tombstone, then every other entry goes. */
     await writeFile(join(directory, 'chat.json'), JSON.stringify({ id: 'chat-live', deletedAt: 1, purgedAt: 2 }));
@@ -704,19 +754,19 @@ describe('createAgentLauncher', () => {
     expect(await readdir(directory)).toEqual(['chat.json']);
   });
 
-  it('refuses a chat id that is not one storage path segment', async () => {
-    const host = await makeLauncher(scriptedGateway());
-    await expect(
-      host.execute({ type: 'attach', commandId: key(), payload: { chatId: '../escape' } }),
-    ).resolves.toMatchObject({ status: 'refused', code: 'STORAGE_PATH_INVALID' });
-  });
+  it.each(['../escape', '..', String.raw`a\b`])(
+    'refuses chat id %s, which is not one storage path segment, before a launcher is handed it',
+    (chatId) => {
+      expect(commandPayloads.attach.safeParse({ chatId }).success).toBe(false);
+    },
+  );
 
   /* W0.12 (L2b HD-8). The desktop registration probe reads a sentinel chat on
    * every project open, and the read opened its log: a chat directory, an
    * `events.jsonl` and a writer lock for a chat that does not exist. */
   it('should not create a chat log when reading or attaching a missing chat', async () => {
     const host = await makeLauncher(scriptedGateway());
-    const chatId = '00000000-0000-4000-8000-000000000000';
+    const chatId = testChatId('00000000-0000-4000-8000-000000000000');
 
     await expect(read(host, chatId)).resolves.toMatchObject({
       status: 'batch',
@@ -732,7 +782,7 @@ describe('createAgentLauncher', () => {
 
   it('should settle a second concurrent close only after the first finishes', async () => {
     const host = await makeLauncher(scriptedGateway());
-    await attach(host, '00000000-0000-4000-8000-000000000001');
+    await attach(host, testChatId('00000000-0000-4000-8000-000000000001'));
     let firstDone = false;
     const closeFirst = async (): Promise<void> => {
       await host.close();
@@ -767,9 +817,9 @@ describe('createAgentLauncher', () => {
     });
     launcher = host;
     const lock = join(workspaceRoot, '.tau', 'chats', 'chat-idle', 'events.jsonl.lock');
-    await start(host, { chatId: 'chat-idle', runId: 'run-idle' });
-    await settle(host, 'chat-idle');
-    const writing = await read(host, 'chat-idle');
+    await start(host, { chatId: testChatId('chat-idle'), runId: testRunId('run-idle') });
+    await settle(host, testChatId('chat-idle'));
+    const writing = await read(host, testChatId('chat-idle'));
     if (writing.status !== 'batch') {
       throw new Error('Expected writer source.');
     }
@@ -782,32 +832,34 @@ describe('createAgentLauncher', () => {
     );
     await expect(
       host.read({
-        chatId: 'chat-idle',
+        chatId: testChatId('chat-idle'),
         cursor: writing.nextCursor,
         sourceGeneration: writing.sourceGeneration,
         limit: 16,
         maxBytes: 1_048_576,
       }),
     ).resolves.toMatchObject({ status: 'refused', reason: 'identity-mismatch' });
-    const viewing = await read(host, 'chat-idle');
+    const viewing = await read(host, testChatId('chat-idle'));
     if (viewing.status !== 'batch') {
       throw new Error('Expected read-only source.');
     }
     /* A fresh incarnation takes the writer again and admits the run (the fixture's one scripted turn is spent). */
-    await expect(start(host, { chatId: 'chat-idle', runId: 'run-idle-2' })).resolves.toMatchObject({
+    await expect(
+      start(host, { chatId: testChatId('chat-idle'), runId: testRunId('run-idle-2') }),
+    ).resolves.toMatchObject({
       status: 'applied',
     });
     await expect(
       host.read({
-        chatId: 'chat-idle',
+        chatId: testChatId('chat-idle'),
         cursor: viewing.nextCursor,
         sourceGeneration: viewing.sourceGeneration,
         limit: 16,
         maxBytes: 1_048_576,
       }),
     ).resolves.toMatchObject({ status: 'refused', reason: 'identity-mismatch' });
-    await expect(settle(host, 'chat-idle', { states: ['completed', 'failed'] })).resolves.toMatchObject({
-      snapshot: { runId: 'run-idle-2' },
+    await expect(settle(host, testChatId('chat-idle'), { states: ['completed', 'failed'] })).resolves.toMatchObject({
+      snapshot: { runId: testRunId('run-idle-2') },
     });
   });
 
@@ -815,8 +867,8 @@ describe('createAgentLauncher', () => {
    * another process may still write the chat. */
   it('should not create a chat log when reading a missing chat', async () => {
     const host = await makeLauncher(scriptedGateway());
-    await start(host, { chatId: 'chat-written', runId: 'run-written' });
-    await settle(host, 'chat-written');
+    await start(host, { chatId: testChatId('chat-written'), runId: testRunId('run-written') });
+    await settle(host, testChatId('chat-written'));
     await host.close();
     launcher = undefined;
     const lock = join(currentRoot(), '.tau', 'chats', 'chat-written', 'events.jsonl.lock');
@@ -828,7 +880,7 @@ describe('createAgentLauncher', () => {
       toolRegistry: emptyTools,
     });
     const roles: unknown[] = [];
-    for (const chatId of ['missing', 'chat-written']) {
+    for (const chatId of [testChatId('missing'), testChatId('chat-written')]) {
       // oxlint-disable-next-line no-await-in-loop -- each read is checked before the next.
       await read(reader, chatId);
       // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -858,20 +910,28 @@ describe('createAgentLauncher', () => {
     });
     launcher = host;
 
-    await expect(start(host, { chatId: 'chat-unpaired', runId: 'run-unpaired' })).resolves.toMatchObject({
+    await expect(
+      start(host, { chatId: testChatId('chat-unpaired'), runId: testRunId('run-unpaired') }),
+    ).resolves.toMatchObject({
       status: 'refused',
       effect: 'not-applied',
       code: 'HOST_NOT_PAIRED',
     });
     await expect(
-      host.execute({ type: 'resume', commandId: key(), payload: { chatId: 'chat-unpaired', runId: 'run-unpaired' } }),
+      host.execute({
+        type: 'resume',
+        commandId: key(),
+        payload: { chatId: testChatId('chat-unpaired'), runId: testRunId('run-unpaired') },
+      }),
     ).resolves.toMatchObject({ status: 'refused', code: 'HOST_NOT_PAIRED' });
     await expect(stat(join(workspaceRoot, '.tau'))).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(read(host, 'chat-unpaired')).resolves.toMatchObject({ status: 'batch', endCursor: 0 });
+    await expect(read(host, testChatId('chat-unpaired'))).resolves.toMatchObject({ status: 'batch', endCursor: 0 });
 
     // Paired again: the same command id is admitted, since nothing was written under it.
     credential = { mode: 'paired', bearer: 'daemon-bearer' };
-    await expect(start(host, { chatId: 'chat-unpaired', runId: 'run-unpaired' })).resolves.toMatchObject({
+    await expect(
+      start(host, { chatId: testChatId('chat-unpaired'), runId: testRunId('run-unpaired') }),
+    ).resolves.toMatchObject({
       status: 'applied',
       effect: 'durable',
     });
@@ -898,8 +958,8 @@ describe('createAgentLauncher', () => {
       }),
     });
     launcher = host;
-    await start(host, { chatId: 'chat-principal', runId: 'run-principal' });
-    await settle(host, 'chat-principal');
+    await start(host, { chatId: testChatId('chat-principal'), runId: testRunId('run-principal') });
+    await settle(host, testChatId('chat-principal'));
     const log = await readFile(join(workspaceRoot, '.tau', 'chats', 'chat-principal', 'events.jsonl'), 'utf8');
     const prepared = log
       .split('\n')
@@ -934,7 +994,7 @@ describe('createAgentLauncher', () => {
     const events = (root: string): string => join(root, '.tau', 'chats', 'chat-account', 'events.jsonl');
     const died = signedIn(workspaceRoot, 'account-a', stalledGateway({}));
     launcher = died;
-    await start(died, { chatId: 'chat-account', runId: 'run-account' });
+    await start(died, { chatId: testChatId('chat-account'), runId: testRunId('run-account') });
     await vi.waitFor(async () => {
       expect(await readFile(events(workspaceRoot), 'utf8')).toContain('"type":"model.invocation-prepared"');
     });
@@ -942,12 +1002,12 @@ describe('createAgentLauncher', () => {
     await mkdir(join(survivorRoot, '.tau', 'chats', 'chat-account'), { recursive: true });
     await writeFile(events(survivorRoot), await readFile(events(workspaceRoot), 'utf8'));
     const other = signedIn(survivorRoot, 'account-b', scriptedGateway());
-    await settle(other, 'chat-account', { states: ['failed'] });
+    await settle(other, testChatId('chat-account'), { states: ['failed'] });
 
     const answer = await other.execute({
       type: 'resume',
       commandId: key(),
-      payload: { chatId: 'chat-account', runId: 'run-account' },
+      payload: { chatId: testChatId('chat-account'), runId: testRunId('run-account') },
     });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'MODEL_ATTEMPT_OTHER_ACCOUNT' });
@@ -958,17 +1018,25 @@ describe('createAgentLauncher', () => {
    * `paused-reopenable` (W8.a2 round 3, coordinator ruling). */
   it('records an approval as a durable interrupt and resolves it from a later caller', async () => {
     const host = await makeLauncher(stalledGateway({}));
-    await start(host, { chatId: 'chat-2', runId: 'run-2' });
+    await start(host, { chatId: testChatId('chat-2'), runId: testRunId('run-2') });
 
     const paused = await host.execute({
       type: 'interrupt',
-      commandId: 'cmd-interrupt',
-      payload: { chatId: 'chat-2', runId: 'run-2', interruptId: 'int-1', kind: 'approval', prompt: 'Write to disk?' },
+      commandId: testCommandId('cmd-interrupt'),
+      payload: {
+        chatId: testChatId('chat-2'),
+        runId: testRunId('run-2'),
+        interruptId: 'int-1',
+        kind: 'approval',
+        prompt: 'Write to disk?',
+      },
     });
     expect(paused).toMatchObject({ status: 'applied', effect: 'durable' });
-    const settled1 = await attach(host, 'chat-2');
+    const settled1 = await attach(host, testChatId('chat-2'));
     expect(settled1.snapshot?.state).toBe('paused');
-    expect(await host.pendingInterrupts('run-2')).toMatchObject([{ interruptId: 'int-1', kind: 'approval' }]);
+    expect(await host.pendingInterrupts(testRunId('run-2'))).toMatchObject([
+      { interruptId: 'int-1', kind: 'approval' },
+    ]);
 
     const log = await readFile(join(currentRoot(), '.tau', 'chats', 'chat-2', 'events.jsonl'), 'utf8');
     expect(log).toContain('"type":"interrupt.recorded"');
@@ -978,18 +1046,24 @@ describe('createAgentLauncher', () => {
     await vi.waitFor(async () => {
       const resolved = await host.execute({
         type: 'resolve-interrupt',
-        commandId: 'cmd-resolve',
-        payload: { chatId: 'chat-2', runId: 'run-2', interruptId: 'int-1', outcome: 'denied', optionId: 'reject' },
+        commandId: testCommandId('cmd-resolve'),
+        payload: {
+          chatId: testChatId('chat-2'),
+          runId: testRunId('run-2'),
+          interruptId: 'int-1',
+          outcome: 'denied',
+          optionId: 'reject',
+        },
       });
       // Answered only once the resolution row is durable (SC-R9).
       expect(resolved).toMatchObject({ status: 'applied', effect: 'durable' });
     });
-    expect(await host.pendingInterrupts('run-2')).toEqual([]);
+    expect(await host.pendingInterrupts(testRunId('run-2'))).toEqual([]);
     const after = await readFile(join(currentRoot(), '.tau', 'chats', 'chat-2', 'events.jsonl'), 'utf8');
     expect(after).toContain('"phase":"resolved"');
     /* The exact option a human chose is durable, so a resumed run replays that decision. */
     expect(after).toContain('"optionId":"reject"');
-    expect(after).toContain('"commandId":"cmd-resolve"');
+    expect(after).toContain(`"commandId":"${testCommandId('cmd-resolve')}"`);
   });
 
   /*
@@ -1020,11 +1094,14 @@ describe('createAgentLauncher', () => {
         auth: () => liveBearer,
       });
       await start(launcher, {
-        chatId: 'chat-live',
-        runId: 'run-live',
-        message: { id: 'user-1', role: 'user', content: 'Say ready.' },
+        chatId: testChatId('chat-live'),
+        runId: testRunId('run-live'),
+        message: { id: testMessageId('user-1'), role: 'user', content: 'Say ready.' },
       });
-      const attached = await settle(launcher, 'chat-live', { states: ['completed', 'failed'], attempts: 1200 });
+      const attached = await settle(launcher, testChatId('chat-live'), {
+        states: ['completed', 'failed'],
+        attempts: 1200,
+      });
       expect(attached.snapshot?.state).toBe('completed');
       expect(attached.snapshot?.messages.at(-1)).toMatchObject({ role: 'assistant' });
     },
@@ -1034,7 +1111,7 @@ describe('createAgentLauncher', () => {
   it('answers a read at the chat end once the next durable row lands (SC-R14)', async () => {
     const host = await makeLauncher(scriptedGateway());
     const waiting = (async () => {
-      for await (const page of followChat(async (input) => host.read(input), 'chat-3', {
+      for await (const page of followChat(async (input) => host.read(input), testChatId('chat-3'), {
         signal: AbortSignal.timeout(2000),
       })) {
         if (page.events.length > 0) {
@@ -1044,7 +1121,7 @@ describe('createAgentLauncher', () => {
       throw new Error('The follower ended before a durable row');
     })();
 
-    await start(host, { chatId: 'chat-3', runId: 'run-3' });
+    await start(host, { chatId: testChatId('chat-3'), runId: testRunId('run-3') });
 
     const page = await waiting;
     expect(page.ledger.position.cursor).toBeGreaterThan(0);
@@ -1071,13 +1148,17 @@ describe('createAgentLauncher', () => {
     });
     admitting = false;
 
-    await expect(start(launcher, { chatId: 'chat-draining', runId: 'run-1' })).resolves.toMatchObject({
+    await expect(
+      start(launcher, { chatId: testChatId('chat-draining'), runId: testRunId('run-1') }),
+    ).resolves.toMatchObject({
       status: 'refused',
       code: 'HOST_CLOSED',
     });
-    await expect(attach(launcher, 'chat-draining')).resolves.toMatchObject({ takeover: false });
+    await expect(attach(launcher, testChatId('chat-draining'))).resolves.toMatchObject({ takeover: false });
     admitting = true;
-    await expect(start(launcher, { chatId: 'chat-draining', runId: 'run-1' })).resolves.toMatchObject({
+    await expect(
+      start(launcher, { chatId: testChatId('chat-draining'), runId: testRunId('run-1') }),
+    ).resolves.toMatchObject({
       status: 'applied',
     });
   });
@@ -1101,9 +1182,9 @@ describe('createAgentLauncher', () => {
     hostSeams.commandFailure = new Error('The admission failed outright.');
 
     try {
-      await expect(start(launcher, { chatId: 'chat-thrown', runId: 'run-thrown' })).rejects.toThrow(
-        'The admission failed outright.',
-      );
+      await expect(
+        start(launcher, { chatId: testChatId('chat-thrown'), runId: testRunId('run-thrown') }),
+      ).rejects.toThrow('The admission failed outright.');
     } finally {
       hostSeams.commandFailure = undefined;
     }
@@ -1145,12 +1226,12 @@ describe('createAgentLauncher', () => {
     gates.set('chat-b', chatB.promise);
     gates.set('chat-c', chatC.promise);
 
-    const startedB = start(launcher, { chatId: 'chat-b', runId: 'run-b' });
+    const startedB = start(launcher, { chatId: testChatId('chat-b'), runId: testRunId('run-b') });
     await vi.waitFor(() => {
       expect(entered.has('chat-b')).toBe(true);
     });
     const runs = launcher.admittedRuns();
-    const startedX = start(launcher, { chatId: 'chat-c', runId: 'run-x' });
+    const startedX = start(launcher, { chatId: testChatId('chat-c'), runId: testRunId('run-x') });
     await vi.waitFor(() => {
       expect(entered.has('chat-c')).toBe(true);
     });
@@ -1163,7 +1244,7 @@ describe('createAgentLauncher', () => {
     chatC.reject(new Error('The chat store failed.'));
 
     await expect(startedX).resolves.toMatchObject({ status: 'refused', code: 'HOST_FAULT' });
-    expect(await runs).toEqual(new Map([['chat-b', new Set(['run-b'])]]));
+    expect(await runs).toEqual(new Map([['chat-b', new Set([testRunId('run-b')])]]));
   });
 
   /* W6.r1 round 4 (T3): draining changes nothing the host already answers: a live chat is still `CHAT_RUN_LIVE`, which
@@ -1188,12 +1269,12 @@ describe('createAgentLauncher', () => {
     });
     const first = {
       type: 'start',
-      commandId: 'cmd-live',
+      commandId: testCommandId('cmd-live'),
       payload: {
-        chatId: 'chat-live',
-        runId: 'run-live',
+        chatId: testChatId('chat-live'),
+        runId: testRunId('run-live'),
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
       },
     } as const;
     const applied = await launcher.execute(first);
@@ -1207,12 +1288,14 @@ describe('createAgentLauncher', () => {
     await expect(launcher.execute(first)).resolves.toEqual({ ...applied, status: 'replayed' });
     await expect(
       start(launcher, {
-        chatId: 'chat-live',
-        runId: 'run-second',
-        message: { id: 'user-2', role: 'user', content: 'again' },
+        chatId: testChatId('chat-live'),
+        runId: testRunId('run-second'),
+        message: { id: testMessageId('user-2'), role: 'user', content: 'again' },
       }),
     ).resolves.toMatchObject({ status: 'refused', code: 'CHAT_RUN_LIVE' });
-    await expect(start(launcher, { chatId: 'chat-idle-drain', runId: 'run-1' })).resolves.toMatchObject({
+    await expect(
+      start(launcher, { chatId: testChatId('chat-idle-drain'), runId: testRunId('run-1') }),
+    ).resolves.toMatchObject({
       status: 'refused',
       code: 'HOST_CLOSED',
     });
@@ -1246,36 +1329,38 @@ describe('createAgentLauncher', () => {
       toolRegistry: emptyTools,
       turnPlacement: fakePlacement({ registry: emptyTools }).port,
     });
-    const startOf = (runId: string, messageId: string) =>
+    const startOf = (runId: RunId, messageId: string) =>
       ({
         type: 'start',
-        commandId: `cmd-${runId}`,
+        commandId: testCommandId(`cmd-${runId}`),
         payload: {
-          chatId: 'chat-fwd',
+          chatId: testChatId('chat-fwd'),
           runId,
           trigger: 'submit',
-          message: { id: messageId, role: 'user', content: 'hello' },
+          message: { id: testMessageId(messageId), role: 'user', content: 'hello' },
         },
       }) as const;
 
     /* As the binding runs another tab's `cmd` frame here. */
-    await expect(forwarded!.execute(startOf('run-fwd', 'user-1'), 1)).resolves.toMatchObject({ status: 'applied' });
+    await expect(forwarded!.execute(startOf(testRunId('run-fwd'), 'user-1'), 1)).resolves.toMatchObject({
+      status: 'applied',
+    });
     await vi.waitFor(() => {
       expect(gateway).toHaveBeenCalled();
     });
-    await expect(forwarded!.execute(startOf('run-refused', 'user-2'), 1)).resolves.toMatchObject({
+    await expect(forwarded!.execute(startOf(testRunId('run-refused'), 'user-2'), 1)).resolves.toMatchObject({
       status: 'refused',
       code: 'CHAT_RUN_LIVE',
     });
 
-    expect(await launcher.admittedRuns()).toEqual(new Map([['chat-fwd', new Set(['run-fwd'])]]));
+    expect(await launcher.admittedRuns()).toEqual(new Map([['chat-fwd', new Set([testRunId('run-fwd')])]]));
 
     /* W6.r1 round 5: asked while a start is still being answered, it waits for the answer, so a refused one is never
      * among the runs a drain follows. */
-    const refusing = forwarded!.execute(startOf('run-late', 'user-3'), 1);
+    const refusing = forwarded!.execute(startOf(testRunId('run-late'), 'user-3'), 1);
     const runs = launcher.admittedRuns();
     await expect(refusing).resolves.toMatchObject({ status: 'refused', code: 'CHAT_RUN_LIVE' });
-    expect(await runs).toEqual(new Map([['chat-fwd', new Set(['run-fwd'])]]));
+    expect(await runs).toEqual(new Map([['chat-fwd', new Set([testRunId('run-fwd')])]]));
   });
 
   /* W6.r1 round 4: a close that failed is let go, so the owner's next close tries again instead of re-reading it. */
@@ -1356,9 +1441,9 @@ describe('createAgentLauncher', () => {
       toolRegistry: emptyTools,
       turnPlacement: fakePlacement({ registry: emptyTools }).port,
     });
-    const waiting = launcher.read({ chatId: 'chat-woken', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const waiting = launcher.read({ chatId: testChatId('chat-woken'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
     await reading.promise;
-    await start(launcher, { chatId: 'chat-woken', runId: 'run-woken' });
+    await start(launcher, { chatId: testChatId('chat-woken'), runId: testRunId('run-woken') });
     held.resolve();
 
     const parked = new Promise<'parked'>((resolve) => {
@@ -1366,7 +1451,10 @@ describe('createAgentLauncher', () => {
         resolve('parked');
       }, 2000);
     });
-    await expect(Promise.race([waiting, parked])).resolves.toMatchObject({ status: 'batch', chatId: 'chat-woken' });
+    await expect(Promise.race([waiting, parked])).resolves.toMatchObject({
+      status: 'batch',
+      chatId: testChatId('chat-woken'),
+    });
   });
 
   it('reacquires nonwriter bytes after a writer opens and closes while an old read is held', async () => {
@@ -1404,9 +1492,9 @@ describe('createAgentLauncher', () => {
       delays: { idleEviction: 1000 },
       turnPlacement: fakePlacement({ registry: emptyTools }).port,
     });
-    const waiting = launcher.read({ chatId: 'chat-woken', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const waiting = launcher.read({ chatId: testChatId('chat-woken'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
     await reading.promise;
-    await start(launcher, { chatId: 'chat-woken', runId: 'run-woken' });
+    await start(launcher, { chatId: testChatId('chat-woken'), runId: testRunId('run-woken') });
     await vi.waitFor(async () => {
       expect(await readFile(join(workspaceRoot, '.tau', 'chats', 'chat-woken', 'events.jsonl'), 'utf8')).toContain(
         '"state":"completed"',
@@ -1419,7 +1507,7 @@ describe('createAgentLauncher', () => {
       },
       { timeout: 5000, interval: 25 },
     );
-    const replacement = launcher.read({ chatId: 'chat-woken', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    const replacement = launcher.read({ chatId: testChatId('chat-woken'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
     await new Promise<void>((resolve) => {
       setImmediate(resolve);
     });
@@ -1431,7 +1519,7 @@ describe('createAgentLauncher', () => {
       }, 2000);
     });
     const current = await Promise.race([replacement, parked]);
-    expect(current).toMatchObject({ status: 'batch', chatId: 'chat-woken' });
+    expect(current).toMatchObject({ status: 'batch', chatId: testChatId('chat-woken') });
     if (typeof current === 'string' || current.status !== 'batch') {
       throw new Error('The new nonwriter did not receive current authoritative rows.');
     }
@@ -1447,7 +1535,7 @@ describe('createAgentLauncher', () => {
     const chatDirectory = join(currentRoot(), '.tau', 'chats', 'chat-interrupted');
     await mkdir(chatDirectory, { recursive: true });
     const recordedAt = new Date().toISOString();
-    const base = { version: 1, leaderEpoch, recordedAt, runId: 'run-interrupted' };
+    const base = { version: 1, leaderEpoch, recordedAt, runId: testRunId('run-interrupted') };
     await writeFile(
       join(chatDirectory, 'events.jsonl'),
       [
@@ -1457,7 +1545,7 @@ describe('createAgentLauncher', () => {
           sequence: 1,
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
-          message: { id: 'user-1', role: 'user', content: 'hello' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
           context: {
             version: 1,
             systemPrompt: 'You are Tau.',
@@ -1476,10 +1564,13 @@ describe('createAgentLauncher', () => {
 
     /* I4: the claim *records* the abandonment, never a resume: resuming re-asked the provider for a turn nobody
      * requested. `attach` is a read (RH-R1): it reports the driverless run and asks leadership to claim the chat. */
-    expect(await attach(first, 'chat-interrupted')).toMatchObject({ takeover: true, snapshot: { state: 'running' } });
-    const attached = await settle(first, 'chat-interrupted', { states: ['failed'] });
+    expect(await attach(first, testChatId('chat-interrupted'))).toMatchObject({
+      takeover: true,
+      snapshot: { state: 'running' },
+    });
+    const attached = await settle(first, testChatId('chat-interrupted'), { states: ['failed'] });
     expect(attached.snapshot).toMatchObject({
-      runId: 'run-interrupted',
+      runId: testRunId('run-interrupted'),
       state: 'failed',
       failure: { code: 'RUN_ABANDONED' },
     });
@@ -1488,12 +1579,12 @@ describe('createAgentLauncher', () => {
      * turn context carries, which a model-less launcher has nowhere else. */
     const resumed = await first.execute({
       type: 'resume',
-      commandId: 'cmd-resume',
-      payload: { chatId: 'chat-interrupted', runId: 'run-interrupted' },
+      commandId: testCommandId('cmd-resume'),
+      payload: { chatId: testChatId('chat-interrupted'), runId: testRunId('run-interrupted') },
     });
     expect(resumed).toMatchObject({ status: 'applied', effect: 'durable' });
     // Always-on: `resume` answers at admission, and the run finishes unattended.
-    const settled2 = await settle(first, 'chat-interrupted');
+    const settled2 = await settle(first, testChatId('chat-interrupted'));
     expect(settled2.snapshot?.state).toBe('completed');
   });
 
@@ -1511,7 +1602,7 @@ describe('createAgentLauncher', () => {
       version: 1,
       leaderEpoch,
       recordedAt: new Date().toISOString(),
-      runId: 'run-viewer',
+      runId: testRunId('run-viewer'),
     };
     const seeded =
       [
@@ -1521,7 +1612,7 @@ describe('createAgentLauncher', () => {
           sequence: 1,
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
-          message: { id: 'user-1', role: 'user', content: 'hello' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
           context: {
             version: 1,
             systemPrompt: 'You are Tau.',
@@ -1537,14 +1628,14 @@ describe('createAgentLauncher', () => {
         .join('\n') + '\n';
     await writeFile(logPath, seeded, 'utf8');
 
-    const tailed = await read(host, 'chat-viewer');
+    const tailed = await read(host, testChatId('chat-viewer'));
     expect(tailed).toMatchObject({ status: 'batch', endCursor: 3 });
     // The claim the read asked for abandons the run as its term's claiming append (I13).
     // Acquiring leadership replaces the source incarnation; the shared follower resets and refolds its writer.
     const recordedRows: unknown[] = [];
-    for await (const page of followChat(async (input) => host.read(input), 'chat-viewer', {
+    for await (const page of followChat(async (input) => host.read(input), testChatId('chat-viewer'), {
       signal: AbortSignal.timeout(2000),
-      until: (ledger) => ledger.runs['run-viewer']?.lifecycle === 'failed',
+      until: (ledger) => ledger.runs[testRunId('run-viewer')]?.lifecycle === 'failed',
     })) {
       recordedRows.push(...page.events);
       if (
@@ -1574,7 +1665,7 @@ describe('createAgentLauncher', () => {
     ).toContain('failed');
     expect(await readFile(logPath, 'utf8')).not.toBe(seeded);
     // Exactly one recovery: the next attach observes a terminal run and takes nothing over.
-    await expect(attach(host, 'chat-viewer')).resolves.toMatchObject({
+    await expect(attach(host, testChatId('chat-viewer'))).resolves.toMatchObject({
       takeover: false,
       snapshot: { state: 'failed' },
     });
@@ -1582,15 +1673,16 @@ describe('createAgentLauncher', () => {
 
   /* RH-R16, TS-R16 (RH-S11): the chats whose leases the placement holds are reconciled when the launcher opens and on
    * each `leaseHeld` fact, without any client reading them. */
-  it('should reconcile the chats the placement holds at open and on a leaseHeld fact', async () => {
+  it('should reconcile the chats the placement holds at open and on a leaseHeld fact, leaving a lease with no chat id', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-node-launcher-'));
     roots.push(workspaceRoot);
-    const seed = async (chatId: string): Promise<string> => {
+    const seed = async (chatId: ChatId): Promise<string> => {
       const base = {
         version: 1,
         leaderEpoch: 'c'.repeat(32),
         recordedAt: new Date().toISOString(),
-        runId: `run-${chatId}`,
+        runId: testRunId(`run-${chatId}`),
       };
       const directory = join(workspaceRoot, '.tau', 'chats', chatId);
       await mkdir(directory, { recursive: true });
@@ -1607,10 +1699,15 @@ describe('createAgentLauncher', () => {
       );
       return logPath;
     };
-    const atOpen = await seed('chat-held');
-    const onFact = await seed('chat-fact');
+    const atOpen = await seed(testChatId('chat-held'));
+    const onFact = await seed(testChatId('chat-fact'));
     const facts = new Set<(fact: TurnPlacementFact) => void>();
-    const key = (chatId: string) => ({ chatId, turnId: 'user-1', runId: `run-${chatId}`, attempt: 1 });
+    const key = (chatId: ChatId) => ({
+      chatId,
+      turnId: testTurnId('user-1'),
+      runId: testRunId(`run-${chatId}`),
+      attempt: 1,
+    });
     const turnPlacement: TurnPlacementPort = {
       admit: async ({ requestId }) => ({ requestId, status: 'refused', code: 'REVISIONS_UNAVAILABLE', message: 'No.' }),
       complete: async ({ requestId, key: completed }) => {
@@ -1637,9 +1734,11 @@ describe('createAgentLauncher', () => {
         requestId,
         status: 'applied',
         held: [
-          { key: key('chat-held'), checkoutId: 'live' },
-          { key: key('chat-fact'), checkoutId: 'live' },
-        ].filter((held) => (chatId === undefined ? held.key.chatId === 'chat-held' : held.key.chatId === chatId)),
+          { key: key(testChatId('chat-held')), checkoutId: 'live' },
+          { key: key(testChatId('chat-fact')), checkoutId: 'live' },
+          /* A lease record whose chat id does not parse as one: left, and only it. */
+          { key: { ...key(testChatId('chat-held')), chatId: '../escape' }, checkoutId: 'live' },
+        ].filter((held) => (chatId === undefined ? held.key.chatId !== 'chat-fact' : held.key.chatId === chatId)),
       }),
       settlements: ({ signal }) => ({
         [Symbol.asyncIterator]: async function* placementFacts(): AsyncGenerator<TurnPlacementFact> {
@@ -1689,13 +1788,22 @@ describe('createAgentLauncher', () => {
       expect(await abandoned(atOpen)).toBe(true);
     });
     expect(await abandoned(onFact)).toBe(false);
+    expect(warn).toHaveBeenCalledWith(
+      '[agent-host] A lease names chat "../escape", which is no chat id; it is left as it is.',
+    );
 
+    /* A fact whose lease names no chat id is left, and the listen goes on to the next one. */
     for (const push of facts) {
-      push({ kind: 'leaseHeld', key: key('chat-fact'), checkoutId: 'live' });
+      push({ kind: 'leaseHeld', key: { ...key(testChatId('chat-fact')), chatId: 'my chat' }, checkoutId: 'live' });
+      push({ kind: 'leaseHeld', key: key(testChatId('chat-fact')), checkoutId: 'live' });
     }
     await vi.waitFor(async () => {
       expect(await abandoned(onFact)).toBe(true);
     });
+    expect(warn).toHaveBeenCalledWith(
+      '[agent-host] A lease names chat "my chat", which is no chat id; it is left as it is.',
+    );
+    warn.mockRestore();
   });
 
   /*
@@ -1726,8 +1834,8 @@ describe('createAgentLauncher', () => {
     launcher = host;
 
     await start(host, {
-      chatId: 'chat-narrowing',
-      runId: 'run-narrowing',
+      chatId: testChatId('chat-narrowing'),
+      runId: testRunId('run-narrowing'),
       config: {
         systemPrompt: 'You are Tau.',
         toolChoice: 'auto',
@@ -1751,24 +1859,26 @@ describe('createAgentLauncher', () => {
   it('refuses a Tau start when neither the launcher nor the admission names a model', async () => {
     const host = await makeModellessLauncher(scriptedGateway());
     // Refused before any row (RA-R4): the log is as it was, and the chat has no run to fail.
-    await expect(start(host, { chatId: 'chat-modelless', runId: 'run-modelless' })).resolves.toMatchObject({
+    await expect(
+      start(host, { chatId: testChatId('chat-modelless'), runId: testRunId('run-modelless') }),
+    ).resolves.toMatchObject({
       status: 'refused',
       effect: 'not-applied',
       code: 'HOST_MODEL_UNAVAILABLE',
     });
-    const settled3 = await attach(host, 'chat-modelless');
+    const settled3 = await attach(host, testChatId('chat-modelless'));
     expect(settled3.snapshot).toBeUndefined();
   });
 
   it('runs a turn on a model-less launcher when the admission carries its own model row', async () => {
     const host = await makeModellessLauncher(scriptedGateway());
     const started = await start(host, {
-      chatId: 'chat-own-model',
-      runId: 'run-own-model',
+      chatId: testChatId('chat-own-model'),
+      runId: testRunId('run-own-model'),
       config: { systemPrompt: 'You are Tau.', toolChoice: 'auto', model },
     });
     expect(started).toMatchObject({ status: 'applied', effect: 'durable' });
-    const settled4 = await settle(host, 'chat-own-model');
+    const settled4 = await settle(host, testChatId('chat-own-model'));
     expect(settled4.snapshot?.state).toBe('completed');
   });
 });

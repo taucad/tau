@@ -42,6 +42,7 @@ import type {
   SegmentParse,
 } from '@taucad/agent-host';
 import type { MyUIMessage } from '@taucad/chat';
+import { messageIdSchema } from '@taucad/agent-host/wire';
 import type { TurnRevisionLog } from '@taucad/revisions-ui/lib/chat-turn-revision-state';
 import {
   agentApprovalToolName,
@@ -653,7 +654,7 @@ const foldRunViews = (
       rewindViews(views, row.runId, row.retainedMessageIds);
     }
     if (row.type === 'history.compacted') {
-      const evicted = new Set(row.evictedMessageIds);
+      const evicted = new Set<string>(row.evictedMessageIds);
       for (const [id, view] of Object.entries(views ?? previousViews)) {
         const active = view.providerIds?.some((messageId) => evicted.has(messageId)) === true;
         const previousSegments = view.segments ?? [];
@@ -1110,9 +1111,9 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
       }
       continue;
     }
-    const messageId = identity[1];
+    const messageId = messageIdSchema.safeParse(identity[1]).data;
     const contentIndex: unknown = identity[2];
-    if (typeof contentIndex !== 'number') {
+    if (messageId === undefined || typeof contentIndex !== 'number') {
       continue;
     }
     if (

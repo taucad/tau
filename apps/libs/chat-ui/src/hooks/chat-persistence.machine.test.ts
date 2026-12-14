@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, expect, it } from 'vitest';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { EventFromLogic } from 'xstate';
@@ -40,10 +41,10 @@ describe('chatPersistenceMachine', () => {
       { input: {} },
     ).start();
 
-    actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+    actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
     await waitFor(actor, (snapshot) => snapshot.matches({ chatLoading: 'idle' }));
     expect(actor.getSnapshot().context).toMatchObject({
-      activeChatId: 'chat_a',
+      activeChatId: chatIdSchema.parse('chat_a'),
       activeExecution: { kind: 'tau', model: 'model-a' },
       activeKernel: 'manifold',
       persistedError: refusal,
@@ -69,8 +70,8 @@ describe('chatPersistenceMachine', () => {
       { input: {} },
     ).start();
 
-    actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
-    actor.send({ type: 'setActiveChatId', chatId: 'chat_b' });
+    actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
+    actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_b') });
     await waitFor(actor, (snapshot) => snapshot.matches({ chatLoading: 'idle' }));
     resolveFirst?.({ chat: chat('chat_a') });
     await Promise.resolve();
@@ -117,7 +118,7 @@ describe('chatPersistenceMachine', () => {
           }),
         },
       }),
-      { input: { activeChatId: 'chat_a' } },
+      { input: { activeChatId: chatIdSchema.parse('chat_a') } },
     ).start();
 
     actor.send({ type: 'setActiveExecution', execution: { kind: 'tau', model: 'model-b' } });
@@ -173,7 +174,7 @@ describe('chatPersistenceMachine', () => {
           }),
         },
       }),
-      { input: { activeChatId: 'chat_a' } },
+      { input: { activeChatId: chatIdSchema.parse('chat_a') } },
     ).start();
     const idle = async () => waitFor(actor, (snapshot) => snapshot.matches({ activeExecutionPersistence: 'idle' }));
 
@@ -210,7 +211,7 @@ describe('chatPersistenceMachine', () => {
       },
     });
     const actor = createActor(machine, { input: {} }).start();
-    actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+    actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
     await waitFor(actor, (snapshot) => snapshot.context.persistedError === refusal);
 
     actor.send({ type: 'turnRequested' });
@@ -218,7 +219,7 @@ describe('chatPersistenceMachine', () => {
     actor.stop();
 
     const reloaded = createActor(machine, { input: {} }).start();
-    reloaded.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+    reloaded.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
     await waitFor(reloaded, (snapshot) => !snapshot.context.isLoadingChat);
     expect(reloaded.getSnapshot().context.persistedError).toBeUndefined();
     reloaded.stop();
@@ -271,7 +272,7 @@ describe('chatPersistenceMachine', () => {
     it('takes another tab’s refusal and its clear from the record, changing only the saved error', async () => {
       const { record, machine } = overRecord();
       const actor = started(machine);
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
       await errorIdle(actor);
       const { persistedError: _before, ...rest } = actor.getSnapshot().context;
 
@@ -302,7 +303,7 @@ describe('chatPersistenceMachine', () => {
     it('re-reads once a load ends, so a change heard during the load is not lost', async () => {
       const { record, machine } = overRecord();
       const actor = started(machine);
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
       /* Heard while loading: no record is held yet, and the load's end reads it. */
       record.error = otherRefusal;
       actor.send({ type: 'recordChanged' });
@@ -323,7 +324,7 @@ describe('chatPersistenceMachine', () => {
       const { record, machine } = overRecord();
       record.error = otherRefusal;
       const actor = started(machine);
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
       for (const event of events) {
         actor.send(event);
       }
@@ -338,7 +339,7 @@ describe('chatPersistenceMachine', () => {
     it('re-reads once its own write or clear ends', async () => {
       const { record, machine } = overRecord();
       const actor = started(machine);
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
       await errorIdle(actor);
       const loaded = record.reads;
 
@@ -372,16 +373,16 @@ describe('chatPersistenceMachine', () => {
       });
       record.error = otherRefusal;
       const actor = started(machine);
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
       await waitFor(actor, (snapshot) => snapshot.matches({ errorPersistence: 'rereading' }));
 
       actor.send(event);
       expect(actor.getSnapshot().context.persistedError).toEqual(expected);
       /* The re-read abandoned by the step answers late, with the record as it was: it changes nothing. */
-      answers[0]!.resolve({ chatId: 'chat_a', error: otherRefusal });
+      answers[0]!.resolve({ chatId: chatIdSchema.parse('chat_a'), error: otherRefusal });
       await waitFor(actor, (snapshot) => snapshot.matches({ errorPersistence: 'rereading' }) && answers.length === 2);
       expect(actor.getSnapshot().context.persistedError).toEqual(expected);
-      answers[1]!.resolve({ chatId: 'chat_a', error: record.error });
+      answers[1]!.resolve({ chatId: chatIdSchema.parse('chat_a'), error: record.error });
       await errorIdle(actor);
       expect(actor.getSnapshot().context.persistedError).toEqual(expected);
       actor.stop();
@@ -399,7 +400,7 @@ describe('chatPersistenceMachine', () => {
       });
       record.error = otherRefusal;
       const actor = started(machine);
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
       await errorIdle(actor);
       expect(actor.getSnapshot().context.persistedError).toEqual(otherRefusal);
 
@@ -431,11 +432,11 @@ describe('chatPersistenceMachine', () => {
         },
       });
       const actor = started(machine);
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') });
       await waitFor(actor, (snapshot) => snapshot.matches({ chatLoading: 'idle', errorPersistence: 'rereading' }));
 
-      actor.send({ type: 'setActiveChatId', chatId: 'chat_b' });
-      answers[0]!.resolve({ chatId: 'chat_a', error: otherRefusal });
+      actor.send({ type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_b') });
+      answers[0]!.resolve({ chatId: chatIdSchema.parse('chat_a'), error: otherRefusal });
       await waitFor(actor, (snapshot) => snapshot.matches({ errorPersistence: 'idle' }));
       expect(actor.getSnapshot().context.activeChatId).toBe('chat_b');
       expect(actor.getSnapshot().context.persistedError).toBeUndefined();
@@ -445,7 +446,7 @@ describe('chatPersistenceMachine', () => {
 
   it('answers its current events or declares them ignored', () => {
     const events = [
-      { type: 'setActiveChatId', chatId: 'chat_a' },
+      { type: 'setActiveChatId', chatId: chatIdSchema.parse('chat_a') },
       { type: 'handleError', error: new Error('x') },
       { type: 'setPersistedError', error: refusal },
       { type: 'clearPersistedError' },

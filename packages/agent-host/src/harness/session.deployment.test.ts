@@ -8,6 +8,7 @@ import { createMemoryEventLog } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import type { ToolRegistry } from '#waist/ports.js';
+import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
 
 const toolRegistry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
 
@@ -16,7 +17,7 @@ describe('a session given a root deployment-following transport', () => {
     const fetch = vi.fn(async () => new Response(null, { status: 500 }));
     const eventLog = await createMemoryEventLog();
     const session = await createAgentSession({
-      chatId: 'chat-root',
+      chatId: testChatId('chat-root'),
       runId: 'run-root',
       leaderEpoch: 'epoch-root',
       systemPrompt: 'system',
@@ -29,7 +30,7 @@ describe('a session given a root deployment-following transport', () => {
       toolRegistry,
       eventLog,
     });
-    const outcome = await session.prompt({ id: 'u-1', role: 'user', content: 'Say hello.' });
+    const outcome = await session.prompt({ id: testMessageId('u-1'), role: 'user', content: 'Say hello.' });
     const events = await eventLog.read();
     await session.close();
 

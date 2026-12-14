@@ -48,6 +48,7 @@ import {
 } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent, ChatProjectionReadAnswer } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow, runningRows } from '#machines/chat-projection.fixture.js';
+import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /* Three recorded runs, and two seeded logs whose runs pause on an interrupt. */
 const logs = [
@@ -191,7 +192,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
 
   it('should preserve external admission before its canonical user arrives', async () => {
     const user = {
-      id: 'external-user',
+      id: testMessageId('external-user'),
       role: 'user',
       content: 'Which other printer?',
     } as const;
@@ -207,13 +208,13 @@ describe('chatProjectionLogic (PV-S7)', () => {
         role: 'user',
         parts: [{ type: 'text', text: user.content }],
       }),
-      expect.objectContaining({ id: 'run_1', role: 'assistant', parts: [] }),
+      expect.objectContaining({ id: testMessageId('run_1'), role: 'assistant', parts: [] }),
     ]);
   });
 
   it('should keep original input and authentic steering between their assistant segments for every read chunking', async () => {
     const user = {
-      id: 'original-user',
+      id: testMessageId('original-user'),
       role: 'user',
       content: 'Original prompt',
     } as const;
@@ -227,7 +228,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(3, {
         type: 'message.appended',
         message: {
-          id: 'answer-before',
+          id: testMessageId('answer-before'),
           role: 'assistant',
           content: 'Before steering',
         },
@@ -235,7 +236,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(4, {
         type: 'message.appended',
         message: {
-          id: 'tau:approval-answer:1',
+          id: testMessageId('tau:approval-answer:1'),
           role: 'user',
           content: 'Internal reminder',
           metadata: { tauInternal: { kind: 'approval-answer' } },
@@ -244,7 +245,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(5, {
         type: 'message.appended',
         message: {
-          id: 'steer:command-1',
+          id: testMessageId('steer:command-1'),
           role: 'user',
           content: 'Real steering',
         },
@@ -252,7 +253,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(6, {
         type: 'message.appended',
         message: {
-          id: 'answer-after',
+          id: testMessageId('answer-after'),
           role: 'assistant',
           content: 'After steering',
         },
@@ -279,7 +280,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       }),
     );
     const replacement = {
-      id: 'steer:command-1',
+      id: testMessageId('steer:command-1'),
       role: 'user',
       content: 'Edited steering',
     } as const;
@@ -293,7 +294,11 @@ describe('chatProjectionLogic (PV-S7)', () => {
           message: replacement,
           rewind: {
             trigger: 'edit',
-            retainedMessageIds: ['original-user', 'answer-before', 'tau:approval-answer:1'],
+            retainedMessageIds: [
+              testMessageId('original-user'),
+              testMessageId('answer-before'),
+              testMessageId('tau:approval-answer:1'),
+            ],
           },
         },
       },
@@ -301,7 +306,11 @@ describe('chatProjectionLogic (PV-S7)', () => {
         runId: 'run_2',
         type: 'history.rewound',
         trigger: 'edit',
-        retainedMessageIds: ['original-user', 'answer-before', 'tau:approval-answer:1'],
+        retainedMessageIds: [
+          testMessageId('original-user'),
+          testMessageId('answer-before'),
+          testMessageId('tau:approval-answer:1'),
+        ],
       }),
       lifecycleRow(10, 'running', 'run_2'),
       logRow(11, {
@@ -313,7 +322,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
         runId: 'run_2',
         type: 'message.appended',
         message: {
-          id: 'replacement-answer',
+          id: testMessageId('replacement-answer'),
           role: 'assistant',
           content: 'Replacement output',
         },
@@ -337,7 +346,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
   });
 
   it('keeps the admitted Tau user until canonical history replaces it once', async () => {
-    const message = { id: 'u-seed', role: 'user', content: 'Make a cube' } as const;
+    const message = { id: testMessageId('u-seed'), role: 'user', content: 'Make a cube' } as const;
     const admitted = {
       ...lifecycleRow(0, 'admitted'),
       admission: { kind: 'tau', trigger: 'submit', turnId: message.id, message },
@@ -386,9 +395,9 @@ describe('chatProjectionLogic (PV-S7)', () => {
       type: 'live',
       event: {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'Partial reply',
       },
@@ -404,7 +413,11 @@ describe('chatProjectionLogic (PV-S7)', () => {
         [
           logRow(2, {
             type: 'message.appended',
-            message: { id: 'assistant-1', role: 'assistant', content: [{ type: 'text', text: 'Partial reply' }] },
+            message: {
+              id: testMessageId('assistant-1'),
+              role: 'assistant',
+              content: [{ type: 'text', text: 'Partial reply' }],
+            },
           }),
           lifecycleRow(3, 'completed'),
         ],
@@ -898,8 +911,8 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(8, {
         runId: 'r2',
         type: 'history.compacted',
-        evictedMessageIds: ['u1', 'a1'],
-        summary: { id: 's1', role: 'user', content: 'summary' },
+        evictedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+        summary: { id: testMessageId('s1'), role: 'user', content: 'summary' },
       }),
       logRow(9, { runId: 'r2', type: 'message.appended', message: assistant('a2') }),
       logRow(10, {
@@ -910,7 +923,12 @@ describe('chatProjectionLogic (PV-S7)', () => {
         detail: { message: 'no', code: 'FATAL_TEST' },
       }),
       lifecycleRow(11, 'admitted', 'r3'),
-      logRow(12, { runId: 'r3', type: 'history.rewound', trigger: 'regenerate', retainedMessageIds: ['s1'] }),
+      logRow(12, {
+        runId: 'r3',
+        type: 'history.rewound',
+        trigger: 'regenerate',
+        retainedMessageIds: [testMessageId('s1')],
+      }),
       logRow(13, { runId: 'r3', type: 'message.appended', message: user('u2') }),
     ];
     const projection = project(rows, 2);
@@ -943,10 +961,20 @@ describe('chatProjectionLogic (PV-S7)', () => {
   ])('should keep the request of $name in the transcript: $kept', ({ detail, output, kept }) => {
     const rows = [
       lifecycleRow(0, 'admitted', 'r1'),
-      logRow(1, { runId: 'r1', type: 'message.appended', message: { id: 'u1', role: 'user', content: 'x' } }),
+      logRow(1, {
+        runId: 'r1',
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'x' },
+      }),
       lifecycleRow(2, 'running', 'r1'),
       ...(output
-        ? [logRow(3, { runId: 'r1', type: 'message.appended', message: { id: 'a1', role: 'assistant', content: 'y' } })]
+        ? [
+            logRow(3, {
+              runId: 'r1',
+              type: 'message.appended',
+              message: { id: testMessageId('a1'), role: 'assistant', content: 'y' },
+            }),
+          ]
         : [lifecycleRow(3, 'running', 'r1')]),
       logRow(4, {
         runId: 'r1',
@@ -966,7 +994,11 @@ describe('chatProjectionLogic (PV-S7)', () => {
   it('should leave out a request another device took back', () => {
     const rows = [
       lifecycleRow(0, 'admitted', 'r1'),
-      logRow(1, { runId: 'r1', type: 'message.appended', message: { id: 'u1', role: 'user', content: 'x' } }),
+      logRow(1, {
+        runId: 'r1',
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'x' },
+      }),
       logRow(2, {
         runId: 'r1',
         type: 'run.lifecycle',
@@ -990,7 +1022,12 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(3, { runId: 'r1', type: 'message.appended', message: assistant('a1') }),
       logRow(4, { runId: 'r1', type: 'message.appended', message: assistant('a2') }),
       logRow(5, { runId: 'r1', type: 'run.lifecycle', state: 'failed', attempt: 1, detail: { message: 'no' } }),
-      logRow(6, { runId: 'r1', type: 'history.rewound', trigger: 'retry', retainedMessageIds: ['u1', 'a1'] }),
+      logRow(6, {
+        runId: 'r1',
+        type: 'history.rewound',
+        trigger: 'retry',
+        retainedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+      }),
     ];
     const projection = project(rows, 1);
     const texts = chunksOf(projection.views['r1']?.chunks)
@@ -1009,14 +1046,18 @@ describe('chatProjectionLogic (PV-S7)', () => {
     });
     const rows = [
       lifecycleRow(0, 'admitted', 'r1'),
-      logRow(1, { runId: 'r1', type: 'message.appended', message: { id: 'u1', role: 'user', content: 'x' } }),
+      logRow(1, {
+        runId: 'r1',
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'x' },
+      }),
       lifecycleRow(2, 'running', 'r1'),
       logRow(3, { runId: 'r1', type: 'message.appended', message: assistant('a1', 'first', true) }),
       ...['first extended', 'first extended again', 'first extended again finally'].map((text, index) =>
         logRow(index + 4, {
           runId: 'r1',
           type: 'message.envelope-replaced',
-          messageId: 'a1',
+          messageId: testMessageId('a1'),
           replacement: assistant('a1', text, true),
         }),
       ),
@@ -1024,10 +1065,15 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(8, {
         runId: 'r1',
         type: 'message.envelope-replaced',
-        messageId: 'a1',
+        messageId: testMessageId('a1'),
         replacement: assistant('a1', 'corrected first'),
       }),
-      logRow(9, { runId: 'r1', type: 'history.rewound', trigger: 'retry', retainedMessageIds: ['u1', 'a1'] }),
+      logRow(9, {
+        runId: 'r1',
+        type: 'history.rewound',
+        trigger: 'retry',
+        retainedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+      }),
     ];
     const transcript = selectTranscript(project(rows, 1));
     const reply = transcript.find((message) => message.role === 'assistant');
@@ -1042,17 +1088,26 @@ describe('chatProjectionLogic (PV-S7)', () => {
     });
     const rows = [
       lifecycleRow(0, 'admitted', 'r1'),
-      logRow(1, { runId: 'r1', type: 'message.appended', message: { id: 'u1', role: 'user', content: 'x' } }),
+      logRow(1, {
+        runId: 'r1',
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'x' },
+      }),
       lifecycleRow(2, 'running', 'r1'),
       logRow(3, { runId: 'r1', type: 'message.appended', message: assistant('a1', ['retained', 'removed']) }),
       logRow(4, { runId: 'r1', type: 'message.appended', message: assistant('a2', ['rewound']) }),
       logRow(5, {
         runId: 'r1',
         type: 'message.envelope-replaced',
-        messageId: 'a1',
+        messageId: testMessageId('a1'),
         replacement: assistant('a1', ['retained']),
       }),
-      logRow(6, { runId: 'r1', type: 'history.rewound', trigger: 'retry', retainedMessageIds: ['u1', 'a1'] }),
+      logRow(6, {
+        runId: 'r1',
+        type: 'history.rewound',
+        trigger: 'retry',
+        retainedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+      }),
     ];
     const transcript = selectTranscript(project(rows, 1));
     const reply = transcript.find((message) => message.role === 'assistant');
@@ -1077,17 +1132,17 @@ describe('chatProjectionLogic (PV-S7)', () => {
     },
   ])('should replace a checkpoint changing $name', async ({ before, after, expected }) => {
     const assistant = (content: unknown) => ({
-      id: 'a1',
+      id: testMessageId('a1'),
       role: 'assistant',
       content,
       metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } },
     });
     const rows = [
       lifecycleRow(0, 'admitted'),
-      logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'x' } }),
+      logRow(1, { type: 'message.appended', message: { id: testMessageId('u1'), role: 'user', content: 'x' } }),
       lifecycleRow(2, 'running'),
       logRow(3, { type: 'message.appended', message: assistant(before) }),
-      logRow(4, { type: 'message.envelope-replaced', messageId: 'a1', replacement: assistant(after) }),
+      logRow(4, { type: 'message.envelope-replaced', messageId: testMessageId('a1'), replacement: assistant(after) }),
     ];
     const transcript = selectTranscript(project(rows, 1));
     const reply = transcript.find((message) => message.role === 'assistant');
@@ -1102,14 +1157,20 @@ describe('chatProjectionLogic (PV-S7)', () => {
     const assistant = (id: string, text: string) => ({ id, role: 'assistant', content: text });
     const rows = [
       lifecycleRow(0, 'admitted'),
-      logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Original prompt' } }),
+      logRow(1, {
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'Original prompt' },
+      }),
       lifecycleRow(2, 'running'),
       logRow(3, { type: 'message.appended', message: assistant('a1', 'Original answer') }),
-      logRow(4, { type: 'message.appended', message: { id: 'steer:1', role: 'user', content: 'Steering' } }),
+      logRow(4, {
+        type: 'message.appended',
+        message: { id: testMessageId('steer:1'), role: 'user', content: 'Steering' },
+      }),
       logRow(5, { type: 'message.appended', message: assistant('a2', 'Active answer') }),
       logRow(6, {
         type: 'message.envelope-replaced',
-        messageId: 'a1',
+        messageId: testMessageId('a1'),
         replacement: assistant('a1', 'Corrected answer'),
       }),
     ];
@@ -1128,14 +1189,25 @@ describe('chatProjectionLogic (PV-S7)', () => {
     const assistant = (id: string, text: string) => ({ id, role: 'assistant', content: text });
     const rows = [
       lifecycleRow(0, 'admitted'),
-      logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Original prompt' } }),
+      logRow(1, {
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'Original prompt' },
+      }),
       lifecycleRow(2, 'running'),
       logRow(3, { type: 'message.appended', message: assistant('a1', 'Retained answer') }),
       logRow(4, { type: 'message.appended', message: assistant('a2', 'Dropped answer') }),
-      logRow(5, { type: 'message.appended', message: { id: 'steer:1', role: 'user', content: 'Dropped steering' } }),
+      logRow(5, {
+        type: 'message.appended',
+        message: { id: testMessageId('steer:1'), role: 'user', content: 'Dropped steering' },
+      }),
       logRow(6, { type: 'message.appended', message: assistant('a3', 'Dropped active answer') }),
       lifecycleRow(7, 'admitted', 'run_2'),
-      logRow(8, { runId: 'run_2', type: 'history.rewound', trigger: 'retry', retainedMessageIds: ['u1', 'a1'] }),
+      logRow(8, {
+        runId: 'run_2',
+        type: 'history.rewound',
+        trigger: 'retry',
+        retainedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+      }),
     ];
     const transcript = selectTranscript(project(rows, 1));
     expect(
@@ -1148,20 +1220,31 @@ describe('chatProjectionLogic (PV-S7)', () => {
   it('should retain visible compaction-evicted messages inside a sealed steering segment', async () => {
     const rows = [
       lifecycleRow(0, 'admitted'),
-      logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Original prompt' } }),
+      logRow(1, {
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'Original prompt' },
+      }),
       lifecycleRow(2, 'running'),
       logRow(3, {
         type: 'message.appended',
-        message: { id: 'a1', role: 'assistant', content: 'Visible original answer' },
+        message: { id: testMessageId('a1'), role: 'assistant', content: 'Visible original answer' },
       }),
-      logRow(4, { type: 'message.appended', message: { id: 'steer:1', role: 'user', content: 'Dropped steering' } }),
+      logRow(4, {
+        type: 'message.appended',
+        message: { id: testMessageId('steer:1'), role: 'user', content: 'Dropped steering' },
+      }),
       logRow(5, {
         type: 'history.compacted',
-        evictedMessageIds: ['u1', 'a1'],
-        summary: { id: 'summary', role: 'user', content: 'Provider-only summary' },
+        evictedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+        summary: { id: testMessageId('summary'), role: 'user', content: 'Provider-only summary' },
       }),
       lifecycleRow(6, 'admitted', 'run_2'),
-      logRow(7, { runId: 'run_2', type: 'history.rewound', trigger: 'retry', retainedMessageIds: ['summary'] }),
+      logRow(7, {
+        runId: 'run_2',
+        type: 'history.rewound',
+        trigger: 'retry',
+        retainedMessageIds: [testMessageId('summary')],
+      }),
     ];
     const transcript = selectTranscript(project(rows, 1));
     expect(
@@ -1182,8 +1265,8 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(6, {
         runId: 'r2',
         type: 'history.compacted',
-        evictedMessageIds: ['u1', 'a1'],
-        summary: { id: 's1', role: 'user', content: 'summary' },
+        evictedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+        summary: { id: testMessageId('s1'), role: 'user', content: 'summary' },
       }),
       logRow(7, { runId: 'r2', type: 'history.rewound', trigger: 'edit', retainedMessageIds: [] }),
     ];
@@ -1191,10 +1274,18 @@ describe('chatProjectionLogic (PV-S7)', () => {
   });
 
   it('should not repeat streamed text when a resumed run replays an earlier envelope', async () => {
-    const assistant = (text: string) => ({ id: 'a1', role: 'assistant', content: [{ type: 'text', text }] });
+    const assistant = (text: string) => ({
+      id: testMessageId('a1'),
+      role: 'assistant',
+      content: [{ type: 'text', text }],
+    });
     const rows = [
       lifecycleRow(0, 'admitted', 'r1'),
-      logRow(1, { runId: 'r1', type: 'message.appended', message: { id: 'u1', role: 'user', content: 'x' } }),
+      logRow(1, {
+        runId: 'r1',
+        type: 'message.appended',
+        message: { id: testMessageId('u1'), role: 'user', content: 'x' },
+      }),
       lifecycleRow(2, 'running', 'r1'),
       logRow(3, { runId: 'r1', type: 'message.appended', message: assistant('hello') }),
       logRow(4, { runId: 'r1', type: 'run.lifecycle', state: 'cancelled', attempt: 1, detail: { message: 'stop' } }),
@@ -1202,7 +1293,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(6, {
         runId: 'r1',
         type: 'message.envelope-replaced',
-        messageId: 'a1',
+        messageId: testMessageId('a1'),
         replacement: assistant('hello'),
       }),
     ];
@@ -1259,20 +1350,26 @@ describe('chatProjectionLogic (PV-S7)', () => {
   it.each([true, false])('retains only a verified earlier result across run IDs (proof=%s)', (verified) => {
     const rows = [
       lifecycleRow(0, 'admitted'),
-      logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Edit' } }),
+      logRow(1, { type: 'message.appended', message: { id: testMessageId('u1'), role: 'user', content: 'Edit' } }),
       lifecycleRow(2, 'running'),
       logRow(
         3,
         verified
-          ? { type: 'turn.changed', chatId: 'chat-1', turnId: 'u1', attempt: 1, checkoutId: 'live' }
-          : { type: 'message.appended', message: { id: 'a1', role: 'assistant', content: 'Done' } },
+          ? {
+              type: 'turn.changed',
+              chatId: testChatId('chat-1'),
+              turnId: testTurnId('u1'),
+              attempt: 1,
+              checkoutId: 'live',
+            }
+          : { type: 'message.appended', message: { id: testMessageId('a1'), role: 'assistant', content: 'Done' } },
       ),
       lifecycleRow(4, 'completed'),
       logRow(5, {
         type: 'turn.finalized',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         projectId: 'p',
-        turnId: 'u1',
+        turnId: testTurnId('u1'),
         attempt: 1,
         revisionId: 'rev-5',
         changedPaths: [],
@@ -1280,7 +1377,11 @@ describe('chatProjectionLogic (PV-S7)', () => {
         trigger: 'turn',
       }),
       lifecycleRow(6, 'admitted', 'run_2'),
-      logRow(7, { type: 'message.appended', runId: 'run_2', message: { id: 'u1', role: 'user', content: 'Edit' } }),
+      logRow(7, {
+        type: 'message.appended',
+        runId: 'run_2',
+        message: { id: testMessageId('u1'), role: 'user', content: 'Edit' },
+      }),
       lifecycleRow(8, 'running', 'run_2'),
     ];
     const selected = selectTurnRevision(project(rows, 1), 'u1');
@@ -1291,7 +1392,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
   it('keeps a turn waiting while its attempt is paused on an interrupt (PV-S9)', () => {
     const rows = [
       lifecycleRow(0, 'admitted'),
-      logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Add holes' } }),
+      logRow(1, { type: 'message.appended', message: { id: testMessageId('u1'), role: 'user', content: 'Add holes' } }),
       lifecycleRow(2, 'running'),
     ];
     expect(selectTurnRevision(project(rows, 1), 'u1')?.isWaiting).toBe(false);
@@ -1353,14 +1454,14 @@ it('should skip an output with no call and keep the run around it', () => {
       lifecycleRow(0, 'admitted'),
       logRow(1, {
         type: 'message.appended',
-        message: { id: 'prefix', role: 'assistant', content: 'Before malformed tool' },
+        message: { id: testMessageId('prefix'), role: 'assistant', content: 'Before malformed tool' },
       }),
       logRow(2, {
         type: 'message.appended',
         message: {
-          id: 'orphan',
+          id: testMessageId('orphan'),
           role: 'tool-output',
-          toolCallId: 'missing-input',
+          toolCallId: testToolCallId('missing-input'),
           toolName: 'read',
           content: 'result',
           isError: false,
@@ -1385,9 +1486,9 @@ it('should retain failed-run history and finalize its interrupted tool tail', as
       logRow(1, {
         type: 'message.appended',
         message: {
-          id: 'input',
+          id: testMessageId('input'),
           role: 'tool-input',
-          toolCallId: 'interrupted',
+          toolCallId: testToolCallId('interrupted'),
           toolName: 'read',
           content: { file: 'main.ts' },
         },
@@ -1401,7 +1502,7 @@ it('should retain failed-run history and finalize its interrupted tool tail', as
   expect(messages[0]?.parts).toContainEqual(
     expect.objectContaining({
       type: 'tool-read',
-      toolCallId: 'interrupted',
+      toolCallId: testToolCallId('interrupted'),
       state: 'output-error',
       input: { file: 'main.ts' },
     }),
@@ -1413,11 +1514,11 @@ describe('compact captured projection parity', () => {
   const redeliveredAdmission = lifecycleRow(0, 'admitted');
   const redeliveredSteering = logRow(4, {
     type: 'message.appended',
-    message: { id: 'steer:duplicate', role: 'user', content: 'Real steering' },
+    message: { id: testMessageId('steer:duplicate'), role: 'user', content: 'Real steering' },
   });
   const redeliveredMessage = logRow(5, {
     type: 'message.appended',
-    message: { id: 'answer-after', role: 'assistant', content: 'After steering' },
+    message: { id: testMessageId('answer-after'), role: 'assistant', content: 'After steering' },
   });
   const duplicateCases = [
     {
@@ -1463,11 +1564,11 @@ describe('compact captured projection parity', () => {
         redeliveredRunning,
         logRow(2, {
           type: 'message.appended',
-          message: { id: 'original-user', role: 'user', content: 'Original prompt' },
+          message: { id: testMessageId('original-user'), role: 'user', content: 'Original prompt' },
         }),
         logRow(3, {
           type: 'message.appended',
-          message: { id: 'answer-before', role: 'assistant', content: 'Before steering' },
+          message: { id: testMessageId('answer-before'), role: 'assistant', content: 'Before steering' },
         }),
         redeliveredSteering,
         redeliveredMessage,
@@ -1492,12 +1593,15 @@ describe('compact captured projection parity', () => {
       name: 'sealed correction, compaction and partial rewind',
       rows: [
         lifecycleRow(0, 'admitted'),
-        logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Original prompt' } }),
+        logRow(1, {
+          type: 'message.appended',
+          message: { id: testMessageId('u1'), role: 'user', content: 'Original prompt' },
+        }),
         lifecycleRow(2, 'running'),
         logRow(3, {
           type: 'message.appended',
           message: {
-            id: 'a1',
+            id: testMessageId('a1'),
             role: 'assistant',
             content: [
               { type: 'text', text: 'original' },
@@ -1505,32 +1609,48 @@ describe('compact captured projection parity', () => {
             ],
           },
         }),
-        logRow(4, { type: 'message.appended', message: { id: 'a2', role: 'assistant', content: 'later answer' } }),
-        logRow(5, { type: 'message.appended', message: { id: 'steer:1', role: 'user', content: 'Steer' } }),
+        logRow(4, {
+          type: 'message.appended',
+          message: { id: testMessageId('a2'), role: 'assistant', content: 'later answer' },
+        }),
+        logRow(5, {
+          type: 'message.appended',
+          message: { id: testMessageId('steer:1'), role: 'user', content: 'Steer' },
+        }),
         logRow(6, {
           type: 'message.envelope-replaced',
-          messageId: 'a1',
-          replacement: { id: 'a1', role: 'assistant', content: 'corrected' },
+          messageId: testMessageId('a1'),
+          replacement: { id: testMessageId('a1'), role: 'assistant', content: 'corrected' },
         }),
         logRow(7, {
           type: 'history.compacted',
-          evictedMessageIds: ['u1', 'a1'],
-          summary: { id: 'summary', role: 'user', content: 'summary' },
+          evictedMessageIds: [testMessageId('u1'), testMessageId('a1')],
+          summary: { id: testMessageId('summary'), role: 'user', content: 'summary' },
         }),
-        logRow(8, { type: 'history.rewound', retainedMessageIds: ['summary'], trigger: 'regenerate' }),
+        logRow(8, { type: 'history.rewound', retainedMessageIds: [testMessageId('summary')], trigger: 'regenerate' }),
       ],
     },
     {
       name: 'independent rewind and opaque history rows',
       rows: [
         lifecycleRow(0, 'admitted'),
-        logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Original prompt' } }),
-        logRow(2, { type: 'message.appended', message: { id: 'a1', role: 'assistant', content: 'Original answer' } }),
-        logRow(3, { type: 'run.lifecycle', state: 'admitted', admission: { rewind: { retainedMessageIds: ['u1'] } } }),
+        logRow(1, {
+          type: 'message.appended',
+          message: { id: testMessageId('u1'), role: 'user', content: 'Original prompt' },
+        }),
+        logRow(2, {
+          type: 'message.appended',
+          message: { id: testMessageId('a1'), role: 'assistant', content: 'Original answer' },
+        }),
+        logRow(3, {
+          type: 'run.lifecycle',
+          state: 'admitted',
+          admission: { rewind: { retainedMessageIds: [testMessageId('u1')] } },
+        }),
         logRow(4, { type: 'future.presentation', content: 'opaque' }),
         logRow(5, {
           type: 'message.appended',
-          message: { id: 'future', role: 'future-role', content: 'opaque history' },
+          message: { id: testMessageId('future'), role: 'future-role', content: 'opaque history' },
         }),
       ],
     },
@@ -1574,7 +1694,11 @@ describe('compact captured projection parity', () => {
       try {
         let raw = project(rows, pageSize ?? 7);
         let validated = false;
-        for await (const frame of launcher.catchUp({ chatId: 'parity', limit: pageSize ?? 1, maxBytes: 1024 * 1024 })) {
+        for await (const frame of launcher.catchUp({
+          chatId: testChatId('parity'),
+          limit: pageSize ?? 1,
+          maxBytes: 1024 * 1024,
+        })) {
           if (frame.type === 'page') {
             const event = { type: 'facts', answer: frame.answer };
             actor.send(event);
@@ -1643,7 +1767,7 @@ describe('compact captured projection parity', () => {
 
 it('should retain uncommitted live output when a different historical run is corrected', () => {
   const message = (content: string) => ({
-    id: 'a1',
+    id: testMessageId('a1'),
     role: 'assistant',
     content,
     metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } },
@@ -1661,9 +1785,9 @@ it('should retain uncommitted live output when a different historical run is cor
     type: 'live',
     event: {
       type: 'text-delta',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       runId: 'active-run',
-      messageId: 'new-message',
+      messageId: testMessageId('new-message'),
       contentIndex: 0,
       delta: 'Uncommitted',
       offset: 0,
@@ -1672,7 +1796,13 @@ it('should retain uncommitted live output when a different historical run is cor
   const next = reduceChatProjection(live, {
     type: 'batch',
     answer: batch(
-      [logRow(4, { type: 'message.envelope-replaced', messageId: 'a1', replacement: message('corrected') })],
+      [
+        logRow(4, {
+          type: 'message.envelope-replaced',
+          messageId: testMessageId('a1'),
+          replacement: message('corrected'),
+        }),
+      ],
       4,
       5,
     ),
@@ -1686,14 +1816,14 @@ const retainedPresentation = () => {
     lifecycleRow(1, 'running'),
     logRow(2, {
       type: 'message.appended',
-      message: { id: 'durable-text', role: 'assistant', content: 'Retained answer.' },
+      message: { id: testMessageId('durable-text'), role: 'assistant', content: 'Retained answer.' },
     }),
     logRow(3, {
       type: 'message.appended',
       message: {
-        id: 'pending-tool',
+        id: testMessageId('pending-tool'),
         role: 'tool-input',
-        toolCallId: 'pending-call',
+        toolCallId: testToolCallId('pending-call'),
         toolName: 'read',
         content: { path: 'main.ts' },
       },
@@ -1715,9 +1845,9 @@ const retainedPresentation = () => {
     type: 'live',
     event: {
       type: 'text-delta',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       runId: 'run_1',
-      messageId: 'live-text',
+      messageId: testMessageId('live-text'),
       contentIndex: 0,
       delta: 'Still arriving.',
       offset: 0,
@@ -1807,9 +1937,9 @@ it.each(['live delta', 'durable checkpoint'] as const)(
         type: 'live',
         event: {
           type: 'text-end',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           runId: 'run_1',
-          messageId: `completed-${index}`,
+          messageId: testMessageId(`completed-${index}`),
           contentIndex: 0,
           content: `Completed block ${index}.`,
         },
@@ -1819,9 +1949,9 @@ it.each(['live delta', 'durable checkpoint'] as const)(
       type: 'live',
       event: {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
-        messageId: 'active-tail',
+        messageId: testMessageId('active-tail'),
         contentIndex: 0,
         delta: 'Tail',
         offset: 0,
@@ -1854,9 +1984,9 @@ it.each(['live delta', 'durable checkpoint'] as const)(
             type: 'live',
             event: {
               type: 'text-delta',
-              chatId: 'chat_1',
+              chatId: testChatId('chat_1'),
               runId: 'run_1',
-              messageId: 'active-tail',
+              messageId: testMessageId('active-tail'),
               contentIndex: 0,
               delta: ' suffix',
               offset: 4,
@@ -1869,7 +1999,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
                 logRow(2, {
                   type: 'message.appended',
                   message: {
-                    id: 'active-tail',
+                    id: testMessageId('active-tail'),
                     role: 'assistant',
                     content: 'Tail suffix',
                     metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } },
@@ -1904,7 +2034,12 @@ it.each(['live delta', 'durable checkpoint'] as const)(
 it.each(['text', 'thinking'] as const)(
   'should isolate old %s blocks across checkpoints, corrections and late frames',
   (kind) => {
-    const identity = { chatId: 'chat_1', runId: 'run_1', messageId: 'streamed', contentIndex: 0 };
+    const identity = {
+      chatId: testChatId('chat_1'),
+      runId: 'run_1',
+      messageId: testMessageId('streamed'),
+      contentIndex: 0,
+    };
     const key = JSON.stringify(['run_1', 'streamed', 0]);
     const active = project([lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')], 1);
     const first = reduceChatProjection(active, {
@@ -1919,7 +2054,7 @@ it.each(['text', 'thinking'] as const)(
           logRow(2, {
             type: 'message.appended',
             message: {
-              id: 'streamed',
+              id: testMessageId('streamed'),
               role: 'assistant',
               content: kind === 'text' ? [{ type: 'text', text: 'base' }] : [{ type: 'thinking', thinking: 'base' }],
               metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } },
@@ -1959,9 +2094,9 @@ it.each(['text', 'thinking'] as const)(
         [
           logRow(3, {
             type: 'message.envelope-replaced',
-            messageId: 'streamed',
+            messageId: testMessageId('streamed'),
             replacement: {
-              id: 'streamed',
+              id: testMessageId('streamed'),
               role: 'assistant',
               content:
                 kind === 'text'
@@ -1981,11 +2116,11 @@ it.each(['text', 'thinking'] as const)(
 
 it('should isolate tool input and output blocks from previously published snapshots', () => {
   const identity = {
-    chatId: 'chat_1',
+    chatId: testChatId('chat_1'),
     runId: 'run_1',
-    messageId: 'tool-message',
+    messageId: testMessageId('tool-message'),
     contentIndex: 0,
-    toolCallId: 'call-1',
+    toolCallId: testToolCallId('call-1'),
     toolName: 'read_file',
   };
   const key = JSON.stringify(['run_1', 'tool', 'call-1']);
@@ -2015,9 +2150,9 @@ it('should isolate tool input and output blocks from previously published snapsh
         logRow(2, {
           type: 'message.appended',
           message: {
-            id: 'output-1',
+            id: testMessageId('output-1'),
             role: 'tool-output',
-            toolCallId: 'call-1',
+            toolCallId: testToolCallId('call-1'),
             toolName: 'read_file',
             content: 'actual',
             isError: false,
@@ -2054,7 +2189,7 @@ describe('completed long-run transcript fold controls', () => {
           logRow(rows.length, {
             type: 'message.appended',
             message: {
-              id: `assistant-${index}`,
+              id: testMessageId(`assistant-${index}`),
               role: 'assistant',
               content: [
                 { type: 'thinking', thinking: `reason-${index}` },
@@ -2070,9 +2205,9 @@ describe('completed long-run transcript fold controls', () => {
           logRow(rows.length, {
             type: 'message.appended',
             message: {
-              id: `input-${index}`,
+              id: testMessageId(`input-${index}`),
               role: 'tool-input',
-              toolCallId: `call-${index}`,
+              toolCallId: testToolCallId(`call-${index}`),
               toolName: 'read_file',
               content: { targetFile: `file-${index}.txt` },
               ...(dynamic ? { metadata: { tauInternal: { kind: 'acp', origin: 'external' } } } : {}),
@@ -2083,9 +2218,9 @@ describe('completed long-run transcript fold controls', () => {
           logRow(rows.length, {
             type: 'message.appended',
             message: {
-              id: `output-${index}`,
+              id: testMessageId(`output-${index}`),
               role: 'tool-output',
-              toolCallId: `call-${index}`,
+              toolCallId: testToolCallId(`call-${index}`),
               toolName: 'read_file',
               content: { value: String(index % 10).repeat(outputBytes) },
               isError: false,
@@ -2111,7 +2246,11 @@ describe('completed long-run transcript fold controls', () => {
       try {
         const existing = selectTranscript(projection);
         const message = existing[0];
-        expect(message).toMatchObject({ id: 'run_1', role: 'assistant', metadata: { status: 'success' } });
+        expect(message).toMatchObject({
+          id: testMessageId('run_1'),
+          role: 'assistant',
+          metadata: { status: 'success' },
+        });
         expect(message?.parts).toHaveLength(rounds * (dynamic ? 3 : 4) + 1);
         expect(message?.parts.filter((part) => part.type === 'reasoning').map((part) => part.text)).toEqual(
           Array.from({ length: rounds }, (_, index) => `reason-${index}`),
@@ -2123,7 +2262,7 @@ describe('completed long-run transcript fold controls', () => {
           message?.parts.filter((part) => part.type === (dynamic ? 'dynamic-tool' : 'tool-read_file')),
         ).toMatchObject(
           Array.from({ length: rounds }, (_, index) => ({
-            toolCallId: `call-${index}`,
+            toolCallId: testToolCallId(`call-${index}`),
             state: 'output-available',
             input: { targetFile: `file-${index}.txt` },
             output: { value: String(index % 10).repeat(outputBytes) },
@@ -2147,7 +2286,7 @@ describe('completed long-run transcript fold controls', () => {
           ? []
           : shape === 'missing start ID'
             ? [{ type: 'start' } as const]
-            : [{ type: 'start', messageId: 'run_1' } as const]),
+            : [{ type: 'start', messageId: testMessageId('run_1') } as const]),
         { type: 'text-start', id: 'text' },
         { type: 'text-delta', id: 'text', delta: 'answer' },
         { type: 'text-end', id: 'text' },
@@ -2180,9 +2319,9 @@ describe('completed long-run transcript fold controls', () => {
         logRow(1, {
           type: 'message.appended',
           message: {
-            id: 'input',
+            id: testMessageId('input'),
             role: 'tool-input',
-            toolCallId: 'pending',
+            toolCallId: testToolCallId('pending'),
             toolName: 'read_file',
             content: { targetFile: 'main.ts' },
           },
@@ -2195,7 +2334,7 @@ describe('completed long-run transcript fold controls', () => {
       expect(messages[0]?.parts).toContainEqual(
         expect.objectContaining({
           type: 'tool-read_file',
-          toolCallId: 'pending',
+          toolCallId: testToolCallId('pending'),
           input: { targetFile: 'main.ts' },
           state: terminal === undefined ? 'input-available' : 'output-error',
         }),
@@ -2220,13 +2359,17 @@ describe('late tool input envelope corrections', () => {
       const content = clear ? [] : [{ type: 'text', text: 'Corrected content' }];
       const metadata = { tauInternal: { kind: 'external-tool', origin: 'external', agentId: 'codex' } };
       const input = {
-        id: 'corrected-input',
+        id: testMessageId('corrected-input'),
         role: 'tool-input',
-        toolCallId: 'corrected-call',
+        toolCallId: testToolCallId('corrected-call'),
         toolName: 'shell',
         content: { command: 'old' },
         metadata,
-        call: { toolCallId: 'vendor-call', title: 'Old title', content: [{ type: 'text', text: 'Old content' }] },
+        call: {
+          toolCallId: testToolCallId('vendor-call'),
+          title: 'Old title',
+          content: [{ type: 'text', text: 'Old content' }],
+        },
       };
       const refinement = refined
         ? { title: 'Output refinement', content: [{ type: 'text', text: 'Output content' }] }
@@ -2234,19 +2377,23 @@ describe('late tool input envelope corrections', () => {
       const rows = [
         lifecycleRow(0, 'admitted'),
         lifecycleRow(1, 'running'),
-        logRow(2, { type: 'message.appended', message: { id: 'user', role: 'user', content: 'Start' } }),
+        logRow(2, { type: 'message.appended', message: { id: testMessageId('user'), role: 'user', content: 'Start' } }),
         logRow(3, { type: 'message.appended', message: input }),
         logRow(4, {
           type: 'message.appended',
           message: {
-            id: 'settled-output',
+            id: testMessageId('settled-output'),
             role: 'tool-output',
-            toolCallId: 'corrected-call',
+            toolCallId: testToolCallId('corrected-call'),
             toolName: 'shell',
             content: 'Terminal result',
             isError,
             metadata,
-            call: { toolCallId: 'vendor-call', status: isError ? 'failed' : 'completed', ...refinement },
+            call: {
+              toolCallId: testToolCallId('vendor-call'),
+              status: isError ? 'failed' : 'completed',
+              ...refinement,
+            },
           },
         }),
         ...(scope === 'completed'
@@ -2255,7 +2402,7 @@ describe('late tool input envelope corrections', () => {
             ? [
                 logRow(5, {
                   type: 'message.appended',
-                  message: { id: 'steer:next', role: 'user', content: 'Next' },
+                  message: { id: testMessageId('steer:next'), role: 'user', content: 'Next' },
                 }),
               ]
             : []),
@@ -2266,16 +2413,20 @@ describe('late tool input envelope corrections', () => {
         rows.push(
           logRow(rows.length, {
             type: 'message.envelope-replaced',
-            messageId: 'settled-output',
+            messageId: testMessageId('settled-output'),
             replacement: {
-              id: 'settled-output',
+              id: testMessageId('settled-output'),
               role: 'tool-output',
-              toolCallId: 'corrected-call',
+              toolCallId: testToolCallId('corrected-call'),
               toolName: 'shell',
               content: 'Terminal result',
               isError,
               metadata,
-              call: { toolCallId: 'vendor-call', status: isError ? 'failed' : 'completed', ...refinement },
+              call: {
+                toolCallId: testToolCallId('vendor-call'),
+                status: isError ? 'failed' : 'completed',
+                ...refinement,
+              },
             },
           }),
         );
@@ -2297,13 +2448,13 @@ describe('late tool input envelope corrections', () => {
       expect(parts).toHaveLength(1);
       expect(parts[0]).toMatchObject({
         type: 'dynamic-tool',
-        toolCallId: 'corrected-call',
+        toolCallId: testToolCallId('corrected-call'),
         input: { command: 'corrected' },
         state: isError ? 'output-error' : 'output-available',
         ...(isError ? { errorText: 'Terminal result' } : { output: 'Terminal result' }),
         toolMetadata: {
           tau: {
-            toolCallId: 'vendor-call',
+            toolCallId: testToolCallId('vendor-call'),
             title: 'Corrected title',
             content,
             ...refinement,
@@ -2325,9 +2476,9 @@ describe('late tool input envelope corrections', () => {
               logRow(rows.length, {
                 type: 'message.appended',
                 message: {
-                  id: 'later-output',
+                  id: testMessageId('later-output'),
                   role: 'tool-output',
-                  toolCallId: 'corrected-call',
+                  toolCallId: testToolCallId('corrected-call'),
                   toolName: 'shell',
                   content: 'Terminal result',
                   isError,
@@ -2362,7 +2513,7 @@ it('isolates late corrected tool metadata by call and run', async () => {
           runId,
           type: 'message.appended',
           message: {
-            id: `${runId}-${toolCallId}`,
+            id: testMessageId(`${runId}-${toolCallId}`),
             role: 'tool-input',
             toolCallId,
             toolName: 'shell',
@@ -2377,7 +2528,7 @@ it('isolates late corrected tool metadata by call and run', async () => {
           runId,
           type: 'message.appended',
           message: {
-            id: `${runId}-${toolCallId}-out`,
+            id: testMessageId(`${runId}-${toolCallId}-out`),
             role: 'tool-output',
             toolCallId,
             toolName: 'shell',
@@ -2393,15 +2544,15 @@ it('isolates late corrected tool metadata by call and run', async () => {
   rows.push(
     logRow(rows.length, {
       type: 'message.envelope-replaced',
-      messageId: 'run_1-call_1',
+      messageId: testMessageId('run_1-call_1'),
       replacement: {
-        id: 'run_1-call_1',
+        id: testMessageId('run_1-call_1'),
         role: 'tool-input',
-        toolCallId: 'call_1',
+        toolCallId: testToolCallId('call_1'),
         toolName: 'shell',
         metadata: { tauInternal: { kind: 'external-tool', origin: 'external', agentId: 'codex' } },
         content: {},
-        call: { toolCallId: 'call_1', title: 'Corrected' },
+        call: { toolCallId: testToolCallId('call_1'), title: 'Corrected' },
       },
     }),
   );
@@ -2423,9 +2574,9 @@ it.each(['text', 'thinking'] as const)(
     const live = reduceChatProjection(base, {
       type: 'live',
       event: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
-        messageId: 'progress',
+        messageId: testMessageId('progress'),
         contentIndex: 0,
         type: kind === 'text' ? 'text-delta' : 'thinking-delta',
         delta: 'Checking plot quality',
@@ -2446,13 +2597,18 @@ it.each(['text', 'thinking'] as const)(
 );
 
 describe('anchored presentation keeps what a block presents (D6)', () => {
-  const identity = { chatId: 'chat_1', runId: 'run_1', messageId: 'streamed', contentIndex: 0 } as const;
+  const identity = {
+    chatId: testChatId('chat_1'),
+    runId: 'run_1',
+    messageId: testMessageId('streamed'),
+    contentIndex: 0,
+  } as const;
   const running = [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')];
   const checkpoint = (kind: 'text' | 'thinking', content: string, sequence = 2) =>
     logRow(sequence, {
       type: 'message.appended',
       message: {
-        id: 'streamed',
+        id: testMessageId('streamed'),
         role: 'assistant',
         content: kind === 'text' ? [{ type: 'text', text: content }] : [{ type: 'thinking', thinking: content }],
         metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } },
@@ -2529,7 +2685,7 @@ describe('anchored presentation keeps what a block presents (D6)', () => {
           logRow(2, {
             type: 'message.appended',
             message: {
-              id: 'streamed',
+              id: testMessageId('streamed'),
               role: 'assistant',
               content: kind === 'text' ? [{ type: 'text', text: 'ab' }] : [{ type: 'thinking', thinking: 'ab' }],
             },
@@ -2560,7 +2716,7 @@ describe('durable tool results read after the next step went live (LiveOverlay.t
     logRow(2, {
       type: 'message.appended',
       message: {
-        id: 'step-1',
+        id: testMessageId('step-1'),
         role: 'assistant',
         content: calls.map((id) => toolCall(id)),
       },
@@ -2569,7 +2725,7 @@ describe('durable tool results read after the next step went live (LiveOverlay.t
       logRow(3 + index, {
         type: 'message.appended',
         message: {
-          id: `input-${id}`,
+          id: testMessageId(`input-${id}`),
           role: 'tool-input',
           toolCallId: id,
           toolName: 'read_file',
@@ -2582,7 +2738,7 @@ describe('durable tool results read after the next step went live (LiveOverlay.t
     logRow(sequence, {
       type: 'message.appended',
       message: {
-        id: `output-${id}`,
+        id: testMessageId(`output-${id}`),
         role: 'tool-output',
         toolCallId: id,
         toolName: 'read_file',
@@ -2596,7 +2752,13 @@ describe('durable tool results read after the next step went live (LiveOverlay.t
     | Readonly<{ type: 'thinking-end'; content: string }>;
   const thinking = (event: ThinkingEvent): ChatProjectionEvent => ({
     type: 'live',
-    event: { chatId: 'chat_1', runId: 'run_1', messageId: 'step-2', contentIndex: 0, ...event },
+    event: {
+      chatId: testChatId('chat_1'),
+      runId: 'run_1',
+      messageId: testMessageId('step-2'),
+      contentIndex: 0,
+      ...event,
+    },
   });
   const present = (state: ChatProjection) =>
     reduceChunks(chunksOf(state.live?.chunks ?? state.views['run_1']?.chunks)).message;
@@ -2637,7 +2799,7 @@ describe('durable tool results read after the next step went live (LiveOverlay.t
       logRow(at, {
         type: 'message.appended',
         message: {
-          id: 'step-2',
+          id: testMessageId('step-2'),
           role: 'assistant',
           content: [{ type: 'thinking', thinking: text }],
         },
@@ -2688,7 +2850,10 @@ describe('the time an answer worked', () => {
       at(lifecycleRow(0, 'admitted'), '2026-09-28T00:00:00.000Z'),
       at(lifecycleRow(1, 'running'), '2026-09-28T00:00:00.000Z'),
       at(
-        logRow(2, { type: 'message.appended', message: { id: 'a-1', role: 'assistant', content: 'Working' } }),
+        logRow(2, {
+          type: 'message.appended',
+          message: { id: testMessageId('a-1'), role: 'assistant', content: 'Working' },
+        }),
         '2026-09-28T00:00:10.000Z',
       ),
       at(lifecycleRow(3, 'cancelled'), '2026-09-28T00:00:39.000Z'),
@@ -2711,9 +2876,9 @@ describe('the time an answer worked', () => {
       type: 'live',
       event: {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
-        messageId: 'live-text',
+        messageId: testMessageId('live-text'),
         contentIndex: 0,
         delta: 'Working',
         offset: 0,
@@ -2744,7 +2909,7 @@ describe('the time an answer worked', () => {
   });
 
   it('should end a steered answer at the steering input and start the next one there', () => {
-    const user = { id: 'user-1', role: 'user', content: 'Build it' } as const;
+    const user = { id: testMessageId('user-1'), role: 'user', content: 'Build it' } as const;
     const rows = [
       at(
         { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: user.id, message: user } },
@@ -2753,15 +2918,24 @@ describe('the time an answer worked', () => {
       at(lifecycleRow(1, 'running'), '2026-09-28T00:00:00.000Z'),
       at(logRow(2, { type: 'message.appended', message: user }), '2026-09-28T00:00:00.000Z'),
       at(
-        logRow(3, { type: 'message.appended', message: { id: 'a-1', role: 'assistant', content: 'Before' } }),
+        logRow(3, {
+          type: 'message.appended',
+          message: { id: testMessageId('a-1'), role: 'assistant', content: 'Before' },
+        }),
         '2026-09-28T00:00:05.000Z',
       ),
       at(
-        logRow(4, { type: 'message.appended', message: { id: 'steer:c-1', role: 'user', content: 'Steer' } }),
+        logRow(4, {
+          type: 'message.appended',
+          message: { id: testMessageId('steer:c-1'), role: 'user', content: 'Steer' },
+        }),
         '2026-09-28T00:00:20.000Z',
       ),
       at(
-        logRow(5, { type: 'message.appended', message: { id: 'a-2', role: 'assistant', content: 'After' } }),
+        logRow(5, {
+          type: 'message.appended',
+          message: { id: testMessageId('a-2'), role: 'assistant', content: 'After' },
+        }),
         '2026-09-28T00:00:25.000Z',
       ),
       at(lifecycleRow(6, 'completed'), '2026-09-28T00:01:00.000Z'),

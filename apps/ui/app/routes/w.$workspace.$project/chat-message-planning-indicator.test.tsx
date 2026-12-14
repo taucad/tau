@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { messageRole } from '@taucad/chat/constants';
 import type { MyUIMessage } from '@taucad/chat';
-import { ChatMessageLiveLine, ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
+import { ChatMessageFailedLiveLine, ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { useChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
@@ -11,9 +11,23 @@ type SelectorState = {
   status: 'submitted' | 'streaming' | 'ready' | 'error';
   messages: MyUIMessage[];
   messagesById: Map<string, MyUIMessage>;
+  messageOrder: string[];
+  latestTaskList: undefined;
+  departingMessageId: undefined;
+  hostWait: undefined;
 };
 
-let mockSelectorState: SelectorState = { status: 'streaming', messages: [], messagesById: new Map() };
+const chatState = (status: SelectorState['status'], messages: MyUIMessage[]): SelectorState => ({
+  status,
+  messages,
+  messagesById: new Map(messages.map((m) => [m.id, m])),
+  messageOrder: messages.map((m) => m.id),
+  latestTaskList: undefined,
+  departingMessageId: undefined,
+  hostWait: undefined,
+});
+
+let mockSelectorState: SelectorState = chatState('streaming', []);
 
 vi.mock('#hooks/use-chat.js', () => ({
   useChatContext: () => ({ activeChatId: 'chat-1' }),
@@ -48,7 +62,7 @@ const setRun = (state: ChatSidebarState | undefined): void => {
 };
 
 const setChat = (status: SelectorState['status'], messages: MyUIMessage[]): void => {
-  mockSelectorState = { status, messages, messagesById: new Map(messages.map((m) => [m.id, m])) };
+  mockSelectorState = chatState(status, messages);
 };
 
 const user = (id: string): MyUIMessage =>
@@ -77,10 +91,7 @@ beforeEach(() => {
 describe('ChatMessagePlanning', () => {
   it('should draw no live line while the answer streams: its own words say the turn is writing', () => {
     setChat('streaming', [user('u1'), assistant('a1', [{ type: 'text', text: 'Drafting', state: 'streaming' }])]);
-    const tail = render(<ChatMessagePlanning />);
-    expect(indicator()).toBeNull();
-    tail.unmount();
-    render(<ChatMessageLiveLine />);
+    render(<ChatMessagePlanning />);
     expect(indicator()).toBeNull();
     expect(screen.queryByRole('timer')).toBeNull();
   });
@@ -97,33 +108,21 @@ describe('ChatMessagePlanning', () => {
     try {
       vi.setSystemTime(50_000);
       setChat('submitted', [user('u1')]);
-      const view = render(<ChatMessageLiveLine />);
+      const view = render(<ChatMessagePlanning />);
       expect(screen.getByRole('timer')).toHaveTextContent('50s');
       act(() => {
         vi.advanceTimersByTime(11_000);
       });
-      setChat('streaming', [
-        user('u1'),
-        assistant('a1', [
-          {
-            type: 'dynamic-tool',
-            toolName: 'exec',
-            toolCallId: 'cmd',
-            state: 'input-available',
-            input: {},
-            toolMetadata: { tau: { kind: 'execute' } },
-          },
-        ]),
-      ]);
-      view.rerender(<ChatMessageLiveLine />);
+      setChat('streaming', [user('u1'), assistant('a1', [{ type: 'step-start' }])]);
+      view.rerender(<ChatMessagePlanning />);
       expect(screen.getByRole('timer')).toHaveTextContent('1m 1s');
       expect(indicator()).not.toContainElement(screen.getByRole('timer'));
       view.unmount();
       expect(vi.getTimerCount()).toBe(0);
-      const restored = render(<ChatMessageLiveLine />);
+      const restored = render(<ChatMessagePlanning />);
       expect(screen.getByRole('timer')).toHaveTextContent('1m 1s');
       setRun('done');
-      restored.rerender(<ChatMessageLiveLine />);
+      restored.rerender(<ChatMessagePlanning />);
       expect(indicator()).toBeNull();
       expect(screen.queryByRole('timer')).toBeNull();
       expect(vi.getTimerCount()).toBe(0);
@@ -152,14 +151,43 @@ describe('ChatMessagePlanning', () => {
     }
   });
 
+  it('should keep the line at the turn tail from the first chunk, while the answer holds nothing it draws', () => {
+    // The regression this file guards: the answer exists from its first chunk, holding only `step-start` or an empty
+    // thought, and draws nothing; the line must not wait for its first visible part (#3611).
+    for (const parts of [
+      [{ type: 'step-start' }],
+      [{ type: 'step-start' }, { type: 'reasoning', text: '', state: 'streaming' }],
+      [{ type: 'step-start' }, { type: 'text', text: '', state: 'streaming' }],
+    ]) {
+      setChat('streaming', [user('u1'), assistant('a1', parts)]);
+      const view = render(<ChatMessagePlanning />);
+      expect(indicator()).toHaveTextContent('Planning next moves');
+      view.unmount();
+    }
+  });
+
+  it('should hand the line to the answer when its trailing thought or tool row holds it, and nowhere else', () => {
+    setChat('streaming', [user('u1'), assistant('a1', [tool('input-available')])]);
+    render(<ChatMessagePlanning />);
+    expect(indicator()).toBeNull();
+    render(<ChatMessageFailedLiveLine messageId='other' />);
+    expect(indicator()).toBeNull();
+  });
+
+  it('should stand the line beneath a failed message whose row held it', () => {
+    setChat('streaming', [user('u1'), assistant('a1', [tool('input-available')])]);
+    render(<ChatMessageFailedLiveLine messageId='a1' />);
+    expect(indicator()).toBeInTheDocument();
+  });
+
   it('should keep the timer visible during approval and reconnect waits', () => {
-    setChat('streaming', [user('u1'), assistant('a1', [tool('approval-requested')])]);
+    setChat('streaming', [user('u1'), assistant('a1', [{ type: 'step-start' }])]);
     setRun('approval');
-    const view = render(<ChatMessageLiveLine />);
+    const view = render(<ChatMessagePlanning />);
     expect(indicator()).toHaveTextContent('Waiting for approval');
     expect(screen.getByRole('timer')).toBeVisible();
     setRun('reconnecting');
-    view.rerender(<ChatMessageLiveLine />);
+    view.rerender(<ChatMessagePlanning />);
     expect(indicator()).toHaveTextContent('Reconnecting');
   });
 });
@@ -177,15 +205,15 @@ it('should not echo tagged commentary, then clear the line for a new request and
       },
     ]),
   ]);
-  const view = render(<ChatMessageLiveLine />);
+  const view = render(<ChatMessagePlanning />);
   expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
   expect(screen.getByRole('status', { name: 'Current activity' })).not.toHaveTextContent(text);
   setChat('submitted', [...mockSelectorState.messages, user('u2')]);
-  view.rerender(<ChatMessageLiveLine />);
+  view.rerender(<ChatMessagePlanning />);
   expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
   setRun('stopped');
   setChat('ready', mockSelectorState.messages);
-  view.rerender(<ChatMessageLiveLine />);
+  view.rerender(<ChatMessagePlanning />);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   expect(screen.queryByRole('timer')).not.toBeInTheDocument();
 });

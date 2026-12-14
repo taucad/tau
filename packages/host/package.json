@@ -119,6 +119,7 @@
     "@taucad/agent-tools": "workspace:*",
     "@taucad/chat": "workspace:*",
     "@taucad/formal": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/sandbox": "workspace:*",

@@ -7,6 +7,7 @@
  * kernel and stops the runtime with the session. On `main` the child was a relay that waited for the React subtree to
  * report the runtime region, and nothing was built: every row below fails there.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
@@ -108,7 +109,7 @@ describe('the session builds its project runtime as a child (A6d)', () => {
   it("should build the runtime on its file manager, with the open request's native kernel and chat (S12, S34)", async () => {
     const { registry, files, opener } = harness();
 
-    await open(registry, { workspace: 'ws', nativeKernelId: 'build123d', chatId: 'chat-1' });
+    await open(registry, { workspace: 'ws', nativeKernelId: 'build123d', chatId: testChatId('chat-1') });
 
     expect(opener.built).toHaveLength(1);
     expect(opener.built[0]?.input).toMatchObject({
@@ -147,11 +148,16 @@ describe('the session builds its project runtime as a child (A6d)', () => {
 
   it("should hand each later chat request to the runtime's editor, once per change (S12)", async () => {
     const { registry, opener } = harness();
-    await open(registry, { workspace: 'ws', chatId: 'chat-1' });
+    await open(registry, { workspace: 'ws', chatId: testChatId('chat-1') });
 
-    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-2' });
-    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-2' });
-    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-new', createdChatId: 'chat-new' });
+    registry.send({ type: 'chatRequested', routeKey, chatId: testChatId('chat-2') });
+    registry.send({ type: 'chatRequested', routeKey, chatId: testChatId('chat-2') });
+    registry.send({
+      type: 'chatRequested',
+      routeKey,
+      chatId: testChatId('chat-new'),
+      createdChatId: testChatId('chat-new'),
+    });
     await flush();
 
     expect(opener.built[0]?.chats).toEqual([
@@ -167,11 +173,11 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     registry.on('chatFocused', (event) => {
       focused.push(event);
     });
-    await open(registry, { workspace: 'ws', chatId: 'chat-1' });
+    await open(registry, { workspace: 'ws', chatId: testChatId('chat-1') });
 
     /* A resolution of a chat the session has moved away from is not reported. */
-    opener.built[0]?.set({ focusedChat: { requestedChatId: 'chat-0', chatId: 'chat-0' } });
-    opener.built[0]?.set({ focusedChat: { requestedChatId: 'chat-1', chatId: 'chat-1' } });
+    opener.built[0]?.set({ focusedChat: { requestedChatId: testChatId('chat-0'), chatId: testChatId('chat-0') } });
+    opener.built[0]?.set({ focusedChat: { requestedChatId: testChatId('chat-1'), chatId: testChatId('chat-1') } });
     await flush();
 
     expect(focused).toEqual([{ type: 'chatFocused', routeKey, requestedChatId: 'chat-1', chatId: 'chat-1' }]);
@@ -184,12 +190,12 @@ describe('the session builds its project runtime as a child (A6d)', () => {
       focused.push(event);
     });
     await open(registry);
-    opener.built[0]?.set({ focusedChat: { requestedChatId: undefined, chatId: 'chat-y' } });
+    opener.built[0]?.set({ focusedChat: { requestedChatId: undefined, chatId: testChatId('chat-y') } });
     await flush();
     expect(opener.built[0]?.chats.at(-1)).toEqual({ chatId: 'chat-y', createdChatId: undefined });
 
     /* The editor moves to another chat on its own: its request is still the chat it was asked for. */
-    opener.built[0]?.set({ focusedChat: { requestedChatId: 'chat-y', chatId: 'chat-n' } });
+    opener.built[0]?.set({ focusedChat: { requestedChatId: testChatId('chat-y'), chatId: testChatId('chat-n') } });
     await flush();
 
     expect(focused).toEqual([
@@ -205,7 +211,7 @@ describe('the session builds its project runtime as a child (A6d)', () => {
       focused.push(event);
     });
     await open(registry, { workspace: 'ws' });
-    opener.built[0]?.set({ focusedChat: { requestedChatId: undefined, chatId: 'chat-x' } });
+    opener.built[0]?.set({ focusedChat: { requestedChatId: undefined, chatId: testChatId('chat-x') } });
     await flush();
 
     /* Focus opens the retained project again through a link with no chat. */
@@ -226,7 +232,7 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     });
     await open(registry);
     /* The editor ensured a chat for a route that named none; focus shows it on the route. */
-    opener.built[0]?.set({ focusedChat: { requestedChatId: undefined, chatId: 'chat-x' } });
+    opener.built[0]?.set({ focusedChat: { requestedChatId: undefined, chatId: testChatId('chat-x') } });
     await flush();
 
     /* The person comes back to the project through a link with no chat: the route must be told again. */
@@ -241,7 +247,7 @@ describe('the session builds its project runtime as a child (A6d)', () => {
 
   it('should build the next runtime and then stop this one when the choices select another kernel (A6e flushes first)', async () => {
     const { registry, opener, closes } = harness();
-    await open(registry, { workspace: 'ws', chatId: 'chat-1' });
+    await open(registry, { workspace: 'ws', chatId: testChatId('chat-1') });
 
     /* A change that keeps the kernel rebuilds nothing. */
     opener.changeChoices();
@@ -356,7 +362,7 @@ describe('a change of kernel selection replaces the runtime through the session 
 
   it('B4: should land what the superseded runtime owes before it stops, with nothing mounted', async () => {
     const { registry, opener, closes } = harness();
-    await open(registry, { workspace: 'ws', chatId: 'chat-1' });
+    await open(registry, { workspace: 'ws', chatId: testChatId('chat-1') });
     /* A layout edit inside its 500 ms debounce, owed by runtime 0 when the person moves compute. */
     opener.built[0]?.owed.push('layout edit');
 
@@ -374,7 +380,7 @@ describe('a change of kernel selection replaces the runtime through the session 
 
   it('should replace once when the choices change again during the flush, for the chat asked meanwhile', async () => {
     const { registry, opener, closes } = harness();
-    await open(registry, { workspace: 'ws', chatId: 'chat-1' });
+    await open(registry, { workspace: 'ws', chatId: testChatId('chat-1') });
     const flushing = held();
     opener.built[0]?.flushWith(flushing.flush);
 
@@ -382,7 +388,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.changeChoices();
     await flush();
     opener.changeChoices();
-    registry.send({ type: 'chatRequested', routeKey, chatId: 'chat-2' });
+    registry.send({ type: 'chatRequested', routeKey, chatId: testChatId('chat-2') });
     await flush();
     flushing.settle();
     await flush();
@@ -490,7 +496,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     );
     await open(registry);
     const session = sessionOf(registry)!;
-    session.send({ type: 'projectedRunsChanged', runs: ['run-1'], stoppableRuns: ['run-1'] });
+    session.send({ type: 'projectedRunsChanged', runs: [testChatId('run-1')], stoppableRuns: [testChatId('run-1')] });
     registry.send({ type: 'close', routeKey, reason: 'idle' });
     session.send({ type: 'confirmClose' });
     await flush();
@@ -656,7 +662,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     opener.built[0]?.flushWith(flushing.flush);
     heldClose(opener.built[0]);
     const session = sessionOf(registry)!;
-    session.send({ type: 'projectedRunsChanged', runs: ['run-1'], stoppableRuns: ['run-1'] });
+    session.send({ type: 'projectedRunsChanged', runs: [testChatId('run-1')], stoppableRuns: [testChatId('run-1')] });
     opener.built[0]?.supersede();
     opener.changeChoices();
     await flush();
@@ -687,7 +693,7 @@ describe('a change of kernel selection replaces the runtime through the session 
     /* The close's producer flush never lands. */
     heldClose(opener.built[0]);
     const session = sessionOf(registry)!;
-    session.send({ type: 'projectedRunsChanged', runs: ['run-1'], stoppableRuns: ['run-1'] });
+    session.send({ type: 'projectedRunsChanged', runs: [testChatId('run-1')], stoppableRuns: [testChatId('run-1')] });
     registry.send({ type: 'close', routeKey, reason: 'user' });
     session.send({ type: 'confirmClose' });
     await flush();

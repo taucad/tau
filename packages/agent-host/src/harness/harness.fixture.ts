@@ -6,6 +6,7 @@ import type { EventLogAppender } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ModelProviderKind } from '#log/event-types.js';
 import type { HostToolDefinition, InvocationFunding } from '#waist/ports.js';
 import type { InvocationResolution } from '#wire/gateway.js';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 /**
  * A funded facet for fakes (RA-S11). The default lookup answers `voided`: the gateway never admitted the key.
@@ -15,7 +16,7 @@ import type { InvocationResolution } from '#wire/gateway.js';
  * @returns The facet.
  */
 export const fundedFacet = (
-  resolve: (attemptId: string) => Promise<InvocationResolution> = async () => ({ status: 'voided' }),
+  resolve: (attemptId: ModelAttemptId) => Promise<InvocationResolution> = async () => ({ status: 'voided' }),
   usesBillingAttempt: (providerKind: ModelProviderKind | undefined) => boolean = () => true,
 ): InvocationFunding => ({
   type: 'funded',

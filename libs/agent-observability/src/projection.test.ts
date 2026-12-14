@@ -4,12 +4,17 @@ import type { Evidence } from '#contract.js';
 import { compareEvidence, contractId, evidenceKeys, sha256Hex, verifyEvidenceDigest } from '#identity.js';
 import type { ProjectedRun, ProjectionContext } from '#projection.js';
 import { projectRun } from '#projection.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
-const row = (sequence: number, leaderEpoch = 'epoch-a') => ({ chatId: 'chat a/1', leaderEpoch, sequence });
+const row = (sequence: number, leaderEpoch = 'epoch-a') => ({
+  chatId: chatIdSchema.parse('chat-a:1'),
+  leaderEpoch,
+  sequence,
+});
 
 const run = (change: Partial<ProjectedRun> = {}): ProjectedRun => ({
-  chatId: 'chat a/1',
+  chatId: chatIdSchema.parse('chat-a:1'),
   runId: 'run-1',
   termination: 'completed',
   tools: [
@@ -50,7 +55,7 @@ describe('projectRun', () => {
     expect(projection).toMatchObject({ foreign: 0, beforeGrant: 0, pending: 0 });
     expect(projection.evidence.map((evidence) => evidence.semantic.kind)).toEqual(['tool', 'outcome']);
     // The API names a chat's run the same way, so host and provider facts share it.
-    const chatRun = await contractId('chat', 'chat a/1');
+    const chatRun = await contractId('chat', 'chat-a:1');
     const digests = await Promise.all(projection.evidence.map(async (evidence) => verifyEvidenceDigest(evidence)));
     expect(digests).toEqual([true, true]);
     for (const evidence of projection.evidence) {
@@ -254,7 +259,7 @@ describe('projectRun', () => {
     expect(await verifyEvidenceDigest(presented)).toBe(true);
     expect(presented.source).toMatchObject({
       kind: 'interaction',
-      interaction: await contractId('presented', 'chat a/1:run-1'),
+      interaction: await contractId('presented', 'chat-a:1:run-1'),
     });
     expect(presented.delivery.cursor.view).toBe('interaction');
     expect(presented.clocks).toMatchObject({ occurredAt: at + 2500, intervals: [] });
@@ -281,7 +286,7 @@ describe('projectRun', () => {
     expect(await verifyEvidenceDigest(rating!)).toBe(true);
     expect(rating!.source).toMatchObject({
       kind: 'interaction',
-      interaction: await contractId('rated', 'rated:chat a/1:run-1'),
+      interaction: await contractId('rated', 'rated:chat-a:1:run-1'),
     });
     expect(rating!.payload).toEqual({
       plane: 'feedback',
@@ -298,7 +303,11 @@ describe('projectRun', () => {
   });
 
   it('keeps a shown run’s rating and presentation as separate sources, whatever the ids look like', async () => {
-    const shown = run({ chatId: 'chat_1', presentedAt: at + 2500, rating: { value: 'negative', at: at + 7000 } });
+    const shown = run({
+      chatId: chatIdSchema.parse('chat_1'),
+      presentedAt: at + 2500,
+      rating: { value: 'negative', at: at + 7000 },
+    });
     const summary = await projectRun(shown, context());
     const feedback = await projectRun(shown, context({ plane: 'feedback' }));
     const presentation = summary.evidence.find((evidence) => evidence.semantic.kind === 'response');
@@ -632,7 +641,7 @@ describe('projectRun with the content grant (LW6)', () => {
 
     expect(sections(over).output?.messages[0]?.parts[0]).toEqual({
       kind: 'tool-result',
-      call: await contractId('call', 'chat a/1:call-1'),
+      call: await contractId('call', 'chat-a:1:call-1'),
       error: false,
       digest: await sha256Hex(large),
       text: '',

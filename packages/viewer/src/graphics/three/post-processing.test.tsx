@@ -26,6 +26,7 @@ vi.mock('@react-three/fiber', () => ({
 }));
 vi.mock('#hooks/use-graphics.jsx', () => ({
   useGraphicsSelector: () => mocks.enabled,
+  useOptionalGraphicsSelector: <T,>(_selector: unknown, fallback: T): T => fallback,
 }));
 // The canvas's render tier, resolved from the mocked renderer on every render: the tests reuse one renderer object
 // across adapters, which the per-renderer tier cache would otherwise keep from the first.

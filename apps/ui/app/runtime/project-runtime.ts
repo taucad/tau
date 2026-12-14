@@ -20,6 +20,8 @@
  *
  * @module
  */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
 import { createActor, createCallbackLogic, setup, types, waitFor } from 'xstate';
 import type {
@@ -182,7 +184,7 @@ export type ProjectRuntimeOptions = Readonly<{
   /** The rest of the project machine's input. */
   input?: Omit<ProjectMachineInput, 'routeKey' | 'fileManagerRef' | 'fileSystemRoot' | 'kernelOptionsFactory'>;
   /** The chat the route asked for when the editor is created. */
-  requestedChatId?: string;
+  requestedChatId?: ChatId;
   /** A preview's own parameter service: used instead of building one, and its values reach the kernel as previews. */
   previewParameterService?: ParameterSetService;
   /** The chat store, told of a chat the focused-chat ensure created empty so it shows empty at once (A12, I21). */
@@ -1173,7 +1175,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
       }),
       ensureFocusedChatActor: fromSafeAsync(async ({ input }) => {
         if (!libraryRow) {
-          return { type: 'focusedChatEnsured', focusedChatId: `shared:${input.projectId}` };
+          return { type: 'focusedChatEnsured', focusedChatId: chatIdSchema.parse(`shared:${input.projectId}`) };
         }
         return ensureFocusedChatForProject({
           /* The route's key names the working copy whose chats these are (audit row 24). */

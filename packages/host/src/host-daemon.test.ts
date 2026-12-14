@@ -27,6 +27,7 @@ import type { FileSystemBridgeConnection } from '@taucad/runtime/filesystem';
 import type * as runtimeFilesystem from '@taucad/runtime/filesystem';
 import type * as runtimeHost from '@taucad/runtime/host';
 import type * as runtimeHostNode from '@taucad/runtime/host/node';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { z } from 'zod';
 
 import { startHostDaemon } from '#host-daemon.js';
@@ -43,6 +44,7 @@ import * as projectHosts from '#project-host.js';
 import type { HostJobWorkerFactory } from '#job-worker.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
@@ -523,7 +525,7 @@ describe('startHostDaemon', () => {
       expect(registrySpy.mock.lastCall?.[0]?.systemSkillBundles).toEqual(workbenchBundles);
       const { registry } = requiredDaemonComposition();
       const activated = await registry.invoke({
-        toolCallId: 'workbench-skill',
+        toolCallId: testToolCallId('workbench-skill'),
         toolName: 'use_skill',
         input: { skillName: 'workbench' },
         signal: new AbortController().signal,
@@ -563,7 +565,7 @@ describe('startHostDaemon', () => {
       }
       const registry = registryResult.value;
       const create = await registry.invoke({
-        toolCallId: 'runtime-authority-create',
+        toolCallId: testToolCallId('runtime-authority-create'),
         toolName: 'create_file',
         input: {
           targetFile: 'main.scad',
@@ -573,7 +575,7 @@ describe('startHostDaemon', () => {
       });
       expect(create.isError).toBe(false);
       outcome = await registry.invoke({
-        toolCallId: 'runtime-authority-render',
+        toolCallId: testToolCallId('runtime-authority-render'),
         toolName: 'evaluate_model',
         input: { targetFile: 'main.scad' },
         signal: new AbortController().signal,
@@ -624,7 +626,7 @@ describe('startHostDaemon', () => {
       void filesystem(candidate);
     }).toThrow(/unadmitted/u);
 
-    checkouts.set('run-candidate', {
+    checkouts.set(testRunId('run-candidate'), {
       cwd: candidateRoot,
       mode: 'candidate',
       baseRevisionId: '',
@@ -635,15 +637,15 @@ describe('startHostDaemon', () => {
       baseRevisionId: '',
     });
     const candidateWrite = await registry.invoke({
-      toolCallId: 'candidate-write',
+      toolCallId: testToolCallId('candidate-write'),
       toolName: 'create_file',
       input: { targetFile: 'agent.txt', content: 'candidate\n' },
-      runId: 'run-candidate',
+      runId: testRunId('run-candidate'),
       signal: new AbortController().signal,
     });
     expect(candidateWrite.isError).toBe(false);
     expect(await readFile(join(candidateRoot, 'agent.txt'), 'utf8')).toBe('candidate\n');
-    checkouts.delete('run-candidate');
+    checkouts.delete(testRunId('run-candidate'));
     expect(await Promise.resolve(filesystem(candidate))).toBeDefined();
     checkouts.delete('run-candidate-2');
     expect(() => {
@@ -668,7 +670,7 @@ describe('startHostDaemon', () => {
     await first.writeFile('record.json', expected);
     const { events: watchEvents, unsubscribe } = await armDaemonWatch(first, second);
     const watchedWrite = await registry.invoke({
-      toolCallId: 'live-watch-write',
+      toolCallId: testToolCallId('live-watch-write'),
       toolName: 'create_file',
       input: { targetFile: 'watched.txt', content: 'watched\n' },
       signal: new AbortController().signal,
@@ -796,7 +798,7 @@ describe('startHostDaemon', () => {
         throw new TypeError('Expected the daemon tool registry.');
       }
       const agentWrite = await registryResult.value.invoke({
-        toolCallId: 'page-watch-write',
+        toolCallId: testToolCallId('page-watch-write'),
         toolName: 'create_file',
         input: { targetFile: 'agent.txt', content: 'from the agent\n' },
         signal: new AbortController().signal,
@@ -893,7 +895,7 @@ describe('startHostDaemon', () => {
         throw new TypeError('Expected the daemon tool registry.');
       }
       const write = await registryResult.value.invoke({
-        toolCallId: 'revision-drain-write',
+        toolCallId: testToolCallId('revision-drain-write'),
         toolName: 'create_file',
         input: { targetFile: 'pending.txt', content: 'accepted\n' },
         signal: new AbortController().signal,
@@ -1498,12 +1500,12 @@ describe('startHostDaemon', () => {
         if (event.type === 'agent' && event.state === 'ready') {
           started = agentServerSpy.mock.calls.at(-1)?.[0].launcher.execute({
             type: 'start',
-            commandId: 'start-on-channel-ready',
+            commandId: testCommandId('start-on-channel-ready'),
             payload: {
               trigger: 'submit',
-              chatId: 'chat-channel-ready',
-              runId: 'run-channel-ready',
-              message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
+              chatId: testChatId('chat-channel-ready'),
+              runId: testRunId('run-channel-ready'),
+              message: { id: testMessageId('message-1'), role: 'user', content: 'Model a bracket.' },
             },
           });
         }
@@ -1588,12 +1590,12 @@ describe('startHostDaemon', () => {
     await expect(
       launcher.execute({
         type: 'start',
-        commandId: 'start-while-repairing',
+        commandId: testCommandId('start-while-repairing'),
         payload: {
           trigger: 'submit',
-          chatId: 'chat-repair',
-          runId: 'run-repair',
-          message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
+          chatId: testChatId('chat-repair'),
+          runId: testRunId('run-repair'),
+          message: { id: testMessageId('message-1'), role: 'user', content: 'Model a bracket.' },
         },
       }),
     ).resolves.toMatchObject({ status: 'refused', effect: 'not-applied', code: 'HOST_NOT_PAIRED' });
@@ -1795,12 +1797,12 @@ describe('startHostDaemon', () => {
         expect(project.credential()).toMatchObject({ mode });
         /* A call is made only on its run's transport; the mode does not change how the call authenticates. */
         const stream = project.modelTransport.deployment!.forRun('unfunded').stream({
-          attemptId: 'attempt-model-auth',
+          attemptId: modelAttemptIdSchema.parse('attempt-model-auth'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',
           systemPrompt: 'Reply briefly.',
-          messages: [{ id: 'user-1', role: 'user', content: 'Hello' }],
+          messages: [{ id: testMessageId('user-1'), role: 'user', content: 'Hello' }],
           tools: [],
           signal: AbortSignal.timeout(10_000),
         });
@@ -1867,12 +1869,12 @@ describe('startHostDaemon', () => {
           throw new TypeError('Expected the daemon to open a project host.');
         }
         const stream = project.modelTransport.deployment!.forRun(tauCloudEnabled ? 'funded' : 'unfunded').stream({
-          attemptId: 'attempt-host-labels',
+          attemptId: modelAttemptIdSchema.parse('attempt-host-labels'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',
           systemPrompt: 'Reply briefly.',
-          messages: [{ id: 'user-1', role: 'user', content: 'Hello' }],
+          messages: [{ id: testMessageId('user-1'), role: 'user', content: 'Hello' }],
           tools: [],
           signal: AbortSignal.timeout(10_000),
         });
@@ -2069,12 +2071,12 @@ describe('startHostDaemon', () => {
       expect(first.options.credential()).toEqual({ mode: 'session', principal: 'user_a' });
       await first.launcher.execute({
         type: 'start',
-        commandId: 'cmd-local-account',
+        commandId: testCommandId('cmd-local-account'),
         payload: {
           trigger: 'submit',
-          chatId: 'chat-account',
-          runId: 'run-account',
-          message: { id: 'user-1', role: 'user', content: 'hello' },
+          chatId: testChatId('chat-account'),
+          runId: testRunId('run-account'),
+          message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
         },
       });
       await vi.waitFor(
@@ -2098,8 +2100,8 @@ describe('startHostDaemon', () => {
         async () => {
           const answer = await second!.launcher.execute({
             type: 'attach',
-            commandId: `attach-${String(Date.now())}`,
-            payload: { chatId: 'chat-account' },
+            commandId: testCommandId(`attach-${String(Date.now())}`),
+            payload: { chatId: testChatId('chat-account') },
           });
           expect(answer).toMatchObject({ details: { snapshot: { state: 'failed' } } });
         },
@@ -2109,8 +2111,8 @@ describe('startHostDaemon', () => {
       await expect(
         second.launcher.execute({
           type: 'resume',
-          commandId: 'cmd-local-account-resume',
-          payload: { chatId: 'chat-account', runId: 'run-account' },
+          commandId: testCommandId('cmd-local-account-resume'),
+          payload: { chatId: testChatId('chat-account'), runId: testRunId('run-account') },
         }),
       ).resolves.toMatchObject({ status: 'refused', code: 'MODEL_ATTEMPT_OTHER_ACCOUNT' });
     } finally {
@@ -2189,12 +2191,12 @@ describe('startHostDaemon', () => {
       try {
         await launcher.execute({
           type: 'start',
-          commandId: 'cmd-lazy',
+          commandId: testCommandId('cmd-lazy'),
           payload: {
             trigger: 'submit',
-            chatId: 'chat-lazy',
-            runId: 'run-lazy',
-            message: { id: 'user-1', role: 'user', content: 'hello' },
+            chatId: testChatId('chat-lazy'),
+            runId: testRunId('run-lazy'),
+            message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
           },
         });
         const settled = sessionStatus === 200 ? '"type":"model.invocation-prepared"' : '"code":"DEPLOYMENT_UNKNOWN"';

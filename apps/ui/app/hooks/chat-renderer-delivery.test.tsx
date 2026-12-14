@@ -14,6 +14,8 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProject = routeKeyFixture('project');
 
@@ -142,7 +144,7 @@ it('should render first held reasoning through production ChatMessage before dur
   }
   function Transcript(): React.JSX.Element {
     store = useChatSessionStore();
-    const acquired = useChatSession('mounted', 'project');
+    const acquired = useChatSession(testChatId('mounted'), 'project');
     dependencies.activeSession = acquired;
     return acquired === undefined ? <div /> : <ProductionTranscript />;
   }
@@ -154,7 +156,7 @@ it('should render first held reasoning through production ChatMessage before dur
     </ChatSessionStoreProvider>,
   );
   const current = store!;
-  const session = current.get('mounted')!;
+  const session = current.get(testChatId('mounted'))!;
   const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
   liveSessions.set(keyProject, owner);
@@ -169,7 +171,7 @@ it('should render first held reasoning through production ChatMessage before dur
         status: 'batch',
         sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
         sourceGeneration: 'writer-mounted',
-        chatId: 'mounted',
+        chatId: testChatId('mounted'),
         cursor: input.cursor,
         nextCursor: rows.length,
         endCursor: rows.length,
@@ -181,10 +183,10 @@ it('should render first held reasoning through production ChatMessage before dur
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
     rows = [
       {
-        ...lifecycleRow(0, 'admitted', 'run'),
+        ...lifecycleRow(0, 'admitted', testRunId('run')),
         admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'hi' } },
       },
-      lifecycleRow(1, 'running', 'run'),
+      lifecycleRow(1, 'running', testRunId('run')),
     ];
     queueMicrotask(() => deliver?.());
     return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 2 };
@@ -201,8 +203,8 @@ it('should render first held reasoning through production ChatMessage before dur
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
-    runId: 'run',
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: testChatId('mounted') }, async (gesture) => ({
+    runId: testRunId('run'),
     attempt: 0,
     leaseTurnId: undefined,
     request: {
@@ -211,11 +213,11 @@ it('should render first held reasoning through production ChatMessage before dur
       message: { ...message, parts: [...message.parts] },
       command: {
         type: 'start',
-        commandId: 'run',
+        commandId: startCommandIdOf(testRunId('run')),
         payload: {
-          chatId: 'mounted',
-          runId: 'run',
-          message: { id: 'u', role: 'user', content: 'hi' },
+          chatId: testChatId('mounted'),
+          runId: testRunId('run'),
+          message: { id: testMessageId('u'), role: 'user', content: 'hi' },
           trigger: 'submit',
         },
       },
@@ -226,9 +228,9 @@ it('should render first held reasoning through production ChatMessage before dur
       await vi.waitFor(() => {
         expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      await current.requestTurn('mounted', {
+      await current.requestTurn(testChatId('mounted'), {
         kind: 'send',
-        requestId: 'run',
+        requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
       });
     });
@@ -240,7 +242,7 @@ it('should render first held reasoning through production ChatMessage before dur
       rows = [
         ...rows,
         logRow(2, {
-          runId: 'run',
+          runId: testRunId('run'),
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
           message: { id: 'u', role: 'user', content: 'hi' },
@@ -250,27 +252,29 @@ it('should render first held reasoning through production ChatMessage before dur
       deliver?.();
     });
     await act(async () => {
-      deliverLive?.('mounted', {
+      deliverLive?.(testChatId('mounted'), {
         sourceGeneration: 'writer-mounted',
         type: 'thinking-start',
-        chatId: 'mounted',
-        runId: 'run',
-        messageId: 'live-a',
+        chatId: testChatId('mounted'),
+        runId: testRunId('run'),
+        messageId: testMessageId('live-a'),
         contentIndex: 0,
       });
-      deliverLive?.('mounted', {
+      deliverLive?.(testChatId('mounted'), {
         sourceGeneration: 'writer-mounted',
         type: 'thinking-delta',
-        chatId: 'mounted',
-        runId: 'run',
-        messageId: 'live-a',
+        chatId: testChatId('mounted'),
+        runId: testRunId('run'),
+        messageId: testMessageId('live-a'),
         contentIndex: 0,
         delta: 'Unique mounted held reasoning',
       });
     });
     await vi.waitFor(() => {
       expect(
-        [...current.getMessagePresentation('mounted').messagesById.values()].flatMap((entry) => entry.parts),
+        [...current.getMessagePresentation(testChatId('mounted')).messagesById.values()].flatMap(
+          (entry) => entry.parts,
+        ),
       ).toContainEqual(expect.objectContaining({ type: 'reasoning', text: 'Unique mounted held reasoning' }));
     });
     const assistant = session.messages.find((entry) => entry.role === 'assistant');
@@ -278,7 +282,7 @@ it('should render first held reasoning through production ChatMessage before dur
     if (assistant === undefined) {
       throw new Error('The displayed assistant message is absent');
     }
-    const presentation = current.getMessagePresentation('mounted');
+    const presentation = current.getMessagePresentation(testChatId('mounted'));
     expect(presentation.messagesById.get(assistant.id)?.id).toBe(assistant.id);
     expect(session.draftActorRef.getSnapshot().context.messageEdits[assistant.id]).toBeUndefined();
     /* A thought rests closed while it streams; the reader opens it to see the delivered text. */
@@ -288,10 +292,10 @@ it('should render first held reasoning through production ChatMessage before dur
       expect(rendered.getByText('Unique mounted held reasoning')).toBeVisible();
     });
     expect(current.getLivenessSnapshot().chats['mounted']?.phase).toBe('running');
-    expect(current.get('mounted')).toBe(session);
+    expect(current.get(testChatId('mounted'))).toBe(session);
     expect(hostCommand).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
-    const releaseSidebar = current.observe('mounted', 'project');
+    const releaseSidebar = current.observe(testChatId('mounted'), 'project');
     releaseSidebar();
     expect(detach).not.toHaveBeenCalled();
   } finally {

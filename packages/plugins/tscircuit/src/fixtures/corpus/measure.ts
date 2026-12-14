@@ -3,6 +3,9 @@
  * (`scripts/acceptance.mts`), so a corpus baseline, a Tau render of the acceptance project and an
  * upstream run of either report the same numbers.
  */
+import { genericBodyPrefix } from '#engine/generic-body.js';
+import { kicadNameOfModelUrl, loadKicadPack } from '#kicad-pack.js';
+
 /** The fields of a circuit JSON element these measurements read. */
 export type CorpusElement = {
   readonly [key: string]: unknown;
@@ -31,7 +34,30 @@ export type BoardMeasurement = {
   readonly componentsWithoutBody: readonly string[];
   /** Issue counts of the `board` view by severity, keys sorted. */
   readonly issues: Record<string, number>;
+  /**
+   * Where each modelled component's 3D body comes from ({@link ModelSource}), by name, keys sorted
+   * ({@link measureModelSources}). Present when the converter's input was captured.
+   */
+  readonly modelSources?: Record<string, string>;
 };
+
+/**
+ * Where a part's 3D body comes from, read from the converter's input (the model resolver's output):
+ *
+ * - `pack <entry> turn <degrees>`: the pack model the part's kind, name and pad fit resolved to, turned by the fit.
+ * - `kicad:<entry>`: the pack model a `kicad:` footprint names.
+ * - `built-in`: tscircuit's own body for the footprinter string or JSCAD model (converter, jscad-electronics).
+ * - `generic`: Tau's generic body (a part drawn from nothing, a placeholder or an inline footprint).
+ * - `authored`: a model the circuit names (project file, `data:` URL, asset store).
+ * - `none`: no model and nothing to draw one from.
+ */
+export type ModelSource =
+  | `pack ${string} turn ${number}`
+  | `kicad:${string}`
+  | 'built-in'
+  | 'generic'
+  | 'authored'
+  | 'none';
 
 const countBy = <T>(items: readonly T[], key: (item: T) => string | undefined): Record<string, number> => {
   const counts = new Map<string, number>();
@@ -123,11 +149,81 @@ export const modelledComponentNames = (circuitJson: readonly CorpusElement[]): s
     .map((element) => names.get(element['source_component_id']) ?? String(element['source_component_id']));
 };
 
+const stringOf = (element: CorpusElement | undefined, key: string): string | undefined => {
+  const value = element?.[key];
+  return typeof value === 'string' && value !== '' ? value : undefined;
+};
+
+const rotationZ = (element: CorpusElement | undefined): number => {
+  const rotation = element?.['rotation'];
+  const z: unknown = rotation !== null && typeof rotation === 'object' ? Reflect.get(rotation, 'z') : undefined;
+  return typeof z === 'number' ? z : 0;
+};
+
+const modelUrlFields = ['model_stl_url', 'model_obj_url', 'model_glb_url', 'model_gltf_url', 'model_step_url'];
+
+/**
+ * The model source of every `cad_component`, keyed by its component's name, read from what the model resolver
+ * handed the converter. A pack model's turn is the resolver's change to the part's Z rotation.
+ *
+ * @param circuitJson - The settled circuit (the handle's circuit JSON).
+ * @param converterInput - The converter's input for that circuit: the resolver's output of the conversion that drew it.
+ * @returns Each part's {@link ModelSource}, keys sorted; a name shared by several parts joins their sources with `, `.
+ */
+export const measureModelSources = async (
+  circuitJson: readonly CorpusElement[],
+  converterInput: readonly CorpusElement[],
+): Promise<Record<string, string>> => {
+  const pack = await loadKicadPack();
+  const names = new Map(
+    circuitJson
+      .filter((element) => element.type === 'source_component')
+      .map((element) => [element['source_component_id'], stringOf(element, 'name')] as const),
+  );
+  const authoredOf = new Map(
+    circuitJson
+      .filter((element) => element.type === 'cad_component')
+      .map((element) => [element['cad_component_id'], element] as const),
+  );
+  const sourceOf = (element: CorpusElement): ModelSource => {
+    const authored = authoredOf.get(element['cad_component_id']);
+    const glb = stringOf(element, 'model_glb_url');
+    if (glb?.startsWith(genericBodyPrefix)) {
+      return 'generic';
+    }
+    const entry = glb === undefined ? undefined : pack.ofModelUrl(glb);
+    if (entry) {
+      const kicadUrl = stringOf(authored, 'model_step_url') ?? stringOf(authored, 'model_wrl_url');
+      if (kicadUrl !== undefined && kicadNameOfModelUrl(kicadUrl) === entry.name) {
+        return `kicad:${entry.name}`;
+      }
+      const turn = (((rotationZ(element) - rotationZ(authored)) % 360) + 360) % 360;
+      return `pack ${entry.name} turn ${turn}`;
+    }
+    if (modelUrlFields.some((field) => stringOf(element, field) !== undefined)) {
+      return 'authored';
+    }
+    return stringOf(element, 'footprinter_string') !== undefined || Boolean(element['model_jscad'])
+      ? 'built-in'
+      : 'none';
+  };
+  const sources = new Map<string, ModelSource[]>();
+  for (const element of converterInput.filter((candidate) => candidate.type === 'cad_component')) {
+    const name = names.get(element['source_component_id']) ?? String(element['source_component_id']);
+    sources.set(name, [...(sources.get(name) ?? []), sourceOf(element)]);
+  }
+  return Object.fromEntries(
+    [...sources]
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([name, each]) => [name, each.join(', ')]),
+  );
+};
+
 /**
  * Measures the `board` view. `meshNodeNames` holds the names of GLB nodes that carry a mesh
  * themselves or through a descendant; the converter names each body after its component.
  *
- * @param input - The settled circuit, whether the view rendered, its mesh node names and issue severities.
+ * @param input - The settled circuit, whether the view rendered, its mesh node names, issue severities and model sources.
  * @returns The view's outcome.
  */
 export const measureBoard = (input: {
@@ -135,10 +231,13 @@ export const measureBoard = (input: {
   readonly rendered: boolean;
   readonly meshNodeNames: ReadonlySet<string>;
   readonly issueSeverities: readonly string[];
+  /** The view's {@link measureModelSources}, when the converter's input was captured. */
+  readonly modelSources?: Record<string, string>;
 }): BoardMeasurement => ({
   rendered: input.rendered,
   componentsWithoutBody: modelledComponentNames(input.circuitJson)
     .filter((name) => !input.rendered || !input.meshNodeNames.has(name))
     .toSorted((left, right) => left.localeCompare(right)),
   issues: countBy(input.issueSeverities, (severity) => severity),
+  ...(input.modelSources === undefined ? {} : { modelSources: input.modelSources }),
 });

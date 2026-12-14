@@ -11,6 +11,8 @@
  * by each answer this page receives) makes them pass (formal verification policy rule 1; the model's
  * `QuietLogFreesQueue` in `specs/message-queue/MessageQueue.tla`).
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostCommand } from '@taucad/agent-host/wire';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
@@ -33,6 +35,7 @@ import {
   writerLocked,
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Tab } from '#services/chat-session-store.turn-release.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -51,31 +54,31 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
    * This tab's send X is admitted, accepted and running; one read folds X completed and another tab's run Z
    * admitted; then Z runs and completes. The log is quiet, and the tab's machine still holds its turn for X.
    */
-  const r1 = async (tab: Tab, chatId: string): Promise<ReturnType<typeof createLog>> => {
+  const r1 = async (tab: Tab, chatId: ChatId): Promise<ReturnType<typeof createLog>> => {
     const log = createLog(tab.store, chatId);
     log.read([]);
     await tab.store.requestTurn(chatId, send('x'));
     await vi.waitFor(() => {
-      expect(sent(tab)).toEqual(['req_x']);
+      expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x'))]);
       expect(tab.session.messageQueueRef.getSnapshot().context.items).toEqual([]);
     });
-    log.read([admitted(0, 'req_x', 'x'), lifecycleRow(1, 'running', 'req_x')]);
+    log.read([admitted(0, testRunId('x'), 'x'), lifecycleRow(1, 'running', testRunId('x'))]);
     await vi.waitFor(() => {
-      expect(turnOf(tab)?.runId).toBe('req_x');
+      expect(turnOf(tab)?.runId).toBe(testRunId('x'));
     });
     return log;
   };
 
   it('delivery: a send queued over X is delivered once Z ends', async () => {
-    const chatId = 'r1_delivery';
+    const chatId = testChatId('r1_delivery');
     const tab = await openTab(createDevice(), chatId);
     try {
       const log = await r1(tab, chatId);
       await tab.store.requestTurn(chatId, send('y'));
-      log.read([lifecycleRow(2, 'completed', 'req_x'), admitted(3, 'run_z', 'z_elsewhere')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, 'run_z', 'z_elsewhere')]);
       log.read([lifecycleRow(4, 'running', 'run_z'), lifecycleRow(5, 'completed', 'run_z')]);
       await vi.waitFor(() => {
-        expect(sent(tab)).toEqual(['req_x', 'req_y']);
+        expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x')), startCommandIdOf(testRunId('y'))]);
       }, bound);
     } finally {
       tab.close();
@@ -83,11 +86,11 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
   });
 
   it('status: once Z ends the chat is not submitted and the composer offers Send', async () => {
-    const chatId = 'r1_status';
+    const chatId = testChatId('r1_status');
     const tab = await openTab(createDevice(), chatId);
     try {
       const log = await r1(tab, chatId);
-      log.read([lifecycleRow(2, 'completed', 'req_x'), admitted(3, 'run_z', 'z_elsewhere')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, 'run_z', 'z_elsewhere')]);
       log.read([lifecycleRow(4, 'running', 'run_z'), lifecycleRow(5, 'completed', 'run_z')]);
       await vi.waitFor(() => {
         expectQuietStatus(tab);
@@ -107,18 +110,22 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   const waitThen =
     (then: (command: HostCommand) => Answer | Promise<Answer>) =>
     (command: HostCommand, call: number): Answer | Promise<Answer> =>
-      command.commandId === 'req_x' ? (call === 1 ? writerLocked(command) : then(command)) : applied(command);
+      command.commandId === startCommandIdOf(testRunId('x'))
+        ? call === 1
+          ? writerLocked(command)
+          : then(command)
+        : applied(command);
 
   /** The re-send of X has been answered: the replay ran after the backoff. */
   const replayed = async (tab: Tab): Promise<void> => {
     await vi.waitFor(() => {
-      expect(sent(tab).filter((id) => id === 'req_x')).toHaveLength(2);
+      expect(sent(tab).filter((id) => id === startCommandIdOf(testRunId('x')))).toHaveLength(2);
     });
   };
 
   describe('(a) the replay is refused for good', () => {
     it('delivery: once the person removes X, the next send is delivered', async () => {
-      const chatId = 'h1_a_delivery';
+      const chatId = testChatId('h1_a_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -127,7 +134,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         await tab.store.discardQueuedMessage(chatId, 'x');
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -135,7 +142,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_a_status';
+      const chatId = testChatId('h1_a_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -152,7 +159,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(b) the replay is answered with nothing applied', () => {
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_b_delivery';
+      const chatId = testChatId('h1_b_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -163,7 +170,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         });
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -171,7 +178,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_b_status';
+      const chatId = testChatId('h1_b_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -188,7 +195,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(c) the replay throws for another reason', () => {
     it('delivery: once the person removes X, the next send is delivered', async () => {
-      const chatId = 'h1_c_delivery';
+      const chatId = testChatId('h1_c_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -197,7 +204,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         await tab.store.discardQueuedMessage(chatId, 'x');
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -205,7 +212,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_c_status';
+      const chatId = testChatId('h1_c_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -222,7 +229,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(d) the entry is removed', () => {
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_d_delivery';
+      const chatId = testChatId('h1_d_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -230,7 +237,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         await tab.store.discardQueuedMessage(chatId, 'x');
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -238,7 +245,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_d_status';
+      const chatId = testChatId('h1_d_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         createLog(tab.store, chatId).read([]);
@@ -255,14 +262,14 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(e) the entry is sent here under a new id', () => {
     it('delivery: the entry is delivered under its new command', async () => {
-      const chatId = 'h1_e_delivery';
+      const chatId = testChatId('h1_e_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         createLog(tab.store, chatId).read([]);
         await keptOnWait(tab, 'x');
         await tab.store.sendQueuedMessageHere(chatId, 'x', { kind: 'tau', model: 'openai-gpt-6-astra' });
         await vi.waitFor(() => {
-          expect(sent(tab).filter((id) => id !== 'req_x')).toHaveLength(1);
+          expect(sent(tab).filter((id) => id !== startCommandIdOf(testRunId('x')))).toHaveLength(1);
         }, bound);
       } finally {
         tab.close();
@@ -270,7 +277,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: until it is delivered, the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_e_status';
+      const chatId = testChatId('h1_e_status');
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
         const log = createLog(tab.store, chatId);
@@ -291,7 +298,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(f) a second store over the same outbox ends it', () => {
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_f_delivery';
+      const chatId = testChatId('h1_f_delivery');
       const device = createDevice();
       const tab = await openTab(device, chatId, { answer: waitThen(unanswered) });
       try {
@@ -308,7 +315,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         tab.store.refreshMessageQueue(chatId);
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -316,7 +323,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_f_status';
+      const chatId = testChatId('h1_f_status');
       const device = createDevice();
       const tab = await openTab(device, chatId, { answer: waitThen(unanswered) });
       try {
@@ -342,21 +349,21 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
 
   describe('(g) a first dispatch answered with nothing applied', () => {
     const nothingThenNothing = (command: HostCommand): Answer =>
-      command.commandId === 'req_x' ? nothingApplied(command) : applied(command);
+      command.commandId === startCommandIdOf(testRunId('x')) ? nothingApplied(command) : applied(command);
 
     it('delivery: the next send is delivered', async () => {
-      const chatId = 'h1_g_delivery';
+      const chatId = testChatId('h1_g_delivery');
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });
       try {
         createLog(tab.store, chatId).read([]);
         await tab.store.requestTurn(chatId, send('x'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_x');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('x')));
         });
         /* The entry stays prepared, as built; the next advance replays it, and that answer ends it. */
         await tab.store.requestTurn(chatId, send('y'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_y');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('y')));
         }, bound);
       } finally {
         tab.close();
@@ -364,13 +371,13 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     });
 
     it('status: the chat is not submitted and the composer offers Send', async () => {
-      const chatId = 'h1_g_status';
+      const chatId = testChatId('h1_g_status');
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });
       try {
         createLog(tab.store, chatId).read([]);
         await tab.store.requestTurn(chatId, send('x'));
         await vi.waitFor(() => {
-          expect(sent(tab)).toContain('req_x');
+          expect(sent(tab)).toContain(startCommandIdOf(testRunId('x')));
         });
         await vi.waitFor(() => {
           expectQuietStatus(tab);

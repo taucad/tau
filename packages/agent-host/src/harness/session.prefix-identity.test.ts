@@ -51,6 +51,7 @@ import type {
   ModelTransport,
   ToolRegistry,
 } from '#waist/ports.js';
+import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
 
 /** A registry whose `read_file` answers with the given body. */
 const registryReading = (body: string): ToolRegistry => ({
@@ -117,7 +118,7 @@ const contextMessagesOf = (turn: Turn): UserProviderMessage[] | undefined => {
       ? []
       : [
           {
-            id: `tau:snapshot-context:${turn.runId}`,
+            id: testMessageId(`tau:snapshot-context:${turn.runId}`),
             role: 'user',
             content: turn.snapshot,
             metadata: { tauInternal: { kind: 'snapshot-context', anchorId: 'chat-t1', pruning: 'replace-by-id' } },
@@ -223,7 +224,7 @@ const runChat = async (turns: readonly Turn[]): Promise<ChatRun> => {
     const prompt = turn.staticPrompt ?? staticPrompt;
     // oxlint-disable-next-line no-await-in-loop -- turns are sequential by nature.
     const session = await createAgentSession({
-      chatId: 'chat-t1',
+      chatId: testChatId('chat-t1'),
       runId: turn.runId,
       leaderEpoch: 'epoch-1',
       systemPrompt: `${prompt}\n\n${dynamicPrompt}`,
@@ -259,7 +260,7 @@ const runChat = async (turns: readonly Turn[]): Promise<ChatRun> => {
     // oxlint-disable-next-line no-await-in-loop -- as above.
     const outcome = await (turn.resume
       ? session.continue()
-      : session.prompt({ id: `user-${turn.runId}`, role: 'user', content: turn.userText }));
+      : session.prompt({ id: testMessageId(`user-${turn.runId}`), role: 'user', content: turn.userText }));
     // oxlint-disable-next-line no-await-in-loop -- as above.
     await session.close();
     perTurn.push(captured);
@@ -425,7 +426,7 @@ describe('I1 request prefix identity across consecutive user turns', () => {
 
   it('should keep the prefix when the host tells the new run an approval answer first, and place the context before it', async () => {
     const told: UserProviderMessage = {
-      id: 'tau:approval-answer:interrupt-1',
+      id: testMessageId('tau:approval-answer:interrupt-1'),
       role: 'user',
       content:
         '<system-reminder>\nThe last run paused for the person\'s approval, and they answered:\n- denied: "Delete it?" (your call call-1 to delete_file)\nThat run has ended, so its answers do not carry into this one: a call that needs approval asks again.\n</system-reminder>',
@@ -445,8 +446,12 @@ describe('I1 request prefix identity across consecutive user turns', () => {
     ]);
     expectIdentical(run);
     const ids = run.requests[1]![0]!.messages.map((message) => message.id);
-    expect(ids.indexOf('tau:snapshot-context:run-2')).toBeLessThan(ids.indexOf('tau:approval-answer:interrupt-1'));
-    expect(ids.indexOf('tau:approval-answer:interrupt-1')).toBeLessThan(ids.indexOf('user-run-2'));
+    expect(ids.indexOf(testMessageId('tau:snapshot-context:run-2'))).toBeLessThan(
+      ids.indexOf(testMessageId('tau:approval-answer:interrupt-1')),
+    );
+    expect(ids.indexOf(testMessageId('tau:approval-answer:interrupt-1'))).toBeLessThan(
+      ids.indexOf(testMessageId('user-run-2')),
+    );
   });
 
   it('should hand every provider the previous request as a prefix of the next (I2, provider-neutral)', async () => {
@@ -461,8 +466,8 @@ describe('I1 request prefix identity across consecutive user turns', () => {
     expect(onTheWire(next).slice(0, previous.messages.length)).toEqual(onTheWire(previous));
     /* The new turn's context rides immediately before its user message, after all history (I2). */
     const ids = next.messages.map((message) => message.id);
-    expect(ids.indexOf('tau:snapshot-context:run-2')).toBe(ids.indexOf('user-run-2') - 1);
-    expect(ids.indexOf('tau:snapshot-context:run-2')).toBeGreaterThan(previous.messages.length - 1);
+    expect(ids.indexOf(testMessageId('tau:snapshot-context:run-2'))).toBe(ids.indexOf(testMessageId('user-run-2')) - 1);
+    expect(ids.indexOf(testMessageId('tau:snapshot-context:run-2'))).toBeGreaterThan(previous.messages.length - 1);
   });
 
   it('should spend at most four Anthropic cache breakpoints on every request', async () => {
@@ -544,12 +549,16 @@ describe('I1 request prefix identity across consecutive user turns', () => {
       expect(across.lcp).toBeGreaterThanOrEqual(steps[1]!.systemEnd);
       expect(across.divergence?.label.startsWith(`messages[${String(summaryIndex)}]`)).toBe(true);
       const ids = compacted.messages.map((message) => message.id);
-      expect(ids.indexOf('tau:snapshot-context:run-1')).toBe(ids.indexOf('user-run-1') - 1);
+      expect(ids.indexOf(testMessageId('tau:snapshot-context:run-1'))).toBe(
+        ids.indexOf(testMessageId('user-run-1')) - 1,
+      );
       /* After it, the next turn reproduces the compacted request through its last message. */
       expectIdentical(run);
       const next = run.requests[1]![0]!.messages.map((message) => message.id);
       expect(next.slice(0, ids.length)).toEqual(ids);
-      expect(next.indexOf('tau:snapshot-context:run-2')).toBe(next.indexOf('user-run-2') - 1);
+      expect(next.indexOf(testMessageId('tau:snapshot-context:run-2'))).toBe(
+        next.indexOf(testMessageId('user-run-2')) - 1,
+      );
       expect(run.breaks).toEqual([[undefined, undefined, 'compaction'], [undefined]]);
     });
   });
@@ -977,7 +986,7 @@ describe('committed turn contexts in the durable log', () => {
   it('should commit each turn with the context it ran with, so a later run reads it back byte for byte', async () => {
     const file = createMemoryEventLogFile();
     const session = await createAgentSession({
-      chatId: 'chat-t1',
+      chatId: testChatId('chat-t1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: staticPrompt,
@@ -993,7 +1002,7 @@ describe('committed turn contexts in the durable log', () => {
       eventLog: await file.open(),
       contextMessages: contextMessagesOf({ ...turnOne, snapshot: baseSnapshot }),
     });
-    await session.prompt({ id: 'user-run-1', role: 'user', content: 'Make a hex nut' });
+    await session.prompt({ id: testMessageId('user-run-1'), role: 'user', content: 'Make a hex nut' });
     const log = await file.open();
     const events = await log.read();
     const committed = events.find((event) => event.type === 'turn.history-projection-committed');
@@ -1006,21 +1015,21 @@ describe('committed turn contexts in the durable log', () => {
   it('should keep the context of a turn whose message compaction evicted right after that run’s summary', () => {
     /* A turn split by its own run's compaction: the summary replaced its message, and that run's requests carried the
      * context right after the summary. The next turn's request reproduces those bytes (I1). */
-    const summary: ProviderMessage = { id: 'sum', role: 'user', content: '<summary>\nold\n</summary>' };
-    const kept: ProviderMessage = { id: 'a1', role: 'assistant', content: 'kept' };
+    const summary: ProviderMessage = { id: testMessageId('sum'), role: 'user', content: '<summary>\nold\n</summary>' };
+    const kept: ProviderMessage = { id: testMessageId('a1'), role: 'assistant', content: 'kept' };
     const contextOf = (tag: string): TurnContextSnapshot => ({
       version: 1,
       systemPrompt: 's',
-      initialMessages: [{ id: `ctx-${tag}`, role: 'user', content: `init ${tag}` }],
-      postCompactionMessages: [{ id: `ctx-${tag}`, role: 'user', content: `post ${tag}` }],
+      initialMessages: [{ id: testMessageId(`ctx-${tag}`), role: 'user', content: `init ${tag}` }],
+      postCompactionMessages: [{ id: testMessageId(`ctx-${tag}`), role: 'user', content: `post ${tag}` }],
     });
-    const turns = [{ anchorId: 'u1', context: contextOf('1'), summaryIds: ['sum'] }];
+    const turns = [{ anchorId: testMessageId('u1'), context: contextOf('1'), summaryIds: [testMessageId('sum')] }];
     const duringTurnOne = attachTurnContexts([summary, kept], turns);
     expect(duringTurnOne.map((message) => message.id)).toEqual(['sum', 'ctx-1', 'a1']);
-    const nextUser: ProviderMessage = { id: 'u2', role: 'user', content: 'next' };
+    const nextUser: ProviderMessage = { id: testMessageId('u2'), role: 'user', content: 'next' };
     const turnTwo = attachTurnContexts(
       [summary, kept, nextUser],
-      [...turns, { anchorId: 'u2', context: contextOf('2'), summaryIds: [] }],
+      [...turns, { anchorId: testMessageId('u2'), context: contextOf('2'), summaryIds: [] }],
     );
     const bytes = (messages: readonly ProviderMessage[]): string[] =>
       messages.map((message) => JSON.stringify({ role: message.role, content: message.content }));
@@ -1029,14 +1038,21 @@ describe('committed turn contexts in the durable log', () => {
   });
 
   it('should drop the context of a turn a later run’s compaction evicted, which its summary covers', () => {
-    const summary: ProviderMessage = { id: 'sum-2', role: 'user', content: '<summary>\nboth\n</summary>' };
+    const summary: ProviderMessage = {
+      id: testMessageId('sum-2'),
+      role: 'user',
+      content: '<summary>\nboth\n</summary>',
+    };
     const context: TurnContextSnapshot = {
       version: 1,
       systemPrompt: 's',
-      initialMessages: [{ id: 'ctx-1', role: 'user', content: 'init 1' }],
-      postCompactionMessages: [{ id: 'ctx-1', role: 'user', content: 'post 1' }],
+      initialMessages: [{ id: testMessageId('ctx-1'), role: 'user', content: 'init 1' }],
+      postCompactionMessages: [{ id: testMessageId('ctx-1'), role: 'user', content: 'post 1' }],
     };
-    const attached = attachTurnContexts([summary], [{ anchorId: 'u1', context, summaryIds: ['sum-1'] }]);
+    const attached = attachTurnContexts(
+      [summary],
+      [{ anchorId: testMessageId('u1'), context, summaryIds: [testMessageId('sum-1')] }],
+    );
     expect(attached.map((message) => message.id)).toEqual(['sum-2']);
   });
 });

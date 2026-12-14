@@ -1,4 +1,8 @@
 import type { ModelCostRates, StopReason, Usage } from '@earendil-works/pi-ai';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** A JSON object that is safe to persist in the session log. @public */
 export type JsonObject = { readonly [key: string]: JsonValue };
@@ -70,7 +74,7 @@ export type FileRefContentBlock = {
 };
 
 type MessageBase = {
-  readonly id: string;
+  readonly id: MessageId;
   readonly content: JsonValue;
   readonly metadata?: ProviderMessageMetadata;
 };
@@ -104,7 +108,7 @@ export type ToolCallLocation = {
  */
 export type ToolCallProjection = {
   /** The emitter's own call id. */
-  readonly toolCallId: string;
+  readonly toolCallId: ToolCallId;
   /** What the call does, in the emitter's vocabulary (`read`, `edit`, …). */
   readonly kind?: string | undefined;
   /** Human-readable summary the emitter chose. */
@@ -137,7 +141,7 @@ export type ToolCallProjection = {
 /** A complete tool-call input retained before dispatch. @public */
 export type ToolInputProviderMessage = MessageBase & {
   readonly role: 'tool-input';
-  readonly toolCallId: string;
+  readonly toolCallId: ToolCallId;
   readonly toolName: string;
   readonly call?: ToolCallProjection | undefined;
 };
@@ -145,7 +149,7 @@ export type ToolInputProviderMessage = MessageBase & {
 /** A complete tool result retained after dispatch. @public */
 export type ToolOutputProviderMessage = MessageBase & {
   readonly role: 'tool-output';
-  readonly toolCallId: string;
+  readonly toolCallId: ToolCallId;
   readonly toolName: string;
   readonly isError: boolean;
   readonly call?: ToolCallProjection | undefined;
@@ -259,7 +263,7 @@ export const chatStateKind = 'chat-state';
  * ```
  */
 export const chatStateMessage = (note: Readonly<{ text: string; isDefault: boolean }>): UserProviderMessage => ({
-  id: 'tau:chat-state',
+  id: messageIdSchema.parse('tau:chat-state'),
   role: 'user',
   content: note.text,
   metadata: { tauInternal: { kind: chatStateKind, ...(note.isDefault ? { default: true } : {}) } },
@@ -342,13 +346,13 @@ export type CompactionTrace = {
    * The fixed per-call overhead the pass measured from its anchor (the last retained usage-bearing assistant): later
    * admissions carry it past the summary until a newer assistant re-measures it (RA-S10).
    */
-  readonly anchor?: { readonly messageId: string; readonly tokens: number } | undefined;
+  readonly anchor?: { readonly messageId: MessageId; readonly tokens: number } | undefined;
 };
 
 /** Replaces one durable provider envelope without moving its message. @public */
 export type MessageEnvelopeReplacedEvent = LogEventBase & {
   readonly type: 'message.envelope-replaced';
-  readonly messageId: string;
+  readonly messageId: MessageId;
   readonly replacement: ProviderMessage;
   readonly details?: CompactionTrace | undefined;
 };
@@ -356,7 +360,7 @@ export type MessageEnvelopeReplacedEvent = LogEventBase & {
 /** Evicts compacted messages and inserts their summary at the first eviction position. @public */
 export type HistoryCompactedEvent = LogEventBase & {
   readonly type: 'history.compacted';
-  readonly evictedMessageIds: readonly string[];
+  readonly evictedMessageIds: readonly MessageId[];
   readonly summary: ProviderMessage;
   readonly details?: CompactionTrace | undefined;
 };
@@ -368,13 +372,13 @@ export type RunTrigger = 'submit' | 'retry' | 'edit' | 'regenerate';
 export type HistoryRewoundEvent = LogEventBase & {
   readonly type: 'history.rewound';
   readonly trigger: Exclude<RunTrigger, 'submit'>;
-  readonly retainedMessageIds: readonly string[];
+  readonly retainedMessageIds: readonly MessageId[];
 };
 
 /** Replaces snapshot-context content by stable message id. @public */
 export type SnapshotContextRefreshedEvent = LogEventBase & {
   readonly type: 'snapshot-context.refreshed';
-  readonly messageId: string;
+  readonly messageId: MessageId;
   readonly content: JsonValue;
 };
 
@@ -421,7 +425,7 @@ export type ApprovalSpentEvent = LogEventBase & {
   /** The interrupt whose answer was recalled. */
   readonly interruptId: string;
   /** The call that recalled it. */
-  readonly toolCallId: string;
+  readonly toolCallId: ToolCallId;
   /** The key the call recalled under. */
   readonly approvalKey: string;
 };
@@ -442,9 +446,9 @@ export type ApprovalSpentEvent = LogEventBase & {
 export type TurnFinalizedLogEvent = LogEventBase & {
   readonly type: 'turn.finalized';
   /** Stable user-message id of the turn this revision records. */
-  readonly turnId: string;
+  readonly turnId: TurnId;
   readonly runId: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly projectId: string;
   /** The checkout the turn ran on; absent when the host could not name one. */
   readonly checkoutId?: string | undefined;
@@ -464,8 +468,8 @@ export type TurnFinalizedLogEvent = LogEventBase & {
 /** Host-confirmed first versioned file change through an admitted attempt's tools. @public */
 export type TurnChangedLogEvent = LogEventBase & {
   readonly type: 'turn.changed';
-  readonly turnId: string;
-  readonly chatId: string;
+  readonly turnId: TurnId;
+  readonly chatId: ChatId;
   readonly attempt: number;
   readonly checkoutId: string;
 };
@@ -473,18 +477,18 @@ export type TurnChangedLogEvent = LogEventBase & {
 /** A turn whose writes could not be merged into the checkout it ran on. @public */
 export type TurnConflictedLogEvent = LogEventBase & {
   readonly type: 'turn.conflicted';
-  readonly turnId: string;
+  readonly turnId: TurnId;
   readonly runId: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly checkoutId?: string | undefined;
 };
 
 /** A turn that ran and ended without a revision: no outcome is silent. @public */
 export type TurnFailedLogEvent = LogEventBase & {
   readonly type: 'turn.failed';
-  readonly turnId: string;
+  readonly turnId: TurnId;
   readonly runId: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly checkoutId?: string | undefined;
   readonly reason: string;
   /** Why, as a code the page phrases; `reason` is the diagnostic. */
@@ -618,7 +622,7 @@ export type RunHeartbeatEvent = LogEventBase & {
 /** Records one Tau-gateway invocation identity before any provider request. @public */
 export type ModelInvocationPreparedEvent = LogEventBase & {
   readonly type: 'model.invocation-prepared';
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   readonly purpose: 'generation' | 'compaction';
   readonly modelId: string;
   /** The opaque account that funded the call; only that account may resolve it (RV5-F2). */
@@ -628,7 +632,7 @@ export type ModelInvocationPreparedEvent = LogEventBase & {
 /** Binds a prepared gateway attempt to the API-owned financial operation. @public */
 export type ModelInvocationBoundEvent = LogEventBase & {
   readonly type: 'model.invocation-bound';
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   readonly operationId: string;
   readonly status: 'pending' | 'terminal' | 'unavailable';
 };
@@ -643,7 +647,7 @@ export type ModelInvocationBoundEvent = LogEventBase & {
  */
 export type ModelInvocationSettledEvent = LogEventBase & {
   readonly type: 'model.invocation-settled';
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
 } & (
     | {
         readonly outcome: 'settled' | 'released' | 'absorbed';
@@ -669,7 +673,7 @@ export type TurnContextSnapshot = {
 /** Commits one user turn together with the exact model context derived for it. @public */
 export type TurnHistoryProjectionCommittedEvent = LogEventBase & {
   readonly type: 'turn.history-projection-committed';
-  readonly retainedMessageIds: readonly string[];
+  readonly retainedMessageIds: readonly MessageId[];
   readonly message: UserProviderMessage;
   readonly context: TurnContextSnapshot;
 };

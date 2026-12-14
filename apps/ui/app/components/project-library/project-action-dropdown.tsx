@@ -166,7 +166,7 @@ export function ProjectActionDropdown({ project, actions, onRename }: ProjectAct
               autoFocus
               autoComplete='off'
               value={newName}
-              className='h-7'
+              fieldSize='dense'
               onChange={(event) => {
                 setNewName(event.target.value);
               }}

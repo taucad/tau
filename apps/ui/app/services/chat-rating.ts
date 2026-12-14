@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { Topic } from '@taucad/events';
 import { chatRatingPath, createChatRatingStore, undeliveredRatings } from '@taucad/chat-ui/db/chat-rating-store';
 import type {
@@ -62,7 +63,7 @@ export type RatingDelivery = (rating: RunRating) => Promise<readonly RatingAnswe
  */
 export const selectRunRating = (
   ratings: ChatRatingRecord | undefined,
-  chatId: string,
+  chatId: ChatId,
   runId: string,
 ): RunRatingValue | undefined => ratings?.chats[chatId]?.[runId]?.value;
 

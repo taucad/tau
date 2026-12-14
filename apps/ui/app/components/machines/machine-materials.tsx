@@ -167,7 +167,8 @@ function MaterialForm({
     <Input
       aria-label={name}
       type={type}
-      className='h-6 text-xs max-md:h-(--control-size) max-md:text-base'
+      fieldSize='dense'
+      className='text-xs max-md:text-base'
       value={value}
       onChange={(event) => {
         set(event.target.value);
@@ -682,7 +683,8 @@ function ManualProfileForm({
           <PrintSetupRow key={label} label={label}>
             <Input
               aria-label={label}
-              className='h-6 text-xs max-md:h-(--control-size) max-md:text-base'
+              fieldSize='dense'
+              className='text-xs max-md:text-base'
               value={value}
               maxLength={label === 'Name' ? 40 : undefined}
               inputMode={label === 'Pressure advance (K)' ? 'decimal' : undefined}

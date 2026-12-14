@@ -59,6 +59,20 @@ export type ModelPlaceholderReason =
   | 'missing-file'
   | 'load-failed';
 
+/**
+ * `details` of the warning a part reports when tscircuit draws no 3D body for its footprint string, so it shows
+ * Tau's generic body (reason `no-model`).
+ */
+export type MissingBodyDetails = {
+  readonly producer: 'tscircuit';
+  readonly kind: 'model-placeholder';
+  readonly reason: 'no-model';
+  /** The part's name (its source component name). */
+  readonly components: readonly [string];
+  /** The footprint string tscircuit drew nothing for. */
+  readonly footprint: string;
+};
+
 /** `details` of the warning a placeholder body reports. */
 export type ModelPlaceholderDetails = {
   readonly producer: 'tscircuit';
@@ -101,6 +115,11 @@ export type ResolveModelsOptions = {
   readonly readProjectFile?: ReadProjectFile;
   /** References that failed to load in an earlier conversion, as {@link normalizeModelUrl} spells them. */
   readonly failed?: ReadonlySet<string>;
+  /**
+   * `cad_component_id`s of parts whose footprint string the converter drew no body for. Each that still converts
+   * from its footprint string alone gets the generic body and a `no-model` warning.
+   */
+  readonly bodiless?: ReadonlySet<string>;
 };
 
 /** The converter input {@link resolveModels} made, with its warnings and the references still able to fail. */
@@ -391,6 +410,24 @@ const placeholderIssue = (
   };
 };
 
+/** The warning for a part whose footprint string the converter drew no body for. */
+const missingBodyIssue = (part: string, footprint: string): KernelIssue => {
+  const details: MissingBodyDetails = {
+    producer: 'tscircuit',
+    kind: 'model-placeholder',
+    reason: 'no-model',
+    components: [part],
+    footprint,
+  };
+  return {
+    message: `${part} shows a generic body: tscircuit draws no 3D body for its footprint ${footprint}.`,
+    code: 'RUNTIME',
+    type: 'runtime',
+    severity: 'warning',
+    details,
+  };
+};
+
 // =============================================================================
 // Generic body placement
 // =============================================================================
@@ -535,6 +572,12 @@ const packModelElement = async (
   return { ...rest, ...turned, ...origin, type: element.type, model_glb_url: packModelUrl(entry) };
 };
 
+/** Whether an element's `port_hints` hold a hint. */
+const hasHint = (element: ResolverElement, hint: string): boolean => {
+  const hints: unknown = Reflect.get(element, 'port_hints');
+  return Array.isArray(hints) && hints.includes(hint);
+};
+
 /**
  * A part's pads in its footprint's own frame: turned back by the component's rotation, mirrored back for the bottom
  * layer (core mirrors a bottom footprint about Y before turning it), about the centre of their bounds. Each pad's pin
@@ -610,6 +653,18 @@ export const resolveModels = async (
   );
   const pinOfPort = (pcbPortId: string | undefined) =>
     pcbPortId === undefined ? undefined : pinNumbers.get(sourcePortOf.get(pcbPortId));
+  // Each part's cathode pin: the number of its port hinted `cathode` (core hints a diode's and an LED's ports).
+  const cathodePins = new Map(
+    circuitJson
+      .filter((element) => element.type === 'source_port' && hasHint(element, 'cathode'))
+      .map(
+        (element) =>
+          [
+            stringField(element, 'source_component_id'),
+            pinNumbers.get(stringField(element, 'source_port_id')),
+          ] as const,
+      ),
+  );
 
   // The pack model a footprinter part resolves to by kind, name and pad fit ({@link resolvePackModel}).
   const fittedModel = async (element: ResolverElement) => {
@@ -623,9 +678,15 @@ export const resolveModels = async (
       pinOfPort,
     });
     const ftype = ftypeOf(element);
+    const cathodePin = cathodePins.get(stringField(element, 'source_component_id'));
     const fitted = await resolvePackModel(
       pack,
-      { footprinterString, pads, ...(ftype === undefined ? {} : { ftype }) },
+      {
+        footprinterString,
+        pads,
+        ...(ftype === undefined ? {} : { ftype }),
+        ...(cathodePin === undefined ? {} : { cathodePin }),
+      },
       options.fetchAsset,
     );
     return fitted && { entry: fitted.entry, fitted };
@@ -658,6 +719,24 @@ export const resolveModels = async (
     };
   };
 
+  // A footprint string the converter drew nothing for (see `bodiless`) gets the generic body and a warning.
+  const bodilessBody = (element: ResolverElement, index: number): ResolverElement | undefined => {
+    const cadComponentId = stringField(element, 'cad_component_id');
+    const footprint = stringField(element, 'footprinter_string');
+    const body =
+      cadComponentId !== undefined &&
+      footprint !== undefined &&
+      !Reflect.get(element, 'model_jscad') &&
+      options.bodiless?.has(cadComponentId)
+        ? withBody(element, false)
+        : undefined;
+    if (body && footprint !== undefined) {
+      const part = stringField(sources.get(stringField(element, 'source_component_id')) ?? element, 'name');
+      issues[index] = missingBodyIssue(part ?? cadComponentId ?? 'unnamed part', footprint);
+    }
+    return body;
+  };
+
   const mapped = circuitJson.map(async (element, index): Promise<ResolverElement> => {
     if (element.type !== 'cad_component') {
       return element;
@@ -678,6 +757,10 @@ export const resolveModels = async (
       return packModelElement(element, packModel, options.fetchAsset);
     }
     if (reference === undefined) {
+      const generic = bodilessBody(element, index);
+      if (generic) {
+        return generic;
+      }
       // A part with no model at all (an inline `<footprint>`) gets a body; a footprinter string or JSCAD is local.
       return (hasJscad || footprinterString !== undefined ? undefined : withBody(element, false)) ?? element;
     }

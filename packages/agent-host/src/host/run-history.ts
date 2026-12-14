@@ -6,6 +6,8 @@
 
 import { transportFailureDiagnosticType } from '#harness/session-record.js';
 import { isAbandonedTurn } from '#log/event-types.js';
+import { toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 import { reduceEventLog } from '#log/reducer.js';
 import type { LogRowBody } from '#log/chat-ledger.js';
 import type { AgentLogEvent, JsonObject, JsonValue, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
@@ -119,7 +121,10 @@ export const externalMarker = (
 export const externalTurnOf = (
   events: readonly AgentLogEvent[],
 ):
-  | { readonly marker: JsonObject & { readonly agentId: string; readonly runKind: string }; readonly messageId: string }
+  | {
+      readonly marker: JsonObject & { readonly agentId: string; readonly runKind: string };
+      readonly messageId: MessageId;
+    }
   | undefined => {
   const runId = events.at(-1)?.runId;
   for (let index = events.length - 1; index >= 0; index--) {
@@ -160,11 +165,13 @@ export const externalSessionOf = (
     hostId,
     deviceId,
     turnId,
-  }: Readonly<{ hostId?: string | undefined; deviceId?: string | undefined; turnId?: string | undefined }> = {},
+  }: Readonly<{ hostId?: string | undefined; deviceId?: string | undefined; turnId?: TurnId | undefined }> = {},
 ): (JsonObject & ExternalSessionState) | undefined => {
   /* Reduced, not raw: `remember` records the session id by *replacing* the
    * user message's envelope, so only the reducer's view carries it. */
   const messages = reduceEventLog(events);
+  /* A turn is named by its user message's id: compared as text, so no message is parsed again. */
+  const turnIdText: string | undefined = turnId;
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!;
     if (message.role !== 'user') {
@@ -181,7 +188,7 @@ export const externalSessionOf = (
       (hostId !== undefined && marker['hostId'] !== hostId) ||
       (turnId === undefined
         ? marker['deviceId'] !== undefined && marker['deviceId'] !== deviceId
-        : message.id !== turnId)
+        : message.id !== turnIdText)
     ) {
       continue;
     }
@@ -221,24 +228,26 @@ export const internalKind = (message: ProviderMessage): string | undefined => {
   return isJsonObject(metadata) && typeof kind === 'string' ? kind : undefined;
 };
 
-export const latestTurnId = (messages: readonly ProviderMessage[], fallback: string): string =>
-  messages.findLast((message) => message.role === 'user' && internalKind(message) !== 'interrupt-recovery')?.id ??
-  fallback;
+export const latestTurnId = (messages: readonly ProviderMessage[], fallback: string): TurnId =>
+  turnIdSchema.parse(
+    messages.findLast((message) => message.role === 'user' && internalKind(message) !== 'interrupt-recovery')?.id ??
+      fallback,
+  );
 
 /** A tool call an assistant turn made. */
-type ToolCall = Readonly<{ toolCallId: string; toolName: string }>;
+type ToolCall = Readonly<{ toolCallId: ToolCallId; toolName: string }>;
 
 const callsOf = (message: ProviderMessage): ToolCall[] => {
   const blocks: readonly JsonValue[] =
     message.role === 'assistant' && Array.isArray(message.content) ? message.content : [];
-  return blocks.flatMap((block) =>
-    isJsonObject(block) &&
-    block['type'] === 'toolCall' &&
-    typeof block['id'] === 'string' &&
-    typeof block['name'] === 'string'
-      ? [{ toolCallId: block['id'], toolName: block['name'] }]
-      : [],
-  );
+  return blocks.flatMap((block) => {
+    if (!isJsonObject(block) || block['type'] !== 'toolCall' || typeof block['name'] !== 'string') {
+      return [];
+    }
+    /* A stored call whose id is no tool-call id is left to the provider's adapter, as one with no id is. */
+    const toolCallId = toolCallIdSchema.safeParse(block['id']);
+    return toolCallId.success ? [{ toolCallId: toolCallId.data, toolName: block['name'] }] : [];
+  });
 };
 
 /**
@@ -447,7 +456,9 @@ export const settledMarkerEnvelope = (
   marker: ProviderMessage,
   messages: readonly ProviderMessage[],
 ): ProviderMessage | undefined => {
-  const settled = new Set(messages.flatMap((message) => (message.role === 'tool-output' ? [message.toolCallId] : [])));
+  const settled = new Set<string>(
+    messages.flatMap((message) => (message.role === 'tool-output' ? [message.toolCallId] : [])),
+  );
   const isCall = (block: JsonValue): boolean => isJsonObject(block) && block['type'] === 'toolCall';
   /* A call with no durable result is one the stream never finished writing. It
    * has no `tool-input` row either, and a provider refuses an unanswered call,

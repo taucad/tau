@@ -29,7 +29,14 @@ import type { RawData } from 'ws';
 import type { HostRunSnapshot } from '@taucad/agent-host';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { agentWireLimits } from '@taucad/agent-host/wire';
+import {
+  agentWireLimits,
+  chatIdSchema,
+  generateCommandId,
+  generateRunId,
+  messageIdSchema,
+  startCommandIdOf,
+} from '@taucad/agent-host/wire';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolvePath(here, '../../..');
@@ -253,8 +260,8 @@ const attachedSnapshot = async (agent: AgentClient): Promise<HostRunSnapshot | u
   attaches += 1;
   const answer = await agent.client.execute({
     type: 'attach',
-    commandId: `attach-${String(attaches)}`,
-    payload: { chatId: 'chat-1' },
+    commandId: generateCommandId(),
+    payload: { chatId: chatIdSchema.parse('chat-1') },
   });
   if (answer.status !== 'applied' || answer.effect !== 'not-applied') {
     throw new Error(`attach must answer with its details, not ${JSON.stringify(answer)}`);
@@ -316,14 +323,15 @@ describe('tau serve --agent-port (always-on agent channel)', () => {
     await expect(descriptor.json()).resolves.toMatchObject({ v: 1, agent: true, workspaceRoot: workspace });
 
     const first = connectAgent(origin);
+    const runId = generateRunId();
     const started = await first.client.execute({
       type: 'start',
-      commandId: 'start-1',
+      commandId: startCommandIdOf(runId),
       payload: {
-        chatId: 'chat-1',
-        runId: 'run-1',
+        chatId: chatIdSchema.parse('chat-1'),
+        runId,
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello daemon' },
+        message: { id: messageIdSchema.parse('user-1'), role: 'user', content: 'hello daemon' },
       },
     });
     expect(started).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -346,7 +354,7 @@ describe('tau serve --agent-port (always-on agent channel)', () => {
 
     // And the same transcript replays from a cursor on the reconnected client.
     const replayed = await second.client.read({
-      chatId: 'chat-1',
+      chatId: chatIdSchema.parse('chat-1'),
       cursor: 0,
       limit: agentWireLimits.batchRows,
       maxBytes: agentWireLimits.batchBytes,
@@ -373,7 +381,7 @@ describe('tau serve --agent-port (always-on agent channel)', () => {
     }
     const runFrames = runFramesNow();
     expect(runFrames.map((frame) => frame.state)).toContain('completed');
-    expect(runFrames.every((frame) => frame.runId === 'run-1' && frame.chatId === 'chat-1')).toBe(true);
+    expect(runFrames.every((frame) => frame.runId === runId && frame.chatId === 'chat-1')).toBe(true);
     expect(Object.keys(runFrames.at(-1) ?? {}).toSorted()).toEqual([
       'chatId',
       'runId',
@@ -539,14 +547,15 @@ describe.skipIf(!containerImage)('tau serve in the launcher-3 container image', 
     await expect(descriptor?.json()).resolves.toMatchObject({ v: 1, agent: true, workspaceRoot: '/workspace' });
 
     const first = connectAgent(origin);
+    const runId = generateRunId();
     const started = await first.client.execute({
       type: 'start',
-      commandId: 'start-1',
+      commandId: startCommandIdOf(runId),
       payload: {
-        chatId: 'chat-1',
-        runId: 'run-1',
+        chatId: chatIdSchema.parse('chat-1'),
+        runId,
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'hello cloud host' },
+        message: { id: messageIdSchema.parse('user-1'), role: 'user', content: 'hello cloud host' },
       },
     });
     expect(started).toMatchObject({ status: 'applied', effect: 'durable' });

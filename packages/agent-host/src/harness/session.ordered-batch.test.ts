@@ -28,6 +28,7 @@ import type {
   ModelTransport,
   ToolRegistry,
 } from '#waist/ports.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 type Call = { readonly id: string; readonly name: string; readonly input: JsonValue };
 
@@ -41,7 +42,7 @@ const scriptedTransport = (calls: readonly Call[]): ModelTransport & { readonly 
       requests.push(request);
       if (requests.length === 1) {
         for (const call of calls) {
-          yield { type: 'tool-input', toolCallId: call.id, toolName: call.name, input: call.input };
+          yield { type: 'tool-input', toolCallId: testToolCallId(call.id), toolName: call.name, input: call.input };
         }
         yield { type: 'completed', stopReason: 'toolUse' };
         return;
@@ -223,7 +224,7 @@ const startBatch = async (
   };
   const transport = scriptedTransport(calls);
   const session = await createAgentSession({
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     runId: 'run-1',
     leaderEpoch: 'epoch-1',
     systemPrompt: 'system',
@@ -236,7 +237,11 @@ const startBatch = async (
   });
   const outputs = (async () => {
     try {
-      const outcome = await session.prompt({ id: 'user-1', role: 'user', content: 'Change the model and check it.' });
+      const outcome = await session.prompt({
+        id: testMessageId('user-1'),
+        role: 'user',
+        content: 'Change the model and check it.',
+      });
       expect(outcome).toEqual({ outcome: 'completed' });
       return handedBack(transport);
     } finally {
@@ -294,9 +299,9 @@ describe('calls of one response that may not overlap', () => {
     batch.release('edit-1');
 
     expect(await batch.outputs).toEqual([
-      { toolCallId: 'edit-1', content: { success: true } },
-      { toolCallId: 'edit-2', content: { success: true } },
-      { toolCallId: 'edit-3', content: { success: true } },
+      { toolCallId: testToolCallId('edit-1'), content: { success: true } },
+      { toolCallId: testToolCallId('edit-2'), content: { success: true } },
+      { toolCallId: testToolCallId('edit-3'), content: { success: true } },
     ]);
     expect(batch.state.files.get('main.ts')).toBe('const roof = 40; // pitch');
     expect(callEvents(batch.events)).toEqual([
@@ -316,8 +321,8 @@ describe('calls of one response that may not overlap', () => {
     batch.release('edit');
 
     expect(await batch.outputs).toEqual([
-      { toolCallId: 'edit', content: { success: true } },
-      { toolCallId: 'read', content: { success: true, read: 'const roof = 2;' } },
+      { toolCallId: testToolCallId('edit'), content: { success: true } },
+      { toolCallId: testToolCallId('read'), content: { success: true, read: 'const roof = 2;' } },
     ]);
   });
 
@@ -516,7 +521,7 @@ describe('a call that may not start while its response is arriving', () => {
 
       const outputs = await batch.outputs;
       /* The call answered for the bytes that were there when the model placed it, and the write still landed. */
-      expect(outputs[0]).toMatchObject({ toolCallId: 'held', content: { read: 'const roof = 1;' } });
+      expect(outputs[0]).toMatchObject({ toolCallId: testToolCallId('held'), content: { read: 'const roof = 1;' } });
       expect(outputs.map((output) => output.toolCallId)).toEqual(['held', 'write']);
       expect(batch.state.files.get('main.ts')).toBe('v2');
       expect(batch.events).toEqual(['response recorded', 'start held', 'end held', 'start write', 'end write']);
@@ -630,7 +635,7 @@ describe('any response, any completion order', () => {
     };
     const transport = scriptedTransport(calls.map(({ id, name }) => ({ id, name, input: {} })));
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -640,7 +645,7 @@ describe('any response, any completion order', () => {
       eventLog: await createMemoryEventLog(),
     });
     try {
-      const prompt = session.prompt({ id: 'user-1', role: 'user', content: 'Go.' });
+      const prompt = session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'Go.' });
       while (settled.size < calls.length) {
         /* Exactly the calls every earlier call of which has settled or may overlap them. */
         const eligible = calls

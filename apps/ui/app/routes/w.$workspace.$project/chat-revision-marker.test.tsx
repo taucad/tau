@@ -19,6 +19,7 @@ import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { requestRevisionReveal } from '@taucad/project-workspace/utils/revision-reveal';
 import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 
 const chatState = vi.hoisted(() => ({
   messagesById: new Map<string, { role: string }>([
@@ -144,7 +145,7 @@ const changed = (): unknown[] => [
   logRow(3, {
     type: 'turn.changed',
     turnId: 'u1',
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     attempt: 1,
     checkoutId: 'live',
   }),
@@ -155,7 +156,7 @@ const settlementRow = (sequence: number, fields: Readonly<Record<string, unknown
   logRow(sequence, {
     type: 'turn.finalized',
     turnId: 'u1',
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     projectId: 'p',
     changedPaths: [],
     trigger: 'turn',
@@ -287,7 +288,7 @@ describe('ChatRevisionMarker', () => {
         },
       });
       const refresh = async (): Promise<void> => {
-        const answer = await host.read({ chatId: 'chat-1', cursor: 0, limit: 1000, maxBytes: 1_048_576 });
+        const answer = await host.read({ chatId: testChatId('chat-1'), cursor: 0, limit: 1000, maxBytes: 1_048_576 });
         if (answer.status !== 'batch') {
           throw new Error('Expected durable log batch');
         }
@@ -299,10 +300,10 @@ describe('ChatRevisionMarker', () => {
       const mounted = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
       try {
         await host.admit({
-          chatId: 'chat-1',
-          runId: 'run_1',
+          chatId: testChatId('chat-1'),
+          runId: testRunId('run_1'),
           trigger: 'submit',
-          message: { id: 'u1', role: 'user', content: 'Change the file' },
+          message: { id: testMessageId('u1'), role: 'user', content: 'Change the file' },
           config: { systemPrompt: '', toolChoice: 'none', agent: { kind: 'acp', id: 'stub' } },
         });
         await running.promise;
@@ -562,7 +563,7 @@ describe('ChatRevisionMarker', () => {
       logRow(4, {
         type: 'turn.failed',
         turnId: 'u1',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         attempt: 1,
         reason: 'Stopped before it started',
         revisionId: 'rev-5',
@@ -624,7 +625,13 @@ describe('ChatRevisionMarker', () => {
     setLog([
       ...changed(),
       lifecycleRow(4, 'completed'),
-      logRow(5, { type: 'turn.conflicted', turnId: 'u1', runId: 'run_1', chatId: 'chat-1', checkoutId: 'live' }),
+      logRow(5, {
+        type: 'turn.conflicted',
+        turnId: 'u1',
+        runId: 'run_1',
+        chatId: testChatId('chat-1'),
+        checkoutId: 'live',
+      }),
     ]);
     render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(screen.getByRole('status').textContent).toBe('Needs your decision');

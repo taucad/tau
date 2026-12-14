@@ -1,3 +1,5 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { CadAgentConfigInput, CadAgentExecution, MyUIMessage } from '@taucad/chat';
@@ -22,6 +24,7 @@ import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { HostCommand } from '@taucad/agent-host/wire';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 /* Whether the project's revision root is connected yet (W8 TS-S5): the host places turns through it. */
 const revisionRoot = vi.hoisted(() => ({ connected: true }));
@@ -257,9 +260,9 @@ const admittedTurns: ChatTurn[] = [];
  */
 const composeTurn = async (gesture: ChatTurnGesture): Promise<ChatTurn> => {
   await waitFor(() => {
-    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeDefined();
   });
-  const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })!(gesture);
+  const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })!(gesture);
   admittedTurns.push(turn);
   return turn;
 };
@@ -338,7 +341,7 @@ const installSessionStore = (partial: Partial<ChatSessionStore>): void => {
     respondToProjectedApproval: browserHostHarness.resolveInterrupt,
     getAttachmentStatus: () => 'attached',
     /* The turn host reads the fold as it is now; here that is the session's shown messages. */
-    getCurrentTranscript(this: ChatSessionStore, chatId: string) {
+    getCurrentTranscript(this: ChatSessionStore, chatId: ChatId) {
       return this.get(chatId)?.messages ?? [];
     },
     getProjection: () => {
@@ -516,13 +519,13 @@ describe('useCadChatClient', () => {
     installActions(buildActions());
 
     renderClient();
-    const turn = await composeTurn({ kind: 'regenerate', requestId: 'req_startup-1' });
+    const turn = await composeTurn({ kind: 'regenerate', requestId: testRunId('req_startup-1') });
 
-    expect(turn.runId).toBe('req_startup-1');
+    expect(turn.runId).toBe(testRunId('req_startup-1'));
     expect(turn.request.command).toMatchObject({
       type: 'start',
-      commandId: 'req_startup-1',
-      payload: { runId: 'req_startup-1' },
+      commandId: startCommandIdOf(testRunId('req_startup-1')),
+      payload: { runId: testRunId('req_startup-1') },
     });
   });
 
@@ -609,7 +612,7 @@ describe('useCadChatClient', () => {
   });
 
   it('resolves a browser-host approval on the attached run without opening another admission', async () => {
-    browserHostHarness.run = { runId: 'run-paused', state: 'paused', eventCount: 4 };
+    browserHostHarness.run = { runId: testRunId('run-paused'), state: 'paused', eventCount: 4 };
     const messages = [
       {
         id: 'assistant-approval',
@@ -641,7 +644,7 @@ describe('useCadChatClient', () => {
   });
 
   it('should retain a resumed host reply that arrives before approval resolution returns', async () => {
-    browserHostHarness.run = { runId: 'run-paused', state: 'paused', eventCount: 4 };
+    browserHostHarness.run = { runId: testRunId('run-paused'), state: 'paused', eventCount: 4 };
     let messages = [
       {
         id: 'assistant-approval',
@@ -692,7 +695,7 @@ describe('useCadChatClient', () => {
   });
 
   it('delegates a denied approval to the projection-backed command path', async () => {
-    browserHostHarness.run = { runId: 'run-paused', state: 'paused', eventCount: 4 };
+    browserHostHarness.run = { runId: testRunId('run-paused'), state: 'paused', eventCount: 4 };
     shownMessages = [];
     installActions(buildActions());
 
@@ -707,7 +710,7 @@ describe('useCadChatClient', () => {
   });
 
   it('delegates an external approval without sending an SDK request', async () => {
-    browserHostHarness.run = { runId: 'run-external-paused', state: 'paused', eventCount: 4 };
+    browserHostHarness.run = { runId: testRunId('run-external-paused'), state: 'paused', eventCount: 4 };
     browserHostHarness.runKind = 'external';
     shownMessages = [];
     installActions(buildActions());
@@ -745,7 +748,7 @@ describe('useCadChatClient', () => {
    * browser hops are the only ones with no product-path coverage: if either
    * dropped the field every other test still passes (4-review S2). */
   it('carries the exact option a human chose to the projected approval command', async () => {
-    browserHostHarness.run = { runId: 'run-paused', state: 'paused', eventCount: 4 };
+    browserHostHarness.run = { runId: testRunId('run-paused'), state: 'paused', eventCount: 4 };
     shownMessages = [];
     chatStatus = 'streaming';
     installActions(buildActions());
@@ -892,9 +895,8 @@ describe('useCadChatClient', () => {
       type: 'start',
       payload: { chatId: 'chat_test', message: { id: sentMessage.id, role: 'user' }, trigger: 'submit' },
     });
-    expect((request['command'] as HostCommand).commandId).toBe(
-      (request['command'] as HostCommand & { payload: { runId: string } }).payload.runId,
-    );
+    const command = request['command'] as HostCommand;
+    expect(command.type === 'start' && command.commandId === startCommandIdOf(command.payload.runId)).toBe(true);
   });
 
   it('should promote draft attachments into the chat before sending a message that references them', async () => {
@@ -1071,7 +1073,7 @@ describe('useCadChatClient', () => {
     unmount();
 
     // An admitted command is already composed; a later seed must not call stale route hooks.
-    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeUndefined();
   });
 
   /** Mounts the client over a fixed transcript and returns its durable Start command. */
@@ -1125,16 +1127,16 @@ describe('useCadChatClient', () => {
     const { rerender } = renderClient();
 
     await waitFor(() => {
-      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeDefined();
     });
 
     installActiveSession('chat_second');
     rerender();
 
     await waitFor(() => {
-      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_second' })).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_second') })).toBeDefined();
     });
-    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: testChatId('chat_test') })).toBeUndefined();
   });
 
   /* Resume never changes kind into a replay after its gesture was taken. */
@@ -1147,12 +1149,12 @@ describe('useCadChatClient', () => {
 
     browserHostHarness.placed = true;
     browserHostHarness.resumable = false;
-    browserHostHarness.run = { runId: 'run_live', state: 'paused' };
+    browserHostHarness.run = { runId: testRunId('run_live'), state: 'paused' };
     await expect(composeTurn({ kind: 'continue' })).rejects.toThrow('This turn cannot be resumed.');
 
     browserHostHarness.projectedFailure = { code: 'RUN_ABANDONED', message: 'The host closed.' };
     await expect(composeTurn({ kind: 'continue' })).resolves.toMatchObject({
-      runId: 'run_live',
+      runId: testRunId('run_live'),
       request: { kind: 'continue' },
     });
 
@@ -1169,20 +1171,20 @@ describe('useCadChatClient', () => {
   it('continues the turn a resume names, under the run the host already holds', async () => {
     shownMessages = [
       { id: 'user_1', role: 'user', parts: [] },
-      { id: 'run_live', role: 'assistant', parts: [] },
+      { id: testRunId('run_live'), role: 'assistant', parts: [] },
     ];
     installActions(buildActions());
     renderClient();
 
     browserHostHarness.placed = true;
-    browserHostHarness.run = { runId: 'run_live' };
+    browserHostHarness.run = { runId: testRunId('run_live') };
     browserHostHarness.projectedFailure = { code: 'RUN_ABANDONED', message: 'The host closed.' };
 
     await expect(composeTurn({ kind: 'continue' })).resolves.toMatchObject({
-      runId: 'run_live',
+      runId: testRunId('run_live'),
       attempt: 1,
       leaseTurnId: 'user_1',
-      request: { kind: 'continue', command: { type: 'resume', payload: { runId: 'run_live' } } },
+      request: { kind: 'continue', command: { type: 'resume', payload: { runId: testRunId('run_live') } } },
     });
   });
 

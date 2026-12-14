@@ -7,11 +7,11 @@
  * silent on browser and desktop alike. The pin is the notice.
  */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { act, render, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render } from '@testing-library/react';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
-import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import {
   clearTurnOutcome,
   isOrdinaryRelease,
@@ -32,7 +32,7 @@ const publish = (event: WorkerRevisionEvent): void => {
   });
 };
 
-/* The route this page is mounted on; a minted copy's test points it at a `wc_` key. */
+/* The route this page is mounted on. */
 const route = vi.hoisted(() => ({ key: 'p' }));
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: route.key }) }));
 
@@ -96,18 +96,6 @@ function Latest(): React.JSX.Element {
   return <span data-testid='latest'>{outcome === undefined ? 'none' : `${outcome.kind}:${outcome.turnId}`}</span>;
 }
 
-let projectedChats: ReadonlyArray<Readonly<{ id: string; name: string }>> = [];
-
-/** Reads the same cached project inventory the sidebar reads. */
-function CachedChatInventory(): React.JSX.Element {
-  const { data = [] } = useQuery({
-    queryKey: ['chats', 'p', { includeDeleted: false }],
-    queryFn: async () => projectedChats,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  return <span data-testid='chats'>{data.map((chat) => chat.name).join(',') || 'none'}</span>;
-}
-
 const renderTurnOutcomes = (): ReturnType<typeof render> =>
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -123,7 +111,6 @@ beforeEach(() => {
   chatLog.listeners.clear();
   revisionStatusHarness.reset();
   errors.length = 0;
-  projectedChats = [];
   clearTurnOutcome('p');
 });
 
@@ -330,58 +317,28 @@ describe('RevisionOutcomes', () => {
     expect(getByTestId('latest')).toHaveTextContent('none');
   });
 
-  it('should refresh a cached empty chat inventory after remote chats are projected', async () => {
+  /* The chat workspace authority provider rereads projected chats once per event (`invalidateProjectedChats`, proved in
+   * `app/providers/chat-workspace-authority-provider.test.ts` and project-library's `project-library.test.ts`); a second
+   * reader here would reread the listing twice. */
+  it('should leave a chat projection to the chat workspace authority, invalidating nothing and noticing nothing', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    await queryClient
-      .query({
-        queryKey: ['chats', 'p', { includeDeleted: false }],
-        queryFn: async () => projectedChats,
-        staleTime: Number.POSITIVE_INFINITY,
-      })
-      .catch(() => undefined);
+    queryClient.setQueryData(['chats', 'p', { includeDeleted: false }], []);
     queryClient.setQueryData(['all-chats'], []);
-    queryClient.setQueryData(['chat', 'remote-chat'], { id: 'remote-chat', name: 'Stale name' });
-    queryClient.setQueryData(['chat', 'unrelated-chat'], { id: 'unrelated-chat' });
-    queryClient.setQueryData(['chats', 'other-project', { includeDeleted: false }], []);
+    queryClient.setQueryData(['chat', 'remote-chat'], { id: 'remote-chat' });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const { getByTestId } = render(
       <QueryClientProvider client={queryClient}>
         <RevisionOutcomes />
-        <CachedChatInventory />
-      </QueryClientProvider>,
-    );
-    expect(getByTestId('chats')).toHaveTextContent('none');
-
-    projectedChats = [{ id: 'remote-chat', name: 'Remote design' }];
-    publish({ type: 'chats.projected', projectId: 'p', chatIds: ['remote-chat'] });
-
-    await waitFor(() => {
-      expect(getByTestId('chats')).toHaveTextContent('Remote design');
-    });
-    expect(queryClient.getQueryState(['all-chats'])?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(['chat', 'remote-chat'])?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(['chat', 'unrelated-chat'])?.isInvalidated).toBe(false);
-    expect(queryClient.getQueryState(['chats', 'other-project', { includeDeleted: false }])?.isInvalidated).toBe(false);
-  });
-
-  it('should refresh a minted copy’s chats when the live projection names the copy’s project id, not its route key', () => {
-    /* A minted copy's route key is not its project id: the worker's live event names the project, and the client
-     * that delivers it is this route's own, so the page keys its refresh by its route. */
-    const mintedRoute = routeKeyFixture('minted');
-    route.key = mintedRoute;
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(['chats', mintedRoute, { includeDeleted: false }], []);
-    queryClient.setQueryData(['all-chats'], []);
-    queryClient.setQueryData(['chat', 'remote-chat'], { id: 'remote-chat' });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <RevisionOutcomes />
+        <Latest />
       </QueryClientProvider>,
     );
 
-    publish({ type: 'chats.projected', projectId: 'proj_minted000000000000000', chatIds: ['remote-chat'] });
+    publish({ type: 'chats.projected', projectId: 'p', chatIds: [testChatId('remote-chat')] });
 
-    expect(queryClient.getQueryState(['chats', mintedRoute, { includeDeleted: false }])?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(['all-chats'])?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(['chat', 'remote-chat'])?.isInvalidated).toBe(true);
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(queryClient.getQueryState(['chats', 'p', { includeDeleted: false }])?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(['all-chats'])?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(['chat', 'remote-chat'])?.isInvalidated).toBe(false);
+    expect(getByTestId('latest')).toHaveTextContent('none');
   });
 });

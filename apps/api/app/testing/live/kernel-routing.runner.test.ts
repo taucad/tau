@@ -28,6 +28,7 @@ import {
   withKernelText,
 } from '#testing/live/kernel-routing.runner.js';
 import type { KernelRoutingObservation } from '#testing/live/kernel-routing.grader.js';
+import { chatIdSchema, messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/agent-host/wire';
 
 /** A small runtime table in the shape `resolveRuntimeDefinition` returns: OpenSCAD by extension, two `.ts` kernels. */
 const kernels: readonly BindingKernelRow[] = [
@@ -54,7 +55,7 @@ const byId = (id: string): KernelRoutingCase => {
 
 const call = (name: string, input: Record<string, JsonValue>): HostToolInvocation => {
   const invocation: HostToolInvocation = {
-    toolCallId: `${name}-1`,
+    toolCallId: toolCallIdSchema.parse(`${name}-1`),
     toolName: name,
     input,
     signal: new AbortController().signal,
@@ -64,15 +65,15 @@ const call = (name: string, input: Record<string, JsonValue>): HostToolInvocatio
 };
 
 const assistant = (text: string, index: number): ProviderMessage => ({
-  id: `a${index}`,
+  id: messageIdSchema.parse(`a${index}`),
   role: 'assistant',
   content: text,
 });
 
 const snapshotOf = (messages: readonly ProviderMessage[]): HostRunSnapshot => ({
-  chatId: 'c',
+  chatId: chatIdSchema.parse('c'),
   runId: 'run',
-  turnId: 't',
+  turnId: turnIdSchema.parse('t'),
   state: 'completed',
   messages,
 });
@@ -209,9 +210,9 @@ describe('kernel routing runner', () => {
       snapshot: snapshotOf([
         assistant('Here is a wall hook.', 0),
         {
-          id: 'w',
+          id: messageIdSchema.parse('w'),
           role: 'tool-input',
-          toolCallId: `${toolName.createFile}-1`,
+          toolCallId: toolCallIdSchema.parse(`${toolName.createFile}-1`),
           toolName: toolName.createFile,
           content: {},
         },

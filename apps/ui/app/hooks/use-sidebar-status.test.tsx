@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { projectIdSchema } from '@taucad/types';
@@ -9,6 +12,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { Chat } from '@taucad/chat';
+import type { ChatError } from '@taucad/types';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import * as questionTool from '@taucad/chat-ui/utils/question-tool';
@@ -31,6 +35,7 @@ import {
   selectChatFacts,
   selectProjectFacts,
   selectProjectRow,
+  selectListedChatStatus,
   selectSessionChatStatus,
   useChatSidebarStatus,
   useProjectSidebarRow,
@@ -207,8 +212,8 @@ const sidebarProject: ProjectListItem = createProjectListItemFixture({
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/enclosure' },
   slugs: { workspaceSlug: 'home', projectSlug: keyEnclosure },
 });
-const sidebarChat: Chat = {
-  id: 'sweep',
+const sidebarChat: CreatedChat = {
+  id: testChatId('sweep'),
   resourceId: sidebarProject.projectId,
   name: 'Wall thickness sweep',
   messages: [],
@@ -473,7 +478,7 @@ const drive = (actor: ChatSessionActorRef, event: TableEvent): void => {
 };
 
 /** One open chat: its live machine, and its log, driven by the events the architecture's table names. */
-const driveChat = (projectId: string, chatId: string, events: readonly TableEvent[]): ChatSessionActorRef => {
+const driveChat = (projectId: string, chatId: ChatId, events: readonly TableEvent[]): ChatSessionActorRef => {
   const actor = createActor(chatSessionMachine, { input: { chatId, projectId } });
   actor.start();
   chatIdsByRoot.set(actor, chatId);
@@ -789,7 +794,9 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from the
         render(<ProjectChatList project={sidebarProject} isProjectActive={false} />);
       } else {
         for (let index = 0; index < (conflictedChats ?? 0); index += 1) {
-          driveChat(sidebarProject.id, `conflicted-${String(index)}`, [{ type: 'syncState', state: 'conflicted' }]);
+          driveChat(sidebarProject.id, testChatId(`conflicted-${String(index)}`), [
+            { type: 'syncState', state: 'conflicted' },
+          ]);
         }
         revisions(sidebarProject.id, revision);
         const row = selectProjectRow(
@@ -832,20 +839,22 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from the
     // @ts-expect-error -- PV-A7: "Finishing…" cannot be represented.
     const finishing: ChatSidebarState = 'finishing';
     expect(finishing).toBe('finishing');
-    driveChat(keyBracket, 'arm', [
+    driveChat(keyBracket, testChatId('arm'), [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'runLifecycle', phase: 'completed' },
     ]);
-    const status = selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: 'arm' })!;
+    const status = selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: testChatId('arm') })!;
     expect(status.state).toBe('done');
     expect(chatStatusLabel(status)).toBe('Done');
   });
 
   it('carries a failed run its reason', () => {
-    driveChat(keyBracket, 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' }]);
-    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: 'arm' })!)).toBe(
-      'Failed · kernel crashed while meshing',
-    );
+    driveChat(keyBracket, testChatId('arm'), [
+      { type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' },
+    ]);
+    expect(
+      chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: testChatId('arm') })!),
+    ).toBe('Failed · kernel crashed while meshing');
   });
 
   /* HA-I8: the row says "Reconnecting…" exactly while the store's transient cause fact holds, and its run state else. */
@@ -887,8 +896,8 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
 
   it('rolls up a running chat while collapsed, and hands it to the chat once expanded', () => {
     liveProject(keyBracket);
-    driveChat(keyBracket, 'idle-chat', []);
-    driveChat(keyBracket, 'busy-chat', [{ type: 'runLifecycle', phase: 'running' }]);
+    driveChat(keyBracket, testChatId('idle-chat'), []);
+    driveChat(keyBracket, testChatId('busy-chat'), [{ type: 'runLifecycle', phase: 'running' }]);
     expect(rowOf(keyBracket).glyph).toBe('busy');
     expect(collapsed(keyBracket)).toEqual({ mark: 'running', sentence: '1 agent working' });
     expect(expanded(keyBracket)).toEqual({ mark: 'none', sentence: undefined });
@@ -898,7 +907,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
    * because the focused project's header shows only its own records. */
   it('counts settings records in attention and names the most urgent in the sentence', () => {
     liveProject(keyBracket);
-    driveChat(keyBracket, 'idle-chat', []);
+    driveChat(keyBracket, testChatId('idle-chat'), []);
     const settings = {
       kind: 'entries',
       path: '.tau/workbench/entries.json',
@@ -957,7 +966,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
    * kernel or no kernel — and the row says both things. */
   it('leaves a running chat its mark and still names the refusal', () => {
     liveProject(keyBracket);
-    driveChat(keyBracket, 'busy-chat', [{ type: 'runLifecycle', phase: 'running' }]);
+    driveChat(keyBracket, testChatId('busy-chat'), [{ type: 'runLifecycle', phase: 'running' }]);
     fakeRegistry.failures[keyBracket] = {
       runtime: 'Electron main refused the tau:runtime:port request: refusing to exceed 64 utility processes',
     };
@@ -995,26 +1004,26 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
 
   it('lifts the amber count from the chats that need a person', () => {
     liveProject(keyBracket);
-    driveChat(keyBracket, 'one', [
+    driveChat(keyBracket, testChatId('one'), [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'interruptRecorded', state: 'requested', count: 1 },
     ]);
-    driveChat(keyBracket, 'two', [{ type: 'runLifecycle', phase: 'paused' }]);
+    driveChat(keyBracket, testChatId('two'), [{ type: 'runLifecycle', phase: 'paused' }]);
     expect(rowOf(keyBracket).attention).toBe(2);
     expect(collapsed(keyBracket)).toEqual({ mark: 'attention', count: 2, sentence: '2 need you' });
   });
 
   it('ranks needs-you over failed over running over finished', () => {
     liveProject(keyBracket);
-    driveChat(keyBracket, 'done', [{ type: 'runLifecycle', phase: 'completed' }]);
+    driveChat(keyBracket, testChatId('done'), [{ type: 'runLifecycle', phase: 'completed' }]);
     fakeRegistry.unread.add('done');
     expect(collapsed(keyBracket).mark).toBe('unread');
-    driveChat(keyBracket, 'running', [{ type: 'runLifecycle', phase: 'running' }]);
+    driveChat(keyBracket, testChatId('running'), [{ type: 'runLifecycle', phase: 'running' }]);
     expect(collapsed(keyBracket).mark).toBe('running');
-    driveChat(keyBracket, 'failed', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
+    driveChat(keyBracket, testChatId('failed'), [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
     fakeRegistry.unread.add('failed');
     expect(collapsed(keyBracket).mark).toBe('failed');
-    driveChat(keyBracket, 'asking', [{ type: 'runLifecycle', phase: 'paused' }]);
+    driveChat(keyBracket, testChatId('asking'), [{ type: 'runLifecycle', phase: 'paused' }]);
     expect(collapsed(keyBracket).mark).toBe('attention');
   });
 
@@ -1022,7 +1031,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
    * session does, and that shows whether or not it is expanded. */
   it('never turns a failed chat into a failed session', () => {
     liveProject(keyBracket);
-    driveChat(keyBracket, 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
+    driveChat(keyBracket, testChatId('arm'), [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
     fakeRegistry.unread.add('arm');
     expect(rowOf(keyBracket).glyph).toBe('idle');
     expect(collapsed(keyBracket)).toEqual({ mark: 'failed', sentence: '1 chat failed' });
@@ -1068,8 +1077,10 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
   it('names the chat facts the row draws', () => {
     const facts = (events: readonly TableEvent[]) => {
       logs.facts.delete('probe');
-      driveChat(keyBracket, 'probe', events);
-      return selectChatFacts(selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: 'probe' })!);
+      driveChat(keyBracket, testChatId('probe'), events);
+      return selectChatFacts(
+        selectSessionChatStatus(fakeChats, { routeKey: keyBracket, chatId: testChatId('probe') })!,
+      );
     };
     expect(facts([{ type: 'runLifecycle', phase: 'paused' }])).toEqual({
       mark: 'attention',
@@ -1080,15 +1091,15 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
 
   it('counts a chat whose agent is asking in the project row, as it counts an approval (WB-08, I5)', () => {
     liveProject(keyDesk);
-    const asking = driveChat(keyDesk, 'asking', [
+    const asking = driveChat(keyDesk, testChatId('asking'), [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'toolParts', inFlight: 1, approvals: 0, toolName: 'ask_questions' },
     ]);
-    driveChat(keyDesk, 'approving', [
+    driveChat(keyDesk, testChatId('approving'), [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'interruptRecorded', state: 'requested', count: 1 },
     ]);
-    driveChat(keyDesk, 'meshing', [
+    driveChat(keyDesk, testChatId('meshing'), [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'toolParts', inFlight: 1, approvals: 0, toolName: 'geospec_check' },
     ]);
@@ -1104,11 +1115,11 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
 describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', () => {
   it('repaints one row per changed chat, not the whole sidebar', () => {
     liveProject(keyBracket);
-    const chatIds = ['one', 'two', 'three', 'four'];
+    const chatIds = [testChatId('one'), testChatId('two'), testChatId('three'), testChatId('four')];
     const actors = chatIds.map((chatId) => driveChat(keyBracket, chatId, [{ type: 'runLifecycle', phase: 'running' }]));
     const renders: string[] = [];
 
-    function ChatRow({ chatId }: { readonly chatId: string }): React.JSX.Element {
+    function ChatRow({ chatId }: { readonly chatId: ChatId }): React.JSX.Element {
       renders.push(`chat:${chatId}`);
       const status = useChatSidebarStatus(keyBracket, chatId);
       return <li>{status === undefined ? '' : (chatStatusLabel(status) ?? '')}</li>;
@@ -1142,11 +1153,11 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
 
   it('wakes a chat row when its own log moves and leaves its siblings alone', () => {
     liveProject(keyBracket);
-    const moved = driveChat(keyBracket, 'one', []);
-    driveChat(keyBracket, 'two', []);
+    const moved = driveChat(keyBracket, testChatId('one'), []);
+    driveChat(keyBracket, testChatId('two'), []);
     const renders: string[] = [];
 
-    function ChatRow({ chatId }: { readonly chatId: string }): React.JSX.Element {
+    function ChatRow({ chatId }: { readonly chatId: ChatId }): React.JSX.Element {
       renders.push(chatId);
       const status = useChatSidebarStatus(keyBracket, chatId);
       return <li>{status === undefined ? 'none' : status.state}</li>;
@@ -1154,8 +1165,8 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
 
     render(
       <ul>
-        <ChatRow chatId='one' />
-        <ChatRow chatId='two' />
+        <ChatRow chatId={testChatId('one')} />
+        <ChatRow chatId={testChatId('two')} />
       </ul>,
     );
     renders.length = 0;
@@ -1188,16 +1199,16 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
 describe('use-sidebar-status — pin (R1/P63): *Close* on a chat stops the run and keeps the row', () => {
   it('stops the run exactly once, leaves the chat machine alive, and the row reads Stopped', () => {
     liveProject(keyBracket);
-    const actor = driveChat(keyBracket, 'sweep', [{ type: 'runLifecycle', phase: 'running' }]);
+    const actor = driveChat(keyBracket, testChatId('sweep'), [{ type: 'runLifecycle', phase: 'running' }]);
 
     function Row(): React.JSX.Element {
-      const status = useChatSidebarStatus(keyBracket, 'sweep');
+      const status = useChatSidebarStatus(keyBracket, testChatId('sweep'));
       const { closeChat } = useSidebarCommands();
       return (
         <button
           type='button'
           onClick={() => {
-            closeChat(keyBracket, 'sweep');
+            closeChat(keyBracket, testChatId('sweep'));
           }}
         >
           {status === undefined ? 'gone' : (chatStatusLabel(status) ?? 'plain')}
@@ -1250,13 +1261,13 @@ describe('use-sidebar-status — pin (P68): confirmed project closes finish thro
 describe('use-sidebar-status — pin (P64): sync remains a project fact', () => {
   it('leaves the chat rows of a conflicted project saying what they are doing', () => {
     liveProject(keyEnclosure);
-    driveChat(keyEnclosure, 'one', [
+    driveChat(keyEnclosure, testChatId('one'), [
       { type: 'syncState', state: 'conflicted' },
       { type: 'runLifecycle', phase: 'running' },
     ]);
-    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: keyEnclosure, chatId: 'one' })!)).toBe(
-      'Working…',
-    );
+    expect(
+      chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: keyEnclosure, chatId: testChatId('one') })!),
+    ).toBe('Working…');
   });
 });
 
@@ -1433,9 +1444,9 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
 
   it('re-subscribes when a chat id is bound to a freshly created root', () => {
     liveProject(keyBracket);
-    driveChat(keyBracket, 'sweep', []);
+    driveChat(keyBracket, testChatId('sweep'), []);
     function Row(): React.JSX.Element {
-      const status = useChatSidebarStatus(keyBracket, 'sweep');
+      const status = useChatSidebarStatus(keyBracket, testChatId('sweep'));
       return <span>{status === undefined ? 'gone' : (status.branch ?? status.state)}</span>;
     }
     render(<Row />);
@@ -1444,7 +1455,7 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
     /* A chat released and acquired again gets a fresh root under the same id;
      * the ids are identical across the swap, so only actor identity can catch it. The root's own region that the row
      * still reads is its `revision` region (the branch chip). */
-    const replacement = driveChat(keyBracket, 'sweep', []);
+    const replacement = driveChat(keyBracket, testChatId('sweep'), []);
     act(() => {
       notifyRegistry();
     });
@@ -1532,14 +1543,14 @@ const compiledHooks = await (async () => {
 describe('use-sidebar-status — pin (P66): every row reads its value from the store, compiled (DEF-9)', () => {
   it('repaints the compiled project row and chat row when their own actors move', () => {
     liveProject(keyBracket, { state: 'opening' });
-    const chat = driveChat(keyBracket, 'sweep', []);
+    const chat = driveChat(keyBracket, testChatId('sweep'), []);
 
     function ProjectRow(): React.JSX.Element {
       const row = compiledHooks.useProjectSidebarRow(keyBracket);
       return <span data-testid='project'>{row.glyph}</span>;
     }
     function ChatRow(): React.JSX.Element {
-      const status = compiledHooks.useChatSidebarStatus(keyBracket, 'sweep');
+      const status = compiledHooks.useChatSidebarStatus(keyBracket, testChatId('sweep'));
       return <span data-testid='chat'>{status?.state ?? 'none'}</span>;
     }
 
@@ -1600,5 +1611,47 @@ describe('use-sidebar-status — pin (A0.2 S39): the sidebar open', () => {
 
     expect(focusSend.mock.calls).toEqual([[{ type: 'openRequested', routeKey: reopened }]]);
     expect(registrySend).not.toHaveBeenCalled();
+  });
+});
+
+/* Branded ids ID2: a chat stored under an id the chat id kind refuses has no log and no machine, but its listed
+ * record's saved refusal still marks its row. */
+describe('use-sidebar-status — a chat whose stored id is refused', () => {
+  const refusal: ChatError = {
+    category: 'generic',
+    title: 'Error',
+    message: 'Refused by an earlier build.',
+    requestId: 'gesture:legacy',
+    details: { refusedAt: 'none', refusedGesture: 'send' },
+  };
+
+  function RefusedRow({ listedError }: { readonly listedError?: ChatError }): React.JSX.Element {
+    const status = useChatSidebarStatus(keyBracket, undefined, listedError);
+    return (
+      <span data-testid='refused-row'>
+        {status === undefined ? 'none' : `${status.state}:${String(status.failureReason)}`}
+      </span>
+    );
+  }
+
+  it('should mark the row failed from its listed record alone', () => {
+    liveProject(keyBracket);
+    render(<RefusedRow listedError={refusal} />);
+    expect(screen.getByTestId('refused-row')).toHaveTextContent('failed:Refused by an earlier build.');
+  });
+
+  it('should draw a plain row when the record saved no error', () => {
+    liveProject(keyBracket);
+    render(<RefusedRow />);
+    expect(screen.getByTestId('refused-row')).toHaveTextContent('none');
+  });
+
+  it('should read only a saved refusal of a turn gesture, as rule 3 does', () => {
+    expect(selectListedChatStatus(refusal)).toMatchObject({ state: 'failed', unread: false, pendingApprovalCount: 0 });
+    expect(selectListedChatStatus(undefined)).toBeUndefined();
+    expect(
+      selectListedChatStatus({ ...refusal, details: { refusedAt: 'none', refusedGesture: 'stop' } }),
+    ).toBeUndefined();
+    expect(selectListedChatStatus({ ...refusal, requestId: undefined, details: undefined })).toBeUndefined();
   });
 });

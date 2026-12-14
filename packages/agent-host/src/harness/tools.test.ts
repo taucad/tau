@@ -1,3 +1,4 @@
+import { testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import { base64ToUint8Array } from 'uint8array-extras';
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
@@ -398,9 +399,9 @@ describe('CaptureToolResults', () => {
 
     const written = new Map<string, Uint8Array<ArrayBuffer>>();
     const message: ProviderMessage = {
-      id: 'tool-output-card',
+      id: testMessageId('tool-output-card'),
       role: 'tool-output',
-      toolCallId: 'call-card',
+      toolCallId: testToolCallId('call-card'),
       toolName: 'screenshot',
       content: result.details.content,
       isError: false,
@@ -434,9 +435,9 @@ describe('CaptureToolResults', () => {
 
   it('should keep a capture whose write failed inline under the reference already shown, and drop its card picture', async () => {
     const message: ProviderMessage = {
-      id: 'tool-output-failed',
+      id: testMessageId('tool-output-failed'),
       role: 'tool-output',
-      toolCallId: 'call-failed',
+      toolCallId: testToolCallId('call-failed'),
       toolName: 'screenshot',
       content: {
         images: [

@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { setup, types } from 'xstate';
 import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
@@ -143,8 +144,8 @@ export type SessionsMachineEvent =
   | {
       readonly type: 'chatRequested';
       readonly routeKey: WorkingCopyId;
-      readonly chatId?: string;
-      readonly createdChatId?: string;
+      readonly chatId?: ChatId;
+      readonly createdChatId?: ChatId;
     }
   /**
    * The library is at `epoch` (spec-pf, A5c). Its sender (A5b) reports every epoch, the first included, before it
@@ -169,8 +170,8 @@ export type SessionsMachineEvent =
   | {
       readonly type: 'sessionChatFocused';
       readonly routeKey: WorkingCopyId;
-      readonly requestedChatId?: string;
-      readonly chatId: string;
+      readonly requestedChatId?: ChatId;
+      readonly chatId: ChatId;
     }
   | { readonly type: 'cancelPendingOpen' }
   | { readonly type: 'quit' }
@@ -212,8 +213,8 @@ export type SessionsMachineEmitted =
   | {
       readonly type: 'chatFocused';
       readonly routeKey: WorkingCopyId;
-      readonly requestedChatId?: string;
-      readonly chatId: string;
+      readonly requestedChatId?: ChatId;
+      readonly chatId: ChatId;
     };
 
 /** The app's sessions registry actor. @public */

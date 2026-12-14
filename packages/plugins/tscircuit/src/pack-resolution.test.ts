@@ -116,7 +116,6 @@ describe('pack models for circuits core renders', () => {
       'tssop16',
       'msop8',
       'tqfp32',
-      'to92',
       'axial',
       'pinrow4_female',
       'pinrow4_p2mm',
@@ -168,5 +167,44 @@ describe('pack models for circuits core renders', () => {
     }
     // A KiCad header runs along Y; footprinter's along X.
     expect(board.turn('pinrow4_0')).toBe(90);
+  }, 60_000);
+
+  // Footprinter's parser keeps a string's polarity only where its function declares one: `electrolytic` declares
+  // none, so its polarity is unknown and both capacitor kinds are tried (lane R4 finding).
+  it('reads a capacitor polarity three ways from the parser', async () => {
+    const board = await renderParts([
+      { element: 'capacitor', name: 'CP1', footprint: 'electrolytic_p2mm', capacitance: '10uF', polarized: true },
+      { element: 'capacitor', name: 'C1', footprint: 'electrolytic_p2mm', capacitance: '10uF' },
+      { element: 'capacitor', name: 'C2', footprint: 'cap1206', capacitance: '10uF' },
+    ]);
+
+    expect(board.entry('CP1')).toBe('Capacitor_THT/CP_Radial_D5.0mm_P2.00mm');
+    expect(board.entry('C1') ?? '').not.toMatch(/\/CP_/u);
+    expect(board.entry('C2')).toBe('Capacitor_SMD/C_1206_3216Metric');
+  }, 60_000);
+
+  // Owner R5: the wrong-kind built-ins authors meet most take pack models, by kind, name and pad fit.
+  it('gives ceramic discs, axial resistors, MELF, 5050, tantalum and TO-92 parts their pack models (R5)', async () => {
+    const board = await renderParts([
+      { element: 'capacitor', name: 'C1', footprint: 'radial', capacitance: '100nF' },
+      { element: 'capacitor', name: 'C2', footprint: 'radial_p2.5mm', capacitance: '100nF' },
+      { element: 'capacitor', name: 'C3', footprint: 'radial', capacitance: '100uF', polarized: true },
+      { element: 'capacitor', name: 'C4', footprint: 'electrolytic_p5mm_d10mm', capacitance: '100uF', polarized: true },
+      { element: 'capacitor', name: 'C5', footprint: 'cap1206_polarized', capacitance: '10uF', polarized: true },
+      { element: 'resistor', name: 'R1', footprint: 'axial', resistance: '1k' },
+      { element: 'diode', name: 'D1', footprint: 'melf' },
+      { element: 'led', name: 'L1', footprint: 'led5050', color: 'red' },
+      { element: 'chip', name: 'Q1', footprint: 'to92' },
+    ]);
+
+    expect(board.entry('C1')).toBe('Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P5.00mm');
+    expect(board.entry('C2')).toBe('Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P2.50mm');
+    expect(board.entry('C3')).toBe('Capacitor_THT/CP_Radial_D10.0mm_P5.00mm');
+    expect(board.entry('C4')).toBe('Capacitor_THT/CP_Radial_D10.0mm_P5.00mm');
+    expect(board.entry('C5')).toBe('Capacitor_Tantalum_SMD/CP_EIA-3216-18_Kemet-A');
+    expect(board.entry('R1')).toBe('Resistor_THT/R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical');
+    expect(board.entry('D1')).toBe('Diode_SMD/D_MELF');
+    expect(board.entry('L1')).toBe('LED_SMD/LED_RGB_5050-6');
+    expect(board.entry('Q1')).toBe('Package_TO_SOT_THT/TO-92');
   }, 60_000);
 });

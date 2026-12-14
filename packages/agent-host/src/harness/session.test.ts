@@ -11,6 +11,7 @@ import { hasFileRef, providerMessageToPi } from '#harness/session-record.js';
 import type { AttachmentReader } from '#harness/session-record.js';
 import type * as SessionRecordModule from '#harness/session-record.js';
 import { createAgentSession } from '#harness/session.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 vi.mock('#harness/session-record.js', async (importOriginal) => {
   const actual = await importOriginal<typeof SessionRecordModule>();
@@ -42,7 +43,7 @@ const attachmentsFrom = (
 });
 
 const userWithAttachments: ProviderMessage & { role: 'user' } = {
-  id: 'user-1',
+  id: testMessageId('user-1'),
   role: 'user',
   content: [
     { type: 'text', text: 'what is in these?' },
@@ -58,7 +59,7 @@ const openSession = async (options: {
   readonly attachments?: AttachmentReader;
 }) =>
   createAgentSession({
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     runId: options.runId,
     leaderEpoch: 'epoch-1',
     systemPrompt: 'system',
@@ -127,7 +128,7 @@ describe('attachment materialisation in the session (D15)', () => {
     const transport = new RecordingTransport();
     const session = await openSession({ file, runId: 'run-1', transport });
 
-    await session.prompt({ id: 'user-1', role: 'user', content: 'hello' });
+    await session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'hello' });
 
     expect(transport.requests[0]?.chatId).toBe('chat-1');
   });
@@ -141,13 +142,13 @@ describe('attachment materialisation in the session (D15)', () => {
 
     const transport = new RecordingTransport();
     const second = await openSession({ file, runId: 'run-2', transport, attachments });
-    await second.prompt({ id: 'user-2', role: 'user', content: 'and now?' });
+    await second.prompt({ id: testMessageId('user-2'), role: 'user', content: 'and now?' });
 
     const hydrated = vi.mocked(providerMessageToPi).mock.calls.map(([message]) => message);
-    expect(hydrated.some((message) => message.id === 'user-1')).toBe(true);
+    expect(hydrated.some((message) => message.id === testMessageId('user-1'))).toBe(true);
     // Pin: hydrateHistory never sees a file-ref.
     expect(hydrated.filter((message) => hasFileRef(message))).toEqual([]);
-    const replayed = transport.requests[0]?.messages.find((message) => message.id === 'user-1');
+    const replayed = transport.requests[0]?.messages.find((message) => message.id === testMessageId('user-1'));
     expect(replayed?.content).toContainEqual({ type: 'image', mimeType: 'image/jpeg', data: base64(imageBytes) });
     expect(transport.requests[0]?.documents?.get(pdfHash)?.data).toBe(base64(pdfBytes));
     expect(JSON.stringify(transport.requests[0]?.messages)).not.toContain('file-ref');
@@ -190,7 +191,7 @@ describe('attachment materialisation in the session (D15)', () => {
     const session = await openSession({ file: createMemoryEventLogFile(), runId: 'run-1', transport });
     const legacy = [{ type: 'image', mimeType: 'image/png', data: 'bGVnYWN5' }];
 
-    await session.prompt({ id: 'user-legacy', role: 'user', content: legacy });
+    await session.prompt({ id: testMessageId('user-legacy'), role: 'user', content: legacy });
 
     expect(transport.requests[0]?.messages.at(-1)?.content).toEqual(legacy);
     expect(transport.requests[0]?.documents).toBeUndefined();
@@ -214,7 +215,7 @@ describe('attachment eviction agrees across devices (I1)', () => {
         runId: 'run-0',
         type: 'message.appended',
         message: {
-          id: `user-${String(index)}`,
+          id: testMessageId(`user-${String(index)}`),
           role: 'user',
           content: [
             { type: 'text', text: `capture ${String(index)}` },
@@ -245,7 +246,7 @@ describe('attachment eviction agrees across devices (I1)', () => {
       }),
       attachments: reader(missing),
     });
-    await session.prompt({ id: 'user-next', role: 'user', content: 'and now?' });
+    await session.prompt({ id: testMessageId('user-next'), role: 'user', content: 'and now?' });
     await session.close();
     return captured[0]!['messages'] as Array<Record<string, unknown>>;
   };
@@ -290,7 +291,7 @@ describe('screenshot captures as chat attachments (D-UI-04)', () => {
     public async *stream(request: ModelStreamRequest): AsyncGenerator<ModelStreamEvent> {
       this.requests.push(structuredClone(request));
       if (this.requests.length === 1) {
-        yield { type: 'tool-input', toolCallId: 'call-1', toolName: 'screenshot', input: {} };
+        yield { type: 'tool-input', toolCallId: testToolCallId('call-1'), toolName: 'screenshot', input: {} };
         yield { type: 'completed', stopReason: 'toolUse' };
         return;
       }
@@ -322,7 +323,7 @@ describe('screenshot captures as chat attachments (D-UI-04)', () => {
     readonly attachments: AttachmentReader;
   }) =>
     createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId,
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -342,7 +343,7 @@ describe('screenshot captures as chat attachments (D-UI-04)', () => {
     const transport = new ScreenshotTransport();
     const session = await openScreenshotSession({ file, runId: 'run-1', transport, attachments });
 
-    await session.prompt({ id: 'user-1', role: 'user', content: 'check it' });
+    await session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'check it' });
 
     expect(attachments.files.get(storedPath)).toEqual(webpBytes);
     const log = await file.open();
@@ -368,12 +369,12 @@ describe('screenshot captures as chat attachments (D-UI-04)', () => {
     const attachments = store();
     const transport = new ScreenshotTransport();
     const first = await openScreenshotSession({ file, runId: 'run-1', transport, attachments });
-    await first.prompt({ id: 'user-1', role: 'user', content: 'check it' });
+    await first.prompt({ id: testMessageId('user-1'), role: 'user', content: 'check it' });
     await first.close();
 
     const later = new RecordingTransport();
     const second = await openSession({ file, runId: 'run-2', transport: later, attachments });
-    await second.prompt({ id: 'user-2', role: 'user', content: 'and now?' });
+    await second.prompt({ id: testMessageId('user-2'), role: 'user', content: 'and now?' });
 
     const toolOutput = (request: ModelStreamRequest | undefined) =>
       request?.messages.find((message) => message.role === 'tool-output')?.content;
@@ -406,7 +407,12 @@ describe('machine camera stills as chat attachments (D-UI-04 WP5)', () => {
       async *stream(request) {
         requests.push(structuredClone(request));
         if (requests.length === 1) {
-          yield { type: 'tool-input', toolCallId: 'call-1', toolName: 'capture_machine_still', input: {} };
+          yield {
+            type: 'tool-input',
+            toolCallId: testToolCallId('call-1'),
+            toolName: 'capture_machine_still',
+            input: {},
+          };
           yield { type: 'completed', stopReason: 'toolUse' };
           return;
         }
@@ -416,7 +422,7 @@ describe('machine camera stills as chat attachments (D-UI-04 WP5)', () => {
     };
     const file = createMemoryEventLogFile();
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -430,7 +436,7 @@ describe('machine camera stills as chat attachments (D-UI-04 WP5)', () => {
       attachments,
     });
 
-    await session.prompt({ id: 'user-1', role: 'user', content: 'is the bed clear?' });
+    await session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'is the bed clear?' });
 
     expect(files.get(`attachments/${jpegHash}.jpg`)).toEqual(jpegBytes);
     const log = await file.open();
@@ -454,7 +460,7 @@ describe('steering while an answer streams (use_skill startup latency, T3)', () 
         calls++;
         if (calls === 1) {
           yield { type: 'text-delta', text: 'Drafting' };
-          current.session?.steer('Make it red.', 'steer:command-1');
+          current.session?.steer('Make it red.', testMessageId('steer:command-1'));
           yield { type: 'text-delta', text: ' a cube.' };
           yield { type: 'completed', stopReason: 'stop' };
           return;
@@ -466,7 +472,7 @@ describe('steering while an answer streams (use_skill startup latency, T3)', () 
     const session = await openSession({ file, runId: 'run-1', transport });
     current.session = session;
 
-    await session.prompt({ id: 'user-1', role: 'user', content: 'Make a cube.' });
+    await session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'Make a cube.' });
 
     const log = await file.open();
     const events = await log.read();
@@ -477,7 +483,7 @@ describe('steering while an answer streams (use_skill startup latency, T3)', () 
           ? [{ index, message: event.replacement }]
           : [],
     );
-    const steer = rows.find(({ message }) => message.id === 'steer:command-1');
+    const steer = rows.find(({ message }) => message.id === testMessageId('steer:command-1'));
     const answer = rows.filter(
       ({ message }) => message.role === 'assistant' && JSON.stringify(message.content).includes('Drafting a cube.'),
     );
@@ -508,14 +514,14 @@ describe('start-of-turn compaction refusal', () => {
       recordedAt: '2026-09-01T00:00:00.000Z',
       runId: 'seed-run',
       type: 'message.appended',
-      message: { id: 'user-oversized', role: 'user', content: 'p'.repeat(60_000) },
+      message: { id: testMessageId('user-oversized'), role: 'user', content: 'p'.repeat(60_000) },
     });
     await seedLog.close();
 
     let generatedId = 0;
     const refusedSession = async (runId: string, transport: RecordingTransport) =>
       createAgentSession({
-        chatId: 'chat-oversized',
+        chatId: testChatId('chat-oversized'),
         runId,
         leaderEpoch: `${runId}-epoch`,
         systemPrompt: 'system',
@@ -530,12 +536,16 @@ describe('start-of-turn compaction refusal', () => {
 
     const firstTransport = new RecordingTransport();
     const first = await refusedSession('run-refused', firstTransport);
-    const refused = await first.prompt({ id: 'user-after-oversized', role: 'user', content: 'continue' });
+    const refused = await first.prompt({
+      id: testMessageId('user-after-oversized'),
+      role: 'user',
+      content: 'continue',
+    });
     await first.close();
 
     const secondTransport = new RecordingTransport();
     const second = await refusedSession('run-next', secondTransport);
-    await second.prompt({ id: 'user-next', role: 'user', content: 'still there?' });
+    await second.prompt({ id: testMessageId('user-next'), role: 'user', content: 'still there?' });
     await second.close();
 
     const log = await file.open();
@@ -577,7 +587,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
     const clock = new StepClock();
     const transport = silentAfterFirst();
     const session = await createAgentSession({
-      chatId: 'chat-stall',
+      chatId: testChatId('chat-stall'),
       runId: 'run-stall',
       leaderEpoch: 'epoch-stall',
       systemPrompt: 'system',
@@ -589,7 +599,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
       streamStall: 300_000,
     });
 
-    const ended = session.prompt({ id: 'user-stall', role: 'user', content: 'Answer.' });
+    const ended = session.prompt({ id: testMessageId('user-stall'), role: 'user', content: 'Answer.' });
     await vi.waitFor(() => {
       expect(clock.nextDue()).toBeDefined();
     });
@@ -627,7 +637,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
     };
     const transport = silentAfterFirst();
     const session = await createAgentSession({
-      chatId: 'chat-frozen',
+      chatId: testChatId('chat-frozen'),
       runId: 'run-frozen',
       leaderEpoch: 'epoch-frozen',
       systemPrompt: 'system',
@@ -639,7 +649,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
       streamStall: 1000,
     });
 
-    const ended = session.prompt({ id: 'user-frozen', role: 'user', content: 'Answer.' });
+    const ended = session.prompt({ id: testMessageId('user-frozen'), role: 'user', content: 'Answer.' });
     // The first event's bound was cleared; the second waits on the silent stream.
     await vi.waitFor(() => {
       expect(armed).toBe(2);
@@ -661,7 +671,7 @@ describe('provider bytes', () => {
     const thinking = String.raw`The area is \(\int_0^3 x^2\,dx\).`;
     const text = String.raw`So \[ \int_0^3 x^2\,dx = 9 \] and \(x\) stays in code as ` + '`\\(x\\)`.';
     const session = await createAgentSession({
-      chatId: 'chat-bytes',
+      chatId: testChatId('chat-bytes'),
       runId: 'run-bytes',
       leaderEpoch: 'epoch-bytes',
       systemPrompt: 'system',
@@ -683,7 +693,9 @@ describe('provider bytes', () => {
       eventLog: await createMemoryEventLogFile().open(),
     });
 
-    await expect(session.prompt({ id: 'user-bytes', role: 'user', content: 'Integrate.' })).resolves.toEqual({
+    await expect(
+      session.prompt({ id: testMessageId('user-bytes'), role: 'user', content: 'Integrate.' }),
+    ).resolves.toEqual({
       outcome: 'completed',
     });
     const { messages } = await session.snapshot();

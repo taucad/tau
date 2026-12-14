@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startEnvironmentHost } from '#runtime/environment.fixture.js';
@@ -22,6 +24,9 @@ import {
 } from '#machines/chat-projection.fixture.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
+
+/** A run a Stop can name: one the log recorded under a well-formed run id. */
+const stoppableRunId = testRunId('run_1');
 
 // ---------------------------------------------------------------------------
 // Hoisted harness — mocks the project-manager surface (chat row persistence),
@@ -234,7 +239,7 @@ function makeChat(overrides: Partial<Chat> = {}): Chat {
   };
 }
 
-function createSessionWrapper(chatId: string, projectId = 'home') {
+function createSessionWrapper(chatId: ChatId, projectId = 'home') {
   return function Wrapper({ children }: { readonly children: ReactNode }) {
     return (
       <ChatSessionStoreProvider>
@@ -911,7 +916,7 @@ describe('ActiveChatProvider', () => {
       }, []);
       return null;
     }
-    const tree = (chatId: string | undefined): React.JSX.Element => (
+    const tree = (chatId: ChatId | undefined): React.JSX.Element => (
       <ChatSessionStoreProvider>
         <ActiveChatProvider chatId={chatId} projectId='home'>
           <Pane />
@@ -924,7 +929,7 @@ describe('ActiveChatProvider', () => {
     expect(composer).toBeUndefined();
     expect(harness.getChat).not.toHaveBeenCalled();
 
-    rerender(tree('chat_first'));
+    rerender(tree(testChatId('chat_first')));
     expect(composer?.session?.activeChatId).toBe('chat_first');
     expect(mounts).toBe(1);
   });
@@ -937,7 +942,7 @@ describe('ActiveChatProvider', () => {
       seen.push(useOptionalChatComposer()?.session?.activeChatId);
       return null;
     }
-    const tree = (chatId: string | undefined, isPlaceholder: boolean): React.JSX.Element => (
+    const tree = (chatId: ChatId | undefined, isPlaceholder: boolean): React.JSX.Element => (
       <ChatSessionStoreProvider>
         <ActiveChatProvider chatId={chatId} projectId='home' placeholder={isPlaceholder ? <span /> : undefined}>
           <Pane />
@@ -947,7 +952,7 @@ describe('ActiveChatProvider', () => {
 
     const { rerender } = render(tree(undefined, true));
     expect(seen).toEqual([]);
-    rerender(tree('chat_first', false));
+    rerender(tree(testChatId('chat_first'), false));
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((chatId) => chatId === 'chat_first')).toBe(true);
   });
@@ -964,7 +969,7 @@ describe('ActiveChatProvider', () => {
       passes.push({ chatId, isInScope });
       return chatId !== undefined && isInScope ? <Consumer /> : null;
     }
-    const tree = (chatId: string | undefined): React.JSX.Element => (
+    const tree = (chatId: ChatId | undefined): React.JSX.Element => (
       <ChatSessionStoreProvider>
         <ActiveChatProvider chatId={chatId} projectId='home'>
           <Pane chatId={chatId} />
@@ -973,7 +978,7 @@ describe('ActiveChatProvider', () => {
     );
 
     const { container, rerender } = render(tree(undefined));
-    rerender(tree('chat'));
+    rerender(tree(testChatId('chat')));
 
     expect(passes).toContainEqual({ chatId: 'chat', isInScope: false });
     expect(container).toHaveTextContent('chat');
@@ -981,7 +986,7 @@ describe('ActiveChatProvider', () => {
 
   it('should expose a draftActorRef + session triple via useChatComposer', () => {
     const { result } = renderHook(() => useChatComposer(), {
-      wrapper: createSessionWrapper('chat_active'),
+      wrapper: createSessionWrapper(testChatId('chat_active')),
     });
 
     expect(result.current.draftActorRef).toBeDefined();
@@ -992,7 +997,7 @@ describe('ActiveChatProvider', () => {
 
   it('should expose the strict session triple via useActiveChatSession', () => {
     const { result } = renderHook(() => useActiveChatSession(), {
-      wrapper: createSessionWrapper('chat_active'),
+      wrapper: createSessionWrapper(testChatId('chat_active')),
     });
 
     expect(result.current.activeChatId).toBe('chat_active');
@@ -1002,14 +1007,14 @@ describe('ActiveChatProvider', () => {
 
   it('should show an admitted run as submitted via useChatComposer().status', () => {
     const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
-      wrapper: createSessionWrapper('chat_status'),
+      wrapper: createSessionWrapper(testChatId('chat_status')),
     });
 
     expect(result.current.composer.status).toBe('ready');
     expect(result.current.composer.agentActivity).toBe('ready');
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_status', [lifecycleRow(0, 'admitted')]);
+      publishLogRows(result.current.store, testChatId('chat_status'), [lifecycleRow(0, 'admitted')]);
     });
 
     expect(result.current.composer.status).toBe('submitted');
@@ -1017,17 +1022,17 @@ describe('ActiveChatProvider', () => {
 
   it('names the agent working from its log’s run, not the SDK request (PV-S7, D12)', () => {
     const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
-      wrapper: createSessionWrapper('chat_working'),
+      wrapper: createSessionWrapper(testChatId('chat_working')),
     });
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_working', runningRows());
+      publishLogRows(result.current.store, testChatId('chat_working'), runningRows());
     });
     expect(result.current.composer.status).toBe('streaming');
     expect(result.current.composer.agentActivity).toBe('working');
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_working', [lifecycleRow(2, 'completed')], 2);
+      publishLogRows(result.current.store, testChatId('chat_working'), [lifecycleRow(2, 'completed')], 2);
     });
     expect(result.current.composer.agentActivity).toBe('ready');
     expect(result.current.composer.status).toBe('ready');
@@ -1035,24 +1040,27 @@ describe('ActiveChatProvider', () => {
 
   it('keeps the composer’s last caught-up activity while the log is read in pages (turn reduction TD1)', () => {
     const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
-      wrapper: createSessionWrapper('chat_paged'),
+      wrapper: createSessionWrapper(testChatId('chat_paged')),
     });
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_paged', runningRows());
+      publishLogRows(result.current.store, testChatId('chat_paged'), runningRows());
     });
     expect(result.current.composer.agentActivity).toBe('working');
 
     /* A page that folds the run's end while the log runs on past it: the log as last read still says running. */
     act(() => {
-      publishLogPage(result.current.store, 'chat_paged', [lifecycleRow(2, 'completed')], { cursor: 2, endCursor: 6 });
+      publishLogPage(result.current.store, testChatId('chat_paged'), [lifecycleRow(2, 'completed')], {
+        cursor: 2,
+        endCursor: 6,
+      });
     });
     expect(result.current.composer.agentActivity).toBe('working');
 
     act(() => {
       publishLogPage(
         result.current.store,
-        'chat_paged',
+        testChatId('chat_paged'),
         [
           lifecycleRow(3, 'admitted', 'run_2'),
           lifecycleRow(4, 'running', 'run_2'),
@@ -1066,16 +1074,19 @@ describe('ActiveChatProvider', () => {
 
   it('reads the chat’s automatic-resume wait from its session machine, and drops it once the run moves on (audit R5)', () => {
     resetAutoResumes();
-    const unpublish = publishChatTurnAdmission({ routeKey: 'home', chatId: 'chat_auto_resume' }, async () => {
-      throw new Error('Refused by the row.');
-    });
+    const unpublish = publishChatTurnAdmission(
+      { routeKey: 'home', chatId: testChatId('chat_auto_resume') },
+      async () => {
+        throw new Error('Refused by the row.');
+      },
+    );
     const { result } = renderHook(() => ({ waiting: useChatAutoResume(), store: useChatSessionStore() }), {
-      wrapper: createSessionWrapper('chat_auto_resume'),
+      wrapper: createSessionWrapper(testChatId('chat_auto_resume')),
     });
     expect(result.current.waiting).toBeUndefined();
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_auto_resume', [
+      publishLogRows(result.current.store, testChatId('chat_auto_resume'), [
         lifecycleRow(0, 'admitted'),
         lifecycleRow(1, 'running'),
         logRow(2, {
@@ -1089,7 +1100,7 @@ describe('ActiveChatProvider', () => {
     expect(result.current.waiting).toMatchObject({ kind: 'rateLimit', attempt: 1, delayMilliseconds: 30_000 });
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_auto_resume', [lifecycleRow(3, 'running')], 3);
+      publishLogRows(result.current.store, testChatId('chat_auto_resume'), [lifecycleRow(3, 'running')], 3);
     });
     expect(result.current.waiting).toBeUndefined();
     unpublish();
@@ -1097,13 +1108,19 @@ describe('ActiveChatProvider', () => {
 
   it('should surface approval and cancellation activity independently from the execution provider', () => {
     const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
-      wrapper: createSessionWrapper('chat_activity'),
+      wrapper: createSessionWrapper(testChatId('chat_activity')),
     });
 
     act(() => {
-      publishLogRows(result.current.store, 'chat_activity', [
-        ...runningRows(),
-        logRow(2, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'requested', reason: 'approval' }),
+      publishLogRows(result.current.store, testChatId('chat_activity'), [
+        ...runningRows(stoppableRunId),
+        logRow(2, {
+          runId: stoppableRunId,
+          type: 'interrupt.recorded',
+          interruptId: 'i1',
+          phase: 'requested',
+          reason: 'approval',
+        }),
       ]);
     });
     expect(result.current.composer.agentActivity).toBe('approval-required');
@@ -1111,8 +1128,16 @@ describe('ActiveChatProvider', () => {
     act(() => {
       publishLogRows(
         result.current.store,
-        'chat_activity',
-        [logRow(3, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'resolved', reason: 'approval' })],
+        testChatId('chat_activity'),
+        [
+          logRow(3, {
+            runId: stoppableRunId,
+            type: 'interrupt.recorded',
+            interruptId: 'i1',
+            phase: 'resolved',
+            reason: 'approval',
+          }),
+        ],
         3,
       );
       result.current.composer.stop('stop-button');
@@ -1122,17 +1147,17 @@ describe('ActiveChatProvider', () => {
 
   it('repaints the composer’s activity on a log read, through its added `subscribeProjection` (TD4’s wake table)', () => {
     const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
-      wrapper: createSessionWrapper('chat_activity_wake'),
+      wrapper: createSessionWrapper(testChatId('chat_activity_wake')),
     });
     act(() => {
-      publishLogRows(result.current.store, 'chat_activity_wake', runningRows());
+      publishLogRows(result.current.store, testChatId('chat_activity_wake'), runningRows());
     });
     expect(result.current.composer.agentActivity).toBe('working');
 
     act(() => {
       publishLogRows(
         result.current.store,
-        'chat_activity_wake',
+        testChatId('chat_activity_wake'),
         [logRow(2, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'requested', reason: 'approval' })],
         2,
       );
@@ -1142,13 +1167,13 @@ describe('ActiveChatProvider', () => {
 
   it('marks a projected run stopping locally when stop() is called', () => {
     const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
-      wrapper: createSessionWrapper('chat_stop'),
+      wrapper: createSessionWrapper(testChatId('chat_stop')),
     });
     act(() => {
-      publishLogRows(result.current.store, 'chat_stop', runningRows());
+      publishLogRows(result.current.store, testChatId('chat_stop'), runningRows(stoppableRunId));
       result.current.composer.stop('stop-button');
     });
-    expect(result.current.store.isStopping('chat_stop')).toBe(true);
+    expect(result.current.store.isStopping(testChatId('chat_stop'))).toBe(true);
     expect(result.current.composer.agentActivity).toBe('stopping');
   });
 
@@ -1164,7 +1189,7 @@ describe('ActiveChatProvider', () => {
       );
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_with_model'),
+        wrapper: createSessionWrapper(testChatId('chat_with_model')),
       });
 
       await waitFor(() => {
@@ -1177,7 +1202,7 @@ describe('ActiveChatProvider', () => {
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_no_model' }));
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_no_model'),
+        wrapper: createSessionWrapper(testChatId('chat_no_model')),
       });
 
       await waitFor(() => {
@@ -1190,7 +1215,7 @@ describe('ActiveChatProvider', () => {
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_dual_write' }));
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_dual_write'),
+        wrapper: createSessionWrapper(testChatId('chat_dual_write')),
       });
 
       await waitFor(() => {
@@ -1216,7 +1241,7 @@ describe('ActiveChatProvider', () => {
       );
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_effort'),
+        wrapper: createSessionWrapper(testChatId('chat_effort')),
       });
 
       await waitFor(() => {
@@ -1247,7 +1272,7 @@ describe('ActiveChatProvider', () => {
       );
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_browser_model'),
+        wrapper: createSessionWrapper(testChatId('chat_browser_model')),
       });
 
       await waitFor(() => {
@@ -1280,7 +1305,7 @@ describe('ActiveChatProvider', () => {
       );
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_with_kernel'),
+        wrapper: createSessionWrapper(testChatId('chat_with_kernel')),
       });
 
       await waitFor(() => {
@@ -1294,7 +1319,7 @@ describe('ActiveChatProvider', () => {
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_no_kernel' }));
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_no_kernel'),
+        wrapper: createSessionWrapper(testChatId('chat_no_kernel')),
       });
 
       await waitFor(() => {
@@ -1308,7 +1333,7 @@ describe('ActiveChatProvider', () => {
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_retired_kernel', activeKernel: 'openscad' }));
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_retired_kernel'),
+        wrapper: createSessionWrapper(testChatId('chat_retired_kernel')),
       });
 
       await waitFor(() => {
@@ -1324,7 +1349,7 @@ describe('ActiveChatProvider', () => {
       );
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_desktop_kernel'),
+        wrapper: createSessionWrapper(testChatId('chat_desktop_kernel')),
       });
 
       await waitFor(() => {
@@ -1344,7 +1369,7 @@ describe('ActiveChatProvider', () => {
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_kernel_dual_write' }));
 
       const { result } = renderHook(() => useChatComposer(), {
-        wrapper: createSessionWrapper('chat_kernel_dual_write'),
+        wrapper: createSessionWrapper(testChatId('chat_kernel_dual_write')),
       });
 
       await waitFor(() => {
@@ -1368,7 +1393,9 @@ describe('ActiveChatProvider', () => {
       harness.owner = { kernel: 'replicad', entryPath: 'main.ts' };
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_legacy_auto', activeKernel: 'replicad' }));
 
-      const { result } = renderHook(() => useChatComposer(), { wrapper: createSessionWrapper('chat_legacy_auto') });
+      const { result } = renderHook(() => useChatComposer(), {
+        wrapper: createSessionWrapper(testChatId('chat_legacy_auto')),
+      });
 
       await waitFor(() => {
         expect(result.current.kernel.kernelId).toBe('replicad');
@@ -1380,7 +1407,9 @@ describe('ActiveChatProvider', () => {
       harness.owner = { kernel: 'replicad', entryPath: 'main.ts' };
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_legacy_manual', activeKernel: 'manifold' }));
 
-      const { result } = renderHook(() => useChatComposer(), { wrapper: createSessionWrapper('chat_legacy_manual') });
+      const { result } = renderHook(() => useChatComposer(), {
+        wrapper: createSessionWrapper(testChatId('chat_legacy_manual')),
+      });
 
       await waitFor(() => {
         expect(result.current.kernel.preference).toBe('manifold');
@@ -1391,7 +1420,9 @@ describe('ActiveChatProvider', () => {
     it('should change only the chat on an in-chat pick, leaving the remembered Home selection', async () => {
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_pick' }));
 
-      const { result } = renderHook(() => useChatComposer(), { wrapper: createSessionWrapper('chat_pick') });
+      const { result } = renderHook(() => useChatComposer(), {
+        wrapper: createSessionWrapper(testChatId('chat_pick')),
+      });
 
       await waitFor(() => {
         expect(result.current.kernel.preference).toBe('auto');
@@ -1433,7 +1464,7 @@ describe('ActiveChatProvider', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
     const { result } = renderHook(() => useActiveChatSession(), {
-      wrapper: createSessionWrapper('chat_persist', 'proj_persist'),
+      wrapper: createSessionWrapper(testChatId('chat_persist'), 'proj_persist'),
     });
 
     act(() => {
@@ -1471,9 +1502,9 @@ describe('ActiveChatProvider', () => {
           if (!isTargetRetained) {
             return;
           }
-          store.acquire('chat_new', 'home');
+          store.acquire(testChatId('chat_new'), 'home');
           return () => {
-            store.release('chat_new');
+            store.release(testChatId('chat_new'));
           };
         }, [store]);
         return null;
@@ -1500,7 +1531,7 @@ describe('ActiveChatProvider', () => {
         );
       }
 
-      function Surface({ chatId }: { readonly chatId: string }): ReactNode {
+      function Surface({ chatId }: { readonly chatId: ChatId }): ReactNode {
         return (
           <ChatSessionStoreProvider>
             <RetainedTarget />
@@ -1511,15 +1542,15 @@ describe('ActiveChatProvider', () => {
         );
       }
 
-      const { getByRole, rerender, unmount } = render(<Surface chatId='chat_initial' />);
+      const { getByRole, rerender, unmount } = render(<Surface chatId={testChatId('chat_initial')} />);
       const viewer = getByRole('img', { name: 'Project viewer' });
-      rerender(<Surface chatId='chat_new' />);
+      rerender(<Surface chatId={testChatId('chat_new')} />);
       await waitFor(() => {
         expect(getByRole('img', { name: 'Project viewer' })).toHaveTextContent('chat_new');
       });
       expect(getByRole('img', { name: 'Project viewer' })).toBe(viewer);
-      expect(stores[0]?.get('chat_initial')).toBeUndefined();
-      rerender(<Surface chatId='chat_initial' />);
+      expect(stores[0]?.get(testChatId('chat_initial'))).toBeUndefined();
+      rerender(<Surface chatId={testChatId('chat_initial')} />);
       await waitFor(() => {
         expect(getByRole('img', { name: 'Project viewer' })).toHaveTextContent('chat_initial');
       });
@@ -1529,8 +1560,8 @@ describe('ActiveChatProvider', () => {
       expect(identities.every(([activeId, instanceId]) => activeId === instanceId)).toBe(true);
       unmount();
       expect(disposed).toHaveBeenCalledOnce();
-      expect(stores[0]?.get('chat_initial')).toBeUndefined();
-      expect(stores[0]?.get('chat_new')).toBeUndefined();
+      expect(stores[0]?.get(testChatId('chat_initial'))).toBeUndefined();
+      expect(stores[0]?.get(testChatId('chat_new'))).toBeUndefined();
     },
   );
 
@@ -1550,7 +1581,7 @@ describe('ActiveChatProvider', () => {
       seen.push(text);
       return <button type='button'>{text}</button>;
     }
-    function Surface({ chatId }: { readonly chatId: string }): ReactNode {
+    function Surface({ chatId }: { readonly chatId: ChatId }): ReactNode {
       return (
         <ChatSessionStoreProvider>
           <ActiveChatProvider chatId={chatId} projectId='home'>
@@ -1559,10 +1590,10 @@ describe('ActiveChatProvider', () => {
         </ChatSessionStoreProvider>
       );
     }
-    const view = render(<Surface chatId='chat_current' />);
+    const view = render(<Surface chatId={testChatId('chat_current')} />);
     await act(async () => {
       /* Read for the route's own copy of the chat, before the chat is opened there (audit row 22). */
-      publishLogRows(stores[0]!, { routeKey: 'home', chatId: 'chat_history' }, [
+      publishLogRows(stores[0]!, { routeKey: 'home', chatId: testChatId('chat_history') }, [
         lifecycleRow(0, 'admitted'),
         logRow(1, {
           type: 'message.appended',
@@ -1571,7 +1602,7 @@ describe('ActiveChatProvider', () => {
         lifecycleRow(2, 'completed'),
       ]);
     });
-    view.rerender(<Surface chatId='chat_history' />);
+    view.rerender(<Surface chatId={testChatId('chat_history')} />);
     expect(view.getByRole('button')).toHaveTextContent('chat_current:');
     expect(view.getByRole('button').closest('[inert]')).not.toBeNull();
     await act(async () => {
@@ -1582,9 +1613,9 @@ describe('ActiveChatProvider', () => {
     });
     expect(seen).not.toContain('chat_history:');
     expect(view.getByRole('button').closest('[inert]')).toBeNull();
-    expect(stores[0]?.get('chat_current')).toBeUndefined();
+    expect(stores[0]?.get(testChatId('chat_current'))).toBeUndefined();
     view.unmount();
-    expect(stores[0]?.get('chat_history')).toBeUndefined();
+    expect(stores[0]?.get(testChatId('chat_history'))).toBeUndefined();
   });
 
   it.each(['empty', 'error'] as const)(
@@ -1605,7 +1636,7 @@ describe('ActiveChatProvider', () => {
         stores.push(useChatSessionStore());
         return <p>{useActiveChatSession().activeChatId}</p>;
       }
-      function Surface({ chatId }: { readonly chatId: string }): ReactNode {
+      function Surface({ chatId }: { readonly chatId: ChatId }): ReactNode {
         return (
           <ChatSessionStoreProvider>
             <ActiveChatProvider chatId={chatId} projectId='home'>
@@ -1614,20 +1645,20 @@ describe('ActiveChatProvider', () => {
           </ChatSessionStoreProvider>
         );
       }
-      const view = render(<Surface chatId='chat_current' />);
-      view.rerender(<Surface chatId='chat_slow' />);
-      view.rerender(<Surface chatId='chat_final' />);
+      const view = render(<Surface chatId={testChatId('chat_current')} />);
+      view.rerender(<Surface chatId={testChatId('chat_slow')} />);
+      view.rerender(<Surface chatId={testChatId('chat_final')} />);
       await waitFor(() => {
         expect(view.getByText('chat_final')).toBeTruthy();
       });
-      expect(stores[0]?.get('chat_slow')).toBeUndefined();
-      expect(stores[0]?.get('chat_current')).toBeUndefined();
+      expect(stores[0]?.get(testChatId('chat_slow'))).toBeUndefined();
+      expect(stores[0]?.get(testChatId('chat_current'))).toBeUndefined();
       await act(async () => {
         delayed.resolve(undefined);
       });
       expect(view.getByText('chat_final')).toBeTruthy();
       view.unmount();
-      expect(stores[0]?.get('chat_final')).toBeUndefined();
+      expect(stores[0]?.get(testChatId('chat_final'))).toBeUndefined();
     },
   );
 
@@ -1638,7 +1669,7 @@ describe('ActiveChatProvider', () => {
 
     const { rerender } = render(
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId='chat_first' projectId='home'>
+        <ActiveChatProvider chatId={testChatId('chat_first')} projectId='home'>
           <Probe />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>,
@@ -1648,7 +1679,7 @@ describe('ActiveChatProvider', () => {
 
     rerender(
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId='chat_second' projectId='home'>
+        <ActiveChatProvider chatId={testChatId('chat_second')} projectId='home'>
           <Probe />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>,
@@ -1668,7 +1699,7 @@ describe('ActiveChatProvider', () => {
     harness.getChat.mockResolvedValue(makeChat({ id: 'chat_with_draft', resourceId: 'proj_load' }));
 
     const { result } = renderHook(() => useActiveChatSession(), {
-      wrapper: createSessionWrapper('chat_with_draft', 'proj_load'),
+      wrapper: createSessionWrapper(testChatId('chat_with_draft'), 'proj_load'),
     });
 
     await waitFor(() => {
@@ -1681,7 +1712,7 @@ describe('ActiveChatProvider', () => {
       harness.resize.mockRejectedValueOnce(new Error('boom'));
 
       const { result } = renderHook(() => useActiveChatSession(), {
-        wrapper: createSessionWrapper('chat_toast'),
+        wrapper: createSessionWrapper(testChatId('chat_toast')),
       });
 
       act(() => {
@@ -1704,7 +1735,7 @@ describe('ActiveChatProvider', () => {
       harness.getChat.mockResolvedValue(makeChat({ id: 'chat_no_toast', resourceId: 'proj_toast' }));
 
       const { result } = renderHook(() => useActiveChatSession(), {
-        wrapper: createSessionWrapper('chat_no_toast', 'proj_toast'),
+        wrapper: createSessionWrapper(testChatId('chat_no_toast'), 'proj_toast'),
       });
 
       act(() => {

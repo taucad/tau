@@ -62,6 +62,7 @@ export const createPermissionHost = (options: PermissionHostOptions): Permission
     if (typeof requestId !== 'string' || requestId === '') {
       return;
     }
+    /* The chat id enters the process that writes the store here, parsed to its kind. */
     const operation = permissionOperationOf(frame);
     /* Removing only ever lowers a chat to Ask, so a chat whose folder was disconnected can still drop its entry. */
     if (

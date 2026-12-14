@@ -11,6 +11,7 @@
  * It is a module-level helper (MC-R20, MC-R25): React reads it through `useSyncExternalStore` over focus and the
  * registry once A5b wires it.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import type { FocusMachine, FocusSlugs } from '#machines/focus.machine.js';
@@ -22,7 +23,7 @@ export type CommittedProjectRoute = Readonly<{
   slugs: FocusSlugs;
   /** Undefined while the slugs name no project (yet). */
   routeKey: WorkingCopyId | undefined;
-  chatId: string | undefined;
+  chatId: ChatId | undefined;
 }>;
 
 /** Focus's snapshot as a ref hands it out: the runtime's child and a started focus both fit. @public */

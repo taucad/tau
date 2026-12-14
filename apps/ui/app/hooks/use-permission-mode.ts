@@ -4,6 +4,7 @@
  * failed write leaves the last answer showing.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { desktopPermissions } from '@taucad/files-ui/filesystem/desktop-permissions';
@@ -17,7 +18,7 @@ const permissionKeys = {
 };
 
 /** The store's identity for a chat: the project's folder on this computer, never its `tau.json` id. */
-const chatOf = async (projectId: string, chatId: string): Promise<PermissionChat> => ({
+const chatOf = async (projectId: string, chatId: ChatId): Promise<PermissionChat> => ({
   projectRoot: await desktopWorkspaceRoot(projectId),
   chatId,
 });
@@ -39,7 +40,7 @@ export type PermissionModeState = Readonly<{
  * @param chatId - The chat.
  * @returns The mode and its setter.
  */
-export function useChatPermissionMode(projectId: string | undefined, chatId: string | undefined): PermissionModeState {
+export function useChatPermissionMode(projectId: string | undefined, chatId: ChatId | undefined): PermissionModeState {
   const bridge = desktopPermissions();
   const queryClient = useQueryClient();
   const enabled = bridge !== undefined && projectId !== undefined && chatId !== undefined;
@@ -63,7 +64,7 @@ export function useChatPermissionMode(projectId: string | undefined, chatId: str
     }: {
       mode: PermissionMode;
       confirmed: boolean;
-      target: Readonly<{ projectId: string; chatId: string }> | undefined;
+      target: Readonly<{ projectId: string; chatId: ChatId }> | undefined;
     }) => {
       if (bridge === undefined || target === undefined) {
         throw new Error('This chat has no permission mode.');
@@ -127,7 +128,7 @@ export function useDefaultPermissionMode(): PermissionModeState {
  * @param chatId - The new chat.
  * @returns Once the host answered or the seed was skipped.
  */
-export const seedChatPermission = async (projectId: string, chatId: string): Promise<void> => {
+export const seedChatPermission = async (projectId: string, chatId: ChatId): Promise<void> => {
   const bridge = desktopPermissions();
   if (bridge === undefined) {
     return;
@@ -147,7 +148,7 @@ export const seedChatPermission = async (projectId: string, chatId: string): Pro
  * @param chatId - The deleted chat.
  * @returns Once the host answered or the removal was skipped.
  */
-export const removeChatPermission = async (projectId: string, chatId: string): Promise<void> => {
+export const removeChatPermission = async (projectId: string, chatId: ChatId): Promise<void> => {
   const bridge = desktopPermissions();
   if (bridge === undefined) {
     return;

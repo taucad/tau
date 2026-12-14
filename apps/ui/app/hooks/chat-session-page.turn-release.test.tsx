@@ -4,6 +4,7 @@
  * folds this page's turn's end and another tab's run's admission; the queued message waits in the strip behind that run,
  * leaves it and starts its turn when that run ends, and the composer offers Send, not Stop, once the log is quiet.
  */
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { useSyncExternalStore } from 'react';
 import { act, render, screen } from '@testing-library/react';
@@ -21,6 +22,7 @@ import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-bind
 import { lifecycleRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { admitted, applied, defaultAdmit, send } from '#services/chat-session-store.turn-release.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProject = routeKeyFixture('project');
 
@@ -132,7 +134,7 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
   let store: ChatSessionStore | undefined;
   function Page(): React.JSX.Element {
     store = useChatSessionStore();
-    const session = useChatSession('mounted', 'project');
+    const session = useChatSession(testChatId('mounted'), 'project');
     dependencies.activeSession = session;
     return session === undefined ? (
       <div />
@@ -151,7 +153,7 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
     </TooltipProvider>,
   );
   const current = store!;
-  const session = current.get('mounted')!;
+  const session = current.get(testChatId('mounted'))!;
   const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
   liveSessions.set(keyProject, owner);
@@ -166,14 +168,14 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
     subscribe: () => vi.fn(),
     close: async () => undefined,
   }));
-  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) =>
-    defaultAdmit(gesture, 'mounted'),
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: testChatId('mounted') }, async (gesture) =>
+    defaultAdmit(gesture, testChatId('mounted')),
   );
   const started = (): string[] =>
     hostCommand.mock.calls.flatMap(([command]) => (command.type === 'start' ? [command.commandId] : []));
   const read = (rows: readonly unknown[], cursor: number): void => {
     act(() => {
-      publishLogRows(current, 'mounted', rows, cursor);
+      publishLogRows(current, testChatId('mounted'), rows, cursor);
     });
   };
   const followUp: ChatTurnGesture = {
@@ -188,42 +190,52 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
     });
     read([], 0);
     await act(async () => {
-      await current.requestTurn('mounted', send('s'));
+      await current.requestTurn(testChatId('mounted'), send('s'));
     });
     await vi.waitFor(() => {
-      expect(started()).toEqual(['req_s']);
+      expect(started()).toEqual([startCommandIdOf(testRunId('s'))]);
     });
     await act(async () => {
-      await current.requestTurn('mounted', followUp);
+      await current.requestTurn(testChatId('mounted'), followUp);
     });
     await vi.waitFor(() => {
       expect(screen.getByText('The queued follow-up')).toBeInTheDocument();
     });
     // R1's first read: this page's run S running.
-    read([admitted(0, 'req_s', 's'), lifecycleRow(1, 'running', 'req_s')], 0);
+    read([admitted(0, testRunId('s'), 's'), lifecycleRow(1, 'running', testRunId('s'))], 0);
     // R1's second read: S's end and another tab's run B admitted and running, in one read.
-    read([lifecycleRow(2, 'completed', 'req_s'), admitted(3, 'run_b', 'b'), lifecycleRow(4, 'running', 'run_b')], 2);
+    read(
+      [lifecycleRow(2, 'completed', testRunId('s')), admitted(3, 'run_b', 'b'), lifecycleRow(4, 'running', 'run_b')],
+      2,
+    );
     await act(async () => {
       await new Promise((resolve) => {
         setTimeout(resolve, 50);
       });
     });
     // Behind B the message stays in the strip; its turn has not started, and the composer offers Stop.
-    expect(started()).toEqual(['req_s']);
+    expect(started()).toEqual([startCommandIdOf(testRunId('s'))]);
     expect(screen.getByText('The queued follow-up')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     // B ends: the message leaves the strip and its turn starts.
     read([lifecycleRow(5, 'completed', 'run_b')], 5);
     await vi.waitFor(() => {
-      expect(started()).toEqual(['req_s', 'req_q']);
+      expect(started()).toEqual([startCommandIdOf(testRunId('s')), startCommandIdOf(testRunId('q'))]);
       expect(screen.queryByText('The queued follow-up')).not.toBeInTheDocument();
     });
     // Its run runs and ends: the log is quiet, so the composer offers Send, not Stop.
-    read([admitted(6, 'req_q', 'q'), lifecycleRow(7, 'running', 'req_q'), lifecycleRow(8, 'completed', 'req_q')], 6);
+    read(
+      [
+        admitted(6, testRunId('q'), 'q'),
+        lifecycleRow(7, 'running', testRunId('q')),
+        lifecycleRow(8, 'completed', testRunId('q')),
+      ],
+      6,
+    );
     await vi.waitFor(() => {
       expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
     });
-    expect(started()).toEqual(['req_s', 'req_q']);
+    expect(started()).toEqual([startCommandIdOf(testRunId('s')), startCommandIdOf(testRunId('q'))]);
   } finally {
     unadmit();
     mounted.unmount();

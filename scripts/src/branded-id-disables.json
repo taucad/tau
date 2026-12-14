@@ -3,7 +3,6 @@
   "apps/api/app/api/git/lfs-orphans.ts": 1,
   "apps/api/app/api/git/provenance-audit.ts": 3,
   "apps/libs/api-projects/src/publications/publication-deletion.ts": 1,
-  "apps/libs/chat-ui/src/db/chat-message-queue-store.ts": 1,
   "apps/libs/ui-kit/src/icons/svg-sprite-loader.tsx": 1,
   "apps/ui/app/lib/chat-part-reporting.ts": 3,
   "apps/ui/app/machines/focus.machine.conformance.test.ts": 1,

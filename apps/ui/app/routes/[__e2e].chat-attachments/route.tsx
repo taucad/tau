@@ -1,3 +1,4 @@
+import { commandableChatIdOf } from '#services/agent-chat-id.js';
 import * as React from 'react';
 import { routeChatWorkingCopy } from '@taucad/project-library/types/project-library.types';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -104,7 +105,7 @@ const ChatAttachmentsDebugRoute = (): React.JSX.Element => {
           }
         }
         localStorage.setItem(seededIdsStorageKey, JSON.stringify({ projectId: project.id, chatIds }));
-        void navigate(projectChatUrl(project.slugs, first.id));
+        void navigate(projectChatUrl(project.slugs, commandableChatIdOf(first.id)));
       } catch (seedError) {
         setError(seedError instanceof Error ? seedError.message : String(seedError));
       }

@@ -9,6 +9,7 @@ import { projectLogRow } from '#log/projection-facts.js';
 import type { ProjectionBatch, ProjectionFact, ProjectionSourceHealth } from '#log/projection-facts.js';
 import { parseReplayEventLogBytes } from '#log/serialization.js';
 import type { LogFileDictionary } from '#log/compact-rows.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** Immutable published view over a privately maintained tolerant replay. @internal */
 export type ReplayView = Readonly<{
@@ -18,7 +19,7 @@ export type ReplayView = Readonly<{
   sourceHealth: ProjectionSourceHealth;
   log: Pick<EventLogAppender, 'read' | 'readBatch' | 'messages'>;
   projectionBatch(
-    input: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes: number }>,
+    input: Readonly<{ chatId: ChatId; cursor: number; limit: number; maxBytes: number }>,
   ): ProjectionBatch;
   extend(bytes: Uint8Array<ArrayBuffer>): ReplayView;
 }>;
@@ -34,7 +35,7 @@ export type ReplayFacts = Readonly<{
   generation: string;
   sourceHealth: ProjectionSourceHealth;
   projectionBatch(
-    input: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes: number }>,
+    input: Readonly<{ chatId: ChatId; cursor: number; limit: number; maxBytes: number }>,
   ): ProjectionBatch;
   /** Fold the bytes past the held ones; the caller checks {@link isBytePrefix} first, as the launcher does. */
   extend(bytes: Uint8Array<ArrayBuffer>): ReplayFacts;

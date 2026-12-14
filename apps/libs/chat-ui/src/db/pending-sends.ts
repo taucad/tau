@@ -12,7 +12,9 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { randomUuid } from '@taucad/utils/id';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { chatMessageQueuePath, createChatMessageQueueStore, withChatQueueLock } from '#db/chat-message-queue-store.js';
 import type {
   ChatMessageQueueRecord,
@@ -134,11 +136,11 @@ const held: QueueLock = async (_name, task) => task();
 /** The move: the project, the chat `focusedChat` bound, and what it reads beyond the chat's queue. @public */
 export type PendingMove = Readonly<{
   projectId: string;
-  chatId: string;
+  chatId: ChatId;
   lock?: QueueLock;
   /**
    * Whether the chat's ledger already applied a command id (its `applied` set, `chat-ledger.ts`): a queued start
-   * command's id is its `requestId`. `undefined` while the chat's ledger is not read; the outbox's own advance then
+   * command's id is `startCommandIdOf(requestId)`. `undefined` while the chat's ledger is not read; the outbox's own advance then
    * skips an applied item when it reads the ledger.
    */
   isApplied?: (commandId: string) => boolean;
@@ -156,7 +158,7 @@ export type PendingMove = Readonly<{
  *    before any queue write. An item already stamped keeps its stamp, so it only ever goes to the chat it is stamped
  *    for; another open tab's item waits for that tab's own chat.
  * 2. Each item stamped for this chat is appended to its queue, unless the queue already holds its id or `requestId`, or
- *    the chat's ledger already applied its `requestId`.
+ *    the chat's ledger already applied its start command.
  * 3. The items stamped for this chat are removed from the pending record.
  *
  * A crash after 1 leaves stamped items that the next move sends only to their chat; a crash after 2 leaves items that
@@ -190,7 +192,7 @@ export const movePendingSends = async (
       (record) => {
         const has = (item: QueuedChatMessage): boolean =>
           record.items.some((entry) => entry.id === item.id || entry.requestId === item.requestId) ||
-          isApplied?.(item.requestId) === true;
+          isApplied?.(startCommandIdOf(item.requestId)) === true;
         const add = mine.filter((item) => !has(item)).map(({ movingTo: _stamp, tab: _tab, ...item }) => item);
         return add.length === 0 ? record : { ...record, items: [...record.items, ...add] };
       },

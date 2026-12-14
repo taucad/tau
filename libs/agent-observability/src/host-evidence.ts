@@ -4,6 +4,7 @@ import type { ProjectedRun, ProjectionContext } from '#projection.js';
 import type { DesignReader } from '#host-content.js';
 import type { EffectivePurposesAnswer, EvidenceReporter, ReportingGrant, ReportingPurpose } from '#reporter.js';
 import { createEvidenceReporter, purposeGrantOf } from '#reporter.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /*
  * One host's agent-observability composition (blueprint T10/T11): the browser
@@ -50,7 +51,7 @@ export type HostEvidenceOptions = Readonly<{
    * { content: true })`) has it sent only while the server's answer allows `content` for this account and project
    * (LW6); otherwise only summaries leave.
    */
-  observe: (chatId: string) => Promise<ObservedChat>;
+  observe: (chatId: ChatId) => Promise<ObservedChat>;
   /** What kind of host this is, written on each run's outcome. */
   host?: ProjectionContext['host'];
   /** Reads a run's changed model files at its final revision, never the live workspace; without it a root has no design. */
@@ -60,7 +61,7 @@ export type HostEvidenceOptions = Readonly<{
 }>;
 
 /** One rating the account gave a run's reply on this device. @public */
-export type RunRating = Readonly<{ chatId: string; runId: string; value: 'positive' | 'negative'; at: number }>;
+export type RunRating = Readonly<{ chatId: ChatId; runId: string; value: 'positive' | 'negative'; at: number }>;
 
 /**
  * A host's answer to a rating (D11): `held` once its feedback reporter settled it, queued in the feedback outbox or
@@ -72,13 +73,13 @@ export type RatingAnswer = 'held' | 'pending';
 /** A composed host reporter, as the launcher calls it. @public */
 export type HostEvidence = Readonly<{
   /** The launcher's quiescence hook: a chat going busy re-reads the grants, going quiescent reports its runs. */
-  onChatQuiescent: (chatId: string, quiescent: boolean) => void;
+  onChatQuiescent: (chatId: ChatId, quiescent: boolean) => void;
   /**
    * The UI showed a live run's model text at `at`, on this device's clock. The first time per run is kept, for the most
    * recent runs, and reported with the run once it has ended; a later time for the same run, as from another tab, or a
    * time in the future is dropped.
    */
-  onPresented: (chatId: string, runId: string, at: number) => void;
+  onPresented: (chatId: ChatId, runId: string, at: number) => void;
   /**
    * The account rated a run's reply at `at`, on this device's clock: the chat is observed and the rated run reported
    * under the feedback grant at once. The reporter settles a run once, so a rating delivered again is counted once.
@@ -293,7 +294,7 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
     }
   };
   const presented = new Map<string, number>();
-  const runKey = (chatId: string, runId: string): string => `${chatId}\u0000${runId}`;
+  const runKey = (chatId: ChatId, runId: string): string => `${chatId}\u0000${runId}`;
   /* Only bounds memory: a reported run's facts are not sent again. */
   const keep = (key: string, at: number): void => {
     presented.set(key, at);
@@ -301,7 +302,7 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
       presented.delete(presented.keys().next().value!);
     }
   };
-  const report = async (chatId: string): Promise<void> => {
+  const report = async (chatId: ChatId): Promise<void> => {
     const { runs, ownsEpoch } = await options.observe(chatId);
     await reporter.report(
       runs.map((run) => {

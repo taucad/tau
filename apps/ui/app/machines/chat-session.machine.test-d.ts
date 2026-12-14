@@ -2,6 +2,7 @@ import { expectTypeOf, test } from 'vitest';
 import { createActor } from 'xstate';
 import type { AnyStateMachine } from 'xstate';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 import {
   chatSessionMachine,
@@ -49,7 +50,9 @@ test('the wait, the heartbeat and the branch are per-state context, absent from 
   expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('autoResume');
   expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('pullHeartbeatMilliseconds');
   expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('branch');
-  const snapshot = createActor(chatSessionMachine, { input: { chatId: 'c', projectId: 'p' } }).getSnapshot();
+  const snapshot = createActor(chatSessionMachine, {
+    input: { chatId: testChatId('c'), projectId: 'p' },
+  }).getSnapshot();
   // @ts-expect-error -- the automatic resume's plan is the context of the states that hold one.
   void snapshot.context.autoResume;
   // @ts-expect-error -- the heartbeat is `remotePull.awaiting`'s context.

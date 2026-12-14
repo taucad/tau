@@ -24,6 +24,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, runUsage, textOf, toolCalls } from '#testing/live/live-assertions.js';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The task list on a live Haiku turn (the `task-tracking` EVAL of
@@ -86,7 +87,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
         };
         const session = await createLiveSession({
           gateway,
-          chatId,
+          chatId: chatIdSchema.parse(chatId),
           runId: `${chatId}-run-1`,
           leaderEpoch: `${chatId}-epoch-1`,
           systemPrompt: liveCadSystemPrompt({ chatId, modelId }),
@@ -95,7 +96,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
           eventLog: await createNodeEventLog({ filePath: join(root, chatId, 'events.jsonl'), access: 'write' }),
         });
         try {
-          await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: prompt });
+          await session.prompt({ id: messageIdSchema.parse(`${chatId}-user-1`), role: 'user', content: prompt });
           return await session.snapshot();
         } finally {
           await session.close();
@@ -114,7 +115,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
         `[todos-live] metric ${JSON.stringify({
           row: 'todos-multi-step',
           modelId,
-          path: todoListPath(chatId),
+          path: todoListPath(chatIdSchema.parse(chatId)),
           items: firstWritten?.items.map((item) => item.title) ?? null,
           tools: toolCalls(snapshot.messages).map((call) => call.toolName),
           ...runUsage(snapshot),

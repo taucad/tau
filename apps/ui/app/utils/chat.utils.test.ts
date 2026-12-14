@@ -18,6 +18,7 @@ import { metaConfig } from '#constants/meta.constants.js';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
 
 const baseMessage = (parts: MyUIMessage['parts']): MyUIMessage => ({
   id: 'msg-1',
@@ -83,11 +84,11 @@ it.each([1, 16, 113])('should converge live, reload and export for 55 calls and 
     type: 'live',
     event: {
       type: 'tool-output-update',
-      chatId: 'convergence',
+      chatId: testChatId('convergence'),
       runId: 'run_1',
-      messageId: 'in-11',
+      messageId: testMessageId('in-11'),
       contentIndex: 0,
-      toolCallId: 'call-11',
+      toolCallId: testToolCallId('call-11'),
       toolName: 'shell',
       output: 'early',
       isError: false,
@@ -489,7 +490,7 @@ describe('serializeMessage', () => {
           toolCallId: 'ask-1',
           state: 'output-available',
           input: {
-            chatId: 'chat_a',
+            chatId: testChatId('chat_a'),
             questions: [
               {
                 id: 'form',
@@ -1101,7 +1102,7 @@ describe('serializeTranscript', () => {
 
 describe('finalizeInterruptedToolParts', () => {
   afterEach(() => {
-    clearLedger({ routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' });
+    clearLedger({ routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') });
   });
 
   it('returns the same reference when the last message is not an assistant message', () => {
@@ -1163,7 +1164,7 @@ describe('finalizeInterruptedToolParts', () => {
 
       const next = finalizeInterruptedToolParts(
         messages,
-        { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+        { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') },
         cause,
       );
 
@@ -1182,7 +1183,7 @@ describe('finalizeInterruptedToolParts', () => {
   );
 
   it('upgrades interrupted parts to output-available when the ledger captured success', () => {
-    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' }, 'tc_keep', {
+    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') }, 'tc_keep', {
       kind: 'success',
       output: { wrote: true },
     });
@@ -1205,7 +1206,7 @@ describe('finalizeInterruptedToolParts', () => {
 
     const next = finalizeInterruptedToolParts(
       messages,
-      { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+      { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') },
       'disconnect',
     );
 
@@ -1215,7 +1216,7 @@ describe('finalizeInterruptedToolParts', () => {
   });
 
   it('writes output-error using ledger codes when ledger captured failure', () => {
-    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' }, 'tc_fail', {
+    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') }, 'tc_fail', {
       kind: 'error',
       errorCode: 'IO_ERROR',
       message: 'broken',
@@ -1239,7 +1240,7 @@ describe('finalizeInterruptedToolParts', () => {
 
     const next = finalizeInterruptedToolParts(
       messages,
-      { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+      { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') },
       'error',
     );
     const { errorText } = next.at(-1)!.parts[0] as { errorText: string };
@@ -1271,7 +1272,7 @@ describe('finalizeInterruptedToolParts', () => {
 
     const next = finalizeInterruptedToolParts(
       messages,
-      { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+      { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') },
       'user_stop',
     );
 

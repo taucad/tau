@@ -169,7 +169,8 @@ function ConditionRow({
         <div className='flex items-center gap-0'>
           <Input
             type={config.unit ? 'number' : 'text'}
-            className={cn('h-7 border-border px-2 text-xs', config.unit ? 'w-16' : 'w-24')}
+            fieldSize='dense'
+            className={cn('border-border px-2 text-xs', config.unit ? 'w-16' : 'w-24')}
             placeholder={config.unit ? '0' : 'value'}
             value={condition.value}
             onChange={(event) => {

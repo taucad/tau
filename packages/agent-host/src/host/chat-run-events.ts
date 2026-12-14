@@ -13,7 +13,25 @@ import type { ChatLedger, LogRowBody } from '#log/chat-ledger.js';
 import type { JsonValue, RunFailureDetail, TurnPlacement } from '#log/event-types.js';
 import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import { commandPayloads } from '#wire/commands.schema.js';
-import type { CommandAnswer } from '#wire/commands.schema.js';
+import type { CommandAnswer, CommandVerb } from '#wire/commands.schema.js';
+import { commandIdSchema } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
+
+/** One command verb M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
+export type ChatRunVerb = Exclude<CommandVerb, 'attach'>;
+
+/**
+ * One command event's payload: the command's key and the verb's wire payload. Named, so the machine's written type
+ * (`ChatRunMachine`) names it rather than spelling out every payload in every transition (xstate-policy K-17, TS7056).
+ *
+ * @internal
+ */
+export type ChatRunCommandFrame<Verb extends ChatRunVerb> = Readonly<{
+  commandId: CommandId;
+  payload: z.output<(typeof commandPayloads)[Verb]>;
+}>;
 
 /**
  * M1's frame over one wire payload schema.
@@ -22,23 +40,28 @@ import type { CommandAnswer } from '#wire/commands.schema.js';
  * @returns The event payload schema: the command's key and its payload.
  */
 const hostFrame = <Payload extends z.ZodType>(payload: Payload) =>
-  z.strictObject({ commandId: z.string().min(1), payload });
+  z.strictObject({ commandId: commandIdSchema, payload });
 
-/** The command events M1 serves, keyed by the wire's verbs (SC names; `resolve-interrupt` refines `resolveInterrupt`). */
-export const chatRunCommandSchemas = {
+/**
+ * The command events M1 serves, keyed by the wire's verbs (SC names; `resolve-interrupt` refines `resolveInterrupt`).
+ * Each is typed by its named frame, so the machine's declaration stays within what the compiler serializes.
+ */
+export const chatRunCommandSchemas: ChatRunCommandSchemas = {
   start: hostFrame(commandPayloads.start),
   resume: hostFrame(commandPayloads.resume),
   cancel: hostFrame(commandPayloads.cancel),
   steer: hostFrame(commandPayloads.steer),
   interrupt: hostFrame(commandPayloads.interrupt),
   'resolve-interrupt': hostFrame(commandPayloads['resolve-interrupt']),
-} as const;
+};
 
-/** One command verb M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
-export type ChatRunVerb = keyof typeof chatRunCommandSchemas;
+/** The command event schemas' type: each verb's schema produces its named frame. @internal */
+export type ChatRunCommandSchemas = {
+  readonly [Verb in ChatRunVerb]: z.ZodType<ChatRunCommandFrame<Verb>>;
+};
 
 /** One row M1 or reconciliation writes, with the command id it carries (RA-R2). */
-export type ChatRunRow = Readonly<{ runId: string; body: LogRowBody; commandId?: string }>;
+export type ChatRunRow = Readonly<{ runId: string; body: LogRowBody; commandId?: CommandId }>;
 
 /** The turn an attempt runs: a Tau loop, or an external agent (W10). */
 export type ChatRunKind = 'tau' | 'external';
@@ -49,7 +72,7 @@ export type ChatRunKind = 'tau' | 'external';
  */
 export type PreparedAdmission = Readonly<{
   kind: ChatRunKind;
-  turnId: string;
+  turnId: TurnId;
   /** `[admitted{admission}]`, then `history.rewound` when the start rewinds. */
   intent: readonly LogRowBody[];
   /** Attempt 1's start rows before `running`: the external marker message, or nothing. */
@@ -63,7 +86,7 @@ export type PreparedAdmission = Readonly<{
 /** What `prepareResume` hands back: how the next attempt runs, and its intent rows (`running{selection}`, recovery). */
 export type PreparedResume = Readonly<{
   kind: ChatRunKind;
-  turnId: string;
+  turnId: TurnId;
   /** `start` replays the journaled payload; `continue` runs from history; `complete` ends with no call (tail answered). */
   mode: 'start' | 'continue' | 'complete';
   intent: readonly LogRowBody[];
@@ -96,12 +119,12 @@ export type ChatRunOutcomeEvent =
     }>
   | Readonly<{ type: 'logOpenFailed'; code: string; message: string }>
   /** `key` names M1's own append; a driver's rows arrive without one, carrying their message ids. */
-  | Readonly<{ type: 'rowsCommitted'; key?: string; ledger: ChatLedger; messageIds: readonly string[] }>
+  | Readonly<{ type: 'rowsCommitted'; key?: string; ledger: ChatLedger; messageIds: readonly MessageId[] }>
   | Readonly<{ type: 'appendRefused'; key: string; code: string; message: string; effect: 'not-applied' | 'unknown' }>
-  | Readonly<{ type: 'admissionPrepared'; commandId: string; prepared: PreparedAdmission }>
-  | Readonly<{ type: 'admissionRefused'; commandId: string; code: string; message: string; details?: JsonValue }>
-  | Readonly<{ type: 'resumePrepared'; commandId: string; prepared: PreparedResume }>
-  | Readonly<{ type: 'resumeRefused'; commandId: string; code: string; message: string; details?: JsonValue }>
+  | Readonly<{ type: 'admissionPrepared'; commandId: CommandId; prepared: PreparedAdmission }>
+  | Readonly<{ type: 'admissionRefused'; commandId: CommandId; code: string; message: string; details?: JsonValue }>
+  | Readonly<{ type: 'resumePrepared'; commandId: CommandId; prepared: PreparedResume }>
+  | Readonly<{ type: 'resumeRefused'; commandId: CommandId; code: string; message: string; details?: JsonValue }>
   | Readonly<{ type: 'placed'; key: TurnAttemptKey; placement: TurnPlacement }>
   | Readonly<{
       type: 'placementRefused';
@@ -151,22 +174,22 @@ export type StartDriverArgs = Readonly<{
 
 /** Every argument shape M1 enqueues, by effect name. */
 export type ChatRunEffectArgs = {
-  openLog: Readonly<{ chatId: string }>;
+  openLog: Readonly<{ chatId: ChatId }>;
   appendRows: AppendRowsArgs;
-  prepareAdmission: Readonly<{ commandId: string; payload: JsonValue }>;
-  prepareResume: Readonly<{ commandId: string; runId: string; payload: JsonValue }>;
+  prepareAdmission: Readonly<{ commandId: CommandId; payload: JsonValue }>;
+  prepareResume: Readonly<{ commandId: CommandId; runId: string; payload: JsonValue }>;
   startDriver: StartDriverArgs;
-  steerDriver: Readonly<{ key: TurnAttemptKey; commandId: string; message: string }>;
+  steerDriver: Readonly<{ key: TurnAttemptKey; commandId: CommandId; message: string }>;
   abortDriver: Readonly<{ key: TurnAttemptKey; reason: 'cancel' | 'interrupt' | 'close' | 'relinquish' }>;
   decideApproval: Readonly<{ key: TurnAttemptKey; resolution: ApprovalResolution }>;
   admitPlacement: Readonly<{ key: TurnAttemptKey; checkoutId?: string; request?: string }>;
   completePlacement: Readonly<{ key: TurnAttemptKey; cut: boolean }>;
   abandonPlacement: Readonly<{ key: TurnAttemptKey }>;
   acknowledgePlacement: Readonly<{ key: TurnAttemptKey }>;
-  closeLog: Readonly<{ chatId: string }>;
+  closeLog: Readonly<{ chatId: ChatId }>;
   answer: Readonly<{ answer: CommandAnswer }>;
   redeliver: Readonly<{ commands: readonly HeldCommand[] }>;
 };
 
 /** A command held in the slot while it reserves or ends (the totality matrix's `Q`), re-delivered when it can act. */
-export type HeldCommand = Readonly<{ type: ChatRunVerb; commandId: string; payload: JsonValue }>;
+export type HeldCommand = Readonly<{ type: ChatRunVerb; commandId: CommandId; payload: JsonValue }>;

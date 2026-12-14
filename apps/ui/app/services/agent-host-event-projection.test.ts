@@ -26,6 +26,7 @@ import hexagonalNutLog from '#services/__fixtures__/daemon-reattach-hexnut.jsonl
 import hexagonalNutFourRunLog from '#services/__fixtures__/daemon-reattach-hexnut-4runs.jsonl?raw';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
+import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const base = {
   version: 1,
@@ -78,7 +79,7 @@ it('should preserve unverified provider scope without turning a recorded respons
   ).toEqual([
     {
       type: 'tool-output-available',
-      toolCallId: 'provider-permission',
+      toolCallId: testToolCallId('provider-permission'),
       output: { outcome: 'approved', optionId: 'allow_always' },
     },
   ]);
@@ -106,7 +107,7 @@ it('should retain offered choices when unsupported provider status claims are om
 
 it('should keep external reasoning open across an interleaved tool result', async () => {
   const blocks = new Map();
-  const live = { chatId: 'chat', runId: base.runId, messageId: 'thought', contentIndex: 0 };
+  const live = { chatId: testChatId('chat'), runId: base.runId, messageId: testMessageId('thought'), contentIndex: 0 };
   const chunks: UIMessageChunk[] = [
     ...projectAgentHostLiveEvent({ ...live, type: 'thinking-start' }, blocks),
     ...projectAgentHostLiveEvent({ ...live, type: 'thinking-delta', delta: 'checking' }, blocks),
@@ -115,9 +116,9 @@ it('should keep external reasoning open across an interleaved tool result', asyn
         ...base,
         type: 'message.appended',
         message: {
-          id: 'input',
+          id: testMessageId('input'),
           role: 'tool-input',
-          toolCallId: 'call',
+          toolCallId: testToolCallId('call'),
           toolName: 'read',
           content: {},
           metadata: { tauInternal: { origin: 'external' } },
@@ -130,9 +131,9 @@ it('should keep external reasoning open across an interleaved tool result', asyn
         ...base,
         type: 'message.appended',
         message: {
-          id: 'output',
+          id: testMessageId('output'),
           role: 'tool-output',
-          toolCallId: 'call',
+          toolCallId: testToolCallId('call'),
           toolName: 'read',
           isError: false,
           content: 'done',
@@ -169,7 +170,12 @@ it('should keep external reasoning open across an interleaved tool result', asyn
 it.each(['text', 'thinking'] as const)(
   'should reconcile %s checkpoints and live frames in either delivery order',
   async (kind) => {
-    const identity = { chatId: 'chat', runId: base.runId, messageId: 'block', contentIndex: 0 };
+    const identity = {
+      chatId: testChatId('chat'),
+      runId: base.runId,
+      messageId: testMessageId('block'),
+      contentIndex: 0,
+    };
     const live: AgentLiveEvent[] = [
       { ...identity, type: kind === 'text' ? 'text-start' : 'thinking-start' },
       { ...identity, type: kind === 'text' ? 'text-delta' : 'thinking-delta', delta: 'hello', offset: 0 },
@@ -180,7 +186,7 @@ it.each(['text', 'thinking'] as const)(
       ...base,
       type: 'message.appended',
       message: {
-        id: 'block',
+        id: testMessageId('block'),
         role: 'assistant',
         content: [kind === 'text' ? { type: 'text', text } : { type: 'thinking', thinking: text }],
         metadata: { tauInternal: { origin: 'external', streamState: final ? 'final' : 'checkpoint' } },
@@ -231,7 +237,7 @@ it.each(['text', 'thinking'] as const)(
 describe('projectAgentHostEvent', () => {
   it('reconstructs the durable user turn from append and history-commit events', () => {
     const message = {
-      id: 'user-durable',
+      id: testMessageId('user-durable'),
       role: 'user',
       content: [
         { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' },
@@ -239,7 +245,7 @@ describe('projectAgentHostEvent', () => {
       ],
     } as const;
     const expected = {
-      id: 'user-durable',
+      id: testMessageId('user-durable'),
       role: 'user',
       parts: [
         { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,aW1hZ2U=' },
@@ -264,10 +270,20 @@ describe('projectAgentHostEvent', () => {
   it('projects no user turn from a copy of an abandoned turn, an external agent’s included', () => {
     const external = { kind: 'external-agent', runKind: 'acp', agentId: 'claude' };
     for (const tauInternal of [{ kind: 'abandoned-turn' }, { ...external, abandoned: true }]) {
-      const message = { id: 'user-copy', role: 'user', content: 'Go on.', metadata: { tauInternal } } as const;
+      const message = {
+        id: testMessageId('user-copy'),
+        role: 'user',
+        content: 'Go on.',
+        metadata: { tauInternal },
+      } as const;
       expect(projectAgentHostUserTurn({ ...base, type: 'message.appended', message })).toBeUndefined();
     }
-    const turn = { id: 'user-own', role: 'user', content: 'Go on.', metadata: { tauInternal: external } } as const;
+    const turn = {
+      id: testMessageId('user-own'),
+      role: 'user',
+      content: 'Go on.',
+      metadata: { tauInternal: external },
+    } as const;
     expect(projectAgentHostUserTurn({ ...base, type: 'message.appended', message: turn })).toMatchObject({
       id: 'user-own',
     });
@@ -277,9 +293,9 @@ describe('projectAgentHostEvent', () => {
     const streamedBlocks = new Map();
     const live = {
       type: 'text-delta',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
-      messageId: 'assistant-live',
+      messageId: testMessageId('assistant-live'),
       contentIndex: 0,
       delta: 'Browser host started',
     } satisfies AgentLiveEvent;
@@ -306,7 +322,7 @@ describe('projectAgentHostEvent', () => {
           ...base,
           type: 'message.appended',
           message: {
-            id: 'assistant-live',
+            id: testMessageId('assistant-live'),
             role: 'assistant',
             content: [
               { type: 'text', text: 'Browser host started the change.' },
@@ -333,7 +349,7 @@ describe('projectAgentHostEvent', () => {
       ...base,
       type: 'message.appended',
       message: {
-        id: 'assistant-acp',
+        id: testMessageId('assistant-acp'),
         role: 'assistant',
         content: [{ type: 'text', text: 'prefix ' }],
         metadata: { tauInternal: { origin: 'external', agentId: 'codex', streamState: 'checkpoint' } },
@@ -353,9 +369,9 @@ describe('projectAgentHostEvent', () => {
       projectAgentHostLiveEvent(
         {
           type: 'text-delta',
-          chatId: 'chat-1',
+          chatId: testChatId('chat-1'),
           runId: 'run-1',
-          messageId: 'assistant-acp',
+          messageId: testMessageId('assistant-acp'),
           contentIndex: 0,
           delta: 'suffix',
         },
@@ -374,9 +390,9 @@ describe('projectAgentHostEvent', () => {
   it('projects explicit reasoning, text, and partial tool lifecycle events', () => {
     const streamedBlocks = new Map();
     const event = {
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
-      messageId: 'assistant-live',
+      messageId: testMessageId('assistant-live'),
       contentIndex: 0,
     } as const;
 
@@ -389,14 +405,14 @@ describe('projectAgentHostEvent', () => {
           ...event,
           type: 'tool-input-start',
           contentIndex: 1,
-          toolCallId: 'call-live',
+          toolCallId: testToolCallId('call-live'),
           toolName: 'read_file',
         },
         {
           ...event,
           type: 'tool-input-delta',
           contentIndex: 1,
-          toolCallId: 'call-live',
+          toolCallId: testToolCallId('call-live'),
           toolName: 'read_file',
           delta: '{"target',
         },
@@ -404,7 +420,7 @@ describe('projectAgentHostEvent', () => {
           ...event,
           type: 'tool-input-end',
           contentIndex: 1,
-          toolCallId: 'call-live',
+          toolCallId: testToolCallId('call-live'),
           toolName: 'read_file',
           input: { targetFile: 'main.ts' },
         },
@@ -412,7 +428,7 @@ describe('projectAgentHostEvent', () => {
           ...event,
           type: 'tool-output-update',
           contentIndex: 1,
-          toolCallId: 'call-live',
+          toolCallId: testToolCallId('call-live'),
           toolName: 'read_file',
           output: { progress: 0.5 },
           isError: false,
@@ -431,24 +447,29 @@ describe('projectAgentHostEvent', () => {
         id: 'assistant-live:thinking:0',
         providerMetadata: { common: { reasoningStartedAtMs: 100, reasoningEndedAtMs: 2100 } },
       },
-      { type: 'tool-input-start', toolCallId: 'call-live', toolName: 'read_file' },
-      { type: 'tool-input-delta', toolCallId: 'call-live', inputTextDelta: '{"target' },
+      { type: 'tool-input-start', toolCallId: testToolCallId('call-live'), toolName: 'read_file' },
+      { type: 'tool-input-delta', toolCallId: testToolCallId('call-live'), inputTextDelta: '{"target' },
       {
         type: 'tool-input-available',
-        toolCallId: 'call-live',
+        toolCallId: testToolCallId('call-live'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
       },
-      { type: 'tool-output-available', toolCallId: 'call-live', output: { progress: 0.5 }, preliminary: true },
+      {
+        type: 'tool-output-available',
+        toolCallId: testToolCallId('call-live'),
+        output: { progress: 0.5 },
+        preliminary: true,
+      },
     ]);
   });
 
   it('retains both reasoning timestamps through the AI SDK reducer', async () => {
     const streamedBlocks = new Map();
     const identity = {
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
-      messageId: 'assistant-live',
+      messageId: testMessageId('assistant-live'),
       contentIndex: 0,
     } as const;
     const chunks = [
@@ -483,7 +504,7 @@ describe('projectAgentHostEvent', () => {
 
   it('projects rich external assistant content through native file and source parts', () => {
     const message = {
-      id: 'assistant-rich',
+      id: testMessageId('assistant-rich'),
       role: 'assistant',
       content: [
         { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' },
@@ -514,7 +535,7 @@ describe('projectAgentHostEvent', () => {
   it("projects an agent's media recorded by attachment reference as a file part the chat resolves", () => {
     const path = `attachments/${'e'.repeat(64)}.png`;
     const message = {
-      id: 'assistant-render',
+      id: testMessageId('assistant-render'),
       role: 'assistant',
       content: [
         { type: 'file-ref', path, mimeType: 'image/png', byteLength: 4, filename: 'exec-1.png' },
@@ -534,7 +555,7 @@ describe('projectAgentHostEvent', () => {
       ...base,
       type: 'message.appended',
       message: {
-        id: 'assistant-1',
+        id: testMessageId('assistant-1'),
         role: 'assistant',
         content: [
           { type: 'thinking', thinking: 'Inspecting the model.' },
@@ -595,7 +616,7 @@ describe('projectAgentHostEvent', () => {
       ...base,
       type: 'message.appended',
       message: {
-        id: 'acp-session-1',
+        id: testMessageId('acp-session-1'),
         role: 'assistant',
         content: [
           {
@@ -642,7 +663,7 @@ describe('projectAgentHostEvent', () => {
         ...base,
         type: 'message.appended',
         message: {
-          id: 'assistant-tool-1',
+          id: testMessageId('assistant-tool-1'),
           role: 'assistant',
           content: [
             { type: 'text', text: 'I will create it.' },
@@ -654,9 +675,9 @@ describe('projectAgentHostEvent', () => {
         ...base,
         type: 'message.appended',
         message: {
-          id: 'input-1',
+          id: testMessageId('input-1'),
           role: 'tool-input',
-          toolCallId: 'call-1',
+          toolCallId: testToolCallId('call-1'),
           toolName: 'create_file',
           content: { targetFile: 'proof.txt', content: 'browser host' },
         },
@@ -665,9 +686,9 @@ describe('projectAgentHostEvent', () => {
         ...base,
         type: 'message.appended',
         message: {
-          id: 'output-1',
+          id: testMessageId('output-1'),
           role: 'tool-output',
-          toolCallId: 'call-1',
+          toolCallId: testToolCallId('call-1'),
           toolName: 'create_file',
           content: { success: true },
           isError: false,
@@ -676,7 +697,7 @@ describe('projectAgentHostEvent', () => {
       {
         ...base,
         type: 'message.appended',
-        message: { id: 'assistant-final', role: 'assistant', content: 'Done.' },
+        message: { id: testMessageId('assistant-final'), role: 'assistant', content: 'Done.' },
       },
       { ...base, type: 'run.lifecycle', state: 'completed' },
     ];
@@ -703,27 +724,32 @@ describe('projectAgentHostEvent', () => {
       projectAgentHostEvent({
         ...base,
         type: 'message.envelope-replaced',
-        messageId: 'input-1',
+        messageId: testMessageId('input-1'),
         replacement: {
-          id: 'input-1',
+          id: testMessageId('input-1'),
           role: 'tool-input',
-          toolCallId: 'call-1',
+          toolCallId: testToolCallId('call-1'),
           toolName: 'applyPatch',
           content: { patch: 'updated' },
-          call: { toolCallId: 'vendor-1', status: 'in_progress', title: 'Editing main.ts' },
+          call: { toolCallId: testToolCallId('vendor-1'), status: 'in_progress', title: 'Editing main.ts' },
           metadata: { tauInternal: { kind: 'external-tool', origin: 'external', agentId: 'codex' } },
         },
       }),
     ).toEqual([
       {
         type: 'tool-input-available',
-        toolCallId: 'call-1',
+        toolCallId: testToolCallId('call-1'),
         toolName: 'applyPatch',
         input: { patch: 'updated' },
         dynamic: true,
         title: 'Editing main.ts',
         toolMetadata: {
-          tau: { toolCallId: 'vendor-1', title: 'Editing main.ts', origin: 'external', agentId: 'codex' },
+          tau: {
+            toolCallId: testToolCallId('vendor-1'),
+            title: 'Editing main.ts',
+            origin: 'external',
+            agentId: 'codex',
+          },
         },
       },
     ]);
@@ -735,16 +761,16 @@ describe('projectAgentHostEvent', () => {
         ...base,
         type: 'message.appended',
         message: {
-          id: 'output-2',
+          id: testMessageId('output-2'),
           role: 'tool-output',
-          toolCallId: 'call-2',
+          toolCallId: testToolCallId('call-2'),
           toolName: 'create_file',
           content: { message: 'write failed' },
           isError: true,
         },
       }),
     ).toEqual([
-      { type: 'tool-output-error', toolCallId: 'call-2', errorText: 'write failed' },
+      { type: 'tool-output-error', toolCallId: testToolCallId('call-2'), errorText: 'write failed' },
       { type: 'finish-step' },
       { type: 'start-step' },
     ]);
@@ -755,9 +781,9 @@ describe('projectAgentHostEvent', () => {
       ...base,
       type: 'message.appended',
       message: {
-        id: 'stopped-output',
+        id: testMessageId('stopped-output'),
         role: 'tool-output',
-        toolCallId: 'stopped-call',
+        toolCallId: testToolCallId('stopped-call'),
         toolName: 'screenshot',
         content: { errorCode: 'USER_INTERRUPTED', message: 'Interrupted by user.' },
         isError: true,
@@ -785,7 +811,14 @@ describe('projectAgentHostEvent', () => {
     const [chunk] = projectAgentHostEvent({
       ...base,
       type: 'message.appended',
-      message: { id: 'output-3', role: 'tool-output', toolCallId: 'call-3', toolName: 'shell', content, isError: true },
+      message: {
+        id: testMessageId('output-3'),
+        role: 'tool-output',
+        toolCallId: testToolCallId('call-3'),
+        toolName: 'shell',
+        content,
+        isError: true,
+      },
     });
     expect(chunk).toMatchObject({ type: 'tool-output-error', errorText: expected });
   });
@@ -802,7 +835,7 @@ describe('projectAgentHostEvent', () => {
           kind: 'approval',
           prompt: 'write hello.txt',
           context: {
-            toolCall: { toolCallId: 'write-1', title: 'write hello.txt' },
+            toolCall: { toolCallId: testToolCallId('write-1'), title: 'write hello.txt' },
             options: [
               { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
               { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
@@ -813,7 +846,7 @@ describe('projectAgentHostEvent', () => {
     ).toEqual([
       {
         type: 'tool-input-available',
-        toolCallId: 'approval-1',
+        toolCallId: testToolCallId('approval-1'),
         toolName: agentApprovalToolName,
         dynamic: true,
         input: {
@@ -827,7 +860,7 @@ describe('projectAgentHostEvent', () => {
           ],
         },
       },
-      { type: 'tool-approval-request', approvalId: 'approval-1', toolCallId: 'approval-1' },
+      { type: 'tool-approval-request', approvalId: 'approval-1', toolCallId: testToolCallId('approval-1') },
     ]);
   });
 
@@ -990,12 +1023,12 @@ describe('projectAgentHostEvent', () => {
     ).toEqual([
       {
         type: 'tool-input-available',
-        toolCallId: 'approval-2',
+        toolCallId: testToolCallId('approval-2'),
         toolName: agentApprovalToolName,
         dynamic: true,
         input: { interruptId: 'approval-2', kind: 'approval', prompt: 'Write main.scad?', options: [] },
       },
-      { type: 'tool-approval-request', approvalId: 'approval-2', toolCallId: 'approval-2' },
+      { type: 'tool-approval-request', approvalId: 'approval-2', toolCallId: testToolCallId('approval-2') },
     ]);
   });
 
@@ -1023,13 +1056,19 @@ describe('projectAgentHostEvent', () => {
         reason: outcome,
         payload: { outcome },
       }),
-    ).toEqual([{ type: 'tool-output-available', toolCallId: 'approval-1', output: { outcome } }]);
+    ).toEqual([{ type: 'tool-output-available', toolCallId: testToolCallId('approval-1'), output: { outcome } }]);
   });
 
   it.each([
     [
       'admitted',
-      [{ type: 'start', messageId: 'run-1', messageMetadata: { createdAt: 1_788_220_800_000, status: 'pending' } }],
+      [
+        {
+          type: 'start',
+          messageId: testMessageId('run-1'),
+          messageMetadata: { createdAt: 1_788_220_800_000, status: 'pending' },
+        },
+      ],
     ],
     ['running', [{ type: 'start-step' }]],
     ['paused', [{ type: 'finish-step' }]],
@@ -1285,27 +1324,27 @@ describe('projectAgentHostEvent', () => {
       {
         ...base,
         type: 'message.appended',
-        message: { id: 'user-1', role: 'user', content: 'Build it.' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'Build it.' },
       },
       {
         ...base,
         type: 'message.envelope-replaced',
-        messageId: 'user-1',
-        replacement: { id: 'user-1', role: 'user', content: 'Build it safely.' },
+        messageId: testMessageId('user-1'),
+        replacement: { id: testMessageId('user-1'), role: 'user', content: 'Build it safely.' },
       },
       {
         ...base,
         type: 'history.rewound',
         trigger: 'retry',
-        retainedMessageIds: ['user-1'],
+        retainedMessageIds: [testMessageId(testMessageId('user-1'))],
       },
       {
         ...base,
         type: 'history.compacted',
-        evictedMessageIds: ['user-1'],
-        summary: { id: 'summary-1', role: 'user', content: 'Prior context.' },
+        evictedMessageIds: [testMessageId(testMessageId('user-1'))],
+        summary: { id: testMessageId('summary-1'), role: 'user', content: 'Prior context.' },
       },
-      { ...base, type: 'snapshot-context.refreshed', messageId: 'snapshot-1', content: 'new snapshot' },
+      { ...base, type: 'snapshot-context.refreshed', messageId: testMessageId('snapshot-1'), content: 'new snapshot' },
       {
         ...base,
         type: 'safeguard.recorded',
@@ -1325,7 +1364,7 @@ describe('projectAgentHostEvent', () => {
         ...base,
         type: 'turn.history-projection-committed',
         retainedMessageIds: [],
-        message: { id: 'turn-1', role: 'user', content: 'Build it.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'Build it.' },
         context: { version: 1, systemPrompt: 'system', initialMessages: [], postCompactionMessages: [] },
       },
     ] satisfies readonly AgentLogEvent[];
@@ -1400,7 +1439,7 @@ describe('latestAcpSessionData', () => {
   it('returns only the newest session record for the active agent', () => {
     const messages: MyUIMessage[] = [
       {
-        id: 'a1',
+        id: testMessageId('a1'),
         role: 'assistant',
         parts: [
           {
@@ -1410,7 +1449,7 @@ describe('latestAcpSessionData', () => {
         ],
       },
       {
-        id: 'a2',
+        id: testMessageId('a2'),
         role: 'assistant',
         parts: [
           {
@@ -1426,7 +1465,7 @@ describe('latestAcpSessionData', () => {
         ],
       },
       {
-        id: 'a3',
+        id: testMessageId('a3'),
         role: 'assistant',
         parts: [
           {
@@ -1451,9 +1490,9 @@ describe('projectTurnFinalized', () => {
   const record = parseLogEvent({
     ...base,
     type: 'turn.finalized',
-    turnId: 'user-turn-1',
+    turnId: testTurnId('user-turn-1'),
     runId: 'run-1',
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     projectId: 'project-1',
     checkoutId: 'live',
     revisionId: 'rev-1',
@@ -1467,9 +1506,9 @@ describe('projectTurnFinalized', () => {
   it('becomes the card the turn on screen carries, in the one schema every host publishes', () => {
     expect(projectTurnFinalized(record)).toEqual({
       type: 'turn.finalized',
-      turnId: 'user-turn-1',
+      turnId: testTurnId('user-turn-1'),
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'project-1',
       checkoutId: 'live',
       revisionId: 'rev-1',
@@ -1485,9 +1524,9 @@ describe('projectTurnFinalized', () => {
     const nothing = parseLogEvent({
       ...base,
       type: 'turn.finalized',
-      turnId: 'user-turn-2',
+      turnId: testTurnId('user-turn-2'),
       runId: 'run-3',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'project-1',
       changedPaths: [],
       trigger: 'turn',
@@ -1507,16 +1546,16 @@ describe('projectTurnFinalized', () => {
     const conflicted = parseLogEvent({
       ...base,
       type: 'turn.conflicted',
-      turnId: 'user-turn-3',
+      turnId: testTurnId('user-turn-3'),
       runId: 'run-4',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
     });
     const failed = parseLogEvent({
       ...base,
       type: 'turn.failed',
-      turnId: 'user-turn-4',
+      turnId: testTurnId('user-turn-4'),
       runId: 'run-5',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       reason: 'The turn ended before it recorded a revision.',
     });
     expect(projectAgentHostEvent(conflicted)).toEqual([]);
@@ -1530,9 +1569,9 @@ describe('projectTurnFinalized', () => {
     const failed = parseLogEvent({
       ...base,
       type: 'turn.failed',
-      turnId: 'user-turn-4',
+      turnId: testTurnId('user-turn-4'),
       runId: 'run-5',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       reason: 'The checkout could not record its earlier edits before the turn.',
       code: 'BASE_CUT_FAILED',
     });
@@ -1547,11 +1586,17 @@ describe('external tool-call chunks', () => {
 
   it("marks every external call dynamic, and carries the emitter's own facts", () => {
     const [chunk] = chunksOf({
-      id: 'external-input',
+      id: testMessageId('external-input'),
       role: 'tool-input',
-      toolCallId: 'call-1',
+      toolCallId: testToolCallId('call-1'),
       toolName: 'listFiles',
-      call: { toolCallId: 'list-1', kind: 'read', title: 'List files', status: 'pending', nativeName: 'listFiles' },
+      call: {
+        toolCallId: testToolCallId('list-1'),
+        kind: 'read',
+        title: 'List files',
+        status: 'pending',
+        nativeName: 'listFiles',
+      },
       content: { path: '.' },
       metadata: externalMetadata,
     });
@@ -1567,18 +1612,24 @@ describe('external tool-call chunks', () => {
 
   it('leaves no external tool chunk static, whatever the row carries', () => {
     const rows = [
-      { role: 'tool-input', toolCallId: 'a', toolName: 'shell', content: {}, metadata: externalMetadata },
       {
         role: 'tool-input',
-        toolCallId: 'b',
+        toolCallId: testToolCallId('a'),
+        toolName: 'shell',
+        content: {},
+        metadata: externalMetadata,
+      },
+      {
+        role: 'tool-input',
+        toolCallId: testToolCallId('b'),
         toolName: 'ls -la',
-        call: { toolCallId: 'b' },
+        call: { toolCallId: testToolCallId('b') },
         content: {},
         metadata: externalMetadata,
       },
       {
         role: 'tool-output',
-        toolCallId: 'a',
+        toolCallId: testToolCallId('a'),
         toolName: 'shell',
         content: {},
         isError: false,
@@ -1586,7 +1637,7 @@ describe('external tool-call chunks', () => {
       },
       {
         role: 'tool-output',
-        toolCallId: 'b',
+        toolCallId: testToolCallId('b'),
         toolName: 'ls -la',
         content: 'boom',
         isError: true,
@@ -1604,11 +1655,11 @@ describe('external tool-call chunks', () => {
 
   it("keeps Tau's own call static, and still carries its kind", () => {
     const [chunk] = chunksOf({
-      id: 'tau-input',
+      id: testMessageId('tau-input'),
       role: 'tool-input',
-      toolCallId: 'call-2',
+      toolCallId: testToolCallId('call-2'),
       toolName: 'list_directory',
-      call: { toolCallId: 'call-2', kind: 'read', nativeName: 'list_directory' },
+      call: { toolCallId: testToolCallId('call-2'), kind: 'read', nativeName: 'list_directory' },
       content: { path: '.' },
     });
 
@@ -1622,20 +1673,24 @@ describe('external tool-call chunks', () => {
     (isError) => {
       const blocks: AgentHostLiveBlocks = new Map();
       const input = {
-        id: 'input',
+        id: testMessageId('input'),
         role: 'tool-input',
-        toolCallId: 'shared-id',
+        toolCallId: testToolCallId('shared-id'),
         toolName: 'shell',
-        call: { toolCallId: 'vendor-id', title: 'Run script', content: [{ type: 'text', text: 'Old content' }] },
+        call: {
+          toolCallId: testToolCallId('vendor-id'),
+          title: 'Run script',
+          content: [{ type: 'text', text: 'Old content' }],
+        },
         content: { command: 'script' },
         metadata: externalMetadata,
       } as const;
       const output = {
-        id: 'output',
+        id: testMessageId('output'),
         role: 'tool-output',
-        toolCallId: 'shared-id',
+        toolCallId: testToolCallId('shared-id'),
         toolName: 'shell',
-        call: { toolCallId: 'vendor-id', status: isError ? 'failed' : 'completed', content: [] },
+        call: { toolCallId: testToolCallId('vendor-id'), status: isError ? 'failed' : 'completed', content: [] },
         content: 'Captured output',
         isError,
         metadata: externalMetadata,
@@ -1646,7 +1701,12 @@ describe('external tool-call chunks', () => {
         type: isError ? 'tool-output-error' : 'tool-output-available',
         ...(isError ? { errorText: 'Captured output' } : { output: 'Captured output' }),
         toolMetadata: {
-          tau: { toolCallId: 'vendor-id', title: 'Run script', status: isError ? 'failed' : 'completed', content: [] },
+          tau: {
+            toolCallId: testToolCallId('vendor-id'),
+            title: 'Run script',
+            status: isError ? 'failed' : 'completed',
+            content: [],
+          },
         },
       });
       const { call: _call, ...outputWithoutCall } = output;
@@ -1662,7 +1722,11 @@ describe('external tool-call chunks', () => {
       expect(otherRun).not.toHaveProperty('toolMetadata.tau.title');
       expect(otherRun).not.toHaveProperty('toolMetadata.tau.toolCallId');
       const [otherCall] = projectAgentHostEvent(
-        { ...base, type: 'message.appended', message: { ...outputWithoutCall, toolCallId: 'another-call' } },
+        {
+          ...base,
+          type: 'message.appended',
+          message: { ...outputWithoutCall, toolCallId: testToolCallId('another-call') },
+        },
         blocks,
       );
       expect(otherCall).not.toHaveProperty('toolMetadata.tau.title');
@@ -1682,12 +1746,12 @@ describe('external tool-call chunks', () => {
       } as const;
       const [input] = chunksOf(
         {
-          id: 'tau-mcp-input',
+          id: testMessageId('tau-mcp-input'),
           role: 'tool-input',
-          toolCallId: 'call-mcp',
+          toolCallId: testToolCallId('call-mcp'),
           toolName: 'screenshot',
           call: {
-            toolCallId: 'vendor-call',
+            toolCallId: testToolCallId('vendor-call'),
             kind: 'execute',
             ...(nativeName === undefined ? {} : { nativeName }),
             content: [{ type: 'content', content: { type: 'image', mimeType: 'image/png', data: 'cHJldmlldw==' } }],
@@ -1699,14 +1763,14 @@ describe('external tool-call chunks', () => {
       );
       const [output] = chunksOf(
         {
-          id: 'tau-mcp-output',
+          id: testMessageId('tau-mcp-output'),
           role: 'tool-output',
-          toolCallId: 'call-mcp',
+          toolCallId: testToolCallId('call-mcp'),
           toolName: 'screenshot',
           content: { images: [{ view: 'isometric', dataUrl: 'data:image/webp;base64,AQ==' }] },
           isError: false,
           call: {
-            toolCallId: 'vendor-call',
+            toolCallId: testToolCallId('vendor-call'),
             kind: 'execute',
             ...(nativeName === undefined ? {} : { nativeName }),
           },
@@ -1739,7 +1803,7 @@ describe('external tool-call chunks', () => {
         state: 'output-available',
         toolMetadata: {
           tau: {
-            toolCallId: 'vendor-call',
+            toolCallId: testToolCallId('vendor-call'),
             origin: 'external',
             agentId,
             presentation: 'tau-mcp',
@@ -1771,7 +1835,7 @@ describe('external attribution', () => {
       ...base,
       type: 'message.appended',
       message: {
-        id: 'assistant-ext',
+        id: testMessageId('assistant-ext'),
         role: 'assistant',
         content: [{ type: 'text', text: 'Done.' }],
         metadata: {
@@ -1819,7 +1883,7 @@ describe('external attribution', () => {
       ...base,
       type: 'message.appended',
       message: {
-        id: 'assistant-funded',
+        id: testMessageId('assistant-funded'),
         role: 'assistant',
         content: [{ type: 'text', text: 'Done.' }],
         metadata: {
@@ -1868,7 +1932,7 @@ describe('external attribution', () => {
       ...base,
       type: 'message.appended',
       message: {
-        id: 'assistant-tau',
+        id: testMessageId('assistant-tau'),
         role: 'assistant',
         content: [{ type: 'text', text: 'Done.' }],
         metadata: {
@@ -1936,7 +2000,7 @@ describe('projectAgentHostUserMessage attachments', () => {
 
   it('should round-trip a file-ref image block to its attachment file part', () => {
     const message = projectAgentHostUserMessage({
-      id: 'user-image-ref',
+      id: testMessageId('user-image-ref'),
       role: 'user',
       content: [
         { type: 'text', text: 'Match this.' },
@@ -1957,7 +2021,7 @@ describe('projectAgentHostUserMessage attachments', () => {
 
   it('should round-trip a file-ref document block with its filename', () => {
     const message = projectAgentHostUserMessage({
-      id: 'user-document-ref',
+      id: testMessageId('user-document-ref'),
       role: 'user',
       content: [
         {
@@ -1986,7 +2050,7 @@ describe('projectAgentHostUserMessage attachments', () => {
      renders that as an unknown size. */
   it('should round-trip a file-ref block that names no byte length, without provider metadata', () => {
     const message = projectAgentHostUserMessage({
-      id: 'user-sizeless-ref',
+      id: testMessageId('user-sizeless-ref'),
       role: 'user',
       content: [{ type: 'file-ref', path: `attachments/${attachmentHash}.pdf`, mimeType: 'application/pdf' }],
     });
@@ -1998,7 +2062,7 @@ describe('projectAgentHostUserMessage attachments', () => {
 
   it('should still re-synthesize a data URL from a legacy inline image block', () => {
     const message = projectAgentHostUserMessage({
-      id: 'user-legacy-image',
+      id: testMessageId('user-legacy-image'),
       role: 'user',
       content: [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }],
     });
@@ -2008,7 +2072,7 @@ describe('projectAgentHostUserMessage attachments', () => {
 
   it('should drop a file-ref block whose path is not a resolvable attachment', () => {
     const message = projectAgentHostUserMessage({
-      id: 'user-bad-ref',
+      id: testMessageId('user-bad-ref'),
       role: 'user',
       content: [
         { type: 'text', text: 'Still readable.' },
@@ -2053,7 +2117,7 @@ describe('chat activity indicator closeout: projection seams', () => {
 
   const live = (event: Record<string, unknown>): AgentLiveEvent =>
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- compact live-event fixtures
-    ({ chatId: 'chat', runId: base.runId, ...event }) as AgentLiveEvent;
+    ({ chatId: testChatId('chat'), runId: base.runId, ...event }) as AgentLiveEvent;
   const lifecycle = (state: 'admitted' | 'running' | 'paused'): AgentLogEvent => ({
     ...base,
     type: 'run.lifecycle',
@@ -2076,7 +2140,7 @@ describe('chat activity indicator closeout: projection seams', () => {
     ...base,
     type: 'message.appended',
     message: {
-      id: 'thought-1',
+      id: testMessageId('thought-1'),
       role: 'assistant',
       content: [{ type: 'thinking', thinking }],
       metadata: { tauInternal: { ...external.tauInternal, streamState } },
@@ -2089,9 +2153,9 @@ describe('chat activity indicator closeout: projection seams', () => {
     'keeps %s tool identity across an approval pause and input refinement',
     async (agentId) => {
       const input = {
-        id: 'screenshot-input',
+        id: testMessageId('screenshot-input'),
         role: 'tool-input',
-        toolCallId: 'screenshot-call',
+        toolCallId: testToolCallId('screenshot-call'),
         toolName: 'screenshot',
         content: { targetFile: 'main.py', angles: ['front', 'back', 'right', 'left', 'top', 'bottom'] },
         metadata: { tauInternal: { origin: 'external', agentId, presentation: 'tau-mcp' } },
@@ -2108,7 +2172,13 @@ describe('chat activity indicator closeout: projection seams', () => {
         {
           ...base,
           type: 'message.appended',
-          message: { ...input, id: 'screenshot-output', role: 'tool-output', content: { images: [] }, isError: false },
+          message: {
+            ...input,
+            id: testMessageId('screenshot-output'),
+            role: 'tool-output',
+            content: { images: [] },
+            isError: false,
+          },
         },
       ]);
 
@@ -2121,7 +2191,7 @@ describe('chat activity indicator closeout: projection seams', () => {
   );
 
   it('should resume a checkpointed ACP thought after an approval pause without a reducer error', async () => {
-    const thought = { messageId: 'thought-1', contentIndex: 0 };
+    const thought = { messageId: testMessageId('thought-1'), contentIndex: 0 };
     const result = await reduce([
       lifecycle('admitted'),
       lifecycle('running'),
@@ -2142,7 +2212,7 @@ describe('chat activity indicator closeout: projection seams', () => {
   });
 
   it('should keep a native thought open through a checkpoint prestart row and close it on its live end', async () => {
-    const thought = { messageId: 'run-1', contentIndex: 0 };
+    const thought = { messageId: testMessageId('run-1'), contentIndex: 0 };
     const result = await reduce([
       lifecycle('admitted'),
       lifecycle('running'),
@@ -2152,7 +2222,7 @@ describe('chat activity indicator closeout: projection seams', () => {
         ...base,
         type: 'message.appended',
         message: {
-          id: 'run-1',
+          id: testMessageId('run-1'),
           role: 'assistant',
           content: [
             { type: 'thinking', thinking: 'Plan' },
@@ -2176,7 +2246,7 @@ describe('chat activity indicator closeout: projection seams', () => {
       text: string,
       metadata?: typeof checkpoint,
     ): Extract<AgentLogEvent, { type: 'message.appended' }>['message'] => ({
-      id: 'run-1',
+      id: testMessageId('run-1'),
       role: 'assistant',
       content: [
         { type: 'text', text },
@@ -2188,8 +2258,13 @@ describe('chat activity indicator closeout: projection seams', () => {
       lifecycle('admitted'),
       lifecycle('running'),
       { ...base, type: 'message.appended', message: assistant('Hello', checkpoint) },
-      live({ messageId: 'run-1', contentIndex: 0, type: 'text-delta', delta: ' world', offset: 5 }),
-      { ...base, type: 'message.envelope-replaced', messageId: 'run-1', replacement: assistant('Hello world') },
+      live({ messageId: testMessageId('run-1'), contentIndex: 0, type: 'text-delta', delta: ' world', offset: 5 }),
+      {
+        ...base,
+        type: 'message.envelope-replaced',
+        messageId: testMessageId('run-1'),
+        replacement: assistant('Hello world'),
+      },
     ]);
 
     const text = result.message?.parts.find((part) => part.type === 'text');
@@ -2200,31 +2275,31 @@ describe('chat activity indicator closeout: projection seams', () => {
 describe('chat activity indicator resting block: text rest on the part', () => {
   type AnyEvent = AgentLogEvent | AgentLiveEvent;
   const external = { origin: 'external', agentId: 'codex' } as const;
-  const block = { messageId: 'text-1', contentIndex: 0 };
+  const block = { messageId: testMessageId('text-1'), contentIndex: 0 };
 
   const live = (event: Record<string, unknown>): AgentLiveEvent =>
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- compact live-event fixtures
-    ({ chatId: 'chat', runId: base.runId, ...block, ...event }) as AgentLiveEvent;
+    ({ chatId: testChatId('chat'), runId: base.runId, ...block, ...event }) as AgentLiveEvent;
   const acpText = (
     text: string,
     streamState: 'checkpoint' | 'final',
     type: 'message.appended' | 'message.envelope-replaced' = 'message.appended',
   ): AgentLogEvent => {
     const message = {
-      id: 'text-1',
+      id: testMessageId('text-1'),
       role: 'assistant',
       content: [{ type: 'text', text }],
       metadata: { tauInternal: { ...external, streamState } },
     } as const;
     return type === 'message.appended'
       ? { ...base, type, message }
-      : { ...base, type, messageId: 'text-1', replacement: message };
+      : { ...base, type, messageId: testMessageId('text-1'), replacement: message };
   };
   const acpThought = (thinking: string): AgentLogEvent => ({
     ...base,
     type: 'message.appended',
     message: {
-      id: 'thought-1',
+      id: testMessageId('thought-1'),
       role: 'assistant',
       content: [{ type: 'thinking', thinking }],
       metadata: { tauInternal: { ...external, streamState: 'checkpoint' } },
@@ -2350,7 +2425,7 @@ describe('chat activity indicator resting block: text rest on the part', () => {
 
   it('guard: a native prestart checkpoint row on a block its live end already closed emits nothing', () => {
     const blocks = new Map();
-    const native = { messageId: 'run-1', contentIndex: 0 };
+    const native = { messageId: testMessageId('run-1'), contentIndex: 0 };
     for (const event of [
       live({ ...native, type: 'text-start' }),
       live({ ...native, type: 'text-delta', delta: 'Hello', offset: 0 }),
@@ -2365,7 +2440,7 @@ describe('chat activity indicator resting block: text rest on the part', () => {
           ...base,
           type: 'message.appended',
           message: {
-            id: 'run-1',
+            id: testMessageId('run-1'),
             role: 'assistant',
             content: [
               { type: 'text', text: 'Hello' },
@@ -2383,7 +2458,12 @@ describe('chat activity indicator resting block: text rest on the part', () => {
 it.each(['commentary', 'final_answer', 'partial_answer', 'future_phase', undefined])(
   'should preserve phase %s through live/checkpoint reconciliation and reload into the activity cue',
   async (phase) => {
-    const identity = { chatId: 'chat', runId: base.runId, messageId: 'phase-message', contentIndex: 0 };
+    const identity = {
+      chatId: testChatId('chat'),
+      runId: base.runId,
+      messageId: testMessageId('phase-message'),
+      contentIndex: 0,
+    };
     const live: AgentLiveEvent[] = [
       { ...identity, type: 'text-start', phase },
       { ...identity, type: 'text-delta', delta: 'Checking ', offset: 0, phase },
@@ -2453,7 +2533,12 @@ it.each(['commentary', 'final_answer', 'partial_answer', 'future_phase', undefin
 );
 
 it('should keep the latest structured summary through live, checkpoint, duplicate and durable-only replay', async () => {
-  const identity = { chatId: 'chat', runId: base.runId, messageId: 'summary', contentIndex: 0 };
+  const identity = {
+    chatId: testChatId('chat'),
+    runId: base.runId,
+    messageId: testMessageId('summary'),
+    contentIndex: 0,
+  };
   const first = '**Preparing supplemental CAD details**';
   const last = '**Checking plot quality**';
   const full = `${first}\n\n${last}`;
@@ -2543,7 +2628,7 @@ it('should keep Grok activity beside its turn and preserve vendor accounting wit
     ...base,
     type: 'message.appended',
     message: {
-      id: 'grok-turn-activity',
+      id: testMessageId('grok-turn-activity'),
       role: 'assistant',
       content: [
         {
@@ -2605,7 +2690,7 @@ it('should keep Grok activity beside its turn and preserve vendor accounting wit
 
 it('should use only the selected host session controls for the same agent', () => {
   const messages: MyUIMessage[] = ['A', 'B'].map((hostId) => ({
-    id: `session-${hostId}`,
+    id: testMessageId(`session-${hostId}`),
     role: 'assistant',
     parts: [
       {
@@ -2629,7 +2714,7 @@ it('should use only the selected host session controls for the same agent', () =
 it('should read an unstamped session record for the desktop placement only', () => {
   const messages: MyUIMessage[] = [
     {
-      id: 'session-local',
+      id: testMessageId('session-local'),
       role: 'assistant',
       parts: [
         {
@@ -2657,7 +2742,7 @@ it('should preserve the selected provider option when replaying a resolved permi
   ).toEqual([
     {
       type: 'tool-output-available',
-      toolCallId: 'saved-choice',
+      toolCallId: testToolCallId('saved-choice'),
       output: {
         outcome: 'approved',
         optionId: 'allow_session',
@@ -2674,7 +2759,7 @@ it('should replay a host-bound settings readback into the original permission ou
       version: 1,
       provider: 'codex',
       optionId: 'allow_always',
-      toolCallId: 'native-call',
+      toolCallId: testToolCallId('native-call'),
       requestedScope: 'persistent',
       stored: 'present',
       effective: 'allowed',
@@ -2687,7 +2772,7 @@ it('should replay a host-bound settings readback into the original permission ou
     ...base,
     type: 'message.appended',
     message: {
-      id: 'readback-observation',
+      id: testMessageId('readback-observation'),
       role: 'assistant',
       content: [{ type: 'provider-permission-observation', interruptId: 'saved-choice', resolution }],
       metadata: { tauInternal: { kind: 'provider-permission-observation', origin: 'external', agentId: 'codex' } },
@@ -2728,7 +2813,7 @@ it('should replay a host-bound settings readback into the original permission ou
   }
   expect(errors).toEqual([]);
   expect(result?.parts).toContainEqual(
-    expect.objectContaining({ type: 'dynamic-tool', toolCallId: 'saved-choice', output: resolution }),
+    expect.objectContaining({ type: 'dynamic-tool', toolCallId: testToolCallId('saved-choice'), output: resolution }),
   );
   expect(projectAgentHostEvent({ ...observed, message: { ...observed.message, metadata: {} } })).toEqual([]);
   expect(
@@ -2783,11 +2868,11 @@ describe('a tool call whose live start the next run admission cuts off (WP6)', (
       type: 'live',
       event: {
         type: 'tool-input-start',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: 'run-1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
-        toolCallId: 'call-1',
+        toolCallId: testToolCallId('call-1'),
         toolName: 'update_todos',
       },
     }));
@@ -2797,7 +2882,7 @@ describe('a tool call whose live start the next run admission cuts off (WP6)', (
         row(2, {
           type: 'message.appended',
           message: {
-            id: 'assistant-1',
+            id: testMessageId('assistant-1'),
             role: 'assistant',
             content: [{ type: 'toolCall', id: 'call-1', name: 'update_todos', arguments: input }],
             metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } },
@@ -2806,9 +2891,9 @@ describe('a tool call whose live start the next run admission cuts off (WP6)', (
         row(3, {
           type: 'message.appended',
           message: {
-            id: 'input-1',
+            id: testMessageId('input-1'),
             role: 'tool-input',
-            toolCallId: 'call-1',
+            toolCallId: testToolCallId('call-1'),
             toolName: 'update_todos',
             content: input,
           },
@@ -2816,9 +2901,9 @@ describe('a tool call whose live start the next run admission cuts off (WP6)', (
         row(4, {
           type: 'message.appended',
           message: {
-            id: 'output-1',
+            id: testMessageId('output-1'),
             role: 'tool-output',
-            toolCallId: 'call-1',
+            toolCallId: testToolCallId('call-1'),
             toolName: 'update_todos',
             content: { counts: { pending: 1 } },
             isError: false,

@@ -7,13 +7,16 @@
  * clients (the page and `tau agent`) attach or command a chat before they watch it. Deleted with the window.
  */
 
-import { createPortableId } from '#harness/session-record.js';
 import { replayedStartOutcome } from '#log/chat-ledger.js';
 import type { AgentLiveEvent, HostRunSnapshot } from '#waist/ports.js';
 import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
 import { iterateStream } from '#launchers/agent-launcher.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
+import { generateCommandId, runIdSchema } from '#wire/ids.js';
+import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import type { RefusalCode } from '#wire/refusals.js';
 import type { ReadAnswer } from '#wire/frames.schema.js';
 import type { V1Addressed, V1Batch, V1Request, V1Response } from '#channel/wire-v1.js';
 
@@ -64,6 +67,22 @@ const createStreams = <Frame>() => {
   };
 };
 
+/**
+ * A run a v1 request or the log names, as a run id. No run, or one recorded before run ids had their own prefix, is
+ * refused here as the host would refuse its command.
+ */
+const runOf = (runId: string | undefined): RunId => {
+  const parsed = runIdSchema.safeParse(runId);
+  if (parsed.success) {
+    return parsed.data;
+  }
+  throw runId === undefined
+    ? Object.assign(new Error('This chat has no live run.'), { code: 'RUN_NOT_LIVE' satisfies RefusalCode })
+    : Object.assign(new Error(`Run ${runId} is not a run id this host reads.`), {
+        code: 'COMMAND_UNREADABLE' satisfies RefusalCode,
+      });
+};
+
 const refusal = (answer: CommandAnswer): Error | undefined =>
   answer.status === 'refused'
     ? Object.assign(new Error(answer.message), {
@@ -98,7 +117,7 @@ export const createV1Session = (
     cursor,
     limit,
     maxBytes = batchBytes,
-  }: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes?: number | undefined }>): Promise<V1Batch> => {
+  }: Readonly<{ chatId: ChatId; cursor: number; limit: number; maxBytes?: number | undefined }>): Promise<V1Batch> => {
     if (cursor > 0 && !sourceGenerations.has(chatId)) {
       const initial = await launcher.read({
         chatId,
@@ -134,7 +153,7 @@ export const createV1Session = (
 
   /* Both follows end with the connection or a closed launcher; nothing is lost when one throws, since a v1 reader
    * catches up through `tail`, so the failure is dropped. */
-  const follow = async (chatId: string): Promise<void> => {
+  const follow = async (chatId: ChatId): Promise<void> => {
     try {
       const end = await tail({ chatId, cursor: Number.MAX_SAFE_INTEGER, limit: 1 });
       let cursor = end.endCursor;
@@ -164,7 +183,7 @@ export const createV1Session = (
       // Ended; see above.
     }
   };
-  const followLive = async (chatId: string): Promise<void> => {
+  const followLive = async (chatId: ChatId): Promise<void> => {
     try {
       for await (const event of launcher.liveEvents({ chatId, signal: ended.signal })) {
         const { sourceGeneration: _sourceGeneration, ...portable } = event;
@@ -174,7 +193,7 @@ export const createV1Session = (
       // Ended; see above.
     }
   };
-  const name = (chatId: string): void => {
+  const name = (chatId: ChatId): void => {
     if (named.has(chatId)) {
       return;
     }
@@ -193,7 +212,7 @@ export const createV1Session = (
     }
     return answer;
   };
-  const key = (): string => `v1-${createPortableId()}`;
+  const key = (): CommandId => generateCommandId();
 
   const request = async (input: V1Request): Promise<V1Response> => {
     if (input.type === 'revision') {
@@ -230,7 +249,7 @@ export const createV1Session = (
         const outcome =
           head.endCursor === 0 ? 'admit' : replayedStartOutcome(await launcher.host.ledger(chatId), input.runId);
         if (outcome === 'resume' && (await launcher.host.waitForAdmission(chatId, input.runId)) === undefined) {
-          await execute({ type: 'resume', commandId: key(), payload: { chatId, runId: input.runId } });
+          await execute({ type: 'resume', commandId: key(), payload: { chatId, runId: runOf(input.runId) } });
         } else if (outcome !== 'settled' && outcome !== 'resume') {
           // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- SC-G8: the v1 schema's message is the log's message.
           await execute({ type: 'start', commandId: key(), payload } as HostCommand);
@@ -239,7 +258,7 @@ export const createV1Session = (
       }
       case 'resume': {
         const ledger = await launcher.host.ledger(chatId);
-        await execute({ type: 'resume', commandId: key(), payload: { chatId, runId: ledger.currentRunId ?? '-' } });
+        await execute({ type: 'resume', commandId: key(), payload: { chatId, runId: runOf(ledger.currentRunId) } });
         return { type: 'result', operation: 'resume', snapshot: await launcher.host.snapshot(chatId) };
       }
       default: {

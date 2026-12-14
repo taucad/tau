@@ -4,12 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ChatMessageQueueView, sendNowTooltip } from '#components/chat-message-queue-view.js';
 import type { ChatMessageQueueProps } from '#components/chat-message-queue-view.js';
+import { chatIdSchema, commandIdSchema, runIdSchema } from '@taucad/agent-host/wire';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+
+const runIdOf = (seed: string) => runIdSchema.parse(examplePrefixedId(idPrefix.run, seed));
+const commandIdOf = (seed: string) => commandIdSchema.parse(examplePrefixedId(idPrefix.command, seed));
 
 const fixture = (overrides: Partial<ChatMessageQueueProps> = {}): ChatMessageQueueProps => ({
   items: [
     {
       id: 'one',
-      requestId: 'req_one',
+      requestId: runIdOf('one'),
       message: { id: 'one', role: 'user', parts: [{ type: 'text', text: 'Keep the scope large' }] },
     },
   ],
@@ -38,7 +44,7 @@ describe('queued message adornment', () => {
       ...props.items,
       {
         id: 'two',
-        requestId: 'req_two',
+        requestId: runIdOf('two'),
         message: { id: 'two', role: 'user', parts: [{ type: 'text', text: 'Second' }] },
       },
     ];
@@ -55,7 +61,7 @@ describe('queued message adornment', () => {
     const props = fixture();
     const second: ChatMessageQueueProps['items'][number] = {
       id: 'two',
-      requestId: 'req_two',
+      requestId: runIdOf('two'),
       message: { id: 'two', role: 'user', parts: [{ type: 'text', text: 'Second' }] },
     };
     render(<ChatMessageQueueView {...props} items={[...props.items, second]} />);
@@ -87,7 +93,11 @@ describe('queued message adornment', () => {
     const props = fixture({ error: 'Connection lost. Retry to confirm the interruption.' });
     const items = props.items.map<ChatMessageQueueProps['items'][number]>((item) => ({
       ...item,
-      steer: { type: 'cancel', commandId: 'same_cancel', payload: { chatId: 'chat', runId: 'original' } },
+      steer: {
+        type: 'cancel',
+        commandId: commandIdOf('samecancel'),
+        payload: { chatId: chatIdSchema.parse('chat'), runId: runIdOf('original') },
+      },
     }));
     render(<ChatMessageQueueView {...props} items={items} />);
     expect(screen.getByRole('status')).toHaveTextContent('Send failed');
@@ -140,7 +150,11 @@ describe('queued message adornment', () => {
     await user.click(screen.getByRole('button', { name: 'Send now' }));
     const steering = props.items.map<ChatMessageQueueProps['items'][number]>((item) => ({
       ...item,
-      steer: { type: 'cancel', commandId: 'cancel_one', payload: { chatId: 'chat', runId: 'run' } },
+      steer: {
+        type: 'cancel',
+        commandId: commandIdOf('cancelone'),
+        payload: { chatId: chatIdSchema.parse('chat'), runId: runIdOf('run') },
+      },
     }));
     rerender(<ChatMessageQueueView {...props} items={steering} />);
     recorded.resolve();

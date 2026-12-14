@@ -1,4 +1,5 @@
 import { normalizeContext } from '@earendil-works/pi-ai';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
@@ -46,6 +47,9 @@ import { gatewayProviderKinds } from '#wire/admission.schema.js';
 import { attemptReceiptSchema, gatewayErrorCodes } from '#wire/gateway.js';
 import type { GatewayErrorCode, GatewayHostLabels, GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const openAiGatewayPath = 'v1/llm/openai/v1';
 const anthropicGatewayPath = 'v1/llm/anthropic';
@@ -717,7 +721,7 @@ export const promptCacheKeyShards = 4;
  * @param chatId - The chat the invocation belongs to.
  * @returns The 32-hex routing key.
  */
-const promptCacheKeyFor = async (request: ModelStreamRequest, chatId: string): Promise<string> => {
+const promptCacheKeyFor = async (request: ModelStreamRequest, chatId: ChatId): Promise<string> => {
   const staticPrompt = request.systemPromptBlocks?.[0]?.text ?? request.systemPrompt;
   const prefix = await sha256Hex(JSON.stringify([request.modelId, request.tools, staticPrompt]));
   const chat = await sha256Hex(chatId);
@@ -887,10 +891,10 @@ const authenticatedFetch =
     readonly signal: AbortSignal;
     readonly state: GatewayFetchState;
     readonly providerKind: ModelProviderKind;
-    readonly attemptId: string;
+    readonly attemptId: ModelAttemptId;
     /** Spend attribution, each sent only when the caller has one to give. */
     readonly projectId?: string | undefined;
-    readonly chatId?: string | undefined;
+    readonly chatId?: ChatId | undefined;
     /**
      * The billing activity kind this call is, when it is not the gateway's own
      * default. Typed to the kinds this host can honestly claim, so a value the
@@ -1352,6 +1356,10 @@ const streamPiEvents = async function* (options: {
   readonly prefix: PrefixStamp | undefined;
 }): AsyncGenerator<ModelStreamEvent> {
   const emittedSignatures = new Map<number, string>();
+  /** Argument text of tool calls whose id does not parse yet, by content index. */
+  const heldToolInput = new Map<number, string>();
+  /** Content indexes whose tool call has had its `tool-input-start`. */
+  const openedToolCalls = new Set<number>();
   let terminal = false;
   let unsentStamp = options.prefix;
   for await (const event of options.events) {
@@ -1386,33 +1394,56 @@ const streamPiEvents = async function* (options: {
       yield* signatureEvents(event.partial, emittedSignatures);
       continue;
     }
-    if (event.type === 'toolcall_start') {
+    /* A provider may start a tool call before it names it (the OpenAI completions adapter opens the block with an
+     * empty id and fills it in from a later chunk). Until the id parses, the call is not shown and its argument text
+     * is held per content index; the first event that names the call opens it and sends the held text with its own,
+     * so the live preview still sees every argument character. The call's id is parsed strictly at `toolcall_end`,
+     * where the generation settles it. */
+    if (event.type === 'toolcall_start' || event.type === 'toolcall_delta') {
       const toolCall = streamedToolCall(event);
-      yield {
-        type: 'tool-input-start',
-        contentIndex: event.contentIndex,
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-      };
-      continue;
-    }
-    if (event.type === 'toolcall_delta') {
-      const toolCall = streamedToolCall(event);
-      yield {
-        type: 'tool-input-delta',
-        contentIndex: event.contentIndex,
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        delta: event.delta,
-      };
+      const delta = event.type === 'toolcall_delta' ? event.delta : '';
+      const toolCallId = toolCallIdSchema.safeParse(toolCall.id);
+      if (!toolCallId.success) {
+        heldToolInput.set(event.contentIndex, (heldToolInput.get(event.contentIndex) ?? '') + delta);
+        continue;
+      }
+      if (!openedToolCalls.has(event.contentIndex)) {
+        openedToolCalls.add(event.contentIndex);
+        yield {
+          type: 'tool-input-start',
+          contentIndex: event.contentIndex,
+          toolCallId: toolCallId.data,
+          toolName: toolCall.name,
+        };
+      }
+      const text = (heldToolInput.get(event.contentIndex) ?? '') + delta;
+      heldToolInput.delete(event.contentIndex);
+      if (event.type === 'toolcall_delta' || text !== '') {
+        yield {
+          type: 'tool-input-delta',
+          contentIndex: event.contentIndex,
+          toolCallId: toolCallId.data,
+          toolName: toolCall.name,
+          delta: text,
+        };
+      }
       continue;
     }
     if (event.type === 'toolcall_end') {
+      heldToolInput.delete(event.contentIndex);
+      openedToolCalls.delete(event.contentIndex);
+      const toolCallId = toolCallIdSchema.safeParse(event.toolCall.id);
+      if (!toolCallId.success) {
+        throw new GatewayModelTransportError({
+          code: 'MALFORMED_RESPONSE',
+          message: `pi-ai ended a tool call at content index ${event.contentIndex} with no tool-call id Tau accepts.`,
+        });
+      }
       const thoughtSignature = options.thoughtSignatures.get(event.toolCall.id);
       yield {
         type: 'tool-input',
         contentIndex: event.contentIndex,
-        toolCallId: event.toolCall.id,
+        toolCallId: toolCallId.data,
         toolName: event.toolCall.name,
         input: event.toolCall.arguments,
         ...(thoughtSignature === undefined ? {} : { thoughtSignature }),
@@ -1421,6 +1452,7 @@ const streamPiEvents = async function* (options: {
     }
     if (event.type === 'done') {
       terminal = true;
+      heldToolInput.clear();
       yield* signatureEvents(event.message, emittedSignatures);
       const metadata = metadataFor(event.message);
       if (metadata) {
@@ -1432,6 +1464,7 @@ const streamPiEvents = async function* (options: {
     }
     if (event.type === 'error') {
       terminal = true;
+      heldToolInput.clear();
       yield* signatureEvents(event.error, emittedSignatures);
       const metadata = metadataFor(event.error);
       if (metadata) {
@@ -1462,7 +1495,7 @@ const providerTransport = (options: GatewayModelTransportOptions): ModelTranspor
   /* No gateway ledger here: the billing layer replaces this facet with its funded one for a funded run. */
   funding: { type: 'unfunded' },
   async *stream(request) {
-    if (!request.attemptId || request.attemptId.length > 128 || !/^[\u0021-\u007E]+$/u.test(request.attemptId)) {
+    if (!modelAttemptIdSchema.safeParse(request.attemptId).success) {
       throw new GatewayModelTransportError({
         code: 'INVALID_REQUEST',
         message: 'Invalid Tau invocation attempt identity.',
@@ -1699,7 +1732,7 @@ const validIdentity = (value: unknown): value is string =>
  */
 const fetchAttempt = async (
   options: GatewayModelTransportOptions,
-  attemptId: string,
+  attemptId: ModelAttemptId,
   signal: AbortSignal,
 ): Promise<Response> => {
   if (!validIdentity(attemptId)) {

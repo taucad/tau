@@ -19,6 +19,7 @@
  * a chat asks for it, a revision checkout rather than the authority root.
  */
 
+import { messageIdSchema } from '@taucad/agent-host/wire';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -60,6 +61,7 @@ import type { AcpWireFrame } from '#acp/spawn.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { defaultConfigDirectory } from '#credential-store.js';
+import type { ChatId, MessageId } from '@taucad/agent-host/wire';
 
 /** Name the daemon's own MCP server carries inside an agent session. @public */
 export const tauMcpServerName = 'tau';
@@ -119,7 +121,7 @@ export type AcpExternalAgentPortOptions = {
   readonly mcp?:
     | {
         readonly url: string;
-        mint(input: { readonly runId: string; readonly chatId: string }): {
+        mint(input: { readonly runId: string; readonly chatId: ChatId }): {
           readonly token: string;
           /** ISO instant after which the endpoint rejects the token. */
           readonly expiresAt: string;
@@ -127,7 +129,7 @@ export type AcpExternalAgentPortOptions = {
         activate(input: {
           readonly token: string;
           readonly runId: string;
-          readonly chatId: string;
+          readonly chatId: ChatId;
           readonly signal: AbortSignal;
         }): () => void | Promise<void>;
       }
@@ -598,7 +600,7 @@ const questionRecordFileSystem = (workspaceRoot: string): QuestionRecordFileSyst
  * @returns The builder {@link materializeAttachments} calls per document.
  */
 const acpDocumentBlock =
-  (workspaceRoot: string, chatId: string): DocumentBlockBuilder =>
+  (workspaceRoot: string, chatId: ChatId): DocumentBlockBuilder =>
   (hash, document, reference): readonly JsonValue[] => {
     const extension = reference.path.slice(reference.path.lastIndexOf('.'));
     return [
@@ -717,7 +719,7 @@ const limitField = (state: JsonObject | undefined): AcpLimitReset | undefined =>
 };
 
 /** The replaceable ACP session-state envelope already present in this chat. */
-const committedSessionMessageId = (turn: Pick<ExternalAgentTurn, 'history' | 'agentId'>): string | undefined => {
+const committedSessionMessageId = (turn: Pick<ExternalAgentTurn, 'history' | 'agentId'>): MessageId | undefined => {
   for (const message of reduceEventLog(turn.history).toReversed()) {
     if (
       message.role === 'assistant' &&
@@ -754,7 +756,7 @@ const recordedSession = (
 };
 
 /* The parent's key for a chat's session with one agent on one host. */
-const sessionKeyOf = (hostId: string | undefined, agentId: string, chatId: string): string =>
+const sessionKeyOf = (hostId: string | undefined, agentId: string, chatId: ChatId): string =>
   hostId === undefined ? `${agentId}:${chatId}` : JSON.stringify([hostId, agentId, chatId]);
 
 /**
@@ -963,7 +965,7 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
           ...(acpSessionId === undefined ? {} : { acpSessionId }),
           ...(priorUsage === undefined ? {} : { priorUsage }),
           ...(limit === undefined ? {} : { limit }),
-          sessionMessageId: sessionMessageId ?? createId(),
+          sessionMessageId: sessionMessageId ?? messageIdSchema.parse(createId()),
           sessionCommitted: sessionMessageId !== undefined,
           cwdMoved,
           /* The checkout word a direct turn's record carries, where this host has a revision tree. */
@@ -1042,7 +1044,7 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
           ...(acpSessionId === undefined ? {} : { acpSessionId }),
           ...(priorUsage === undefined ? {} : { priorUsage }),
           ...(limit === undefined ? {} : { limit }),
-          sessionMessageId: sessionMessageId ?? createId(),
+          sessionMessageId: sessionMessageId ?? messageIdSchema.parse(createId()),
           sessionCommitted: sessionMessageId !== undefined,
           cwdMoved,
           ...(checkout?.mode === undefined ? {} : { mode: checkout.mode }),

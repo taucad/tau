@@ -10,6 +10,7 @@
  * appears at `in_progress`, and reasoning.
  */
 
+import { testMessageId, testToolCallId } from '#wire-ids.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -131,21 +132,21 @@ it('should name a streamed Claude MCP call as Tau’s tool before its arguments 
     [
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'claude-mcp',
+        toolCallId: testToolCallId('claude-mcp'),
         title: 'mcp__tau__evaluate_model',
         rawInput: {},
         _meta: meta,
       },
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'claude-mcp',
+        toolCallId: testToolCallId('claude-mcp'),
         status: 'pending',
         rawInput: { targetFile: 'main.py' },
         _meta: meta,
       },
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'claude-mcp',
+        toolCallId: testToolCallId('claude-mcp'),
         status: 'completed',
         rawOutput: JSON.stringify({ status: 'ready' }),
         _meta: meta,
@@ -171,14 +172,14 @@ it('should keep a Claude MCP failure’s Tau error code', async () => {
     [
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'claude-mcp-failed',
+        toolCallId: testToolCallId('claude-mcp-failed'),
         title: 'mcp__tau__evaluate_model',
         rawInput: { targetFile: 'main.py' },
         _meta: meta,
       },
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'claude-mcp-failed',
+        toolCallId: testToolCallId('claude-mcp-failed'),
         status: 'failed',
         rawOutput: [{ type: 'text', text: 'TOOL_NOT_ALLOWED: evaluate_model is not allowed in this run.' }],
         _meta: meta,
@@ -219,14 +220,14 @@ it('should read a Claude screenshot’s structured result after its resource-lin
     [
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'claude-capture',
+        toolCallId: testToolCallId('claude-capture'),
         title: 'mcp__tau__screenshot',
         rawInput: { targetFile: 'main.ts', angles: ['isometric'] },
         _meta: meta,
       },
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'claude-capture',
+        toolCallId: testToolCallId('claude-capture'),
         status: 'completed',
         rawOutput,
         content: rawOutput.map((block) => ({ type: 'content', content: block })),
@@ -251,7 +252,7 @@ it('should leave a Claude tool from another MCP server as Claude named it', asyn
     [
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'claude-other',
+        toolCallId: testToolCallId('claude-other'),
         title: 'mcp__other__evaluate_model',
         rawInput: { targetFile: 'main.py' },
         _meta: { claudeCode: { toolName: 'mcp__other__evaluate_model' } },
@@ -271,14 +272,14 @@ it('should normalize a qualified Grok MCP call and its JSON output', async () =>
     [
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'grok-mcp',
+        toolCallId: testToolCallId('grok-mcp'),
         title: 'use_tool',
         rawInput: { tool_name: 'tau__evaluate_model', tool_input: { targetFile: 'main.py' } },
         _meta: { 'x.ai/tool': { version: 1, name: 'use_tool', namespace: 'grok_build' } },
       },
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'grok-mcp',
+        toolCallId: testToolCallId('grok-mcp'),
         title: 'tau__evaluate_model',
         status: 'completed',
         rawOutput: {
@@ -313,14 +314,14 @@ it.each([false, true])('should validate Grok GeoSpec summary and JSON blocks (in
     [
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'geospec',
+        toolCallId: testToolCallId('geospec'),
         title: 'use_tool',
         rawInput: { tool_name: 'tau__test_model', tool_input: { files: ['main.geospec.ts'] } },
         _meta: { 'x.ai/tool': { name: 'use_tool', namespace: 'grok_build' } },
       },
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'geospec',
+        toolCallId: testToolCallId('geospec'),
         status: 'completed',
         rawOutput: {
           type: 'MCP',
@@ -356,14 +357,14 @@ it.each([false, true])('should validate a Grok screenshot with flattened text bl
     [
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'capture',
+        toolCallId: testToolCallId('capture'),
         title: 'use_tool',
         rawInput: { tool_name: 'tau__screenshot', tool_input: { targetFile: 'main.py' } },
         _meta: { 'x.ai/tool': { name: 'use_tool', namespace: 'grok_build' } },
       },
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'capture',
+        toolCallId: testToolCallId('capture'),
         status: 'completed',
         rawOutput: {
           type: 'MCP',
@@ -405,14 +406,14 @@ it.each(['foreign-server', 'foreign-tool', 'invalid-json', 'invalid-schema', 'mi
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: 'grok-mcp',
+          toolCallId: testToolCallId('grok-mcp'),
           title: 'use_tool',
           rawInput: { tool_name: 'tau__evaluate_model', tool_input: { targetFile: 'main.py' } },
           _meta: { 'x.ai/tool': { version: 1, name: 'use_tool', namespace: 'grok_build' } },
         },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'grok-mcp',
+          toolCallId: testToolCallId('grok-mcp'),
           status: 'completed',
           rawOutput: {
             type: 'MCP',
@@ -445,7 +446,7 @@ it.each(['foreign-server', 'unattested', 'foreign-agent'])(
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: 'grok-mcp',
+          toolCallId: testToolCallId('grok-mcp'),
           title: 'use_tool',
           status: 'completed',
           rawInput: {
@@ -535,7 +536,7 @@ it.each([0, 1, 2, 3, 4, 5, 6])(
     });
     projection.update({
       sessionUpdate: 'tool_call',
-      toolCallId: 'read',
+      toolCallId: testToolCallId('read'),
       title: 'Read file',
       kind: 'read',
       status: 'completed',
@@ -638,7 +639,7 @@ const project = async (
 /** The Codex `listFiles` pair, verbatim from the shape the adapter emits. */
 const listFilesCall = {
   sessionUpdate: 'tool_call',
-  toolCallId: 'list-1',
+  toolCallId: testToolCallId('list-1'),
   name: 'listFiles',
   kind: 'read',
   title: 'List files',
@@ -648,7 +649,7 @@ const listFilesCall = {
 
 const listFilesResult = {
   sessionUpdate: 'tool_call_update',
-  toolCallId: 'list-1',
+  toolCallId: testToolCallId('list-1'),
   status: 'completed',
   rawOutput: { formatted_output: 'tau.json\npackage.json', exit_code: 0 },
 } as const satisfies SessionUpdate;
@@ -687,10 +688,10 @@ describe('the ACP turn projection', () => {
     await projection.flush();
 
     expect(live).toEqual([
-      { type: 'text-start', messageId: 'id-1', contentIndex: 0 },
-      { type: 'text-delta', messageId: 'id-1', contentIndex: 0, delta: 'hel', offset: 0 },
-      { type: 'text-delta', messageId: 'id-1', contentIndex: 0, delta: 'lo', offset: 3 },
-      { type: 'text-end', messageId: 'id-1', contentIndex: 0, content: 'hello' },
+      { type: 'text-start', messageId: testMessageId('id-1'), contentIndex: 0 },
+      { type: 'text-delta', messageId: testMessageId('id-1'), contentIndex: 0, delta: 'hel', offset: 0 },
+      { type: 'text-delta', messageId: testMessageId('id-1'), contentIndex: 0, delta: 'lo', offset: 3 },
+      { type: 'text-end', messageId: testMessageId('id-1'), contentIndex: 0, content: 'hello' },
     ]);
     expect(appended).toHaveLength(1);
     expect(appended[0]).toMatchObject({
@@ -713,7 +714,7 @@ describe('the ACP turn projection', () => {
     const projection = createTurnProjection({ turn, createId: () => 'id-1', agentId: 'codex' });
     projection.update({
       sessionUpdate: 'tool_call',
-      toolCallId: 'call-opaque',
+      toolCallId: testToolCallId('call-opaque'),
       title: 'mcp.cua_repl.js',
       kind: 'execute',
       status: 'pending',
@@ -727,7 +728,7 @@ describe('the ACP turn projection', () => {
     await projection.approve({
       prompt: 'Allow call-opaque?',
       payload: {
-        toolCall: { toolCallId: 'call-opaque', kind: 'execute', status: 'pending' },
+        toolCall: { toolCallId: testToolCallId('call-opaque'), kind: 'execute', status: 'pending' },
         options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
       },
     });
@@ -738,7 +739,7 @@ describe('the ACP turn projection', () => {
           'Allow mcp.cua_repl.js with {"server":"cua_repl","tool":"js","arguments":{"code":"await inspect()","apiKey":"[redacted]"}}?',
         payload: {
           toolCall: {
-            toolCallId: 'call-opaque',
+            toolCallId: testToolCallId('call-opaque'),
             kind: 'execute',
             status: 'pending',
             title: 'mcp.cua_repl.js',
@@ -759,7 +760,7 @@ describe('the ACP turn projection', () => {
     expect(input.role).toBe('tool-input');
     expect(input.toolName).toBe('listFiles');
     expect(input.call).toEqual({
-      toolCallId: 'list-1',
+      toolCallId: testToolCallId('list-1'),
       kind: 'read',
       title: 'List files',
       status: 'completed',
@@ -780,7 +781,7 @@ describe('the ACP turn projection', () => {
     const messages = await project([
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'ask-1',
+        toolCallId: testToolCallId('ask-1'),
         kind: 'other',
         title: 'Ask: Which wall thickness?',
         status: 'pending',
@@ -824,7 +825,7 @@ describe('the ACP turn projection', () => {
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: 'read-1',
+          toolCallId: testToolCallId('read-1'),
           title: 'Read main.scad (12 - 40)',
           kind: 'read',
           status: 'pending',
@@ -843,7 +844,7 @@ describe('the ACP turn projection', () => {
     const [input] = (await project([
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'mcp-1',
+        toolCallId: testToolCallId('mcp-1'),
         title: 'mcp.tau.screenshot',
         kind: 'execute',
         status: 'pending',
@@ -917,7 +918,7 @@ describe('the ACP turn projection', () => {
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: `mcp-${tool}`,
+          toolCallId: testToolCallId(`mcp-${tool}`),
           title: `mcp.tau.${tool}`,
           kind: 'execute',
           status: 'pending',
@@ -926,7 +927,7 @@ describe('the ACP turn projection', () => {
         },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: `mcp-${tool}`,
+          toolCallId: testToolCallId(`mcp-${tool}`),
           status: 'completed',
           content: [{ type: 'content', content: { type: 'text', text: JSON.stringify(output) } }],
           rawOutput: {
@@ -954,7 +955,7 @@ describe('the ACP turn projection', () => {
   it('keeps foreign and unattested same-name MCP calls generic', async () => {
     const call = (server: string): SessionUpdate => ({
       sessionUpdate: 'tool_call',
-      toolCallId: `mcp-${server}`,
+      toolCallId: testToolCallId(`mcp-${server}`),
       title: 'mcp.tau.screenshot',
       kind: 'execute',
       status: 'pending',
@@ -973,7 +974,7 @@ describe('the ACP turn projection', () => {
   it('does not promote malformed arrange input or invalid structured output', async () => {
     const input = {
       sessionUpdate: 'tool_call',
-      toolCallId: 'arrange-bad',
+      toolCallId: testToolCallId('arrange-bad'),
       title: 'mcp.tau.arrange_workbench',
       kind: 'execute',
       status: 'pending',
@@ -998,7 +999,7 @@ describe('the ACP turn projection', () => {
         valid,
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'arrange-bad',
+          toolCallId: testToolCallId('arrange-bad'),
           status: 'completed',
           rawOutput: { result: { structuredContent: { status: 'written', visible: [] }, content: [] }, error: null },
         },
@@ -1020,7 +1021,7 @@ describe('the ACP turn projection', () => {
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: 'mcp-error',
+          toolCallId: testToolCallId('mcp-error'),
           title: 'mcp.tau.screenshot',
           kind: 'execute',
           status: 'pending',
@@ -1029,7 +1030,7 @@ describe('the ACP turn projection', () => {
         },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'mcp-error',
+          toolCallId: testToolCallId('mcp-error'),
           status: 'completed',
           rawOutput: {
             result: { isError: true, content: [{ type: 'text', text: 'OPERATION_TIMEOUT: Renderer did not settle.' }] },
@@ -1061,7 +1062,7 @@ describe('the ACP turn projection', () => {
     };
     const input = {
       sessionUpdate: 'tool_call',
-      toolCallId: 'capture',
+      toolCallId: testToolCallId('capture'),
       title: 'mcp.tau.screenshot',
       kind: 'execute',
       status: 'pending',
@@ -1073,7 +1074,7 @@ describe('the ACP turn projection', () => {
         input,
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'capture',
+          toolCallId: testToolCallId('capture'),
           status: 'completed',
           rawOutput: {
             result: {
@@ -1094,7 +1095,7 @@ describe('the ACP turn projection', () => {
         input,
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'capture',
+          toolCallId: testToolCallId('capture'),
           status: 'completed',
           rawOutput: {
             result: { content: [{ type: 'text', text: `{"images":"${'a'.repeat(128)}…4146 chars truncated…"}` }] },
@@ -1123,7 +1124,7 @@ describe('the ACP turn projection', () => {
             input,
             {
               sessionUpdate: 'tool_call_update',
-              toolCallId: 'capture',
+              toolCallId: testToolCallId('capture'),
               status: 'completed',
               rawOutput: { result: { content: [], structuredContent } },
             },
@@ -1142,7 +1143,7 @@ describe('the ACP turn projection', () => {
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: 'mcp-error',
+          toolCallId: testToolCallId('mcp-error'),
           title: 'mcp.tau.screenshot',
           kind: 'execute',
           status: 'pending',
@@ -1151,7 +1152,7 @@ describe('the ACP turn projection', () => {
         },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'mcp-error',
+          toolCallId: testToolCallId('mcp-error'),
           status: 'failed',
           rawOutput: {
             result: { content: [{ type: 'text', text: 'UNKNOWN: Renderer returned no finite bounds.' }] },
@@ -1174,7 +1175,7 @@ describe('the ACP turn projection', () => {
   describe('keeps each audited failure category (L1)', () => {
     const call = {
       sessionUpdate: 'tool_call',
-      toolCallId: 'l1',
+      toolCallId: testToolCallId('l1'),
       title: 'mcp.tau.screenshot',
       kind: 'execute',
       status: 'pending',
@@ -1184,7 +1185,7 @@ describe('the ACP turn projection', () => {
     /** A failed Codex MCP call as its rollout records it: text only, no `structuredContent`. */
     const failed = (text: string): SessionUpdate => ({
       sessionUpdate: 'tool_call_update',
-      toolCallId: 'l1',
+      toolCallId: testToolCallId('l1'),
       status: 'failed',
       rawOutput: { result: { content: [{ type: 'text', text }], isError: true }, error: null },
     });
@@ -1234,7 +1235,7 @@ describe('the ACP turn projection', () => {
       });
     });
 
-    it.each(['TOOL_INPUT_VALIDATION_FAILED', 'TOOL_NOT_ALLOWED', 'MCP_RUN_INACTIVE'])(
+    it.each(['TOOL_INPUT_VALIDATION_FAILED', 'TOOL_NOT_ALLOWED', 'MCP_RUN_INACTIVE', 'INVALID_TOOL_CALL_ID'])(
       'preserves the Tau MCP host code %s from a text-only result',
       async (errorCode) => {
         await expect(outputOf(failed(`${errorCode}: Tool refused.`))).resolves.toEqual({
@@ -1264,7 +1265,7 @@ describe('the ACP turn projection', () => {
       await expect(
         outputOf({
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'l1',
+          toolCallId: testToolCallId('l1'),
           status: 'failed',
           rawOutput: {
             result: null,
@@ -1304,7 +1305,13 @@ describe('the ACP turn projection', () => {
 
   it('falls back to the agent-authored title when no programmatic name exists', async () => {
     const [input] = (await project([
-      { sessionUpdate: 'tool_call', toolCallId: 'shell-1', title: 'ls -la', kind: 'execute', status: 'pending' },
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: testToolCallId('shell-1'),
+        title: 'ls -la',
+        kind: 'execute',
+        status: 'pending',
+      },
     ])) as [MessageOf<'tool-input'>];
 
     expect(input.toolName).toBe('ls -la');
@@ -1315,7 +1322,7 @@ describe('the ACP turn projection', () => {
     const messages = await project([
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'image-1',
+        toolCallId: testToolCallId('image-1'),
         name: 'imageView',
         title: 'View Image render.png',
         kind: 'read',
@@ -1332,14 +1339,14 @@ describe('the ACP turn projection', () => {
     const messages = await project([
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'edit-1',
+        toolCallId: testToolCallId('edit-1'),
         name: 'applyPatch',
         title: 'Editing files',
         kind: 'edit',
         status: 'pending',
       },
-      { sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', status: 'in_progress', content: diff },
-      { sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', status: 'completed' },
+      { sessionUpdate: 'tool_call_update', toolCallId: testToolCallId('edit-1'), status: 'in_progress', content: diff },
+      { sessionUpdate: 'tool_call_update', toolCallId: testToolCallId('edit-1'), status: 'completed' },
     ] as SessionUpdate[]);
 
     expect(messages.map((message) => message.role)).toEqual(['tool-input', 'tool-output']);
@@ -1365,14 +1372,14 @@ describe('the ACP turn projection', () => {
     });
     projection.update({
       sessionUpdate: 'tool_call',
-      toolCallId: 'edit-final',
+      toolCallId: testToolCallId('edit-final'),
       title: 'Editing',
       status: 'pending',
       rawInput: { patch: 'draft' },
     });
     projection.update({
       sessionUpdate: 'tool_call_update',
-      toolCallId: 'edit-final',
+      toolCallId: testToolCallId('edit-final'),
       title: '',
       status: 'completed',
       rawInput: { patch: 'final' },
@@ -1410,7 +1417,7 @@ describe('the ACP turn projection', () => {
     });
     projection.update({
       sessionUpdate: 'tool_call',
-      toolCallId: 'shell-progress',
+      toolCallId: testToolCallId('shell-progress'),
       title: 'shell',
       name: 'shell',
       status: 'pending',
@@ -1418,7 +1425,7 @@ describe('the ACP turn projection', () => {
     });
     projection.update({
       sessionUpdate: 'tool_call_update',
-      toolCallId: 'shell-progress',
+      toolCallId: testToolCallId('shell-progress'),
       status: 'in_progress',
       rawOutput: { line: '50%' },
     });
@@ -1427,7 +1434,7 @@ describe('the ACP turn projection', () => {
     expect(live).toContainEqual(
       expect.objectContaining({
         type: 'tool-output-update',
-        toolCallId: 'id-1',
+        toolCallId: testToolCallId('id-1'),
         toolName: 'shell',
         output: { line: '50%' },
         isError: false,
@@ -1437,9 +1444,21 @@ describe('the ACP turn projection', () => {
 
   it('projects reasoning as a thinking block, separate from the assistant text', async () => {
     const messages = await project([
-      { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'The boss needs ' }, messageId: 'm1' },
-      { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '2mm clearance.' }, messageId: 'm1' },
-      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done.' }, messageId: 'm1' },
+      {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'The boss needs ' },
+        messageId: 'm1',
+      },
+      {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: '2mm clearance.' },
+        messageId: 'm1',
+      },
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Done.' },
+        messageId: 'm1',
+      },
     ] as SessionUpdate[]);
 
     expect(messages).toHaveLength(2);
@@ -1453,17 +1472,29 @@ describe('the ACP turn projection', () => {
 
   it('keeps named reasoning open across text and tool activity', async () => {
     const { live } = await projectEvents([
-      { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Inspecting.' }, messageId: 'm1' },
-      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I will check it.' }, messageId: 'm2' },
+      {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Inspecting.' },
+        messageId: 'm1',
+      },
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'I will check it.' },
+        messageId: 'm2',
+      },
       listFilesCall,
       {
         sessionUpdate: 'tool_call_update',
-        toolCallId: 'list-1',
+        toolCallId: testToolCallId('list-1'),
         status: 'in_progress',
         rawOutput: { formatted_output: 'main.scad' },
       },
       listFilesResult,
-      { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Done.' }, messageId: 'm1' },
+      {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Done.' },
+        messageId: 'm1',
+      },
     ]);
 
     expect(live.map((event) => event['type'])).toEqual([
@@ -1594,17 +1625,23 @@ describe('the ACP turn projection', () => {
   it('promotes a qualified Tau MCP identity first supplied by a partial update', async () => {
     const messages = await project(
       [
-        { sessionUpdate: 'tool_call', toolCallId: 'late', title: 'Working', status: 'pending', kind: 'execute' },
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: testToolCallId('late'),
+          title: 'Working',
+          status: 'pending',
+          kind: 'execute',
+        },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'late',
+          toolCallId: testToolCallId('late'),
           status: 'in_progress',
           rawInput: { server: 'tau', tool: 'evaluate_model', arguments: { targetFile: 'main.ts' } },
           _meta: { is_mcp_tool_call: true },
         },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'late',
+          toolCallId: testToolCallId('late'),
           status: 'completed',
           rawOutput: { result: { structuredContent: { status: 'ready' }, content: [] }, error: null },
         },
@@ -1621,7 +1658,7 @@ describe('the ACP turn projection', () => {
     });
     expect(messages[1]).toMatchObject({
       role: 'tool-output',
-      toolCallId: 'id-1',
+      toolCallId: testToolCallId('id-1'),
       toolName: 'Working',
       call: { nativeName: 'evaluate_model', status: 'completed' },
       content: { status: 'ready' },
@@ -1640,7 +1677,7 @@ describe('the ACP turn projection', () => {
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: 'image',
+          toolCallId: testToolCallId('image'),
           title: 'Screenshot',
           status: 'pending',
           kind: 'execute',
@@ -1649,7 +1686,7 @@ describe('the ACP turn projection', () => {
         },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'image',
+          toolCallId: testToolCallId('image'),
           status: 'in_progress',
           content: [
             { type: 'content', content: provisional },
@@ -1658,7 +1695,7 @@ describe('the ACP turn projection', () => {
         },
         {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'image',
+          toolCallId: testToolCallId('image'),
           status: 'completed',
           content: [
             { type: 'content', content: { type: 'image', data: payload, mimeType: 'image/png' } },
@@ -1693,7 +1730,7 @@ describe('the ACP turn projection', () => {
       [
         {
           sessionUpdate: 'tool_call',
-          toolCallId: 'image',
+          toolCallId: testToolCallId('image'),
           title: 'Screenshot',
           kind: 'execute',
           status: 'in_progress',
@@ -1705,7 +1742,7 @@ describe('the ACP turn projection', () => {
           ? [
               {
                 sessionUpdate: 'tool_call_update',
-                toolCallId: 'image',
+                toolCallId: testToolCallId('image'),
                 status: 'completed',
                 rawOutput: { result: { content: [image.content], structuredContent: { images: [] } } },
               } as const,
@@ -1724,9 +1761,17 @@ describe('the ACP turn projection', () => {
 
   it('keeps one live segment when a stable message id resumes after a boundary', async () => {
     const { live } = await projectEvents([
-      { sessionUpdate: 'agent_message_chunk', messageId: 'same', content: { type: 'text', text: 'Before ' } },
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'same',
+        content: { type: 'text', text: 'Before ' },
+      },
       { sessionUpdate: 'plan', entries: [{ content: 'Inspect', priority: 'medium', status: 'in_progress' }] },
-      { sessionUpdate: 'agent_message_chunk', messageId: 'same', content: { type: 'text', text: 'after' } },
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'same',
+        content: { type: 'text', text: 'after' },
+      },
     ]);
     const types = live.filter((event) => event['messageId'] === 'id-1').map((event) => event['type']);
 
@@ -1735,9 +1780,21 @@ describe('the ACP turn projection', () => {
 
   it('keeps interleaved stable text ids as two resumable UI parts', async () => {
     const { live } = await projectEvents([
-      { sessionUpdate: 'agent_message_chunk', messageId: 'first', content: { type: 'text', text: 'Before ' } },
-      { sessionUpdate: 'agent_message_chunk', messageId: 'second', content: { type: 'text', text: 'aside' } },
-      { sessionUpdate: 'agent_message_chunk', messageId: 'first', content: { type: 'text', text: 'after' } },
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'first',
+        content: { type: 'text', text: 'Before ' },
+      },
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'second',
+        content: { type: 'text', text: 'aside' },
+      },
+      {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'first',
+        content: { type: 'text', text: 'after' },
+      },
     ]);
 
     expect(live.map((event) => [event['messageId'], event['type']])).toEqual([
@@ -1753,12 +1810,24 @@ describe('the ACP turn projection', () => {
 
   it('retains interleaved reasoning identities across a tool call until the turn ends', async () => {
     const { live } = await projectEvents([
-      { sessionUpdate: 'agent_thought_chunk', messageId: 'first', content: { type: 'text', text: 'Inspect ' } },
-      { sessionUpdate: 'agent_thought_chunk', messageId: 'second', content: { type: 'text', text: 'compare' } },
-      { sessionUpdate: 'agent_thought_chunk', messageId: 'first', content: { type: 'text', text: 'source' } },
+      {
+        sessionUpdate: 'agent_thought_chunk',
+        messageId: 'first',
+        content: { type: 'text', text: 'Inspect ' },
+      },
+      {
+        sessionUpdate: 'agent_thought_chunk',
+        messageId: 'second',
+        content: { type: 'text', text: 'compare' },
+      },
+      {
+        sessionUpdate: 'agent_thought_chunk',
+        messageId: 'first',
+        content: { type: 'text', text: 'source' },
+      },
       {
         sessionUpdate: 'tool_call',
-        toolCallId: 'inspect',
+        toolCallId: testToolCallId('inspect'),
         title: 'Inspect source',
         status: 'completed',
         rawInput: { path: 'main.py' },
@@ -1805,9 +1874,9 @@ describe('the ACP turn projection', () => {
     expect(appended).toHaveLength(4);
     expect(appended.at(-1)).toMatchObject({
       type: 'message.envelope-replaced',
-      messageId: 'id-1',
+      messageId: testMessageId('id-1'),
       replacement: {
-        id: 'id-1',
+        id: testMessageId('id-1'),
         role: 'assistant',
         content: [
           {
@@ -2178,7 +2247,7 @@ const permissionObservation = {
   version: 1,
   provider: 'codex',
   optionId: 'allow_always',
-  toolCallId: 'permission-call',
+  toolCallId: testToolCallId('permission-call'),
   requestedScope: 'persistent',
   stored: 'present',
   effective: 'allowed',
@@ -2203,7 +2272,7 @@ it('should bind a provider settings observation to the exact resolved permission
   await projection.approve({
     prompt: 'Allow?',
     payload: {
-      toolCall: { toolCallId: 'permission-call' },
+      toolCall: { toolCallId: testToolCallId('permission-call') },
       providerPermission: {
         owner: 'provider',
         persistence: 'unverified',
@@ -2214,7 +2283,7 @@ it('should bind a provider settings observation to the exact resolved permission
   });
   const update: SessionUpdate = {
     sessionUpdate: 'tool_call_update',
-    toolCallId: 'permission-call',
+    toolCallId: testToolCallId('permission-call'),
     status: 'completed',
     _meta: { 'tau/permissionPersistence': permissionObservation },
   };
@@ -2263,7 +2332,7 @@ it.each(['wrong-call', 'wrong-option', 'denied', 'unnegotiated', 'before-decisio
       await projection.approve({
         prompt: 'Allow?',
         payload: {
-          toolCall: { toolCallId: 'permission-call' },
+          toolCall: { toolCallId: testToolCallId('permission-call') },
           providerPermission: {
             owner: 'provider',
             persistence: 'unverified',
@@ -2278,7 +2347,7 @@ it.each(['wrong-call', 'wrong-option', 'denied', 'unnegotiated', 'before-decisio
     }
     projection.update({
       sessionUpdate: 'tool_call_update',
-      toolCallId: 'permission-call',
+      toolCallId: testToolCallId('permission-call'),
       status: 'completed',
       _meta: {
         'tau/permissionPersistence': {
@@ -2317,7 +2386,7 @@ it('should stop correlating readback when a provider reuses a permission call id
   const request = {
     prompt: 'Allow?',
     payload: {
-      toolCall: { toolCallId: 'permission-call' },
+      toolCall: { toolCallId: testToolCallId('permission-call') },
       providerPermission: {
         owner: 'provider',
         persistence: 'unverified',
@@ -2330,7 +2399,7 @@ it('should stop correlating readback when a provider reuses a permission call id
   await projection.approve(request);
   projection.update({
     sessionUpdate: 'tool_call_update',
-    toolCallId: 'permission-call',
+    toolCallId: testToolCallId('permission-call'),
     status: 'completed',
     _meta: { 'tau/permissionPersistence': permissionObservation },
   });
@@ -2372,13 +2441,18 @@ it.each(['approve-then-reuse', 'reuse-then-approve', 'reuse-during-approval'])(
       permissionReadback: true,
     });
     const open = (title: string) => {
-      projection.update({ sessionUpdate: 'tool_call', toolCallId: 'permission-call', title, status: 'pending' });
+      projection.update({
+        sessionUpdate: 'tool_call',
+        toolCallId: testToolCallId('permission-call'),
+        title,
+        status: 'pending',
+      });
     };
     const approve = async () =>
       projection.approve({
         prompt: 'Allow?',
         payload: {
-          toolCall: { toolCallId: 'permission-call' },
+          toolCall: { toolCallId: testToolCallId('permission-call') },
           providerPermission: {
             owner: 'provider',
             persistence: 'unverified',
@@ -2409,7 +2483,7 @@ it.each(['approve-then-reuse', 'reuse-then-approve', 'reuse-during-approval'])(
     }
     projection.update({
       sessionUpdate: 'tool_call_update',
-      toolCallId: 'permission-call',
+      toolCallId: testToolCallId('permission-call'),
       status: 'completed',
       _meta: { 'tau/permissionPersistence': permissionObservation },
     });
@@ -2437,14 +2511,14 @@ it('should preserve the actual tool result when settings readback arrives before
   });
   projection.update({
     sessionUpdate: 'tool_call',
-    toolCallId: 'permission-call',
+    toolCallId: testToolCallId('permission-call'),
     title: 'MCP tool',
     status: 'pending',
   });
   await projection.approve({
     prompt: 'Allow?',
     payload: {
-      toolCall: { toolCallId: 'permission-call' },
+      toolCall: { toolCallId: testToolCallId('permission-call') },
       providerPermission: {
         owner: 'provider',
         persistence: 'unverified',
@@ -2455,13 +2529,13 @@ it('should preserve the actual tool result when settings readback arrives before
   });
   projection.update({
     sessionUpdate: 'tool_call_update',
-    toolCallId: 'permission-call',
+    toolCallId: testToolCallId('permission-call'),
     status: 'completed',
     _meta: { 'tau/permissionPersistence': permissionObservation },
   });
   projection.update({
     sessionUpdate: 'tool_call_update',
-    toolCallId: 'permission-call',
+    toolCallId: testToolCallId('permission-call'),
     status: 'completed',
     rawOutput: { actual: 'result' },
   });
@@ -2488,7 +2562,7 @@ it('should observe Grok settings only after the selected matching request comple
     {
       prompt: 'Allow?',
       payload: {
-        toolCall: { toolCallId: 'grok-call' },
+        toolCall: { toolCallId: testToolCallId('grok-call') },
         providerPermission: {
           owner: 'provider',
           persistence: 'unverified',
@@ -2504,7 +2578,7 @@ it('should observe Grok settings only after the selected matching request comple
           version: 1,
           provider: 'grok',
           optionId: 'always-allow',
-          toolCallId: 'grok-call',
+          toolCallId: testToolCallId('grok-call'),
           requestedScope: 'persistent',
           stored: 'present',
           effective: 'unknown',
@@ -2516,14 +2590,30 @@ it('should observe Grok settings only after the selected matching request comple
       },
     },
   );
-  projection.update({ sessionUpdate: 'tool_call_update', toolCallId: 'grok-call', status: 'in_progress' });
+  projection.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: testToolCallId('grok-call'),
+    status: 'in_progress',
+  });
   await new Promise<void>((resolve) => {
     setImmediate(resolve);
   });
   expect(reads).toBe(0);
-  projection.update({ sessionUpdate: 'tool_call_update', toolCallId: 'another-call', status: 'completed' });
-  projection.update({ sessionUpdate: 'tool_call_update', toolCallId: 'grok-call', status: 'completed' });
-  projection.update({ sessionUpdate: 'tool_call_update', toolCallId: 'grok-call', status: 'completed' });
+  projection.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: testToolCallId('another-call'),
+    status: 'completed',
+  });
+  projection.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: testToolCallId('grok-call'),
+    status: 'completed',
+  });
+  projection.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: testToolCallId('grok-call'),
+    status: 'completed',
+  });
   await projection.flush();
   expect(reads).toBe(1);
   const observed = rows.flatMap((row) =>
@@ -2543,7 +2633,7 @@ it('should observe Grok settings only after the selected matching request comple
           version: 1,
           provider: 'grok',
           optionId: 'always-allow',
-          toolCallId: 'grok-call',
+          toolCallId: testToolCallId('grok-call'),
           requestedScope: 'persistent',
           stored: 'present',
           effective: 'unknown',
@@ -2576,12 +2666,17 @@ it.each(['denied', 'once', 'aborted', 'cancel-during-read', 'wrong-call', 'throw
       createId: randomUUID,
       agentId: 'grok',
     });
-    projection.update({ sessionUpdate: 'tool_call', toolCallId: 'grok-call', title: 'MCP tool', status: 'pending' });
+    projection.update({
+      sessionUpdate: 'tool_call',
+      toolCallId: testToolCallId('grok-call'),
+      title: 'MCP tool',
+      status: 'pending',
+    });
     await projection.approve(
       {
         prompt: 'Allow?',
         payload: {
-          toolCall: { toolCallId: 'grok-call' },
+          toolCall: { toolCallId: testToolCallId('grok-call') },
           providerPermission: {
             owner: 'provider',
             persistence: 'unverified',
@@ -2603,7 +2698,7 @@ it.each(['denied', 'once', 'aborted', 'cancel-during-read', 'wrong-call', 'throw
             version: 1,
             provider: 'grok',
             optionId: 'always-allow',
-            toolCallId: scenario === 'wrong-call' ? 'different' : 'grok-call',
+            toolCallId: testToolCallId(scenario === 'wrong-call' ? 'different' : 'grok-call'),
             requestedScope: 'persistent',
             stored: 'present',
             effective: 'unknown',
@@ -2620,11 +2715,15 @@ it.each(['denied', 'once', 'aborted', 'cancel-during-read', 'wrong-call', 'throw
     }
     projection.update({
       sessionUpdate: 'tool_call_update',
-      toolCallId: 'grok-call',
+      toolCallId: testToolCallId('grok-call'),
       status: 'completed',
       rawOutput: { actual: 'result' },
     });
-    projection.update({ sessionUpdate: 'tool_call_update', toolCallId: 'grok-call', status: 'completed' });
+    projection.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: testToolCallId('grok-call'),
+      status: 'completed',
+    });
     await projection.flush();
     expect(reads).toBe(['denied', 'once', 'aborted'].includes(scenario) ? 0 : 1);
     expect(
@@ -2667,11 +2766,55 @@ it('should record a vendor call with empty names, ids and paths as rows the log 
   const input = messages.find((message): message is MessageOf<'tool-input'> => message.role === 'tool-input');
   expect(input).toMatchObject({
     toolName: 'execute',
-    call: { toolCallId: 'unnamed', locations: [{ path: 'src/main.ts', line: 3 }] },
+    call: { toolCallId: testToolCallId('unnamed'), locations: [{ path: 'src/main.ts', line: 3 }] },
   });
   expect(
     messages.some((message) => message.role === 'assistant' && JSON.stringify(message.content).includes('after')),
   ).toBe(true);
+});
+
+it('should record a vendor call whose id no tool-call id parses under the unnamed id, and accept its row (E-3)', async () => {
+  const appended: ExternalAgentLogEvent[] = [];
+  const projection = createTurnProjection({ agentId: 'codex', createId: randomUUID, turn: stubTurn(appended) });
+
+  projection.update({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'c'.repeat(8193),
+    title: 'Run it',
+    kind: 'execute',
+    status: 'pending',
+  } as SessionUpdate);
+  await projection.flush();
+
+  const messages = appended.flatMap((event) => (event.type === 'message.appended' ? [event.message] : []));
+  const input = messages.find((message): message is MessageOf<'tool-input'> => message.role === 'tool-input');
+  expect(input).toMatchObject({ call: { toolCallId: testToolCallId('unnamed') } });
+  expect(providerMessageSchema.safeParse(input).success).toBe(true);
+});
+
+it('should record a vendor call id of 8192 characters, or one with a tab, as the vendor gave it (E-3)', async () => {
+  const appended: ExternalAgentLogEvent[] = [];
+  const projection = createTurnProjection({ agentId: 'codex', createId: randomUUID, turn: stubTurn(appended) });
+  const longest = testToolCallId('c'.repeat(8192));
+  const tabbed = testToolCallId('call\twith-tab');
+
+  for (const toolCallId of [longest, tabbed]) {
+    projection.update({
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      title: 'Run it',
+      kind: 'execute',
+      status: 'pending',
+    });
+  }
+  await projection.flush();
+
+  const messages = appended.flatMap((event) => (event.type === 'message.appended' ? [event.message] : []));
+  const inputs = messages.filter((message): message is MessageOf<'tool-input'> => message.role === 'tool-input');
+  expect(inputs.map((input) => input.call?.toolCallId)).toEqual([longest, tabbed]);
+  for (const input of inputs) {
+    expect(providerMessageSchema.safeParse(input).success).toBe(true);
+  }
 });
 
 it('should give neither call a result when two open calls share an empty id (E-3)', async () => {

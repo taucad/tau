@@ -94,6 +94,7 @@
     "./utils/attachment.test-utils": "./src/utils/attachment.test-utils.ts",
     "./utils/attachment.utils": "./src/utils/attachment.utils.ts",
     "./utils/chat-activity-cue": "./src/utils/chat-activity-cue.ts",
+    "./utils/chat-live-line": "./src/utils/chat-live-line.ts",
     "./utils/chat-error-card": "./src/utils/chat-error-card.ts",
     "./utils/chat-execution": "./src/utils/chat-execution.ts",
     "./utils/chat-recency.utils": "./src/utils/chat-recency.utils.ts",
@@ -149,6 +150,7 @@
     "react-dom": "^18.0.0 || ^19.0.0"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/viewer": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",

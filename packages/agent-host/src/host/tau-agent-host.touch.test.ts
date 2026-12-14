@@ -9,6 +9,7 @@ import type { EventLogStorage } from '#log/event-log-appender.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#waist/ports.js';
 import { fakePlacement, hostOptions, tools } from '#host/tau-agent-host.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 const heartbeatInterval = 20;
 
@@ -84,10 +85,10 @@ const start = (
     placement: { ...fakePlacement({ registry: toolRegistry }).port, publish },
   });
   const admission = host.admit({
-    chatId: 'chat-touch',
-    runId: 'run-touch',
+    chatId: testChatId('chat-touch'),
+    runId: testRunId('run-touch'),
     trigger: 'submit',
-    message: { id: 'turn-touch', role: 'user', content: 'Think quietly.' },
+    message: { id: testMessageId('turn-touch'), role: 'user', content: 'Think quietly.' },
   });
   return {
     started: started.promise,

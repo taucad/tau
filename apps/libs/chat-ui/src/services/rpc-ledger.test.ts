@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { RpcClientErrorCode } from '@taucad/chat';
 import { rpcClientErrorCode } from '@taucad/chat';
@@ -5,9 +6,9 @@ import type { RpcOutcome } from '#services/rpc-ledger.js';
 import { clearLedger, getRpcOutcome, recordRpcOutcome } from '#services/rpc-ledger.js';
 
 /* Two working copies' chats under one chat id, and another chat of the first copy (project identity W8). */
-const c1 = { routeKey: 'wc_copyalpha', chatId: 'c1' } as const;
-const c1InCopyB = { routeKey: 'wc_copybravo', chatId: 'c1' } as const;
-const c2 = { routeKey: 'wc_copyalpha', chatId: 'c2' } as const;
+const c1 = { routeKey: 'wc_copyalpha', chatId: chatIdSchema.parse('c1') } as const;
+const c1InCopyB = { routeKey: 'wc_copybravo', chatId: chatIdSchema.parse('c1') } as const;
+const c2 = { routeKey: 'wc_copyalpha', chatId: chatIdSchema.parse('c2') } as const;
 
 describe('rpcLedger', () => {
   beforeEach(() => {

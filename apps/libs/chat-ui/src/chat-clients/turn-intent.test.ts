@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import { commandOf, turnIntentOf } from '#chat-clients/turn-intent.js';
+import { chatIdSchema, commandIdSchema, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 
 const message = (id: string, role: 'user' | 'assistant'): MyUIMessage =>
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a transcript row is `id` and `role` as far as the rewind point is concerned.
@@ -95,9 +98,13 @@ describe('turnIntentOf', () => {
 });
 
 describe('commandOf', () => {
+  const runId = runIdSchema.parse(examplePrefixedId(idPrefix.run, 'new'));
+  const oldRunId = runIdSchema.parse(examplePrefixedId(idPrefix.run, 'old'));
+  const resumeCommandId = commandIdSchema.parse(examplePrefixedId(idPrefix.command, 'resume'));
   const context = {
-    chatId: 'chat-1',
-    commandId: 'req-1',
+    chatId: chatIdSchema.parse('chat-1'),
+    commandId: startCommandIdOf(runId),
+    runId,
     config: { systemPrompt: 'Build CAD.', toolChoice: 'auto' },
     checkoutId: 'checkout-1',
   } as const;
@@ -105,10 +112,10 @@ describe('commandOf', () => {
   it('sends one keyed start from a fresh user message', () => {
     expect(commandOf({ kind: 'send', messageId: 'u1' }, [message('u1', 'user')], context)).toEqual({
       type: 'start',
-      commandId: 'req-1',
+      commandId: startCommandIdOf(runId),
       payload: {
-        chatId: 'chat-1',
-        runId: 'req-1',
+        chatId: chatIdSchema.parse('chat-1'),
+        runId,
         message: { id: 'u1', role: 'user', content: 'u1' },
         trigger: 'submit',
         config: context.config,
@@ -120,9 +127,9 @@ describe('commandOf', () => {
   it('uses the edited transcript and preserves the rewind prefix', () => {
     expect(commandOf({ kind: 'edit', messageId: 'u2' }, refusedSecondTurn, context)).toMatchObject({
       type: 'start',
-      commandId: 'req-1',
+      commandId: startCommandIdOf(runId),
       payload: {
-        runId: 'req-1',
+        runId,
         message: { id: 'u2', content: 'u2' },
         trigger: 'edit',
         retainedMessageIds: ['u1', 'a1'],
@@ -137,22 +144,28 @@ describe('commandOf', () => {
     expect(resent).toEqual(first);
     expect(first).toMatchObject({
       type: 'start',
-      commandId: 'req-1',
-      payload: { runId: 'req-1', trigger: 'regenerate', retainedMessageIds: [], message: { id: 'u1' } },
+      commandId: startCommandIdOf(runId),
+      payload: { runId, trigger: 'regenerate', retainedMessageIds: [], message: { id: 'u1' } },
     });
   });
 
   it('resumes only the named run with the current model selection', () => {
     const selection = { id: 'openai-gpt-5.5', providerKind: 'openai', contextWindow: 200_000 } as const;
-    expect(commandOf({ kind: 'continue' }, refusedSecondTurn, { ...context, runId: 'run-old', selection })).toEqual({
+    expect(
+      commandOf({ kind: 'continue' }, refusedSecondTurn, {
+        ...context,
+        commandId: resumeCommandId,
+        runId: oldRunId,
+        selection,
+      }),
+    ).toEqual({
       type: 'resume',
-      commandId: 'req-1',
-      payload: { chatId: 'chat-1', runId: 'run-old', selection },
+      commandId: resumeCommandId,
+      payload: { chatId: chatIdSchema.parse('chat-1'), runId: oldRunId, selection },
     });
   });
 
-  it('refuses a command whose user message or resumable run no longer exists', () => {
+  it('refuses a command whose user message no longer exists', () => {
     expect(() => commandOf({ kind: 'send', messageId: 'missing' }, [], context)).toThrow(/no longer in this chat/u);
-    expect(() => commandOf({ kind: 'continue' }, refusedSecondTurn, context)).toThrow(/no run to resume/u);
   });
 });

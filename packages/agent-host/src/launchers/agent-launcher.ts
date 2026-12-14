@@ -44,6 +44,10 @@ import { createLiveTail, liveTailProcessBytes, processLiveTailPool } from '#laun
 import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { generatePlacementRequestId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * Whether this host may admit a Tau run (RH-R13): only `unpaired` refuses, with `HOST_NOT_PAIRED`. `principal` is the
@@ -116,20 +120,20 @@ export type AgentLauncherOptions = Readonly<{
    * forwarded it keeps it for this host's release or a successor (M2, C11); a client of this host is answered. Every
    * other verb is served.
    */
-  admitting?: ((run: Readonly<{ chatId: string; runId: string }>) => boolean) | undefined;
+  admitting?: ((run: Readonly<{ chatId: ChatId; runId: string }>) => boolean) | undefined;
   /**
    * Told each time a chat this process leads becomes quiescent (`true`) or stops being so (`false`), after the
    * leadership has heard it (`CreateTauAgentHostOptions.onChatQuiescent`). A run's rows are settled here when it is
    * `true`: what an observer reads them at. It runs synchronously in the host; what it throws is logged, never the
    * host's.
    */
-  onChatQuiescent?: ((chatId: string, quiescent: boolean) => void) | undefined;
+  onChatQuiescent?: ((chatId: ChatId, quiescent: boolean) => void) | undefined;
   /**
    * HA4 (HA0's `claim.refused`): told each time a claim after the leadership's grant is refused, with the code (a claim
    * that threw is `HOST_FAULT`); a closing host's `HOST_CLOSED` is not reported. It runs synchronously in the host;
    * what it throws is logged, never the host's.
    */
-  onClaimRefused?: ((chatId: string, code: string) => void) | undefined;
+  onClaimRefused?: ((chatId: ChatId, code: string) => void) | undefined;
 }>;
 
 /** A running launcher: one per project, in any process. @public */
@@ -144,21 +148,21 @@ export type AgentLauncher = {
    * Open an external agent's session for a chat ahead of its turn (chat performance WP-18). Like a read it creates no
    * chat, takes no lock and assumes no leadership; best effort, so it answers once asked, opened or not.
    */
-  prewarm(input: Readonly<{ chatId: string; agent: ExternalRunKind }>): Promise<void>;
+  prewarm(input: Readonly<{ chatId: ChatId; agent: ExternalRunKind }>): Promise<void>;
   /**
    * One bounded page of this device's own rows, answered at once: from this process's writer while it holds one, else
    * from the log's bytes as they are. Like {@link AgentLauncher.read} it takes no lock and assumes no leadership
    * (RH-R1), so it is how an observer reads a chat, whether or not a run of it is live.
    */
   readEvents(
-    input: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes?: number | undefined }>,
+    input: Readonly<{ chatId: ChatId; cursor: number; limit: number; maxBytes?: number | undefined }>,
   ): Promise<EventLogBatch>;
   /** Immutable provisional catch-up pages followed by exact current-byte validation; cancellation releases the lease. */
   catchUp(input: CatchUpInput): AsyncIterable<CatchUpFrame>;
   /** Read the current leadership actor only; never requests a lock or sends a chat command. */
-  stoppability(chatId: string): 'stoppable' | 'other-build' | 'background-window';
+  stoppability(chatId: ChatId): 'stoppable' | 'other-build' | 'background-window';
   /** Ephemeral model deltas for one chat, bounded per subscriber (SC-R15). */
-  liveEvents(input: Readonly<{ chatId: string; signal: AbortSignal }>): AsyncIterable<SourceLiveEvent>;
+  liveEvents(input: Readonly<{ chatId: ChatId; signal: AbortSignal }>): AsyncIterable<SourceLiveEvent>;
   /** Unresolved approval requests for one run. */
   pendingInterrupts(runId: string): Promise<readonly InterruptRequest[]>;
   /**
@@ -166,7 +170,7 @@ export type AgentLauncher = {
    * it. It resolves once each one under way has its answer, so a run that was refused, or whose admission threw, is not
    * among them. A drain follows them (T3). A copy.
    */
-  admittedRuns(): Promise<ReadonlyMap<string, ReadonlySet<string>>>;
+  admittedRuns(): Promise<ReadonlyMap<ChatId, ReadonlySet<string>>>;
   close(): Promise<void>;
 };
 
@@ -203,7 +207,7 @@ export const iterateStream = async function* <Chunk>(stream: ReadableStream<Chun
 };
 
 /** What a new subscriber is sent first (D5): the chat's live tail, and the calls whose input deltas it is not sent. */
-type FanOutTail<Event> = (chatId: string) => Readonly<{
+type FanOutTail<Event> = (chatId: ChatId) => Readonly<{
   events: readonly Event[];
   withheldInputs: ReadonlySet<string>;
 }>;
@@ -212,7 +216,7 @@ type FanOutTail<Event> = (chatId: string) => Readonly<{
  * The relay of one subscriber of a chat another worker may hold (D7): it gates what the subscriber is sent and puts the
  * holder's tail on its stream when the holder answers.
  */
-type FanOutRelay<Event extends { readonly chatId: string }> = (
+type FanOutRelay<Event extends { readonly chatId: ChatId }> = (
   chatId: Event['chatId'],
   sink: Readonly<{ replay: (events: readonly Event[], withheldInputs: ReadonlySet<string>) => void }>,
   sent: readonly Event[],
@@ -245,8 +249,8 @@ const inputCallOf = (event: { readonly type: string }): string | undefined =>
  * sent and puts the holder's tail on its stream, behind what it was already sent, with the calls whose input deltas
  * that tail withholds.
  */
-const createFanOut = <Event extends { readonly chatId: string; readonly type: string }>(
-  own: (chatId: string) => () => void,
+const createFanOut = <Event extends { readonly chatId: ChatId; readonly type: string }>(
+  own: (chatId: ChatId) => () => void,
   options: Readonly<{
     now?: (() => number) | undefined;
     tail?: FanOutTail<Event> | undefined;
@@ -257,7 +261,7 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
   const subscribers = new Map<
     ReadableStreamDefaultController<Event>,
     {
-      chatId: string;
+      chatId: ChatId;
       conflater: LiveConflater<Event>;
       withheldInputs: Set<string>;
       gate: ReturnType<FanOutRelay<Event>>;
@@ -297,7 +301,7 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
         offer(controller, conflater, event);
       }
     },
-    subscribe: (signal: AbortSignal, chatId: string): AsyncIterable<Event> => {
+    subscribe: (signal: AbortSignal, chatId: ChatId): AsyncIterable<Event> => {
       let cleanup = (): void => undefined;
       let wake = (): void => undefined;
       const receive = async function* (): AsyncGenerator<Event> {
@@ -422,7 +426,7 @@ export const driverlessRetryMilliseconds = 1000;
 /** The longest wait between two such asks, as a multiple of {@link driverlessRetryMilliseconds}. @internal */
 export const driverlessRetryCeiling = 32;
 
-const refused = (commandId: string, code: RefusalCode | string, message: string): CommandAnswer => ({
+const refused = (commandId: CommandId, code: RefusalCode | string, message: string): CommandAnswer => ({
   commandId,
   generation: 0,
   status: 'refused',
@@ -449,7 +453,7 @@ type ChatView = ReplayView;
  * @param view - Its read-only view.
  * @returns The run, or `undefined` when the chat has none.
  */
-const runOf = async (chatId: string, view: ChatView): Promise<HostRunSnapshot | undefined> => {
+const runOf = async (chatId: ChatId, view: ChatView): Promise<HostRunSnapshot | undefined> => {
   const runId = view.ledger.currentRunId;
   if (runId === undefined) {
     return undefined;
@@ -500,7 +504,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   /* A writer's open reads the other devices' segments under the admission's own bound (round 27). */
   const writerOpen: ChatWriterOpen = { segmentReadMilliseconds: options.delays?.segmentRefresh };
   const createId = options.createId ?? createPortableId;
-  const liveOwners = new Map<string, number>();
+  const liveOwners = new Map<ChatId, number>();
   /** The live blocks of the chats this process writes that the page's fold has not closed (D5). */
   /* The process cap holds across every launcher of this realm: a browser worker makes one per project. */
   const liveTail = createLiveTail({ pool: processLiveTailPool });
@@ -526,38 +530,38 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     },
   );
   /** Chats whose writer this process holds open: their reads are the host's long poll. */
-  const writers = new Set<string>();
-  const writerGenerations = new Map<string, string>();
-  const replay = new Map<string, ReplayView>();
+  const writers = new Set<ChatId>();
+  const writerGenerations = new Map<ChatId, string>();
+  const replay = new Map<ChatId, ReplayView>();
   const pinned = new Map<ReplayView, number>();
-  const acquiring = new Map<string, Promise<ReplayView>>();
-  const observations = new Map<string, SourceObservation>();
-  const activeReads = new Map<string, number>();
-  const retirements = new Map<string, ReturnType<typeof setTimeout>>();
+  const acquiring = new Map<ChatId, Promise<ReplayView>>();
+  const observations = new Map<ChatId, SourceObservation>();
+  const activeReads = new Map<ChatId, number>();
+  const retirements = new Map<ChatId, ReturnType<typeof setTimeout>>();
   const replayChatLimit = 32;
   /* One limit for the replay views and the live tails (D5). */
   const replayByteLimit = liveTailProcessBytes;
   /** Milliseconds. */
   const oversizedReplayIdle = 2000;
   /** A writer M2's `readView` opened, handed to the chat's next incarnation (one open, one read: RH-R9). */
-  const views = new Map<string, Promise<EventLogAppender>>();
+  const views = new Map<ChatId, Promise<EventLogAppender>>();
   /**
    * Reads parked on a chat this process does not write. A `writer` wake continues the long poll on this process's
    * writer; a `reroute` wake (the chat's holder changed) answers at once, so the reader's next read is routed anew.
    */
-  const parked = new Map<string, Set<(reason: 'writer' | 'reroute' | 'source') => void>>();
+  const parked = new Map<ChatId, Set<(reason: 'writer' | 'reroute' | 'source') => void>>();
   /**
    * The read passes over a chat's bytes in flight, and the wakes during them: a pass a wake overtook answers instead of
    * parking past it. An entry lives only while a pass does.
    */
-  const passes = new Map<string, { count: number; wakes: number; sourceWakes: number }>();
+  const passes = new Map<ChatId, { count: number; wakes: number; sourceWakes: number }>();
   /**
    * Chats whose log shows a run no driver here holds, whose claim this launcher has asked for (RH-R1, RH-R15): how
    * often, and the wait before the next ask while one runs. A claim that cannot end the run leaves the log as it was
    * (storage still refuses the row, another process holds the writer), so the ask is repeated for as long as something
    * reads the chat, each time after twice the wait.
    */
-  const driverless = new Map<string, { asks: number; waiting: ReturnType<typeof setTimeout> | undefined }>();
+  const driverless = new Map<ChatId, { asks: number; waiting: ReturnType<typeof setTimeout> | undefined }>();
   const driverlessRetry = options.driverlessRetry ?? driverlessRetryMilliseconds;
   const stopped = new AbortController();
   let closed = false;
@@ -572,7 +576,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     ...(options.monotonicNow === undefined ? {} : { now: options.monotonicNow }),
   });
 
-  const wakeReads = (chatId: string, reason: 'writer' | 'reroute' | 'source' = 'writer'): void => {
+  const wakeReads = (chatId: ChatId, reason: 'writer' | 'reroute' | 'source' = 'writer'): void => {
     const pass = passes.get(chatId);
     if (pass !== undefined) {
       pass.wakes += 1;
@@ -587,7 +591,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     }
   };
 
-  const cancelRetirement = (chatId: string): void => {
+  const cancelRetirement = (chatId: ChatId): void => {
     const timer = retirements.get(chatId);
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -595,7 +599,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     }
   };
 
-  const dropObservation = (chatId: string): void => {
+  const dropObservation = (chatId: ChatId): void => {
     cancelRetirement(chatId);
     const observation = observations.get(chatId);
     if (observation === undefined) {
@@ -612,7 +616,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   const pruneReplay = (): void => {
     // Active readers are additive to the inactive normal budget; one idle oversized view is retained separately.
     // The existing exact-owner idle timer retires that last view; pruning must not bypass it.
-    let idleOversized: string | undefined;
+    let idleOversized: ChatId | undefined;
     for (const [key, entry] of replay) {
       if (
         entry.bytes.byteLength > replayByteLimit &&
@@ -648,7 +652,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   };
 
   // Retirement bounds inactive oversized retention; time never proves source equality.
-  const retireOversized = (chatId: string): void => {
+  const retireOversized = (chatId: ChatId): void => {
     cancelRetirement(chatId);
     const current = replay.get(chatId);
     if (
@@ -681,7 +685,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     retirements.set(chatId, timer);
   };
 
-  const acquireObservation = (chatId: string): SourceObservation => {
+  const acquireObservation = (chatId: ChatId): SourceObservation => {
     const prior = observations.get(chatId);
     if (prior !== undefined && !prior.failed) {
       prior.references++;
@@ -739,7 +743,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     return observation;
   };
 
-  const openEventLog = async (chatId: string): Promise<DurableEventLog> => {
+  const openEventLog = async (chatId: ChatId): Promise<DurableEventLog> => {
     requireChatPathSegment(chatId);
     const handed = views.get(chatId);
     views.delete(chatId);
@@ -900,13 +904,13 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   });
 
   /** HA4 (H32): each chat's claim under way. An attach that asked for it answers `takeover` from its outcome. */
-  const claiming = new Map<string, ReturnType<TauAgentHost['claim']>>();
+  const claiming = new Map<ChatId, ReturnType<TauAgentHost['claim']>>();
   /** HA4 (H32): the chats whose last claim here was refused; a claim that opens clears it. */
-  const refusedClaims = new Set<string>();
+  const refusedClaims = new Set<ChatId>();
   /* Review round 2: a refused term retries its claim each second; only its first refusal is reported. */
-  const reportedRefusals = new Set<string>();
+  const reportedRefusals = new Set<ChatId>();
   /** The runs this launcher admitted, by chat (T3). ponytail: kept for the launcher's life; a drain re-reads them. */
-  const admitted = new Map<string, Set<string>>();
+  const admitted = new Map<ChatId, Set<string>>();
   /** The counted admissions not yet answered, which `admittedRuns` waits for (W6.r1 round 5). */
   const answering = new Set<Promise<unknown>>();
 
@@ -915,7 +919,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
    * was already applied, or the chat's current run is admitted or running. The host answers either as it would
    * otherwise; this reads the ledger only and does not say which answer that is.
    */
-  const answeredAsEver = async (chatId: string, commandId: string): Promise<boolean> => {
+  const answeredAsEver = async (chatId: ChatId, commandId: CommandId): Promise<boolean> => {
     const ledger = await host.ledger(chatId);
     const lifecycle = ledger.currentRunId === undefined ? undefined : ledger.runs[ledger.currentRunId]?.lifecycle;
     return ledger.applied[commandId] !== undefined || lifecycle === 'admitted' || lifecycle === 'running';
@@ -1027,10 +1031,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
         reportedRefusals.delete(chatId);
         return undefined;
       }
-      const { refused: answered } = claim;
-      return answered.status === 'refused'
-        ? refusedWith(answered.code, answered.message)
-        : refusedWith('HOST_FAULT', 'The claim was refused without a code.');
+      return refusedWith(claim.refused.code, claim.refused.message);
     },
     claimEnded: (chatId) => {
       reportedRefusals.delete(chatId);
@@ -1057,7 +1058,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   });
   leading.port = port;
 
-  const view = async (chatId: string): Promise<ChatView> => {
+  const view = async (chatId: ChatId): Promise<ChatView> => {
     cancelRetirement(chatId);
     const underway = acquiring.get(chatId);
     if (underway !== undefined) {
@@ -1102,16 +1103,27 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   /* RH-R16, TS-R16: a lease the placement names is a chat to reconcile, queuing for its lock (`wait`). At open: every
    * held lease; then each `leaseHeld` fact, for this launcher's life. */
   const placing = new AbortController();
+  /* A lease names its chat as text (`PlacedAttemptKey`): one whose chat is no chat id is left alone, and only it. */
+  const reconcileLeased = (chatId: string): void => {
+    const parsed = chatIdSchema.safeParse(chatId);
+    if (parsed.success) {
+      port.reconcile(parsed.data, { wait: true });
+      return;
+    }
+    console.warn(
+      `[agent-host] A lease names chat ${JSON.stringify(chatId)}, which is no chat id; it is left as it is.`,
+    );
+  };
   const reconcileHeld = async (turnPlacement: NonNullable<AgentLauncherOptions['turnPlacement']>): Promise<void> => {
-    const answer = await turnPlacement.reconcile({ requestId: `reconcile:${createId()}` });
+    const answer = await turnPlacement.reconcile({ requestId: generatePlacementRequestId() });
     if (answer.status !== 'refused') {
       for (const chatId of new Set(answer.held.map((held) => held.key.chatId))) {
-        port.reconcile(chatId, { wait: true });
+        reconcileLeased(chatId);
       }
     }
     for await (const fact of turnPlacement.settlements({ signal: placing.signal })) {
       if (fact.kind === 'leaseHeld') {
-        port.reconcile(fact.key.chatId, { wait: true });
+        reconcileLeased(fact.key.chatId);
       }
     }
   };
@@ -1131,7 +1143,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   }
 
   /** The chat's run has a driver, or has ended: nothing is owed an ask, and the next orphan starts its waits anew. */
-  const driven = (chatId: string): void => {
+  const driven = (chatId: ChatId): void => {
     clearTimeout(driverless.get(chatId)?.waiting);
     driverless.delete(chatId);
   };
@@ -1144,7 +1156,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
    * last one has not passed is skipped unless `always` (an attach); the wait's end wakes the chat's parked reads, whose
    * next pass asks again.
    */
-  const checkDriver = (chatId: string, ledger: ChatLedger, always: boolean): boolean => {
+  const checkDriver = (chatId: ChatId, ledger: ChatLedger, always: boolean): boolean => {
     /* M1's own predicate (RH-R9): a paused external run and its pending interrupts are orphans too. */
     if (!isOrphaned(ledger) || writers.has(chatId)) {
       driven(chatId);
@@ -1181,7 +1193,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
    * `takeover` is that claim's own answer, and none is reported while the chat's last claim here was refused, so a
    * second process refused by the writer that drives the run never reports a takeover of it.
    */
-  const attach = async (commandId: string, chatId: string): Promise<CommandAnswer> => {
+  const attach = async (commandId: CommandId, chatId: ChatId): Promise<CommandAnswer> => {
     const chat = await view(chatId);
     const asked = checkDriver(chatId, chat.ledger, true);
     const claim = asked ? claiming.get(chatId) : undefined;
@@ -1252,7 +1264,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   };
 
   /** Park until this process writes the chat, its holder changes, the reader lets go, or the launcher closes. */
-  const park = async (chatId: string, signal: AbortSignal | undefined): Promise<'writer' | 'reroute' | 'source'> =>
+  const park = async (chatId: ChatId, signal: AbortSignal | undefined): Promise<'writer' | 'reroute' | 'source'> =>
     new Promise<'writer' | 'reroute' | 'source'>((resolve) => {
       if (signal?.aborted) {
         resolve('reroute');

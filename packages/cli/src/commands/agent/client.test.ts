@@ -12,26 +12,31 @@ import type { AddressInfo } from 'node:net';
 import { runCommand } from 'citty';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 
 import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
+import { chatIdSchema, generateCommandId, generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 
 import { agentCommand } from '#commands/agent.js';
 import { eventLine, refusalText, replayChat, sendCommand } from '#commands/agent/client.js';
 
+const runId = generateRunId();
+const oneGesture = generateCommandId();
+const oneApproval = generateCommandId();
+
 describe('sendCommand settling admission', () => {
   const command: HostCommand = {
     type: 'start',
-    commandId: 'one-gesture',
+    commandId: oneGesture,
     payload: {
-      chatId: 'chat-1',
-      runId: 'run-1',
+      chatId: chatIdSchema.parse('chat-1'),
+      runId,
       trigger: 'submit',
-      message: { id: 'message-1', role: 'user', content: 'make a plate' },
+      message: { id: messageIdSchema.parse('message-1'), role: 'user', content: 'make a plate' },
     },
   };
   const settling: CommandAnswer = {
@@ -59,7 +64,7 @@ describe('sendCommand settling admission', () => {
       cursor: 12,
     });
     expect(client.execute).toHaveBeenCalledTimes(2);
-    expect(client.execute.mock.calls.map(([sent]) => sent.commandId)).toEqual(['one-gesture', 'one-gesture']);
+    expect(client.execute.mock.calls.map(([sent]) => sent.commandId)).toEqual([oneGesture, oneGesture]);
     expect(client.execute.mock.calls.map(([sent]) => sent.payload)).toEqual([command.payload, command.payload]);
   });
 
@@ -67,8 +72,8 @@ describe('sendCommand settling admission', () => {
     const client = mock<AgentChannelClient>();
     const approval: HostCommand = {
       type: 'resolve-interrupt',
-      commandId: 'one-approval',
-      payload: { chatId: 'chat-1', runId: 'run-1', interruptId: 'interrupt-1', outcome: 'approved' },
+      commandId: oneApproval,
+      payload: { chatId: chatIdSchema.parse('chat-1'), runId, interruptId: 'interrupt-1', outcome: 'approved' },
     };
     client.execute.mockResolvedValueOnce({ ...settling, commandId: approval.commandId }).mockResolvedValueOnce({
       commandId: approval.commandId,
@@ -79,7 +84,7 @@ describe('sendCommand settling admission', () => {
     });
 
     await expect(sendCommand(client, approval, AbortSignal.timeout(1000))).resolves.toMatchObject({ cursor: 13 });
-    expect(client.execute.mock.calls.map(([sent]) => sent.commandId)).toEqual(['one-approval', 'one-approval']);
+    expect(client.execute.mock.calls.map(([sent]) => sent.commandId)).toEqual([oneApproval, oneApproval]);
   });
 
   it('should leave scripted commands on their one-answer path', async () => {
@@ -212,9 +217,9 @@ describe('eventLine', () => {
     const line = eventLine({
       ...base,
       type: 'message.envelope-replaced',
-      messageId: 'm6',
+      messageId: messageIdSchema.parse('m6'),
       replacement: {
-        id: 'm6',
+        id: messageIdSchema.parse('m6'),
         role: 'assistant',
         content: 'Filleted the top edge.',
         metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex', model: 'gpt-5.3-codex' } },
@@ -235,7 +240,7 @@ describe('replayChat', () => {
     state,
   });
   const attached = (endCursor: number): CommandAnswer => ({
-    commandId: 'attach-1',
+    commandId: generateCommandId(),
     generation: 0,
     status: 'applied',
     effect: 'not-applied',
@@ -244,7 +249,7 @@ describe('replayChat', () => {
   const batch = (cursor: number, events: readonly AgentLogEvent[], endCursor: number): ReadAnswer => ({
     status: 'batch',
     sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-    chatId: 'chat-1',
+    chatId: chatIdSchema.parse('chat-1'),
     cursor,
     nextCursor: cursor + events.length,
     endCursor,
@@ -260,12 +265,18 @@ describe('replayChat', () => {
 
   it('should refold from cursor 0 when the host refuses a cursor past its end', async () => {
     const client = clientOf(2, [
-      { status: 'refused', chatId: 'chat-1', reason: 'cursor-ahead', expected: { endCursor: 2 } },
+      { status: 'refused', chatId: chatIdSchema.parse('chat-1'), reason: 'cursor-ahead', expected: { endCursor: 2 } },
       batch(0, [row(0, 'admitted'), row(1, 'completed')], 2),
     ]);
 
     await expect(
-      replayChat({ client, chatId: 'chat-1', from: 9, follow: true, onEvent: async () => undefined }),
+      replayChat({
+        client,
+        chatId: chatIdSchema.parse('chat-1'),
+        from: 9,
+        follow: true,
+        onEvent: async () => undefined,
+      }),
     ).resolves.toMatchObject({ cursor: 2, state: 'completed' });
     expect(client.read).toHaveBeenNthCalledWith(2, expect.objectContaining({ cursor: 0 }));
   });
@@ -274,7 +285,13 @@ describe('replayChat', () => {
     const client = clientOf(3, [batch(0, [row(0, 'admitted'), row(1, 'running'), row(2, 'completed')], 3)]);
 
     await expect(
-      replayChat({ client, chatId: 'chat-1', from: 0, follow: false, onEvent: async () => undefined }),
+      replayChat({
+        client,
+        chatId: chatIdSchema.parse('chat-1'),
+        from: 0,
+        follow: false,
+        onEvent: async () => undefined,
+      }),
     ).resolves.toMatchObject({ cursor: 3, state: 'completed' });
   });
 
@@ -302,7 +319,13 @@ describe('replayChat', () => {
     const timers = vi.spyOn(globalThis, 'setTimeout');
 
     try {
-      const replay = replayChat({ client, chatId: 'chat-1', from: 0, follow: true, onEvent: async () => undefined });
+      const replay = replayChat({
+        client,
+        chatId: chatIdSchema.parse('chat-1'),
+        from: 0,
+        follow: true,
+        onEvent: async () => undefined,
+      });
       await secondRead.promise;
       expect(timers).not.toHaveBeenCalled();
       appended = 3;
@@ -326,11 +349,13 @@ describe('replayChat', () => {
 
   it('should keep the command id on a re-send', async () => {
     const received: HostCommand[] = [];
+    const sockets: WebSocket[] = [];
     const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
     await new Promise<void>((resolve) => {
       server.once('listening', resolve);
     });
     server.on('connection', (socket) => {
+      sockets.push(socket);
       const launcher = {
         execute: async (command: HostCommand): Promise<CommandAnswer> => {
           received.push(command);
@@ -359,12 +384,12 @@ describe('replayChat', () => {
     });
 
     try {
-      await runCommand(agentCommand, { rawArgs: ['steer', 'chat-1', 'run-1', 'Make the wall 3 mm thick'] });
+      await runCommand(agentCommand, { rawArgs: ['steer', 'chat-1', runId, 'Make the wall 3 mm thick'] });
 
       expect(received).toHaveLength(2);
       expect(received[1]?.commandId).toBe(received[0]?.commandId);
       expect(received[1]).toStrictEqual(received[0]);
-      expect(printed).toBe('operation\tsteer\nrun\trun-1\nstatus\tapplied\ncursor\t4\n');
+      expect(printed).toBe(`operation\tsteer\nrun\t${runId}\nstatus\tapplied\ncursor\t4\n`);
     } finally {
       stdout.mockRestore();
       process.env['TAU_HOST_URL'] = environment.url;
@@ -375,7 +400,27 @@ describe('replayChat', () => {
       if (environment.token === undefined) {
         delete process.env['TAU_HOST_AGENT_TOKEN'];
       }
-      server.close();
+      /* The command's own close only starts each closing handshake, and `ws` arms a 30 s close timer on both ends
+       * until it completes: wait for every connection to finish closing so no timer or socket outlives this test. */
+      await Promise.all(
+        sockets.map(
+          async (socket) =>
+            new Promise<void>((resolve) => {
+              if (socket.readyState === WebSocket.CLOSED) {
+                resolve();
+                return;
+              }
+              socket.once('close', () => {
+                resolve();
+              });
+            }),
+        ),
+      );
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
     }
   });
 });

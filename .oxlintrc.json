@@ -1100,12 +1100,10 @@
       "files": [
         "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
         "apps/libs/chat-ui/src/db/composer-record-store.ts",
-        "apps/libs/chat-ui/src/hooks/chat-persistence.machine.ts",
         "libs/chat/src/schemas/agent-config.schema.ts",
         "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts",
         "libs/chat/src/schemas/tools/pose-model.tool.schema.ts",
         "libs/chat/src/schemas/tools/source-revision.schema.ts",
-        "packages/agent-host/src/wire/commands.schema.ts",
         "packages/agent-plugin/app/lane-store.ts",
         "packages/agent-plugin/app/viewer-page.tsx"
       ],

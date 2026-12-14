@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { createContext, useContext, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { chatAttachmentsPath } from '@taucad/chat-ui/db/attachment-store';
@@ -22,7 +23,7 @@ export type ChatAttachmentDirectories = {
 };
 
 /** Where a project chat's attachments live. */
-export const chatAttachmentDirectories = (projectId: string, chatId: string): ChatAttachmentDirectories => ({
+export const chatAttachmentDirectories = (projectId: string, chatId: ChatId): ChatAttachmentDirectories => ({
   transcript: chatAttachmentsPath(projectId, chatId),
   composer: recordAttachmentsPath(composerRecordPaths.chat(projectId, chatId)),
 });

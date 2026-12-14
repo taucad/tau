@@ -1,3 +1,5 @@
+import { hostChatIdOf } from '#services/agent-chat-id.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useSelector } from '@xstate/react';
 import type { Chat as ChatEntity, MyUIMessage } from '@taucad/chat';
@@ -28,7 +30,7 @@ export type AgentProjectionMetadata = {
 
 /** Serializable, read-only view model rendered by the Agents workbench pane. */
 export type AgentProjection = {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly name: string;
   readonly state: AgentProjectionState;
   readonly focused: boolean;
@@ -70,6 +72,8 @@ export type AgentProjectionsView = {
 
 type AgentProjectionInput = {
   readonly chat: ChatEntity | ChatRecord;
+  /** The chat's id as the agent host takes it; a chat stored under an id the kind refuses has no projection. */
+  readonly chatId: ChatId;
   readonly history?: ChatHistoricalUsage;
   readonly session?: ChatSession;
   /**
@@ -77,7 +81,7 @@ type AgentProjectionInput = {
    * `unread` is the store's answer (PV-S8). Absent for a listed chat without one, which reads `idle`, as built.
    */
   readonly status?: ChatSidebarStatus;
-  readonly focusedChatId?: string;
+  readonly focusedChatId?: ChatId;
   readonly defaultModel: ResolvedModel;
   readonly resolveModel: (id: string) => ResolvedModel;
   readonly defaultWorkspace: string;
@@ -142,8 +146,18 @@ const usageOperationIds = (messages: readonly MyUIMessage[]): string[] => {
 
 /** Pure projection builder used by the hook and contract tests. */
 export const buildAgentProjection = (input: AgentProjectionInput): AgentProjection => {
-  const { chat, history, session, status, focusedChatId, defaultModel, resolveModel, defaultWorkspace, metadata } =
-    input;
+  const {
+    chat,
+    chatId,
+    history,
+    session,
+    status,
+    focusedChatId,
+    defaultModel,
+    resolveModel,
+    defaultWorkspace,
+    metadata,
+  } = input;
   const messages = session?.messages ?? ('messages' in chat ? chat.messages : []);
   const persistedSnapshot = session?.persistenceActorRef.getSnapshot();
   const activeExecution = persistedSnapshot?.context.activeExecution ?? chat.activeExecution;
@@ -156,10 +170,10 @@ export const buildAgentProjection = (input: AgentProjectionInput): AgentProjecti
   const liveOperationIds = usageOperationIds(liveMessages);
 
   return {
-    chatId: chat.id,
+    chatId,
     name: chat.name,
     state: status === undefined ? 'idle' : paneState[status.state],
-    focused: chat.id === focusedChatId,
+    focused: chatId === focusedChatId,
     lastActivityAt:
       history === undefined
         ? lastMessageActivityAt(messages, getChatRecencyAt(chat))
@@ -179,7 +193,7 @@ export const buildAgentProjection = (input: AgentProjectionInput): AgentProjecti
     operationIds:
       history === undefined ? liveOperationIds : [...new Set([...history.operationIds, ...liveOperationIds])].sort(),
     /* The store's unread answer, from the chat's log and its read receipt (D9, PV-S8) — never a second answer (I26). */
-    unread: chat.id !== focusedChatId && status?.unread === true,
+    unread: chatId !== focusedChatId && status?.unread === true,
     ...(detail === undefined ? {} : { detail }),
   };
 };
@@ -201,9 +215,9 @@ export const sortAgentProjections = (agents: readonly AgentProjection[]): AgentP
   );
 
 /* This working copy's chat (project identity W8): a chat id another copy also holds is never read as that copy's. */
-const chatOf = (routeKey: string, chatId: string): ChatKey => ({ routeKey, chatId });
+const chatOf = (routeKey: string, chatId: ChatId): ChatKey => ({ routeKey, chatId });
 
-const liveProjectionSnapshot = (store: ChatSessionStore, routeKey: string, chatIds: readonly string[]): string =>
+const liveProjectionSnapshot = (store: ChatSessionStore, routeKey: string, chatIds: readonly ChatId[]): string =>
   JSON.stringify(
     chatIds.map((chatId) => {
       const session = store.get(chatOf(routeKey, chatId));
@@ -234,7 +248,16 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
   const store = useChatSessionStore();
   const { selectedModel, resolveModel } = useModels();
   const focusedChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
-  const chatIds = useMemo(() => chats.map((chat) => chat.id), [chats]);
+  /* The pane shows the chats an agent can run: one stored under an id the chat id kind refuses stays in the sidebar. */
+  const agentChats = useMemo(
+    () =>
+      chats.flatMap((chat) => {
+        const chatId = hostChatIdOf(chat.id);
+        return chatId === undefined ? [] : [{ chat, chatId }];
+      }),
+    [chats],
+  );
+  const chatIds = useMemo(() => agentChats.map(({ chatId }) => chatId), [agentChats]);
   const usage = useProjectChatUsage(routeKey, chatIds, options?.enabled);
   const metadataByChatId = options?.metadataByChatId ?? emptyMetadataByChatId;
   const defaultWorkspace = options?.workspaceLabel ?? 'Current workspace';
@@ -297,12 +320,13 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
   const build = useCallback(
     (): readonly AgentProjection[] =>
       sortAgentProjections(
-        chats.map((chat) =>
+        agentChats.map(({ chat, chatId }) =>
           buildAgentProjection({
             chat,
-            history: usage.get(chat.id),
-            session: store.get(chatOf(routeKey, chat.id)),
-            status: chatStatusOf(store, chatOf(routeKey, chat.id)),
+            chatId,
+            history: usage.get(chatId),
+            session: store.get(chatOf(routeKey, chatId)),
+            status: chatStatusOf(store, chatOf(routeKey, chatId)),
             focusedChatId,
             defaultModel: selectedModel,
             resolveModel,
@@ -311,7 +335,17 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
           }),
         ),
       ),
-    [chats, defaultWorkspace, focusedChatId, metadataByChatId, routeKey, resolveModel, selectedModel, store, usage],
+    [
+      agentChats,
+      defaultWorkspace,
+      focusedChatId,
+      metadataByChatId,
+      routeKey,
+      resolveModel,
+      selectedModel,
+      store,
+      usage,
+    ],
   );
   const cache = useRef<{ build: typeof build; key: string; value: readonly AgentProjection[] } | undefined>(undefined);
   const getSnapshot = useCallback(() => {

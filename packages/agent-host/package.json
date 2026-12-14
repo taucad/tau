@@ -86,11 +86,14 @@
     "@earendil-works/pi-telemetry": "catalog:",
     "@msgpack/msgpack": "catalog:",
     "@taucad/filesystem": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/rpc": "workspace:*",
+    "nanoid": "catalog:",
     "uint8array-extras": "catalog:"
   },
   "devDependencies": {
     "@taucad/formal": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/nx": "workspace:*",
     "@taucad/utils": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",

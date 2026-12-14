@@ -6,6 +6,7 @@
  * the registry and the chat store the library was built with, with nothing mounted (row L7). Each command's own
  * behaviour is pinned through the hook suites, which call it through `useProjectManager()`.
  */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { mock } from 'vitest-mock-extended';
@@ -369,9 +370,9 @@ const chatSessionsOf = ({
   liveChatIds = [],
 }: Readonly<{ observed?: readonly string[]; caughtUp?: boolean; liveChatIds?: readonly string[] }>) =>
   mock<ProjectLibraryChatSessions<Projection>>({
-    observedChatIdsOf: () => observed,
+    observedChatIdsOf: () => observed.map((chatId) => chatIdSchema.parse(chatId)),
     getProjection: () => ({ caughtUp }),
-    getProjectClosePlan: async () => ({ liveChatIds: [...liveChatIds] }),
+    getProjectClosePlan: async () => ({ liveChatIds: liveChatIds.map((chatId) => chatIdSchema.parse(chatId)) }),
   });
 
 type Library = ProjectLibrary<ProjectLibraryWorker, ProjectLibraryRootFacade, Projection>;
@@ -438,6 +439,16 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     expect(leases.released).toBe(1);
   });
 
+  it('should lease only the chats whose id names a log, and still read a chat stored under an id no host accepts', async () => {
+    logs.set('c1', logWithRun(true));
+    logs.set('my chat', logWithRun(false));
+    const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1'), chatOf('my chat')]);
+    await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
+      'The chat "my chat" has a run that has not ended (running).',
+    );
+    expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
+  });
+
   it('should refuse a project with no live session while another tab leads one of its chats', async () => {
     leases.ledElsewhere = 'c1';
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
@@ -470,6 +481,14 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     await expect(behind.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'Wait for every chat history to load before deleting this project.',
     );
+  });
+
+  it("should not wait on a live project's chat stored under an id no host accepts, which no session observes", async () => {
+    const library = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'] }), [
+      chatOf('c1'),
+      chatOf('my chat'),
+    ]);
+    await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).resolves.toBeUndefined();
   });
 
   it('should refuse a project with running work, and admit one that is settled', async () => {

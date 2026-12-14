@@ -21,7 +21,7 @@ const projects = [
 ];
 const chats = [
   {
-    id: 'chat/one',
+    id: 'chat:one',
     resourceId: 'proj_projectone00000000000',
     name: 'Refine gusset',
     messages: [],
@@ -30,7 +30,7 @@ const chats = [
     recencyAt: 4,
   },
   {
-    id: 'chat/two',
+    id: 'chat:two',
     resourceId: 'proj_projectone00000000000',
     name: 'Latest activity',
     messages: [],
@@ -70,11 +70,11 @@ describe('ProjectNavigationCommandItems', () => {
       detail: 'home/Bracket Assembly · just now',
       link: '/w/home/Bracket%20Assembly',
     });
-    expect(registered[1]).toMatchObject({ id: `chat-${projects[0]!.id}-chat/two` });
+    expect(registered[1]).toMatchObject({ id: `chat-${projects[0]!.id}-chat:two` });
     expect(registered[2]).toMatchObject({
-      id: `chat-${projects[0]!.id}-chat/one`,
+      id: `chat-${projects[0]!.id}-chat:one`,
       searchValue: 'Refine gusset Bracket Assembly',
-      link: '/w/home/Bracket%20Assembly?chat=chat%2Fone',
+      link: '/w/home/Bracket%20Assembly?chat=chat%3Aone',
     });
   });
 
@@ -116,7 +116,7 @@ describe('ProjectNavigationCommandItems', () => {
       ...[first, second].map((copy) => ({
         workingCopyId: copy.id,
         chat: {
-          id: 'chat/shared',
+          id: 'chat:shared',
           resourceId: sharedProjectId,
           name: `In ${copy.slugs!.workspaceSlug}`,
           messages: [],
@@ -133,15 +133,42 @@ describe('ProjectNavigationCommandItems', () => {
       const chatItems = registered.filter((item) => item.group === 'Chats');
       expect(chatItems.map(({ id, label, link }) => ({ id, label, link }))).toEqual([
         {
-          id: `chat-${second.id}-chat/shared`,
+          id: `chat-${second.id}-chat:shared`,
           label: 'In tau-workspace',
-          link: '/w/tau-workspace/Shared?chat=chat%2Fshared',
+          link: '/w/tau-workspace/Shared?chat=chat%3Ashared',
         },
-        { id: `chat-${first.id}-chat/shared`, label: 'In home', link: '/w/home/Shared?chat=chat%2Fshared' },
+        { id: `chat-${first.id}-chat:shared`, label: 'In home', link: '/w/home/Shared?chat=chat%3Ashared' },
       ]);
     } finally {
       projects.splice(0, projects.length, ...savedProjects);
       chats.splice(0, chats.length, ...savedChats);
+    }
+  });
+
+  it('does not offer a chat stored under an id the chat id kind refuses, which the palette could not open', () => {
+    const refused = {
+      workingCopyId: projects[0]!.id,
+      chat: {
+        id: 'chat/refused',
+        resourceId: 'proj_projectone00000000000',
+        name: 'Stored before chat ids were checked',
+        messages: [],
+        createdAt: 3,
+        updatedAt: 3,
+        recencyAt: 6,
+      },
+    };
+    chats.push(refused);
+    try {
+      registered = [];
+      render(<ProjectNavigationCommandItems />);
+
+      expect(registered.filter((item) => item.group === 'Chats').map((item) => item.id)).toEqual([
+        `chat-${projects[0]!.id}-chat:two`,
+        `chat-${projects[0]!.id}-chat:one`,
+      ]);
+    } finally {
+      chats.splice(chats.indexOf(refused), 1);
     }
   });
 });

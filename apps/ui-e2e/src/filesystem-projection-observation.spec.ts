@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { serializeTodoList, todoListPath } from '@taucad/chat';
 import { afterEach, expect, test } from 'vitest';
 import { base64ToUint8Array } from 'uint8array-extras';
@@ -1233,7 +1234,7 @@ for (const mode of observationManualModes) {
     }
     const mutationPath =
       mode === 'todo'
-        ? todoListPath(manualChatId!)
+        ? todoListPath(chatIdSchema.parse(manualChatId))
         : mode === 'catalog'
           ? '.agents/skills/manual-observation/SKILL.md'
           : mode === 'media'

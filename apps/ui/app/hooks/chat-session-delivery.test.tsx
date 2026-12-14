@@ -11,6 +11,8 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProject = routeKeyFixture('project');
 
@@ -92,8 +94,8 @@ it('should deliver a reply through the retained active session without a sidebar
   let store: ChatSessionStore | undefined;
   function Transcript(): React.JSX.Element {
     store = useChatSessionStore();
-    useChatSession('mounted', 'project');
-    const messages = useChatSessionSnapshot('mounted', (session) => session?.messages);
+    useChatSession(testChatId('mounted'), 'project');
+    const messages = useChatSessionSnapshot(testChatId('mounted'), (session) => session?.messages);
     return (
       <div data-testid='transcript'>
         {messages
@@ -108,7 +110,7 @@ it('should deliver a reply through the retained active session without a sidebar
     </ChatSessionStoreProvider>,
   );
   const current = store!;
-  const session = current.get('mounted')!;
+  const session = current.get(testChatId('mounted'))!;
   const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
   liveSessions.set(keyProject, owner);
@@ -122,7 +124,7 @@ it('should deliver a reply through the retained active session without a sidebar
         status: 'batch',
         sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
         sourceGeneration: 'writer-mounted',
-        chatId: 'mounted',
+        chatId: testChatId('mounted'),
         cursor: input.cursor,
         nextCursor: rows.length,
         endCursor: rows.length,
@@ -134,16 +136,16 @@ it('should deliver a reply through the retained active session without a sidebar
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
     rows = [
       {
-        ...lifecycleRow(0, 'admitted', 'run'),
+        ...lifecycleRow(0, 'admitted', testRunId('run')),
         admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'hi' } },
       },
-      lifecycleRow(1, 'running', 'run'),
+      lifecycleRow(1, 'running', testRunId('run')),
       logRow(2, {
-        runId: 'run',
+        runId: testRunId('run'),
         type: 'message.appended',
         message: { id: 'a', role: 'assistant', content: [{ type: 'text', text: 'Unique mounted reply' }] },
       }),
-      lifecycleRow(3, 'completed', 'run'),
+      lifecycleRow(3, 'completed', testRunId('run')),
     ];
     queueMicrotask(() => deliver?.());
     return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 2 };
@@ -156,8 +158,8 @@ it('should deliver a reply through the retained active session without a sidebar
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
-    runId: 'run',
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: testChatId('mounted') }, async (gesture) => ({
+    runId: testRunId('run'),
     attempt: 0,
     leaseTurnId: undefined,
     request: {
@@ -166,11 +168,11 @@ it('should deliver a reply through the retained active session without a sidebar
       message: { ...message, parts: [...message.parts] },
       command: {
         type: 'start',
-        commandId: 'run',
+        commandId: startCommandIdOf(testRunId('run')),
         payload: {
-          chatId: 'mounted',
-          runId: 'run',
-          message: { id: 'u', role: 'user', content: 'hi' },
+          chatId: testChatId('mounted'),
+          runId: testRunId('run'),
+          message: { id: testMessageId('u'), role: 'user', content: 'hi' },
           trigger: 'submit',
         },
       },
@@ -181,19 +183,19 @@ it('should deliver a reply through the retained active session without a sidebar
       await vi.waitFor(() => {
         expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      await current.requestTurn('mounted', {
+      await current.requestTurn(testChatId('mounted'), {
         kind: 'send',
-        requestId: 'run',
+        requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
       });
     });
     await vi.waitFor(() => {
       expect(screen.getByTestId('transcript')).toHaveTextContent('hi|Unique mounted reply');
     });
-    expect(current.get('mounted')).toBe(session);
+    expect(current.get(testChatId('mounted'))).toBe(session);
     expect(hostCommand).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
-    const releaseSidebar = current.observe('mounted', 'project');
+    const releaseSidebar = current.observe(testChatId('mounted'), 'project');
     releaseSidebar();
     expect(detach).not.toHaveBeenCalled();
   } finally {
@@ -227,7 +229,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
   }
   function Transcript(): React.JSX.Element {
     store = useChatSessionStore();
-    const acquired = useChatSession('mounted', 'project');
+    const acquired = useChatSession(testChatId('mounted'), 'project');
     dependencies.activeSession = acquired;
     return acquired === undefined ? <div /> : <IndexedTranscript />;
   }
@@ -237,7 +239,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
     </ChatSessionStoreProvider>,
   );
   const current = store!;
-  const session = current.get('mounted')!;
+  const session = current.get(testChatId('mounted'))!;
   const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
   owner.start();
   liveSessions.set(keyProject, owner);
@@ -252,7 +254,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
         status: 'batch',
         sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
         sourceGeneration: 'writer-mounted',
-        chatId: 'mounted',
+        chatId: testChatId('mounted'),
         cursor: input.cursor,
         nextCursor: rows.length,
         endCursor: rows.length,
@@ -264,10 +266,10 @@ it('should publish the first held live reasoning chunk through the actual SDK be
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
     rows = [
       {
-        ...lifecycleRow(0, 'admitted', 'run'),
+        ...lifecycleRow(0, 'admitted', testRunId('run')),
         admission: { kind: 'tau', turnId: 'u', message: { id: 'u', role: 'user', content: 'hi' } },
       },
-      lifecycleRow(1, 'running', 'run'),
+      lifecycleRow(1, 'running', testRunId('run')),
     ];
     queueMicrotask(() => deliver?.());
     return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 2 };
@@ -284,8 +286,8 @@ it('should publish the first held live reasoning chunk through the actual SDK be
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
-    runId: 'run',
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: testChatId('mounted') }, async (gesture) => ({
+    runId: testRunId('run'),
     attempt: 0,
     leaseTurnId: undefined,
     request: {
@@ -294,11 +296,11 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       message: { ...message, parts: [...message.parts] },
       command: {
         type: 'start',
-        commandId: 'run',
+        commandId: startCommandIdOf(testRunId('run')),
         payload: {
-          chatId: 'mounted',
-          runId: 'run',
-          message: { id: 'u', role: 'user', content: 'hi' },
+          chatId: testChatId('mounted'),
+          runId: testRunId('run'),
+          message: { id: testMessageId('u'), role: 'user', content: 'hi' },
           trigger: 'submit',
         },
       },
@@ -309,9 +311,9 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       await vi.waitFor(() => {
         expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
-      await current.requestTurn('mounted', {
+      await current.requestTurn(testChatId('mounted'), {
         kind: 'send',
-        requestId: 'run',
+        requestId: testRunId('run'),
         message: { ...message, parts: [...message.parts] },
       });
     });
@@ -323,7 +325,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       rows = [
         ...rows,
         logRow(2, {
-          runId: 'run',
+          runId: testRunId('run'),
           type: 'turn.history-projection-committed',
           retainedMessageIds: [],
           message: { id: 'u', role: 'user', content: 'hi' },
@@ -333,20 +335,20 @@ it('should publish the first held live reasoning chunk through the actual SDK be
       deliver?.();
     });
     await act(async () => {
-      deliverLive?.('mounted', {
+      deliverLive?.(testChatId('mounted'), {
         sourceGeneration: 'writer-mounted',
         type: 'thinking-start',
-        chatId: 'mounted',
-        runId: 'run',
-        messageId: 'live-a',
+        chatId: testChatId('mounted'),
+        runId: testRunId('run'),
+        messageId: testMessageId('live-a'),
         contentIndex: 0,
       });
-      deliverLive?.('mounted', {
+      deliverLive?.(testChatId('mounted'), {
         sourceGeneration: 'writer-mounted',
         type: 'thinking-delta',
-        chatId: 'mounted',
-        runId: 'run',
-        messageId: 'live-a',
+        chatId: testChatId('mounted'),
+        runId: testRunId('run'),
+        messageId: testMessageId('live-a'),
         contentIndex: 0,
         delta: 'Unique mounted held reasoning',
       });
@@ -354,15 +356,15 @@ it('should publish the first held live reasoning chunk through the actual SDK be
     await vi.waitFor(() => {
       expect(screen.getByTestId('transcript')).toHaveTextContent('hiUnique mounted held reasoning');
     });
-    const presentation = current.getMessagePresentation('mounted');
+    const presentation = current.getMessagePresentation(testChatId('mounted'));
     expect([...presentation.messagesById.values()].flatMap((entry) => entry.parts)).toContainEqual(
       expect.objectContaining({ type: 'reasoning', text: 'Unique mounted held reasoning' }),
     );
     expect(current.getLivenessSnapshot().chats['mounted']?.phase).toBe('running');
-    expect(current.get('mounted')).toBe(session);
+    expect(current.get(testChatId('mounted'))).toBe(session);
     expect(hostCommand).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
-    const releaseSidebar = current.observe('mounted', 'project');
+    const releaseSidebar = current.observe(testChatId('mounted'), 'project');
     releaseSidebar();
     expect(detach).not.toHaveBeenCalled();
   } finally {

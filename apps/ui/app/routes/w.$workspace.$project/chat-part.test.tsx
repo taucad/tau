@@ -5,6 +5,7 @@
  * delivery is replaced. TPI-4 (T-REPORT) and TPI-5 (T-PRIVACY) end to end through the chat's own boundary.
  */
 /* eslint-disable @typescript-eslint/naming-convention -- Sentry envelopes and environment keys are wire contracts. */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type * as SentryReact from '@sentry/react';
 import type { BrowserOptions } from '@sentry/react';
 import type { ReactNode } from 'react';
@@ -124,7 +125,7 @@ const renderPart = async <Part extends MyMessagePart>(
   const { ChatPart } = chatPart;
   const Card = card;
   const ui = (current: Part): ReactNode => (
-    <ChatPart part={current} identity={{ chatId: 'chat_1', messageId: 'msg_1', partKey: 'key', partIndex }}>
+    <ChatPart part={current} identity={{ chatId: testChatId('chat_1'), messageId: 'msg_1', partKey: 'key', partIndex }}>
       <Card part={current} />
     </ChatPart>
   );

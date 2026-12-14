@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testToolCallId } from '#services/agent-ids.fixture.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -351,7 +352,7 @@ describe('compact permission requests', () => {
               version: 1,
               provider: 'codex',
               optionId: 'allow_always',
-              toolCallId: 'call-1',
+              toolCallId: testToolCallId('call-1'),
               requestedScope: 'persistent',
               stored,
               effective,
@@ -386,7 +387,7 @@ describe('compact permission requests', () => {
             version: 1,
             provider: 'grok',
             optionId: 'always-allow',
-            toolCallId: 'call-grok',
+            toolCallId: testToolCallId('call-grok'),
             requestedScope: 'persistent',
             stored: 'present',
             effective: 'unknown',
@@ -500,7 +501,7 @@ describe('compact permission requests', () => {
             version: 1,
             provider: 'codex',
             optionId: 'allow_always',
-            toolCallId: 'call-1',
+            toolCallId: testToolCallId('call-1'),
             requestedScope: 'persistent',
             stored: 'present',
             effective: 'allowed',

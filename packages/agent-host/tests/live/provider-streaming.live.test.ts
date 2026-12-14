@@ -1,3 +1,4 @@
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import type {
   ProviderMessage,
 } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 type ProviderCase = {
   readonly providerKind: Extract<ModelProviderKind, 'openai' | 'anthropic' | 'vertexai' | 'xai'>;
@@ -94,7 +96,7 @@ describe('live gateway provider streaming', () => {
 
   for (const provider of cases) {
     it(`${provider.providerKind}/${provider.modelId} streams a tool turn and resumes it after reload`, async () => {
-      const nonce = `tau-live-${provider.providerKind}-${Date.now().toString(36)}`;
+      const nonce = chatIdSchema.parse(`tau-live-${provider.providerKind}-${Date.now().toString(36)}`);
       const root = await mkdtemp(join(tmpdir(), `tau-agent-live-${provider.providerKind}-`));
       roots.push(root);
       const filePath = join(root, '.tau', 'chats', nonce, 'events.jsonl');
@@ -144,7 +146,7 @@ describe('live gateway provider streaming', () => {
 
       try {
         await first.prompt({
-          id: `${nonce}-user-1`,
+          id: testMessageId(`${nonce}-user-1`),
           role: 'user',
           content: `A farmer has 100 meters of fence for a rectangle beside a straight river, so the river side needs no fence. Derive the dimensions that maximize area, then call echo_probe with nonce ${nonce}. Begin payload with the dimensions and include this padding verbatim: ${'structured payload '.repeat(8)}`,
         });
@@ -208,7 +210,7 @@ describe('live gateway provider streaming', () => {
       });
       try {
         await second.prompt({
-          id: `${nonce}-user-2`,
+          id: testMessageId(`${nonce}-user-2`),
           role: 'user',
           content: 'Reply with the nonce returned by echo_probe in the previous turn.',
         });

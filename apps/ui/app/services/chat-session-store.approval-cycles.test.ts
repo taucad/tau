@@ -4,7 +4,12 @@ import type { ReadAnswer } from '@taucad/agent-host/wire';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import * as Projection from '#machines/chat-projection.logic.js';
-import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
+import {
+  lifecycleRow as fixtureLifecycleRow,
+  logRow as fixtureLogRow,
+  writerOwnedCatchUp,
+} from '#machines/chat-projection.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { pendingAgentHostApprovals, pendingApprovals } from '#components/chat/chat-approval-banner.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- mirror the environment module's fixed exported names.
@@ -19,6 +24,12 @@ const claudeOptions = [
 ];
 /** Long enough for every presentation retry round (250, 500 and 1000 ms) to run. */
 const retryWindow = { timeout: 3000 };
+/** The one run every cycle answers in: a well-formed run id, so the page can stop it (OQ-B5). */
+const runId = testRunId('run_1');
+const lifecycleRow = (sequence: number, state: string): Record<string, unknown> =>
+  fixtureLifecycleRow(sequence, state, runId);
+const logRow = (sequence: number, fields: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  fixtureLogRow(sequence, { runId, ...fields });
 const health = { historyIntact: true, newerHistory: false, quarantined: false };
 
 type Reader = {
@@ -40,7 +51,7 @@ const createHost = () => {
     status: 'batch',
     sourceHealth: health,
     sourceGeneration: 'writer',
-    chatId: 'chat',
+    chatId: testChatId('chat'),
     cursor,
     nextCursor: rows.length,
     endCursor: rows.length,
@@ -172,17 +183,17 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
       },
       lifecycleRow(1, 'running'),
     );
-    const session = store.acquire('chat', 'project');
-    const unobserve = store.observe('chat', 'project');
+    const session = store.acquire(testChatId('chat'), 'project');
+    const unobserve = store.observe(testChatId('chat'), 'project');
     const unpublish = store.publishProjectHostConnector('project', host.connect);
     const cardIds = (): string[] =>
-      pendingApprovals(session.messages, Projection.selectOpenApprovals(store.getProjection('chat')!)).map(
+      pendingApprovals(session.messages, Projection.selectOpenApprovals(store.getProjection(testChatId('chat'))!)).map(
         (approval) => approval.interruptId,
       );
     try {
       await vi.waitFor(() => {
         expect(session.messages[0]?.id).toBe('u');
-        expect(['submitted', 'streaming']).toContain(store.getChatStatus('chat'));
+        expect(['submitted', 'streaming']).toContain(store.getChatStatus(testChatId('chat')));
       });
       const cycles = 8;
       /* One request, its pause, its answer and the resumed attempt's tool result. */
@@ -236,21 +247,24 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
           host.append(...request);
         }
         await vi.waitFor(() => {
-          expect(store.getProjection('chat')?.ledger.runs['run_1']?.lifecycle).toBe('paused');
+          expect(store.getProjection(testChatId('chat'))?.ledger.runs[runId]?.lifecycle).toBe('paused');
           // The card the banner draws, and the transcript the person reads, both name the open request.
           expect(cardIds()).toEqual([interruptId]);
           expect(pendingAgentHostApprovals(session.messages).map((approval) => approval.interruptId)).toEqual([
             interruptId,
           ]);
         }, retryWindow);
-        expect(store.get('chat')?.messages.length).toBeGreaterThan(0);
-        expect(await store.respondToProjectedApproval('chat', interruptId, { approved: true, optionId: 'allow' })).toBe(
-          true,
-        );
+        expect(store.get(testChatId('chat'))?.messages.length).toBeGreaterThan(0);
+        expect(
+          await store.respondToProjectedApproval(testChatId('chat'), interruptId, {
+            approved: true,
+            optionId: 'allow',
+          }),
+        ).toBe(true);
         // Not latched: every resume, the seventh's too, streams again.
         await vi.waitFor(() => {
-          expect(store.getProjection('chat')?.ledger.runs['run_1']?.lifecycle).toBe('running');
-          expect(['submitted', 'streaming']).toContain(store.getChatStatus('chat'));
+          expect(store.getProjection(testChatId('chat'))?.ledger.runs[runId]?.lifecycle).toBe('running');
+          expect(['submitted', 'streaming']).toContain(store.getChatStatus(testChatId('chat')));
         });
         host.append(
           logRow(host.rows.length, {
@@ -276,8 +290,8 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
       await cyclesFrom(1);
       host.append(lifecycleRow(host.rows.length, 'completed'));
       await vi.waitFor(() => {
-        expect(store.getChatStatus('chat')).toBe('ready');
-        expect(store.getProjection('chat')?.ledger.runs['run_1']?.lifecycle).toBe('completed');
+        expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
+        expect(store.getProjection(testChatId('chat'))?.ledger.runs[runId]?.lifecycle).toBe('completed');
       });
       expect(cardIds()).toEqual([]);
       const resolutions = host.hostCommand.mock.calls.filter(([command]) => command.type === 'resolve-interrupt');
@@ -290,7 +304,7 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
     } finally {
       unpublish();
       unobserve();
-      store.release('chat');
+      store.release(testChatId('chat'));
     }
   });
 
@@ -305,21 +319,21 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
       },
       lifecycleRow(1, 'running'),
     );
-    const session = store.acquire('chat', 'project');
-    const unobserve = store.observe('chat', 'project');
+    const session = store.acquire(testChatId('chat'), 'project');
+    const unobserve = store.observe(testChatId('chat'), 'project');
     const unpublish = store.publishProjectHostConnector('project', host.connect);
     /* What the composer offers Stop on (`useChatTextareaLogic`'s `canStop`) beside a streaming status. The open
      * approvals are the log's: the machine keeps no copy of them since turn reduction W6b. */
     const stopOffered = (): boolean => {
-      const projection = store.getProjection('chat');
+      const projection = store.getProjection(testChatId('chat'));
       return (
         (projection !== undefined && Object.keys(Projection.selectOpenInterrupts(projection)).length > 0) ||
-        store.isStopping('chat')
+        store.isStopping(testChatId('chat'))
       );
     };
     try {
       await vi.waitFor(() => {
-        expect(['submitted', 'streaming']).toContain(store.getChatStatus('chat'));
+        expect(['submitted', 'streaming']).toContain(store.getChatStatus(testChatId('chat')));
       });
       host.append(
         logRow(host.rows.length, {
@@ -341,31 +355,33 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
         lifecycleRow(host.rows.length + 2, 'paused'),
       );
       await vi.waitFor(() => {
-        expect(store.getProjection('chat')?.ledger.runs['run_1']?.lifecycle).toBe('paused');
+        expect(store.getProjection(testChatId('chat'))?.ledger.runs[runId]?.lifecycle).toBe('paused');
         // A paused run is not streaming: the status alone would offer Send.
-        expect(store.getChatStatus('chat')).toBe('ready');
+        expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
         expect(stopOffered()).toBe(true);
       });
 
-      store.stopRun('chat', 'stop-button');
+      store.stopRun(testChatId('chat'), 'stop-button');
       expect(stopOffered()).toBe(true);
       await vi.waitFor(() => {
-        expect(store.getProjection('chat')?.ledger.runs['run_1']?.lifecycle).toBe('cancelled');
-        expect(store.isStopping('chat')).toBe(false);
+        expect(store.getProjection(testChatId('chat'))?.ledger.runs[runId]?.lifecycle).toBe('cancelled');
+        expect(store.isStopping(testChatId('chat'))).toBe(false);
       });
       expect(stopOffered()).toBe(false);
-      expect(Projection.selectOpenApprovals(store.getProjection('chat')!)).toEqual([]);
+      expect(Projection.selectOpenApprovals(store.getProjection(testChatId('chat'))!)).toEqual([]);
       expect(pendingAgentHostApprovals(session.messages)).toEqual([]);
-      expect(store.getChatStatus('chat')).toBe('ready');
+      expect(store.getChatStatus(testChatId('chat'))).toBe('ready');
       const cancels = host.hostCommand.mock.calls.filter(([command]) => command.type === 'cancel');
       /* The person's own Stop asks to take the turn back; the host keeps a committed turn as USER_STOPPED either way. */
-      expect(cancels.map(([command]) => command.payload)).toEqual([{ chatId: 'chat', runId: 'run_1', withdraw: true }]);
+      expect(cancels.map(([command]) => command.payload)).toEqual([
+        { chatId: testChatId('chat'), runId, withdraw: true },
+      ]);
       // The cancel's facts are logged as JSON text, which the desktop log keeps whole.
       const logged = info.mock.calls.find(([label]) => label === '[ChatSessionStore] host cancel');
       expect(typeof logged?.[1]).toBe('string');
       expect(JSON.parse(logged![1] as string)).toEqual({
-        chatId: 'chat',
-        runId: 'run_1',
+        chatId: testChatId('chat'),
+        runId,
         withdraw: true,
         commandId: cancels[0]![0].commandId,
         origin: 'stop-button',
@@ -373,7 +389,7 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
     } finally {
       unpublish();
       unobserve();
-      store.release('chat');
+      store.release(testChatId('chat'));
     }
   });
 });

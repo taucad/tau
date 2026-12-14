@@ -19,6 +19,7 @@ import type {
   ModelTransport,
   ToolRegistry,
 } from '#waist/ports.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 type Step = () => AsyncGenerator<ModelStreamEvent>;
 
@@ -45,7 +46,12 @@ const scriptedTransport = (steps: readonly Step[]): ModelTransport & { readonly 
 const readCalls = (...ids: readonly string[]): Step =>
   async function* () {
     for (const id of ids) {
-      yield { type: 'tool-input', toolCallId: id, toolName: 'read_file', input: { targetFile: `${id}.ts` } };
+      yield {
+        type: 'tool-input',
+        toolCallId: testToolCallId(id),
+        toolName: 'read_file',
+        input: { targetFile: `${id}.ts` },
+      };
     }
     yield { type: 'completed', stopReason: 'toolUse' };
   };
@@ -115,7 +121,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
     const session = await (async () => {
       let stop = (): void => undefined;
       const created = await createAgentSession({
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         runId: 'run-1',
         leaderEpoch: 'epoch-1',
         systemPrompt: 'system',
@@ -132,7 +138,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
       return created;
     })();
 
-    const outcome = await session.prompt({ id: 'user-1', role: 'user', content: 'Read the files.' });
+    const outcome = await session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'Read the files.' });
     const snapshot = await session.snapshot();
     const history = snapshot.messages;
     await session.close();
@@ -149,7 +155,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
     /* The next turn hands the provider that history as it stands: one result per call, each after its call. */
     const next = scriptedTransport([]);
     const sessionTwo = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
@@ -158,7 +164,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
       toolRegistry: slowReadRegistry,
       eventLog: await file.open(),
     });
-    await sessionTwo.prompt({ id: 'user-2', role: 'user', content: 'Carry on.' });
+    await sessionTwo.prompt({ id: testMessageId('user-2'), role: 'user', content: 'Carry on.' });
     await sessionTwo.close();
     const sent = shapeOf(next.requests[0]?.messages ?? []);
     for (const id of ids) {
@@ -189,7 +195,7 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
       ],
       invoke: async ({ toolCallId, input }) => {
         events.push(`start ${toolCallId}`);
-        if (toolCallId === 'write-2') {
+        if (toolCallId === testToolCallId('write-2')) {
           await secondHeld.promise;
         }
         // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the scripted calls below are the only inputs.
@@ -200,12 +206,12 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
     };
     const writes: Step = async function* () {
       for (const id of ['write-1', 'write-2', 'write-3']) {
-        yield { type: 'tool-input', toolCallId: id, toolName: 'create_file', input: { content: id } };
+        yield { type: 'tool-input', toolCallId: testToolCallId(id), toolName: 'create_file', input: { content: id } };
       }
       yield { type: 'completed', stopReason: 'toolUse' };
     };
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -215,7 +221,11 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
       eventLog: await file.open(),
     });
 
-    const prompt = session.prompt({ id: 'user-1', role: 'user', content: 'Write the file three times.' });
+    const prompt = session.prompt({
+      id: testMessageId('user-1'),
+      role: 'user',
+      content: 'Write the file three times.',
+    });
     /* The first write has committed, the second is running, the third waits for the second. */
     await vi.waitFor(
       () => {
@@ -243,10 +253,10 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
     );
     /* One result per call. The log holds them in the order they settled, so the withdrawn call's comes first. */
     expect(outputs.toSorted((left, right) => left.toolCallId.localeCompare(right.toolCallId))).toEqual([
-      { toolCallId: 'write-1', content: { success: true, wrote: 'write-1' }, isError: false },
-      { toolCallId: 'write-2', content: { success: true, wrote: 'write-2' }, isError: false },
+      { toolCallId: testToolCallId('write-1'), content: { success: true, wrote: 'write-1' }, isError: false },
+      { toolCallId: testToolCallId('write-2'), content: { success: true, wrote: 'write-2' }, isError: false },
       {
-        toolCallId: 'write-3',
+        toolCallId: testToolCallId('write-3'),
         content: { errorCode: 'USER_INTERRUPTED', message: 'Stopped before this call started. It was not applied.' },
         isError: true,
       },
@@ -255,7 +265,7 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
     /* The next turn hands the provider exactly one result per call, each after its call. */
     const next = scriptedTransport([]);
     const sessionTwo = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
@@ -264,7 +274,7 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
       toolRegistry: writeRegistry,
       eventLog: await file.open(),
     });
-    await sessionTwo.prompt({ id: 'user-2', role: 'user', content: 'Carry on.' });
+    await sessionTwo.prompt({ id: testMessageId('user-2'), role: 'user', content: 'Carry on.' });
     await sessionTwo.close();
     const sent = shapeOf(next.requests[0]?.messages ?? []);
     for (const id of ['write-1', 'write-2', 'write-3']) {

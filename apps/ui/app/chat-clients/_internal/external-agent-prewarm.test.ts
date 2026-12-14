@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentChannelClient } from '@taucad/agent-host';
 import type { CadAgentExecution } from '@taucad/chat';
@@ -21,8 +22,8 @@ describe('prewarmExternalAgent (WP-18)', () => {
   it('asks the agent host for the chat session once per selection, then closes its channel', async () => {
     const { dial, prewarm, close } = fakeDial();
 
-    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: claude }, dial);
-    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: claude }, dial);
+    await prewarmExternalAgent({ projectId: 'p', chatId: testChatId('c'), execution: claude }, dial);
+    await prewarmExternalAgent({ projectId: 'p', chatId: testChatId('c'), execution: claude }, dial);
 
     expect(dial).toHaveBeenCalledTimes(1);
     expect(prewarm).toHaveBeenCalledWith({
@@ -31,35 +32,46 @@ describe('prewarmExternalAgent (WP-18)', () => {
     });
     expect(close).toHaveBeenCalledTimes(1);
 
-    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: { ...claude, agentId: 'codex' } }, dial);
+    await prewarmExternalAgent(
+      { projectId: 'p', chatId: testChatId('c'), execution: { ...claude, agentId: 'codex' } },
+      dial,
+    );
     expect(dial).toHaveBeenCalledTimes(2);
   });
 
   it('asks nothing for a Tau turn, and swallows a host it cannot reach', async () => {
     const { dial } = fakeDial();
-    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: tau }, dial);
+    await prewarmExternalAgent({ projectId: 'p', chatId: testChatId('c'), execution: tau }, dial);
     expect(dial).not.toHaveBeenCalled();
 
     const unreachable = vi.fn(async () => {
       throw new Error('unreachable');
     });
     await expect(
-      prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: claude }, unreachable),
+      prewarmExternalAgent({ projectId: 'p', chatId: testChatId('c'), execution: claude }, unreachable),
     ).resolves.toBeUndefined();
   });
 
   it('opens no session on the daemon that served the page when its folder is not the project’s', async () => {
     const origin: CadAgentExecution = { ...claude, hostId: 'origin' };
     const refused = fakeDial();
-    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: origin }, refused.dial, async () => {
-      throw new Error('This Tau host works in /served/lamp.');
-    });
+    await prewarmExternalAgent(
+      { projectId: 'p', chatId: testChatId('c'), execution: origin },
+      refused.dial,
+      async () => {
+        throw new Error('This Tau host works in /served/lamp.');
+      },
+    );
     expect(refused.dial).not.toHaveBeenCalled();
 
     resetExternalAgentPrewarm();
     const served = fakeDial();
     const servesProject = vi.fn(async () => undefined);
-    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: origin }, served.dial, servesProject);
+    await prewarmExternalAgent(
+      { projectId: 'p', chatId: testChatId('c'), execution: origin },
+      served.dial,
+      servesProject,
+    );
     expect(servesProject).toHaveBeenCalledWith('p');
     expect(served.prewarm).toHaveBeenCalledTimes(1);
   });

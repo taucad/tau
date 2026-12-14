@@ -1,4 +1,5 @@
 import process from 'node:process';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installApiUnhandledRejectionHandler } from '#api-unhandled-rejection-handler.js';
@@ -27,13 +28,13 @@ describe('installApiUnhandledRejectionHandler', () => {
     uninstall = installApiUnhandledRejectionHandler();
 
     expect(() => {
-      emitUnhandledRejection(new ChatAbortError('chat_123'));
+      emitUnhandledRejection(new ChatAbortError(chatIdSchema.parse('chat_123')));
     }).not.toThrow();
   });
 
   it('should suppress tracked generic AbortError rejections', () => {
     uninstall = installApiUnhandledRejectionHandler();
-    registerChatAbort('chat_123');
+    registerChatAbort(chatIdSchema.parse('chat_123'));
 
     const error = new Error('The operation was aborted');
     error.name = 'AbortError';

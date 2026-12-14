@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startEnvironmentHost } from '#runtime/environment.fixture.js';
 import type { EnvironmentHostFixture } from '#runtime/environment.fixture.js';
@@ -131,7 +132,7 @@ describe('GlobalChatFlushGuard', () => {
 
   it('flushes a single live chat session on visibility hidden', () => {
     const { store } = renderWithStore();
-    const session = store.acquire('chat_alpha', 'project_test');
+    const session = store.acquire(testChatId('chat_alpha'), 'project_test');
     const { persistenceSend, draftSend } = spyOnActorSends(session);
 
     dispatchVisibilityHidden();
@@ -142,7 +143,7 @@ describe('GlobalChatFlushGuard', () => {
 
   it('fans out composer flushNow to every live chat session', () => {
     const { store } = renderWithStore();
-    const sessions = ['chat_a', 'chat_b', 'chat_c'].map((id) => {
+    const sessions = [testChatId('chat_a'), testChatId('chat_b'), testChatId('chat_c')].map((id) => {
       const session = store.acquire(id, 'project_test');
       return spyOnActorSends(session);
     });
@@ -157,10 +158,10 @@ describe('GlobalChatFlushGuard', () => {
 
   it('does not flush sessions that have been released before the close event', () => {
     const { store } = renderWithStore();
-    const a = spyOnActorSends(store.acquire('chat_a', 'project_test'));
-    const b = spyOnActorSends(store.acquire('chat_b', 'project_test'));
+    const a = spyOnActorSends(store.acquire(testChatId('chat_a'), 'project_test'));
+    const b = spyOnActorSends(store.acquire(testChatId('chat_b'), 'project_test'));
 
-    store.release('chat_b');
+    store.release(testChatId('chat_b'));
     // Release flushes its own draft so the last keystroke is kept; only the close event's fan-out is under test.
     b.draftSend.mockClear();
 
@@ -176,7 +177,7 @@ describe('GlobalChatFlushGuard', () => {
    * producer guard must not begin another chat upload on pagehide. */
   it('does not start a fresh chat flush on pagehide', () => {
     const { store } = renderWithStore();
-    const session = store.acquire('chat_alpha', 'project_test');
+    const session = store.acquire(testChatId('chat_alpha'), 'project_test');
     const { persistenceSend, draftSend } = spyOnActorSends(session);
 
     globalThis.dispatchEvent(new Event('pagehide'));

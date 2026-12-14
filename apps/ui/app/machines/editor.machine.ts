@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { setup, types } from 'xstate';
 import type { ActorRefFrom, EnqueueObject, SystemRegistry } from 'xstate';
 import { idPrefix } from '@taucad/types/constants';
@@ -109,8 +110,8 @@ export type EditorStateContext = {
    */
   activePaneId: string | undefined;
   /** Route-requested chat selection. Validated before it becomes focused. */
-  requestedChatId: string | undefined;
-  focusedChatId: string | undefined;
+  requestedChatId: ChatId | undefined;
+  focusedChatId: ChatId | undefined;
   /** Panel layout state (open/close, sizes, mobile tab) */
   panelState: PanelState;
   /** Device-local file sidebar pixel widths, keyed by project path. */
@@ -152,7 +153,7 @@ type PendingOpenFile = Readonly<{
  */
 type EditorStateMachineInput = {
   projectId: string;
-  requestedChatId?: string;
+  requestedChatId?: ChatId;
 };
 
 /**
@@ -174,13 +175,13 @@ export type EditorStateEvent =
   | { type: 'renameFile'; oldPath: string; newPath: string }
   | { type: 'closeAll' }
   // Chat operations
-  | { type: 'setRequestedChatId'; chatId: string | undefined }
+  | { type: 'setRequestedChatId'; chatId: ChatId | undefined }
   /* A chat the caller already knows exists (freshly created, or listed in the
    * loaded chat list). Focused synchronously — routing it through
    * `setRequestedChatId` would re-enter `ensuringFocusedChat` and flash the
    * chat pane's skeleton on every switch. */
-  | { type: 'focusKnownChat'; chatId: string }
-  | { type: 'setFocusedChatId'; chatId: string | undefined }
+  | { type: 'focusKnownChat'; chatId: ChatId }
+  | { type: 'setFocusedChatId'; chatId: ChatId | undefined }
   // Panel operations
   | { type: 'setPanelState'; panelState: PartialDeep<PanelState> }
   // Browser-local presentation only; portable arrangement belongs to workbench records.
@@ -192,7 +193,7 @@ export type EditorStateEvent =
   | { type: 'editorStateRetrieved'; state: EditorState | undefined }
   // Emitted by `ensureFocusedChatActor` when the focused-chat invariant
   // has been re-established.
-  | { type: 'focusedChatEnsured'; focusedChatId: string }
+  | { type: 'focusedChatEnsured'; focusedChatId: ChatId }
   | { type: 'focusedChatDeferred'; focusedChatId?: undefined }
   // User-initiated retry from `<FocusedChatErrorPanel>` after
   // `ensureFocusedChatActor` rejected.
@@ -356,10 +357,16 @@ const materialiseOpenFileActor = fromSafeAsync<void, { path: string; materialise
  * the parent as events — values without a `type` discriminator crash
  * XState's `isErrorActorEvent` macrostep.
  */
-const ensureFocusedChatActor = fromSafeAsync<
-  { type: 'focusedChatEnsured'; focusedChatId: string } | { type: 'focusedChatDeferred'; focusedChatId?: undefined },
-  { projectId: string; requestedChatId: string | undefined; persistedChatId: string | undefined }
->(async () => {
+type EnsureFocusedChatOutput =
+  | { type: 'focusedChatEnsured'; focusedChatId: ChatId }
+  | { type: 'focusedChatDeferred'; focusedChatId?: undefined };
+type EnsureFocusedChatInput = {
+  projectId: string;
+  requestedChatId: ChatId | undefined;
+  persistedChatId: ChatId | undefined;
+};
+
+const ensureFocusedChatActor = fromSafeAsync<EnsureFocusedChatOutput, EnsureFocusedChatInput>(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
 

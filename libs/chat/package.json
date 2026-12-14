@@ -169,6 +169,7 @@
   },
   "dependencies": {
     "@taucad/bundler-core": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",

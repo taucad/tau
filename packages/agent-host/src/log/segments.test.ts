@@ -1,3 +1,4 @@
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 import { mergeLogSegments, mergeSegmentsUpTo, parseLogSegments } from '#log/segments.js';
 import { serializeLogEvent } from '#log/serialization.js';
@@ -13,7 +14,7 @@ const record = (input: { leaderEpoch: string; sequence: number; recordedAt: stri
   runId: `run-${input.leaderEpoch}`,
   type: 'message.appended',
   message: {
-    id: `${input.leaderEpoch}-${String(input.sequence)}`,
+    id: testMessageId(`${input.leaderEpoch}-${String(input.sequence)}`),
     role: 'user',
     content: input.text,
   },

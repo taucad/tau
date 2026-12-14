@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { toast } from '@taucad/ui/components/sonner';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { useChats } from '#hooks/use-chats.js';
 import { useProject } from '#hooks/use-project.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';
@@ -70,7 +69,7 @@ export function RevisionConflictChat(): undefined {
         name: 'Resolve conflict',
         messages: [message],
         startupRequest: {
-          id: generatePrefixedId(idPrefix.request),
+          id: generateChatStartupRequestId(),
           kind: 'regenerate-tail',
           messageId: message.id,
           message,

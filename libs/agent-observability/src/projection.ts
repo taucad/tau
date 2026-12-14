@@ -5,6 +5,7 @@ import { contentRedactor } from '#content-redaction.js';
 import { contentScales, rootContent, sectionCoverage, toolContent } from '#host-content.js';
 import type { CheckLine, ContentScale, DesignReader } from '#host-content.js';
 import { canonicalEvidence, contractId, evidenceDigest, sha256Hex } from '#identity.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /*
  * Host turn projection (blueprint T09).
@@ -33,14 +34,14 @@ import { canonicalEvidence, contractId, evidenceDigest, sha256Hex } from '#ident
  */
 
 /** A committed row's identity. @public */
-export type ProjectedSource = Readonly<{ chatId: string; leaderEpoch: string; sequence: number }>;
+export type ProjectedSource = Readonly<{ chatId: ChatId; leaderEpoch: string; sequence: number }>;
 
 /** How a run or tool call ended. @public */
 export type ProjectedOutcome = 'completed' | 'cancelled' | 'failed' | 'abandoned' | 'unknown';
 
 /** What a run's committed rows say about it, as the host's turn observation reports it. @public */
 export type ProjectedRun = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   runId: string;
   termination: ProjectedOutcome;
   tools: ReadonlyArray<

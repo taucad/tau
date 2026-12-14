@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatRatingPath, createChatRatingStore, undeliveredRatings } from '#db/chat-rating-store.js';
 import { composerRecordPaths } from '#db/composer-record-store.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 const fixture = () => {
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -22,7 +23,7 @@ const fixture = () => {
   return { files, client, path, open: () => createChatRatingStore(client, path, mutex.run.bind(mutex)) };
 };
 
-const run = { chatId: 'chat', runId: 'run1' };
+const run = { chatId: chatIdSchema.parse('chat'), runId: 'run1' };
 
 describe('chat rating store', () => {
   it('should keep the record beside the project composer records', () => {
@@ -71,22 +72,24 @@ describe('chat rating store', () => {
   it('should list undelivered ratings oldest first until each is marked delivered', async () => {
     const f = fixture();
     const store = f.open();
-    await store.rate({ chatId: 'other', runId: 'run2' }, 'positive', 20);
+    await store.rate({ chatId: chatIdSchema.parse('other'), runId: 'run2' }, 'positive', 20);
     await store.rate(run, 'negative', 10);
 
     expect(undeliveredRatings(await store.read()).map(({ run: rated }) => rated)).toEqual([
       run,
-      { chatId: 'other', runId: 'run2' },
+      { chatId: chatIdSchema.parse('other'), runId: 'run2' },
     ]);
 
     await store.markDelivered(run);
     f.client.writeFile.mockClear();
     await store.markDelivered(run);
-    await store.markDelivered({ chatId: 'chat', runId: 'unrated' });
+    await store.markDelivered({ chatId: chatIdSchema.parse('chat'), runId: 'unrated' });
 
     expect(f.client.writeFile).not.toHaveBeenCalled();
     const after = await f.open().read();
-    expect(undeliveredRatings(after).map(({ run: rated }) => rated)).toEqual([{ chatId: 'other', runId: 'run2' }]);
+    expect(undeliveredRatings(after).map(({ run: rated }) => rated)).toEqual([
+      { chatId: chatIdSchema.parse('other'), runId: 'run2' },
+    ]);
     expect(after.chats['chat']?.['run1']).toEqual({ value: 'negative', at: 10, delivered: true });
   });
 
@@ -112,7 +115,7 @@ describe('chat rating store', () => {
     for (const [index, bytes] of unreadable.entries()) {
       f.files.set(f.path, bytes);
       // oxlint-disable-next-line eslint/no-await-in-loop -- each record is lost after the previous one was replaced.
-      await f.open().rate({ chatId: 'chat', runId: `run${index}` }, 'positive', index);
+      await f.open().rate({ chatId: chatIdSchema.parse('chat'), runId: `run${index}` }, 'positive', index);
     }
 
     expect(f.files.get(`${f.path}.unreadable`)).toEqual(unreadable[0]);
@@ -145,6 +148,30 @@ describe('chat rating store', () => {
 
   /* W8b: a record a newer version of the page wrote is read as far as this version understands it: its entries in the
    * shape this version knows, without the fields it does not. */
+  it('should keep the ratings of a chat stored under an id no host accepts, undelivered, and list every other (OQ-B5)', async () => {
+    const f = fixture();
+    f.files.set(
+      f.path,
+      new TextEncoder().encode(
+        JSON.stringify({
+          version: 1,
+          chats: { 'my chat': { run1: { value: 'positive', at: 10 } }, chat: { run2: { value: 'negative', at: 11 } } },
+        }),
+      ),
+    );
+    const store = f.open();
+    const record = await store.read();
+
+    expect(undeliveredRatings(record).map(({ run: rated }) => rated)).toEqual([
+      { chatId: chatIdSchema.parse('chat'), runId: 'run2' },
+    ]);
+    expect(record.chats['my chat']).toEqual({ run1: { value: 'positive', at: 10 } });
+    await expect(store.forgetChat('my chat')).resolves.toEqual({
+      version: 1,
+      chats: { chat: { run2: { value: 'negative', at: 11 } } },
+    });
+  });
+
   it('should read a record from a newer version as far as this version understands it', async () => {
     const f = fixture();
     f.files.set(
@@ -185,7 +212,9 @@ describe('chat rating store', () => {
     f.files.set(f.path, bytes);
     const store = f.open();
 
-    await expect(store.rate({ chatId: 'chat', runId: 'run2' }, 'negative', 20)).rejects.toThrow(/newer/u);
+    await expect(store.rate({ chatId: chatIdSchema.parse('chat'), runId: 'run2' }, 'negative', 20)).rejects.toThrow(
+      /newer/u,
+    );
     await expect(store.markDelivered(run)).rejects.toThrow(/newer/u);
     await expect(store.forgetChat('chat')).rejects.toThrow(/newer/u);
     const standing = await store.rate(run, 'negative', 30);
@@ -200,7 +229,7 @@ describe('chat rating store', () => {
     const f = fixture();
     const store = f.open();
     await store.rate(run, 'negative', 10);
-    await store.rate({ chatId: 'other', runId: 'run2' }, 'positive', 20);
+    await store.rate({ chatId: chatIdSchema.parse('other'), runId: 'run2' }, 'positive', 20);
 
     await store.forgetChat('chat');
     f.client.writeFile.mockClear();

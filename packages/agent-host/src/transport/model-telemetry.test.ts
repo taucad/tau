@@ -9,10 +9,11 @@ import {
 import { modelTelemetryParent, modelTelemetrySubject } from '#transport/model-telemetry.js';
 import type { ModelTelemetryParent, ModelTelemetrySeam, ModelTelemetrySubject } from '#transport/model-telemetry.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
+import { testChatId, testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
-  attemptId: 'attempt-fixture-1',
-  chatId: 'chat-fixture-1',
+  attemptId: testModelAttemptId('attempt-fixture-1'),
+  chatId: testChatId('chat-fixture-1'),
   invocationPurpose: 'generation',
   modelId: 'fixture-model',
   providerKind: 'vertexai',
@@ -23,7 +24,7 @@ const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamReques
     workspacePrompt: 'workspace',
     dynamicPrompt: 'dynamic',
   }),
-  messages: [{ id: 'user-1', role: 'user', content: 'hello' }],
+  messages: [{ id: testMessageId('user-1'), role: 'user', content: 'hello' }],
   tools: [],
   signal: new AbortController().signal,
   ...overrides,
@@ -110,7 +111,7 @@ describe('modelTelemetrySubject', () => {
     const subject = modelTelemetrySubject(request());
 
     expect(subject).toEqual({
-      attemptId: 'attempt-fixture-1',
+      attemptId: testModelAttemptId('attempt-fixture-1'),
       chatId: 'chat-fixture-1',
       invocationPurpose: 'generation',
       modelId: 'fixture-model',
@@ -210,8 +211,10 @@ describe('the gateway transport with a telemetry seam', () => {
       telemetry: { parentFor },
     });
 
-    await collect(transport.stream(request({ attemptId: 'attempt-a' })));
-    await collect(transport.stream(request({ attemptId: 'attempt-b', invocationPurpose: 'compaction' })));
+    await collect(transport.stream(request({ attemptId: testModelAttemptId('attempt-a') })));
+    await collect(
+      transport.stream(request({ attemptId: testModelAttemptId('attempt-b'), invocationPurpose: 'compaction' })),
+    );
 
     expect(parentFor).toHaveBeenCalledTimes(2);
     expect(parentFor.mock.calls.map(([subject]) => [subject.attemptId, subject.invocationPurpose])).toEqual([

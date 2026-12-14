@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foreignRunStaleMilliseconds } from '@taucad/agent-host';
 import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
@@ -42,7 +43,7 @@ describe('the run-elsewhere clock (XD3)', () => {
     };
     const setTimer = vi.spyOn(globalThis, 'setTimeout');
     const listener = vi.fn();
-    const unsubscribe = subscribeRunElsewhere(source, 'chat-1', listener);
+    const unsubscribe = subscribeRunElsewhere(source, testChatId('chat-1'), listener);
     const armed = setTimer.mock.calls.length;
 
     for (let chunk = 0; chunk < 20; chunk++) {

@@ -674,7 +674,8 @@ export const writePendingPermanentDelete = async (row: PendingPermanentDeleteRow
         { once: true },
       );
     });
-    const operationId = `req_e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    /* An operation id as the library mints it (`op_` and 21 letters or digits): a replay refuses any other (ID2). */
+    const operationId = `op_e2e${`${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`.padEnd(18, '0').slice(0, 18)}`;
     try {
       await new Promise<void>((resolve, reject) => {
         const transaction = db.transaction(['projectLibraryStates', 'pendingProjectOperations'], 'readwrite');

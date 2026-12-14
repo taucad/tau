@@ -34,6 +34,8 @@ import {
   start,
   until,
 } from '#browser/leadership.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 afterEach(closeLaunchers);
 
@@ -52,9 +54,9 @@ describe('browser leadership', () => {
     const leader = launch(fileSystem, 'tab-leader');
     const follower = launch(fileSystem, 'tab-follower');
     const foreign = launch(fileSystem, 'tab-foreign', { build: 'older-build' });
-    const chatId = 'chat-close-plan';
+    const chatId = testChatId('chat-close-plan');
     expect(follower.stoppability(chatId)).toBe('background-window');
-    expect(await start(leader, chatId, 'run-close-plan')).toMatchObject({ status: 'applied' });
+    expect(await start(leader, chatId, testRunId('run-close-plan'))).toMatchObject({ status: 'applied' });
     expect(leader.stoppability(chatId)).toBe('stoppable');
     await follower.read({ chatId, cursor: 0, limit: 16, maxBytes: 1_048_576, signal: AbortSignal.timeout(50) });
     await foreign.read({ chatId, cursor: 0, limit: 16, maxBytes: 1_048_576, signal: AbortSignal.timeout(50) });
@@ -68,9 +70,9 @@ describe('browser leadership', () => {
     const fileSystem = memoryFileSystem();
     const tabA = launch(fileSystem, 'tab-a');
     const tabB = launch(fileSystem, 'tab-b');
-    expect(await start(tabA, 'chat-1', 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await start(tabA, testChatId('chat-1'), testRunId('run-1'))).toMatchObject({ status: 'applied' });
 
-    const answer = await cancel(tabB, 'chat-1', 'run-1');
+    const answer = await cancel(tabB, testChatId('chat-1'), testRunId('run-1'));
 
     /* The holder ran it, under its term: a tab that never heard the holder answers PEER_UNRESPONSIVE at the bound. */
     expect(answer).toMatchObject({ status: 'applied', generation: 1 });
@@ -83,16 +85,16 @@ describe('browser leadership', () => {
     const tabB = launch(fileSystem, 'tab-b');
     let answered = false;
     const reading = (async () => {
-      const answer = await tabB.read({ chatId: 'chat-o', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+      const answer = await tabB.read({ chatId: testChatId('chat-o'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
       answered = true;
       return answer;
     })();
     await wait(50);
 
-    expect(await start(tabA, 'chat-o', 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await start(tabA, testChatId('chat-o'), testRunId('run-1'))).toMatchObject({ status: 'applied' });
 
     await until(() => answered, 100);
-    await expect(reading).resolves.toMatchObject({ status: 'batch', chatId: 'chat-o' });
+    await expect(reading).resolves.toMatchObject({ status: 'batch', chatId: testChatId('chat-o') });
   });
 
   /* RH-R1: a read takes no lock and creates nothing. */
@@ -100,7 +102,7 @@ describe('browser leadership', () => {
     const fileSystem = memoryFileSystem();
     const viewer = launch(fileSystem, 'tab-a');
     const read = await viewer.read({
-      chatId: 'chat-3',
+      chatId: testChatId('chat-3'),
       cursor: 0,
       limit: 16,
       maxBytes: 1_048_576,
@@ -108,7 +110,7 @@ describe('browser leadership', () => {
     });
     expect(read).toMatchObject({ status: 'batch', endCursor: 0 });
     expect(fileSystem.files.size).toBe(0);
-    expect(await heldLocks()).not.toContain(chatLeadershipNames(projectId, 'chat-3').lock);
+    expect(await heldLocks()).not.toContain(chatLeadershipNames(projectId, testChatId('chat-3')).lock);
   });
 
   /* RH-A9 (I32): a tab on another build never runs this build's command. */
@@ -116,8 +118,8 @@ describe('browser leadership', () => {
     const fileSystem = memoryFileSystem();
     const current = launch(fileSystem, 'tab-a');
     const older = launch(fileSystem, 'tab-b', { build: 'build-0' });
-    expect(await start(current, 'chat-5', 'run-1')).toMatchObject({ status: 'applied' });
-    expect(await cancel(older, 'chat-5', 'run-1')).toMatchObject({
+    expect(await start(current, testChatId('chat-5'), testRunId('run-1'))).toMatchObject({ status: 'applied' });
+    expect(await cancel(older, testChatId('chat-5'), testRunId('run-1'))).toMatchObject({
       status: 'refused',
       code: 'LEADER_VERSION_MISMATCH',
     });
@@ -133,7 +135,7 @@ describe('browser leadership binding', () => {
    * at the still-closing bound. */
   it('should claim again after a WRITER_LOCKED claim and keep the lock once one opens', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, 'chat-1');
+    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
     const answers: Array<string | undefined> = ['WRITER_LOCKED', 'WRITER_LOCKED', undefined];
     const { host, calls } = scriptedHost({
       claim: async () => {
@@ -142,7 +144,7 @@ describe('browser leadership binding', () => {
       },
     });
     const port = bindTab(host, { project });
-    port.reconcile('chat-1', { wait: false });
+    port.reconcile(testChatId('chat-1'), { wait: false });
     await until(() => calls.filter((call) => call === 'claim').length === 3);
     await wait(bindingDelays.claimRefusalRetry + 100);
     expect(calls.filter((call) => call === 'claim')).toHaveLength(3);
@@ -152,7 +154,7 @@ describe('browser leadership binding', () => {
 
   it('should release the lock when the claim is still refused at the bound', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, 'chat-1');
+    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
     const { host, calls } = scriptedHost({
       claim: async () => {
         calls.push('claim');
@@ -160,20 +162,20 @@ describe('browser leadership binding', () => {
       },
     });
     const port = bindTab(host, { project });
-    port.reconcile('chat-1', { wait: false });
+    port.reconcile(testChatId('chat-1'), { wait: false });
     await until(() => calls.includes('relinquish'));
     expect(calls.filter((call) => call === 'claim').length).toBeGreaterThan(1);
     await until(async () => {
       const held = await heldLocks();
       return !held.includes(lock);
     });
-    expect(port.role('chat-1').role).not.toBe('leader');
+    expect(port.role(testChatId('chat-1')).role).not.toBe('leader');
   });
 
   /* Finding 12: the next grantee never finds the OPFS handle still open. */
   it('should release the lock only after the writer is relinquished', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, 'chat-1');
+    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
     let open = (): void => undefined;
     const gate = new Promise<void>((resolve) => {
       open = resolve;
@@ -186,10 +188,10 @@ describe('browser leadership binding', () => {
     });
     const port = bindTab(host, { project });
     try {
-      port.reconcile('chat-1', { wait: false });
-      await until(() => port.role('chat-1').role === 'leader' && calls.includes('claim'));
+      port.reconcile(testChatId('chat-1'), { wait: false });
+      await until(() => port.role(testChatId('chat-1')).role === 'leader' && calls.includes('claim'));
 
-      port.quiescent('chat-1', true);
+      port.quiescent(testChatId('chat-1'), true);
       await until(() => calls.includes('relinquish'));
       await wait(50);
       expect(await heldLocks()).toContain(lock);
@@ -205,7 +207,7 @@ describe('browser leadership binding', () => {
   /* W6.r1 round 3: a follower that hears `released` finds the writer closed and the lock free. */
   it('should post its released heartbeat only after it relinquished the writer and let the lock go', async () => {
     const project = uniqueProject();
-    const names = chatLeadershipNames(project, 'chat-1');
+    const names = chatLeadershipNames(project, testChatId('chat-1'));
     let open = (): void => undefined;
     const gate = new Promise<void>((resolve) => {
       open = resolve;
@@ -227,10 +229,10 @@ describe('browser leadership binding', () => {
     });
     const port = bindTab(host, { project });
     try {
-      port.reconcile('chat-1', { wait: false });
-      await until(() => port.role('chat-1').role === 'leader' && calls.includes('claim'));
+      port.reconcile(testChatId('chat-1'), { wait: false });
+      await until(() => port.role(testChatId('chat-1')).role === 'leader' && calls.includes('claim'));
 
-      port.quiescent('chat-1', true);
+      port.quiescent(testChatId('chat-1'), true);
       await until(() => calls.includes('relinquish'));
       await wait(50);
       expect(heard).toEqual([]);
@@ -248,22 +250,22 @@ describe('browser leadership binding', () => {
   /* RH-A10 (EQ4, D10): M1's `paused` is quiescent, so a paused run holds no Web Lock. */
   it('should hold no Web Lock while its run is paused', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, 'chat-1');
+    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project });
-    port.reconcile('chat-1', { wait: false });
-    await until(() => port.role('chat-1').role === 'leader' && calls.includes('claim'));
+    port.reconcile(testChatId('chat-1'), { wait: false });
+    await until(() => port.role(testChatId('chat-1')).role === 'leader' && calls.includes('claim'));
     expect(await heldLocks()).toContain(lock);
 
     /* The run executes, then rests in `paused` awaiting a person's decision: M1 reports quiescent. */
-    port.quiescent('chat-1', false);
-    port.quiescent('chat-1', true);
+    port.quiescent(testChatId('chat-1'), false);
+    port.quiescent(testChatId('chat-1'), true);
 
     await until(async () => {
       const held = await heldLocks();
       return !held.includes(lock);
     });
-    expect(port.role('chat-1').role).toBe('none');
+    expect(port.role(testChatId('chat-1')).role).toBe('none');
   });
 
   /* Finding 6 (D-092, I15): a faulted chat is rebuilt on its next command, never left answering nothing. */
@@ -278,15 +280,17 @@ describe('browser leadership binding', () => {
       },
     });
     const port = bindTab(host, { project: uniqueProject() });
-    port.reconcile('chat-1', { wait: false });
+    port.reconcile(testChatId('chat-1'), { wait: false });
     await until(() => calls.includes('claim'));
 
     const answer = await Promise.race([
-      port.execute('chat-1', cancelCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0)),
+      port.execute(testChatId('chat-1'), cancelCommand(testCommandId('cmd-1'), testChatId('chat-1')), async () =>
+        applied(testCommandId('cmd-1'), 0),
+      ),
       wait(2000).then((): 'unanswered' => 'unanswered'),
     ]);
 
-    expect(answer).toMatchObject({ status: 'applied', commandId: 'cmd-1' });
+    expect(answer).toMatchObject({ status: 'applied', commandId: testCommandId('cmd-1') });
     expect(calls.filter((call) => call === 'execute')).toHaveLength(1);
   });
 
@@ -297,33 +301,40 @@ describe('browser leadership binding', () => {
     let faults = 1;
     const { host, calls } = scriptedHost({
       wakeReads: (chatId) => {
-        if (chatId === 'chat-a' && faults > 0) {
+        if (chatId === testChatId('chat-a') && faults > 0) {
           faults -= 1;
           throw new Error('A wake failed.');
         }
       },
     });
     const port = bindTab(host, { project });
-    port.reconcile('chat-b', { wait: false });
-    await until(() => port.role('chat-b').role === 'leader');
-    const locks = { a: chatLeadershipNames(project, 'chat-a').lock, b: chatLeadershipNames(project, 'chat-b').lock };
+    port.reconcile(testChatId('chat-b'), { wait: false });
+    await until(() => port.role(testChatId('chat-b')).role === 'leader');
+    const locks = {
+      a: chatLeadershipNames(project, testChatId('chat-a')).lock,
+      b: chatLeadershipNames(project, testChatId('chat-b')).lock,
+    };
 
-    port.reconcile('chat-a', { wait: false });
+    port.reconcile(testChatId('chat-a'), { wait: false });
     await until(() => faults === 0);
     await until(async () => {
       const held = await heldLocks();
       return !held.includes(locks.a);
     });
 
-    expect(port.role('chat-b').role).toBe('leader');
+    expect(port.role(testChatId('chat-b')).role).toBe('leader');
     expect(await heldLocks()).toContain(locks.b);
     const executed = calls.filter((call) => call === 'execute').length;
     await expect(
-      port.execute('chat-b', cancelCommand('cmd-b', 'chat-b'), async () => applied('cmd-b', 0)),
-    ).resolves.toMatchObject({ status: 'applied', commandId: 'cmd-b' });
+      port.execute(testChatId('chat-b'), cancelCommand(testCommandId('cmd-b'), testChatId('chat-b')), async () =>
+        applied(testCommandId('cmd-b'), 0),
+      ),
+    ).resolves.toMatchObject({ status: 'applied', commandId: testCommandId('cmd-b') });
     await expect(
-      port.execute('chat-a', cancelCommand('cmd-a', 'chat-a'), async () => applied('cmd-a', 0)),
-    ).resolves.toMatchObject({ status: 'applied', commandId: 'cmd-a' });
+      port.execute(testChatId('chat-a'), cancelCommand(testCommandId('cmd-a'), testChatId('chat-a')), async () =>
+        applied(testCommandId('cmd-a'), 0),
+      ),
+    ).resolves.toMatchObject({ status: 'applied', commandId: testCommandId('cmd-a') });
     expect(calls.filter((call) => call === 'execute')).toHaveLength(executed + 2);
   });
 
@@ -342,18 +353,18 @@ describe('browser leadership binding', () => {
       },
     });
     const port = bindTab(host, { project });
-    const leader = await playLeader(project, 'chat-r', 1);
-    const gate = port.relayLive!('chat-r', { replay: () => undefined }, []);
+    const leader = await playLeader(project, testChatId('chat-r'), 1);
+    const gate = port.relayLive!(testChatId('chat-r'), { replay: () => undefined }, []);
     const event = {
       type: 'text-start',
-      messageId: 'msg-1',
+      messageId: testMessageId('msg-1'),
       contentIndex: 0,
-      chatId: 'chat-r',
-      runId: 'run-1',
+      chatId: testChatId('chat-r'),
+      runId: testRunId('run-1'),
       sourceGeneration: 'generation-a',
     } as const;
     leader.heartbeat();
-    await until(() => port.role('chat-r').role === 'follower');
+    await until(() => port.role(testChatId('chat-r')).role === 'follower');
     const waiting = gate.admit(event);
 
     /* The release is heard, and the wake it orders throws: the leadership faults before it hears that no one holds. */
@@ -370,17 +381,21 @@ describe('browser leadership binding', () => {
    * for the successor, which admits it, instead of failing the send. */
   it('should re-forward a start a draining leader refused to its successor, which admits it', async () => {
     const project = uniqueProject();
-    const draining = await playLeader(project, 'chat-1', 1);
+    const draining = await playLeader(project, testChatId('chat-1'), 1);
     const port = bindTab(scriptedHost().host, { project });
-    const answered = port.execute('chat-1', startCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute(
+      testChatId('chat-1'),
+      startCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     draining.heartbeat();
     await until(() => draining.commands.length > 0);
 
-    draining.answer(draining.commands[0]!.corr, closedAnswer('cmd-1'));
+    draining.answer(draining.commands[0]!.corr, closedAnswer(testCommandId('cmd-1')));
     const early = await Promise.race([answered, wait(100).then((): 'waiting' => 'waiting')]);
     expect(early).toBe('waiting');
     draining.close();
-    const successor = await playLeader(project, 'chat-1', 2);
+    const successor = await playLeader(project, testChatId('chat-1'), 2);
     successor.heartbeat();
     await until(() => successor.commands.length > 0);
     /* The successor took it: a successor slower than the drain bound is still the one that answers. */
@@ -389,7 +404,7 @@ describe('browser leadership binding', () => {
     }, 100);
     await wait(bindingDelays.closedHostBound + 200);
     clearInterval(beat);
-    successor.answer(successor.commands[0]!.corr, applied('cmd-1', 2));
+    successor.answer(successor.commands[0]!.corr, applied(testCommandId('cmd-1'), 2));
 
     expect(await answered).toMatchObject({ status: 'applied', generation: 2 });
     successor.close();
@@ -398,20 +413,22 @@ describe('browser leadership binding', () => {
   /* W6.r1 round 4 (T3): when the draining leader lets the chat go, the start it refused runs here. */
   it('should run a start a draining leader refused here once that leader releases the chat', async () => {
     const project = uniqueProject();
-    const draining = await playLeader(project, 'chat-1', 1);
+    const draining = await playLeader(project, testChatId('chat-1'), 1);
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project });
-    const answered = port.execute('chat-1', startCommand('cmd-1', 'chat-1'), async (epoch) =>
-      applied('cmd-1', typeof epoch === 'number' ? epoch : 0),
+    const answered = port.execute(
+      testChatId('chat-1'),
+      startCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async (epoch) => applied(testCommandId('cmd-1'), typeof epoch === 'number' ? epoch : 0),
     );
     draining.heartbeat();
     await until(() => draining.commands.length > 0);
-    draining.answer(draining.commands[0]!.corr, closedAnswer('cmd-1'));
+    draining.answer(draining.commands[0]!.corr, closedAnswer(testCommandId('cmd-1')));
     await wait(50);
 
     draining.release();
 
-    expect(await answered).toMatchObject({ status: 'applied', commandId: 'cmd-1' });
+    expect(await answered).toMatchObject({ status: 'applied', commandId: testCommandId('cmd-1') });
     expect(calls).toContain('claim');
     expect(draining.commands).toHaveLength(1);
     draining.close();
@@ -420,16 +437,20 @@ describe('browser leadership binding', () => {
   /* W6.r1 round 4 (C11): with no release and no successor in time, the draining leader's refusal is the answer. */
   it("should answer a draining leader's refusal once its bound passes with no successor", async () => {
     const project = uniqueProject();
-    const draining = await playLeader(project, 'chat-1', 1);
+    const draining = await playLeader(project, testChatId('chat-1'), 1);
     const port = bindTab(scriptedHost().host, { project });
-    const answered = port.execute('chat-1', startCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute(
+      testChatId('chat-1'),
+      startCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     const beat = setInterval(() => {
       draining.heartbeat();
     }, 100);
     try {
       await until(() => draining.commands.length > 0);
 
-      draining.answer(draining.commands[0]!.corr, closedAnswer('cmd-1'));
+      draining.answer(draining.commands[0]!.corr, closedAnswer(testCommandId('cmd-1')));
 
       expect(await answered).toMatchObject({ status: 'refused', code: 'HOST_CLOSED' });
       expect(draining.commands).toHaveLength(1);
@@ -442,19 +463,23 @@ describe('browser leadership binding', () => {
   /* W6.r1 round 5 (W2): the wait is once: a successor that refuses HOST_CLOSED too is the answer, at once. */
   it("should answer a successor's HOST_CLOSED at once, without waiting again", async () => {
     const project = uniqueProject();
-    const draining = await playLeader(project, 'chat-1', 1);
+    const draining = await playLeader(project, testChatId('chat-1'), 1);
     const port = bindTab(scriptedHost().host, { project });
-    const answered = port.execute('chat-1', startCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute(
+      testChatId('chat-1'),
+      startCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     draining.heartbeat();
     await until(() => draining.commands.length > 0);
-    draining.answer(draining.commands[0]!.corr, closedAnswer('cmd-1'));
+    draining.answer(draining.commands[0]!.corr, closedAnswer(testCommandId('cmd-1')));
     await wait(50);
     draining.close();
-    const successor = await playLeader(project, 'chat-1', 2);
+    const successor = await playLeader(project, testChatId('chat-1'), 2);
     successor.heartbeat();
     await until(() => successor.commands.length > 0);
 
-    successor.answer(successor.commands[0]!.corr, closedAnswer('cmd-1'));
+    successor.answer(successor.commands[0]!.corr, closedAnswer(testCommandId('cmd-1')));
 
     expect(await within(answered, bindingDelays.closedHostBound / 2)).toMatchObject({
       status: 'refused',
@@ -467,18 +492,22 @@ describe('browser leadership binding', () => {
    * keeps the chat leaves its bound armed, so the write is still answered. */
   it('should still answer a write waiting on a draining holder after a reconcile asks for the lock', async () => {
     const project = uniqueProject();
-    const draining = await playLeader(project, 'chat-1', 1);
+    const draining = await playLeader(project, testChatId('chat-1'), 1);
     const port = bindTab(scriptedHost().host, { project });
-    const answered = port.execute('chat-1', startCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute(
+      testChatId('chat-1'),
+      startCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     const beat = setInterval(() => {
       draining.heartbeat();
     }, 100);
     try {
       await until(() => draining.commands.length > 0);
-      draining.answer(draining.commands[0]!.corr, closedAnswer('cmd-1'));
+      draining.answer(draining.commands[0]!.corr, closedAnswer(testCommandId('cmd-1')));
       await wait(50);
 
-      port.reconcile('chat-1', { wait: true });
+      port.reconcile(testChatId('chat-1'), { wait: true });
 
       expect(await within(answered, bindingDelays.closedHostBound * 2)).toMatchObject({
         status: 'refused',
@@ -493,20 +522,24 @@ describe('browser leadership binding', () => {
   /* W6.r1 round 5 (W4): once the bound answered a write, it is gone: a later successor is sent nothing. */
   it('should send a later successor nothing once the bound answered the write', async () => {
     const project = uniqueProject();
-    const draining = await playLeader(project, 'chat-1', 1);
+    const draining = await playLeader(project, testChatId('chat-1'), 1);
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project });
-    const answered = port.execute('chat-1', startCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute(
+      testChatId('chat-1'),
+      startCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     const beat = setInterval(() => {
       draining.heartbeat();
     }, 100);
     await until(() => draining.commands.length > 0);
-    draining.answer(draining.commands[0]!.corr, closedAnswer('cmd-1'));
+    draining.answer(draining.commands[0]!.corr, closedAnswer(testCommandId('cmd-1')));
     expect(await answered).toMatchObject({ status: 'refused', code: 'HOST_CLOSED' });
     clearInterval(beat);
     draining.close();
 
-    const successor = await playLeader(project, 'chat-1', 2);
+    const successor = await playLeader(project, testChatId('chat-1'), 2);
     const successorBeat = setInterval(() => {
       successor.heartbeat();
     }, 100);
@@ -522,7 +555,7 @@ describe('browser leadership binding', () => {
    * successor is heard, instead of leaving them parked on the holder that went silent. */
   it('should wake parked reads when a successor is heard after the holder went silent', async () => {
     const project = uniqueProject();
-    const holder = await playLeader(project, 'chat-1', 1);
+    const holder = await playLeader(project, testChatId('chat-1'), 1);
     let wakes = 0;
     const { host } = scriptedHost({
       wakeReads: () => {
@@ -530,16 +563,20 @@ describe('browser leadership binding', () => {
       },
     });
     const port = bindTab(host, { project });
-    const answered = port.execute('chat-1', cancelCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute(
+      testChatId('chat-1'),
+      cancelCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     holder.heartbeat();
     await until(() => holder.commands.length > 0);
-    holder.answer(holder.commands[0]!.corr, applied('cmd-1', 1));
+    holder.answer(holder.commands[0]!.corr, applied(testCommandId('cmd-1'), 1));
     await answered;
     const before = wakes;
     holder.heartbeat();
 
     holder.close();
-    const successor = await playLeader(project, 'chat-1', 2);
+    const successor = await playLeader(project, testChatId('chat-1'), 2);
     successor.heartbeat();
 
     /* Well inside the heartbeat bound, so only hearing the successor can have woken them. */
@@ -551,11 +588,15 @@ describe('browser leadership binding', () => {
    * steals from a leader that heartbeats while it was frozen. */
   it('should not steal when this tab thaws with a pending command while the leader heartbeats', async () => {
     const project = uniqueProject();
-    const leader = await playLeader(project, 'chat-1');
+    const leader = await playLeader(project, testChatId('chat-1'));
     const clock = new StepClock();
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project, clock });
-    const answered = port.execute('chat-1', cancelCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const answered = port.execute(
+      testChatId('chat-1'),
+      cancelCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     leader.heartbeat();
     await until(() => leader.commands.length > 0);
 
@@ -563,7 +604,7 @@ describe('browser leadership binding', () => {
     clock.set(clock.now() + 10_000);
     await wait(20);
     leader.heartbeat();
-    leader.answer(leader.commands[0]!.corr, applied('cmd-1', 1));
+    leader.answer(leader.commands[0]!.corr, applied(testCommandId('cmd-1'), 1));
 
     expect(await answered).toMatchObject({ status: 'applied', generation: 1 });
     expect(leader.stolen()).toBe(false);
@@ -580,7 +621,7 @@ describe('browser leadership read logging', () => {
     vi.restoreAllMocks();
   });
 
-  const readInput = (chatId: string, signal?: AbortSignal): ReadInput => ({
+  const readInput = (chatId: ChatId, signal?: AbortSignal): ReadInput => ({
     chatId,
     cursor: 0,
     limit: 16,
@@ -617,7 +658,7 @@ describe('browser leadership read logging', () => {
     });
     const port = bindTab(host, { project: uniqueProject() });
     const reader = new AbortController();
-    const answered = port.read(readInput('chat-1', reader.signal), async () => {
+    const answered = port.read(readInput(testChatId('chat-1'), reader.signal), async () => {
       throw new Error('The scripted read serves no local answer.');
     });
     await until(() => reading);
@@ -639,11 +680,11 @@ describe('browser leadership read logging', () => {
     });
     const port = bindTab(host, { project: uniqueProject() });
 
-    const answer = await port.read(readInput('chat-1', new AbortController().signal), async () => {
+    const answer = await port.read(readInput(testChatId('chat-1'), new AbortController().signal), async () => {
       throw new Error('The scripted read serves no local answer.');
     });
 
-    expect(answer).toEqual({ status: 'refused', chatId: 'chat-1', reason: 'owner-fenced' });
+    expect(answer).toEqual({ status: 'refused', chatId: testChatId('chat-1'), reason: 'owner-fenced' });
     expect(spies.error).toHaveBeenCalledWith('[agent-host leadership] a read failed', 'chat-1', failure);
     expect(spies.debug).not.toHaveBeenCalled();
   });
@@ -651,7 +692,7 @@ describe('browser leadership read logging', () => {
   it('should log a forwarded read at debug when this tab stops leading while serving it', async () => {
     const spies = consoleSpies();
     const project = uniqueProject();
-    const names = chatLeadershipNames(project, 'chat-1');
+    const names = chatLeadershipNames(project, testChatId('chat-1'));
     let serving = false;
     const { host, calls } = scriptedHost({
       read: async (input) => {
@@ -660,22 +701,22 @@ describe('browser leadership read logging', () => {
       },
     });
     const port = bindTab(host, { project });
-    port.reconcile('chat-1', { wait: false });
-    await until(() => port.role('chat-1').role === 'leader' && calls.includes('claim'));
+    port.reconcile(testChatId('chat-1'), { wait: false });
+    await until(() => port.role(testChatId('chat-1')).role === 'leader' && calls.includes('claim'));
     const follower = new BroadcastChannel(names.channel);
     try {
       follower.postMessage({
         wire: agentWireVersion,
         build: 'build-1',
         kind: 'es',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         sender: 'tab-a',
-        epoch: port.role('chat-1').epoch,
-        body: { corr: 'read-1', request: { chatId: 'chat-1', cursor: 0, limit: 16, maxBytes: 1_048_576 } },
+        epoch: port.role(testChatId('chat-1')).epoch,
+        body: { corr: 'read-1', request: { chatId: testChatId('chat-1'), cursor: 0, limit: 16, maxBytes: 1_048_576 } },
       });
       await until(() => serving);
 
-      port.quiescent('chat-1', true);
+      port.quiescent(testChatId('chat-1'), true);
 
       await until(() => spies.debug.mock.calls.length > 0);
       expect(spies.debug).toHaveBeenCalledWith('[agent-host leadership] a forwarded read was aborted', 'chat-1');
@@ -688,16 +729,20 @@ describe('browser leadership read logging', () => {
   /* D17: a reader that lets go of a forwarded read is answered from here, and the local read's abort is that answer. */
   it('should reject a forwarded read its reader aborted with the local abort, not leave it unanswered', async () => {
     const project = uniqueProject();
-    const holder = await playLeader(project, 'chat-1');
+    const holder = await playLeader(project, testChatId('chat-1'));
     const { host } = scriptedHost();
     const port = bindTab(host, { project });
-    const command = port.execute('chat-1', cancelCommand('cmd-1', 'chat-1'), async () => applied('cmd-1', 0));
+    const command = port.execute(
+      testChatId('chat-1'),
+      cancelCommand(testCommandId('cmd-1'), testChatId('chat-1')),
+      async () => applied(testCommandId('cmd-1'), 0),
+    );
     holder.heartbeat();
     await until(() => holder.commands.length > 0);
-    holder.answer(holder.commands[0]!.corr, applied('cmd-1', 1));
+    holder.answer(holder.commands[0]!.corr, applied(testCommandId('cmd-1'), 1));
     await command;
     const reader = new AbortController();
-    const answered = port.read(readInput('chat-1', reader.signal), async () => {
+    const answered = port.read(readInput(testChatId('chat-1'), reader.signal), async () => {
       throw new DOMException('The read was aborted.', 'AbortError');
     });
     holder.heartbeat();

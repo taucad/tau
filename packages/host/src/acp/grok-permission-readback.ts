@@ -5,6 +5,7 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { promisify } from 'node:util';
 import type { RequestPermissionRequest } from '@agentclientprotocol/sdk';
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import type { ProviderPermissionObservation } from '@taucad/agent-host/wire';
 import { parse } from 'smol-toml';
 import { z } from 'zod';
@@ -280,10 +281,11 @@ export const createGrokPermissionReadback = (options: {
         return undefined;
       }
 
-      const { toolCallId } = request.toolCall;
-      if (toolCallId.length === 0 || toolCallId.length > 512) {
+      const parsedCallId = toolCallIdSchema.safeParse(request.toolCall.toolCallId);
+      if (!parsedCallId.success) {
         return undefined;
       }
+      const toolCallId = parsedCallId.data;
       const boundary = subject.indexOf('__');
       if (
         family === 'mcp' &&

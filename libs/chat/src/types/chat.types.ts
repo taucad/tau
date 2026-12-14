@@ -1,4 +1,5 @@
 import type { ConstantRecord, ChatError } from '@taucad/types';
+import type { ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { KernelId, KernelPreference } from '@taucad/types/constants';
 import type { messageRole, messageStatus } from '#constants/message.constants.js';
 import type { CadAgentExecution } from '#schemas/agent-config.schema.js';
@@ -13,9 +14,15 @@ export type MessageStatus = ConstantRecord<typeof messageStatus>;
 /** @public */
 export type MessagePart = MyUIMessage['parts'][number];
 
-/** @public */
+/**
+ * A new chat's one-shot intent to run its first message once the chat opens. A stored one whose id is no
+ * {@link ChatStartupRequestId}, such as one minted under the `req_` prefix it once shared with HTTP requests, is never
+ * run: its reader keeps it on the record but loads the chat with the history error and no pending first message.
+ *
+ * @public
+ */
 export type ChatStartupRequest = {
-  id: string;
+  id: ChatStartupRequestId;
   kind: 'regenerate-tail';
   messageId: string;
   /** Exact pending command input until the host durably accepts Start; absent in older records. */

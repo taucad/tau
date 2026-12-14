@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { handleAskQuestions } from '#rpc/handlers/handle-ask-questions.js';
 import type { QuestionRecordFileSystem } from '#rpc/handlers/handle-ask-questions.js';
 import {
@@ -13,7 +14,7 @@ import {
 import type { AnswersFile, AskAnswers } from '#schemas/questions.schema.js';
 import type { AskQuestionsRpcInput } from '#schemas/rpc.schema.js';
 
-const chatId = 'chat_1';
+const chatId = chatIdSchema.parse('chat_1');
 
 const memoryFileSystem = (): QuestionRecordFileSystem & { files: Map<string, string> } => {
   const files = new Map<string, string>();

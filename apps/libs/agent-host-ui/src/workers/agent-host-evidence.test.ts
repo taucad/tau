@@ -4,6 +4,7 @@ import type { AgentLogEvent, TauAgentHost } from '@taucad/agent-host';
 import { memoryPendingStore } from '@taucad/agent-observability/delivery';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { createWorkerEvidence } from '#workers/agent-host-evidence.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 const queueNames = vi.hoisted(() => [] as string[]);
 vi.mock('@taucad/agent-observability/pending-stores', async () => {
@@ -154,7 +155,7 @@ describe('createWorkerEvidence', () => {
   it('should report a settled run’s tool and outcome facts, with no person or tool text', async () => {
     const { evidence, sent } = setup(['summary']);
 
-    evidence.onChatQuiescent('chat-1', true);
+    evidence.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
     await vi.waitFor(() => {
       expect(sent).toHaveLength(2);
     });
@@ -178,7 +179,7 @@ describe('createWorkerEvidence', () => {
   it('should report the run’s message and the tool’s arguments and result only while content is allowed (LW6)', async () => {
     const { evidence, sent } = setup(['summary', 'content']);
 
-    evidence.onChatQuiescent('chat-1', true);
+    evidence.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
     await vi.waitFor(() => {
       expect(sent).toHaveLength(2);
     });
@@ -195,7 +196,7 @@ describe('createWorkerEvidence', () => {
   it('should send nothing while the server grants no summaries', async () => {
     const { evidence, sent, urls } = setup([]);
 
-    evidence.onChatQuiescent('chat-1', true);
+    evidence.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
     await vi.waitFor(() => {
       expect(evidence.reporter.coverage().ungranted).toBe(1);
     });
@@ -212,7 +213,7 @@ describe('createWorkerEvidence', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    evidence.onChatQuiescent('chat-1', false);
+    evidence.onChatQuiescent(chatIdSchema.parse('chat-1'), false);
     await evidence.reporter.refresh();
     await new Promise((resolve) => {
       setTimeout(resolve, 10);
@@ -230,7 +231,7 @@ describe('createWorkerEvidence', () => {
         expect(fetchMock).toHaveBeenCalledOnce();
       });
       await expect(
-        evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() }),
+        evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() }),
       ).resolves.toBe('held');
       return { evidence, sent };
     };

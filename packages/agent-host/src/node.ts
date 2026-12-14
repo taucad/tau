@@ -28,12 +28,13 @@ import {
 } from '#launchers/chat-store.js';
 import type { ChatStore, ChatWriterOpen } from '#launchers/chat-store.js';
 import { createNodeLeadership } from '#launchers/node/node-leadership.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /* A host-saved tool result (the MCP endpoint's oversized `test_model` verdict) shares the chat's attachment directory
  * but is never a durable `file-ref`, so the shared writer admits it beside the durable shapes. */
 const hostResultPathPattern = /^attachments\/[\da-f]{64}\.json$/u;
 
-const writablePath = (chatId: string, path: string): string =>
+const writablePath = (chatId: ChatId, path: string): string =>
   hostResultPathPattern.test(path)
     ? `.tau/chats/${requireChatPathSegment(chatId)}/${path}`
     : chatAttachmentPath(chatId, path);
@@ -157,7 +158,7 @@ export const createNodeAttachmentReader = (workspaceRoot: string): AttachmentRea
  * @param chatId - The chat.
  * @returns `true` when its `chat.json` carries `purgedAt`; `false` with no record.
  */
-const isNodeChatPurged = async (workspaceRoot: string, chatId: string): Promise<boolean> =>
+const isNodeChatPurged = async (workspaceRoot: string, chatId: ChatId): Promise<boolean> =>
   isPurgedChatRecord(
     await readFile(
       join(workspaceRoot, '.tau', 'chats', requireChatPathSegment(chatId), chatRecordFileName),
@@ -586,7 +587,7 @@ export type NodeChatStoreOptions = Readonly<{
  * ```
  */
 export const createNodeChatStore = (options: NodeChatStoreOptions): ChatStore => {
-  const filePath = (chatId: string): string =>
+  const filePath = (chatId: ChatId): string =>
     join(options.workspaceRoot, '.tau', 'chats', requireChatPathSegment(chatId), 'events.jsonl');
   let observer: TreeWatcher | undefined;
   const subscriptions = new Map<

@@ -17,6 +17,7 @@
  * (`docs/research/agent-stale-kernel-result-elimination-blueprint.md`).
  */
 
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,7 +65,7 @@ try {
 
   const invoke = async (toolCallId: string): Promise<{ isError: boolean; content: unknown }> => {
     const outcome = await registry.invoke({
-      toolCallId,
+      toolCallId: toolCallIdSchema.parse(toolCallId),
       toolName: 'evaluate_model',
       input: { targetFile },
       signal: new AbortController().signal,

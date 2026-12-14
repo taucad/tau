@@ -26,6 +26,7 @@ import { serveAgentChannel } from '#launchers/agent-channel.js';
 import type { AgentLiveEvent } from '#waist/ports.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 type RecordingLauncher = AgentLauncher & {
   readonly seen: HostCommand[];
@@ -143,7 +144,11 @@ const serveOverWebSocket = async (launcher: AgentLauncher): Promise<ServedSocket
   };
 };
 
-const cancel: HostCommand = { type: 'cancel', commandId: 'cmd-1', payload: { chatId: 'chat-1', runId: 'run-1' } };
+const cancel: HostCommand = {
+  type: 'cancel',
+  commandId: testCommandId('cmd-1'),
+  payload: { chatId: testChatId('chat-1'), runId: testRunId('run-1') },
+};
 
 describe('createAgentChannelClient', () => {
   it('answers one command identically over a socket, a WHATWG port and an emitter port', async () => {
@@ -258,14 +263,14 @@ describe('createAgentChannelClient', () => {
       {
         type: 'thinking-start',
         chatId: 'chat-current',
-        runId: 'run-current',
+        runId: testRunId('run-current'),
         messageId: 'assistant-current',
         contentIndex: 0,
       },
       {
         type: 'thinking-delta',
         chatId: 'chat-current',
-        runId: 'run-current',
+        runId: testRunId('run-current'),
         messageId: 'assistant-current',
         contentIndex: 0,
         delta: 'held reasoning',
@@ -297,7 +302,7 @@ describe('createAgentChannelClient', () => {
     });
     const received = async () => {
       const values = [];
-      for await (const event of client.liveEvents({ chatId: 'chat-current' })) {
+      for await (const event of client.liveEvents({ chatId: testChatId('chat-current') })) {
         values.push(event);
       }
       return values;
@@ -319,7 +324,13 @@ describe('createAgentChannelClient', () => {
           facts: [
             {
               classification: 'opaque',
-              row: { version: 1, leaderEpoch: 'wire', sequence: 0, recordedAt: '2026-10-09T00:00:00.000Z', runId: 'r' },
+              row: {
+                version: 1,
+                leaderEpoch: 'wire',
+                sequence: 0,
+                recordedAt: '2026-10-09T00:00:00.000Z',
+                runId: testRunId('r'),
+              },
               eventType: 'future.row',
               affectsHistory: false,
             },
@@ -360,7 +371,7 @@ describe('createAgentChannelClient', () => {
     });
     const received = async () => {
       const values = [];
-      for await (const frame of client.catchUp({ chatId: 'chat-catch-up', limit: 1, maxBytes: 1024 })) {
+      for await (const frame of client.catchUp({ chatId: testChatId('chat-catch-up'), limit: 1, maxBytes: 1024 })) {
         values.push(frame);
       }
       return values;
@@ -371,7 +382,7 @@ describe('createAgentChannelClient', () => {
   it('should send a v1 owner a withdrawing cancel as a plain cancel its strict schema reads', () => {
     const request = v1RequestFor({ ...cancel, payload: { ...cancel.payload, withdraw: true } });
 
-    expect(request).toEqual({ type: 'cancel', chatId: 'chat-1', runId: 'run-1' });
+    expect(request).toEqual({ type: 'cancel', chatId: 'chat-1', runId: testRunId('run-1') });
     expect(v1RequestSchema.safeParse(request).success).toBe(true);
   });
 
@@ -402,9 +413,9 @@ describe('createAgentChannelClient', () => {
                 chatId: 'chat-legacy',
                 event: {
                   type: 'text-delta',
-                  chatId: 'chat-legacy',
-                  runId: 'run-legacy',
-                  messageId: 'assistant-legacy',
+                  chatId: testChatId('chat-legacy'),
+                  runId: testRunId('run-legacy'),
+                  messageId: testMessageId('assistant-legacy'),
                   contentIndex: 0,
                   delta: 'untagged legacy content',
                 },
@@ -420,12 +431,15 @@ describe('createAgentChannelClient', () => {
       client.close();
       channel.port1.close();
     });
-    const live = client.liveEvents({ chatId: 'chat-legacy' })[Symbol.asyncIterator]();
+    const live = client.liveEvents({ chatId: testChatId('chat-legacy') })[Symbol.asyncIterator]();
     await expect(live.next()).rejects.toMatchObject({ code: 'WIRE_VERSION_UNSUPPORTED' });
     await expect(
-      client.catchUp({ chatId: 'chat-legacy', limit: 1, maxBytes: 1024 })[Symbol.asyncIterator]().next(),
+      client
+        .catchUp({ chatId: testChatId('chat-legacy'), limit: 1, maxBytes: 1024 })
+        [Symbol.asyncIterator]()
+        .next(),
     ).rejects.toMatchObject({ code: 'WIRE_VERSION_UNSUPPORTED' });
-    const legacyRead = client.read({ chatId: 'chat-legacy', cursor: 0, limit: 1, maxBytes: 1024 });
+    const legacyRead = client.read({ chatId: testChatId('chat-legacy'), cursor: 0, limit: 1, maxBytes: 1024 });
     await expect(legacyRead).rejects.toMatchObject({ code: 'WIRE_VERSION_UNSUPPORTED' });
     await expect(legacyRead).rejects.toThrow('Update the agent host');
     expect(subscriptions).toBe(0);

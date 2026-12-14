@@ -46,6 +46,8 @@
  * `OpenJoined` in the macrostep of the event that enables them; the conformance test applies those steps to the
  * model's state before it compares.
  */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { z } from 'zod';
 import { createActor, matchesState, setup, types } from 'xstate';
@@ -89,8 +91,8 @@ export type FocusNativeKernel = Readonly<{ kernelName: string; runtimeKernelId: 
 export type FocusOpenRequest = Readonly<{
   workspace: string;
   nativeKernelId?: string;
-  chatId?: string;
-  createdChatId?: string;
+  chatId?: ChatId;
+  createdChatId?: ChatId;
   epoch: number;
 }>;
 
@@ -130,7 +132,7 @@ export type FocusRegistryCommand =
   | Readonly<{ type: 'open'; routeKey: WorkingCopyId; request: FocusOpenRequest; requestId: string }>
   | Readonly<{ type: 'touch'; routeKey: WorkingCopyId }>
   | Readonly<{ type: 'cancelPendingOpen' }>
-  | Readonly<{ type: 'chatRequested'; routeKey: WorkingCopyId; chatId?: string; createdChatId?: string }>;
+  | Readonly<{ type: 'chatRequested'; routeKey: WorkingCopyId; chatId?: ChatId; createdChatId?: ChatId }>;
 
 /** The command focus sends the leave-flush port: flush the producers of the session being left. @public */
 export type FocusFlushCommand = Readonly<{ type: 'leaveFlushAsked'; requestId: string; routeKey: WorkingCopyId }>;
@@ -141,7 +143,7 @@ export type FocusModuleCommand = Readonly<{ type: 'moduleLoadAsked' }>;
 /** Commands focus sends the route boundary. @public */
 export type FocusRouteCommand =
   /** Show the chat the session focused, by replacing the URL (today `handleFocusedChatResolved`). */
-  | Readonly<{ type: 'chatShown'; routeKey: WorkingCopyId; chatId: string }>
+  | Readonly<{ type: 'chatShown'; routeKey: WorkingCopyId; chatId: ChatId }>
   /** The URL's `cloudOpen` marker was taken for this project: latch the intent and clear the marker. */
   | Readonly<{ type: 'cloudOpenTaken'; routeKey: WorkingCopyId }>;
 
@@ -167,8 +169,8 @@ export type FocusEvent =
       slugs: FocusSlugs;
       /** Undefined while the slugs name no project yet. */
       routeKey?: WorkingCopyId;
-      chatId?: string;
-      createdChatId?: string;
+      chatId?: ChatId;
+      createdChatId?: ChatId;
       /** The slugs resolved and name no project. */
       slugsMissing?: boolean;
       /** The URL carries the `cloudOpen` marker. */
@@ -182,7 +184,7 @@ export type FocusEvent =
   | Readonly<{ type: 'openSettled'; requestId: string; result: FocusOpenResult }>
   | Readonly<{ type: 'sessionFacts'; routeKey: WorkingCopyId; status: FocusSessionStatus }>
   /** The editor resolved its focused chat for `requestedChatId`, the route's chat it was asked for (none when none). */
-  | Readonly<{ type: 'focusedChatResolved'; routeKey: WorkingCopyId; requestedChatId?: string; chatId: string }>
+  | Readonly<{ type: 'focusedChatResolved'; routeKey: WorkingCopyId; requestedChatId?: ChatId; chatId: ChatId }>
   | Readonly<{ type: 'openRequested'; routeKey: WorkingCopyId }>
   | Readonly<{ type: 'retry' }>
   | Readonly<{ type: 'windowFocused' }>;
@@ -230,8 +232,8 @@ export type FocusRequest = Readonly<{
   home: boolean;
   slugs?: FocusSlugs;
   routeKey?: WorkingCopyId;
-  chatId?: string;
-  createdChatId?: string;
+  chatId?: ChatId;
+  createdChatId?: ChatId;
   slugsMissing: boolean;
 }>;
 
@@ -319,7 +321,7 @@ export type FocusContext = Readonly<{
   /** The open request focus last built per project, kept for a person's open (S34, S39). */
   kept: Readonly<Record<string, FocusOpenRequest>>;
   /** The chat each session was last given, by its open or by `chatRequested`. */
-  forwarded: Readonly<Record<string, Readonly<{ chatId?: string; createdChatId?: string }>>>;
+  forwarded: Readonly<Record<string, Readonly<{ chatId?: ChatId; createdChatId?: ChatId }>>>;
   /** The slugs each project was last addressed by. */
   slugsOf: Readonly<Record<string, FocusSlugs>>;
   /** Person opens out, by open id, and access questions a person's open asked, by request id. */
@@ -374,8 +376,8 @@ const focusEventSchemas = {
     requestId: z.string(),
     slugs: slugsSchema,
     routeKey: z.string().optional(),
-    chatId: z.string().optional(),
-    createdChatId: z.string().optional(),
+    chatId: chatIdSchema.optional(),
+    createdChatId: chatIdSchema.optional(),
     slugsMissing: z.boolean().optional(),
     cloudOpen: z.boolean().optional(),
   }),
@@ -392,7 +394,11 @@ const focusEventSchemas = {
     routeKey: z.string(),
     status: z.enum(['absent', 'starting', 'live', 'closing', 'failed']),
   }),
-  focusedChatResolved: z.object({ routeKey: z.string(), requestedChatId: z.string().optional(), chatId: z.string() }),
+  focusedChatResolved: z.object({
+    routeKey: z.string(),
+    requestedChatId: chatIdSchema.optional(),
+    chatId: chatIdSchema,
+  }),
   openRequested: z.object({ routeKey: z.string() }),
   retry: z.object({}),
   windowFocused: z.object({}),

@@ -10,7 +10,9 @@ import {
   readHostLabels,
   readSingleHeader,
   readTurnTelemetry,
+  validateAttemptId,
 } from '#llm-gateway.headers.js';
+import { LlmGatewayError } from '#llm-gateway.error.js';
 import { gatewayModelRoutes } from '#providers/provider-gateway.js';
 
 describe('funded invocation HTTP boundary', () => {
@@ -36,6 +38,33 @@ describe('funded invocation HTTP boundary', () => {
     replyRaw.emit('close');
 
     expect(signal.aborted).toBe(true);
+  });
+});
+
+describe('validateAttemptId', () => {
+  it.each([
+    ['a request id attempt', 'req_V1StGXR8Z5jdHi6BmyTzz:1:0'],
+    ['a run id attempt', `run_V1StGXR8Z5jdHi6BmyTzz:1:${'1'.repeat(16)}`],
+    ['a 32-hex id', '0123456789abcdef0123456789abcdef'],
+    ['a UUID', '3b241101-e2bb-4255-8caf-4136c566a962'],
+  ])('accepts %s', (_case, value) => {
+    expect(validateAttemptId(value)).toBe(value);
+  });
+
+  it.each([
+    ['a space', 'a b'],
+    ['a slash', 'a/b'],
+    ['129 characters', 'a'.repeat(129)],
+    ['no header', undefined],
+  ])('answers 400 for an attempt id with %s', (_case, value) => {
+    let refusal: unknown;
+    try {
+      validateAttemptId(value);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(LlmGatewayError);
+    expect((refusal as LlmGatewayError).getStatus()).toBe(400);
   });
 });
 

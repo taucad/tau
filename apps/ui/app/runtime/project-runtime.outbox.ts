@@ -24,6 +24,7 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ChatMessageQueueRecord } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { Topic } from '@taucad/events';
 import { createActor, setup } from 'xstate';
@@ -262,10 +263,10 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
   };
 
   /* The move, on `focusedChat` alone. */
-  let movedFor: string | undefined;
+  let movedFor: ChatId | undefined;
   /* The move's outcome is the records: a failed move stays pending, shown as failed, and runs again on the next change
    * to the pending record or the next bind. */
-  const moveInto = async (chatId: string): Promise<void> => {
+  const moveInto = async (chatId: ChatId): Promise<void> => {
     try {
       await ports.chats.movePendingSends(projectId, chatId);
       publish({ ...view, moveFailed: false });
@@ -332,7 +333,7 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
       }
     }
   };
-  const move = (chatId: string | undefined): void => {
+  const move = (chatId: ChatId | undefined): void => {
     if (chatId === undefined || chatId === movedFor) {
       return;
     }

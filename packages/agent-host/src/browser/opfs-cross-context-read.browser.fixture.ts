@@ -1,3 +1,4 @@
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { createOpfsEventLog } from '#browser.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 
@@ -9,7 +10,7 @@ const event = (sequence: number): AgentLogEvent => ({
   sequence,
   recordedAt: '2026-11-26T00:00:00.000Z',
   runId: 'cross-context-run',
-  message: { id: `cross-context-${String(sequence)}`, role: 'user', content: 'x'.repeat(200) },
+  message: { id: testMessageId(`cross-context-${String(sequence)}`), role: 'user', content: 'x'.repeat(200) },
 });
 
 globalThis.addEventListener('message', async (message: MessageEvent<{ fileName: string; count: number }>) => {

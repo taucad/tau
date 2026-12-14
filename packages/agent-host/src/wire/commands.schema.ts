@@ -8,17 +8,14 @@ import { z } from 'zod';
 import { jsonValueSchema, userProviderMessageSchema } from '#log/event-schema.js';
 import type { UserProviderMessage } from '#log/event-types.js';
 import { agentChannelAdmissionConfigSchema, agentChannelModelSchema } from '#wire/admission.schema.js';
+import { commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import type { CommandId } from '#wire/ids.js';
 
 const id = z.string().min(1);
-/**
- * A chat id is one storage path segment: its log lives in a directory of that name, so the wire refuses one a launcher
- * could not store (`STORAGE_PATH_INVALID` there) before anything counts it (W6.r1 round 5).
- *
- * @public
- */
-export const chatIdSchema = z.string().regex(/^(?!\.\.?$)[^/\\]+$/u, 'chatId must be one storage path segment.');
-/** 1 to 94 printable ASCII characters, so W7's attempt key `${runId}:${attempt}:${position}` fits the gateway's 128. */
-const runId = z.string().regex(/^[!-~]{1,94}$/u);
+/** A `run_` id: W7's attempt key `${runId}:${attempt}:${position}` fits the gateway's 128. */
+const runId = runIdSchema;
 
 /** The start payload's fields, before its one cross-field rule. */
 const startPayloadSchema = z.strictObject({
@@ -27,7 +24,7 @@ const startPayloadSchema = z.strictObject({
   message: userProviderMessageSchema,
   trigger: z.enum(['submit', 'edit', 'regenerate', 'retry']),
   /** The prefix a rewinding trigger keeps; present exactly when `trigger` is not `submit`. */
-  retainedMessageIds: z.array(id).optional(),
+  retainedMessageIds: z.array(messageIdSchema).optional(),
   /** Holds the agent selector (`config.agent`) on both legs. */
   config: agentChannelAdmissionConfigSchema.optional(),
   /** The person's placement choice; placement answers the base and mode (W8). Replaces `mode` and `baseRevisionId`. */
@@ -116,7 +113,7 @@ export type CommandPayload<Verb extends CommandVerb> = Verb extends 'start'
 /** The rpc args of one command: the gesture's key, the payload and, on the forwarding leg only, the addressed generation. @public */
 export type CommandFrame<Verb extends CommandVerb> = Readonly<{
   /** Minted once per gesture and reused by every re-send (SC-R6). */
-  commandId: string;
+  commandId: CommandId;
   payload: CommandPayload<Verb>;
   generation?: number;
 }>;
@@ -128,12 +125,12 @@ export type CommandFrame<Verb extends CommandVerb> = Readonly<{
  * @internal
  */
 export const commandFrameSchema = z.strictObject({
-  commandId: id,
+  commandId: commandIdSchema,
   payload: z.unknown(),
   generation: z.number().int().nonnegative().optional(),
 });
 
-const answerBase = { commandId: id, generation: z.number().int().nonnegative() };
+const answerBase = { commandId: commandIdSchema, generation: z.number().int().nonnegative() };
 
 /**
  * Every command is answered (I15). `status` and `effect` discriminate; fields ride only the branch that has them. A
@@ -177,7 +174,7 @@ export type CommandAnswer = z.infer<typeof commandAnswerSchema>;
  * @public
  */
 export type HostCommand = {
-  [Verb in CommandVerb]: Readonly<{ type: Verb; commandId: string; payload: CommandPayload<Verb> }>;
+  [Verb in CommandVerb]: Readonly<{ type: Verb; commandId: CommandId; payload: CommandPayload<Verb> }>;
 }[CommandVerb];
 
 /** The client's input: the command plus a signal that only stops waiting (D17); the outbox keeps the entry. @public */

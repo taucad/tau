@@ -1,3 +1,5 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { readSessionStorage } from '#lib/session-storage.js';
 
 /**
@@ -7,7 +9,7 @@ import { readSessionStorage } from '#lib/session-storage.js';
  * `.tau/chats/<id>` directory behind, and listing that directory as a chat makes
  * every open project observe the same id.
  */
-export const registrationProbeChatId = '00000000-0000-4000-8000-000000000000';
+export const registrationProbeChatId: ChatId = chatIdSchema.parse('00000000-0000-4000-8000-000000000000');
 
 /** This tab's chats that must not be observed again after the shell crashed on one. */
 const quarantineStorageKey = 'tau.chat-observation-quarantine';
@@ -22,12 +24,12 @@ const observationConflictPattern = /^Chat (\S+) is already (?:observed|acquired)
  */
 export const chatObservationConflict = (
   error: unknown,
-): { readonly chatId: string; readonly projectId: string } | undefined => {
+): { readonly chatId: ChatId; readonly projectId: string } | undefined => {
   if (!(error instanceof Error)) {
     return undefined;
   }
   const match = observationConflictPattern.exec(error.message);
-  const chatId = match?.[1];
+  const chatId = chatIdSchema.safeParse(match?.[1]).data;
   const projectId = match?.[2];
   if (chatId === undefined || projectId === undefined) {
     return undefined;
@@ -35,17 +37,27 @@ export const chatObservationConflict = (
   return { chatId, projectId };
 };
 
-const quarantinedChatIds = (): readonly string[] => {
+/* The last stored list as read, keyed on its raw storage string: a listing asks once per row, and the list changes only
+ * when this tab quarantines a chat. */
+let quarantineRead: { readonly raw: string; readonly chatIds: readonly ChatId[] } | undefined;
+
+/** The quarantined chats this tab stored; an entry that is no chat id names no chat to skip, so it is dropped. */
+const quarantinedChatIds = (): readonly ChatId[] => {
   const raw = readSessionStorage()?.getItem(quarantineStorageKey);
   if (raw === undefined || raw === null) {
     return [];
   }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string' && id !== '') : [];
-  } catch {
-    return [];
+  if (quarantineRead?.raw !== raw) {
+    let chatIds: readonly ChatId[] = [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      chatIds = Array.isArray(parsed) ? parsed.flatMap((id) => chatIdSchema.safeParse(id).data ?? []) : [];
+    } catch {
+      /* Unreadable: names no chat to skip. */
+    }
+    quarantineRead = { raw, chatIds };
   }
+  return quarantineRead.chatIds;
 };
 
 /**
@@ -57,7 +69,7 @@ const quarantinedChatIds = (): readonly string[] => {
  * @param chatId - The id a list or `observe` is about to use.
  * @returns `true` when observation must not claim the id for a project.
  */
-export const isUnownedChatObservation = (chatId: string): boolean =>
+export const isUnownedChatObservation = (chatId: ChatId): boolean =>
   chatId === registrationProbeChatId || quarantinedChatIds().includes(chatId);
 
 /**
@@ -65,10 +77,7 @@ export const isUnownedChatObservation = (chatId: string): boolean =>
  *
  * @param chatId - The chat named by the observation error.
  */
-export const quarantineChatObservation = (chatId: string): void => {
-  if (chatId === '') {
-    return;
-  }
+export const quarantineChatObservation = (chatId: ChatId): void => {
   const storage = readSessionStorage();
   if (storage === undefined) {
     return;

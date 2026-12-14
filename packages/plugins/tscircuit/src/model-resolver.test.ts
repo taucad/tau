@@ -338,6 +338,45 @@ describe('resolveModels', () => {
     expect(issues).toEqual([]);
   });
 
+  it('should give a bodiless footprint string a generic body and one no-model warning naming the part and string', async () => {
+    const circuit = [
+      ...partOf('J1', { footprinter_string: 'usbmicro' }),
+      ...partOf('J2', { footprinter_string: 'usbmicro' }),
+      ...partOf('U2', { footprinter_string: 'usbmicro', model_jscad: { type: 'cube' } }),
+      ...partOf('TP1', { footprinter_string: 'usbmicro' }, 'simple_test_point'),
+    ];
+    const bodiless = new Set(['cad_J1', 'cad_U2', 'cad_TP1']);
+
+    const { input, issues } = await resolveModels(circuit, { ...offline, bodiless });
+
+    // The courtyard less its excess, in the footprint's own frame; the footprint string stays for the handle.
+    expect(parseGenericBodyUrl(String(cadOf(input, 'J1')['model_glb_url']))).toMatchObject({
+      kind: 'package',
+      width: 3.5,
+      depth: 2.5,
+    });
+    expect(cadOf(input, 'J1')).toMatchObject({ footprinter_string: 'usbmicro' });
+    // Not in the set, JSCAD, and copper only: as tscircuit made them.
+    expect(cadOf(input, 'J2')).toBe(circuit[7]);
+    expect(cadOf(input, 'U2')).toBe(circuit[11]);
+    expect(cadOf(input, 'TP1')).toBe(circuit[15]);
+    expect(issues).toEqual([
+      {
+        message: 'J1 shows a generic body: tscircuit draws no 3D body for its footprint usbmicro.',
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'warning',
+        details: {
+          producer: 'tscircuit',
+          kind: 'model-placeholder',
+          reason: 'no-model',
+          components: ['J1'],
+          footprint: 'usbmicro',
+        },
+      },
+    ]);
+  });
+
   it('should read a kicad-mod-cache VRML model outside the pack through its STEP sibling, once that host is admitted', async () => {
     const wrl = `${kicadFootprintCacheUrl}/Synthetic_Library/Synthetic_Part.wrl`;
     const circuit = partOf('J1', { model_wrl_url: wrl });

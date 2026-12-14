@@ -9,18 +9,21 @@ import {
 } from '#log/event-schema.js';
 import type { AgentLogEvent, LogEventBase, UserProviderMessage } from '#log/event-types.js';
 import type { ReadRow } from '#log/serialization.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
 
 type EventBody<Event extends AgentLogEvent> = Event extends AgentLogEvent
   ? Omit<Event, Event extends { type: 'turn.changed' } ? Exclude<keyof LogEventBase, 'attempt'> : keyof LogEventBase>
   : never;
 /** The validated user portion of an admission, without execution context. @public */
-export type AdmittedTurnFact = Readonly<{ kind: 'tau' | 'external'; turnId: string; message: UserProviderMessage }>;
+export type AdmittedTurnFact = Readonly<{ kind: 'tau' | 'external'; turnId: TurnId; message: UserProviderMessage }>;
 /** The semantic content of a compact row, distinct from a durable event. @public */
 export type ProjectionEffect =
   | Readonly<
       EventBody<Extract<AgentLogEvent, { type: 'run.lifecycle' }>> & {
         admission?: AdmittedTurnFact;
-        rewind?: Readonly<{ retainedMessageIds: readonly string[] }>;
+        rewind?: Readonly<{ retainedMessageIds: readonly MessageId[] }>;
       }
     >
   | Readonly<Pick<Extract<AgentLogEvent, { type: 'turn.history-projection-committed' }>, 'type' | 'message'>>
@@ -128,7 +131,7 @@ const position = z.number().int().nonnegative();
 export const projectionBatchSchema = z
   .strictObject({
     status: z.literal('batch'),
-    chatId: z.string().min(1),
+    chatId: chatIdSchema,
     cursor: position,
     nextCursor: position,
     endCursor: position,
@@ -144,7 +147,7 @@ export type ProjectionBatch = z.infer<typeof projectionBatchSchema>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const rewindSchema = z.object({ retainedMessageIds: z.array(z.string()) });
+const rewindSchema = z.object({ retainedMessageIds: z.array(messageIdSchema) });
 const projectionRowInputSchema = projectionRowSchema.strip();
 const opaqueProjectionRowInputSchema = opaqueProjectionRowSchema.strip();
 

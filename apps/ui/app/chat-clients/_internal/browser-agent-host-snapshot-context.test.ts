@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { maxSnapshotManifestBytes } from '@taucad/chat';
 import type { CadAgentConfigInput, ChatSnapshot } from '@taucad/chat';
 import { cadReferenceToken } from '@taucad/chat/references';
@@ -67,7 +68,7 @@ describe('browser agent host snapshot context', () => {
       snapshot,
     };
 
-    const admission = agentHostConfig({ agent, chatId: 'chat-1', runId: 'run-1', resolvedModel });
+    const admission = agentHostConfig({ agent, chatId: testChatId('chat-1'), runId: 'run-1', resolvedModel });
     const contextMessage = admission.contextMessages?.[0];
     expect(contextMessage?.id).toBe('tau:snapshot-context:run-1');
     expect(contextMessage?.metadata?.tauInternal?.['kind']).toBe('snapshot-context');
@@ -231,8 +232,13 @@ describe('browser agent host snapshot context', () => {
       testingEnabled: true,
     };
     const contextOf = (references: CadReference[] | undefined): string => {
-      const content = agentHostConfig({ agent, chatId: 'chat-1', runId: 'run-1', resolvedModel, references })
-        .contextMessages?.[0]?.content;
+      const content = agentHostConfig({
+        agent,
+        chatId: testChatId('chat-1'),
+        runId: 'run-1',
+        resolvedModel,
+        references,
+      }).contextMessages?.[0]?.content;
       return typeof content === 'string' ? content : '';
     };
 
@@ -244,7 +250,12 @@ describe('browser agent host snapshot context', () => {
     expect(withoutChip).not.toContain('Sun gear');
     expect(withoutChip).not.toContain('"componentKind":"part"');
     /* With nothing to say about the workspace, the turn carries its log path and its state note. */
-    const bare = agentHostConfig({ agent, chatId: 'chat-1', runId: 'run-1', resolvedModel }).contextMessages;
+    const bare = agentHostConfig({
+      agent,
+      chatId: testChatId('chat-1'),
+      runId: 'run-1',
+      resolvedModel,
+    }).contextMessages;
     expect(bare?.map((message) => message.metadata?.tauInternal?.['kind'])).toEqual(['snapshot-context', 'chat-state']);
     expect(bare?.[0]?.content).toBe('Your conversation log: `.tau/chats/chat-1/events.jsonl`');
   });

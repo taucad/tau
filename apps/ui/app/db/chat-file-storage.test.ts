@@ -16,7 +16,7 @@ import type { FileSystemProvider } from '@taucad/filesystem';
 import { createChatFileStore } from '#db/chat-file-storage.js';
 import type { ChatStoreClient } from '#db/chat-file-storage.js';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
-import type { ChatStorage, ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
+import type { ChatStorage, ChatWorkingCopy, CreatedChat } from '@taucad/project-library/types/chat-storage.types';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
@@ -24,6 +24,8 @@ import type { ProjectLibraryState } from '@taucad/project-library/types/project-
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
+import { testChatId, testStartupRequestId } from '#services/agent-ids.fixture.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The chat store's behaviour, re-pointed from `indexeddb-storage.test.ts`.
@@ -406,7 +408,7 @@ describe('chat file store — chats scoped by working copy', () => {
     const store = files.reopen(async () => [copy]);
     const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
     const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
-    await ratings.rate({ chatId: chat.id, runId: 'run-1' }, 'positive', 1);
+    await ratings.rate({ chatId: chatIdSchema.parse(chat.id), runId: 'run-1' }, 'positive', 1);
     const rated = await ratings.read();
 
     await store.softDeleteChat(copy.workingCopyId, chat.id);
@@ -525,7 +527,10 @@ const draftMessage = (text: string): MyUIMessage => ({
   parts: [{ type: 'text', text }],
 });
 
-const startupRequest = (message: MyUIMessage, id = 'req_startup_test'): NonNullable<Chat['startupRequest']> => ({
+const startupRequest = (
+  message: MyUIMessage,
+  id = testStartupRequestId('startup_test'),
+): NonNullable<Chat['startupRequest']> => ({
   id,
   kind: 'regenerate-tail',
   messageId: message.id,
@@ -540,7 +545,7 @@ const sampleError = (title: string): ChatError => ({
   message: title,
 });
 
-async function freshChat(store: ChatStorage): Promise<Chat> {
+async function freshChat(store: ChatStorage): Promise<CreatedChat> {
   return store.createChat(copyOf(testProject), projectOf(testProject), { name: 'Test Chat', messages: [] });
 }
 
@@ -737,7 +742,7 @@ describe('chat file store', () => {
       ['invalid shape', { id: 'msg_pending', role: 'user', parts: [{ type: 'text' }] }],
     ])('keeps malformed %s intent undispatched and visible as history error', async (_, message) => {
       const files = createStoreWithFiles();
-      const chatId = 'chat_malformed';
+      const chatId = testChatId('chat_malformed');
       const record = {
         id: chatId,
         resourceId: testProject,
@@ -745,7 +750,7 @@ describe('chat file store', () => {
         createdAt: 1,
         updatedAt: 1,
         startupRequest: {
-          id: 'req_pending',
+          id: testStartupRequestId('pending'),
           kind: 'regenerate-tail',
           messageId: 'msg_pending',
           message,
@@ -756,7 +761,7 @@ describe('chat file store', () => {
       await files.write(`/projects/${testProject}/.tau/chats/${chatId}/chat.json`, JSON.stringify(record));
 
       const loaded = await files.store.getChat(copyOf(testProject), chatId);
-      expect(loaded?.startupRequest?.id).toBe('req_pending');
+      expect(loaded?.startupRequest?.id).toBe(testStartupRequestId('pending'));
       expect(loaded?.messages).toEqual([]);
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
     });
@@ -792,6 +797,41 @@ describe('chat file store', () => {
       expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
     });
 
+    /* Branded ids R6: a startup request an earlier build minted under the `req_` prefix is refused like any other
+     * unreadable envelope. Its chat alone shows the history error and keeps the request, and the project's other chats
+     * load as they were. */
+    it('refuses a startup request an earlier build minted under the request prefix, for its chat alone', async () => {
+      const files = createStoreWithFiles();
+      const message = draftMessage('initial');
+      const legacy = chatIdSchema.parse('chat_legacy_seed');
+      const path = `/projects/${testProject}/.tau/chats/${legacy}/chat.json`;
+      const legacyRequest = { ...startupRequest(message), id: 'req_V1StGXR8Z5jdHi6BmyTzz' };
+      await files.write(
+        path,
+        JSON.stringify({
+          id: legacy,
+          resourceId: testProject,
+          name: 'Legacy seed',
+          createdAt: 1,
+          updatedAt: 1,
+          startupRequest: legacyRequest,
+        }),
+      );
+      const current = await files.store.createChat(copyOf(testProject), projectOf(testProject), {
+        name: 'Current seed',
+        messages: [message],
+        startupRequest: startupRequest(message),
+      });
+
+      const loaded = await files.store.getChat(copyOf(testProject), legacy);
+      expect(loaded).toMatchObject({ id: legacy, name: 'Legacy seed', messages: [], startupRequest: legacyRequest });
+      expect(loaded?.error?.code).toBe('HISTORY_INVALID');
+      expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
+      const other = await files.store.getChat(copyOf(testProject), current.id);
+      expect(other).toMatchObject({ messages: [message], startupRequest: startupRequest(message) });
+      expect(other).not.toHaveProperty('error');
+    });
+
     it('does not persist a synthetic history error during an unrelated metadata patch', async () => {
       const files = createStoreWithFiles();
       const path = `/projects/${testProject}/.tau/chats/chat_malformed/chat.json`;
@@ -804,7 +844,7 @@ describe('chat file store', () => {
           createdAt: 1,
           updatedAt: 1,
           startupRequest: {
-            id: 'req_pending',
+            id: testStartupRequestId('pending'),
             kind: 'regenerate-tail',
             messageId: 'msg_pending',
             message: { id: 'msg_other', role: 'user', parts: [{ type: 'text', text: 'wrong' }] },
@@ -817,7 +857,7 @@ describe('chat file store', () => {
       await files.store.patchChat(copyOf(testProject), 'chat_malformed', 'name', 'After');
       const bytes = await files.read(path);
       const persisted: unknown = JSON.parse(bytes);
-      expect(persisted).toMatchObject({ name: 'After', startupRequest: { id: 'req_pending' } });
+      expect(persisted).toMatchObject({ name: 'After', startupRequest: { id: testStartupRequestId('pending') } });
       expect(persisted).not.toHaveProperty('error');
       const loaded = await files.store.getChat(copyOf(testProject), 'chat_malformed');
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
@@ -837,7 +877,11 @@ describe('chat file store', () => {
         startupRequest: request,
       });
 
-      const result = await store.consumeChatStartupRequest(copyOf(chat.resourceId), chat.id, 'req_stale');
+      const result = await store.consumeChatStartupRequest(
+        copyOf(chat.resourceId),
+        chat.id,
+        testStartupRequestId('stale'),
+      );
       const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
 
       expect(result).toBeUndefined();
@@ -1063,7 +1107,7 @@ describe('chat file store', () => {
     it('returns undefined for a missing recency target', async () => {
       const store = createStore();
 
-      await expect(store.touchChatRecency(copyOf(testProject), 'chat_missing', 1)).resolves.toBeUndefined();
+      await expect(store.touchChatRecency(copyOf(testProject), testChatId('chat_missing'), 1)).resolves.toBeUndefined();
     });
 
     it('preserves recency, name, and execution across repeated concurrent writes', async () => {
@@ -1350,7 +1394,7 @@ describe('chat file store — composer record deletion (D11)', () => {
 
 /** Record lookup discovers logs but never reads transcript bytes. */
 describe('chat file store — log ownership boundary', () => {
-  const chatId = 'chat_from_files';
+  const chatId = testChatId('chat_from_files');
   const projectId = fixtureProjectId('fromfiles');
   const record = `${JSON.stringify(
     { id: chatId, resourceId: projectId, name: 'From the log', createdAt: 1, updatedAt: 2 },
@@ -1427,7 +1471,7 @@ describe('chat file store — log ownership boundary', () => {
 
   it('should not list the desktop registration probe as a chat in either project', async () => {
     const { store, write } = createStoreWithFiles();
-    const probeChatId = '00000000-0000-4000-8000-000000000000';
+    const probeChatId = testChatId('00000000-0000-4000-8000-000000000000');
     const home = homeProject;
     const workspace = workspaceProject;
     await write(`/projects/${home}/.tau/chats/${probeChatId}/events.jsonl`, '');
@@ -1502,7 +1546,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
     ['loopback', 'loopback:http://127.0.0.1:4100'],
   ])('should read a %s placement another device wrote as local placement', async (_label, hostId) => {
     const files = createStoreWithFiles();
-    const chatId = `chat_${_label}`;
+    const chatId = testChatId(`chat_${_label}`);
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({
@@ -1532,7 +1576,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
     'should keep a legacy %s placement through unrelated writes and through every device that adopts it',
     async (_label, hostId) => {
       const files = createStoreWithFiles();
-      const chatId = `chat_legacy_${_label}`;
+      const chatId = testChatId(`chat_legacy_${_label}`);
       await files.write(
         recordOf(chatId),
         `${JSON.stringify({
@@ -1575,7 +1619,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
     ['the same model', { kind: 'tau', model }],
   ] as const)('should drop a legacy placement when the execution is chosen again, with %s', async (_label, chosen) => {
     const files = createStoreWithFiles();
-    const chatId = 'chat_legacy_superseded';
+    const chatId = testChatId('chat_legacy_superseded');
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({
@@ -1601,7 +1645,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
   /* A session's open reads the chat record once: the legacy host is answered from that read, not a second one. */
   it('should answer the legacy host from the record the open already read', async () => {
     const files = createStoreWithFiles();
-    const chatId = 'chat_legacy_read_once';
+    const chatId = testChatId('chat_legacy_read_once');
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({
@@ -1625,7 +1669,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
   /* Every writer that sets the chat's execution supersedes a legacy pin, not just a patch of it. */
   it('should drop a legacy placement when an update sets a new execution', async () => {
     const files = createStoreWithFiles();
-    const chatId = 'chat_legacy_updated';
+    const chatId = testChatId('chat_legacy_updated');
     await files.write(
       recordOf(chatId),
       `${JSON.stringify({

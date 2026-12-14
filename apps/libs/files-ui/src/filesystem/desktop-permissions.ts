@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 import { isDesktopTarget } from '#filesystem/desktop-bridge.js';
 
@@ -18,7 +19,7 @@ import { isDesktopTarget } from '#filesystem/desktop-bridge.js';
 export type PermissionMode = 'ask' | 'bypass';
 
 /** One chat in the store's terms: the project's folder on this computer plus the chat id. @public */
-export type PermissionChat = Readonly<{ projectRoot: string; chatId: string }>;
+export type PermissionChat = Readonly<{ projectRoot: string; chatId: ChatId }>;
 
 type PermissionShell = Readonly<{
   chatMode(input: PermissionChat): Promise<unknown>;

@@ -4,6 +4,7 @@
  * `ChatHistory`, `TurnGroup`, `ChatMessage`, `ChatPart` rings and the floating panel's own boundary
  * render here; the store, the list virtualizer, the composer's editor and the leaf cards are fakes.
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -18,7 +19,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import type * as AssistantMessageActivity from '@taucad/chat-ui/utils/assistant-message-activity';
 
-const chatId = 'chat_contain';
+const chatId = testChatId('chat_contain');
 
 const store = vi.hoisted(() => ({ messages: [] as MyUIMessage[] }));
 
@@ -98,7 +99,11 @@ vi.mock('#components/chat/chat-message-queue.js', () => ({ ChatMessageQueue: () 
 vi.mock('#components/chat/chat-question-queue.js', () => ({ ChatQuestionQueue: () => null }));
 vi.mock('#components/chat/chat-credits-notice.js', () => ({ ChatCreditsNotice: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-residual.js', () => ({ ChatResidual: () => null }));
-vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({ ChatMessagePlanning: () => null }));
+vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
+  ChatMessagePlanning: () => null,
+  useChatActivity: () => ({ cue: undefined, placement: { at: 'none' }, startedAt: undefined }),
+  ChatMessageFailedLiveLine: () => null,
+}));
 vi.mock('#routes/w.$workspace.$project/chat-revision-marker.js', () => ({ ChatRevisionMarker: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({
   ChatError: () => null,

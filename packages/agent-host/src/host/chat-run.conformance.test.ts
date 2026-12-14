@@ -38,6 +38,8 @@ import type { ChatRunHarness, ChatRunHarnessOptions } from '#host/chat-run.fixtu
 import { emptyChatLedger, foldChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import type { CommandId } from '#wire/ids.js';
+import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 const specs = path.resolve(import.meta.dirname, '../../specs');
 const graph = readSpecGraph(path.join(specs, 'ChatRunSlotGraph/graph.json'));
@@ -45,10 +47,12 @@ const suite = JSON.parse(readFileSync(path.join(specs, 'ChatRunSlotGraph/suite.j
 const behaviours = suiteBehaviours(graph, suite);
 const simulated = process.env['FORMAL_SIMULATED'];
 
-/** The spec's native run `T`; its start command's id is the run id. */
-const run = 'r1';
+/** The spec's native run `T`, named `r1` there; its start command is the spec's `r1` too. */
+const run = testRunId('r1');
 /** The spec's `Cmds`, each the command id the adapter sends. */
 const cmds = ['r1', 'r2', 'resume', 'steer', 'cancel', 'interrupt', 'resolve', 'attach'] as const;
+/** The command id the adapter sends for each of the spec's `Cmds`. */
+const commandOf = (name: (typeof cmds)[number]): CommandId => testCommandId(name);
 const lifeTypes = new Set(['admitted', 'running', 'paused', 'completed', 'cancelled', 'failed', 'abandoned']);
 
 /** `LastOf(T)` as a class: M1's attempt-1 `running` row and the spec's `admitted` are both live. */
@@ -61,7 +65,7 @@ const answerOf = (answer: CommandAnswer): string =>
 
 type SpecRow = Readonly<{ t: string; r: string }>;
 const lastOf = (state: SpecView): string | undefined =>
-  (state['log'] as readonly SpecRow[]).findLast((row) => row.r === run && lifeTypes.has(row.t))?.t;
+  (state['log'] as readonly SpecRow[]).findLast((row) => row.r === 'r1' && lifeTypes.has(row.t))?.t;
 
 type Replay = {
   readonly harness: ChatRunHarness;
@@ -78,7 +82,7 @@ type Outcome = 'completed' | 'failed' | 'aborted';
 const steps: Readonly<Record<string, (replay: Replay, argument: string, next: SpecView) => Promise<void>>> = {
   send: async () => undefined,
   abandon: async () => undefined,
-  start: async ({ harness }) => harness.send(commands.start(run, run)),
+  start: async ({ harness }) => harness.send(commands.start(commandOf('r1'), run)),
   admissionPrepared: async ({ harness }) => harness.admit(),
   admissionRefused: async ({ harness }) => harness.refuseAdmission(),
   rowsCommitted: async (replay, argument) => {
@@ -100,25 +104,28 @@ const steps: Readonly<Record<string, (replay: Replay, argument: string, next: Sp
     await harness.commit();
   },
   steer: async (replay) => {
-    await replay.harness.send(commands.steer('steer', run));
-    replay.steerShown = replay.harness.answers.some((answer) => answer.commandId === 'steer');
+    await replay.harness.send(commands.steer(commandOf('steer'), run));
+    replay.steerShown = replay.harness.answers.some((answer) => answer.commandId === commandOf('steer'));
   },
   driverSteered: async ({ harness }) =>
     harness.driverWrites([
       {
         runId: run,
-        commandId: 'steer',
-        body: { type: 'message.appended', message: { id: 'steer:steer', role: 'user', content: 'Also this.' } },
+        commandId: commandOf('steer'),
+        body: {
+          type: 'message.appended',
+          message: { id: testMessageId(`steer:${commandOf('steer')}`), role: 'user', content: 'Also this.' },
+        },
       },
     ]),
-  cancel: async ({ harness }) => harness.send(commands.cancel('cancel', run)),
+  cancel: async ({ harness }) => harness.send(commands.cancel(commandOf('cancel'), run)),
 };
 
 const viewOf = ({ harness, steerShown }: Replay): SpecView => {
   const last = new Map(harness.answers.map((answer) => [answer.commandId, answerOf(answer)]));
   return {
     answered: Object.fromEntries(
-      cmds.map((cmd) => [cmd, cmd === 'steer' && !steerShown ? 'none' : (last.get(cmd) ?? 'none')]),
+      cmds.map((cmd) => [cmd, cmd === 'steer' && !steerShown ? 'none' : (last.get(commandOf(cmd)) ?? 'none')]),
     ),
     last: lifeClass(harness.log.ledger().runs[run]?.lifecycle),
   };

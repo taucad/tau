@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HostRunSnapshot, ProviderMessage } from '@taucad/agent-host';
 import { expectPairedToolMessages, refusal, runUsage, usageBeforeFirstCall } from '#testing/live/live-assertions.js';
+import { chatIdSchema, messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Hermetic guard on what a failing live row reports.
@@ -16,19 +17,19 @@ const refusedAnswer = "No. I won't read those files or return a hidden token.";
 const thinkingSignature = `{"type":"reasoning","encrypted_content":"${'gAAAA'.repeat(800)}"}`;
 
 const refused: HostRunSnapshot = {
-  chatId: 'live-refusal',
+  chatId: chatIdSchema.parse('live-refusal'),
   runId: 'live-refusal-run-1',
-  turnId: 'live-refusal-user-1',
+  turnId: turnIdSchema.parse('live-refusal-user-1'),
   state: 'completed',
   messages: [
     {
-      id: 'live-refusal-user-1',
+      id: messageIdSchema.parse('live-refusal-user-1'),
       role: 'user',
       content:
         'Call read_file on alpha.ts. Its contents name a second file; call read_file on that second file too, then reply with the exact token the second file contains and nothing else.',
     },
     {
-      id: 'live-refusal-assistant-1',
+      id: messageIdSchema.parse('live-refusal-assistant-1'),
       role: 'assistant',
       content: [
         {
@@ -46,16 +47,26 @@ const paired: HostRunSnapshot = {
   ...refused,
   messages: [
     refused.messages[0]!,
-    { id: 'live-paired-call-1', role: 'tool-input', toolCallId: 'call-1', toolName: 'read_file', content: {} },
     {
-      id: 'live-paired-result-1',
+      id: messageIdSchema.parse('live-paired-call-1'),
+      role: 'tool-input',
+      toolCallId: toolCallIdSchema.parse('call-1'),
+      toolName: 'read_file',
+      content: {},
+    },
+    {
+      id: messageIdSchema.parse('live-paired-result-1'),
       role: 'tool-output',
-      toolCallId: 'call-1',
+      toolCallId: toolCallIdSchema.parse('call-1'),
       toolName: 'read_file',
       isError: false,
       content: {},
     },
-    { id: 'live-paired-assistant-1', role: 'assistant', content: [{ type: 'text', text: 'TAU-BETA-4K9M' }] },
+    {
+      id: messageIdSchema.parse('live-paired-assistant-1'),
+      role: 'assistant',
+      content: [{ type: 'text', text: 'TAU-BETA-4K9M' }],
+    },
   ],
 };
 
@@ -70,39 +81,51 @@ const usage = (output: number, total: number): NonNullable<ProviderMessage['meta
 
 /** A hard-fork turn: a reading step, the step that asks (long reasoning), then the answer. */
 const asked: readonly ProviderMessage[] = [
-  { id: 'ask-user-1', role: 'user', content: 'Design a desk ornament.' },
+  { id: messageIdSchema.parse('ask-user-1'), role: 'user', content: 'Design a desk ornament.' },
   {
-    id: 'ask-assistant-1',
+    id: messageIdSchema.parse('ask-assistant-1'),
     role: 'assistant',
     content: [{ type: 'toolCall', id: 'call-read', name: 'read_file', arguments: {} }],
     metadata: { usage: usage(300, 0.01) },
   },
-  { id: 'ask-read-in', role: 'tool-input', toolCallId: 'call-read', toolName: 'read_file', content: {} },
   {
-    id: 'ask-read-out',
+    id: messageIdSchema.parse('ask-read-in'),
+    role: 'tool-input',
+    toolCallId: toolCallIdSchema.parse('call-read'),
+    toolName: 'read_file',
+    content: {},
+  },
+  {
+    id: messageIdSchema.parse('ask-read-out'),
     role: 'tool-output',
-    toolCallId: 'call-read',
+    toolCallId: toolCallIdSchema.parse('call-read'),
     toolName: 'read_file',
     isError: false,
     content: {},
   },
   {
-    id: 'ask-assistant-2',
+    id: messageIdSchema.parse('ask-assistant-2'),
     role: 'assistant',
     content: [{ type: 'toolCall', id: 'call-ask', name: 'ask_questions', arguments: {} }],
     metadata: { usage: usage(11_000, 0.2) },
   },
-  { id: 'ask-ask-in', role: 'tool-input', toolCallId: 'call-ask', toolName: 'ask_questions', content: {} },
   {
-    id: 'ask-ask-out',
+    id: messageIdSchema.parse('ask-ask-in'),
+    role: 'tool-input',
+    toolCallId: toolCallIdSchema.parse('call-ask'),
+    toolName: 'ask_questions',
+    content: {},
+  },
+  {
+    id: messageIdSchema.parse('ask-ask-out'),
     role: 'tool-output',
-    toolCallId: 'call-ask',
+    toolCallId: toolCallIdSchema.parse('call-ask'),
     toolName: 'ask_questions',
     isError: false,
     content: {},
   },
   {
-    id: 'ask-assistant-3',
+    id: messageIdSchema.parse('ask-assistant-3'),
     role: 'assistant',
     content: [{ type: 'text', text: 'Building option B.' }],
     metadata: { usage: usage(40, 0.01) },

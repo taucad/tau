@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, expect, it } from 'vitest';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { Workspace } from '#filesystem/handle-store.js';
@@ -34,25 +35,30 @@ describe('project URL grammar', () => {
     const slugs = { workspaceSlug: 'my ws', projectSlug: 'a/b' };
 
     expect(projectChatUrl(slugs)).toBe(projectUrl(slugs));
-    expect(projectChatUrl(slugs, '')).toBe(projectUrl(slugs));
-    expect(projectChatUrl(slugs, 'chat /+?&')).toBe('/w/my%20ws/a%2Fb?chat=chat+%2F%2B%3F%26');
+    expect(projectChatUrl(slugs, chatIdSchema.parse('chat:1.a-b'))).toBe('/w/my%20ws/a%2Fb?chat=chat%3A1.a-b');
   });
 
   it('merges the current search instead of discarding unrelated parameters', () => {
     const slugs = { workspaceSlug: 'ws', projectSlug: 'p' };
 
-    expect(projectChatUrl(slugs, 'chat_42', '?workbench=share&chat=chat_1')).toBe(
+    expect(projectChatUrl(slugs, chatIdSchema.parse('chat_42'), '?workbench=share&chat=chat_1')).toBe(
       '/w/ws/p?workbench=share&chat=chat_42',
     );
     expect(projectChatUrl(slugs, undefined, '?workbench=share&chat=chat_1')).toBe('/w/ws/p?workbench=share');
     expect(projectChatUrl(slugs, undefined, '?chat=chat_1')).toBe('/w/ws/p');
   });
 
-  it('parses a non-empty chat selection from strings and URLSearchParams', () => {
-    expect(projectChatIdFromSearch('?chat=chat+%2F%2B%3F%26')).toBe('chat /+?&');
+  it('parses a chat selection from strings and URLSearchParams', () => {
+    expect(projectChatIdFromSearch('?chat=chat%3A1.a-b')).toBe('chat:1.a-b');
     expect(projectChatIdFromSearch(new URLSearchParams({ chat: 'chat_42' }))).toBe('chat_42');
     expect(projectChatIdFromSearch('?other=value')).toBeUndefined();
     expect(projectChatIdFromSearch('?chat=')).toBeUndefined();
+  });
+
+  it('reads a chat selection the chat id kind refuses as no selection', () => {
+    expect(projectChatIdFromSearch('?chat=chat+%2F%2B%3F%26')).toBeUndefined();
+    expect(projectChatIdFromSearch('?chat=..')).toBeUndefined();
+    expect(projectChatIdFromSearch(`?chat=${'c'.repeat(129)}`)).toBeUndefined();
   });
 
   it('falls back to the library instead of an id-addressed URL', () => {

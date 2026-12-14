@@ -27,6 +27,7 @@ import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import type {
   ModelStreamEvent,
   ModelTransport,
+  PlacedAttemptKey,
   ToolRegistry,
   TurnAttemptKey,
   TurnPlacementPort,
@@ -36,6 +37,16 @@ import type { TauAgentHost } from '#host/tau-agent-host.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { emptyChatLedger } from '#log/chat-ledger.js';
 import { isResumableRun } from '#log/resumable.js';
+import {
+  testChatId,
+  testCommandId,
+  testMessageId,
+  testRunId,
+  testToolCallId,
+  testTurnId,
+} from '#test/wire-ids.fixture.js';
+import type { CommandId, RunId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** A model call that waits until released, as a call binding at the gateway does. */
 const heldTransport = () => {
@@ -68,13 +79,17 @@ const idle = tools(async () => ({ content: null, isError: false }));
 
 /** A run whose executing host is gone: a `running` tail and no live writer. */
 const orphanedRun: readonly SeededLogEvent[] = [
-  { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-  { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-  { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
+  {
+    type: 'message.appended',
+    runId: testRunId('run-1'),
+    message: { id: testMessageId('turn-1'), role: 'user', content: 'First.' },
+  },
+  { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+  { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
 ];
 
 let keys = 0;
-const key = (): string => `command-${String(++keys)}`;
+const key = (): CommandId => testCommandId(`command-${String(++keys)}`);
 
 const attachDetails = (answer: CommandAnswer) => {
   expect(answer).toMatchObject({ status: 'applied', effect: 'not-applied' });
@@ -96,7 +111,7 @@ describe('the chat-run registry (RA-S3)', () => {
       ...orphanedRun.slice(0, 3),
       {
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'failed',
         detail: { code: 'RUN_ABANDONED', message: 'The host executing this run is gone.' },
       },
@@ -109,7 +124,7 @@ describe('the chat-run registry (RA-S3)', () => {
     const resumed = host.command({
       type: 'resume',
       commandId: key(),
-      payload: { chatId: 'chat-binding', runId: 'run-1' },
+      payload: { chatId: testChatId('chat-binding'), runId: testRunId('run-1') },
     });
     await vi.waitFor(() => {
       expect(model.calls()).toBe(1);
@@ -117,14 +132,14 @@ describe('the chat-run registry (RA-S3)', () => {
 
     // D4: the attach reads; it does not re-check the log and abandon the run this host is executing.
     const attached = attachDetails(
-      await host.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-binding' } }),
+      await host.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-binding') } }),
     );
     expect(attached).toMatchObject({ takeover: false, snapshot: { state: 'running' } });
 
     model.release();
     await resumed;
     await vi.waitFor(async () => {
-      expect(await host.snapshot('chat-binding')).toMatchObject({ state: 'completed' });
+      expect(await host.snapshot(testChatId('chat-binding'))).toMatchObject({ state: 'completed' });
     });
     const abandonedLog = await readLog(file);
     const abandoned = abandonedLog.filter(
@@ -141,13 +156,13 @@ describe('the chat-run registry (RA-S3)', () => {
   it('should report a new incarnation as not quiescent until it rests', async () => {
     const file = createMemoryLogFile();
     await seedLog(file, completedFirstTurn);
-    const onChatQuiescent = vi.fn<(chatId: string, quiescent: boolean) => void>();
+    const onChatQuiescent = vi.fn<(chatId: ChatId, quiescent: boolean) => void>();
     const host = createTauAgentHost({
       ...hostOptions({ openEventLog: file.open, transport: heldTransport().transport, toolRegistry: idle }),
       onChatQuiescent,
     });
 
-    await host.claim('chat-quiet');
+    await host.claim(testChatId('chat-quiet'));
 
     expect(onChatQuiescent.mock.calls).toEqual([
       ['chat-quiet', false],
@@ -162,7 +177,7 @@ describe('the chat-run registry (RA-S3)', () => {
     const host = createTauAgentHost(
       hostOptions({ openEventLog: file.open, transport: heldTransport().transport, toolRegistry: idle }),
     );
-    await host.claim('chat-closing');
+    await host.claim(testChatId('chat-closing'));
     let firstDone = false;
     const closeFirst = async (): Promise<void> => {
       await host.close();
@@ -210,14 +225,14 @@ describe('the chat-run registry (RA-S3)', () => {
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-evict-opening',
-        runId: 'run-evict-opening',
+        chatId: testChatId('chat-evict-opening'),
+        runId: testRunId('run-evict-opening'),
         trigger: 'submit',
-        message: { id: 'turn-evict-opening', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-evict-opening'), role: 'user', content: 'Start.' },
       },
     });
     await opening.promise;
-    await registry.evict('chat-evict-opening');
+    await registry.evict(testChatId('chat-evict-opening'));
     await expect(command).resolves.toMatchObject({ status: 'refused', code: 'HOST_CLOSED' });
     expect(opens).toBe(1);
     releaseOpen.resolve();
@@ -257,18 +272,18 @@ describe('the chat-run registry (RA-S3)', () => {
         },
       },
     });
-    await registry.claim('chat-evict-closing');
-    const evicted = registry.evict('chat-evict-closing');
+    await registry.claim(testChatId('chat-evict-closing'));
+    const evicted = registry.evict(testChatId('chat-evict-closing'));
     await closeStarted.promise;
 
     const command = registry.execute({
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-evict-closing',
-        runId: 'run-evict-closing',
+        chatId: testChatId('chat-evict-closing'),
+        runId: testRunId('run-evict-closing'),
         trigger: 'submit',
-        message: { id: 'turn-evict-closing', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-evict-closing'), role: 'user', content: 'Start.' },
       },
     });
     closingLog.resolve();
@@ -314,18 +329,18 @@ describe('the chat-run registry (RA-S3)', () => {
         },
       },
     });
-    await registry.claim('chat-stuck-closing');
-    void registry.evict('chat-stuck-closing');
+    await registry.claim(testChatId('chat-stuck-closing'));
+    void registry.evict(testChatId('chat-stuck-closing'));
     await closeStarted.promise;
 
     const answer = await registry.execute({
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-stuck-closing',
-        runId: 'run-stuck-closing',
+        chatId: testChatId('chat-stuck-closing'),
+        runId: testRunId('run-stuck-closing'),
         trigger: 'submit',
-        message: { id: 'turn-stuck-closing', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-stuck-closing'), role: 'user', content: 'Start.' },
       },
     });
 
@@ -369,8 +384,8 @@ describe('the chat-run registry (RA-S3)', () => {
         },
       },
     });
-    await registry.claim('chat-unref-closing');
-    void registry.evict('chat-unref-closing');
+    await registry.claim(testChatId('chat-unref-closing'));
+    void registry.evict(testChatId('chat-unref-closing'));
     await closeStarted.promise;
     unref.mockClear();
 
@@ -379,10 +394,10 @@ describe('the chat-run registry (RA-S3)', () => {
         type: 'start',
         commandId: key(),
         payload: {
-          chatId: 'chat-unref-closing',
-          runId: 'run-unref-closing',
+          chatId: testChatId('chat-unref-closing'),
+          runId: testRunId('run-unref-closing'),
           trigger: 'submit',
-          message: { id: 'turn-unref-closing', role: 'user', content: 'Start.' },
+          message: { id: testMessageId('turn-unref-closing'), role: 'user', content: 'Start.' },
         },
       }),
     ).resolves.toMatchObject({ code: 'WRITER_LOCKED' });
@@ -419,17 +434,17 @@ describe('the chat-run registry (RA-S3)', () => {
         },
       },
     });
-    await registry.claim('chat-simulated-closing');
-    void registry.evict('chat-simulated-closing');
+    await registry.claim(testChatId('chat-simulated-closing'));
+    void registry.evict(testChatId('chat-simulated-closing'));
     await closeStarted.promise;
     const answer = registry.execute({
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-simulated-closing',
-        runId: 'run-simulated-closing',
+        chatId: testChatId('chat-simulated-closing'),
+        runId: testRunId('run-simulated-closing'),
         trigger: 'submit',
-        message: { id: 'turn-simulated-closing', role: 'user', content: 'Start.' },
+        message: { id: testMessageId('turn-simulated-closing'), role: 'user', content: 'Start.' },
       },
     });
 
@@ -467,14 +482,18 @@ describe('the chat-run registry (RA-S3)', () => {
         type: 'start',
         commandId: key(),
         payload: {
-          chatId: 'chat-closed',
-          runId: 'run-1',
+          chatId: testChatId('chat-closed'),
+          runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'turn-1', role: 'user', content: 'Hello.' },
+          message: { id: testMessageId('turn-1'), role: 'user', content: 'Hello.' },
         },
       }),
-      host.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-closed' } }),
-      host.command({ type: 'cancel', commandId: key(), payload: { chatId: 'chat-closed', runId: 'run-1' } }),
+      host.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-closed') } }),
+      host.command({
+        type: 'cancel',
+        commandId: key(),
+        payload: { chatId: testChatId('chat-closed'), runId: testRunId('run-1') },
+      }),
     ]);
 
     for (const answer of answers) {
@@ -487,8 +506,12 @@ describe('the chat-run registry (RA-S3)', () => {
     const file = createMemoryLogFile();
     /* A rewind a pre-M1 host appended before routing, with no intent row after it (D19). */
     await seedLog(file, [
-      { type: 'message.appended', runId: 'run-0', message: { id: 'turn-0', role: 'user', content: 'Before.' } },
-      { type: 'history.rewound', runId: 'run-0', trigger: 'edit', retainedMessageIds: [] },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-0'),
+        message: { id: testMessageId('turn-0'), role: 'user', content: 'Before.' },
+      },
+      { type: 'history.rewound', runId: testRunId('run-0'), trigger: 'edit', retainedMessageIds: [] },
     ]);
     let admit: () => void = () => undefined;
     const context = new Promise<undefined>((resolve) => {
@@ -510,20 +533,22 @@ describe('the chat-run registry (RA-S3)', () => {
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-rewind-tail',
-        runId: 'run-1',
+        chatId: testChatId('chat-rewind-tail'),
+        runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-1', role: 'user', content: 'Hello.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'Hello.' },
       },
     });
 
     // Reserving: no intent row is durable, so there is no run to describe; nothing is inferred as `admitted`.
-    await expect(host.describeRun('chat-rewind-tail')).resolves.toBeUndefined();
-    await expect(host.snapshot('chat-rewind-tail')).rejects.toMatchObject({ code: 'NO_RUN_ADMITTED' });
+    await expect(host.describeRun(testChatId('chat-rewind-tail'))).resolves.toBeUndefined();
+    await expect(host.snapshot(testChatId('chat-rewind-tail'))).rejects.toMatchObject({ code: 'NO_RUN_ADMITTED' });
 
     admit();
     await expect(started).resolves.toMatchObject({ status: 'applied', effect: 'durable' });
-    await expect(host.describeRun('chat-rewind-tail')).resolves.toMatchObject({ runId: 'run-1' });
+    await expect(host.describeRun(testChatId('chat-rewind-tail'))).resolves.toMatchObject({
+      runId: testRunId('run-1'),
+    });
     await host.close();
   });
 
@@ -565,7 +590,7 @@ describe('the chat-run registry (RA-S3)', () => {
       fetch: vi.fn(async () => new Response(null, { status: 500 })) as unknown as typeof globalThis.fetch,
     });
 
-    const attach = { type: 'attach', payload: { chatId: 'chat-orphan' } } as const;
+    const attach = { type: 'attach', payload: { chatId: testChatId('chat-orphan') } } as const;
     /* The host's own claim (the legacy attach verb) abandons at once. */
     const hostAnswers = [
       attachDetails(await browser.command({ ...attach, commandId: key() })),
@@ -607,7 +632,13 @@ describe('the chat-run registry (RA-S3)', () => {
     /* S5 D3 / L2a D17: a settlement written before `running` belongs to the attempt, and `running` does not reset it. */
     await seedLog(file, [
       ...completedFirstTurn.slice(0, 2),
-      { type: 'turn.failed', runId: 'run-1', chatId: 'chat-settled', turnId: 'turn-1', reason: 'Placement refused.' },
+      {
+        type: 'turn.failed',
+        runId: testRunId('run-1'),
+        chatId: testChatId('chat-settled'),
+        turnId: testTurnId('turn-1'),
+        reason: 'Placement refused.',
+      },
       ...completedFirstTurn.slice(2),
     ]);
     const host = createTauAgentHost(
@@ -619,11 +650,17 @@ describe('the chat-run registry (RA-S3)', () => {
       }),
     );
 
-    const answer = await host.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-settled' } });
+    const answer = await host.command({
+      type: 'attach',
+      commandId: key(),
+      payload: { chatId: testChatId('chat-settled') },
+    });
 
     expect(attachDetails(answer)).toMatchObject({ takeover: false, snapshot: { state: 'completed' } });
-    expect(await host.ledger('chat-settled')).toMatchObject({
-      runs: { 'run-1': { appendState: 'settled', settlements: [{ attempt: 1, event: { type: 'turn.failed' } }] } },
+    expect(await host.ledger(testChatId('chat-settled'))).toMatchObject({
+      runs: {
+        [testRunId('run-1')]: { appendState: 'settled', settlements: [{ attempt: 1, event: { type: 'turn.failed' } }] },
+      },
     });
     await host.close();
   });
@@ -638,15 +675,17 @@ describe('the chat-run registry (RA-S3)', () => {
     const host = createTauAgentHost(
       hostOptions({ openEventLog: open, transport: heldTransport().transport, toolRegistry: idle, idPrefix: 'final' }),
     );
-    await host.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-final' } });
+    await host.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-final') } });
     await host.close();
 
     const opened = opens;
 
     // The revisions port settles the chats a close drained from this read (host revisions.close); it opens no log.
-    await expect(host.ledger('chat-final')).resolves.toMatchObject({ runs: { 'run-1': { lifecycle: 'completed' } } });
+    await expect(host.ledger(testChatId('chat-final'))).resolves.toMatchObject({
+      runs: { [testRunId('run-1')]: { lifecycle: 'completed' } },
+    });
     expect(opens).toBe(opened);
-    await expect(host.ledger('chat-never-read')).rejects.toMatchObject({ code: 'HOST_CLOSED' });
+    await expect(host.ledger(testChatId('chat-never-read'))).rejects.toMatchObject({ code: 'HOST_CLOSED' });
     expect(opens).toBe(opened);
   });
 });
@@ -658,14 +697,14 @@ describe('deliberate Stop continuation', () => {
       ...orphanedRun.slice(1),
       {
         type: 'turn.history-projection-committed',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         retainedMessageIds: [],
-        message: { id: 'turn-1', role: 'user', content: 'First.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'First.' },
         context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
       },
       {
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'cancelled',
         detail: { code: 'USER_STOPPED', message: 'Stopped.' },
       },
@@ -676,8 +715,8 @@ describe('deliberate Stop continuation', () => {
     );
     const command = {
       type: 'resume',
-      commandId: 'resume-stopped',
-      payload: { chatId: 'chat-stopped', runId: 'run-1' },
+      commandId: testCommandId('resume-stopped'),
+      payload: { chatId: testChatId('chat-stopped'), runId: testRunId('run-1') },
     } as const;
     const answer = await host.command(command);
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -685,13 +724,16 @@ describe('deliberate Stop continuation', () => {
       expect(model.calls()).toBe(1);
     });
     expect(await host.command(command)).toMatchObject({ status: 'replayed' });
-    const resumed = await host.ledger('chat-stopped');
-    expect(resumed.runs['run-1']).toMatchObject({ attempt: 2, lifecycle: 'running' });
+    const resumed = await host.ledger(testChatId('chat-stopped'));
+    expect(resumed.runs[testRunId('run-1')]).toMatchObject({ attempt: 2, lifecycle: 'running' });
     const rows = await readLog(file);
     expect(rows.filter((row) => row.type === 'turn.history-projection-committed')).toHaveLength(1);
-    await host.cancel({ runId: 'run-1', commandId: 'stop-again' });
-    const stopped = await host.ledger('chat-stopped');
-    expect(stopped.runs['run-1']).toMatchObject({ lifecycle: 'cancelled', failure: { code: 'USER_STOPPED' } });
+    await host.cancel({ runId: testRunId('run-1'), commandId: testCommandId('stop-again') });
+    const stopped = await host.ledger(testChatId('chat-stopped'));
+    expect(stopped.runs[testRunId('run-1')]).toMatchObject({
+      lifecycle: 'cancelled',
+      failure: { code: 'USER_STOPPED' },
+    });
     await host.close();
   });
 
@@ -703,7 +745,7 @@ describe('deliberate Stop continuation', () => {
         ...orphanedRun.filter((row) => committed || row.type !== 'turn.history-projection-committed'),
         {
           type: 'run.lifecycle',
-          runId: 'run-1',
+          runId: testRunId('run-1'),
           state: 'cancelled',
           ...(committed ? {} : { detail: { code: 'USER_STOPPED', message: 'Stopped.' } }),
         },
@@ -720,7 +762,7 @@ describe('deliberate Stop continuation', () => {
       const answer = await host.command({
         type: 'resume',
         commandId: key(),
-        payload: { chatId: 'chat-not-stopped', runId: 'run-1' },
+        payload: { chatId: testChatId('chat-not-stopped'), runId: testRunId('run-1') },
       });
       expect(answer).toMatchObject({ status: 'refused', code: 'RESUME_UNAVAILABLE' });
       expect(model.calls()).toBe(0);
@@ -736,7 +778,7 @@ describe('keyed commands (RA-S6)', () => {
       ...orphanedRun,
       {
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'failed',
         detail: { code: 'RUN_ABANDONED', message: 'The host executing this run is gone.' },
       },
@@ -747,8 +789,8 @@ describe('keyed commands (RA-S6)', () => {
     );
     const resume = {
       type: 'resume',
-      commandId: 'resume-once',
-      payload: { chatId: 'chat-once', runId: 'run-1' },
+      commandId: testCommandId('resume-once'),
+      payload: { chatId: testChatId('chat-once'), runId: testRunId('run-1') },
     } as const;
     // async-iife: the host dies before it answers; its answer never arrives.
     void dead.command(resume);
@@ -763,11 +805,11 @@ describe('keyed commands (RA-S6)', () => {
     const answer = await survivor.command(resume);
 
     // C1: the re-sent key is answered from the applied set; no second attempt starts.
-    expect(answer).toMatchObject({ commandId: 'resume-once', status: 'replayed', effect: 'durable' });
+    expect(answer).toMatchObject({ commandId: testCommandId('resume-once'), status: 'replayed', effect: 'durable' });
     expect(second.calls()).toBe(0);
     const resumedRowsLog = await readLog(file);
     const resumedRows = resumedRowsLog.filter(
-      (event) => event.type === 'run.lifecycle' && event.runId === 'run-1' && event.state === 'running',
+      (event) => event.type === 'run.lifecycle' && event.runId === testRunId('run-1') && event.state === 'running',
     );
     expect(resumedRows).toHaveLength(2);
     await survivor.close();
@@ -809,10 +851,10 @@ describe('terms and fencing (RA-S8)', () => {
       hostOptions({ openEventLog: file.open, transport: heldTransport().transport, toolRegistry: idle, idPrefix: 'x' }),
     );
 
-    const attachY = hostY.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-stale' } });
+    const attachY = hostY.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-stale') } });
     await appending;
     const attachX = attachDetails(
-      await hostX.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-stale' } }),
+      await hostX.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-stale') } }),
     );
     hold?.();
     await attachY;
@@ -820,7 +862,7 @@ describe('terms and fencing (RA-S8)', () => {
     expect(attachX).toMatchObject({ takeover: true });
     // Y's append after X's is fenced; the next command rereads and finds the run already abandoned.
     const again = attachDetails(
-      await hostY.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-stale' } }),
+      await hostY.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-stale') } }),
     );
     expect(again).toMatchObject({ takeover: false, snapshot: { state: 'failed', failure: { code: 'RUN_ABANDONED' } } });
     const abandonedLog = await readLog(file);
@@ -841,7 +883,12 @@ describe('terms and fencing (RA-S8)', () => {
       funding: { type: 'unfunded' },
       async *stream(): AsyncGenerator<ModelStreamEvent> {
         calls++;
-        yield { type: 'tool-input', toolCallId: 'read-1', toolName: 'read_file', input: { targetFile: 'a.ts' } };
+        yield {
+          type: 'tool-input',
+          toolCallId: testToolCallId('read-1'),
+          toolName: 'read_file',
+          input: { targetFile: 'a.ts' },
+        };
         yield { type: 'completed', stopReason: 'toolUse' };
       },
     };
@@ -881,10 +928,10 @@ describe('terms and fencing (RA-S8)', () => {
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-revoke',
-        runId: 'run-1',
+        chatId: testChatId('chat-revoke'),
+        runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-1', role: 'user', content: 'Read a.ts.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'Read a.ts.' },
       },
     });
     await started;
@@ -892,7 +939,7 @@ describe('terms and fencing (RA-S8)', () => {
     const cancelled = await host.command({
       type: 'cancel',
       commandId: key(),
-      payload: { chatId: 'chat-revoke', runId: 'run-1' },
+      payload: { chatId: testChatId('chat-revoke'), runId: testRunId('run-1') },
     });
 
     // D13: nothing the cancelled attempt's tools do can land after its ending row.
@@ -911,8 +958,18 @@ describe('tool results per call (RA-S9, EQ6)', () => {
     async *stream(request): AsyncGenerator<ModelStreamEvent> {
       requests.push(request.messages);
       if (requests.length === 1) {
-        yield { type: 'tool-input', toolCallId: 'call-a', toolName: 'read_file', input: { targetFile: 'a.ts' } };
-        yield { type: 'tool-input', toolCallId: 'call-b', toolName: 'read_file', input: { targetFile: 'b.ts' } };
+        yield {
+          type: 'tool-input',
+          toolCallId: testToolCallId('call-a'),
+          toolName: 'read_file',
+          input: { targetFile: 'a.ts' },
+        };
+        yield {
+          type: 'tool-input',
+          toolCallId: testToolCallId('call-b'),
+          toolName: 'read_file',
+          input: { targetFile: 'b.ts' },
+        };
         yield { type: 'completed', stopReason: 'toolUse' };
         return;
       }
@@ -949,10 +1006,10 @@ describe('tool results per call (RA-S9, EQ6)', () => {
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-mid-batch',
-        runId: 'run-1',
+        chatId: testChatId('chat-mid-batch'),
+        runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-1', role: 'user', content: 'Read both.' },
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'Read both.' },
       },
     });
 
@@ -987,10 +1044,10 @@ describe('tool results per call (RA-S9, EQ6)', () => {
     );
 
     await host.admit({
-      chatId: 'chat-call-order',
-      runId: 'run-1',
+      chatId: testChatId('chat-call-order'),
+      runId: testRunId('run-1'),
       trigger: 'submit',
-      message: { id: 'turn-1', role: 'user', content: 'Read both.' },
+      message: { id: testMessageId('turn-1'), role: 'user', content: 'Read both.' },
     });
 
     expect(toolOutputs(await readLog(file))).toEqual(['call-b', 'call-a']);
@@ -1011,10 +1068,10 @@ describe('tool results per call (RA-S9, EQ6)', () => {
       }),
     );
     await later.admit({
-      chatId: 'chat-call-order',
-      runId: 'run-2',
+      chatId: testChatId('chat-call-order'),
+      runId: testRunId('run-2'),
       trigger: 'submit',
-      message: { id: 'turn-2', role: 'user', content: 'Again.' },
+      message: { id: testMessageId('turn-2'), role: 'user', content: 'Again.' },
     });
     const resent = (requests[2] ?? []).flatMap((message) => {
       const { role, toolCallId } = message as { role?: string; toolCallId?: string };
@@ -1051,10 +1108,10 @@ describe('tool results per call (RA-S9, EQ6)', () => {
     );
 
     await host.admit({
-      chatId: 'chat-sequential',
-      runId: 'run-1',
+      chatId: testChatId('chat-sequential'),
+      runId: testRunId('run-1'),
       trigger: 'submit',
-      message: { id: 'turn-1', role: 'user', content: 'Read both.' },
+      message: { id: testMessageId('turn-1'), role: 'user', content: 'Read both.' },
     });
 
     expect(overlapped).toBe(false);
@@ -1092,11 +1149,16 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     },
   };
 
-  const start = async (host: TauAgentHost, chatId: string, runId: string) =>
+  const start = async (host: TauAgentHost, chatId: ChatId, runId: RunId) =>
     host.command({
       type: 'start',
       commandId: key(),
-      payload: { chatId, runId, trigger: 'submit', message: { id: `turn-${runId}`, role: 'user', content: 'Go.' } },
+      payload: {
+        chatId,
+        runId,
+        trigger: 'submit',
+        message: { id: testMessageId(`turn-${runId}`), role: 'user', content: 'Go.' },
+      },
     });
 
   /* D13 (W8.r1 M1, probe P5): a host with no placement runs no CAD turn; it refuses before any row. */
@@ -1104,7 +1166,12 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     const file = createMemoryLogFile();
     await seedLog(file, [
       ...completedFirstTurn.slice(0, 3),
-      { type: 'run.lifecycle', runId: 'run-1', state: 'failed', detail: { code: 'RATE_LIMITED', message: 'Busy.' } },
+      {
+        type: 'run.lifecycle',
+        runId: testRunId('run-1'),
+        state: 'failed',
+        detail: { code: 'RATE_LIMITED', message: 'Busy.' },
+      },
     ]);
     const host = createTauAgentHost({
       ...hostOptions({ openEventLog: file.open, transport: done, toolRegistry: idle, idPrefix: 'unplaced' }),
@@ -1115,9 +1182,9 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     const resumed = await host.command({
       type: 'resume',
       commandId: key(),
-      payload: { chatId: 'chat-unplaced', runId: 'run-1' },
+      payload: { chatId: testChatId('chat-unplaced'), runId: testRunId('run-1') },
     });
-    const started = await start(host, 'chat-unplaced', 'run-2');
+    const started = await start(host, testChatId('chat-unplaced'), testRunId('run-2'));
 
     expect(resumed).toMatchObject({ status: 'refused', code: 'REVISIONS_UNAVAILABLE', effect: 'not-applied' });
     expect(started).toMatchObject({ status: 'refused', code: 'REVISIONS_UNAVAILABLE', effect: 'not-applied' });
@@ -1136,7 +1203,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     const fake = fakePort(file, idle);
     const host = placedHost(file, fake.port, 'place-order');
 
-    await start(host, 'chat-place', 'run-1');
+    await start(host, testChatId('chat-place'), testRunId('run-1'));
     await vi.waitFor(() => {
       expect(fake.calls.map((call) => call.verb)).toEqual(['admit', 'complete', 'acknowledge']);
     });
@@ -1190,11 +1257,11 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-request',
-        runId: 'run-1',
+        chatId: testChatId('chat-request'),
+        runId: testRunId('run-1'),
         trigger: 'submit',
         message: {
-          id: 'turn-run-1',
+          id: testMessageId('turn-run-1'),
           role: 'user',
           content: [
             { type: 'text', text: '  Make the lid walls 2.4 mm\n' },
@@ -1207,7 +1274,11 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       const log = await readLog(file);
       expect(log).toContainEqual(expect.objectContaining({ type: 'run.lifecycle', state: 'failed' }));
     });
-    await host.command({ type: 'resume', commandId: key(), payload: { chatId: 'chat-request', runId: 'run-1' } });
+    await host.command({
+      type: 'resume',
+      commandId: key(),
+      payload: { chatId: testChatId('chat-request'), runId: testRunId('run-1') },
+    });
     await vi.waitFor(() => {
       expect(requests).toHaveLength(2);
     });
@@ -1235,18 +1306,23 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     };
     const host = placedHost(file, port, 'place-refused');
 
-    await start(host, 'chat-refused', 'run-1');
+    await start(host, testChatId('chat-refused'), testRunId('run-1'));
 
     await vi.waitFor(async () => {
       const log = await readLog(file);
       expect(log).toContainEqual(
-        expect.objectContaining({ type: 'turn.failed', runId: 'run-1', attempt: 1, code: 'BASE_CUT_FAILED' }),
+        expect.objectContaining({
+          type: 'turn.failed',
+          runId: testRunId('run-1'),
+          attempt: 1,
+          code: 'BASE_CUT_FAILED',
+        }),
       );
     });
     expect(await readLog(file)).toContainEqual(
       expect.objectContaining({
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'failed',
         detail: expect.objectContaining({
           code: 'BASE_CUT_FAILED',
@@ -1260,18 +1336,22 @@ describe('placement and settlement per attempt (RA-S13)', () => {
   it('should place a resumed attempt on the run checkout with a new lease', async () => {
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
+      {
+        type: 'message.appended',
+        runId: testRunId('run-1'),
+        message: { id: testMessageId('turn-1'), role: 'user', content: 'First.' },
+      },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
       {
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'running',
         attempt: 1,
         placement: { checkoutId: 'checkout-branch', mode: 'direct' },
       },
       {
         type: 'run.lifecycle',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         state: 'failed',
         attempt: 1,
         detail: { code: 'RUN_ABANDONED', message: 'The host executing this run is gone.' },
@@ -1279,10 +1359,10 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       /* Attempt 1 was settled by the host that abandoned it; its lease is gone. */
       {
         type: 'turn.failed',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         attempt: 1,
-        chatId: 'chat-resume',
-        turnId: 'turn-1',
+        chatId: testChatId('chat-resume'),
+        turnId: testTurnId('turn-1'),
         checkoutId: 'checkout-branch',
         reason: 'The host executing this run is gone.',
       },
@@ -1290,14 +1370,18 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     const fake = fakePort(file, idle);
     const host = placedHost(file, fake.port, 'place-resume');
 
-    await host.command({ type: 'resume', commandId: key(), payload: { chatId: 'chat-resume', runId: 'run-1' } });
+    await host.command({
+      type: 'resume',
+      commandId: key(),
+      payload: { chatId: testChatId('chat-resume'), runId: testRunId('run-1') },
+    });
     await vi.waitFor(() => {
       expect(fake.calls.some((call) => call.verb === 'acknowledge' && call.key.attempt === 2)).toBe(true);
     });
 
     expect(fake.calls.find((call) => call.verb === 'admit' && call.key.attempt === 2)).toMatchObject({
       checkoutId: 'checkout-branch',
-      key: { runId: 'run-1', attempt: 2 },
+      key: { runId: testRunId('run-1'), attempt: 2 },
     });
     await host.close();
   });
@@ -1308,20 +1392,22 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     const release = fake.holdAcknowledge();
     const host = placedHost(file, fake.port, 'place-ack');
 
-    await start(host, 'chat-ack', 'run-1');
+    await start(host, testChatId('chat-ack'), testRunId('run-1'));
     await vi.waitFor(async () => {
       const log = await readLog(file);
       expect(log.some((event) => event.type === 'turn.finalized')).toBe(true);
     });
-    const next = await start(host, 'chat-ack', 'run-2');
+    const next = await start(host, testChatId('chat-ack'), testRunId('run-2'));
 
     expect(next).toMatchObject({ status: 'refused', code: 'CHAT_RUN_LIVE' });
-    expect(fake.calls.filter((call) => call.verb === 'admit').map((call) => call.key.runId)).toEqual(['run-1']);
+    expect(fake.calls.filter((call) => call.verb === 'admit').map((call) => call.key.runId)).toEqual([
+      testRunId('run-1'),
+    ]);
     release();
     await vi.waitFor(() => {
       expect(fake.calls.map((call) => call.verb)).toContain('acknowledge');
     });
-    await expect(start(host, 'chat-ack', 'run-2')).resolves.toMatchObject({ status: 'applied' });
+    await expect(start(host, testChatId('chat-ack'), testRunId('run-2'))).resolves.toMatchObject({ status: 'applied' });
     await host.close();
   });
 
@@ -1335,7 +1421,12 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       async *stream(): AsyncGenerator<ModelStreamEvent> {
         call++;
         if (call === 1) {
-          yield { type: 'tool-input', toolCallId: 'call-a', toolName: 'read_file', input: { targetFile: 'a.ts' } };
+          yield {
+            type: 'tool-input',
+            toolCallId: testToolCallId('call-a'),
+            toolName: 'read_file',
+            input: { targetFile: 'a.ts' },
+          };
           yield { type: 'completed', stopReason: 'toolUse' };
           return;
         }
@@ -1355,7 +1446,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       placement: fake.port,
     });
 
-    await start(host, 'chat-granted', 'run-1');
+    await start(host, testChatId('chat-granted'), testRunId('run-1'));
     await vi.waitFor(() => {
       expect(fake.calls.map((entry) => entry.verb)).toContain('acknowledge');
     });
@@ -1385,10 +1476,10 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       type: 'start',
       commandId: key(),
       payload: {
-        chatId: 'chat-rooted',
-        runId: 'run-1',
+        chatId: testChatId('chat-rooted'),
+        runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'turn-run-1', role: 'user', content: 'Run this elsewhere.' },
+        message: { id: testMessageId('turn-run-1'), role: 'user', content: 'Run this elsewhere.' },
         config: { systemPrompt: 'unused', toolChoice: 'none', agent: { kind: 'acp', id: 'stub-agent' } },
       },
     });
@@ -1430,7 +1521,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     };
     const host = placedHost(file, port, 'gated');
 
-    await start(host, 'chat-gated', 'run-1');
+    await start(host, testChatId('chat-gated'), testRunId('run-1'));
     await vi.waitFor(() => {
       expect(listenEnded).toBe(true);
     });
@@ -1441,23 +1532,64 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     await host.close();
   });
 
+  // A placed fact whose turn id no turn id parses names no attempt here: it is skipped alone and reported with its run
+  // and attempt, and the chat's other facts are still served.
+  it('should skip and report a placed fact whose turn id does not parse, and serve the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const file = createMemoryLogFile();
+      const fake = fakePort(file, idle);
+      const unreadable: PlacedAttemptKey = {
+        chatId: testChatId('chat-unreadable-fact'),
+        turnId: '',
+        runId: testRunId('run-9'),
+        attempt: 2,
+      };
+      const port: TurnPlacementPort = {
+        ...fake.port,
+        async *settlements(input) {
+          yield { kind: 'changed', key: unreadable, checkoutId: 'checkout-live' };
+          yield* fake.port.settlements(input);
+        },
+      };
+      const host = placedHost(file, port, 'unreadable-fact');
+
+      await start(host, testChatId('chat-unreadable-fact'), testRunId('run-1'));
+      await vi.waitFor(() => {
+        expect(fake.calls.map((call) => call.verb)).toContain('acknowledge');
+      });
+
+      const log = await readLog(file);
+      expect(log.filter((event) => event.type === 'turn.changed')).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`run ${testRunId('run-9')} attempt 2`));
+      await host.close();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   // TS-S7 step 4, first row (RA-S13's deferred half): a lease whose attempt the log already settled is acknowledged at
   // opening, before any command is served; the host died between the row and its acknowledge.
   it('should acknowledge at opening a held lease whose attempt the log already settled', async () => {
     const file = createMemoryLogFile();
-    const settledKey: TurnAttemptKey = { chatId: 'chat-reopen', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+    const settledKey: TurnAttemptKey = {
+      chatId: testChatId('chat-reopen'),
+      turnId: testTurnId('turn-1'),
+      runId: testRunId('run-1'),
+      attempt: 1,
+    };
     await seedLog(file, [
       ...completedFirstTurn,
       {
         type: 'turn.finalized',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         attempt: 1,
-        turnId: 'turn-1',
-        chatId: 'chat-reopen',
+        turnId: testTurnId('turn-1'),
+        chatId: testChatId('chat-reopen'),
         projectId: 'project-1',
         changedPaths: [],
         trigger: 'turn',
-        runIds: ['run-1'],
+        runIds: [testRunId('run-1')],
       },
     ]);
     const fake = fakePort(file, idle);
@@ -1474,11 +1606,11 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       'reopen-ack',
     );
 
-    await start(host, 'chat-reopen', 'run-2');
+    await start(host, testChatId('chat-reopen'), testRunId('run-2'));
     await vi.waitFor(() => {
       expect(fake.calls.filter((call) => call.verb === 'acknowledge').map((call) => call.key.runId)).toEqual([
-        'run-1',
-        'run-2',
+        testRunId('run-1'),
+        testRunId('run-2'),
       ]);
     });
 
@@ -1507,7 +1639,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       },
       prefix,
     );
-    const claimed = await host.claim(held[0]?.chatId ?? 'chat-held');
+    const claimed = await host.claim(held[0]?.chatId ?? testChatId('chat-held'));
     expect(claimed).not.toHaveProperty('refused');
     await host.close();
     return { fake, file };
@@ -1515,20 +1647,25 @@ describe('placement and settlement per attempt (RA-S13)', () => {
 
   // TS-Q5 (W8.r1 H2, probe P4): a record written before W5 is attempt 0, which the run's row of any attempt settles.
   it('should acknowledge at opening a lease written before W5 whose run the log already settled', async () => {
-    const legacy: TurnAttemptKey = { chatId: 'chat-legacy', turnId: 'turn-1', runId: 'run-1', attempt: 0 };
+    const legacy: TurnAttemptKey = {
+      chatId: testChatId('chat-legacy'),
+      turnId: testTurnId('turn-1'),
+      runId: testRunId('run-1'),
+      attempt: 0,
+    };
     const { fake } = await openWith(
       [legacy],
       [
         ...completedFirstTurn,
         {
           type: 'turn.finalized',
-          runId: 'run-1',
-          turnId: 'turn-1',
-          chatId: 'chat-legacy',
+          runId: testRunId('run-1'),
+          turnId: testTurnId('turn-1'),
+          chatId: testChatId('chat-legacy'),
           projectId: 'project-1',
           changedPaths: [],
           trigger: 'turn',
-          runIds: ['run-1'],
+          runIds: [testRunId('run-1')],
         },
       ],
       'legacy-ack',
@@ -1537,13 +1674,69 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     expect(fake.calls).toEqual([expect.objectContaining({ verb: 'acknowledge', key: legacy })]);
   });
 
+  // A held lease whose turn id no turn id parses is left for its owner and reported with its run and attempt; the
+  // chat's other leases are still reconciled.
+  it('should leave and report a held lease whose turn id does not parse, and reconcile the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const file = createMemoryLogFile();
+      const settled: TurnAttemptKey = {
+        chatId: testChatId('chat-unreadable-lease'),
+        turnId: testTurnId('turn-1'),
+        runId: testRunId('run-1'),
+        attempt: 0,
+      };
+      const unreadable: PlacedAttemptKey = { ...settled, turnId: '', runId: testRunId('run-9'), attempt: 2 };
+      await seedLog(file, [
+        ...completedFirstTurn,
+        {
+          type: 'turn.finalized',
+          runId: testRunId('run-1'),
+          turnId: testTurnId('turn-1'),
+          chatId: testChatId('chat-unreadable-lease'),
+          projectId: 'project-1',
+          changedPaths: [],
+          trigger: 'turn',
+          runIds: [testRunId('run-1')],
+        },
+      ]);
+      const fake = fakePort(file, idle);
+      const host = placedHost(
+        file,
+        {
+          ...fake.port,
+          reconcile: async ({ requestId }) => ({
+            requestId,
+            status: 'applied',
+            held: [unreadable, settled].map((key) => ({ key, checkoutId: 'checkout-live' })),
+          }),
+        },
+        'unreadable-lease',
+      );
+
+      const claimed = await host.claim(testChatId('chat-unreadable-lease'));
+      expect(claimed).not.toHaveProperty('refused');
+      await host.close();
+
+      expect(fake.calls).toEqual([expect.objectContaining({ verb: 'acknowledge', key: settled })]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Lease ${testRunId('run-9')} attempt 2`));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   // TS-Q5, W8.r1 MU1: a held lease whose attempt has no row is settled first: complete, the row, then acknowledge.
   it('should settle a held lease of an ended run the log has no row for, before acknowledging it', async () => {
-    const heldKey: TurnAttemptKey = { chatId: 'chat-unsettled', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+    const heldKey: TurnAttemptKey = {
+      chatId: testChatId('chat-unsettled'),
+      turnId: testTurnId('turn-1'),
+      runId: testRunId('run-1'),
+      attempt: 1,
+    };
     const { fake, file } = await openWith([heldKey], completedFirstTurn, 'unsettled-ack');
 
     const log = await readLog(file);
-    const row = log.findIndex((event) => event.type === 'turn.finalized' && event.runId === 'run-1');
+    const row = log.findIndex((event) => event.type === 'turn.finalized' && event.runId === testRunId('run-1'));
     expect(row).toBeGreaterThanOrEqual(completedFirstTurn.length);
     expect(fake.calls.map((call) => call.verb)).toEqual(['complete', 'acknowledge']);
     /* W8.r1 M-A: the held attempt's tools may have written, so its settlement cuts. */
@@ -1553,24 +1746,33 @@ describe('placement and settlement per attempt (RA-S13)', () => {
 
   // TS-Q5: a lease of a run that is not the chat's current one, and a pre-W5 one, settle as that run's current attempt.
   it('should settle the lease of a run that is not current, and a pre-W5 lease, as their runs current attempts', async () => {
-    const older: TurnAttemptKey = { chatId: 'chat-older', turnId: 'turn-1', runId: 'run-1', attempt: 0 };
+    const older: TurnAttemptKey = {
+      chatId: testChatId('chat-older'),
+      turnId: testTurnId('turn-1'),
+      runId: testRunId('run-1'),
+      attempt: 0,
+    };
     const { fake, file } = await openWith(
       [older],
       [
         ...completedFirstTurn,
-        { type: 'message.appended', runId: 'run-2', message: { id: 'turn-2', role: 'user', content: 'Second.' } },
-        { type: 'run.lifecycle', runId: 'run-2', state: 'admitted' },
-        { type: 'run.lifecycle', runId: 'run-2', state: 'running' },
-        { type: 'run.lifecycle', runId: 'run-2', state: 'completed' },
+        {
+          type: 'message.appended',
+          runId: testRunId('run-2'),
+          message: { id: testMessageId('turn-2'), role: 'user', content: 'Second.' },
+        },
+        { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'admitted' },
+        { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'running' },
+        { type: 'run.lifecycle', runId: testRunId('run-2'), state: 'completed' },
         {
           type: 'turn.finalized',
-          runId: 'run-2',
-          turnId: 'turn-2',
-          chatId: 'chat-older',
+          runId: testRunId('run-2'),
+          turnId: testTurnId('turn-2'),
+          chatId: testChatId('chat-older'),
           projectId: 'project-1',
           changedPaths: [],
           trigger: 'turn',
-          runIds: ['run-2'],
+          runIds: [testRunId('run-2')],
         },
       ],
       'older-run',
@@ -1582,16 +1784,21 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       expect.objectContaining({ verb: 'acknowledge', key: settled }),
     ]);
     expect(await readLog(file)).toContainEqual(
-      expect.objectContaining({ type: 'turn.finalized', runId: 'run-1', attempt: 1 }),
+      expect.objectContaining({ type: 'turn.finalized', runId: testRunId('run-1'), attempt: 1 }),
     );
   });
 
   // I25, TS-A14 (W8.r1 H1): another live root holds the attempt, so M1 appends at most RUN_ABANDONED and leaves it.
   it('should append at most RUN_ABANDONED and leave the attempt when another root holds its lease', async () => {
-    const heldKey: TurnAttemptKey = { chatId: 'chat-elsewhere', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+    const heldKey: TurnAttemptKey = {
+      chatId: testChatId('chat-elsewhere'),
+      turnId: testTurnId('turn-1'),
+      runId: testRunId('run-1'),
+      attempt: 1,
+    };
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { ...completedFirstTurn[0]!, commandId: 'start-1' } satisfies SeededLogEvent,
+      { ...completedFirstTurn[0]!, commandId: testCommandId('start-1') } satisfies SeededLogEvent,
       ...completedFirstTurn.slice(1, 3),
     ]);
     const fake = fakePort(file, idle);
@@ -1612,7 +1819,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       'elsewhere',
     );
 
-    await host.claim('chat-elsewhere');
+    await host.claim(testChatId('chat-elsewhere'));
     await vi.waitFor(() => {
       expect(fake.calls.map((call) => call.verb)).toEqual(['complete']);
     });
@@ -1629,10 +1836,15 @@ describe('placement and settlement per attempt (RA-S13)', () => {
    * before that release. That incarnation closes on the stale refusal, so the claim reads again under a new one.
    */
   it('should settle a released attempt when its claim joins an incarnation closing on a stale refusal', async () => {
-    const heldKey: TurnAttemptKey = { chatId: 'chat-released', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+    const heldKey: TurnAttemptKey = {
+      chatId: testChatId('chat-released'),
+      turnId: testTurnId('turn-1'),
+      runId: testRunId('run-1'),
+      attempt: 1,
+    };
     const file = createMemoryLogFile();
     await seedLog(file, [
-      { ...completedFirstTurn[0]!, commandId: 'start-1' } satisfies SeededLogEvent,
+      { ...completedFirstTurn[0]!, commandId: testCommandId('start-1') } satisfies SeededLogEvent,
       ...completedFirstTurn.slice(1, 3),
     ]);
     const fake = fakePort(file, idle);
@@ -1665,17 +1877,17 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       'released',
     );
 
-    const opening = host.claim('chat-released');
+    const opening = host.claim(testChatId('chat-released'));
     await vi.waitFor(() => {
       expect(completes).toBe(1);
     });
-    const released = host.claim('chat-released');
+    const released = host.claim(testChatId('chat-released'));
     staleAnswer.resolve();
     await Promise.all([opening, released]);
 
     await vi.waitFor(async () => {
       expect(await readLog(file)).toContainEqual(
-        expect.objectContaining({ type: 'turn.finalized', runId: 'run-1', attempt: 1 }),
+        expect.objectContaining({ type: 'turn.finalized', runId: testRunId('run-1'), attempt: 1 }),
       );
     });
     expect(completes).toBe(2);
@@ -1688,13 +1900,18 @@ describe('placement and settlement per attempt (RA-S13)', () => {
   // TS-Q5: a lease naming a run this chat's log does not hold (another device's, or a deleted chat's) is left and reported.
   it('should leave and report a held lease whose run the log does not hold', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const foreign: TurnAttemptKey = { chatId: 'chat-foreign', turnId: 'turn-9', runId: 'run-9', attempt: 1 };
+    const foreign: TurnAttemptKey = {
+      chatId: testChatId('chat-foreign'),
+      turnId: testTurnId('turn-9'),
+      runId: testRunId('run-9'),
+      attempt: 1,
+    };
     const { fake, file } = await openWith([foreign], completedFirstTurn, 'foreign');
 
     expect(fake.calls).toEqual([]);
     expect(await readLog(file)).toHaveLength(completedFirstTurn.length);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('Lease run-9 on checkout checkout-live names chat chat-foreign'),
+      expect.stringContaining(`Lease ${testRunId('run-9')} on checkout checkout-live names chat chat-foreign`),
     );
     warn.mockRestore();
   });
@@ -1716,7 +1933,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     });
   const startExternal = async (
     host: TauAgentHost,
-    { chatId, runId, trigger = 'submit' }: Readonly<{ chatId: string; runId: string; trigger?: 'submit' | 'edit' }>,
+    { chatId, runId, trigger = 'submit' }: Readonly<{ chatId: ChatId; runId: RunId; trigger?: 'submit' | 'edit' }>,
   ): Promise<CommandAnswer> =>
     host.command({
       type: 'start',
@@ -1726,7 +1943,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
         runId,
         trigger,
         ...(trigger === 'edit' ? { retainedMessageIds: [] } : {}),
-        message: { id: `turn-${runId}`, role: 'user', content: 'Run this elsewhere.' },
+        message: { id: testMessageId(`turn-${runId}`), role: 'user', content: 'Run this elsewhere.' },
         config: external,
       },
     });
@@ -1755,7 +1972,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       },
     };
     const host = externalHost(file, port, 'approve');
-    await startExternal(host, { chatId: 'chat-approve', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-approve'), runId: testRunId('run-1') });
     await vi.waitFor(async () => {
       expect(await pendingOf(file)).toHaveLength(1);
     });
@@ -1764,7 +1981,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     const answer = await host.command({
       type: 'resolve-interrupt',
       commandId: key(),
-      payload: { chatId: 'chat-approve', runId: 'run-1', interruptId, outcome: 'approved' },
+      payload: { chatId: testChatId('chat-approve'), runId: testRunId('run-1'), interruptId, outcome: 'approved' },
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -1791,7 +2008,11 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
         await turn.append([
           {
             type: 'message.appended',
-            message: { id: 'after-approval', role: 'assistant', content: [{ type: 'text', text: 'Written.' }] },
+            message: {
+              id: testMessageId('after-approval'),
+              role: 'assistant',
+              content: [{ type: 'text', text: 'Written.' }],
+            },
           },
         ]);
         done.resolve();
@@ -1799,7 +2020,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       },
     };
     const host = externalHost(file, port, 'approve-term');
-    await startExternal(host, { chatId: 'chat-approve-term', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-approve-term'), runId: testRunId('run-1') });
     await vi.waitFor(async () => {
       expect(await pendingOf(file)).toHaveLength(1);
     });
@@ -1807,7 +2028,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     /* Another device's whole turn arrives by sync while the agent waits on its person. */
     const at = new Date(Date.now() + 1000).toISOString();
     const phone = (sequence: number, body: Record<string, unknown>): string =>
-      `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: 'run-phone', ...body })}\n`;
+      `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: testRunId('run-phone'), ...body })}\n`;
     foreign = [
       {
         deviceId: 'device-phone',
@@ -1822,7 +2043,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     const answer = await host.command({
       type: 'resolve-interrupt',
       commandId: key(),
-      payload: { chatId: 'chat-approve-term', runId: 'run-1', interruptId, outcome: 'approved' },
+      payload: { chatId: testChatId('chat-approve-term'), runId: testRunId('run-1'), interruptId, outcome: 'approved' },
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -1830,7 +2051,9 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     const log = await readLog(file);
     const requested = log.find((event) => event.type === 'interrupt.recorded' && event.phase === 'requested');
     const resolved = log.find((event) => event.type === 'interrupt.recorded' && event.phase === 'resolved');
-    const after = log.find((event) => event.type === 'message.appended' && event.message.id === 'after-approval');
+    const after = log.find(
+      (event) => event.type === 'message.appended' && event.message.id === testMessageId('after-approval'),
+    );
     expect(resolved?.leaderEpoch).toBeDefined();
     expect(resolved?.leaderEpoch).not.toBe(requested?.leaderEpoch);
     expect(after?.leaderEpoch).toBe(resolved?.leaderEpoch);
@@ -1850,7 +2073,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     };
     const host = externalHost(file, port, 'attempt');
 
-    await startExternal(host, { chatId: 'chat-attempt', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-attempt'), runId: testRunId('run-1') });
 
     await vi.waitFor(() => {
       expect(attempts).toEqual([1]);
@@ -1875,21 +2098,23 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       },
     };
     const host = externalHost(file, port, 'session-state');
-    await startExternal(host, { chatId: 'chat-session-state', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-session-state'), runId: testRunId('run-1') });
     await vi.waitFor(async () => {
-      expect(await host.describeRun('chat-session-state')).toMatchObject({ state: 'completed' });
+      expect(await host.describeRun(testChatId('chat-session-state'))).toMatchObject({ state: 'completed' });
     });
 
     // VSC3: commands and configuration ACP reports between prompts are the session's, not the ended attempt's.
     await later?.([
       {
         type: 'message.appended',
-        message: { id: 'session-1', role: 'assistant', content: [{ type: 'text', text: 'Commands.' }] },
+        message: { id: testMessageId('session-1'), role: 'assistant', content: [{ type: 'text', text: 'Commands.' }] },
       },
     ]);
 
     const log = await readLog(file);
-    expect(log.some((event) => event.type === 'message.appended' && event.message.id === 'session-1')).toBe(true);
+    expect(
+      log.some((event) => event.type === 'message.appended' && event.message.id === testMessageId('session-1')),
+    ).toBe(true);
     await host.close();
   });
 
@@ -1912,9 +2137,9 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       },
     };
     const host = externalHost(counted, port, 'session-closed');
-    await startExternal(host, { chatId: 'chat-session-closed', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-session-closed'), runId: testRunId('run-1') });
     await vi.waitFor(async () => {
-      expect(await host.describeRun('chat-session-closed')).toMatchObject({ state: 'completed' });
+      expect(await host.describeRun(testChatId('chat-session-closed'))).toMatchObject({ state: 'completed' });
     });
     await host.close();
     const opened = opens;
@@ -1923,18 +2148,20 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       later?.([
         {
           type: 'message.appended',
-          message: { id: 'session-2', role: 'assistant', content: [{ type: 'text', text: 'Late.' }] },
+          message: { id: testMessageId('session-2'), role: 'assistant', content: [{ type: 'text', text: 'Late.' }] },
         },
       ]),
     ).rejects.toMatchObject({ code: 'HOST_CLOSED' });
     expect(opens).toBe(opened);
     const log = await readLog(file);
-    expect(log.some((event) => event.type === 'message.appended' && event.message.id === 'session-2')).toBe(false);
+    expect(
+      log.some((event) => event.type === 'message.appended' && event.message.id === testMessageId('session-2')),
+    ).toBe(false);
   });
 
   it('should prewarm a chat on the session its rows remember for the agent, and nothing for another (WP-18)', async () => {
     const file = createMemoryLogFile();
-    const prewarmed: Array<readonly [agentId: string, chatId: string, acpSessionId: unknown]> = [];
+    const prewarmed: Array<readonly [agentId: string, chatId: ChatId, acpSessionId: unknown]> = [];
     const port: ExternalAgentPort = {
       list: () => ['stub-agent'],
       run: async (turn) => {
@@ -1946,14 +2173,22 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       },
     };
     const host = externalHost(file, port, 'prewarm');
-    await startExternal(host, { chatId: 'chat-prewarm', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-prewarm'), runId: testRunId('run-1') });
     await vi.waitFor(async () => {
-      expect(await host.describeRun('chat-prewarm')).toMatchObject({ state: 'completed' });
+      expect(await host.describeRun(testChatId('chat-prewarm'))).toMatchObject({ state: 'completed' });
     });
     const history = await readLog(file);
 
-    await host.prewarmExternal({ chatId: 'chat-prewarm', agent: { kind: 'acp', id: 'stub-agent' }, history });
-    await host.prewarmExternal({ chatId: 'chat-prewarm', agent: { kind: 'acp', id: 'other-agent' }, history });
+    await host.prewarmExternal({
+      chatId: testChatId('chat-prewarm'),
+      agent: { kind: 'acp', id: 'stub-agent' },
+      history,
+    });
+    await host.prewarmExternal({
+      chatId: testChatId('chat-prewarm'),
+      agent: { kind: 'acp', id: 'other-agent' },
+      history,
+    });
 
     expect(prewarmed).toEqual([['stub-agent', 'chat-prewarm', 'vendor-1']]);
     await host.close();
@@ -1979,7 +2214,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       },
     };
     const host = externalHost(file, port, 'close-after');
-    await startExternal(host, { chatId: 'chat-close-after', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-close-after'), runId: testRunId('run-1') });
     await vi.waitFor(async () => {
       const log = await readLog(file);
       expect(log.some((event) => event.type === 'run.lifecycle' && event.state === 'running')).toBe(true);
@@ -2003,14 +2238,18 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       },
     };
     const host = externalHost(file, port, 'rewind-live');
-    await startExternal(host, { chatId: 'chat-rewind-live', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-rewind-live'), runId: testRunId('run-1') });
     await vi.waitFor(async () => {
-      expect(await host.describeRun('chat-rewind-live')).toMatchObject({ state: 'completed' });
+      expect(await host.describeRun(testChatId('chat-rewind-live'))).toMatchObject({ state: 'completed' });
     });
     live = true;
     const before = await readLog(file);
 
-    const answer = await startExternal(host, { chatId: 'chat-rewind-live', runId: 'run-2', trigger: 'edit' });
+    const answer = await startExternal(host, {
+      chatId: testChatId('chat-rewind-live'),
+      runId: testRunId('run-2'),
+      trigger: 'edit',
+    });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'CHAT_RUN_LIVE' });
     expect(await readLog(file)).toEqual(before);
@@ -2022,19 +2261,19 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     await seedLog(file, [
       {
         type: 'message.appended',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         message: {
-          id: 'turn-1',
+          id: testMessageId('turn-1'),
           role: 'user',
           content: 'Elsewhere.',
           metadata: { tauInternal: { kind: 'external-agent', runKind: 'acp', agentId: 'stub-agent' } },
         },
       },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-      { type: 'run.lifecycle', runId: 'run-1', state: 'running', attempt: 1 },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+      { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running', attempt: 1 },
       {
         type: 'interrupt.recorded',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         interruptId: 'int-orphan',
         phase: 'requested',
         reason: 'approval',
@@ -2043,7 +2282,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     ]);
     const host = externalHost(file, { list: () => ['stub-agent'], run: async () => undefined }, 'orphan-approval');
 
-    await host.command({ type: 'attach', commandId: key(), payload: { chatId: 'chat-orphan-approval' } });
+    await host.command({ type: 'attach', commandId: key(), payload: { chatId: testChatId('chat-orphan-approval') } });
 
     // L4 D-112: the request no host will answer is resolved; the run is abandoned resumably, so Resume asks again.
     const log = await readLog(file);
@@ -2066,9 +2305,9 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
         detail: { code: 'RUN_ABANDONED', details: { cause: 'awaiting-approval' } },
       },
     ]);
-    const ledger = await host.ledger('chat-orphan-approval');
-    expect(ledger).toMatchObject({ runs: { 'run-1': { pendingInterrupts: {} } } });
-    expect(isResumableRun(ledger.runs['run-1'])).toBe(true);
+    const ledger = await host.ledger(testChatId('chat-orphan-approval'));
+    expect(ledger).toMatchObject({ runs: { [testRunId('run-1')]: { pendingInterrupts: {} } } });
+    expect(isResumableRun(ledger.runs[testRunId('run-1')])).toBe(true);
     await host.close();
   });
 
@@ -2082,15 +2321,17 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     };
     const host = externalHost(file, port, 'sync-throw');
 
-    await startExternal(host, { chatId: 'chat-sync-throw', runId: 'run-1' });
+    await startExternal(host, { chatId: testChatId('chat-sync-throw'), runId: testRunId('run-1') });
 
     await vi.waitFor(async () => {
-      expect(await host.describeRun('chat-sync-throw')).toMatchObject({
+      expect(await host.describeRun(testChatId('chat-sync-throw'))).toMatchObject({
         state: 'failed',
         failure: { code: 'EXTERNAL_AGENT_UNAVAILABLE' },
       });
     });
-    await expect(startExternal(host, { chatId: 'chat-sync-throw', runId: 'run-2' })).resolves.toMatchObject({
+    await expect(
+      startExternal(host, { chatId: testChatId('chat-sync-throw'), runId: testRunId('run-2') }),
+    ).resolves.toMatchObject({
       status: 'applied',
     });
     await host.close();

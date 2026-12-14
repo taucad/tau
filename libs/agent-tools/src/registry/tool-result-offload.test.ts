@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { describe, expect, it, vi } from 'vitest';
 import type { RpcFileSystem } from '@taucad/chat/rpc';
 
@@ -27,7 +28,7 @@ const fileSystemRecording = (options: { fail?: boolean } = {}) => {
 };
 
 const invocation = (toolName: string, extra: Partial<HostToolInvocation> = {}): HostToolInvocation => ({
-  toolCallId: 'call-1',
+  toolCallId: toolCallIdSchema.parse('call-1'),
   toolName,
   input: {},
   signal: new AbortController().signal,
@@ -74,7 +75,7 @@ describe('withToolResultOffload', () => {
 
     const result = await invoke(invocation('read_file'));
 
-    const path = retainedResultPath('call-1');
+    const path = retainedResultPath(toolCallIdSchema.parse('call-1'));
     expect(written.map((file) => file.path)).toEqual([path]);
     expect(written[0]!.text).toContain(text);
     const content = result.content as Record<string, JsonValue>;
@@ -124,7 +125,7 @@ describe('withToolResultOffload', () => {
     expect((content['matches'] as JsonValue[]).length).toBeGreaterThan(0);
     expect((content['matches'] as JsonValue[]).length).toBeLessThan(800);
     expect(content['matches']).toEqual(matches.slice(0, (content['matches'] as JsonValue[]).length));
-    expect(content['offloadedTo']).toMatchObject({ path: retainedResultPath('call-1') });
+    expect(content['offloadedTo']).toMatchObject({ path: retainedResultPath(toolCallIdSchema.parse('call-1')) });
     expect(written[0]!.text).toContain('src/file-799.ts');
   });
 
@@ -185,7 +186,7 @@ describe('withToolResultOffload', () => {
     const result = await invoke(invocation('custom_tool'));
 
     expect(typeof result.content).toBe('string');
-    expect(result.content as string).toContain(retainedResultPath('call-1'));
+    expect(result.content as string).toContain(retainedResultPath(toolCallIdSchema.parse('call-1')));
     expect((result.content as string).length).toBeLessThan(6000);
   });
 
@@ -201,13 +202,15 @@ describe('withToolResultOffload', () => {
     const preview = result.content as Array<{ url: string; content: string }>;
     expect(preview.map((page) => page.url)).toEqual(['https://a.example', 'https://b.example']);
     for (const page of preview) {
-      expect(page.content).toContain(retainedResultPath('call-1'));
+      expect(page.content).toContain(retainedResultPath(toolCallIdSchema.parse('call-1')));
       expect(page.content.length).toBeLessThan(5000);
     }
   });
 
   it('should name a path inside the read-only artifacts record and slug a provider id', () => {
-    expect(retainedResultPath('call_1|fc_2')).toBe('.tau/artifacts/call_1_fc_2__tool-result-txt/result.txt');
+    expect(retainedResultPath(toolCallIdSchema.parse('call_1|fc_2'))).toBe(
+      '.tau/artifacts/call_1_fc_2__tool-result-txt/result.txt',
+    );
   });
 
   describe('aggregate batch budget', () => {
@@ -234,7 +237,9 @@ describe('withToolResultOffload', () => {
       const result = await invoke(invocation('read_file', { resultBudget }));
 
       expect(written).toHaveLength(1);
-      expect(result.content).toMatchObject({ offloadedTo: { path: retainedResultPath('call-1') } });
+      expect(result.content).toMatchObject({
+        offloadedTo: { path: retainedResultPath(toolCallIdSchema.parse('call-1')) },
+      });
       expect(resultBudget.charge).toHaveBeenCalledWith(serialized(result.content));
     });
 
@@ -276,7 +281,9 @@ describe('createChatToolRegistry offloading', () => {
     const result = await registry.invoke(invocation('web_browser', { input: { urls: ['https://a.example'] } }));
 
     expect(project.written).toEqual([]);
-    expect(records.written.map((file) => file.path)).toEqual([retainedResultPath('call-1')]);
-    expect((result.content as Array<{ content: string }>)[0]!.content).toContain(retainedResultPath('call-1'));
+    expect(records.written.map((file) => file.path)).toEqual([retainedResultPath(toolCallIdSchema.parse('call-1'))]);
+    expect((result.content as Array<{ content: string }>)[0]!.content).toContain(
+      retainedResultPath(toolCallIdSchema.parse('call-1')),
+    );
   });
 });

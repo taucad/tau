@@ -6,6 +6,7 @@ import type { ExportFile } from '@taucad/runtime/types';
 import type * as RenderModule from 'nanoraster';
 import type { TranscoderServices } from '@taucad/runtime/transcoder';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
+import { cameraNearClipDistanceFraction } from '@taucad/camera';
 import { renderTranscoder } from '#image.transcoder.js';
 import { imageEdgeSchemas } from '#image-export-options.js';
 
@@ -337,6 +338,87 @@ describe('image transcoder', () => {
         context,
       );
 
+      expect(sceneBoundsMock.read).not.toHaveBeenCalled();
+    });
+
+    it('should give an unclipped fixed perspective pose the viewer clip planes, keeping the pose', async () => {
+      const file = {
+        name: 'render.webp',
+        bytes: new Uint8Array([1]),
+        mimeType: 'image/webp',
+        width: 768,
+        height: 576,
+      } as const;
+      renderImages.mockResolvedValue(timedImages([{ id: 'single', file }]));
+      // A saved pose inside the model's bounds ([-2, 2] × [-1, 1] × [-0.5, 0.5]).
+      const pose = {
+        framing: 'fixed',
+        position: [0.5, -0.3, 0.2],
+        target: [0, 0, 0],
+        up: [0, 0, 1],
+        projection: { kind: 'perspective', verticalFieldOfView: 60, zoom: 1.25 },
+      } as const;
+
+      await imageDefinition.transcode(
+        {
+          from: 'glb',
+          to: 'webp',
+          files: [glbFile()],
+          options: imageEdgeSchemas.webp.parse({ width: 768, height: 576, camera: pose }),
+        },
+        runtime,
+        context,
+      );
+
+      expect(sceneBoundsMock.read).toHaveBeenCalledOnce();
+      const camera = renderImages.mock.calls[0]?.[1]?.views[0]?.camera;
+      if (camera?.framing !== 'fixed') {
+        throw new Error('Expected the fixed pose to stay fixed.');
+      }
+      expect(camera).toMatchObject(pose);
+      // Inside the bounds the viewer's near is its floor: 1% of the target distance.
+      expect(camera.clipping?.near).toBeCloseTo(Math.hypot(0.5, -0.3, 0.2) * cameraNearClipDistanceFraction, 12);
+      expect(camera.clipping?.far).toBeGreaterThan(Math.hypot(2.5, 1.3, 0.7));
+    });
+
+    it('should leave clipped and orthographic fixed cameras to nanoraster without reading scene bounds', async () => {
+      const file = {
+        name: 'render.webp',
+        bytes: new Uint8Array([1]),
+        mimeType: 'image/webp',
+        width: 768,
+        height: 432,
+      } as const;
+      renderImages.mockResolvedValue(timedImages([{ id: 'single', file }]));
+      const cameras = [
+        {
+          framing: 'fixed',
+          position: [0.5, -0.3, 0.2],
+          target: [0, 0, 0],
+          up: [0, 0, 1],
+          projection: { kind: 'perspective', verticalFieldOfView: 45, zoom: 1 },
+          clipping: { near: 0.2, far: 900 },
+        },
+        {
+          framing: 'fixed',
+          position: [0, 0, 4],
+          target: [0, 0, 0],
+          up: [0, 1, 0],
+          projection: { kind: 'orthographic', verticalSpan: 2, zoom: 1 },
+        },
+      ] as const;
+
+      await Promise.all(
+        cameras.map(async (camera) =>
+          imageDefinition.transcode(
+            { from: 'glb', to: 'webp', files: [glbFile()], options: imageEdgeSchemas.webp.parse({ camera }) },
+            runtime,
+            context,
+          ),
+        ),
+      );
+
+      expect(renderImages.mock.calls.map((call) => call[1].views[0]?.camera)).toEqual(cameras);
       expect(sceneBoundsMock.read).not.toHaveBeenCalled();
     });
 

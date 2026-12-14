@@ -5,6 +5,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTauPermissionMode } from '#components/chat/chat-permission-mode-control.js';
 import { bypassConfirmation } from '#components/chat/permission-mode-copy.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { DesktopPermissions, PermissionMode } from '@taucad/files-ui/filesystem/desktop-permissions';
 
 /* The cmdk list scrolls the active option into view; jsdom has no layout. */
@@ -233,8 +234,9 @@ describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
       chatMode: vi.fn(async ({ chatId }: ChatRef) => modes.get(chatId) ?? 'ask'),
     };
     state.bridge = bridge;
+    const firstChat = testChatId('chat-1');
     setChatMode.mockImplementation(async ({ chatId }, mode) => {
-      if (chatId === 'chat-1') {
+      if (chatId === firstChat) {
         await new Promise<void>((resolve) => {
           release = resolve;
         });

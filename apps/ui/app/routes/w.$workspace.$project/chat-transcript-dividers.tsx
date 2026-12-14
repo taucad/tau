@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { createContext, use, useEffect, useMemo, useState } from 'react';
 import type { MyUIMessage } from '@taucad/chat';
 import { messageRole } from '@taucad/chat/constants';
@@ -9,7 +10,7 @@ import { useChatSelector } from '#hooks/use-chat.js';
 export const transcriptPauseThreshold = 60 * 60 * 1000;
 
 /** The `localStorage` key holding when this device last showed a chat to its reader. */
-export const chatSeenStorageKey = (chatId: string): string => `tau:chat-seen:${chatId}`;
+export const chatSeenStorageKey = (chatId: ChatId): string => `tau:chat-seen:${chatId}`;
 
 /** When a message's work last moved: a finished turn's end, else its start. */
 const activityAt = (message: MyUIMessage): number | undefined => {
@@ -66,7 +67,7 @@ export const firstUnseenMessageId = (
   return messages.find((message) => message.role !== messageRole.user && isAfter(message))?.id;
 };
 
-const readSeen = (chatId: string): number | undefined => {
+const readSeen = (chatId: ChatId): number | undefined => {
   try {
     const value = Number(globalThis.localStorage.getItem(chatSeenStorageKey(chatId)));
     return Number.isFinite(value) && value > 0 ? value : undefined;
@@ -75,7 +76,7 @@ const readSeen = (chatId: string): number | undefined => {
   }
 };
 
-const writeSeen = (chatId: string, at: number): void => {
+const writeSeen = (chatId: ChatId, at: number): void => {
   try {
     globalThis.localStorage.setItem(chatSeenStorageKey(chatId), String(at));
   } catch {
@@ -91,7 +92,7 @@ const writeSeen = (chatId: string, at: number): void => {
  * @param chatId - The open chat.
  * @returns The first unseen message's id, or `undefined`.
  */
-export function useFirstUnseenMessageId(chatId: string): string | undefined {
+export function useFirstUnseenMessageId(chatId: ChatId): string | undefined {
   const [seen, setSeen] = useState(() => ({ chatId, at: readSeen(chatId) }));
   const seenAt = seen.chatId === chatId ? seen.at : readSeen(chatId);
   if (seen.chatId !== chatId) {

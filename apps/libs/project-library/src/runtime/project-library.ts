@@ -28,6 +28,8 @@
  * clearing and the commands' services. The app binds them once, in `apps/ui/app/runtime/project-library.ts`, and fixes
  * the worker, facade and projection types this class is generic over.
  */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { createActor, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
@@ -70,7 +72,7 @@ import type { AccessAnswer, LibraryAccessActor } from '#machines/library-access.
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 import { isUnknownWorkingCopy, projectLibraryEntryToListItem } from '#types/project-library.types.js';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
-import type { ChatStorage, CommitCancelledDraftRestoreInput } from '#types/chat-storage.types.js';
+import type { ChatStorage, CommitCancelledDraftRestoreInput, CreatedChat } from '#types/chat-storage.types.js';
 import type {
   PendingProjectOperation,
   PendingProjectRecovery,
@@ -207,25 +209,25 @@ export type ProjectLibraryChatPorts = Readonly<{
   ) => Promise<Chat | undefined>;
   adoptLegacyChatPlacement: (
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatId,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ) => Promise<TauAgentHostId | undefined>;
-  touchChatRecency: (workingCopyId: WorkingCopyId, chatId: string, requestedAt: number) => Promise<Chat | undefined>;
+  touchChatRecency: (workingCopyId: WorkingCopyId, chatId: ChatId, requestedAt: number) => Promise<Chat | undefined>;
   consumeChatStartupRequest: (
     workingCopyId: WorkingCopyId,
-    chatId: string,
-    requestId: string,
+    chatId: ChatId,
+    requestId: ChatStartupRequestId,
   ) => Promise<Chat | undefined>;
   commitCancelledDraftRestore: (
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatId,
     input: CommitCancelledDraftRestoreInput,
   ) => Promise<Chat | undefined>;
   getChatRecordsForResource: (
     workingCopyId: WorkingCopyId,
     options?: { includeDeleted?: boolean },
   ) => Promise<ChatRecord[]>;
-  createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<Chat>;
+  createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<CreatedChat>;
 }>;
 
 /** The root file facade as the library reads it: its value now, and its changes (A4b). @public */
@@ -986,6 +988,18 @@ export class ProjectLibrary<
     void this.queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
   };
 
+  /**
+   * A fetch projected chats into one working copy: its listings are refetched once, whatever ids it names, since a chat
+   * stored under an id the chat id kind refuses is listed but never named, then each named chat's own queries.
+   */
+  public readonly invalidateProjectedChats = (routeKey: WorkingCopyId, chatIds: readonly ChatId[]): void => {
+    void this.queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
+    void this.queryClient.invalidateQueries({ queryKey: ['all-chats'] });
+    for (const chatId of chatIds) {
+      void this.queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
+    }
+  };
+
   /* ---------------------------------------------------------------------------------------------------------------- */
   /* Projects. */
 
@@ -1026,7 +1040,7 @@ export class ProjectLibrary<
    * root file facade.
    */
   public readonly rememberChatPlacement = async (
-    placement: Readonly<{ routeKey: WorkingCopyId; chatId: string; execution?: CadAgentExecution }>,
+    placement: Readonly<{ routeKey: WorkingCopyId; chatId: ChatId; execution?: CadAgentExecution }>,
   ): Promise<void> => {
     const fileManager = await this.#facade();
     /* The placements record is filed under the copy's route key: its path, not a field, carries the key. */
@@ -1659,12 +1673,14 @@ export class ProjectLibrary<
         return committed;
       }
       /* XD2: a replayed creation keeps its first chat's placement on this device, as the first attempt would have. */
-      if (operation.kind === 'create' && operation.chat !== undefined) {
+      /* Journal data, read back unparsed: a chat id no host accepts names no chat a placement could run. */
+      const chatId = operation.kind === 'create' ? chatIdSchema.safeParse(operation.chat?.id).data : undefined;
+      if (operation.kind === 'create' && operation.chat !== undefined && chatId !== undefined) {
         const fileManager = await this.#facade();
         /* Device state of the working copy, by its row's key, where the first attempt wrote it (W7). */
         await rememberChatPlacement(fileManager.recordFiles, {
           routeKey: operation.library.workingCopyId,
-          chatId: operation.chat.id,
+          chatId,
           execution: operation.chat.activeExecution,
         });
       }

@@ -17,6 +17,7 @@ import {
   liveCompletionCeiling,
   liveSessionModel,
 } from '#testing/live/live-gateway.harness.js';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Hermetic guard on what the live suites ask the provider for.
@@ -97,7 +98,7 @@ describe('live prompt vocabulary', () => {
   const openSession = async (chatId: string): Promise<AgentSession> =>
     createLiveSession({
       gateway: { baseUrl, bearer: 'hermetic', close: async () => undefined },
-      chatId,
+      chatId: chatIdSchema.parse(chatId),
       runId: `${chatId}-run-1`,
       leaderEpoch: `${chatId}-epoch-1`,
       systemPrompt: 'Hermetic live prompt vocabulary check.',
@@ -110,9 +111,9 @@ describe('live prompt vocabulary', () => {
     const before = gatewayRequests;
     const session = await openSession('token-prompt');
     try {
-      await expect(session.prompt({ id: 'token-prompt-user-1', role: 'user', content: refusedPrompt })).rejects.toThrow(
-        'grok-4-7-live-suite-refusal-blueprint',
-      );
+      await expect(
+        session.prompt({ id: messageIdSchema.parse('token-prompt-user-1'), role: 'user', content: refusedPrompt }),
+      ).rejects.toThrow('grok-4-7-live-suite-refusal-blueprint');
     } finally {
       await session.close();
     }
@@ -123,7 +124,7 @@ describe('live prompt vocabulary', () => {
     const before = gatewayRequests;
     const session = await openSession('marker-prompt');
     try {
-      await session.prompt({ id: 'marker-prompt-user-1', role: 'user', content: markerPrompt });
+      await session.prompt({ id: messageIdSchema.parse('marker-prompt-user-1'), role: 'user', content: markerPrompt });
     } finally {
       await session.close();
     }
@@ -178,7 +179,7 @@ describe('live effort override', () => {
     const chatId = `effort-${String(bodies.length)}-${modelId}`;
     const session = await createLiveSession({
       gateway: { baseUrl, bearer: 'hermetic', close: async () => undefined },
-      chatId,
+      chatId: chatIdSchema.parse(chatId),
       runId: `${chatId}-run-1`,
       leaderEpoch: `${chatId}-epoch-1`,
       systemPrompt: 'Hermetic live effort check.',
@@ -188,7 +189,7 @@ describe('live effort override', () => {
     });
     const before = bodies.length;
     try {
-      await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: 'Say hello.' });
+      await session.prompt({ id: messageIdSchema.parse(`${chatId}-user-1`), role: 'user', content: 'Say hello.' });
     } finally {
       await session.close();
     }
@@ -256,7 +257,7 @@ describe('live prose section', () => {
     const chatId = `prose-${String(bodies.length)}`;
     const session = await createLiveSession({
       gateway: { baseUrl, bearer: 'hermetic', close: async () => undefined },
-      chatId,
+      chatId: chatIdSchema.parse(chatId),
       runId: `${chatId}-run-1`,
       leaderEpoch: `${chatId}-epoch-1`,
       systemPrompt: liveCadSystemPrompt({ chatId, modelId, testingEnabled: true }),
@@ -266,7 +267,7 @@ describe('live prose section', () => {
     });
     const before = bodies.length;
     try {
-      await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: 'Say hello.' });
+      await session.prompt({ id: messageIdSchema.parse(`${chatId}-user-1`), role: 'user', content: 'Say hello.' });
     } finally {
       await session.close();
     }

@@ -34,6 +34,7 @@
  * 14. `closed`: from row 13, the agent-host release's done event
  * 15. `closing.asking`: from row 10, `close` for the person, and with a client after `fileManagerChanged`
  */
+import { testChatId } from '#services/agent-ids.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
@@ -84,9 +85,9 @@ const samples: Samples = {
     { type: 'runtimeChanged', runtimeRef: createActor(createCallbackLogic(() => undefined)) },
     { type: 'runtimeChanged', runtimeRef: undefined },
   ],
-  chatFocused: [{ type: 'chatFocused', requestedChatId: 'chat-1', chatId: 'chat-1' }],
+  chatFocused: [{ type: 'chatFocused', requestedChatId: testChatId('chat-1'), chatId: testChatId('chat-1') }],
   projectedRunsChanged: [
-    { type: 'projectedRunsChanged', runs: ['chat_1'], stoppableRuns: ['chat_1'] },
+    { type: 'projectedRunsChanged', runs: [testChatId('chat_1')], stoppableRuns: [testChatId('chat_1')] },
     { type: 'projectedRunsChanged', runs: [], stoppableRuns: [] },
   ],
   activity: [{ type: 'activity' }],
@@ -95,7 +96,7 @@ const samples: Samples = {
     { type: 'visibilityChanged', visible: false, focused: false },
   ],
   attention: [{ type: 'attention', count: 1 }],
-  chatRequested: [{ type: 'chatRequested', chatId: 'chat-1' }],
+  chatRequested: [{ type: 'chatRequested', chatId: testChatId('chat-1') }],
   /* The `revisions` child's word that the project's chats arrived, which the session passes to its `project` (A7b). */
   revisionChatsChanged: [
     { type: 'revisionChatsChanged', ready: true },

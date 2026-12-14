@@ -27,10 +27,21 @@ import type { JsonValue, RunFailureDetail } from '#log/event-types.js';
 import { codedFailureDetail } from '#harness/coded-failure.js';
 import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import { generatePlacementRequestId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
+
+/** A turn id the placement answers as text, read from a lease record; `undefined` for one no turn id parses. */
+const placedTurnIdOf = (turnId: string): TurnId | undefined => {
+  const parsed = turnIdSchema.safeParse(turnId);
+  return parsed.success ? parsed.data : undefined;
+};
 
 /** One running attempt, as M1 reaches it (D18 condition 9: a plain handle, not a child). */
 export type DriverHandle = Readonly<{
-  steer: (commandId: string, message: string) => void;
+  steer: (commandId: CommandId, message: string) => void;
   abort: (reason: string) => void;
   decide: (resolution: ApprovalResolution) => void;
 }>;
@@ -60,17 +71,17 @@ export type ServiceRefusal = Readonly<{
 export type ChatRunServices = Readonly<{
   /** Fold the chat's log (no write) and list the repair rows opening owes (D5, L2a D7). */
   openLog: (
-    input: Readonly<{ chatId: string; deliver: (event: ChatRunOutcomeEvent) => void }>,
+    input: Readonly<{ chatId: ChatId; deliver: (event: ChatRunOutcomeEvent) => void }>,
   ) => Promise<Readonly<{ ledger: ChatLedger; repair: readonly ChatRunRow[] }>>;
   /** Append one batch through the chain; throws a `ServiceRefusal`-shaped error when refused. */
   append: (
-    input: Readonly<{ chatId: string; leaderEpoch: string; rows: readonly ChatRunRow[]; ends?: TurnAttemptKey }>,
-  ) => Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly string[] }>>;
+    input: Readonly<{ chatId: ChatId; leaderEpoch: string; rows: readonly ChatRunRow[]; ends?: TurnAttemptKey }>,
+  ) => Promise<Readonly<{ ledger: ChatLedger; messageIds: readonly MessageId[] }>>;
   prepareAdmission: (
-    input: Readonly<{ chatId: string; commandId: string; payload: JsonValue }>,
+    input: Readonly<{ chatId: ChatId; commandId: CommandId; payload: JsonValue }>,
   ) => Promise<PreparedAdmission>;
   prepareResume: (
-    input: Readonly<{ chatId: string; commandId: string; runId: string; payload: JsonValue }>,
+    input: Readonly<{ chatId: ChatId; commandId: CommandId; runId: string; payload: JsonValue }>,
   ) => Promise<PreparedResume>;
   startDriver: (
     input: StartDriverArgs &
@@ -81,7 +92,7 @@ export type ChatRunServices = Readonly<{
         grant?: TurnPlacementGrant;
       }>,
   ) => DriverHandle;
-  closeLog: (chatId: string) => Promise<void>;
+  closeLog: (chatId: ChatId) => Promise<void>;
   placement?: TurnPlacementPort | undefined;
 }>;
 
@@ -174,9 +185,20 @@ export const createChatRunEffects = (
   const listening = new AbortController();
   const listen = async (placement: TurnPlacementPort): Promise<void> => {
     for await (const fact of placement.settlements({ signal: listening.signal })) {
-      if (fact.key.chatId !== input.chatId) {
+      /* The placement answers a chat id as text: one equal to this chat's is this chat's id; any other is skipped. */
+      if (fact.key.chatId !== input.chatId || (fact.kind === 'settled' && fact.row.chatId !== input.chatId)) {
         continue;
       }
+      /* Its turn id is text too: a fact whose turn id does not parse names no attempt here, and is skipped alone. */
+      const turnId = placedTurnIdOf(fact.key.turnId);
+      const rowTurnId = fact.kind === 'settled' ? placedTurnIdOf(fact.row.turnId) : turnId;
+      if (turnId === undefined || rowTurnId === undefined) {
+        console.warn(
+          `[agent-host] A placed ${fact.kind} fact for run ${fact.key.runId} attempt ${String(fact.key.attempt)} names no turn id this build reads; it is skipped.`,
+        );
+        continue;
+      }
+      const key: TurnAttemptKey = { ...fact.key, chatId: input.chatId, turnId };
       if (fact.kind === 'changed') {
         try {
           const { ledger, messageIds } = await services.append({
@@ -184,12 +206,12 @@ export const createChatRunEffects = (
             leaderEpoch: input.leaderEpoch,
             rows: [
               {
-                runId: fact.key.runId,
+                runId: key.runId,
                 body: {
                   type: 'turn.changed',
-                  turnId: fact.key.turnId,
-                  chatId: fact.key.chatId,
-                  attempt: fact.key.attempt,
+                  turnId: key.turnId,
+                  chatId: key.chatId,
+                  attempt: key.attempt,
                   checkoutId: fact.checkoutId,
                 },
               },
@@ -204,11 +226,10 @@ export const createChatRunEffects = (
         }
       }
       if (fact.kind === 'settled') {
-        deliver({ type: 'settlementPublished', key: fact.key, row: fact.row });
+        deliver({ type: 'settlementPublished', key, row: { ...fact.row, chatId: input.chatId, turnId: rowTurnId } });
       }
     }
   };
-  const requestId = (verb: string, key: TurnAttemptKey): string => `${verb}:${key.runId}:${String(key.attempt)}`;
   /*
    * Reconcile at opening (TS-S7 step 4; RA-S13): a lease whose attempt the log already settled, because a host died
    * between the row and its acknowledge, is acknowledged before M1 serves any command. A record written before W5
@@ -218,24 +239,32 @@ export const createChatRunEffects = (
    */
   const reconcileOpened = async (placement: TurnPlacementPort, ledger: ChatLedger): Promise<TurnAttemptKey[]> => {
     const answer = await placement
-      .reconcile({ requestId: `reconcile:${input.chatId}:${input.leaderEpoch}`, chatId: input.chatId })
+      .reconcile({ requestId: generatePlacementRequestId(), chatId: input.chatId })
       .catch(() => undefined);
     if (answer === undefined || answer.status === 'refused') {
       return [];
     }
     const held: TurnAttemptKey[] = [];
-    for (const { key, checkoutId } of answer.held) {
-      const run = ledger.runs[key.runId];
-      if (key.chatId !== input.chatId) {
+    for (const { key: placed, checkoutId } of answer.held) {
+      if (placed.chatId !== input.chatId) {
         continue;
       }
+      const turnId = placedTurnIdOf(placed.turnId);
+      if (turnId === undefined) {
+        console.warn(
+          `[agent-host] Lease ${placed.runId} attempt ${String(placed.attempt)} on checkout ${checkoutId} names no turn id this build reads; it is left for its owner.`,
+        );
+        continue;
+      }
+      const key: TurnAttemptKey = { ...placed, chatId: input.chatId, turnId };
+      const run = ledger.runs[key.runId];
       if (run === undefined) {
         console.warn(
           `[agent-host] Lease ${key.runId} on checkout ${checkoutId} names chat ${key.chatId}, whose log holds no such run; it is left for its owner (TS-Q5).`,
         );
       } else if (run.settlements.some((settlement) => key.attempt === 0 || settlement.attempt === key.attempt)) {
         // oxlint-disable-next-line no-await-in-loop -- one acknowledge at a time, in lease order.
-        await placement.acknowledge({ requestId: requestId('acknowledge', key), key }).catch(() => undefined);
+        await placement.acknowledge({ requestId: generatePlacementRequestId(), key }).catch(() => undefined);
       } else {
         held.push(key);
       }
@@ -398,7 +427,7 @@ export const createChatRunEffects = (
       settleInto(
         async () =>
           port.admit({
-            requestId: requestId('admit', args.key),
+            requestId: generatePlacementRequestId(),
             key: args.key,
             ...(args.checkoutId === undefined ? {} : { checkoutId: args.checkoutId }),
             ...(args.request === undefined ? {} : { request: args.request }),
@@ -444,7 +473,7 @@ export const createChatRunEffects = (
         return;
       }
       settleInto(
-        async () => port.complete({ requestId: requestId('complete', args.key), key: args.key, cut: args.cut }),
+        async () => port.complete({ requestId: generatePlacementRequestId(), key: args.key, cut: args.cut }),
         (answer) => {
           deliver({
             type: 'completeAnswered',
@@ -467,7 +496,7 @@ export const createChatRunEffects = (
         deliver({ type: 'abandoned', key: args.key, ...(unknown ? { unknown: true } : {}) });
       };
       settleInto(
-        async () => port.abandon({ requestId: requestId('abandon', args.key), key: args.key }),
+        async () => port.abandon({ requestId: generatePlacementRequestId(), key: args.key }),
         () => {
           abandoned(false);
         },
@@ -484,7 +513,7 @@ export const createChatRunEffects = (
         deliver({ type: 'acknowledged', key: args.key, ...(unknown ? { unknown: true } : {}) });
       };
       settleInto(
-        async () => port.acknowledge({ requestId: requestId('acknowledge', args.key), key: args.key }),
+        async () => port.acknowledge({ requestId: generatePlacementRequestId(), key: args.key }),
         () => {
           acknowledged(false);
         },

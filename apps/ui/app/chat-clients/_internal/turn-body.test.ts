@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CadAgentConfigInput, CadAgentExecution } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
@@ -111,7 +112,12 @@ describe('chat settings in a Tau admission (U10)', () => {
     testingEnabled: true,
   };
   const admit = (settings: Partial<CadAgentConfigInput>): ReturnType<typeof agentHostConfig> =>
-    agentHostConfig({ agent: { ...defaults, ...settings }, chatId: 'chat-1', runId: 'run-1', resolvedModel });
+    agentHostConfig({
+      agent: { ...defaults, ...settings },
+      chatId: testChatId('chat-1'),
+      runId: 'run-1',
+      resolvedModel,
+    });
   const stateNote = (
     settings: Partial<CadAgentConfigInput>,
   ): NonNullable<ReturnType<typeof agentHostConfig>['contextMessages']>[number] | undefined =>
@@ -134,7 +140,7 @@ describe('chat settings in a Tau admission (U10)', () => {
 
   it('should send every chat the same system prompt and name the chat log in the turn context', () => {
     // OpenAI renders the tools after the system text, so a per-chat line there leaves new chats nothing to share (WP-15).
-    const other = agentHostConfig({ agent: defaults, chatId: 'chat-2', runId: 'run-1', resolvedModel });
+    const other = agentHostConfig({ agent: defaults, chatId: testChatId('chat-2'), runId: 'run-1', resolvedModel });
     expect(other.systemPrompt).toBe(base.systemPrompt);
     expect(other.systemPromptBlocks).toEqual(base.systemPromptBlocks);
     expect(base.systemPrompt).not.toContain('chat-1');
@@ -199,7 +205,7 @@ describe('the kernel text an admission freezes (automatic kernel selection D2)',
   const systemPrompt = (input: CadAgentConfigInput): string =>
     agentHostClientConfig({
       agent: input,
-      chatId: 'chat-auto',
+      chatId: testChatId('chat-auto'),
       resolvedModel: { model: undefined } as unknown as ResolvedModel,
     }).systemPrompt;
 
@@ -247,7 +253,7 @@ describe('the person block in an admission', () => {
     isNamePending: false,
   };
   const tauPrompt = (agent: CadAgentConfigInput): string =>
-    agentHostClientConfig({ agent, chatId: 'chat-person', resolvedModel }).systemPrompt;
+    agentHostClientConfig({ agent, chatId: testChatId('chat-person'), resolvedModel }).systemPrompt;
 
   it("should carry the block in Tau's own agent's system prompt", () => {
     expect(tauPrompt({ ...tau, person })).toContain(renderPersonBlock(person));
@@ -260,7 +266,7 @@ describe('the person block in an admission', () => {
   it("should never put the block in an external agent's context", () => {
     const admit = hostAdmission({
       agent: { ...tau, execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' }, person },
-      chatId: 'chat-person',
+      chatId: testChatId('chat-person'),
       resolveModel: () => resolvedModel,
       trigger: { trigger: 'submit' },
     });
@@ -282,7 +288,8 @@ describe('the user-facing prose in an admission', () => {
     testingEnabled: true,
   };
   const resolvedModel = { model: undefined } as unknown as ResolvedModel;
-  const admit = (agent: CadAgentConfigInput) => agentHostClientConfig({ agent, chatId: 'chat-prose', resolvedModel });
+  const admit = (agent: CadAgentConfigInput) =>
+    agentHostClientConfig({ agent, chatId: testChatId('chat-prose'), resolvedModel });
 
   it("should end Tau's own agent's prompt with the user-facing prose section", () => {
     const { systemPrompt, systemPromptBlocks } = admit(tau);
@@ -318,7 +325,7 @@ describe('the user-facing prose in an admission', () => {
   it("should carry no prose style on an external agent's admission", () => {
     const admission = hostAdmission({
       agent: { ...tau, execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' } },
-      chatId: 'chat-prose',
+      chatId: testChatId('chat-prose'),
       resolveModel: () => resolvedModel,
       trigger: { trigger: 'submit' },
     })?.('run-1');

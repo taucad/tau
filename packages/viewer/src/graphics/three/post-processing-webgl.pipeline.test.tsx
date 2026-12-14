@@ -16,10 +16,18 @@ const callbacks = vi.hoisted(() => ({
 
 const perspectiveCamera = new PerspectiveCamera();
 const orthographicCamera = new OrthographicCamera();
-const rig = { perspectiveCamera, orthographicCamera, activeCamera: perspectiveCamera as ThreeCamera };
+const rig = {
+  perspectiveCamera,
+  orthographicCamera,
+  activeCamera: perspectiveCamera as ThreeCamera,
+  renderFrame: { metersPerRenderUnit: 1 },
+};
 const scene = new Scene();
 const size = { width: 800, height: 600, top: 0, left: 0 };
-const viewport = mock<RootState['viewport']>({ dpr: 2 });
+const viewport = mock<RootState['viewport']>({
+  dpr: 2,
+  getCurrentViewport: () => mock<RootState['viewport']>({ width: 4, height: 3 }),
+});
 type Draw = {
   target: Parameters<WebGLRenderer['setRenderTarget']>[0];
   geometry: boolean;

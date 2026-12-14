@@ -1,0 +1,5 @@
+---
+agent-host: minor
+---
+
+`@taucad/agent-host` gives a turn placement request its own id kind (branded ids R6). `@taucad/agent-host/wire` exports `PlacementRequestId`, `placementRequestIdSchema` and `generatePlacementRequestId` (`plr_` and 21 letters or digits). `TurnAttemptInput`, `TurnReconcileInput` and `TurnPublishInput` (so every `TurnPlacementPort` verb's input) type `requestId` as `PlacementRequestId`, and the host mints a fresh one for every request rather than composing it from the verb, chat, run and attempt; nothing stored or replayed reads a request id, and a placement session settles a repeated request by its attempt key, as before. An answer's `requestId` stays text. The served placement channel parses every request's id with the schema, so a request from an older build, whose id was composed (`reconcile:…`, `admit:…`), is refused `FRAME_UNREADABLE` and the session is never called with it. This is a breaking change with no fallback: a client of the placement channel mints its request ids with `generatePlacementRequestId`.

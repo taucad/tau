@@ -30,6 +30,7 @@
  * [`docs/research/chat-composer-context-unification.md`](docs/research/chat-composer-context-unification.md).
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { ShownCommentsProvider } from '#components/comments/shown-comments.js';
 import { ViewerSurfacesProvider } from '#hooks/viewer-surfaces.js';
 import { useActorRef, useSelector } from '@xstate/react';
@@ -179,7 +180,7 @@ export type ActiveChatKernel = {
  * consumers leave it untouched.
  */
 export type ActiveChatSessionContextValue = {
-  activeChatId: string;
+  activeChatId: ChatId;
   /**
    * The working copy's chat the session holds (project identity W8): read the store by it, so a view of this copy never
    * reads another copy's chat of the same id.
@@ -463,7 +464,7 @@ export function ActiveChatProvider({
   placeholder,
 }: {
   readonly children: React.ReactNode;
-  readonly chatId: string | undefined;
+  readonly chatId: ChatId | undefined;
   readonly projectId: string;
   /** Rendered beside the children while a session is in scope: the chat's own hosts, which need its session. */
   readonly sessionHosts?: React.ReactNode;

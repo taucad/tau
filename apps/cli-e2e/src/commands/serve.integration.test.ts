@@ -41,6 +41,7 @@ import { detectHostIndicators, parsePluginDeployment, selectVariant } from '@tau
 import { getBoundingBoxFromInspect, getInspectReport } from '@taucad/runtime-testing';
 
 import { processTreeStopLimit, removeInBackground, stopProcessTree } from '#process-teardown.test-utils.js';
+import { chatIdSchema, generateCommandId, generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolvePath(here, '../../../..');
@@ -267,12 +268,12 @@ const runAgent = async (origin: URL, limit = runLimit): Promise<string | undefin
   });
   const started = await client.execute({
     type: 'start',
-    commandId: 'start-1',
+    commandId: generateCommandId(),
     payload: {
-      chatId: 'chat-1',
-      runId: 'run-1',
+      chatId: chatIdSchema.parse('chat-1'),
+      runId: generateRunId(),
       trigger: 'submit',
-      message: { id: 'user-1', role: 'user', content: 'Evaluate the native models.' },
+      message: { id: messageIdSchema.parse('user-1'), role: 'user', content: 'Evaluate the native models.' },
     },
   });
   expect(started).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -282,8 +283,8 @@ const runAgent = async (origin: URL, limit = runLimit): Promise<string | undefin
     // oxlint-disable-next-line no-await-in-loop -- polling the run projection is sequential.
     const answer = await client.execute({
       type: 'attach',
-      commandId: `attach-${String(attempt)}`,
-      payload: { chatId: 'chat-1' },
+      commandId: generateCommandId(),
+      payload: { chatId: chatIdSchema.parse('chat-1') },
     });
     const snapshot = answer.status === 'applied' && 'details' in answer ? answer.details['snapshot'] : undefined;
     const state = (snapshot as { readonly state?: string } | undefined)?.state;

@@ -27,6 +27,7 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic, setup } from 'xstate';
 import { Topic } from '@taucad/events';
@@ -57,6 +58,7 @@ import type { ChatRatings, RatingAnswer, RatingDelivery } from '#services/chat-r
 import { resolveCatalogModel } from '#hooks/use-models.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 
 /**
  * The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. A store without
@@ -146,7 +148,7 @@ export const hostConnectorCallback =
     const publish = (): (() => void) => {
       let connectorActive = true;
       /* This connector's copy's chat (audit row 22): another copy of the project may hold the same chat id. */
-      const connect = async (chatId: string, route?: HostRoute) => {
+      const connect = async (chatId: ChatId, route?: HostRoute) => {
         const stored = await chatSessions.getChatHostSettings({ routeKey, chatId }, route);
         const choices = ports.choices();
         const execution = stored?.activeExecution ?? choices.defaultExecution;
@@ -271,14 +273,20 @@ export const hostConnectorCallback =
               return 'background-window';
             }
           }
-          return readBrowserRunStoppability(routeKey, chatId);
+          /* A chat stored under an id the agent host refuses has no run a host could hold. */
+          const hostChatId = hostChatIdOf(chatId);
+          return hostChatId === undefined ? 'background-window' : readBrowserRunStoppability(routeKey, hostChatId);
         },
         /* Only a browser host hears what this page showed (T10); a run on a daemon is not timed. */
         presented: async (chatId, runId, at) => {
           try {
             const stored = await chatSessions.getChatHostSettings({ routeKey, chatId });
-            if (daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined) {
-              await noteBrowserRunPresented({ projectId: routeKey, chatId, runId, at });
+            const hostChatId = hostChatIdOf(chatId);
+            if (
+              hostChatId !== undefined &&
+              daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined
+            ) {
+              await noteBrowserRunPresented({ projectId: routeKey, chatId: hostChatId, runId, at });
             }
           } catch {
             /* A lost time is only a missing presentation fact. */

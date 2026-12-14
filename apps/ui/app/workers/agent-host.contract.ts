@@ -14,8 +14,9 @@ import {
   agentChannelSystemPromptBlockSchema,
   agentChannelToolChoiceSchema,
   agentWireHelloSchema,
+  chatIdSchema,
 } from '@taucad/agent-host/wire';
-import type { AgentWireHello } from '@taucad/agent-host/wire';
+import type { AgentWireHello, ChatId } from '@taucad/agent-host/wire';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
@@ -255,14 +256,14 @@ export type AgentHostWorkerProtocol = {
       readonly result: AgentHostProjectStatus;
     };
     readonly runStoppability: {
-      readonly args: { readonly projectId: string; readonly chatId: string };
+      readonly args: { readonly projectId: string; readonly chatId: ChatId };
       readonly result: AgentHostRunStoppability;
     };
     /** The page showed a live run's model text at `at` (T10): the host reports it with the run's facts. */
     readonly runPresented: {
       readonly args: {
         readonly projectId: string;
-        readonly chatId: string;
+        readonly chatId: ChatId;
         readonly runId: string;
         readonly at: number;
       };
@@ -276,7 +277,7 @@ export type AgentHostWorkerProtocol = {
     readonly runRated: {
       readonly args: {
         readonly projectId: string;
-        readonly chatId: string;
+        readonly chatId: ChatId;
         readonly runId: string;
         readonly value: 'positive' | 'negative';
         readonly at: number;
@@ -513,13 +514,13 @@ export const agentHostWorkerProtocolSchemas = {
       }),
     },
     runStoppability: {
-      args: z.strictObject({ projectId: nonEmptyString, chatId: nonEmptyString }),
+      args: z.strictObject({ projectId: nonEmptyString, chatId: chatIdSchema }),
       result: z.enum(['stoppable', 'other-build', 'background-window']),
     },
     runPresented: {
       args: z.strictObject({
         projectId: nonEmptyString,
-        chatId: nonEmptyString,
+        chatId: chatIdSchema,
         runId: nonEmptyString,
         at: z.number().nonnegative(),
       }),
@@ -528,7 +529,7 @@ export const agentHostWorkerProtocolSchemas = {
     runRated: {
       args: z.strictObject({
         projectId: nonEmptyString,
-        chatId: nonEmptyString,
+        chatId: chatIdSchema,
         runId: nonEmptyString,
         value: z.enum(['positive', 'negative']),
         at: z.number().nonnegative(),

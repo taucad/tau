@@ -17,6 +17,8 @@ import type {
 import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { disposeOpfsProject, opfsProject, opfsProvider } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { generateCommandId } from '@taucad/agent-host/wire';
 
 afterEach(disposeOpfsProject);
 
@@ -284,12 +286,12 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
       client = createAgentChannelClient({ connect: () => channel.port2, sessionKey: 'recovery-test' });
       const command = {
         type: 'start',
-        commandId: 'start-once',
+        commandId: testCommandId('start-once'),
         payload: {
-          chatId: 'chat',
-          runId: 'run',
+          chatId: testChatId('chat'),
+          runId: testRunId('run'),
           trigger: 'submit',
-          message: { id: 'user', role: 'user', content: 'Hello.' },
+          message: { id: testMessageId('user'), role: 'user', content: 'Hello.' },
         },
       } as const;
       await expect(client.execute(command)).resolves.toMatchObject({ status: 'applied' });
@@ -297,12 +299,12 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
         async () => {
           const answer = await client!.execute({
             type: 'attach',
-            commandId: crypto.randomUUID(),
-            payload: { chatId: 'chat' },
+            commandId: generateCommandId(),
+            payload: { chatId: testChatId('chat') },
           });
           expect(answer, JSON.stringify(answer)).toMatchObject({
             status: 'applied',
-            details: { snapshot: { runId: 'run', state: 'completed' } },
+            details: { snapshot: { runId: testRunId('run'), state: 'completed' } },
           });
           expect(await tree.turns.leases()).toEqual([]);
         },
@@ -325,7 +327,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
       expect(completions).toHaveLength(lost === 'complete' || lost === 'restart' || lost === 'reopen' ? 2 : 1);
       expect(new Set(admissions.map((input) => JSON.stringify(input))).size).toBe(1);
       expect(new Set(completions.map((input) => JSON.stringify(input))).size).toBe(1);
-      expect(admissions[0]?.key).toMatchObject({ chatId: 'chat', runId: 'run', attempt: 1 });
+      expect(admissions[0]?.key).toMatchObject({ chatId: testChatId('chat'), runId: testRunId('run'), attempt: 1 });
       await vi.waitFor(async () => {
         const saved = await readChannelDiagnostics();
         const rows = saved.filter((row) => row.projectId === options.authority.projectId);

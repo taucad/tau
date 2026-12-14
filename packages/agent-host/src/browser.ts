@@ -22,6 +22,7 @@ import {
   requireChatPathSegment,
 } from '#launchers/chat-store.js';
 import type { ChatStore, ChatWriterOpen } from '#launchers/chat-store.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 type SyncAccessHandle = {
   getSize(): number;
@@ -477,7 +478,7 @@ export const createProviderAttachmentReader = (
     ...(writeFile === undefined
       ? {}
       : {
-          write: async (chatId: string, path: string, bytes: Uint8Array<ArrayBuffer>) => {
+          write: async (chatId: ChatId, path: string, bytes: Uint8Array<ArrayBuffer>) => {
             const filePath = chatAttachmentPath(chatId, path);
             // Content-addressed: a present path already holds these bytes.
             if (!(await fileSystem.exists(filePath))) {
@@ -630,10 +631,10 @@ export const createRootedLogObserver =
  */
 export const createBrowserChatStore = (options: BrowserChatStoreOptions): ChatStore => {
   const { log } = options;
-  const logPath = (chatId: string): string => `.tau/chats/${requireChatPathSegment(chatId)}/${logName}`;
-  const segmentsPath = (chatId: string): string =>
+  const logPath = (chatId: ChatId): string => `.tau/chats/${requireChatPathSegment(chatId)}/${logName}`;
+  const segmentsPath = (chatId: ChatId): string =>
     `.tau/chats/${requireChatPathSegment(chatId)}/${chatSegmentsDirectoryName}`;
-  const recordPath = (chatId: string): string => `.tau/chats/${requireChatPathSegment(chatId)}/${chatRecordFileName}`;
+  const recordPath = (chatId: ChatId): string => `.tau/chats/${requireChatPathSegment(chatId)}/${chatRecordFileName}`;
   const decoder = new TextDecoder();
 
   /**
@@ -906,7 +907,7 @@ export type ChatLogLease = Readonly<{
 }>;
 
 /** A lease that was not granted: another process leads `chatId` and did not let go within the wait. @public */
-export type ChatLogLeaseRefusal = Readonly<{ status: 'led-elsewhere'; chatId: string }>;
+export type ChatLogLeaseRefusal = Readonly<{ status: 'led-elsewhere'; chatId: ChatId }>;
 
 /**
  * Take one lock, waiting at most `waitMilliseconds` for its grant.
@@ -974,7 +975,7 @@ export const leaseChatLogs = async ({
   waitMilliseconds = chatLogLeaseWaitMilliseconds,
 }: Readonly<{
   projectId: string;
-  chatIds: readonly string[];
+  chatIds: readonly ChatId[];
   waitMilliseconds?: number;
 }>): Promise<ChatLogLease | ChatLogLeaseRefusal> => {
   const releases: Array<() => void> = [];

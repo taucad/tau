@@ -12,8 +12,16 @@ import type { SourceLiveEvent, AgentLogEvent, ChannelServerHandle, HostRunSnapsh
 import { serveAgentWorkerChannel } from '@taucad/agent-host/channel-client';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
-import { agentWireVersion } from '@taucad/agent-host/wire';
-import type { CatchUpFrame, CommandAnswer, HostCommand, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
+import { agentWireVersion, chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import type {
+  CatchUpFrame,
+  ChatId,
+  CommandAnswer,
+  HostCommand,
+  ReadAnswer,
+  ReadInput,
+  RunId,
+} from '@taucad/agent-host/wire';
 import {
   createBrowserAgentHostClient,
   getBrowserAgentHostCapability,
@@ -23,6 +31,7 @@ import {
 } from '#services/agent-host-client.js';
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
 import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#workers/agent-host.contract.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /* R21: the session the default principal reads, as the auth client answers it; `$sessionSignal` is the atom it toggles
  * on a sign-in, a sign-out or a session change. */
@@ -344,9 +353,15 @@ class FakeResidentWorker {
         },
       };
     }
-    const runId = payload.runId ?? 'resumed-run';
+    const runId = payload.runId ?? testRunId('resumed-run');
     const state = name === 'cancel' ? 'cancelled' : this.deferRunCompletion ? 'running' : 'completed';
-    this.snapshots.set(payload.chatId, { chatId: payload.chatId, runId, turnId: `turn-${runId}`, state, messages: [] });
+    this.snapshots.set(payload.chatId, {
+      chatId: chatIdSchema.parse(payload.chatId),
+      runId,
+      turnId: testTurnId(`turn-${runId}`),
+      state,
+      messages: [],
+    });
     const cursor = this.append(payload.chatId, runId, state);
     return { commandId, generation: 1, status: 'applied', effect: 'durable', cursor };
   }
@@ -477,21 +492,21 @@ const requestsNamed = (worker: FakeResidentWorker, name: string): FakeRequest[] 
 
 type TestClient = ReturnType<typeof createTestClient>;
 // oxlint-disable-next-line eslint/max-params -- Test helper names the exact keyed Start fields.
-const startRun = async (client: TestClient, chatId: string, runId: string, message: string) =>
+const startRun = async (client: TestClient, chatId: ChatId, runId: RunId, message: string) =>
   client.hostCommand({
     type: 'start',
-    commandId: runId,
+    commandId: startCommandIdOf(runId),
     payload: {
       chatId,
       runId,
       trigger: 'submit',
-      message: { id: `user-${runId}`, role: 'user', content: message },
+      message: { id: testMessageId(`user-${runId}`), role: 'user', content: message },
     },
   });
-const cancelRun = async (client: TestClient, chatId: string, runId: string) =>
-  client.hostCommand({ type: 'cancel', commandId: `cancel-${runId}`, payload: { chatId, runId } });
-const attachChat = async (client: TestClient, chatId: string) =>
-  client.hostCommand({ type: 'attach', commandId: `attach-${chatId}`, payload: { chatId } });
+const cancelRun = async (client: TestClient, chatId: ChatId, runId: RunId) =>
+  client.hostCommand({ type: 'cancel', commandId: testCommandId(`cancel-${runId}`), payload: { chatId, runId } });
+const attachChat = async (client: TestClient, chatId: ChatId) =>
+  client.hostCommand({ type: 'attach', commandId: testCommandId(`attach-${chatId}`), payload: { chatId } });
 
 const workerOf =
   (worker: FakeResidentWorker): (() => Worker) =>
@@ -504,7 +519,7 @@ describe('createBrowserAgentHostClient', () => {
     const client = createTestClient(workerOf(worker));
     try {
       const frames: CatchUpFrame[] = [];
-      for await (const frame of client.catchUp({ chatId: 'chat-catch-up', limit: 2, maxBytes: 1024 })) {
+      for await (const frame of client.catchUp({ chatId: testChatId('chat-catch-up'), limit: 2, maxBytes: 1024 })) {
         frames.push(frame);
       }
       expect(frames).toEqual([
@@ -512,7 +527,7 @@ describe('createBrowserAgentHostClient', () => {
           type: 'refused',
           answer: {
             status: 'refused',
-            chatId: 'chat-catch-up',
+            chatId: testChatId('chat-catch-up'),
             reason: 'writer-owned',
           },
         },
@@ -539,12 +554,12 @@ describe('createBrowserAgentHostClient', () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker));
     const seen: SourceLiveEvent[] = [];
-    const stop = client.subscribeLive('chat-preview', (_chatId, event) => seen.push(event));
+    const stop = client.subscribeLive(testChatId('chat-preview'), (_chatId, event) => seen.push(event));
     const delta: SourceLiveEvent = {
       type: 'text-delta',
-      chatId: 'chat-preview',
-      runId: 'run-preview',
-      messageId: 'assistant-1',
+      chatId: testChatId('chat-preview'),
+      runId: testRunId('run-preview'),
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       sourceGeneration: 'writer-preview',
@@ -570,65 +585,65 @@ describe('createBrowserAgentHostClient', () => {
     const client = createTestClient(workerOf(worker));
     const command = {
       type: 'cancel',
-      commandId: 'gesture-stop-1',
-      payload: { chatId: 'chat-1', runId: 'run-1' },
+      commandId: testCommandId('gesture-stop-1'),
+      payload: { chatId: testChatId('chat-1'), runId: testRunId('run-1') },
     } as const;
 
     await expect(client.hostCommand(command)).resolves.toMatchObject({
-      commandId: 'gesture-stop-1',
+      commandId: testCommandId('gesture-stop-1'),
       status: 'refused',
       code: 'CHAT_RUN_LIVE',
     });
     await expect(client.hostCommand(command)).resolves.toMatchObject({
-      commandId: 'gesture-stop-1',
+      commandId: testCommandId('gesture-stop-1'),
       status: 'refused',
     });
     expect(
       worker.requests.filter((request) => request.name === 'cancel').map((request) => request.args['commandId']),
-    ).toEqual(['gesture-stop-1', 'gesture-stop-1']);
+    ).toEqual([testCommandId('gesture-stop-1'), testCommandId('gesture-stop-1')]);
     await client.close();
   });
 
   it('keeps the approval and follow-up resume ids minted by the click', async () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker));
-    await startRun(client, 'chat-approval-id', 'run-approval-id', 'Print.');
+    await startRun(client, testChatId('chat-approval-id'), testRunId('run-approval-id'), 'Print.');
     await client.hostCommand({
       type: 'resolve-interrupt',
-      commandId: 'answer-1',
+      commandId: testCommandId('answer-1'),
       payload: {
-        chatId: 'chat-approval-id',
-        runId: 'run-approval-id',
+        chatId: testChatId('chat-approval-id'),
+        runId: testRunId('run-approval-id'),
         interruptId: 'interrupt-1',
         outcome: 'approved',
       },
     });
     await client.hostCommand({
       type: 'resume',
-      commandId: 'resume-1',
-      payload: { chatId: 'chat-approval-id', runId: 'run-approval-id' },
+      commandId: testCommandId('resume-1'),
+      payload: { chatId: testChatId('chat-approval-id'), runId: testRunId('run-approval-id') },
     });
 
     expect(
       worker.requests
         .filter((request) => request.name === 'resolve-interrupt')
         .map((request) => request.args['commandId']),
-    ).toEqual(['answer-1']);
+    ).toEqual([testCommandId('answer-1')]);
     expect(
       worker.requests.filter((request) => request.name === 'resume').map((request) => request.args['commandId']),
-    ).toEqual(['resume-1']);
+    ).toEqual([testCommandId('resume-1')]);
     await client.close();
   });
 
-  it('uses a start gesture’s run id as its stable command id on a re-send', async () => {
+  it('keys a start gesture’s re-send by the one command its run names', async () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker));
-    await startRun(client, 'chat-replay-key', 'run-replay-key', 'Build.');
-    await startRun(client, 'chat-replay-key', 'run-replay-key', 'Build.');
+    await startRun(client, testChatId('chat-replay-key'), testRunId('run-replay-key'), 'Build.');
+    await startRun(client, testChatId('chat-replay-key'), testRunId('run-replay-key'), 'Build.');
 
     expect(
       worker.requests.filter((request) => request.name === 'start').map((request) => request.args['commandId']),
-    ).toEqual(['run-replay-key', 'run-replay-key']);
+    ).toEqual([startCommandIdOf(testRunId('run-replay-key')), startCommandIdOf(testRunId('run-replay-key'))]);
     await client.close();
   });
 
@@ -703,7 +718,7 @@ describe('createBrowserAgentHostClient', () => {
     const positions: Array<number | undefined> = [];
     const answers: ReadAnswer[] = [];
     const unsubscribe = client.subscribe(
-      { chatId: 'chat-1', cursor: 0 },
+      { chatId: testChatId('chat-1'), cursor: 0 },
       (_chatId, event, position) => {
         events.push(event);
         positions.push(position);
@@ -713,20 +728,24 @@ describe('createBrowserAgentHostClient', () => {
         answers.push(answer);
       },
     );
-    await expect(startRun(client, 'chat-1', 'run-1', 'Build it.')).resolves.toMatchObject({ status: 'applied' });
+    await expect(startRun(client, testChatId('chat-1'), testRunId('run-1'), 'Build it.')).resolves.toMatchObject({
+      status: 'applied',
+    });
     await expect(
       client.hostCommand({
         type: 'steer',
-        commandId: 'steer-1',
-        payload: { chatId: 'chat-1', runId: 'run-1', message: 'Use 20 mm.' },
+        commandId: testCommandId('steer-1'),
+        payload: { chatId: testChatId('chat-1'), runId: testRunId('run-1'), message: 'Use 20 mm.' },
       }),
     ).resolves.toMatchObject({ status: 'applied' });
-    await expect(cancelRun(client, 'chat-1', 'run-1')).resolves.toMatchObject({ status: 'applied' });
+    await expect(cancelRun(client, testChatId('chat-1'), testRunId('run-1'))).resolves.toMatchObject({
+      status: 'applied',
+    });
     await expect(
       client.hostCommand({
         type: 'resume',
-        commandId: 'resume-1',
-        payload: { chatId: 'chat-1', runId: 'resumed-run' },
+        commandId: testCommandId('resume-1'),
+        payload: { chatId: testChatId('chat-1'), runId: testRunId('resumed-run') },
       }),
     ).resolves.toMatchObject({ status: 'applied' });
 
@@ -767,8 +786,8 @@ describe('createBrowserAgentHostClient', () => {
     const first = createTestClient(createWorker);
     const second = createTestClient(createWorker);
 
-    await startRun(first, 'chat-a', 'run-a', 'A.');
-    await startRun(second, 'chat-b', 'run-b', 'B.');
+    await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
+    await startRun(second, testChatId('chat-b'), testRunId('run-b'), 'B.');
 
     expect(createWorker).toHaveBeenCalledOnce();
     expect(worker.requests.filter((request) => request.name === 'provide')).toHaveLength(1);
@@ -780,14 +799,14 @@ describe('createBrowserAgentHostClient', () => {
   it('reads with the wire bounds and never asks a worker for more than one page', async () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker));
-    await startRun(client, 'chat-bounds', 'run-bounds', 'Build.');
+    await startRun(client, testChatId('chat-bounds'), testRunId('run-bounds'), 'Build.');
 
-    await expect(client.read({ chatId: 'chat-bounds', cursor: 0 })).resolves.toMatchObject({
+    await expect(client.read({ chatId: testChatId('chat-bounds'), cursor: 0 })).resolves.toMatchObject({
       status: 'batch',
-      events: [{ runId: 'run-bounds', state: 'completed' }],
+      events: [{ runId: testRunId('run-bounds'), state: 'completed' }],
     });
     const reads = worker.requests.filter((request) => request.name === 'read').map((request) => request.args);
-    expect(reads.at(-1)).toEqual({ chatId: 'chat-bounds', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+    expect(reads.at(-1)).toEqual({ chatId: testChatId('chat-bounds'), cursor: 0, limit: 16, maxBytes: 1_048_576 });
     await client.close();
   });
 
@@ -796,16 +815,16 @@ describe('createBrowserAgentHostClient', () => {
     const client = createTestClient(workerOf(worker));
     const last = { leaderEpoch: 'epoch-1', sequence: 0 };
     const unsubscribe = client.subscribe(
-      { chatId: 'chat-identity', cursor: 0 },
+      { chatId: testChatId('chat-identity'), cursor: 0 },
       () => undefined,
       undefined,
       (answer) => (answer.status === 'batch' && answer.events.length > 0 ? last : undefined),
     );
-    await startRun(client, 'chat-identity', 'run-identity', 'Build.');
+    await startRun(client, testChatId('chat-identity'), testRunId('run-identity'), 'Build.');
 
     await vi.waitFor(() => {
       expect(requestsNamed(worker, 'read').at(-1)?.args).toMatchObject({
-        chatId: 'chat-identity',
+        chatId: testChatId('chat-identity'),
         cursor: 1,
         last,
         sourceGeneration: 'fixture-source',
@@ -821,7 +840,7 @@ describe('createBrowserAgentHostClient', () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker), { model: undefined });
 
-    await attachChat(client, 'chat-offline');
+    await attachChat(client, testChatId('chat-offline'));
 
     const provide = requestsNamed(worker, 'provide')[0];
     expect(provide?.args).toMatchObject({ authority: { projectId: 'project-one', workspaceId: 'workspace-one' } });
@@ -836,7 +855,7 @@ describe('createBrowserAgentHostClient', () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker));
 
-    await attachChat(client, 'chat-release');
+    await attachChat(client, testChatId('chat-release'));
 
     expect(requestsNamed(worker, 'provide')[0]?.args['release']).toBe('abc1234');
     await client.close();
@@ -849,7 +868,7 @@ describe('createBrowserAgentHostClient', () => {
     worker.refusals.set('read', { code: 'LEADERSHIP_LOST', message: 'Another tab leads this chat.' });
     const client = createTestClient(workerOf(worker));
     const ended = vi.fn();
-    client.subscribe({ chatId: 'chat-ended', cursor: 0 }, () => undefined, ended);
+    client.subscribe({ chatId: testChatId('chat-ended'), cursor: 0 }, () => undefined, ended);
 
     await vi.waitFor(() => {
       expect(ended).toHaveBeenCalledOnce();
@@ -857,7 +876,7 @@ describe('createBrowserAgentHostClient', () => {
 
     worker.refusals.delete('read');
     const quiet = vi.fn();
-    const unsubscribe = client.subscribe({ chatId: 'chat-quiet', cursor: 0 }, () => undefined, quiet);
+    const unsubscribe = client.subscribe({ chatId: testChatId('chat-quiet'), cursor: 0 }, () => undefined, quiet);
     unsubscribe();
     await client.close();
     expect(quiet).not.toHaveBeenCalled();
@@ -868,10 +887,10 @@ describe('createBrowserAgentHostClient', () => {
     worker.refusals.set('cancel', {
       code: 'CHAT_RUN_LIVE',
       message: 'The run is settling.',
-      details: { state: 'settling', runId: 'run-1' },
+      details: { state: 'settling', runId: testRunId('run-1') },
     });
     const client = createTestClient(workerOf(worker));
-    await expect(cancelRun(client, 'chat-1', 'run-1')).resolves.toMatchObject({
+    await expect(cancelRun(client, testChatId('chat-1'), testRunId('run-1'))).resolves.toMatchObject({
       status: 'refused',
       code: 'CHAT_RUN_LIVE',
       details: { state: 'settling' },
@@ -888,12 +907,14 @@ describe('resident worker death', () => {
     const worker = new FakeResidentWorker();
     const createWorker = vi.fn(workerOf(worker));
     const client = createTestClient(createWorker);
-    await startRun(client, 'chat-error', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-error'), testRunId('run-1'), 'Build.');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     worker.raiseError();
 
-    await expect(cancelRun(client, 'chat-error', 'run-1')).resolves.toMatchObject({ status: 'applied' });
+    await expect(cancelRun(client, testChatId('chat-error'), testRunId('run-1'))).resolves.toMatchObject({
+      status: 'applied',
+    });
     expect(worker.terminate).not.toHaveBeenCalled();
     expect(createWorker).toHaveBeenCalledOnce();
     await client.close();
@@ -904,13 +925,13 @@ describe('resident worker death', () => {
     const replacement = new FakeResidentWorker();
     const workers = [frozen, replacement];
     const client = createTestClient(() => workers.shift() as unknown as Worker);
-    await startRun(client, 'chat-dead', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-dead'), testRunId('run-1'), 'Build.');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     frozen.freeze();
 
     /* Past the liveness bound the old worker is terminated, and the unanswered command reaches the replacement. */
-    const cancelled = cancelRun(client, 'chat-dead', 'run-1');
+    const cancelled = cancelRun(client, testChatId('chat-dead'), testRunId('run-1'));
     await vi.waitFor(
       () => {
         expect(frozen.terminate).toHaveBeenCalled();
@@ -934,11 +955,11 @@ describe('resident worker death', () => {
     const workers = [frozen, slow, spare];
     const createWorker = vi.fn(() => workers.shift() as unknown as Worker);
     const client = createTestClient(createWorker);
-    await startRun(client, 'chat-slow', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-slow'), testRunId('run-1'), 'Build.');
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     frozen.freeze();
-    const cancelled = cancelRun(client, 'chat-slow', 'run-1');
+    const cancelled = cancelRun(client, testChatId('chat-slow'), testRunId('run-1'));
     await vi.waitFor(
       () => {
         expect(frozen.terminate).toHaveBeenCalled();
@@ -963,7 +984,7 @@ describe('resident worker death', () => {
     const worker = new FakeResidentWorker();
     const createWorker = vi.fn(workerOf(worker));
     const client = createTestClient(createWorker);
-    await startRun(client, 'chat-thaw', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-thaw'), testRunId('run-1'), 'Build.');
 
     worker.freeze();
     await new Promise<void>((resolve) => {
@@ -971,7 +992,9 @@ describe('resident worker death', () => {
     });
     worker.thaw();
 
-    await expect(cancelRun(client, 'chat-thaw', 'run-1')).resolves.toMatchObject({ status: 'applied' });
+    await expect(cancelRun(client, testChatId('chat-thaw'), testRunId('run-1'))).resolves.toMatchObject({
+      status: 'applied',
+    });
     expect(worker.terminate).not.toHaveBeenCalled();
     expect(createWorker).toHaveBeenCalledOnce();
     await client.close();
@@ -990,7 +1013,9 @@ describe('a resident worker whose code failed to load', () => {
     const client = createTestClient(createWorker);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    await expect(startRun(client, 'chat-load', 'run-1', 'Build.')).resolves.toMatchObject({ status: 'applied' });
+    await expect(startRun(client, testChatId('chat-load'), testRunId('run-1'), 'Build.')).resolves.toMatchObject({
+      status: 'applied',
+    });
 
     expect(createWorker).toHaveBeenCalledTimes(2);
     expect(failed.terminate).toHaveBeenCalled();
@@ -1005,13 +1030,15 @@ describe('a resident worker whose code failed to load', () => {
     const workers = [failed, replacement];
     const createWorker = vi.fn(() => workers.shift() as unknown as Worker);
     const client = createTestClient(createWorker);
-    await startRun(client, 'chat-script', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-script'), testRunId('run-1'), 'Build.');
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     failed.raiseBareError();
 
     expect(failed.terminate).toHaveBeenCalled();
-    await expect(cancelRun(client, 'chat-script', 'run-1')).resolves.toMatchObject({ status: 'applied' });
+    await expect(cancelRun(client, testChatId('chat-script'), testRunId('run-1'))).resolves.toMatchObject({
+      status: 'applied',
+    });
     expect(createWorker).toHaveBeenCalledTimes(2);
     await client.close();
   });
@@ -1026,7 +1053,7 @@ describe('a resident worker whose code failed to load', () => {
     const client = createTestClient(createWorker);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    await expect(startRun(client, 'chat-bound', 'run-1', 'Build.')).rejects.toMatchObject({
+    await expect(startRun(client, testChatId('chat-bound'), testRunId('run-1'), 'Build.')).rejects.toMatchObject({
       code: 'WORKER_LOAD_FAILED',
     });
 
@@ -1051,10 +1078,10 @@ describe('a resident worker whose code failed to load', () => {
       );
     }
 
-    await expect(startRun(client, 'chat-later', 'run-1', 'Build.')).rejects.toMatchObject({
+    await expect(startRun(client, testChatId('chat-later'), testRunId('run-1'), 'Build.')).rejects.toMatchObject({
       code: 'WORKER_LOAD_FAILED',
     });
-    await expect(startRun(client, 'chat-later', 'run-2', 'Build.')).rejects.toMatchObject({
+    await expect(startRun(client, testChatId('chat-later'), testRunId('run-2'), 'Build.')).rejects.toMatchObject({
       code: 'WORKER_LOAD_FAILED',
     });
 
@@ -1074,7 +1101,7 @@ describe('re-brokering project hosts', () => {
       openFileSystemBridge: bridges.open,
       openProjectRootBridge: bridges.open,
     });
-    await startRun(client, 'chat-reprovide', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-reprovide'), testRunId('run-1'), 'Build.');
 
     await residentAgentWorker(createWorker).reprovide();
 
@@ -1088,7 +1115,9 @@ describe('re-brokering project hosts', () => {
     expect(rebridges[0]?.args['placementPort']).toBeInstanceOf(MessagePort);
     expect(bridges.counts()).toEqual([1, 1, 0, 0]);
     /* The same stream still reaches the same host. */
-    await expect(cancelRun(client, 'chat-reprovide', 'run-1')).resolves.toMatchObject({ status: 'applied' });
+    await expect(cancelRun(client, testChatId('chat-reprovide'), testRunId('run-1'))).resolves.toMatchObject({
+      status: 'applied',
+    });
     expect(requestsNamed(worker, 'connect')).toHaveLength(1);
     await client.close();
   });
@@ -1102,7 +1131,7 @@ describe('re-brokering project hosts', () => {
       openFileSystemBridge: bridges.open,
       openProjectRootBridge: bridges.open,
     });
-    await startRun(client, 'chat-drain', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-drain'), testRunId('run-1'), 'Build.');
     const drained = Promise.withResolvers<void>();
     worker.holdRelease = drained.promise;
     await client.close();
@@ -1126,7 +1155,7 @@ describe('re-brokering project hosts', () => {
     const worker = new FakeResidentWorker();
     const createWorker = workerOf(worker);
     const first = createTestClient(createWorker);
-    await startRun(first, 'chat-old', 'run-old', 'Build.');
+    await startRun(first, testChatId('chat-old'), testRunId('run-old'), 'Build.');
     const drained = Promise.withResolvers<void>();
     worker.holdRelease = drained.promise;
     await first.close();
@@ -1134,7 +1163,7 @@ describe('re-brokering project hosts', () => {
       expect(requestsNamed(worker, 'release')).toHaveLength(1);
     });
     const second = createTestClient(createWorker);
-    await startRun(second, 'chat-new', 'run-new', 'Build.');
+    await startRun(second, testChatId('chat-new'), testRunId('run-new'), 'Build.');
     await residentAgentWorker(createWorker).reprovide();
     const currentHost = requestsNamed(worker, 'provide')[1]?.args['hostId'];
     const refreshed = requestsNamed(worker, 'rebridge');
@@ -1152,7 +1181,7 @@ describe('re-brokering project hosts', () => {
     const answered = Promise.withResolvers<void>();
     worker.holdNextProvide = answered.promise;
     const client = createTestClient(workerOf(worker));
-    const starting = startRun(client, 'chat-1', 'run-1', 'Build it.');
+    const starting = startRun(client, testChatId('chat-1'), testRunId('run-1'), 'Build it.');
 
     await vi.waitFor(() => {
       expect(requestsNamed(worker, 'connect')).toHaveLength(1);
@@ -1173,7 +1202,7 @@ describe('re-brokering project hosts', () => {
     worker.failNextProvide = 'STORAGE_NOT_WRITABLE';
     const client = createTestClient(workerOf(worker));
 
-    await expect(startRun(client, 'chat-1', 'run-1', 'Build it.')).rejects.toMatchObject({
+    await expect(startRun(client, testChatId('chat-1'), testRunId('run-1'), 'Build it.')).rejects.toMatchObject({
       code: 'STORAGE_NOT_WRITABLE',
     });
     expect(requestsNamed(worker, 'provide')).toHaveLength(1);
@@ -1187,7 +1216,7 @@ describe('re-brokering project hosts', () => {
     const pending = Promise.withResolvers<void>();
     worker.holdNextProvide = pending.promise;
     const first = createTestClient(createWorker);
-    const starting = startRun(first, 'chat-pending', 'run-pending', 'Build.');
+    const starting = startRun(first, testChatId('chat-pending'), testRunId('run-pending'), 'Build.');
     const settled = Promise.allSettled([starting]);
     await vi.waitFor(() => {
       expect(requestsNamed(worker, 'provide')).toHaveLength(1);
@@ -1196,7 +1225,7 @@ describe('re-brokering project hosts', () => {
     const rebrokering = residentAgentWorker(createWorker).reprovide();
     await first.close();
     const second = createTestClient(createWorker);
-    await startRun(second, 'chat-successor', 'run-successor', 'Build.');
+    await startRun(second, testChatId('chat-successor'), testRunId('run-successor'), 'Build.');
     pending.resolve();
     await rebrokering;
     await settled;
@@ -1205,7 +1234,9 @@ describe('re-brokering project hosts', () => {
         ({ args }) => args['hostId'] === originalHost && args['placementPort'] !== undefined,
       ),
     ).toEqual([]);
-    await expect(cancelRun(second, 'chat-successor', 'run-successor')).resolves.toMatchObject({ status: 'applied' });
+    await expect(cancelRun(second, testChatId('chat-successor'), testRunId('run-successor'))).resolves.toMatchObject({
+      status: 'applied',
+    });
     await second.close();
   });
 
@@ -1217,7 +1248,7 @@ describe('re-brokering project hosts', () => {
       openFileSystemBridge: bridges.open,
       openProjectRootBridge: bridges.open,
     });
-    await startRun(client, 'chat-gone', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-gone'), testRunId('run-1'), 'Build.');
     /* The worker lost the host (a newer provide from elsewhere replaced it). */
     worker.registerHost('project-one', 'someone-else');
 
@@ -1242,12 +1273,12 @@ describe('releasing project hosts', () => {
     });
     const releaseProject = retainBrowserAgentHostProject(options);
     const command = createBrowserAgentHostClient(options);
-    await startRun(command, 'chat-a', 'run-a', 'A.');
+    await startRun(command, testChatId('chat-a'), testRunId('run-a'), 'A.');
     await command.close();
 
     expect(requestsNamed(worker, 'release')).toEqual([]);
     const observer = createBrowserAgentHostClient(options);
-    await expect(attachChat(observer, 'chat-a')).resolves.toMatchObject({ status: 'applied' });
+    await expect(attachChat(observer, testChatId('chat-a'))).resolves.toMatchObject({ status: 'applied' });
     expect(requestsNamed(worker, 'provide')).toHaveLength(1);
     await observer.close();
     expect(requestsNamed(worker, 'release')).toEqual([]);
@@ -1260,7 +1291,7 @@ describe('releasing project hosts', () => {
     });
     principal = 'account-two';
     const nextProject = createBrowserAgentHostClient(options);
-    await expect(attachChat(nextProject, 'chat-b')).resolves.toMatchObject({ status: 'applied' });
+    await expect(attachChat(nextProject, testChatId('chat-b'))).resolves.toMatchObject({ status: 'applied' });
     expect(requestsNamed(worker, 'provide')).toHaveLength(2);
     expect(requestsNamed(worker, 'provide')[1]?.args).toMatchObject({ principal: 'account-two' });
     await nextProject.close();
@@ -1276,8 +1307,8 @@ describe('releasing project hosts', () => {
     const options = { openFileSystemBridge: bridges.open, openProjectRootBridge: bridges.open };
     const first = createTestClient(createWorker, options);
     const second = createTestClient(createWorker, options);
-    await startRun(first, 'chat-a', 'run-a', 'A.');
-    await startRun(second, 'chat-b', 'run-b', 'B.');
+    await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
+    await startRun(second, testChatId('chat-b'), testRunId('run-b'), 'B.');
     const hostId = requestsNamed(worker, 'provide')[0]?.args['hostId'];
 
     await first.close();
@@ -1304,7 +1335,7 @@ describe('releasing project hosts', () => {
     /* It rejects once the client closes: the close ends the run's wait, which is not what this case checks. */
     const startQuietly = async (): Promise<void> => {
       try {
-        await startRun(first, 'chat-a', 'run-a', 'A.');
+        await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
       } catch {
         /* See above. */
       }
@@ -1319,7 +1350,7 @@ describe('releasing project hosts', () => {
     });
     worker.deferRunCompletion = true;
     const second = createTestClient(createWorker);
-    await expect(attachChat(second, 'chat-b')).resolves.toMatchObject({ status: 'applied' });
+    await expect(attachChat(second, testChatId('chat-b'))).resolves.toMatchObject({ status: 'applied' });
     const provides = (): unknown[] => requestsNamed(worker, 'provide').map(({ args }) => args['hostId']);
     expect(provides()).toHaveLength(2);
 
@@ -1337,7 +1368,7 @@ describe('releasing project hosts', () => {
     const worker = new FakeResidentWorker();
     const createWorker = workerOf(worker);
     const first = createTestClient(createWorker);
-    await startRun(first, 'chat-a', 'run-a', 'A.');
+    await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
     await first.close();
     await vi.waitFor(() => {
       expect(requestsNamed(worker, 'release')).toHaveLength(1);
@@ -1347,7 +1378,7 @@ describe('releasing project hosts', () => {
     expect(requestsNamed(worker, 'rebridge')).toEqual([]);
 
     const next = createTestClient(createWorker);
-    await startRun(next, 'chat-b', 'run-b', 'B.');
+    await startRun(next, testChatId('chat-b'), testRunId('run-b'), 'B.');
     const provides = requestsNamed(worker, 'provide');
     expect(provides).toHaveLength(2);
     expect(provides[1]?.args['hostId']).not.toBe(provides[0]?.args['hostId']);
@@ -1361,7 +1392,7 @@ describe('the placement session', () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker), { openPlacementPort: () => undefined });
 
-    await expect(startRun(client, 'chat-unplaced', 'run-1', 'Build.')).rejects.toMatchObject({
+    await expect(startRun(client, testChatId('chat-unplaced'), testRunId('run-1'), 'Build.')).rejects.toMatchObject({
       code: 'REVISIONS_UNAVAILABLE',
     });
     expect(requestsNamed(worker, 'provide')).toEqual([]);
@@ -1375,7 +1406,7 @@ describe('the funding principal', () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker), { principal: async () => 'user-signed-in' });
 
-    await startRun(client, 'chat-principal', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-principal'), testRunId('run-1'), 'Build.');
 
     expect(requestsNamed(worker, 'provide')[0]?.args).toMatchObject({ principal: 'user-signed-in' });
     await client.close();
@@ -1385,7 +1416,7 @@ describe('the funding principal', () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker));
 
-    await startRun(client, 'chat-anonymous', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-anonymous'), testRunId('run-1'), 'Build.');
 
     expect(requestsNamed(worker, 'provide')[0]?.args).not.toHaveProperty('principal');
     await client.close();
@@ -1414,9 +1445,11 @@ describe('the session read', () => {
     const first = createTestClient(createWorker, { principal: undefined, openPlacementPort });
     const second = otherProject(createWorker);
 
-    await expect(startRun(first, 'chat-a', 'run-a', 'A.')).rejects.toMatchObject({ code: 'REVISIONS_UNAVAILABLE' });
-    await startRun(first, 'chat-a', 'run-a', 'A.');
-    await startRun(second, 'chat-b', 'run-b', 'B.');
+    await expect(startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.')).rejects.toMatchObject({
+      code: 'REVISIONS_UNAVAILABLE',
+    });
+    await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
+    await startRun(second, testChatId('chat-b'), testRunId('run-b'), 'B.');
 
     expect(auth.getSession).toHaveBeenCalledTimes(1);
     expect(requestsNamed(worker, 'provide').map((provide) => provide.args['principal'])).toEqual([
@@ -1436,7 +1469,7 @@ describe('the session read', () => {
     const worker = new FakeResidentWorker();
     const client = createTestClient(workerOf(worker), { principal: undefined });
 
-    await startRun(client, 'chat-a', 'run-a', 'A.');
+    await startRun(client, testChatId('chat-a'), testRunId('run-a'), 'A.');
 
     const [provide] = requestsNamed(worker, 'provide');
     expect(provide?.args).not.toHaveProperty('principal');
@@ -1449,12 +1482,12 @@ describe('the session read', () => {
     const worker = new FakeResidentWorker();
     const createWorker = workerOf(worker);
     const first = createTestClient(createWorker, { principal: undefined });
-    await startRun(first, 'chat-a', 'run-a', 'A.');
+    await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
 
     auth.getSession.mockResolvedValue(signedIn('user-two'));
     auth.changeSession();
     const second = otherProject(createWorker);
-    await startRun(second, 'chat-b', 'run-b', 'B.');
+    await startRun(second, testChatId('chat-b'), testRunId('run-b'), 'B.');
 
     expect(auth.getSession).toHaveBeenCalledTimes(2);
     expect(requestsNamed(worker, 'provide')[1]?.args).toMatchObject({ principal: 'user-two' });
@@ -1469,7 +1502,7 @@ describe('the session read', () => {
     const worker = new FakeResidentWorker();
     const createWorker = workerOf(worker);
     const first = createTestClient(createWorker, { principal: undefined });
-    await startRun(first, 'chat-a', 'run-a', 'A.');
+    await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
 
     auth.getSession.mockResolvedValue(signedIn('user-two'));
     page.visibilityState = 'hidden';
@@ -1477,7 +1510,7 @@ describe('the session read', () => {
     page.visibilityState = 'visible';
     page.dispatchEvent(new Event('visibilitychange'));
     const second = otherProject(createWorker);
-    await startRun(second, 'chat-b', 'run-b', 'B.');
+    await startRun(second, testChatId('chat-b'), testRunId('run-b'), 'B.');
 
     expect(auth.getSession).toHaveBeenCalledTimes(2);
     expect(requestsNamed(worker, 'provide')[1]?.args).toMatchObject({ principal: 'user-two' });
@@ -1493,10 +1526,10 @@ describe('the session read', () => {
     const worker = new FakeResidentWorker();
     const createWorker = workerOf(worker);
     const first = createTestClient(createWorker, { principal: undefined });
-    await startRun(first, 'chat-a', 'run-a', 'A.');
+    await startRun(first, testChatId('chat-a'), testRunId('run-a'), 'A.');
 
     const second = otherProject(createWorker);
-    await startRun(second, 'chat-b', 'run-b', 'B.');
+    await startRun(second, testChatId('chat-b'), testRunId('run-b'), 'B.');
 
     expect(auth.getSession).toHaveBeenCalledTimes(2);
     expect(requestsNamed(worker, 'provide')[0]?.args).not.toHaveProperty('principal');
@@ -1519,7 +1552,7 @@ describe('prewarming the resident worker', () => {
     expect(requestsNamed(worker, 'init')).toHaveLength(1);
     expect(requestsNamed(worker, 'provide')).toHaveLength(0);
     const client = createTestClient(createWorker);
-    await startRun(client, 'chat-prewarmed', 'run-1', 'Build.');
+    await startRun(client, testChatId('chat-prewarmed'), testRunId('run-1'), 'Build.');
     expect(createWorker).toHaveBeenCalledOnce();
     expect(requestsNamed(worker, 'provide')).toHaveLength(1);
     await client.close();

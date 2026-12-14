@@ -3,6 +3,7 @@
  * workspace or the checkout a run names.
  */
 
+import { testToolCallId } from '#wire-ids.fixture.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,7 +60,7 @@ describe('createHostToolRegistry project root', () => {
     });
     const call = async (toolName: string, input: JsonValue, runId?: string) =>
       registry.invoke({
-        toolCallId: `call-${toolName}`,
+        toolCallId: testToolCallId(`call-${toolName}`),
         toolName,
         input,
         ...(runId === undefined ? {} : { runId }),

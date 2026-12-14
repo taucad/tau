@@ -1,5 +1,6 @@
+import { hostChatIdOf } from '#services/agent-chat-id.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import { toast } from '@taucad/ui/components/sonner';
 import { useProject } from '#hooks/use-project.js';
@@ -24,6 +25,7 @@ export type TurnOutcomeNotice = Readonly<{
   projectId: string;
   kind: 'conflicted' | 'failed';
   turnId: string;
+  /* The chat as the revision engine names it (its record's id): a notice for a chat the kind refuses is still shown. */
   chatId: string;
   code: string | undefined;
 }>;
@@ -72,9 +74,15 @@ export const useTurnOutcomes = (projectId: string): readonly TurnOutcomeNotice[]
  */
 export const isOrdinaryRelease = (
   event: WorkerRevisionEvent,
-  stoppedByPerson: (chatId: string, runId: string) => boolean,
-): boolean =>
-  event.type === 'turn.failed' && event.code === 'TURN_RELEASED' && stoppedByPerson(event.chatId, event.runId);
+  stoppedByPerson: (chatId: ChatId, runId: string) => boolean,
+): boolean => {
+  if (event.type !== 'turn.failed' || event.code !== 'TURN_RELEASED') {
+    return false;
+  }
+  /* A chat the kind refuses has no log this page folds, so whether the person stopped it is not known here. */
+  const chatId = hostChatIdOf(event.chatId);
+  return chatId !== undefined && stoppedByPerson(chatId, event.runId);
+};
 
 const noticeOf = (projectId: string, event: WorkerRevisionEvent): TurnOutcomeNotice | undefined => {
   if (event.type === 'turn.finalized' || event.type === 'chats.projected' || event.type === 'checkout.changed') {
@@ -94,9 +102,9 @@ const releaseSettle = 5000;
 
 type RunLog = Readonly<{
   getProjection: (
-    chatId: string,
+    chatId: ChatId,
   ) => { ledger: { runs: Record<string, { lifecycle?: string } | undefined> } } | undefined;
-  subscribeProjection: (chatId: string, listener: () => void) => () => void;
+  subscribeProjection: (chatId: ChatId, listener: () => void) => () => void;
 }>;
 
 /**
@@ -114,7 +122,7 @@ const whenRunEnds = async ({
   chatId,
   runId,
   bound,
-}: Readonly<{ log: RunLog; chatId: string; runId: string; bound: number }>): Promise<void> =>
+}: Readonly<{ log: RunLog; chatId: ChatId; runId: string; bound: number }>): Promise<void> =>
   new Promise((resolve) => {
     const ended = (): boolean => {
       const lifecycle = log.getProjection(chatId)?.ledger.runs[runId]?.lifecycle;
@@ -153,7 +161,6 @@ const whenRunEnds = async ({
 export function RevisionOutcomes(): undefined {
   const client = useRevisionClient();
   const { routeKey } = useProject();
-  const queryClient = useQueryClient();
   const sessions = useOptionalChatSessionStore();
   const workspace = useProjectWorkspace({ enableNoContext: true });
   const openHistory = (): void => {
@@ -196,7 +203,7 @@ export function RevisionOutcomes(): undefined {
       const copy = describeRevisionFailure('turn', notice.code);
       toast.error(copy.title, { description: copy.description });
     };
-    const stoppedByPerson = (chatId: string, runId: string): boolean => {
+    const stoppedByPerson = (chatId: ChatId, runId: string): boolean => {
       const run = sessions?.getProjection(chatId)?.ledger.runs[runId];
       const code = run?.failure?.code;
       return (
@@ -206,8 +213,9 @@ export function RevisionOutcomes(): undefined {
       );
     };
     const judgeRelease = async (event: Extract<WorkerRevisionEvent, { type: 'turn.failed' }>): Promise<void> => {
-      if (sessions !== undefined) {
-        await whenRunEnds({ log: sessions, chatId: event.chatId, runId: event.runId, bound: releaseSettle });
+      const chatId = hostChatIdOf(event.chatId);
+      if (sessions !== undefined && chatId !== undefined) {
+        await whenRunEnds({ log: sessions, chatId, runId: event.runId, bound: releaseSettle });
       }
       if (!disposed && !isOrdinaryRelease(event, stoppedByPerson)) {
         report(event);
@@ -215,15 +223,7 @@ export function RevisionOutcomes(): undefined {
     };
     const unsubscribe = client.subscribeEvents((event) => {
       if (event.type === 'chats.projected') {
-        /*
-         * Keyed by this copy's route key, never by the project id the event names: the client is this route's own,
-         * and a minted copy's key is not its project id (two copies of one project share it).
-         */
-        void queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
-        void queryClient.invalidateQueries({ queryKey: ['all-chats'] });
-        for (const chatId of event.chatIds) {
-          void queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
-        }
+        /* The chat workspace authority provider rereads projected chats (`invalidateProjectedChats`), once per event. */
         return;
       }
       if (event.type === 'turn.failed' && event.code === 'TURN_RELEASED' && sessions !== undefined) {
@@ -238,7 +238,7 @@ export function RevisionOutcomes(): undefined {
       disposed = true;
       unsubscribe();
     };
-  }, [client, routeKey, queryClient, sessions]);
+  }, [client, routeKey, sessions]);
 
   return undefined;
 }

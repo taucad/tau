@@ -20,6 +20,7 @@ import { GatewayModelTransportError } from '#transport/gateway-model-transport.j
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
+import { testChatId, testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 /*
  * W11c's admission schemas (apps/libs/api-llm-gateway/src/billable-model-request.ts),
@@ -93,14 +94,14 @@ const replyFor = (wire: Wire): Response =>
   );
 
 const request = (overrides: Partial<ModelStreamRequest>): ModelStreamRequest => ({
-  attemptId: 'attempt-document-1',
+  attemptId: testModelAttemptId('attempt-document-1'),
   invocationPurpose: 'generation',
   modelId: 'fixture-model',
   maxTokens: 512,
   systemPrompt: 'You are a CAD assistant.',
   messages: [
     {
-      id: 'user-1',
+      id: testMessageId('user-1'),
       role: 'user',
       content: [
         { type: 'text', text: 'What hole diameter does the attached spec require?' },
@@ -445,7 +446,7 @@ describe('planAttachmentEvictions: each bound evicts by its own rule', () => {
 
 describe('attachment omissions decided from the durable rows (I1 across devices)', () => {
   const imageRef = (index: number, byteLength?: number): ProviderMessage => ({
-    id: `user-${String(index)}`,
+    id: testMessageId(`user-${String(index)}`),
     role: 'user',
     content: [
       { type: 'text', text: `capture ${String(index)}` },
@@ -459,14 +460,14 @@ describe('attachment omissions decided from the durable rows (I1 across devices)
     ],
   });
   const documentRef: ProviderMessage = {
-    id: 'user-doc',
+    id: testMessageId('user-doc'),
     role: 'user',
     content: [{ type: 'file-ref', path: `attachments/${hash}.pdf`, mimeType: 'application/pdf', byteLength: 30 }],
   };
   const stored = (index: number): ProviderMessage => ({
-    id: `shot-${String(index)}`,
+    id: testMessageId(`shot-${String(index)}`),
     role: 'tool-output',
-    toolCallId: `call-${String(index)}`,
+    toolCallId: testToolCallId(`call-${String(index)}`),
     toolName: 'screenshot',
     content: {
       images: [
@@ -540,7 +541,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
   it('posts a trailing Anthropic PDF as the rolling cache breakpoint (P33)', async () => {
     const { transport, bodies } = capturingTransport('anthropic-messages');
     const trailing: ProviderMessage = {
-      id: 'user-1',
+      id: testMessageId('user-1'),
       role: 'user',
       content: [
         { type: 'text', text: 'What hole diameter does the attached spec require?' },
@@ -579,7 +580,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
   it('fails a request that would leak a sentinel with INVALID_REQUEST before fetch', async () => {
     const { transport, fetch } = capturingTransport('anthropic-messages');
     const leaking: ProviderMessage = {
-      id: 'user-1',
+      id: testMessageId('user-1'),
       role: 'user',
       content: [{ type: 'text', text: `${sentinelOpening}${'A'.repeat(64)}⟄` }],
     };
@@ -611,7 +612,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
       providerKind: 'vertexai',
       messages: [
         {
-          id: 'user-1',
+          id: testMessageId('user-1'),
           role: 'user',
           content: [
             { type: 'text', text: 'Read this.' },
@@ -619,7 +620,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
           ],
         },
         {
-          id: 'assistant-1',
+          id: testMessageId('assistant-1'),
           role: 'assistant',
           content: [
             { type: 'toolCall', id: 'call-signed', name: 'read_file', arguments: {}, thoughtSignature: signature },
@@ -632,9 +633,9 @@ describe('gateway transport document rewrite (D21, D22)', () => {
           },
         },
         {
-          id: 'tool-1',
+          id: testMessageId('tool-1'),
           role: 'tool-output',
-          toolCallId: 'call-signed',
+          toolCallId: testToolCallId('call-signed'),
           toolName: 'read_file',
           content: 'x',
           isError: false,
@@ -668,8 +669,12 @@ describe('gateway transport document rewrite (D21, D22)', () => {
         request({
           providerKind: 'openai',
           messages: [
-            { id: 'user-0', role: 'user', content: [{ type: 'text', text: documentSentinel(olderHash) }] },
-            { id: 'user-1', role: 'user', content: [{ type: 'text', text: sentinel }] },
+            {
+              id: testMessageId('user-0'),
+              role: 'user',
+              content: [{ type: 'text', text: documentSentinel(olderHash) }],
+            },
+            { id: testMessageId('user-1'), role: 'user', content: [{ type: 'text', text: sentinel }] },
           ],
           documents: new Map([
             [olderHash, { data: large, mediaType: 'application/pdf', filename: 'older.pdf' }],
@@ -701,7 +706,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
         ...base,
         sequence: 0,
         message: {
-          id: 'history-pdf',
+          id: testMessageId('history-pdf'),
           role: 'user',
           content: [
             { type: 'text', text: 'Here is the bracket spec.' },
@@ -714,13 +719,13 @@ describe('gateway transport document rewrite (D21, D22)', () => {
         (_, index): AgentLogEvent => ({
           ...base,
           sequence: index + 1,
-          message: { id: `history-${index}`, role: 'user', content: String(index).repeat(4000) },
+          message: { id: testMessageId(`history-${index}`), role: 'user', content: String(index).repeat(4000) },
         }),
       ),
     ];
     const { transport, bodies, fetch } = capturingTransport('openai-completions');
     const session = await createAgentSession({
-      chatId: 'chat-compaction',
+      chatId: testChatId('chat-compaction'),
       runId: 'run-compaction',
       leaderEpoch: 'compaction-epoch',
       systemPrompt: 'system',
@@ -731,7 +736,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
       attachments: { read: async (_chatId, path) => (path === pdfPath ? pdfBytes : undefined) },
     });
 
-    await session.prompt({ id: 'turn-after', role: 'user', content: 'continue' });
+    await session.prompt({ id: testMessageId('turn-after'), role: 'user', content: 'continue' });
     const snapshot = await session.snapshot();
     await session.close();
 

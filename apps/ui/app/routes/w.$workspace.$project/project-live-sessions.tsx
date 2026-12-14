@@ -6,6 +6,8 @@
  * the chunk a page that only lists projects evaluates. `project-route.tsx` loads it lazily the moment
  * a project is live, and the project route imports its own entry point from here directly.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { ProjectSyncAnnouncement } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 import { usePublishCloudProjectPreview } from '#hooks/use-publish-cloud-project-preview.js';
@@ -101,7 +103,7 @@ function ProjectSessionBinding({
       return;
     }
     const prefix = `/projects/${routeKey}/.tau/chats/`;
-    const refresh = async (chatId: string): Promise<void> => {
+    const refresh = async (chatId: ChatId): Promise<void> => {
       try {
         await chatSessions.refreshRemoteSegments(chatId, routeKey);
       } catch (error) {
@@ -111,7 +113,9 @@ function ProjectSessionBinding({
     return workerChangeChannel.onFileWritten({
       interestedIn: (path) => path.startsWith(prefix) && /\/events\/[^/]+\.jsonl$/.test(path),
       handler: ({ path }) => {
-        const chatId = path.slice(prefix.length).split('/')[0];
+        /* A segment path names its chat as the writing device stored it: one the kind refuses is not observed here. */
+        const segment = path.slice(prefix.length).split('/')[0];
+        const chatId = segment === undefined ? undefined : hostChatIdOf(segment);
         if (chatId === undefined || !chatSessions.observedChatIdsOf(routeKey).includes(chatId)) {
           return;
         }

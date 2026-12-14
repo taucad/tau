@@ -6,6 +6,8 @@
  * `/projects/:id` ceased to exist (L1/L2).
  */
 
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { Workspace } from '#filesystem/handle-store.js';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
@@ -36,7 +38,7 @@ export const projectUrl = ({ workspaceSlug, projectSlug }: ProjectSlugs): string
  * pass it when the target *is* the current project; merging one project's
  * parameters into another's URL would carry state across the move.
  */
-export const projectChatUrl = (slugs: ProjectSlugs, chatId?: string, search?: string | URLSearchParams): string => {
+export const projectChatUrl = (slugs: ProjectSlugs, chatId?: ChatId, search?: string | URLSearchParams): string => {
   const parameters = new URLSearchParams(search);
   if (chatId) {
     parameters.set(searchParameterName.chat, chatId);
@@ -48,10 +50,17 @@ export const projectChatUrl = (slugs: ProjectSlugs, chatId?: string, search?: st
   return query ? `${projectUrl(slugs)}?${query}` : projectUrl(slugs);
 };
 
-/** Requested chat ID from a route search string, if one was supplied. */
-export const projectChatIdFromSearch = (search: string | URLSearchParams): string | undefined => {
+/**
+ * Requested chat id from a route search string, if one was supplied and is a chat id. The address bar is a trust
+ * boundary: a value the chat id kind refuses names no chat the page can open, so it reads as no request.
+ *
+ * The fallback is silent by design (operator ruling OQ-B5: a refused id is never migrated): the project opens on its
+ * persisted or most recent openable chat. A chat an older build stored under such an id stays listed in the sidebar,
+ * where it can be renamed or deleted, so nothing is lost from view.
+ */
+export const projectChatIdFromSearch = (search: string | URLSearchParams): ChatId | undefined => {
   const chatId = (typeof search === 'string' ? new URLSearchParams(search) : search).get(searchParameterName.chat);
-  return chatId === null || chatId.length === 0 ? undefined : chatId;
+  return chatId === null ? undefined : chatIdSchema.safeParse(chatId).data;
 };
 
 /** Canonical preview URL for a discovered project. */

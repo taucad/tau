@@ -4,8 +4,16 @@ import { annotationsOf, hasAnnotations, serializeMessageAnnotations } from '@tau
 import type { UIMessage } from 'ai';
 import type { MyUIMessage } from '@taucad/chat';
 import type { AgentLogEvent, UserProviderMessage } from '@taucad/agent-host';
-import type { AgentChannelAdmissionConfig, AgentChannelModel, HostCommand } from '@taucad/agent-host/wire';
+import type {
+  AgentChannelAdmissionConfig,
+  AgentChannelModel,
+  ChatId,
+  CommandId,
+  HostCommand,
+  RunId,
+} from '@taucad/agent-host/wire';
 import { isRecord } from '@taucad/utils/schema';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
 
 /**
@@ -211,7 +219,7 @@ export const userProviderMessageOf = <Message extends UIMessage>(messages: reado
     ...(hasAnnotations(annotations) ? { annotations: structuredClone(annotations) } : {}),
   };
   return {
-    id: message.id,
+    id: messageIdSchema.parse(message.id),
     role: 'user',
     content: textOnly && typeof first['text'] === 'string' ? first['text'] : content,
     ...(Object.keys(metadata).length === 0 ? {} : { metadata }),
@@ -251,10 +259,11 @@ export const turnReferencesOf = (messages: readonly UIMessage[]): CadReference[]
 
 /** The sender's command key and the page's current admission/selection. @public */
 export type CommandContext = Readonly<{
-  chatId: string;
-  commandId: string;
-  /** The existing run for Resume; a Start uses the sender's command id. */
-  runId?: string;
+  chatId: ChatId;
+  /** The gesture's key: a Start's is `startCommandIdOf(runId)`, so every re-send of the gesture carries one key. */
+  commandId: CommandId;
+  /** The run: the existing one for Resume, the one the sender minted for a Start. */
+  runId: RunId;
   config?: AgentChannelAdmissionConfig;
   checkoutId?: string;
   selection?: AgentChannelModel;
@@ -274,9 +283,6 @@ export const commandOf = (
 ): HostCommand => {
   const intent = turnIntentOf(transcript, gesture);
   if (intent.trigger === 'resume') {
-    if (context.runId === undefined) {
-      throw new Error('This chat has no run to resume.');
-    }
     return {
       type: 'resume',
       commandId: context.commandId,
@@ -296,10 +302,12 @@ export const commandOf = (
     commandId: context.commandId,
     payload: {
       chatId: context.chatId,
-      runId: context.commandId,
+      runId: context.runId,
       message: userProviderMessageOf([message]),
       trigger: intent.trigger,
-      ...(intent.trigger === 'submit' ? {} : { retainedMessageIds: [...intent.retainedMessageIds] }),
+      ...(intent.trigger === 'submit'
+        ? {}
+        : { retainedMessageIds: intent.retainedMessageIds.map((id) => messageIdSchema.parse(id)) }),
       ...(context.config === undefined ? {} : { config: context.config }),
       ...(context.checkoutId === undefined ? {} : { checkoutId: context.checkoutId }),
     },

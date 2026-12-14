@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 /**
  * RPC Handlers Browser Adapter
@@ -109,7 +110,7 @@ function extractRpcClientErrorCode(execError: unknown): RpcClientErrorCode {
  */
 export type RpcHandlerDependencies = {
   /** Active chat thread identifier (ledger + Socket.IO room correlation). */
-  chatId: string;
+  chatId: ChatId;
   /** The working copy the chat belongs to: its ledger is that copy's chat's (project identity W8). */
   routeKey: string;
   fileManager: {
@@ -922,7 +923,7 @@ export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
       const shouldLedger = mutatingRpcNames.has(rpcCall.rpcName);
 
       try {
-        // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- wire/union `RpcRequest` does not keep `rpcName`↔`args` paired in a fresh object for tsgo; handlers still correlate at runtime
+        // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the wire union `RpcCallInput` does not keep `rpcName`↔`args` paired in a fresh object for tsgo; handlers still correlate at runtime
         const result = await dispatcher.dispatch<C['rpcName']>(call as RpcCall<C['rpcName']>);
         if (shouldLedger) {
           recordRpcOutcome(ledgerChat, rpcCall.toolCallId, { kind: 'success', output: result });

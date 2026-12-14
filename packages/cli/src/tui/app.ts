@@ -12,16 +12,17 @@
  * typecheck globs, and no second lint dialect for one component tree.
  */
 
-import { randomUUID } from 'node:crypto';
-
 import type { AgentLogEvent, ProjectionSourceHealth } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
+import { generateCommandId, generateMessageId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, RunId } from '@taucad/agent-host/wire';
 import { Box, Text, render, useApp, useInput, useStdin, useStdout } from 'ink';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 
 import {
   answerLine,
+  asChatId,
   attachChat,
   eventLine,
   externalAgentOf,
@@ -253,9 +254,29 @@ type PendingAdmission = {
  * @param runId - The exact run to cancel.
  * @returns The host's cancel answer as a notice.
  */
-const cancelRun = async (client: AgentChannelClient, chatId: string, runId: string): Promise<string> => {
-  const answer = await sendCommand(client, { type: 'cancel', commandId: randomUUID(), payload: { chatId, runId } });
+const cancelRun = async (client: AgentChannelClient, chatId: ChatId, runId: string): Promise<string> => {
+  const answer = await sendCommand(client, {
+    type: 'cancel',
+    commandId: generateCommandId(),
+    payload: { chatId, runId: commandedRunId(runId) },
+  });
   return `cancel: ${answerLine(answer)}`;
+};
+
+/**
+ * The run id a command names, read from the transcript. A run an earlier version of Tau recorded has an id no command
+ * accepts any more, so it is named here rather than sent to be refused.
+ *
+ * @param runId - The run id the transcript holds.
+ * @returns The run id.
+ * @throws {Error} When the run was recorded under an id no command accepts.
+ */
+const commandedRunId = (runId: string): RunId => {
+  const parsed = runIdSchema.safeParse(runId);
+  if (parsed.success) {
+    return parsed.data;
+  }
+  throw new Error(`Run ${runId} was recorded by an earlier version of Tau and cannot take commands. Start a new turn.`);
 };
 
 /** What a mounted app needs to reach its chat. */
@@ -263,7 +284,7 @@ type AppProps = {
   /** Absent until the channel is open: the first frame paints before the dial. */
   readonly client: AgentChannelClient | undefined;
   readonly origin: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly from: number;
   readonly agent?: AgentSelection | undefined;
 };
@@ -414,10 +435,17 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
       );
       return;
     }
+    const runningId = running === undefined ? undefined : runIdSchema.safeParse(running).data;
+    if (running !== undefined && runningId === undefined) {
+      setNotice(
+        `Run ${running} was recorded by an earlier version of Tau and cannot be steered. The prompt is kept — send it once this run settles.`,
+      );
+      return;
+    }
     setDraft('');
-    const started = randomUUID();
+    const started = generateRunId();
     // One key per keystroke: the channel re-sends it after a redial, never a second one (SC-R6).
-    const commandId = randomUUID();
+    const commandId = generateCommandId();
     const label = running === undefined ? 'start' : 'steer';
     act(label, async () => {
       const admission: PendingAdmission | undefined =
@@ -429,7 +457,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
       try {
         const answer = await sendCommand(
           client,
-          running === undefined
+          runningId === undefined
             ? {
                 type: 'start',
                 commandId,
@@ -437,7 +465,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
                   chatId,
                   runId: started,
                   trigger: 'submit',
-                  message: { id: randomUUID(), role: 'user', content: prompt },
+                  message: { id: generateMessageId(), role: 'user', content: prompt },
                   /* The same literal `tau agent run --agent` sends: the host routes
                    * on `agent` before it composes anything, so the two Tau fields
                    * beside it are inert for this turn. */
@@ -456,7 +484,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
                       }),
                 },
               }
-            : { type: 'steer', commandId, payload: { chatId, runId: running, message: prompt } },
+            : { type: 'steer', commandId, payload: { chatId, runId: runningId, message: prompt } },
           admission === undefined
             ? undefined
             : AbortSignal.any([
@@ -546,10 +574,10 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
             client,
             {
               type: 'resolve-interrupt',
-              commandId: randomUUID(),
+              commandId: generateCommandId(),
               payload: {
                 chatId,
-                runId: approval.runId,
+                runId: commandedRunId(approval.runId),
                 interruptId: approval.interruptId,
                 outcome: approved ? 'approved' : 'denied',
                 ...(option === undefined ? {} : { optionId: option.optionId }),
@@ -689,6 +717,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
 /** What {@link runTui} needs; the streams default to this process's own. */
 export type TuiOptions = {
   readonly host: string | undefined;
+  /** The chat as typed; a malformed one is a usage error before the first frame. */
   readonly chatId: string;
   readonly from: number;
   /** External ACP agent every turn is admitted with; absent runs Tau's own. */
@@ -715,7 +744,7 @@ export const runTui = async (options: TuiOptions): Promise<void> => {
    * first frame names what the caller asked for, or says it is resolving one. */
   const props = {
     origin: options.host ?? 'the configured host',
-    chatId: options.chatId,
+    chatId: asChatId(options.chatId),
     from: options.from,
     ...(options.agent === undefined ? {} : { agent: options.agent }),
   };

@@ -1,3 +1,5 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createActor, createCallbackLogic, waitFor } from 'xstate';
 import type {
@@ -26,7 +28,7 @@ const stubEditorState: EditorState = {
     { paneId: stubPaneIdUtils, path: 'src/utils.ts', name: 'utils.ts', lastAccessedAt: 2000 },
   ],
   activePaneId: stubPaneIdMain,
-  focusedChatId: 'chat-1',
+  focusedChatId: testChatId('chat-1'),
   panelState: defaultPanelState,
   fileSidebars: {},
   graphicsBackendPreferences: {},
@@ -49,11 +51,11 @@ function selectActivePath(context: {
 
 type EnsureFocusedChatInput = {
   projectId: string;
-  requestedChatId: string | undefined;
-  persistedChatId: string | undefined;
+  requestedChatId: ChatId | undefined;
+  persistedChatId: ChatId | undefined;
 };
 type EnsureFocusedChatResult =
-  | { type: 'focusedChatEnsured'; focusedChatId: string }
+  | { type: 'focusedChatEnsured'; focusedChatId: ChatId }
   | { type: 'focusedChatDeferred'; focusedChatId?: undefined };
 
 /**
@@ -64,7 +66,7 @@ type EnsureFocusedChatResult =
  */
 const defaultEnsureFocusedChat = async (input: EnsureFocusedChatInput): Promise<EnsureFocusedChatResult> => ({
   type: 'focusedChatEnsured',
-  focusedChatId: input.requestedChatId ?? input.persistedChatId ?? 'chat-default',
+  focusedChatId: input.requestedChatId ?? input.persistedChatId ?? testChatId('chat-default'),
 });
 
 function createTestActor(options?: {
@@ -72,7 +74,7 @@ function createTestActor(options?: {
   saveResult?: () => Promise<void>;
   ensureResult?: (input: EnsureFocusedChatInput) => Promise<EnsureFocusedChatResult>;
   projectId?: string;
-  requestedChatId?: string;
+  requestedChatId?: ChatId;
 }) {
   const loadResult = options?.loadResult;
   const loadFunction = typeof loadResult === 'function' ? loadResult : async () => loadResult;
@@ -704,7 +706,7 @@ describe('editorMachine', () => {
   describe('ready – focused chat', () => {
     it('should set focusedChatId when setFocusedChatId is dispatched', async () => {
       const actor = await startAndLoad({ loadResult: undefined });
-      actor.send({ type: 'setFocusedChatId', chatId: 'chat-42' });
+      actor.send({ type: 'setFocusedChatId', chatId: testChatId('chat-42') });
       expect(actor.getSnapshot().context.focusedChatId).toBe('chat-42');
       actor.stop();
     });
@@ -714,7 +716,7 @@ describe('editorMachine', () => {
         loadResult: stubEditorState,
         ensureResult: async (input) => ({
           type: 'focusedChatEnsured',
-          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? 'chat-recovered',
+          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? testChatId('chat-recovered'),
         }),
       });
       expect(actor.getSnapshot().context.focusedChatId).toBe('chat-1');
@@ -750,7 +752,7 @@ describe('editorMachine', () => {
           },
         });
 
-        actor.send({ type: 'setFocusedChatId', chatId: 'chat-42' });
+        actor.send({ type: 'setFocusedChatId', chatId: testChatId('chat-42') });
         expect(actor.getSnapshot().matches({ ready: { storing: 'pending' } })).toBe(true);
 
         await vi.advanceTimersByTimeAsync(500);
@@ -888,7 +890,9 @@ describe('loading.ensuringFocusedChat', () => {
     let isDiscovered = false;
     const actor = await startAndLoad({
       ensureResult: async () =>
-        isDiscovered ? { type: 'focusedChatEnsured', focusedChatId: 'chat_remote' } : { type: 'focusedChatDeferred' },
+        isDiscovered
+          ? { type: 'focusedChatEnsured', focusedChatId: testChatId('chat_remote') }
+          : { type: 'focusedChatDeferred' },
     });
     expect(actor.getSnapshot().matches({ ready: { operation: 'focusedChatDeferred' } })).toBe(true);
     expect(actor.getSnapshot().context.focusedChatId).toBeUndefined();
@@ -896,7 +900,7 @@ describe('loading.ensuringFocusedChat', () => {
     expect(actor.getSnapshot().context.openFiles.some((file) => file.path === 'gear.ts')).toBe(true);
     isDiscovered = true;
     actor.send({ type: 'retryEnsureFocusedChat' });
-    await waitFor(actor, (snapshot) => snapshot.context.focusedChatId === 'chat_remote');
+    await waitFor(actor, (snapshot) => snapshot.context.focusedChatId === testChatId('chat_remote'));
     actor.stop();
   });
 
@@ -908,7 +912,7 @@ describe('loading.ensuringFocusedChat', () => {
         ensureCalls.push(input);
         return {
           type: 'focusedChatEnsured',
-          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? 'chat-fallback',
+          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? testChatId('chat-fallback'),
         };
       },
     });
@@ -920,7 +924,7 @@ describe('loading.ensuringFocusedChat', () => {
     expect(ensureCalls[0]).toEqual({
       projectId: 'test-build',
       requestedChatId: undefined,
-      persistedChatId: 'chat-1',
+      persistedChatId: testChatId('chat-1'),
     });
     expect(actor.getSnapshot().context.focusedChatId).toBe('chat-1');
     expect(actor.getSnapshot().context.focusedChatError).toBeUndefined();
@@ -931,7 +935,7 @@ describe('loading.ensuringFocusedChat', () => {
     const ensureCalls: EnsureFocusedChatInput[] = [];
     const actor = createTestActor({
       loadResult: stubEditorState,
-      requestedChatId: 'chat-requested',
+      requestedChatId: testChatId('chat-requested'),
       ensureResult: async (input) => {
         ensureCalls.push(input);
         return { type: 'focusedChatEnsured', focusedChatId: input.requestedChatId! };
@@ -943,8 +947,8 @@ describe('loading.ensuringFocusedChat', () => {
 
     expect(ensureCalls[0]).toEqual({
       projectId: 'test-build',
-      requestedChatId: 'chat-requested',
-      persistedChatId: 'chat-1',
+      requestedChatId: testChatId('chat-requested'),
+      persistedChatId: testChatId('chat-1'),
     });
     expect(actor.getSnapshot().context.focusedChatId).toBe('chat-requested');
     actor.stop();
@@ -953,10 +957,10 @@ describe('loading.ensuringFocusedChat', () => {
   it('revalidates route query changes without remounting the editor actor', async () => {
     const actor = await startAndLoad({ loadResult: stubEditorState });
 
-    actor.send({ type: 'setRequestedChatId', chatId: 'chat-2' });
-    await waitFor(actor, (state) => state.context.focusedChatId === 'chat-2');
-    actor.send({ type: 'setRequestedChatId', chatId: 'chat-1' });
-    await waitFor(actor, (state) => state.context.focusedChatId === 'chat-1');
+    actor.send({ type: 'setRequestedChatId', chatId: testChatId('chat-2') });
+    await waitFor(actor, (state) => state.context.focusedChatId === testChatId('chat-2'));
+    actor.send({ type: 'setRequestedChatId', chatId: testChatId('chat-1') });
+    await waitFor(actor, (state) => state.context.focusedChatId === testChatId('chat-1'));
 
     expect(actor.getSnapshot().context.requestedChatId).toBe('chat-1');
     actor.stop();
@@ -965,7 +969,7 @@ describe('loading.ensuringFocusedChat', () => {
   it('reassigns focusedChatId when ensure picks a different chat (stale candidate)', async () => {
     const actor = createTestActor({
       loadResult: stubEditorState,
-      ensureResult: async () => ({ type: 'focusedChatEnsured', focusedChatId: 'chat-most-recent' }),
+      ensureResult: async () => ({ type: 'focusedChatEnsured', focusedChatId: testChatId('chat-most-recent') }),
     });
     actor.start();
     actor.send({ type: 'load' });
@@ -978,7 +982,7 @@ describe('loading.ensuringFocusedChat', () => {
   it('adopts a freshly-created focusedChatId for zero-chats projects', async () => {
     const actor = createTestActor({
       loadResult: { ...stubEditorState, focusedChatId: undefined },
-      ensureResult: async () => ({ type: 'focusedChatEnsured', focusedChatId: 'chat-newly-created' }),
+      ensureResult: async () => ({ type: 'focusedChatEnsured', focusedChatId: testChatId('chat-newly-created') }),
     });
     actor.start();
     actor.send({ type: 'load' });
@@ -1011,7 +1015,7 @@ describe('loading.ensuringFocusedChat', () => {
       const saves: Array<string | undefined> = [];
       const actor = createTestActor({
         loadResult: { ...stubEditorState, focusedChatId: undefined },
-        ensureResult: async () => ({ type: 'focusedChatEnsured', focusedChatId: 'chat-ensured' }),
+        ensureResult: async () => ({ type: 'focusedChatEnsured', focusedChatId: testChatId('chat-ensured') }),
         // oxlint-disable-next-line require-await -- save actor must be async
         saveResult: async () => {
           saves.push(actor.getSnapshot().context.focusedChatId);
@@ -1044,13 +1048,13 @@ describe('ready.operation.ensuringFocusedChat', () => {
         ensureInvocationCount += 1;
         return {
           type: 'focusedChatEnsured',
-          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? 'chat-recovered',
+          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? testChatId('chat-recovered'),
         };
       },
     });
     expect(ensureInvocationCount).toBe(1);
 
-    actor.send({ type: 'focusKnownChat', chatId: 'chat-created' });
+    actor.send({ type: 'focusKnownChat', chatId: testChatId('chat-created') });
 
     expect(actor.getSnapshot().context.requestedChatId).toBe('chat-created');
     expect(actor.getSnapshot().context.focusedChatId).toBe('chat-created');
@@ -1067,7 +1071,7 @@ describe('ready.operation.ensuringFocusedChat', () => {
         ensureInvocationCount += 1;
         return {
           type: 'focusedChatEnsured',
-          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? 'chat-recovered',
+          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? testChatId('chat-recovered'),
         };
       },
     });
@@ -1092,7 +1096,7 @@ describe('ready.operation.ensuringFocusedChat', () => {
         ensureInvocationCount += 1;
         return {
           type: 'focusedChatEnsured',
-          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? 'chat-recovered',
+          focusedChatId: input.requestedChatId ?? input.persistedChatId ?? testChatId('chat-recovered'),
         };
       },
     });
@@ -1114,7 +1118,7 @@ describe('ready.operation.ensuringFocusedChat', () => {
       loadResult: stubEditorState,
       ensureResult: async () => {
         ensureInvocationCount += 1;
-        return { type: 'focusedChatEnsured', focusedChatId: `chat-healed-${ensureInvocationCount}` };
+        return { type: 'focusedChatEnsured', focusedChatId: testChatId(`chat-healed-${ensureInvocationCount}`) };
       },
     });
     // First invocation came from the load-time ensure.
@@ -1124,7 +1128,7 @@ describe('ready.operation.ensuringFocusedChat', () => {
     // Simulate the last-chat deletion path that clears focusedChatId.
     actor.send({ type: 'setFocusedChatId', chatId: undefined });
 
-    await waitFor(actor, (s) => s.context.focusedChatId === 'chat-healed-2');
+    await waitFor(actor, (s) => s.context.focusedChatId === testChatId('chat-healed-2'));
     expect(ensureInvocationCount).toBe(2);
     expect(actor.getSnapshot().matches({ ready: { operation: 'idle' } })).toBe(true);
     actor.stop();
@@ -1138,7 +1142,7 @@ describe('ready.operation.ensuringFocusedChat', () => {
         if (shouldFail) {
           throw new Error('ensure offline');
         }
-        return { type: 'focusedChatEnsured', focusedChatId: 'chat-after-retry' };
+        return { type: 'focusedChatEnsured', focusedChatId: testChatId('chat-after-retry') };
       },
     });
 
@@ -1150,7 +1154,7 @@ describe('ready.operation.ensuringFocusedChat', () => {
     shouldFail = false;
     actor.send({ type: 'retryEnsureFocusedChat' });
 
-    await waitFor(actor, (s) => s.context.focusedChatId === 'chat-after-retry');
+    await waitFor(actor, (s) => s.context.focusedChatId === testChatId('chat-after-retry'));
     expect(actor.getSnapshot().context.focusedChatError).toBeUndefined();
     expect(actor.getSnapshot().matches({ ready: { operation: 'idle' } })).toBe(true);
     actor.stop();

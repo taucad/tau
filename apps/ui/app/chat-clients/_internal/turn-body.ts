@@ -1,13 +1,14 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CadAgentConfigInput, CadAgentExecution, TauAgentHostId } from '@taucad/chat';
 import type { CadReference } from '@taucad/chat/references';
 import { getCadSystemPrompt, getChatStateNote, getConversationLogNote } from '@taucad/chat/prompts';
 import { getProviderFacingToolGrant } from '@taucad/chat/schemas';
 import type { ChatExecutionTarget } from '@taucad/chat/schemas';
 import { modelSupportsInput } from '@taucad/chat';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
 import { chatStateMessage, createCachedSystemPromptBlocks } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host';
+import { generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
+import type { RunId } from '@taucad/agent-host/wire';
 import type { AgentHostClientOptions } from '#services/agent-host-client.js';
 import {
   AgentHostPlacementError,
@@ -67,9 +68,9 @@ export const createRunBody = (input: {
   readonly execution?: ChatExecutionTarget | undefined;
   readonly browserHost?: ((runId: string) => BrowserHostAdmission) | undefined;
   /** Minted by the caller when it had to do async work for this same run. */
-  readonly runId?: string | undefined;
+  readonly runId?: RunId | undefined;
 }): Readonly<Record<string, unknown>> => {
-  const runId = input.runId ?? generatePrefixedId(idPrefix.request);
+  const runId = input.runId ?? generateRunId();
   return Object.freeze({
     agent: input.agent,
     projectId: input.projectId,
@@ -187,7 +188,7 @@ const hostModel = (agent: TauAgentConfigInput, model: ResolvedModel['model']): A
  */
 export const agentHostClientConfig = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly resolvedModel: ResolvedModel;
 }): Pick<AgentHostClientOptions, 'systemPrompt' | 'systemPromptBlocks' | 'model' | 'testingEnabled'> => {
   const { agent } = input;
@@ -208,7 +209,7 @@ export const agentHostClientConfig = (input: {
  */
 export const agentHostConfig = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: string;
   readonly resolvedModel: ResolvedModel;
   readonly references?: readonly CadReference[] | undefined;
@@ -224,7 +225,7 @@ export const agentHostConfig = (input: {
   const turnContext = [getConversationLogNote(input.chatId), snapshotContext].filter(Boolean).join('\n\n');
   const snapshotMessages: NonNullable<BrowserHostAdmissionConfig['contextMessages']> = [
     {
-      id: `tau:snapshot-context:${input.runId}`,
+      id: messageIdSchema.parse(`tau:snapshot-context:${input.runId}`),
       role: 'user',
       content: turnContext,
       metadata: { tauInternal: { kind: 'snapshot-context', anchorId: input.chatId, pruning: 'replace-by-id' } },
@@ -260,7 +261,7 @@ export const agentHostConfig = (input: {
  */
 const externalAgentContext = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
 }): AgentHostExternalContext => {
   const { agent } = input;
   const prompt = getCadSystemPrompt(agent.kernel, agent.mode, agent.testingEnabled, {
@@ -280,7 +281,7 @@ const externalAgentContext = (input: {
  */
 export const hostAdmission = (input: {
   readonly agent: CadAgentConfigInput;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly resolveModel: (modelId: string) => ResolvedModel;
   readonly trigger: TurnTrigger;
   /** The geometry references the turn's user message carries (blueprint D6). */

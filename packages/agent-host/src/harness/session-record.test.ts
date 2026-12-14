@@ -11,6 +11,8 @@ import {
 } from '#harness/session-record.js';
 import { createMemoryLogFile } from '#host/tau-agent-host.fixture.js';
 import { imageBytes as headerBytes } from '#wire/attachment-media.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const imageHash = 'a'.repeat(64);
 const pdfHash = 'b'.repeat(64);
@@ -23,7 +25,7 @@ const hashOfPath = (path: string): string => path.slice('attachments/'.length, '
 
 const history = (): ProviderMessage[] => [
   {
-    id: 'user-1',
+    id: testMessageId('user-1'),
     role: 'user',
     content: [
       { type: 'text', text: 'look at these' },
@@ -40,12 +42,12 @@ const history = (): ProviderMessage[] => [
     metadata: { timestamp: 1 },
   },
   {
-    id: 'assistant-1',
+    id: testMessageId('assistant-1'),
     role: 'assistant',
     content: [{ type: 'text', text: 'ok' }],
   },
   {
-    id: 'user-legacy',
+    id: testMessageId('user-legacy'),
     role: 'user',
     content: [{ type: 'image', mimeType: 'image/png', data: 'bGVnYWN5' }],
   },
@@ -99,18 +101,18 @@ describe('materializeAttachments', () => {
     } as const;
     const outcome = await materializeAttachments(
       [
-        { id: 'assistant-image', role: 'assistant', content: [reference] },
+        { id: testMessageId('assistant-image'), role: 'assistant', content: [reference] },
         {
-          id: 'call',
+          id: testMessageId('call'),
           role: 'tool-input',
-          toolCallId: 't',
+          toolCallId: testToolCallId('t'),
           toolName: 'Read',
           content: [reference],
         },
         {
-          id: 'result',
+          id: testMessageId('result'),
           role: 'tool-output',
-          toolCallId: 't',
+          toolCallId: testToolCallId('t'),
           toolName: 'Read',
           content: [reference],
           isError: false,
@@ -141,7 +143,7 @@ describe('materializeAttachments', () => {
     const outcome = await materializeAttachments(
       [
         {
-          id: 'user-bad',
+          id: testMessageId('user-bad'),
           role: 'user',
           content: [
             {
@@ -164,7 +166,7 @@ describe('materializeAttachments', () => {
     const outcome = await materializeAttachments(
       [
         {
-          id: 'user-only',
+          id: testMessageId('user-only'),
           role: 'user',
           content: [{ type: 'file-ref', path: imagePath, mimeType: 'image/png' }],
         },
@@ -247,7 +249,7 @@ describe('materializeAttachments', () => {
 describe('materializeAttachments — labels from the bytes (I1, I10)', () => {
   const jpgPath = `attachments/${'c'.repeat(64)}.jpg`;
   const reference = (mimeType: string): ProviderMessage => ({
-    id: 'user-stuck',
+    id: testMessageId('user-stuck'),
     role: 'user',
     content: [{ type: 'file-ref', path: jpgPath, mimeType }],
   });
@@ -373,16 +375,17 @@ describe('createTransportFailureDiagnostic', () => {
 
 describe('chatAttachmentPath', () => {
   it('resolves an attachment beside the chat log', () => {
-    expect(chatAttachmentPath('chat-1', pdfPath)).toBe(`.tau/chats/chat-1/${pdfPath}`);
+    expect(chatAttachmentPath(testChatId('chat-1'), pdfPath)).toBe(`.tau/chats/chat-1/${pdfPath}`);
   });
 
-  it.each([
-    ['..', pdfPath],
-    ['a/b', pdfPath],
-    ['chat-1', '../events.jsonl'],
-    ['chat-1', 'attachments/short.pdf'],
-  ])('refuses chat %s path %s', (chatId, path) => {
-    expect(() => chatAttachmentPath(chatId, path)).toThrow(expect.objectContaining({ code: 'STORAGE_PATH_INVALID' }));
+  it.each(['..', 'a/b'])('refuses chat %s as a chat id, so it never names an attachment directory', (chatId) => {
+    expect(chatIdSchema.safeParse(chatId).success).toBe(false);
+  });
+
+  it.each(['../events.jsonl', 'attachments/short.pdf'])('refuses path %s', (path) => {
+    expect(() => chatAttachmentPath(testChatId('chat-1'), path)).toThrow(
+      expect.objectContaining({ code: 'STORAGE_PATH_INVALID' }),
+    );
   });
 });
 
@@ -390,9 +393,9 @@ describe('stored screenshot captures (D-UI-04)', () => {
   const webpPath = `attachments/${'e'.repeat(64)}.webp`;
   const webpBytes: Uint8Array<ArrayBuffer> = new Uint8Array([82, 73, 70, 70]);
   const stored = (): ProviderMessage => ({
-    id: 'tool-output-1',
+    id: testMessageId('tool-output-1'),
     role: 'tool-output',
-    toolCallId: 'call-1',
+    toolCallId: testToolCallId('call-1'),
     toolName: 'screenshot',
     content: {
       images: [
@@ -505,7 +508,7 @@ describe('createSessionRecord', () => {
     });
     await record.append({
       type: 'message.appended',
-      message: { id: 'user-1', role: 'user', content: 'Hello.' },
+      message: { id: testMessageId('user-1'), role: 'user', content: 'Hello.' },
     });
     const read = vi.spyOn(log, 'read');
 

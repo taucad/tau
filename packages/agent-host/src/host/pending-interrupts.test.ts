@@ -14,6 +14,7 @@ import type { EventLogStorage } from '#log/event-log-appender.js';
 import { createTauAgentHost } from '#host/tau-agent-host.js';
 import { ScriptedParityModelTransport } from '#host/scripted-model.fixture.js';
 import { hostOptions, tools } from '#host/tau-agent-host.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 
 /** A log whose flush can be held, as an fsync in flight holds it: the written bytes are readable meanwhile. */
 const flushableLogFile = () => {
@@ -91,13 +92,13 @@ describe('pendingInterrupts', () => {
         idPrefix: 'pending',
       }),
     );
-    const chatId = 'chat-pending';
-    const runId = 'run-pending';
+    const chatId = testChatId('chat-pending');
+    const runId = testRunId('run-pending');
     await host.admit({
       chatId,
       runId,
       trigger: 'submit',
-      message: { id: 'turn-1', role: 'user', content: 'Run it.' },
+      message: { id: testMessageId('turn-1'), role: 'user', content: 'Run it.' },
     });
     await asked.promise;
     const [request] = await host.pendingInterrupts(runId);

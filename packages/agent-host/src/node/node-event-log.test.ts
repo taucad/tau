@@ -1,3 +1,4 @@
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -21,7 +22,7 @@ const event = (sequence: number, content = `message-${sequence}`): AgentLogEvent
   sequence,
   recordedAt: '2026-08-31T00:00:00.000Z',
   runId: 'run-a',
-  message: { id: `message-${sequence}`, role: 'user', content },
+  message: { id: testMessageId(`message-${sequence}`), role: 'user', content },
 });
 
 const temporaryLogPath = async (): Promise<string> => {

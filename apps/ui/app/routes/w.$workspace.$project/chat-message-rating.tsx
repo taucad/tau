@@ -9,6 +9,7 @@ import { useProject } from '#hooks/use-project.js';
 import { useTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
 import { selectRatableRun, selectRunRating } from '#services/chat-rating.js';
 import type { RunRating } from '#services/chat-rating.js';
+import { commandableChatIdOf } from '#services/agent-chat-id.js';
 
 /** Refusals the user's own rating answers: no feedback decision yet, one under an older notice, or a withdrawal. */
 const answeredByRating = new Set(['no-decision', 'notice-superseded', 'withdrawn']);
@@ -82,7 +83,7 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
     }
     setWriting({ value, failed: false });
     try {
-      await ratings.rateRun(routeKey, { chatId: activeChatId, runId }, value);
+      await ratings.rateRun(routeKey, { chatId: commandableChatIdOf(activeChatId), runId }, value);
       setWriting(undefined);
     } catch {
       setWriting({ value, failed: true });

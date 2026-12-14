@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { useSyncExternalStore } from 'react';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
@@ -144,9 +145,10 @@ const projectManagerDouble = await (async () => {
     throw new Error('not called in this test');
   };
   const chatStore = mock<ProjectLibraryChatSessions<Projection>>({
-    observedChatIdsOf: () => chats.observed,
+    observedChatIdsOf: () => chats.observed.map((chatId) => chatIdSchema.parse(chatId)),
     getProjection: () => (chats.projection === undefined ? undefined : mock<Projection>(chats.projection)),
-    getProjectClosePlan: async () => mock<ProjectClosePlan>(chats.plan),
+    getProjectClosePlan: async () =>
+      mock<ProjectClosePlan>({ liveChatIds: chats.plan.liveChatIds.map((chatId) => chatIdSchema.parse(chatId)) }),
   });
   const chatSource = mock<ChatStorage>({
     getChatsForResource: async () => {

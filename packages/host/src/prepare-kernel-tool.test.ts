@@ -1,3 +1,4 @@
+import { testToolCallId } from '#wire-ids.fixture.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ const makeWorkspace = async (): Promise<string> => {
 
 const invoke = async (registry: ReturnType<typeof createHostToolRegistry>, toolName: string, input: JsonValue) =>
   registry.invoke({
-    toolCallId: 'call-1',
+    toolCallId: testToolCallId('call-1'),
     toolName,
     input,
     signal: new AbortController().signal,
@@ -98,7 +99,7 @@ describe(prepareKernelToolName, () => {
     const updates: unknown[] = [];
 
     const ready = await registry.invoke({
-      toolCallId: 'p1',
+      toolCallId: testToolCallId('p1'),
       toolName: 'prepare_kernel',
       input: { kernel: 'build123d' },
       signal: new AbortController().signal,

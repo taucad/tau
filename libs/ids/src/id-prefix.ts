@@ -34,13 +34,35 @@ export const idPrefix = {
   event: 'evt',
   /** A durable ordered event stream. */
   stream: 'str',
-  /** A request id. */
+  /**
+   * An HTTP request id: a request the API answers (`genReqId`). Never a run, a command, an operation, a placement
+   * request or a chat's startup request, which have their own prefixes (branded-ids blueprint R6).
+   */
   request: 'req',
   /**
-   * A runtime transport command id. Correlates `RuntimeCommand` requests with their matching `RuntimeResponse` so
-   * several in-flight commands on one channel settle independently.
+   * An agent host command id (`HostCommand.commandId`): the key a client mints once per gesture and re-sends with every
+   * retry, so the owner applies the command at most once.
    */
   command: 'cmd',
+  /**
+   * A turn placement request id (`TurnPlacementPort`): the id an agent host gives one request to a project's placement
+   * session, which every answer echoes.
+   */
+  placementRequest: 'plr',
+  /** A chat's startup request (`Chat.startupRequest.id`): the one-shot intent to run a new chat's first message. */
+  chatStartupRequest: 'csr',
+  /**
+   * A chat admission key (`admission.idempotencyKey`): the key a client admits one logical chat run under, re-sent only
+   * when that run is retried. Its kind stays opaque, so a key an earlier client minted as a UUID still reads.
+   */
+  chatAdmission: 'cak',
+  /** An agent run id: one turn's run, minted by the client that starts it and named by every command about it. */
+  run: 'run',
+  /**
+   * A project library operation id: one journaled create, duplicate or permanent delete, an import's staging, or a
+   * workspace selection. Never a request, which has its own prefix (branded-ids blueprint R6).
+   */
+  operation: 'op',
   /** An account id. */
   account: 'acct',
   /** An organization id. */

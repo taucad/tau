@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -24,7 +25,7 @@ const message = (id: string, role: MyUIMessage['role']): MyUIMessage =>
 /** The projection of a log read to its end, in which `run_1` answered the turn `user-1` and has ended or not. */
 const projectionOf = (ended: boolean): ChatProjection | undefined => {
   const reader = new ChatSessionStore();
-  publishLogRows(reader, 'chat-1', [
+  publishLogRows(reader, testChatId('chat-1'), [
     lifecycleRow(0, 'admitted'),
     logRow(1, {
       type: 'turn.history-projection-committed',
@@ -35,7 +36,7 @@ const projectionOf = (ended: boolean): ChatProjection | undefined => {
     lifecycleRow(2, 'running'),
     ...(ended ? [lifecycleRow(3, 'completed')] : []),
   ]);
-  return reader.getProjection('chat-1');
+  return reader.getProjection(testChatId('chat-1'));
 };
 const endedProjection = projectionOf(true);
 const openProjection = projectionOf(false);

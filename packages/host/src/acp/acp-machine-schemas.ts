@@ -25,6 +25,7 @@ import type { GrokNotification } from '#acp/grok-notifications.js';
 import type { GrokModels } from '#acp/grok-models.js';
 import type { JsonObject } from '@taucad/agent-host';
 import type { GrokPromptUsage } from '#acp/grok-usage.js';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 const json = <T>() => z.custom<T>();
 
@@ -80,7 +81,7 @@ export const childContextSchema = z.object({
   mode: z.string().optional(),
   notices: z.boolean(),
   cwdMoved: z.boolean(),
-  sessionMessageId: z.string(),
+  sessionMessageId: messageIdSchema,
   sessionCommitted: z.boolean(),
   directories: z.array(z.string()),
   facts: json<AcpAgentFacts>(),
@@ -179,7 +180,7 @@ export const parentEventSchemas = {
   /* WP-18: open a key's session ahead of its first turn. */
   prewarm: z.object({ prewarm: json<AcpPrewarm>() }),
   cancel: z.object({ requestId: z.string() }),
-  closeChat: z.object({ requestId: z.string(), chatId: z.string() }),
+  closeChat: z.object({ requestId: z.string(), chatId: chatIdSchema }),
   /* Internal (MC-R15): the delayed raise `idle:<key>`. */
   idleExpired: z.object({ key: z.string() }),
   /* From a child. */

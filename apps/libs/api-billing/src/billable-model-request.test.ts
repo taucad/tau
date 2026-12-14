@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- qualification must exercise the genuine portable-host codec.
 import { createGatewayModelTransport } from '../../../../packages/agent-host/src/transport/gateway-model-transport.js';
+import { chatIdSchema, messageIdSchema, modelAttemptIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 // oxlint-disable-next-line no-restricted-imports -- fixture messages use the codec owner's exact public wire types.
 import type { ModelProviderKind, ProviderMessage } from '../../../../packages/agent-host/src/log/event-types.js';
 import { CodeOwnedBillableModelQualificationResolver } from '#billable-model-qualification.js';
@@ -12,6 +13,7 @@ import {
 } from '@taucad/api-llm-gateway';
 import type { BillableModelRequest } from '@taucad/api-llm-gateway';
 import type { BillableModelProviderAdapter, BillableProviderWire } from '#billable-model-invocation.types.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 const validPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const image = { type: 'image', mimeType: 'image/png', data: validPng } as const;
@@ -31,7 +33,7 @@ const capture = async (input: {
   providerKind: ModelProviderKind;
   modelId: string;
   messages: readonly ProviderMessage[];
-  chatId?: string;
+  chatId?: ChatId;
   invocationPurpose?: 'generation' | 'compaction';
   systemPromptBlocks?: Parameters<ReturnType<typeof createGatewayModelTransport>['stream']>[0]['systemPromptBlocks'];
 }): Promise<unknown> => {
@@ -57,7 +59,7 @@ const capture = async (input: {
   });
   await expect(async () => {
     for await (const _event of transport.stream({
-      attemptId: `attempt-${input.providerKind}`,
+      attemptId: modelAttemptIdSchema.parse(`attempt-${input.providerKind}`),
       ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
       invocationPurpose: input.invocationPurpose ?? 'generation',
       modelId: input.modelId,
@@ -115,7 +117,7 @@ const qualify = (input: {
 
 const initialMessages: readonly ProviderMessage[] = [
   {
-    id: 'user-initial',
+    id: messageIdSchema.parse('user-initial'),
     role: 'user',
     content: [{ type: 'text', text: 'fixture' }, image],
   },
@@ -128,9 +130,9 @@ const followupMessages = (input: {
   const isResponses = input.providerKind === 'openai';
   const isAnthropic = input.providerKind === 'anthropic';
   return [
-    { id: 'user-initial', role: 'user', content: 'fixture' },
+    { id: messageIdSchema.parse('user-initial'), role: 'user', content: 'fixture' },
     {
-      id: 'assistant-tool',
+      id: messageIdSchema.parse('assistant-tool'),
       role: 'assistant',
       content: [
         {
@@ -156,9 +158,9 @@ const followupMessages = (input: {
       },
     },
     {
-      id: 'tool-output',
+      id: messageIdSchema.parse('tool-output'),
       role: 'tool-output',
-      toolCallId: isResponses ? 'call-fixture|fc_fixture' : 'call-fixture',
+      toolCallId: toolCallIdSchema.parse(isResponses ? 'call-fixture|fc_fixture' : 'call-fixture'),
       toolName: 'screenshot',
       content: screenshotResult,
       isError: false,
@@ -231,7 +233,7 @@ describe('billable model request contract', () => {
           providerKind,
           modelId: `${providerKind}-fixture`,
           messages: initialMessages,
-          chatId: 'chat_fixture',
+          chatId: chatIdSchema.parse('chat_fixture'),
           invocationPurpose,
           // The browser's shape: a cached static prompt, then the uncached dynamic one.
           systemPromptBlocks: [

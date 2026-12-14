@@ -69,7 +69,9 @@ export const newProjectSurface: MobileSurface = {
   expectations: [startCircle('[data-slot="page-parent-crumb"]', 'Phone bar Back (Rule 6)')],
   sweep: { selector: 'button, a[href], input, textarea', minSweep: 3 },
   masks: ['canvas', 'img'],
-  intendedDesktopChanges: [],
+  /* D28: the Description is a `Textarea`, taller than the single-line field it replaced, so the Location block and the
+     kernel card under it move down by its growth; the form's card is the changed region. */
+  intendedDesktopChanges: [{ id: 'D28 New project Description', selector: 'main [data-slot="card"]' }],
 };
 
 /** Page not found: the phone bar and the two ways forward, as chrome capsules. */

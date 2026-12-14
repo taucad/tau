@@ -38,6 +38,8 @@ import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#test/wire-ids.fixture.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -145,7 +147,7 @@ const checkpointedModel = (): {
       yield {
         type: 'tool-input',
         contentIndex: 1,
-        toolCallId: 'call-live-resume',
+        toolCallId: testToolCallId('call-live-resume'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
       } as const;
@@ -195,7 +197,7 @@ const makeLauncher = async (
  */
 const subscribe = (
   host: AgentLauncher,
-  chatId: string,
+  chatId: ChatId,
 ): { first: Promise<IteratorResult<SourceLiveEvent>>; rest: AsyncIterator<SourceLiveEvent> } => {
   const stop = new AbortController();
   stops.push(stop);
@@ -236,7 +238,7 @@ const shape = (event: SourceLiveEvent): Record<string, unknown> => ({
 const textShapes = (events: readonly SourceLiveEvent[]): Array<Record<string, unknown>> =>
   events.filter((event) => event.type.startsWith('text-')).map((event) => shape(event));
 
-const chatId = 'chat-live-resume';
+const chatId = testChatId('chat-live-resume');
 
 /** The assistant rows of `events` that are checkpoints of a message still streaming (`streamState: 'checkpoint'`). */
 const checkpointRows = (events: readonly AgentLogEvent[]): ProviderMessage[] =>
@@ -261,12 +263,12 @@ const checkpointRows = (events: readonly AgentLogEvent[]): ProviderMessage[] =>
 const start = async (host: AgentLauncher): ReturnType<AgentLauncher['execute']> =>
   host.execute({
     type: 'start',
-    commandId: 'cmd-live-resume',
+    commandId: testCommandId('cmd-live-resume'),
     payload: {
       chatId,
-      runId: 'run-live-resume',
+      runId: testRunId('run-live-resume'),
       trigger: 'submit',
-      message: { id: 'user-1', role: 'user', content: 'hello' },
+      message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
     },
   });
 
@@ -339,7 +341,7 @@ const twoStepModel = (): { modelTransport: ModelTransport; secondStarted: Promis
         yield {
           type: 'tool-input',
           contentIndex: 1,
-          toolCallId: 'call-first-step',
+          toolCallId: testToolCallId('call-first-step'),
           toolName: 'read_file',
           input: { targetFile: 'main.ts' },
         } as const;
@@ -434,16 +436,20 @@ describe('LiveResume host assumption: a late subscriber', () => {
 describe('LiveResume host assumption: a relaying worker (W3)', () => {
   afterEach(closeRelayFixture);
 
-  const textStart = (messageId: string): AgentLiveEventPayload => ({ type: 'text-start', messageId, contentIndex: 0 });
+  const textStart = (messageId: string): AgentLiveEventPayload => ({
+    type: 'text-start',
+    messageId: testMessageId(messageId),
+    contentIndex: 0,
+  });
   const textDelta = (messageId: string, delta: string): AgentLiveEventPayload => ({
     type: 'text-delta',
-    messageId,
+    messageId: testMessageId(messageId),
     contentIndex: 0,
     delta,
   });
   const textEnd = (messageId: string, content: string): AgentLiveEventPayload => ({
     type: 'text-end',
-    messageId,
+    messageId: testMessageId(messageId),
     contentIndex: 0,
     content,
   });
@@ -465,7 +471,7 @@ describe('LiveResume host assumption: a relaying worker (W3)', () => {
   };
 
   it("should post a delta still in the holder's broadcast window before the tail it answers an ls with (FlushFirst)", async () => {
-    const chat = 'relay-window';
+    const chat = testChatId('relay-window');
     const fileSystem = memoryFileSystem();
     const holder = relayTab(fileSystem, 'tab-a');
     const relaying = relayTab(fileSystem, 'tab-b');
@@ -504,7 +510,7 @@ describe('LiveResume host assumption: a relaying worker (W3)', () => {
   }, 30_000);
 
   it('should withhold the next delta of a block an lt holding nothing of it un-anchors, until its end (relay-fence)', async () => {
-    const chat = 'relay-fence';
+    const chat = testChatId('relay-fence');
     const relaying = relayTab(memoryFileSystem(), 'tab-b');
     const holder = playHolder(chat, { sender: 'tab-a', epoch: 1 });
     /* Registered before any holder is heard; it anchors the block from relayed frames. */

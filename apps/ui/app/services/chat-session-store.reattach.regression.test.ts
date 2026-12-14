@@ -13,7 +13,12 @@ import type { Chat as ChatEntity } from '@taucad/chat';
 import type { HostCommand, ReadAnswer } from '@taucad/agent-host/wire';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import { chatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
-import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
+import {
+  lifecycleRow as fixtureLifecycleRow,
+  logRow as fixtureLogRow,
+  writerOwnedCatchUp,
+} from '#machines/chat-projection.fixture.js';
+import { testChatId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
@@ -43,7 +48,13 @@ afterEach(() => {
 // ===========================================================================
 
 const projectId = 'project_reattach';
-const chatId = 'chat_reattach';
+const chatId = testChatId('chat_reattach');
+/** The chat's one run: a well-formed run id, so the page can command it (OQ-B5). */
+const runId = testRunId('run_1');
+const lifecycleRow = (sequence: number, state: string): Record<string, unknown> =>
+  fixtureLifecycleRow(sequence, state, runId);
+const logRow = (sequence: number, fields: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  fixtureLogRow(sequence, { runId, ...fields });
 const chatDirectory = `/projects/${projectId}/.tau/chats/${chatId}`;
 const ownLog = `${chatDirectory}/events.jsonl`;
 
@@ -172,7 +183,7 @@ const recordedRows = recordedTurn
 
 /** An own log whose run is still open: admitted and running, never settled. */
 const unsettledLog = `${[
-  logRow(0, { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } }),
+  logRow(0, { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: testTurnId('user_1') } }),
   lifecycleRow(1, 'running'),
 ]
   .map((row) => JSON.stringify(row))
@@ -324,8 +335,8 @@ const overlayHost = (hostId?: 'desktop') => {
 const delta = (text: string, sourceGeneration: string): SourceLiveEvent => ({
   type: 'text-delta',
   chatId,
-  runId: 'run_1',
-  messageId: 'assistant_1',
+  runId,
+  messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   delta: text,
   sourceGeneration,
@@ -361,8 +372,8 @@ describe('host attachment regression harness (HA2 rows)', () => {
       host.push({
         type: 'text-start',
         chatId,
-        runId: 'run_1',
-        messageId: 'assistant_1',
+        runId,
+        messageId: testMessageId('assistant_1'),
         contentIndex: 0,
         sourceGeneration: 'writer-a',
       });
@@ -468,7 +479,13 @@ describe('host attachment regression harness (HA2 rows)', () => {
 
   /* D6, D7: a change of holder on a relaying worker re-sends the new holder's tail on the stream that is already open,
    * and the attachment's own resubscription follows no loss. Neither ends the stream, so neither starts the cue. */
-  const block = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'writer-a' };
+  const block = {
+    chatId,
+    runId,
+    messageId: testMessageId('assistant_1'),
+    contentIndex: 0,
+    sourceGeneration: 'writer-a',
+  };
 
   it('should show a holder change on the open stream once, with no loss and no "Reconnecting…"', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -1108,7 +1125,7 @@ describe('host command answers per working copy (project identity W5, audit row 
         // oxlint-disable-next-line no-await-in-loop -- each step lets the own reads settle.
         await vi.advanceTimersByTimeAsync(10);
       }
-      expect(runOf(copies[0])).toBe('run_1');
+      expect(runOf(copies[0])).toBe(runId);
       expect(selectCaughtUp(store.getProjection(inA)!)).toBe(true);
       await vi.advanceTimersByTimeAsync(10);
       const before = { a: readsOf(copies[0]), b: readsOf(copies[1]) };

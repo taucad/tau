@@ -1,3 +1,4 @@
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import type { Message, ToolResultMessage } from '@earendil-works/pi-ai';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { util as zodUtility } from 'zod';
@@ -13,6 +14,7 @@ import { isChatStateMessage } from '#log/event-types.js';
 import type { ModelCallMiddleware } from '#harness/model-call-middleware.js';
 import { toJsonValue } from '#harness/session-record.js';
 import type { HostToolExecutionDetails } from '#harness/tools.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 const codeOrTextSegment = /(```[\S\s]*?```|`[^`]*`)/g;
 const doubleBackslashBeforeLetter = /\\\\([A-Za-z])/g;
@@ -107,8 +109,8 @@ export type RecentSkill = {
 
 /** Storage seam for Tau's recently activated skill set. @public */
 export type RecentSkillsPort = {
-  load(chatId: string): Promise<readonly RecentSkill[]>;
-  remove?(chatId: string, skillName: string): Promise<void>;
+  load(chatId: ChatId): Promise<readonly RecentSkill[]>;
+  remove?(chatId: ChatId, skillName: string): Promise<void>;
 };
 
 const formatRecentSkills = (skills: readonly RecentSkill[], includeContent: boolean): string =>
@@ -135,7 +137,7 @@ ${skills
 </recently_used_skills>`;
 
 const resolveRecentSkills = async (options: {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly store?: RecentSkillsPort | undefined;
   readonly currentSkills?: readonly ClientSkill[] | undefined;
 }): Promise<readonly RecentSkill[]> => {
@@ -166,7 +168,7 @@ const contextMessage = (input: {
   readonly kind: 'client-memory' | 'recent-skills' | 'skills-update';
   readonly anchorId?: string | undefined;
 }): UserProviderMessage => ({
-  id: input.id,
+  id: messageIdSchema.parse(input.id),
   role: 'user',
   content: input.content,
   metadata: {
@@ -198,7 +200,7 @@ export const pinnedSkillsBlock = (context: TurnContextSnapshot): string | undefi
 };
 
 /** The id of the tail note that carries a catalog the pinned system prefix does not. @internal */
-export const skillsUpdateMessageId = 'tau:skills-update';
+export const skillsUpdateMessageId = messageIdSchema.parse('tau:skills-update');
 
 const skillsUpdateNote = (skills: readonly ClientSkill[]): string => `<system-reminder>
 The skills catalog changed after this chat began. The listing in the system prompt is kept as it was; the catalog now is:
@@ -252,7 +254,7 @@ const historyCarriesCatalog = (
  * @internal
  */
 export const createTurnContextSnapshot = async (options: {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly systemPrompt: string;
   readonly systemPromptBlocks?: readonly ModelSystemPromptBlock[] | undefined;
   readonly model?: TurnModelConfig | undefined;

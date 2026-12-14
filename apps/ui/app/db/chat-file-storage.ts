@@ -8,8 +8,7 @@ import type { Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import { parseChatRecord, serializeChatRecord } from '@taucad/chat/schemas';
 import { chatLogFileName, chatRecordFileName, chatRecordsPath } from '@taucad/revisions';
-import { errorCategory, idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { errorCategory } from '@taucad/types/constants';
 import { isRecord } from '@taucad/utils/schema';
 import { isNotFound } from '@taucad/chat-ui/db/attachment-store';
 import { composerRecordPaths, createComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
@@ -19,11 +18,14 @@ import type {
   ChatStorage,
   ChatWorkingCopy,
   CommitCancelledDraftRestoreInput,
+  CreatedChat,
   WorkingCopyChat,
 } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad/chat-ui/utils/chat-execution';
+import { chatStartupRequestIdSchema, generateChatId } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * The chat store, on the filesystem.
@@ -202,11 +204,13 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       return { ...record, messages: [] };
     }
     const envelope = isRecord(request) ? request : undefined;
+    const requestId: unknown = envelope?.['id'];
+    /* One refusal for every unreadable envelope: a startup request an earlier build minted under the `req_` prefix it
+     * shared with HTTP requests fails the id check here (branded ids R6), so its chat keeps the request and shows the
+     * history error instead of losing its first message unannounced. */
     const validEnvelope =
       envelope !== undefined &&
-      typeof envelope['id'] === 'string' &&
-      envelope['id'].startsWith(`${idPrefix.request}_`) &&
-      envelope['id'].length > idPrefix.request.length + 1 &&
+      chatStartupRequestIdSchema.safeParse(requestId).success &&
       envelope['kind'] === 'regenerate-tail' &&
       typeof envelope['messageId'] === 'string' &&
       envelope['messageId'].length > 0 &&
@@ -549,10 +553,10 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     workingCopyId: WorkingCopyId,
     projectId: ProjectId,
     chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
-      id?: string;
+      id?: ChatId;
     },
-  ): Promise<Chat> => {
-    const id = chat.id ?? generatePrefixedId(idPrefix.chat);
+  ): Promise<CreatedChat> => {
+    const id = chat.id ?? generateChatId();
     const timestamp = Date.now();
     const created: Chat = {
       ...chat,
@@ -569,7 +573,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       }
       await writeRecord(workingCopyId, created);
     });
-    return hydrate(created);
+    return { ...(await hydrate(created)), id };
   };
 
   /**

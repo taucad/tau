@@ -6,6 +6,7 @@ import type { ModelStreamEvent, ModelStreamRequest } from '#waist/ports.js';
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
+import { testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 /*
  * The cross-provider history contract (blueprint "Cross-Provider Contract").
@@ -139,9 +140,9 @@ const toolCallBlock = (source: WireFamily, index: 0 | 1, signed: boolean): JsonO
 };
 
 const toolOutput = (source: WireFamily, index: 0 | 1, timestamp: number): ProviderMessage => ({
-  id: `tool-${index}`,
+  id: testMessageId(`tool-${index}`),
   role: 'tool-output',
-  toolCallId: flavours[source].callIds[index],
+  toolCallId: testToolCallId(flavours[source].callIds[index]),
   toolName: 'read_file',
   content: toolOutputText,
   isError: false,
@@ -164,7 +165,7 @@ const toolOutput = (source: WireFamily, index: 0 | 1, timestamp: number): Provid
 const historyFor = (source: WireFamily, variant: Variant): readonly ProviderMessage[] => {
   const flavour = flavours[source];
   const opening: ProviderMessage = {
-    id: 'user-1',
+    id: testMessageId('user-1'),
     role: 'user',
     content:
       variant === 'attachment'
@@ -177,7 +178,7 @@ const historyFor = (source: WireFamily, variant: Variant): readonly ProviderMess
   };
   const parallel = variant === 'parallel' || variant === 'parallelResume';
   const calling: ProviderMessage = {
-    id: 'assistant-1',
+    id: testMessageId('assistant-1'),
     role: 'assistant',
     content: [
       { type: 'thinking', thinking: thinkingText, thinkingSignature: flavour.thinkingSignature },
@@ -192,20 +193,20 @@ const historyFor = (source: WireFamily, variant: Variant): readonly ProviderMess
     ...(parallel ? [toolOutput(source, 1, 4)] : []),
   ];
   const closing: ProviderMessage = {
-    id: 'assistant-2',
+    id: testMessageId('assistant-2'),
     role: 'assistant',
     content: [{ type: 'text', text: closingAssistantText }],
     metadata: assistantMetadata(source, 'stop', 5),
   };
   const followUp: ProviderMessage = {
-    id: 'user-2',
+    id: testMessageId('user-2'),
     role: 'user',
     content: 'now add the hole',
     metadata: { timestamp: 6 },
   };
   if (variant === 'compacted') {
     const summary: ProviderMessage = {
-      id: 'summary-1',
+      id: testMessageId('summary-1'),
       role: 'user',
       content: '<summary>Earlier CAD work was compacted.</summary>',
       metadata: { timestamp: 0 },
@@ -224,7 +225,7 @@ const historyFor = (source: WireFamily, variant: Variant): readonly ProviderMess
     // A turn that thought and then said nothing: the only shape in Tau's history
     // that can reach a wire as a message with neither content nor tool calls.
     const musing: ProviderMessage = {
-      id: 'assistant-musing',
+      id: testMessageId('assistant-musing'),
       role: 'assistant',
       content: [{ type: 'thinking', thinking: musingText, thinkingSignature: flavour.thinkingSignature }],
       metadata: assistantMetadata(source, 'stop', 6),
@@ -233,7 +234,7 @@ const historyFor = (source: WireFamily, variant: Variant): readonly ProviderMess
   }
   if (variant === 'errored') {
     const aborted: ProviderMessage = {
-      id: 'assistant-aborted',
+      id: testMessageId('assistant-aborted'),
       role: 'assistant',
       content: [{ type: 'text', text: abortedAssistantText }, toolCallBlock(source, 1, true)],
       metadata: { ...assistantMetadata(source, 'aborted', 6), errorMessage: 'The operation was aborted.' },
@@ -283,7 +284,7 @@ const outboundBody = async (options: {
     }) as unknown as typeof globalThis.fetch,
   });
   const request: ModelStreamRequest = {
-    attemptId: 'attempt-cross-provider-1',
+    attemptId: testModelAttemptId('attempt-cross-provider-1'),
     invocationPurpose: 'generation',
     modelId: options.targetModelId ?? flavours[options.target].modelId,
     providerKind: options.target as ModelProviderKind,
@@ -593,7 +594,9 @@ describe('cross-provider history contract', () => {
   describe('native reasoning under a changed prefix (P2)', () => {
     /** The opening message reworded after the rows that follow it were written. */
     const edited = (messages: readonly ProviderMessage[]): readonly ProviderMessage[] =>
-      messages.map((message) => (message.id === 'user-1' ? { ...message, content: 'design a cube' } : message));
+      messages.map((message) =>
+        message.id === testMessageId('user-1') ? { ...message, content: 'design a cube' } : message,
+      );
     /** A log written before rows carried stamps. */
     const unstamped = (messages: readonly ProviderMessage[]): readonly ProviderMessage[] =>
       messages.map((message) => {

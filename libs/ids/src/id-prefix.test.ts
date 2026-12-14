@@ -7,7 +7,6 @@ const neverMinted = [
   'blobRef',
   'toolCall',
   'source',
-  'run',
   'attempt',
   'artifact',
   'revision',
@@ -35,7 +34,7 @@ describe('idPrefix', () => {
   });
 
   it('should list only entries something mints', () => {
-    expect(Object.keys(idPrefix)).toHaveLength(36);
+    expect(Object.keys(idPrefix)).toHaveLength(41);
     for (const name of neverMinted) {
       expect(idPrefix).not.toHaveProperty(name);
     }

@@ -7,9 +7,11 @@
  * and the turn finds the session open. The host decides whether it opens anything: one prewarm at a time, never by
  * closing a lent session, never for an agent it cannot start, and an unused one is evicted first and idle-expires.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CadAgentExecution } from '@taucad/chat';
 import { dialExecutionHost } from '#chat-clients/_internal/turn-body.js';
 import { assertOriginServesProject } from '#lib/agent-host-placement.js';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 
 /* The one session this window last asked for: a re-render, a remount or a second chat surface asks once (WP-18). */
 let asked: string | undefined;
@@ -22,12 +24,14 @@ let asked: string | undefined;
  * @param servesProject - Refuses the daemon that served this page when its folder is not the project's.
  */
 export const prewarmExternalAgent = async (
-  input: Readonly<{ projectId: string; chatId: string; execution: CadAgentExecution }>,
+  input: Readonly<{ projectId: string; chatId: ChatId; execution: CadAgentExecution }>,
   dial: typeof dialExecutionHost = dialExecutionHost,
   servesProject: typeof assertOriginServesProject = assertOriginServesProject,
 ): Promise<void> => {
-  const { execution, chatId, projectId } = input;
-  if (execution.kind !== 'acp') {
+  const { execution, projectId } = input;
+  /* A chat stored under an id the agent host refuses has no session to open. */
+  const chatId = hostChatIdOf(input.chatId);
+  if (execution.kind !== 'acp' || chatId === undefined) {
     return;
   }
   const key = JSON.stringify([execution.hostId, execution.agentId, chatId]);

@@ -11,6 +11,7 @@ import {
   preFixAssetCacheName,
   retiredCachePrefix,
   stateCacheName,
+  versionStateCacheName,
 } from '#offline/pwa-messages.js';
 
 /**
@@ -25,7 +26,8 @@ export const isRetiredWorkerCache = (name: string): boolean => name.startsWith(r
 /**
  * Whether a Cache Storage cache belongs to the web app's worker or the retired `/usage` worker, and so goes with the
  * kill switch: Workbox's precache and runtime caches under the worker's prefix (`tau-precache-…`, `tau-runtime-…`), its
- * asset cache, and the retired worker's caches. Nothing else on the origin.
+ * asset cache, its build floor and version records (`tau-state-v3`, `tau-versions-v3`), and the retired worker's caches.
+ * Nothing else on the origin.
  *
  * @param name - The cache name.
  * @returns `true` for a cache the kill switch deletes.
@@ -36,6 +38,7 @@ export const isWorkerCache = (name: string): boolean =>
   name === assetCacheName ||
   name === preFixAssetCacheName ||
   name === stateCacheName ||
+  name === versionStateCacheName ||
   isRetiredWorkerCache(name);
 
 /**
@@ -55,9 +58,10 @@ export const isPreFixWorkerCache = (name: string): boolean =>
 export type OrphanCacheStorage = Pick<CacheStorage, 'keys' | 'delete'>;
 
 /**
- * Delete every worker cache when no worker is registered to own them: what a failed install, a retired worker's
- * in-flight fetch finishing after its retirement, or a cleared registration leaves behind (D11, FP3). The page calls it
- * only after it has found no registration.
+ * Delete every worker cache. Called where a restart from zero is meant: a kill switch build's page that finds no
+ * registration (a retired worker's in-flight fetch can re-create a cache after its retirement, D11, FP3), the fleet
+ * rule's retirement, and safe mode's sweep. An ordinary page that finds no registration keeps the caches, so an install
+ * that was cut short resumes from what it stored (offline PWA blueprint revision 6, OW2; H3).
  *
  * @param storage - The page's Cache Storage.
  * @returns The cache names deleted.

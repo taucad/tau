@@ -14,6 +14,7 @@ import { z } from 'zod';
 import type { ChannelServer, CloseInfo } from '@taucad/rpc';
 
 import { connectAgentWorkerChannel, serveAgentWorkerChannel } from '#channel/worker-channel.js';
+import { placementRequestIdSchema } from '#wire/ids.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import type {
   ToolRegistry,
@@ -27,6 +28,8 @@ import type {
   TurnPublishInput,
   TurnReconcileInput,
 } from '#waist/ports.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -107,25 +110,39 @@ type TurnPlacementProtocol = {
 };
 
 const text = z.string().min(1);
-const keySchema = z.strictObject({ chatId: text, turnId: text, runId: text, attempt: z.number().int().positive() });
-const attemptSchema = z.strictObject({ requestId: text, key: keySchema });
-/** Each verb's request, parsed strictly by the server (SC-R4). */
+const keySchema = z.strictObject({
+  chatId: chatIdSchema,
+  turnId: turnIdSchema,
+  runId: text,
+  attempt: z.number().int().positive(),
+});
+const attemptSchema = z.strictObject({ requestId: placementRequestIdSchema, key: keySchema });
+/**
+ * Each verb's request, parsed strictly by the server (SC-R4). Its request id is a placement request id: the agent host
+ * mints a fresh one per request and nothing stores it, so the request of a build that composed it from its verb and run
+ * is refused as unreadable, and that build's next request is made by a reloaded page.
+ */
 const requests = {
   admit: attemptSchema.extend({ checkoutId: text.optional(), request: text.optional() }),
   complete: attemptSchema.extend({ cut: z.boolean() }),
   abandon: attemptSchema,
-  reconcile: z.strictObject({ requestId: text, chatId: text.optional() }),
+  reconcile: z.strictObject({ requestId: placementRequestIdSchema, chatId: chatIdSchema.optional() }),
   acknowledge: attemptSchema,
-  publish: z.strictObject({ requestId: text, chatId: text }),
-  pull: z.strictObject({ requestId: text, chatId: text }),
+  publish: z.strictObject({ requestId: placementRequestIdSchema, chatId: chatIdSchema }),
+  pull: z.strictObject({ requestId: placementRequestIdSchema, chatId: chatIdSchema }),
 } as const;
 
 /* Answers and facts are the session's own; the client checks only what it routes on. */
 const answerSchema = z.looseObject({ requestId: text, status: z.enum(['applied', 'replayed', 'refused']) });
+/*
+ * A fact's key is read from a lease record, so its chat and turn ids stay text (`PlacedAttemptKey`): the facts replay on
+ * every subscribe, and one lease whose chat or turn id does not parse must not end the listen for every other lease.
+ */
+const placedKeySchema = keySchema.extend({ chatId: text, turnId: text });
 const factSchema = z.discriminatedUnion('kind', [
-  z.looseObject({ kind: z.literal('settled'), key: keySchema }),
-  z.looseObject({ kind: z.literal('leaseHeld'), key: keySchema, checkoutId: text }),
-  z.looseObject({ kind: z.literal('changed'), key: keySchema, checkoutId: text }),
+  z.looseObject({ kind: z.literal('settled'), key: placedKeySchema }),
+  z.looseObject({ kind: z.literal('leaseHeld'), key: placedKeySchema, checkoutId: text }),
+  z.looseObject({ kind: z.literal('changed'), key: placedKeySchema, checkoutId: text }),
 ]);
 const call = { args: z.unknown(), result: answerSchema };
 
@@ -298,6 +315,7 @@ export type TurnPlacementChannel = TurnPlacementPort &
  * ```typescript
  * import { connectTurnPlacementChannel } from '@taucad/agent-host/channel-client';
  * import type { ToolRegistry } from '@taucad/agent-host';
+ * import { generatePlacementRequestId } from '@taucad/agent-host/wire';
  *
  * declare const port: MessagePort;
  * declare const registryOver: (port: MessagePort) => ToolRegistry;
@@ -306,7 +324,7 @@ export type TurnPlacementChannel = TurnPlacementPort &
  *   projectId: 'project-1',
  *   toolsFor: (tools) => registryOver(tools.port),
  * });
- * const answer = await turnPlacement.reconcile({ requestId: 'reconcile-1' });
+ * const answer = await turnPlacement.reconcile({ requestId: generatePlacementRequestId() });
  * ```
  */
 export const connectTurnPlacementChannel = (options: ConnectTurnPlacementChannelOptions): TurnPlacementChannel => {

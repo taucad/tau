@@ -813,4 +813,28 @@ describe('exportCommand', () => {
 
     expect(shutdown).toHaveBeenCalledWith();
   });
+
+  it('should print error issues of a successful export beside its warnings and still exit 0', async () => {
+    const message = 'No footprint specified for component: <battery#85 name=".BAT1" />';
+    exportFunction.mockResolvedValueOnce({
+      ...buildSuccessResult(new Uint8Array([1])),
+      issues: [
+        { severity: 'error', message, code: 'RUNTIME' },
+        { severity: 'warning', message: 'mild concern', code: 'RUNTIME' },
+        { severity: 'info', message: 'quiet note', code: 'RUNTIME' },
+      ],
+    });
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const exitCodeBefore = process.exitCode;
+    const command = await importExportCommand();
+
+    await runCommand(command, { rawArgs: [inputPath, '--ext=glb', `--output=${join(workspace, 'board.glb')}`] });
+
+    const printed = stderr.mock.calls.map(([chunk]) => String(chunk)).join('');
+    expect(printed).toContain(message);
+    expect(printed).toContain('mild concern');
+    expect(printed).not.toContain('quiet note');
+    expect(process.exitCode).toBe(exitCodeBefore);
+    expect(await readFile(join(workspace, 'board.glb'))).toHaveLength(1);
+  });
 });

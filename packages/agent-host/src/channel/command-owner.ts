@@ -9,6 +9,7 @@ import type { ChatLedger } from '#log/chat-ledger.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** What a leg does for one parsed command: the effect, and the state it names when nothing was recorded. @public */
 export type CommandEffect = (command: HostCommand) => Promise<Readonly<Record<string, unknown>> | undefined>;
@@ -16,7 +17,7 @@ export type CommandEffect = (command: HostCommand) => Promise<Readonly<Record<st
 /** Options for {@link createCommandOwner}. @public */
 export type CommandOwnerOptions = Readonly<{
   /** The chat's ledger, current after every durable append (W3). */
-  ledger: (chatId: string) => Promise<ChatLedger>;
+  ledger: (chatId: ChatId) => Promise<ChatLedger>;
   /** Runs one command's effect. A coded throw is a refusal; an uncoded one is an rpc error. */
   effect: CommandEffect;
 }>;

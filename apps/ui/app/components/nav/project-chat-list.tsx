@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import { Pencil, Square, Trash2 } from 'lucide-react';
@@ -10,6 +11,8 @@ import { SidebarMenuButton, SidebarMenuSub, SidebarMenuSubItem } from '#componen
 import { InlineTextEditor } from '#components/inline-text-editor.js';
 import { pickNextFocusedChatId } from '#routes/w.$workspace.$project/chat-navigation.utils.js';
 import { projectChatIdFromSearch, projectChatUrl, projectUrl } from '@taucad/files-ui/utils/project-url.utils';
+import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { StatusMark } from '#components/nav/status-mark.js';
 import {
@@ -54,6 +57,18 @@ const subscribeToNothing = (): (() => void) => () => undefined;
  * *No chats yet*. */
 const reservedRowClass: Readonly<Record<Exclude<ChatListRow, 'c'>, string>> = { l: 'h-6', m: 'h-6', e: 'h-7' };
 
+/** Whether a listed chat is no person's chat: only an id the agent host accepts can be the probe or quarantined. */
+const isUnownedChat = (storedChatId: string): boolean => {
+  const chatId = hostChatIdOf(storedChatId);
+  return chatId !== undefined && isUnownedChatObservation(chatId);
+};
+
+/** The URL a listed chat opens at, or `undefined` for a chat stored under an id no host accepts. */
+const chatUrlOf = (slugs: ProjectSlugs, storedChatId: string): string | undefined => {
+  const chatId = hostChatIdOf(storedChatId);
+  return chatId === undefined ? undefined : projectChatUrl(slugs, chatId);
+};
+
 export function ProjectChatList({
   project,
   isProjectActive,
@@ -74,9 +89,7 @@ export function ProjectChatList({
   const { updateChatName, deleteChat } = useChats(copy, { enabled: false });
   const listedChats = useMemo(
     () =>
-      allChats.filter(
-        (chat) => chat.deletedAt === undefined && chat.purgedAt === undefined && !isUnownedChatObservation(chat.id),
-      ),
+      allChats.filter((chat) => chat.deletedAt === undefined && chat.purgedAt === undefined && !isUnownedChat(chat.id)),
     [allChats],
   );
   const isAwaitingChats = (isLoading || isOpening || isLoadingCloudChats) && listedChats.length === 0;
@@ -84,7 +97,7 @@ export function ProjectChatList({
   const store = useChatSessionStore();
   // Metadata and ordering do not retire leases; only membership or the owning project/store does.
   const observations = useMemo(
-    () => ({ projectId: project.id, store, leases: new Map<string, () => void>() }),
+    () => ({ projectId: project.id, store, leases: new Map<ChatId, () => void>() }),
     [project.id, store],
   );
   useEffect(() => {
@@ -117,18 +130,28 @@ export function ProjectChatList({
     useCallback((listener: () => void) => store.subscribeUnread(listener), [store]),
     () =>
       listedChats
-        .filter((chat) => store.isUnread(chat.id))
-        .map((chat) => chat.id)
+        .flatMap((chat) => hostChatIdOf(chat.id) ?? [])
+        .filter((chatId) => store.isUnread(chatId))
         .join(observedKeySeparator),
     () => '',
   );
   const observedChats = visibleChats;
-  const observedKey = [...new Set([...observedChats.map((chat) => chat.id), ...unreadKey.split(observedKeySeparator)])]
-    .filter((chatId) => chatId !== '' && !isUnownedChatObservation(chatId))
+  /* Only a chat the agent host accepts is observed: one stored under an id the chat id kind refuses is listed, unread. */
+  const observedKey = [
+    ...new Set([
+      ...observedChats.flatMap((chat) => hostChatIdOf(chat.id) ?? []),
+      ...unreadKey.split(observedKeySeparator).flatMap((chatId) => hostChatIdOf(chatId) ?? []),
+    ]),
+  ]
+    .filter((chatId) => !isUnownedChatObservation(chatId))
     .join(observedKeySeparator);
   useEffect(() => {
     const releases = observations.leases;
-    const chatIds = new Set(observedKey === '' ? [] : observedKey.split(observedKeySeparator));
+    const chatIds = new Set(
+      (observedKey === '' ? [] : observedKey.split(observedKeySeparator)).flatMap(
+        (chatId) => hostChatIdOf(chatId) ?? [],
+      ),
+    );
     for (const [chatId, release] of releases) {
       if (!chatIds.has(chatId)) {
         release();
@@ -169,11 +192,11 @@ export function ProjectChatList({
       console.error('Error trashing chat:', error);
       return;
     }
-    if (!isProjectActive || activeChatId !== chat.id || !project.slugs) {
+    if (!isProjectActive || activeChatId === undefined || activeChatId !== chat.id || !project.slugs) {
       return;
     }
 
-    const nextChatId = pickNextFocusedChatId(chats, chat.id, activeChatId);
+    const nextChatId = pickNextFocusedChatId(chats, activeChatId, activeChatId);
     await navigate(nextChatId ? projectChatUrl(project.slugs, nextChatId) : projectUrl(project.slugs), {
       replace: true,
     });
@@ -216,7 +239,7 @@ export function ProjectChatList({
           chat={chat}
           project={project}
           isActive={chat.id === activeChatId}
-          isPending={project.slugs !== undefined && pendingUrl === projectChatUrl(project.slugs, chat.id)}
+          isPending={project.slugs !== undefined && pendingUrl === chatUrlOf(project.slugs, chat.id)}
           isEditing={editingChatId === chat.id}
           onRename={() => {
             setEditingChatId(chat.id);
@@ -329,7 +352,9 @@ function ProjectChatItem({
 }): React.JSX.Element {
   const { closeChat } = useSidebarCommands();
   /* An unopened chat reads its refusal from the listed record, which every tab's write refetches (TD4 rule 3). */
-  const status = useChatSidebarStatus(project.id, chat.id, chat.error);
+  /* A chat stored under an id the chat id kind refuses stays listed, renamable and deletable, but no host opens it. */
+  const chatId = hostChatIdOf(chat.id);
+  const status = useChatSidebarStatus(project.id, chatId, chat.error);
   const facts: SidebarFacts = status === undefined ? { mark: 'none', sentence: undefined } : selectChatFacts(status);
   const hasStatus = isPending || facts.mark !== 'none';
   const statusMark = <StatusMark data-slot='chat-status' facts={facts} isPending={isPending} />;
@@ -343,11 +368,11 @@ function ProjectChatItem({
         <Pencil aria-hidden />
         Rename
       </Item>
-      {canStop ? (
+      {canStop && chatId !== undefined ? (
         <Item
           aria-label={`Stop ${chat.name}`}
           onSelect={() => {
-            closeChat(project.id, chat.id);
+            closeChat(project.id, chatId);
           }}
         >
           <Square aria-hidden />
@@ -390,9 +415,9 @@ function ProjectChatItem({
             </>
           ) : (
             <>
-              {project.slugs ? (
+              {project.slugs && chatId !== undefined ? (
                 <SidebarRowLink
-                  to={projectChatUrl(project.slugs, chat.id)}
+                  to={projectChatUrl(project.slugs, chatId)}
                   name={chat.name}
                   sentence={facts.sentence}
                   descriptionId={`chat-status-${chat.id}`}

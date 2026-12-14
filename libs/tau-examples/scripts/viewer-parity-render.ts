@@ -24,24 +24,29 @@ export type ViewerParityImageOptions = ReturnType<typeof imageEdgeSchemas.png.pa
  * `buildViewerCaptureImageOptions` (backdrop, ground under the Shadows default, light sources and their glow), Tau's
  * world, and the viewer camera through `toNanorasterCamera`, validated by the image transcoder's own schema. The AO-off
  * frame changes only the AO intensity, to 0: the AO-off diagnostic split. The coverage frame draws the model alone over
- * a transparent background (no backdrop, ground or glow, AO off), so its alpha is the model's coverage.
+ * a transparent background (no backdrop, ground or glow, AO off), so its alpha is the model's coverage. The AO radius
+ * is the viewer's model-relative one, resolved from the model radius the viewer measured and the fixed viewer camera.
  *
- * @param input - The viewer camera and the frame.
+ * @param input - The viewer camera, the model radius and the frame.
  * @param input.camera - The viewer camera state of the reference frame.
+ * @param input.modelRadius - The model's bounding-sphere radius the viewer measured, in metres.
  * @param input.frame - The parity frame.
  * @returns The validated single-image options.
  */
 export const buildViewerParityImageOptions = ({
   camera,
+  modelRadius,
   frame,
 }: {
   camera: ViewerParityCameraState;
+  modelRadius: number;
   frame: ViewerParityFrame;
 }): ViewerParityImageOptions => {
   const coverage = frame === 'coverage';
   const look = buildViewerCaptureImageOptions({
     ...viewerParitySize,
     colorScheme: 'dark',
+    aoFrame: { modelRadius, camera },
     ...(coverage ? { shadows: false, backdrop: false } : {}),
   });
   return imageEdgeSchemas.png.parse({

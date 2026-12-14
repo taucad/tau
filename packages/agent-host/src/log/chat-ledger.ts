@@ -41,6 +41,10 @@ import type {
   TurnFinalizedLogEvent,
   TurnPlacement,
 } from '#log/event-types.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 
 /** A row before its envelope is stamped. @internal */
 export type LogRowBody = AgentLogEvent extends infer Event
@@ -118,7 +122,7 @@ const cacheOutcomeOf = (usage: ProviderMessageMetadata['usage']): LedgerPrefixBr
 export type RunEntry = Readonly<{
   kind: 'tau' | 'external';
   /** The run's user-message id; absent only when a legacy log cannot name it. */
-  turnId?: string;
+  turnId?: TurnId;
   /** 1 at `admitted`; explicit afterwards. */
   attempt: number;
   lifecycle?: RunLifecycleState;
@@ -411,7 +415,7 @@ const createFold = (ledger: ChatLedger) => {
       entry.externalPrompted = typeof prompted === 'string' && prompted.startsWith(`${runId}:`);
     }
     if (entry.turnId === undefined && kind !== 'interrupt-recovery') {
-      entry.turnId = message.id;
+      entry.turnId = turnIdSchema.parse(message.id);
     }
   };
 
@@ -947,7 +951,7 @@ export const foldReadAnswer = (ledger: ChatLedger, answer: LedgerReadAnswer): Re
  */
 export const unsettledAttempts = (
   ledger: ChatLedger,
-): ReadonlyArray<Readonly<{ runId: string; turnId?: string; attempt: number }>> =>
+): ReadonlyArray<Readonly<{ runId: string; turnId?: TurnId; attempt: number }>> =>
   Object.entries(ledger.runs).flatMap(([runId, entry]) =>
     entry.appendState === 'terminal'
       ? [{ runId, attempt: entry.attempt, ...(entry.turnId === undefined ? {} : { turnId: entry.turnId }) }]
@@ -1005,10 +1009,12 @@ export const isForeignInvocation = (entry: InvocationEntry, principal: string | 
  * @param ledger - The chat's ledger.
  * @returns Their attempt ids, in preparation order.
  */
-export const unresolvedInvocations = (ledger: ChatLedger): readonly string[] =>
-  Object.entries(ledger.invocations).flatMap(([attemptId, invocation]) =>
-    !invocation.shown && invocation.settled === undefined ? [attemptId] : [],
-  );
+export const unresolvedInvocations = (ledger: ChatLedger): readonly ModelAttemptId[] =>
+  Object.entries(ledger.invocations).flatMap(([key, invocation]) => {
+    /* Every key was a parsed row's attempt id, so each parses again. */
+    const attemptId = modelAttemptIdSchema.safeParse(key);
+    return attemptId.success && !invocation.shown && invocation.settled === undefined ? [attemptId.data] : [];
+  });
 
 /**
  * Whether the chat's current run has a row this build cannot read, or its history holds a newer build's row

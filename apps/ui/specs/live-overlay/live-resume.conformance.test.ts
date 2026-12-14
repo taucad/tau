@@ -27,6 +27,7 @@
  * suites fold checkpoints only into unanchored blocks, so one behaviour of `LiveResume` is written by hand: a checkpoint
  * of one unit folded into an anchored block, which keeps what it shows until the unit's live delta is delivered.
  */
+import { testMessageId } from '#services/agent-ids.fixture.js';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -270,7 +271,7 @@ const page = (kind: 'text' | 'thinking' = 'text') => {
   const identity = {
     chatId: 'chat_1',
     runId: 'run_1',
-    messageId: 'assistant_1',
+    messageId: testMessageId('assistant_1'),
     contentIndex: 0,
     sourceGeneration: 'g',
   };
@@ -279,7 +280,7 @@ const page = (kind: 'text' | 'thinking' = 'text') => {
   };
   const row = (text: string, checkpoint: boolean): void => {
     const message = {
-      id: 'assistant_1',
+      id: testMessageId('assistant_1'),
       role: 'assistant',
       content: [kind === 'text' ? { type: 'text', text } : { type: 'thinking', thinking: text }],
       ...(checkpoint ? { metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } } } : {}),
@@ -290,7 +291,7 @@ const page = (kind: 'text' | 'thinking' = 'text') => {
         rows.length,
         first
           ? { type: 'message.appended', message }
-          : { type: 'message.envelope-replaced', messageId: 'assistant_1', replacement: message },
+          : { type: 'message.envelope-replaced', messageId: testMessageId('assistant_1'), replacement: message },
       ),
     );
     send(answer(rows.length - 1));

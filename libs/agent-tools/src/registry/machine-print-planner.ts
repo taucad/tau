@@ -1,3 +1,4 @@
+import type { ToolCallId } from '@taucad/agent-host/wire';
 import type { HostToolResult, JsonObject } from '@taucad/agent-host';
 import { exportModelOutputSchema } from '@taucad/chat/schemas/tools/export-model';
 import type { KernelIssue } from '@taucad/runtime';
@@ -177,7 +178,7 @@ export type MachinePrintPlannerDependencies = Readonly<{
   exportModel?:
     | ((
         input: Readonly<{
-          toolCallId: string;
+          toolCallId: ToolCallId;
           targetFile: string;
           to: SliceFormat;
           /** The slicer options `request_job` admitted; the runtime validates them. */

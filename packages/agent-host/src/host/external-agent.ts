@@ -15,6 +15,7 @@ import type {
   UserProviderMessage,
 } from '#log/event-types.js';
 import type { AgentLiveEventPayload, InterruptResolution } from '#waist/ports.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * Which agent runs the turn.
@@ -58,7 +59,7 @@ export type ExternalAgentTurn = {
   readonly agentId: string;
   /** The full selection, including any runner-specific fields. */
   readonly agent: ExternalRunKind;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: string;
   /** The run's attempt, from 1; a resumed turn has the next one (W10 EA-S8). */
   readonly attempt: number;
@@ -160,7 +161,7 @@ export type ExternalAgentPort = {
    * Optional, because a runner that keeps nothing between turns has nothing to
    * close.
    */
-  closeChat?(chatId: string): Promise<void>;
+  closeChat?(chatId: ChatId): Promise<void>;
   /**
    * Open the chat's session before its turn arrives, so the turn finds it open (WP-18).
    *

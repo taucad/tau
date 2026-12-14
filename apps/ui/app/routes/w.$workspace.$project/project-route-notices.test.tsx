@@ -1,3 +1,4 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -672,7 +673,7 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
   it('should reopen a failed session whose refused close left its runs listed, without a confirm dialog', async () => {
     const { registry } = await compose();
     const failed = registry.getSnapshot().context.refs[projectId];
-    failed?.send({ type: 'projectedRunsChanged', runs: ['run'], stoppableRuns: [] });
+    failed?.send({ type: 'projectedRunsChanged', runs: [testChatId('run')], stoppableRuns: [] });
     /* A7c: the run lists no stoppable run, so its cancel has nothing to refuse; the runtime's close refuses instead. */
     opener.latest(projectId)!.refuse('runtime would not close', 'closeRuntime');
     await closeTo(registry, 'failed');

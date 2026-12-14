@@ -3,6 +3,7 @@
  * written in order, even when a cancel ends the turn while it is still binding.
  */
 
+import { testMessageId } from '#wire-ids.fixture.js';
 import { createActor } from 'xstate';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -57,7 +58,7 @@ describe('provideAcpSession', () => {
           adapter,
           cwd: '/work',
           mcpServers: [],
-          sessionMessageId: 'session-message',
+          sessionMessageId: testMessageId('session-message'),
           sessionCommitted: false,
           notices: true,
         },
@@ -128,7 +129,7 @@ it('should not present a stale approval when cancelled while preparing settings 
         adapter,
         cwd: '/work',
         mcpServers: [],
-        sessionMessageId: 'session-message',
+        sessionMessageId: testMessageId('session-message'),
         sessionCommitted: false,
         notices: false,
       },
@@ -203,7 +204,7 @@ it.each([
         adapter,
         cwd: '/work',
         mcpServers: [],
-        sessionMessageId: 'session-message',
+        sessionMessageId: testMessageId('session-message'),
         sessionCommitted: false,
         notices: false,
       },

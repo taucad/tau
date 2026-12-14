@@ -19,6 +19,7 @@ import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
 import { createHostConnectorLogic } from '#runtime/host-connector.js';
 import type { HostConnectorChatStore } from '#runtime/host-connector.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 const agentHost = vi.hoisted(() => ({
   browserOptions: [] as Array<Readonly<Record<string, unknown>>>,
@@ -335,7 +336,7 @@ describe('host connector', () => {
     const openComputeStorePort = vi.fn();
     fileManager.set({ openFileSystemBridge: laterBridge, openRevisionSessionPort, openComputeStorePort });
 
-    await chat.published.at(-1)?.[1]('chat-1');
+    await chat.published.at(-1)?.[1](testChatId('chat-1'));
 
     expect(syncProjectRoots).toHaveBeenCalledOnce();
     const options = agentHost.browserOptions.at(-1) as {
@@ -373,7 +374,7 @@ describe('host connector', () => {
     session.start();
     const connect = chat.published.at(-1)?.[1];
 
-    await connect?.('chat-1');
+    await connect?.(testChatId('chat-1'));
     expect(promptOf()).toContain('openscad');
     expect(promptOf()).toContain('fixture-model');
     expect((agentHost.browserOptions.at(-1) as { computeMode?: unknown }).computeMode).toBe('durable');
@@ -385,7 +386,7 @@ describe('host connector', () => {
       computeReuseMode: 'memory',
       testingEnabled: false,
     };
-    await connect?.('chat-2');
+    await connect?.(testChatId('chat-2'));
 
     expect(chat.published).toHaveLength(1);
     expect(promptOf()).toContain('replicad');
@@ -418,7 +419,7 @@ describe('host connector', () => {
     );
     session.start();
 
-    await chat.published.at(-1)?.[1]('chat-1');
+    await chat.published.at(-1)?.[1](testChatId('chat-1'));
 
     expect(promptOf()).toContain('replicad');
     expect(promptOf()).toContain('stored-model');
@@ -439,11 +440,11 @@ describe('host connector', () => {
     session.start();
 
     const connect = chat.published.at(-1)?.[1];
-    await connect?.('chat-1');
+    await connect?.(testChatId('chat-1'));
     expect((agentHost.browserOptions.at(-1) as { model?: unknown }).model).toBeDefined();
 
     current = baseChoices;
-    await connect?.('chat-2');
+    await connect?.(testChatId('chat-2'));
     expect((agentHost.browserOptions.at(-1) as { model?: unknown }).model).toBeUndefined();
     session.stop();
     expect(guard.take()).toEqual([]);
@@ -471,7 +472,7 @@ describe('host connector', () => {
     );
     session.start();
 
-    await chat.published.at(-1)?.[1]('chat-1');
+    await chat.published.at(-1)?.[1](testChatId('chat-1'));
 
     expect(promptOf()).toContain('replicad');
     expect((agentHost.browserOptions.at(-1) as { model?: unknown }).model).toBeDefined();
@@ -489,7 +490,7 @@ describe('host connector', () => {
     );
     session.start();
 
-    const client = await chat.published.at(-1)?.[1]('chat-1');
+    const client = await chat.published.at(-1)?.[1](testChatId('chat-1'));
 
     expect(client?.placement).toEqual({ hostId: 'hst_daemon' });
     expect(agentHost.daemonClients).toBe(1);
@@ -514,7 +515,7 @@ describe('host connector', () => {
       guard,
     );
     session.start();
-    const attaching = chat.published.at(-1)?.[1]('chat-1');
+    const attaching = chat.published.at(-1)?.[1](testChatId('chat-1'));
     await Promise.resolve();
 
     fileManager.set({}, false);
@@ -538,11 +539,11 @@ describe('host connector', () => {
     );
     session.start();
     const connect = chat.published.at(-1)?.[1];
-    await connect?.('chat-1');
-    await connect?.('chat-2');
+    await connect?.(testChatId('chat-1'));
+    await connect?.(testChatId('chat-2'));
     fileManager.set({}, false);
     fileManager.set({}, true);
-    await chat.published.at(-1)?.[1]('chat-3');
+    await chat.published.at(-1)?.[1](testChatId('chat-3'));
     expect(agentHost).toMatchObject({ retained: [projectId], released: [] });
 
     session.stop();
@@ -567,9 +568,9 @@ describe('host connector', () => {
     session.start();
     const extras = chat.published.at(-1)?.[2];
 
-    expect(await extras?.placement?.('browser-chat')).toEqual({ hostId: undefined });
-    expect(await extras?.placement?.('daemon-chat')).toEqual({ hostId: 'hst_daemon' });
-    expect(await extras?.placement?.('acp-chat')).toBeUndefined();
+    expect(await extras?.placement?.(testChatId('browser-chat'))).toEqual({ hostId: undefined });
+    expect(await extras?.placement?.(testChatId('daemon-chat'))).toEqual({ hostId: 'hst_daemon' });
+    expect(await extras?.placement?.(testChatId('acp-chat'))).toBeUndefined();
     expect(agentHost.dialed).toEqual([]);
     expect(agentHost.browserOptions).toEqual([]);
     session.stop();
@@ -587,14 +588,14 @@ describe('host connector', () => {
     session.start();
     const extras = chat.published.at(-1)?.[2];
 
-    expect(await extras?.stoppability?.('browser-chat')).toBe('stoppable');
-    expect(await extras?.stoppability?.('daemon-chat')).toBe('stoppable');
+    expect(await extras?.stoppability?.(testChatId('browser-chat'))).toBe('stoppable');
+    expect(await extras?.stoppability?.(testChatId('daemon-chat'))).toBe('stoppable');
     agentHost.dialFails = true;
-    expect(await extras?.stoppability?.('daemon-chat')).toBe('background-window');
+    expect(await extras?.stoppability?.(testChatId('daemon-chat'))).toBe('background-window');
     expect(agentHost.dialed).toEqual(['hst_daemon', 'hst_daemon']);
 
-    await extras?.presented?.('browser-chat', 'run-browser', 1);
-    await extras?.presented?.('daemon-chat', 'run-daemon', 2);
+    await extras?.presented?.(testChatId('browser-chat'), 'run-browser', 1);
+    await extras?.presented?.(testChatId('daemon-chat'), 'run-daemon', 2);
     expect(agentHost.presented).toEqual(['run-browser']);
 
     session.stop();
@@ -613,7 +614,7 @@ describe('host connector', () => {
     session.start();
     const [delivery] = chat.deliveries;
     expect(delivery?.projectId).toBe(projectId);
-    const rating = { chatId: 'browser-chat', runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
 
     agentHost.ratedAnswer = 'pending';
     await expect(delivery!.deliver(rating)).resolves.toEqual(['pending']);
@@ -649,7 +650,7 @@ describe('host connector', () => {
     );
     session.start();
     const [delivery] = chat.deliveries;
-    const rating = { chatId: 'browser-chat', runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
 
     await expect(delivery!.deliver(rating)).resolves.toEqual(['held', 'held']);
     expect(rated).toHaveBeenCalledExactlyOnceWith({ projectId: 'prj_held', routeKey: projectId, ...rating });
@@ -673,7 +674,12 @@ describe('host connector', () => {
     const late = Promise.withResolvers<'held' | 'pending'>();
     agentHost.ratedAnswer = late.promise;
 
-    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-unanswered', value: 'negative', at: 4 });
+    const answered = delivery!.deliver({
+      chatId: testChatId('browser-chat'),
+      runId: 'run-unanswered',
+      value: 'negative',
+      at: 4,
+    });
     await clock.advanceAsync(90_000);
     late.resolve('held');
 
@@ -698,7 +704,12 @@ describe('host connector', () => {
     const queued = Promise.withResolvers<'held' | 'pending'>();
     agentHost.ratedAnswer = queued.promise;
 
-    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-queued', value: 'positive', at: 5 });
+    const answered = delivery!.deliver({
+      chatId: testChatId('browser-chat'),
+      runId: 'run-queued',
+      value: 'positive',
+      at: 5,
+    });
     /* The reporter's whole 30 s drain bound and a slow grant read after it, on the session's clock. */
     await clock.advanceAsync(45_000);
     queued.resolve('held');

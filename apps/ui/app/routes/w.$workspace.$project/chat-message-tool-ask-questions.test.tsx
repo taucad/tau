@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { AskQuestionsOutput, ToolInvocation } from '@taucad/chat';
@@ -24,7 +25,7 @@ const questions = [
 const settled = (output: AskQuestionsOutput, count = 3): AskInvocation => ({
   toolCallId: 'ask-1',
   state: 'output-available',
-  input: { chatId: 'chat-1', questions: questions.slice(0, count) },
+  input: { chatId: testChatId('chat-1'), questions: questions.slice(0, count) },
   output,
 });
 
@@ -120,7 +121,7 @@ describe('ChatMessageToolAskQuestions', () => {
     renderAsk({
       toolCallId: 'ask-1',
       state: 'output-error',
-      input: { chatId: 'chat-1', questions: questions.slice(0, 2) },
+      input: { chatId: testChatId('chat-1'), questions: questions.slice(0, 2) },
       errorText: 'The questions record could not be written: EACCES .tau/chats/chat-feed/questions.yaml',
     });
     expect(
@@ -137,7 +138,7 @@ describe('a failed task-list update', () => {
         part={admittedForTest({
           toolCallId: 'todo-1',
           state: 'output-error',
-          input: { chatId: 'chat-1', items: [{ id: 'a', title: 'Model the bracket', status: 'pending' }] },
+          input: { chatId: testChatId('chat-1'), items: [{ id: 'a', title: 'Model the bracket', status: 'pending' }] },
           errorText: 'The task list could not be saved: disk full',
         })}
       />,

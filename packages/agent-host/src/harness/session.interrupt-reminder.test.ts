@@ -6,6 +6,7 @@ import type { ProviderMessage } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 /* Regression review R3: a new prompt after Stop must carry the interrupt reminder, as a resume does. */
 
@@ -21,9 +22,9 @@ class RecordingTransport implements ModelTransport {
 }
 
 const stoppedRun: readonly ProviderMessage[] = [
-  { id: 'user-1', role: 'user', content: 'Rewrite main.ts' },
+  { id: testMessageId('user-1'), role: 'user', content: 'Rewrite main.ts' },
   {
-    id: 'assistant-1',
+    id: testMessageId('assistant-1'),
     role: 'assistant',
     content: [
       { type: 'toolCall', id: 'call-read', name: 'read_file', arguments: { targetFile: 'main.ts' } },
@@ -32,31 +33,31 @@ const stoppedRun: readonly ProviderMessage[] = [
     metadata: { stopReason: 'toolUse' },
   },
   {
-    id: 'input-read',
+    id: testMessageId('input-read'),
     role: 'tool-input',
-    toolCallId: 'call-read',
+    toolCallId: testToolCallId('call-read'),
     toolName: 'read_file',
     content: { targetFile: 'main.ts' },
   },
   {
-    id: 'input-edit',
+    id: testMessageId('input-edit'),
     role: 'tool-input',
-    toolCallId: 'call-edit',
+    toolCallId: testToolCallId('call-edit'),
     toolName: 'edit_file',
     content: { targetFile: 'main.ts' },
   },
   {
-    id: 'output-read',
+    id: testMessageId('output-read'),
     role: 'tool-output',
-    toolCallId: 'call-read',
+    toolCallId: testToolCallId('call-read'),
     toolName: 'read_file',
     content: { content: 'export const main = 1;' },
     isError: false,
   },
   {
-    id: 'output-edit',
+    id: testMessageId('output-edit'),
     role: 'tool-output',
-    toolCallId: 'call-edit',
+    toolCallId: testToolCallId('call-edit'),
     toolName: 'edit_file',
     content: { errorCode: 'USER_INTERRUPTED', message: 'The user stopped the turn.' },
     isError: true,
@@ -85,7 +86,7 @@ const promptAfter = async (messages: readonly ProviderMessage[]) => {
   await seed(file, messages);
   const transport = new RecordingTransport();
   const session = await createAgentSession({
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     runId: 'run-next',
     leaderEpoch: 'epoch-next',
     systemPrompt: 'system',
@@ -94,7 +95,7 @@ const promptAfter = async (messages: readonly ProviderMessage[]) => {
     toolRegistry: { list: () => [], invoke: vi.fn() },
     eventLog: await file.open(),
   });
-  await session.prompt({ id: 'user-2', role: 'user', content: 'Try again, smaller change.' });
+  await session.prompt({ id: testMessageId('user-2'), role: 'user', content: 'Try again, smaller change.' });
   await session.close();
   const log = await file.open();
   const events = await log.read();
@@ -111,8 +112,8 @@ describe('interrupt reminder on a new prompt after Stop (R3)', () => {
 
     const sent = transport.requests[0]?.messages ?? [];
     const reminderIndex = sent.findIndex((message) => isReminder(message));
-    const promptIndex = sent.findIndex((message) => message.id === 'user-2');
-    expect(reminderIndex).toBeGreaterThan(sent.findIndex((message) => message.id === 'output-edit'));
+    const promptIndex = sent.findIndex((message) => message.id === testMessageId('user-2'));
+    expect(reminderIndex).toBeGreaterThan(sent.findIndex((message) => message.id === testMessageId('output-edit')));
     expect(reminderIndex).toBeLessThan(promptIndex);
     expect(sent[reminderIndex]?.content).toContain('The previous turn was interrupted by the user. 1 tool call(s)');
     expect(events.some((event) => event.type === 'message.appended' && isReminder(event.message))).toBe(true);
@@ -120,9 +121,9 @@ describe('interrupt reminder on a new prompt after Stop (R3)', () => {
 
   it('should add nothing when the previous run finished normally', async () => {
     const { transport } = await promptAfter([
-      { id: 'user-1', role: 'user', content: 'Hello' },
+      { id: testMessageId('user-1'), role: 'user', content: 'Hello' },
       {
-        id: 'assistant-1',
+        id: testMessageId('assistant-1'),
         role: 'assistant',
         content: [{ type: 'text', text: 'Hi' }],
         metadata: { stopReason: 'stop' },
@@ -160,14 +161,17 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
   };
 
   const stoppedReply: ProviderMessage = {
-    id: 'assistant-stopped',
+    id: testMessageId('assistant-stopped'),
     role: 'assistant',
     content: [{ type: 'text', text: 'Working on' }],
     metadata: { stopReason: 'aborted' },
   };
 
   it('should say the turn was stopped, and nothing about a network drop or tool counts', async () => {
-    const reminders = await reminderAfter([{ id: 'user-1', role: 'user', content: 'Write an essay.' }, stoppedReply]);
+    const reminders = await reminderAfter([
+      { id: testMessageId('user-1'), role: 'user', content: 'Write an essay.' },
+      stoppedReply,
+    ]);
 
     expect(reminders).toHaveLength(1);
     expect(reminders[0]).toContain('The previous turn was stopped before it finished.');
@@ -177,7 +181,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
 
   it('should say the turn ended with an error when its last reply failed', async () => {
     const reminders = await reminderAfter([
-      { id: 'user-1', role: 'user', content: 'Write an essay.' },
+      { id: testMessageId('user-1'), role: 'user', content: 'Write an essay.' },
       { ...stoppedReply, metadata: { stopReason: 'error' } },
     ]);
 
@@ -197,7 +201,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
     const reminders = await reminderAfter([
       ...stoppedRun,
       reminder,
-      { id: 'assistant-stopped', role: 'assistant', content: [], metadata: { stopReason: 'aborted' } },
+      { id: testMessageId('assistant-stopped'), role: 'assistant', content: [], metadata: { stopReason: 'aborted' } },
     ]);
 
     expect(reminders).toHaveLength(1);
@@ -225,7 +229,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
     };
     const model = { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' } as const;
     const stopped = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
@@ -233,14 +237,19 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
       modelTransport: {
         funding: { type: 'unfunded' },
         async *stream(): AsyncGenerator<ModelStreamEvent> {
-          yield { type: 'tool-input', toolCallId: 'call-1', toolName: 'read_file', input: { targetFile: 'main.ts' } };
+          yield {
+            type: 'tool-input',
+            toolCallId: testToolCallId('call-1'),
+            toolName: 'read_file',
+            input: { targetFile: 'main.ts' },
+          };
           yield { type: 'completed', stopReason: 'toolUse' };
         },
       },
       toolRegistry: registry,
       eventLog: await file.open(),
     });
-    const running = stopped.prompt({ id: 'user-1', role: 'user', content: 'Read main.ts' });
+    const running = stopped.prompt({ id: testMessageId('user-1'), role: 'user', content: 'Read main.ts' });
     await toolStarted.promise;
     /* Pi reaches the tool batch once the completed reply is replayed after the stream ends. */
     await sleep(50);
@@ -250,7 +259,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
 
     const transport = new RecordingTransport();
     const next = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
@@ -259,7 +268,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
       toolRegistry: registry,
       eventLog: await file.open(),
     });
-    await next.prompt({ id: 'user-2', role: 'user', content: 'Carry on.' });
+    await next.prompt({ id: testMessageId('user-2'), role: 'user', content: 'Carry on.' });
     await next.close();
 
     const reminders = (transport.requests[0]?.messages ?? []).filter((message) => isReminder(message));

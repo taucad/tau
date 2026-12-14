@@ -19,7 +19,7 @@ import type { ComputeStoreControl } from '@taucad/runtime/types';
 import type { MachineBindingOutcome } from '@taucad/runtime/machine';
 import { z } from 'zod';
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
-import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
+import type { ChatId, ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import type {
   BambuMachineHints,
   BambuStudioCatalog,
@@ -116,7 +116,7 @@ export type DesktopRunRating = Readonly<{
   projectId: string;
   /** The rated copy's route key, which addresses its open host (project identity W8). */
   routeKey: string;
-  chatId: string;
+  chatId: ChatId;
   runId: string;
   value: 'positive' | 'negative';
   at: number;

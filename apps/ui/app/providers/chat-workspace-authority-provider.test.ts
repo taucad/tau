@@ -8,6 +8,7 @@
  * `packages/revisions/src/turn-placement.test.ts`.
  */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { createElement } from 'react';
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -87,7 +88,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat_remote'] });
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
     }
 
     await waitFor(() => {
@@ -96,13 +97,35 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, ['chat_remote']);
   });
 
+  /* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. The
+   * worker announces it with no id, since it has no live view to refresh, but it is still listed: the listing is reread. */
+  it('should reread the listing for a fetch of chats stored under refused ids, refreshing only the chats it names', async () => {
+    renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
+
+    for (const listener of revisionRoot.eventListeners) {
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [] });
+    }
+    await waitFor(() => {
+      expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, []);
+    });
+    expect(hookState.refreshFromStorage).not.toHaveBeenCalled();
+
+    for (const listener of revisionRoot.eventListeners) {
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
+    }
+    await waitFor(() => {
+      expect(hookState.refreshFromStorage).toHaveBeenCalledExactlyOnceWith('chat_remote');
+    });
+    expect(hookState.invalidateProjectedChats).toHaveBeenLastCalledWith(hookState.routeKey, ['chat_remote']);
+  });
+
   it("should reread a minted copy's chat lists by its route key, not the project id the fetch names", async () => {
     /* A minted copy: its route key is not its project id, and its chat queries are filed under the key. */
     hookState.routeKey = 'wc_minted000000000000000';
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat_remote'] });
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
     }
 
     await waitFor(() => {
@@ -121,7 +144,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
   it('should write a chat’s checkout once when it is placed by id', async () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
-    await act(async () => result.current.placeChat('chat_1', 'checkout-branch'));
+    await act(async () => result.current.placeChat(testChatId('chat_1'), 'checkout-branch'));
 
     expect(hookState.patchChat.mock.calls).toEqual([[hookState.projectId, 'chat_1', 'checkoutId', 'checkout-branch']]);
   });
@@ -133,7 +156,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     act(() => {
-      result.current.bindConflict('chat_fix', {
+      result.current.bindConflict(testChatId('chat_fix'), {
         revisionId: 'rev-conflicted',
         paths: ['src/bracket.ts'],
         checkoutId: 'checkout-fillet',
@@ -154,7 +177,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     act(() => {
-      result.current.bindConflict('chat_fix', {
+      result.current.bindConflict(testChatId('chat_fix'), {
         revisionId: 'rev-conflicted',
         paths: ['src/bracket.ts'],
         checkoutId: 'checkout-fillet',

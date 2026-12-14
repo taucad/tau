@@ -19,6 +19,7 @@ import { expectCompleted, runUsage, toolCalls } from '#testing/live/live-asserti
 import { runL2Task } from '#testing/live/kernel-routing-l2.js';
 import type { L2Verdict } from '#testing/live/kernel-routing-l2.js';
 import type { L2Task } from '#testing/live/kernel-routing-l2.tasks.js';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * AKS-1d's spike (automatic kernel selection blueprint): ten stylised-character prompts on PicoVoxel. The acceptance
@@ -107,7 +108,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
           snapshot = await runWithRateLimitRetry(async () => {
             const session = await createLiveSession({
               gateway,
-              chatId,
+              chatId: chatIdSchema.parse(chatId),
               runId: `${chatId}-run-1`,
               leaderEpoch: `${chatId}-epoch-1`,
               systemPrompt: liveCadSystemPrompt({
@@ -122,7 +123,11 @@ describe.skipIf(!hasLiveCredential(modelId))(
               eventLog: await createNodeEventLog({ filePath: join(logs, chatId, 'events.jsonl'), access: 'write' }),
             });
             try {
-              await session.prompt({ id: `${chatId}-user-1`, role: 'user', content: task.prompt });
+              await session.prompt({
+                id: messageIdSchema.parse(`${chatId}-user-1`),
+                role: 'user',
+                content: task.prompt,
+              });
               return await session.snapshot();
             } finally {
               await session.close();

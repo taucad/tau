@@ -13,6 +13,7 @@ import { createCallbackLogic } from 'xstate';
 import { createAcpExternalAgentPort, handoffBlocks } from '#acp/run.js';
 import type { AcpConnectionCommand, AcpConnectionInput } from '#acp/acp-session.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { testChatId, testMessageId } from '#wire-ids.fixture.js';
 
 const prompts: Array<readonly ContentBlock[]> = [];
 
@@ -78,7 +79,7 @@ afterEach(async () => {
 const turnWith = (message: UserProviderMessage): ExternalAgentTurn => ({
   agentId: 'codex',
   agent: { kind: 'acp', id: 'codex' },
-  chatId: 'chat-1',
+  chatId: testChatId('chat-1'),
   runId: 'run-1',
   attempt: 1,
   message,
@@ -97,7 +98,7 @@ const run = async (message: UserProviderMessage, turns = 1): Promise<readonly Co
     // oxlint-disable-next-line no-await-in-loop -- one chat's turns are sequential.
     await port.run(turnWith(message));
   }
-  await port.closeChat?.('chat-1');
+  await port.closeChat?.(testChatId('chat-1'));
   const [prompt] = prompts;
   if (prompt === undefined) {
     throw new TypeError('The port sent no content blocks.');
@@ -108,7 +109,7 @@ const run = async (message: UserProviderMessage, turns = 1): Promise<readonly Co
 describe('ACP attachment materialisation (D23)', () => {
   it('sends an image reference to the agent as a base64 image block', async () => {
     const message: UserProviderMessage = {
-      id: 'user-1',
+      id: testMessageId('user-1'),
       role: 'user',
       content: [
         { type: 'text', text: 'what is this?' },
@@ -128,7 +129,7 @@ describe('ACP attachment materialisation (D23)', () => {
 
   it('sends a PDF reference to the agent as a resource_link to the file and a resource with its blob', async () => {
     const blocks = await run({
-      id: 'user-1',
+      id: testMessageId('user-1'),
       role: 'user',
       content: [
         { type: 'file-ref', path: `attachments/${pdfHash}.pdf`, mimeType: 'application/pdf', filename: 'a.pdf' },
@@ -152,7 +153,7 @@ describe('ACP attachment materialisation (D23)', () => {
 
   it('names the resource_link by the attachment file when the reference carries no filename', async () => {
     const [link] = await run({
-      id: 'user-1',
+      id: testMessageId('user-1'),
       role: 'user',
       content: [{ type: 'file-ref', path: `attachments/${pdfHash}.pdf`, mimeType: 'application/pdf' }],
     });
@@ -169,7 +170,7 @@ describe('ACP attachment materialisation (D23)', () => {
 
     const blocks = await run(
       {
-        id: 'user-1',
+        id: testMessageId('user-1'),
         role: 'user',
         content: [
           { type: 'text', text: 'and this?' },
@@ -186,7 +187,7 @@ describe('ACP attachment materialisation (D23)', () => {
 
   it('still sends a legacy inline image block unchanged', async () => {
     const blocks = await run({
-      id: 'user-1',
+      id: testMessageId('user-1'),
       role: 'user',
       content: [{ type: 'image', mimeType: 'image/png', data: 'bGVnYWN5' }],
     });
@@ -201,7 +202,7 @@ describe('the chat handoff an ACP prompt carries', () => {
     content: string,
     session: Readonly<{ acpSessionId?: string; hostId?: string; deviceId?: string }> = {},
   ): ProviderMessage => ({
-    id,
+    id: testMessageId(id),
     role: 'user',
     content,
     metadata: {
@@ -214,7 +215,9 @@ describe('the chat handoff an ACP prompt carries', () => {
     },
   });
   const said = (id: string, role: 'user' | 'assistant', text: string): ProviderMessage =>
-    role === 'user' ? { id, role, content: text } : { id, role, content: [{ type: 'text', text }] };
+    role === 'user'
+      ? { id: testMessageId(id), role, content: text }
+      : { id: testMessageId(id), role, content: [{ type: 'text', text }] };
   const turnOf = (transcript: readonly ProviderMessage[], message: ProviderMessage): ExternalAgentTurn =>
     ({ agentId: 'codex', message, transcript }) as unknown as ExternalAgentTurn;
   const textOf = (blocks: readonly ContentBlock[]): string =>
@@ -305,7 +308,12 @@ describe('the chat handoff an ACP prompt carries', () => {
       const current = marked('turn-2', 'next');
       const transcript = [
         said('phone-1', 'user', 'from the phone'),
-        { id: 'internal-1', role: 'user', content: `internal ${kind}`, metadata: { tauInternal: { kind } } },
+        {
+          id: testMessageId('internal-1'),
+          role: 'user',
+          content: `internal ${kind}`,
+          metadata: { tauInternal: { kind } },
+        },
         said('phone-answer-1', 'assistant', 'phone answer'),
         current,
       ] satisfies ProviderMessage[];

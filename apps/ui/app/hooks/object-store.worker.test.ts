@@ -1,16 +1,19 @@
+import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 import type { Chat } from '@taucad/chat';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
 import { pickDuplicatedFocusedChatId } from '#hooks/object-store.worker.js';
 import { mergePanelState } from '@taucad/ui-core/utils/panel-state.utils';
 
-function makeChat(overrides: Partial<Chat> & { id: string; updatedAt: number }): Chat {
+function makeChat(overrides: Partial<Chat> & { id: string; updatedAt: number }): CreatedChat {
   return {
     resourceId: 'resource_test',
     name: 'chat',
     messages: [],
     createdAt: overrides.updatedAt,
     ...overrides,
+    id: testChatId(overrides.id),
   };
 }
 
@@ -18,8 +21,8 @@ describe('pickDuplicatedFocusedChatId', () => {
   it('returns undefined when no chats were cloned (caller skips the editor-state write)', () => {
     expect(
       pickDuplicatedFocusedChatId({
-        sourceFocusedChatId: 'chatSource',
-        chatIdMapping: { chatSource: 'chat_clone' },
+        sourceFocusedChatId: testChatId('chatSource'),
+        chatIdMapping: { chatSource: testChatId('chat_clone') },
         clonedChats: [],
       }),
     ).toBeUndefined();
@@ -32,8 +35,8 @@ describe('pickDuplicatedFocusedChatId', () => {
     ];
     expect(
       pickDuplicatedFocusedChatId({
-        sourceFocusedChatId: 'sourceChatOne',
-        chatIdMapping: { sourceChatOne: 'chat_a_clone', sourceChatTwo: 'chat_b_clone' },
+        sourceFocusedChatId: testChatId('sourceChatOne'),
+        chatIdMapping: { sourceChatOne: testChatId('chat_a_clone'), sourceChatTwo: testChatId('chat_b_clone') },
         clonedChats,
       }),
     ).toBe('chat_a_clone');
@@ -65,8 +68,8 @@ describe('pickDuplicatedFocusedChatId', () => {
     ];
     expect(
       pickDuplicatedFocusedChatId({
-        sourceFocusedChatId: 'chat_already_deleted',
-        chatIdMapping: { chatOther: 'chat_first_clone' },
+        sourceFocusedChatId: testChatId('chat_already_deleted'),
+        chatIdMapping: { chatOther: testChatId('chat_first_clone') },
         clonedChats,
       }),
     ).toBe('chat_last_clone');

@@ -7,6 +7,7 @@
  * text checkpoint is E23) lives inside the `lentTurn` actor for exactly one lend.
  */
 
+import { messageIdSchema } from '@taucad/agent-host/wire';
 import { createAsyncLogic, createCallbackLogic } from 'xstate';
 
 import type { ExternalAgentLogEvent, ProviderMessage } from '@taucad/agent-host';
@@ -41,12 +42,13 @@ import {
 } from '#acp/session.js';
 import type { AcpPromptTurn, AcpSessionPresentation } from '#acp/session.js';
 import type { AcpWireFrame } from '#acp/spawn.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /** A lent turn's seams: the prompt seams, and the record writer when the turn has one. */
 export type AcpLentSeams = AcpPromptTurn & {
   readonly remember?: ExternalAgentTurn['remember'] | undefined;
   /** Where this turn's chat records questions, so form elicitations reach the person (agent questions blueprint D6). */
-  readonly questions?: { readonly chatId: string; readonly fileSystem: QuestionRecordFileSystem } | undefined;
+  readonly questions?: { readonly chatId: ChatId; readonly fileSystem: QuestionRecordFileSystem } | undefined;
 };
 
 /** What {@link provideAcpSession} needs from its owner. */
@@ -212,7 +214,7 @@ export const provideAcpSession = (effects: AcpSessionEffects): typeof acpSession
               {
                 type: 'message.appended',
                 message: {
-                  id: effects.createId(),
+                  id: messageIdSchema.parse(effects.createId()),
                   role: 'assistant',
                   content: [{ type: 'text', text: input.opening.notice }],
                   metadata: { tauInternal: { kind: 'external-tool', origin: 'external', agentId: input.adapter.id } },

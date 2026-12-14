@@ -27,6 +27,7 @@
  * binding tests; a bigger scope passes the 1 MB graph budget (FM-R7).
  */
 
+import { testMessageId } from '#test/wire-ids.fixture.js';
 import { createActor } from 'xstate';
 import type { Actor, AnyEventObject, EventFromLogic } from 'xstate';
 
@@ -40,6 +41,10 @@ import { leadershipIgnoredEvents, leadershipMachine } from '#launchers/leadershi
 import type { LeadershipEffectArgs, LeadershipInput } from '#launchers/leadership/leadership.machine.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 /** The export's workers. */
 export const workers = ['w1', 'w2'] as const;
@@ -47,7 +52,7 @@ type Worker = (typeof workers)[number];
 
 /** Each worker's M2 input. */
 export const leadershipInput = (worker: Worker): LeadershipInput => ({
-  chatId: 'chat-1',
+  chatId: chatIdSchema.parse('chat-1'),
   sender: worker,
   build: 'build-1',
   wire: agentWireVersion,
@@ -114,12 +119,12 @@ const effectNames = [
 
 const startOf = (worker: Worker): HostCommand => ({
   type: 'start',
-  commandId: `start-${worker}`,
+  commandId: commandIdSchema.parse(examplePrefixedId(idPrefix.command, `start${worker}`)),
   payload: {
-    chatId: 'chat-1',
-    runId: `run-${worker}`,
+    chatId: chatIdSchema.parse('chat-1'),
+    runId: runIdSchema.parse(examplePrefixedId(idPrefix.run, worker)),
     trigger: 'submit',
-    message: { id: `user-${worker}`, role: 'user', content: 'hello' },
+    message: { id: testMessageId(`user-${worker}`), role: 'user', content: 'hello' },
   },
 });
 

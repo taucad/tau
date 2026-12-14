@@ -1,7 +1,7 @@
 import { useId } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
-import { Button } from '@taucad/ui/components/button';
+import { Check } from 'lucide-react';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import { FieldTrigger } from '@taucad/ui/components/field-trigger';
 import { Heading } from '@taucad/ui/components/heading';
 import { RowLabel } from '@taucad/ui/components/row-label';
 import type { ShareMethodSource } from '#share/share-source.js';
@@ -73,21 +73,10 @@ export function ShareMethodPicker({
           }
         }}
       >
-        <Button
-          type='button'
-          variant='outline'
-          size='sm'
-          className='w-full min-w-0 justify-between'
-          disabled={isDisabled}
-          aria-label={`Share with ${value.label}`}
-          aria-describedby={descriptionId}
-        >
-          <span className='flex min-w-0 items-center gap-2'>
-            <SelectedIcon className='shrink-0' aria-hidden />
-            <span className='truncate'>{value.label}</span>
-          </span>
-          <ChevronDown className='shrink-0 text-muted-foreground' aria-hidden />
-        </Button>
+        <FieldTrigger disabled={isDisabled} aria-label={`Share with ${value.label}`} aria-describedby={descriptionId}>
+          <SelectedIcon aria-hidden />
+          <span className='truncate'>{value.label}</span>
+        </FieldTrigger>
       </ComboBoxResponsive>
       <p id={descriptionId} className='text-sm text-muted-foreground'>
         {value.description}

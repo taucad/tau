@@ -20,6 +20,222 @@
         "componentsWithoutBody": [],
         "issues": {
           "warning": 18
+        },
+        "modelSources": {
+          "C1": "pack Capacitor_SMD/C_0402_1005Metric turn 0",
+          "J1": "generic",
+          "R1": "pack Resistor_SMD/R_0402_1005Metric turn 0",
+          "R2": "pack Resistor_SMD/R_0402_1005Metric turn 0",
+          "U1": "generic",
+          "U2": "generic"
+        }
+      }
+    },
+    "part-sweep-compare": {
+      "settleBudget": 20000,
+      "circuit": {
+        "errors": {
+          "external_footprint_load_error": 2
+        },
+        "pcbTrace": 0,
+        "pcbVia": 0,
+        "routeSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "schematicSheets": 0,
+        "cadComponents": 18
+      },
+      "board": {
+        "rendered": true,
+        "componentsWithoutBody": ["CTANT_pack", "USBMICRO_pack"],
+        "issues": {
+          "warning": 71
+        },
+        "modelSources": {
+          "C_builtin": "pack Capacitor_SMD/C_0603_1608Metric turn 0",
+          "C_pack": "kicad:Capacitor_SMD/C_0603_1608Metric",
+          "CDISC_pack": "kicad:Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P5.00mm",
+          "CTANT_pack": "none",
+          "DPAK_builtin": "pack Package_TO_SOT_SMD/TO-252-2 turn 0",
+          "DPAK_pack": "kicad:Package_TO_SOT_SMD/TO-252-2",
+          "LED5050_builtin": "pack LED_SMD/LED_RGB_5050-6 turn 0",
+          "MELF_builtin": "pack Diode_SMD/D_MELF turn 180",
+          "MSOP_builtin": "built-in",
+          "MSOP_pack": "kicad:Package_SO/MSOP-8_3x3mm_P0.65mm",
+          "SMA_chip": "pack Diode_SMD/D_SMA turn 0",
+          "SOT89_builtin": "pack Package_TO_SOT_SMD/SOT-89-3 turn 0",
+          "SOT89_pack": "kicad:Package_TO_SOT_SMD/SOT-89-3",
+          "TO92_builtin": "pack Package_TO_SOT_THT/TO-92 turn 0",
+          "TO92_pack": "kicad:Package_TO_SOT_THT/TO-92_Inline",
+          "TSSOP_builtin": "built-in",
+          "TSSOP_pack": "kicad:Package_SO/TSSOP-16_4.4x5mm_P0.65mm",
+          "USBMICRO_pack": "none"
+        }
+      }
+    },
+    "part-sweep-electromech": {
+      "settleBudget": 20000,
+      "circuit": {
+        "errors": {},
+        "pcbTrace": 0,
+        "pcbVia": 0,
+        "routeSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "schematicSheets": 0,
+        "cadComponents": 17
+      },
+      "board": {
+        "rendered": true,
+        "componentsWithoutBody": [],
+        "issues": {
+          "warning": 87
+        },
+        "modelSources": {
+          "J_2X5": "kicad:Connector_PinHeader_2.54mm/PinHeader_2x05_P2.54mm_Vertical",
+          "J_BARREL": "kicad:Connector_BarrelJack/BarrelJack_Horizontal",
+          "J_FEM4": "built-in",
+          "J_PH": "kicad:Connector_JST/JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+          "J_PIN4": "pack Connector_PinHeader_2.54mm/PinHeader_1x04_P2.54mm_Vertical turn 90",
+          "J_SD": "kicad:Connector_Card/microSD_HC_Hirose_DM3AT-SF-PEJM5",
+          "J_SH": "kicad:Connector_JST/JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal",
+          "J_TERM": "pack TerminalBlock_Phoenix/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal turn 0",
+          "J_UFL": "kicad:Connector_Coaxial/U.FL_Hirose_U.FL-R-SMT-1_Vertical",
+          "J_USBC": "kicad:Connector_USB/USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
+          "J_USBMICRO": "generic",
+          "J_XH": "kicad:Connector_JST/JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+          "SW_PCM12": "kicad:Button_Switch_SMD/SW_SPDT_PCM12",
+          "SW_PUSH": "built-in",
+          "SW_SLIDE": "built-in",
+          "SW_TL3342": "kicad:Button_Switch_SMD/SW_SPST_TL3342",
+          "U_ESP32": "kicad:RF_Module/ESP32-WROOM-32"
+        }
+      }
+    },
+    "part-sweep-semis": {
+      "settleBudget": 20000,
+      "circuit": {
+        "errors": {},
+        "pcbTrace": 0,
+        "pcbVia": 0,
+        "routeSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "schematicSheets": 0,
+        "cadComponents": 32
+      },
+      "board": {
+        "rendered": true,
+        "componentsWithoutBody": [],
+        "issues": {
+          "warning": 117
+        },
+        "modelSources": {
+          "D_DO41": "kicad:Diode_THT/D_DO-41_SOD81_P10.16mm_Horizontal",
+          "D_melf": "pack Diode_SMD/D_MELF turn 180",
+          "D_minimelf": "pack Diode_SMD/D_MiniMELF turn 180",
+          "D_sma": "pack Diode_SMD/D_SMA turn 180",
+          "D_smb": "pack Diode_SMD/D_SMB turn 180",
+          "D_smc": "pack Diode_SMD/D_SMC turn 180",
+          "D_sod123": "pack Diode_SMD/D_SOD-123 turn 180",
+          "D_sod323": "pack Diode_SMD/D_SOD-323 turn 180",
+          "D_sod523": "pack Diode_SMD/D_SOD-523 turn 180",
+          "LED_blue": "pack LED_SMD/LED_0603_1608Metric turn 180",
+          "LED_green": "pack LED_SMD/LED_0603_1608Metric turn 180",
+          "LED_orange": "pack LED_SMD/LED_1206_3216Metric turn 180",
+          "LED_red": "pack LED_SMD/LED_0603_1608Metric turn 180",
+          "LED_white": "pack LED_SMD/LED_0603_1608Metric turn 180",
+          "LED_yellow": "pack LED_SMD/LED_0603_1608Metric turn 180",
+          "LED3MM": "kicad:LED_THT/LED_D3.0mm",
+          "LED5050": "pack LED_SMD/LED_RGB_5050-6 turn 0",
+          "LED5MM": "kicad:LED_THT/LED_D5.0mm",
+          "Q_SOT23": "pack Package_TO_SOT_SMD/SOT-23 turn 0",
+          "Q_SOT89": "pack Package_TO_SOT_SMD/SOT-89-3 turn 0",
+          "Q_TO92": "pack Package_TO_SOT_THT/TO-92 turn 0",
+          "U_dip8": "pack Package_DIP/DIP-8_W7.62mm turn 0",
+          "U_DPAK": "pack Package_TO_SOT_SMD/TO-252-2 turn 0",
+          "U_lqfp48": "pack Package_QFP/LQFP-48_7x7mm_P0.5mm turn 0",
+          "U_msop8": "built-in",
+          "U_qfn32": "pack Package_DFN_QFN/QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm turn 0",
+          "U_soic8": "pack Package_SO/SOIC-8_3.9x4.9mm_P1.27mm turn 0",
+          "U_SOT223": "pack Package_TO_SOT_SMD/SOT-223 turn 0",
+          "U_sot363": "pack Package_TO_SOT_SMD/SOT-363_SC-70-6 turn 0",
+          "U_TO220": "pack Package_TO_SOT_THT/TO-220-3_Vertical turn 0",
+          "U_tssop16": "built-in",
+          "WS2812B": "kicad:LED_SMD/LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm"
+        }
+      }
+    },
+    "part-sweep-smd-passives": {
+      "settleBudget": 20000,
+      "circuit": {
+        "errors": {},
+        "pcbTrace": 0,
+        "pcbVia": 0,
+        "routeSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "schematicSheets": 0,
+        "cadComponents": 25
+      },
+      "board": {
+        "rendered": true,
+        "componentsWithoutBody": [],
+        "issues": {
+          "warning": 52
+        },
+        "modelSources": {
+          "C0201": "pack Capacitor_SMD/C_0201_0603Metric turn 0",
+          "C0402": "pack Capacitor_SMD/C_0402_1005Metric turn 0",
+          "C0603": "pack Capacitor_SMD/C_0603_1608Metric turn 0",
+          "C0805": "pack Capacitor_SMD/C_0805_2012Metric turn 0",
+          "C1206": "pack Capacitor_SMD/C_1206_3216Metric turn 0",
+          "C1210": "pack Capacitor_SMD/C_1210_3225Metric turn 0",
+          "C1812": "pack Capacitor_SMD/C_1812_4532Metric turn 0",
+          "CELEC": "kicad:Capacitor_SMD/CP_Elec_6.3x5.4",
+          "CTANT": "built-in",
+          "F1206": "pack Fuse/Fuse_1206_3216Metric turn 0",
+          "L0402": "pack Inductor_SMD/L_0402_1005Metric turn 0",
+          "L0603": "pack Inductor_SMD/L_0603_1608Metric turn 0",
+          "L0805": "pack Inductor_SMD/L_0805_2012Metric turn 0",
+          "L1206": "pack Inductor_SMD/L_1206_3216Metric turn 0",
+          "LSRN4018": "kicad:Inductor_SMD/L_Bourns-SRN4018",
+          "LSRN6045": "kicad:Inductor_SMD/L_Bourns_SRN6045TA",
+          "LXAL7070": "kicad:Inductor_SMD/L_Coilcraft_XAL7070-XXX",
+          "R0201": "pack Resistor_SMD/R_0201_0603Metric turn 0",
+          "R0402": "pack Resistor_SMD/R_0402_1005Metric turn 0",
+          "R0603": "pack Resistor_SMD/R_0603_1608Metric turn 0",
+          "R0805": "pack Resistor_SMD/R_0805_2012Metric turn 0",
+          "R1206": "pack Resistor_SMD/R_1206_3216Metric turn 0",
+          "R1210": "pack Resistor_SMD/R_1210_3225Metric turn 0",
+          "R2010": "pack Resistor_SMD/R_2010_5025Metric turn 0",
+          "R2512": "pack Resistor_SMD/R_2512_6332Metric turn 0"
+        }
+      }
+    },
+    "part-sweep-tht-passives": {
+      "settleBudget": 20000,
+      "circuit": {
+        "errors": {
+          "pcb_missing_footprint_error": 1
+        },
+        "pcbTrace": 0,
+        "pcbVia": 0,
+        "routeSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "schematicSheets": 0,
+        "cadComponents": 11
+      },
+      "board": {
+        "rendered": true,
+        "componentsWithoutBody": ["BAT1"],
+        "issues": {
+          "error": 1,
+          "warning": 32
+        },
+        "modelSources": {
+          "BAT1": "none",
+          "BZ1": "kicad:Buzzer_Beeper/Buzzer_12x9.5RM7.6",
+          "CEL5": "kicad:Capacitor_THT/CP_Radial_D5.0mm_P2.00mm",
+          "CEL8": "kicad:Capacitor_THT/CP_Radial_D8.0mm_P3.50mm",
+          "CELECFP": "built-in",
+          "CRADIAL": "pack Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P5.00mm turn 0",
+          "RAXIAL": "pack Resistor_THT/R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical turn 0",
+          "RDIN0207": "kicad:Resistor_THT/R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+          "RV1": "built-in",
+          "X3225": "kicad:Crystal/Crystal_SMD_3225-4Pin_3.2x2.5mm",
+          "XHC49": "pack Crystal/Crystal_HC49-U_Vertical turn 0"
         }
       }
     }

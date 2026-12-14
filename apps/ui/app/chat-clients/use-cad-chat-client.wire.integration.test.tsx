@@ -1,6 +1,7 @@
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { commandPayloads } from '@taucad/agent-host/wire';
+import { commandPayloads, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { ChatSnapshot, ContextPayload, MyUIMessage } from '@taucad/chat';
 import { resolveKernel } from '@taucad/types/constants';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
@@ -104,7 +105,7 @@ const renderClient = (): ReturnType<typeof renderHook<ReturnType<typeof useCadCh
 
 /** The host command this chat's admission composes for a fresh turn. */
 const admittedCommand = async () => {
-  const admit = chatTurnAdmit({ routeKey: 'proj_integration', chatId: 'chat_integration' });
+  const admit = chatTurnAdmit({ routeKey: 'proj_integration', chatId: testChatId('chat_integration') });
   expect(admit).toBeDefined();
   const turn = await admit!({ kind: 'regenerate' });
   const { command } = turn.request;
@@ -206,7 +207,7 @@ describe('useCadChatClient host admission integration', () => {
     expect(command.payload.config).toMatchObject({
       model: { id: 'openai-gpt-5.5', providerKind: 'openai' },
     });
-    expect(command.commandId).toBe(command.payload.runId);
+    expect(command.commandId).toBe(startCommandIdOf(command.payload.runId));
   });
 
   it('should include snapshot and contextPayload in the host Start config', async () => {

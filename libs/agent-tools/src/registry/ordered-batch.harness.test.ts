@@ -32,6 +32,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { createProviderRpcFileSystem } from '#registry/provider-file-system.js';
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { scriptedTransport } from '#registry/tau-host.fixture.js';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 const digestOf = (content: string): string => `sha256:${createHash('sha256').update(content).digest('hex')}`;
 const closure = (content: string) => ({ entry: 'main.ts', files: { 'main.ts': digestOf(content) } });
@@ -117,7 +118,7 @@ describe('one response through the chat tool registry', () => {
     };
     const transport = scriptedTransport([{ toolCalls: options.calls.map((call) => ({ ...call })) }, { text: 'Done.' }]);
     const session = await createAgentSession({
-      chatId: 'chat-ordered',
+      chatId: chatIdSchema.parse('chat-ordered'),
       runId: 'run-ordered',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'You are the ordered batch fixture.',
@@ -141,7 +142,11 @@ describe('one response through the chat tool registry', () => {
       ),
     });
     try {
-      const outcome = await session.prompt({ id: 'turn-1', role: 'user', content: 'Change the model and check it.' });
+      const outcome = await session.prompt({
+        id: messageIdSchema.parse('turn-1'),
+        role: 'user',
+        content: 'Change the model and check it.',
+      });
       const snapshot = await session.snapshot();
       expect(outcome).toEqual({ outcome: 'completed' });
       expect(transport.requests).toHaveLength(2);

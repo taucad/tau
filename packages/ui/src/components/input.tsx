@@ -42,7 +42,7 @@ const phoneFieldOutlineClass = 'max-md:border max-md:shape-round';
  * ```
  */
 const inputVariants = cva(
-  'flex w-full min-w-0 text-sm transition-[box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:text-base focus-visible:focus-outline',
+  'flex w-full min-w-0 text-sm transition-[box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 max-md:text-base pointer-coarse:text-base focus-visible:focus-outline',
   {
     variants: {
       variant: {
@@ -95,7 +95,7 @@ function Input({
   ...properties
 }: React.ComponentProps<'input'> &
   VariantProps<typeof inputVariants> & {
-    /** Its drawn height at phone width: `control` (36px, the default) or `chrome` (44px). Defaults to its container's. */
+    /** Its phone-width slot: `control` (the default) or `chrome`; both draw the one 36px field. Defaults to its container's. */
     readonly controlSize?: ControlSize;
     /** Its drawn height from `md` up: `default` (32px) or `dense` (28px under a fine pointer). */
     readonly fieldSize?: FieldSize;

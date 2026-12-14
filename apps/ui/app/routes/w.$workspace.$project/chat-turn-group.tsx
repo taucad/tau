@@ -60,7 +60,8 @@ export const ChatTurnGroup = memo(function ({
           />
         </ChatMessageBoundary>
       ))}
-      {/* The latest turn ends on its live line until its answer streams and draws the line itself. */}
+      {/* The latest turn's standalone live line: the only place it is drawn, unless the answer's trailing thought or
+       * tool row holds it (`selectLiveLine`). A message that draws nothing yet never takes the line with it. */}
       {isLast ? <ChatMessagePlanning className='mx-4' /> : null}
       {isLast ? <ChatError className='mx-4' /> : null}
     </div>

@@ -9,7 +9,7 @@ import { createTauCloudGatewayModelTransport } from '@taucad/agent-host';
 import { createActor } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectionFact, KnownProjectionEvent, AgentChannelClient } from '@taucad/agent-host';
-import type { AgentWireProtocol, CatchUpFrame, ReadAnswer } from '@taucad/agent-host/wire';
+import type { AgentWireProtocol, CatchUpFrame, ChatId, ReadAnswer } from '@taucad/agent-host/wire';
 import { catchUpFrameSchema, agentWireVersion, agentWireProtocolSchemas } from '@taucad/agent-host/wire';
 import { createAgentChannelClient, serveAgentWorkerChannel } from '@taucad/agent-host/channel-client';
 import { createAgentHostClient } from '#services/agent-host-client.js';
@@ -18,6 +18,7 @@ import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chunksOf, chatProjectionLogic } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment, remoteReadRetryMilliseconds } from '#chat-clients/_internal/host-attachment.js';
+import { testChatId, testMessageId } from '#services/agent-ids.fixture.js';
 
 const healthy = { historyIntact: true, newerHistory: false, quarantined: false };
 const lifecycleFact = (
@@ -29,7 +30,7 @@ const lifecycleFact = (
   effect: { type: 'run.lifecycle', state },
 });
 
-const writerOwnedCatchUp = async function* ({ chatId }: { chatId: string }): AsyncIterable<CatchUpFrame> {
+const writerOwnedCatchUp = async function* ({ chatId }: { chatId: ChatId }): AsyncIterable<CatchUpFrame> {
   yield { type: 'refused', answer: { status: 'refused', chatId, reason: 'writer-owned' } };
 };
 
@@ -42,7 +43,7 @@ describe('hostAttachment', () => {
     vi.restoreAllMocks();
   });
   it('should recapture a followed generation reset over the real channel without ordinary page replay', async () => {
-    const chatId = 'recaptured';
+    const chatId = testChatId('recaptured');
     const root = await mkdtemp(join(tmpdir(), 'tau-attachment-recapture-'));
     const directory = join(root, '.tau', 'chats', chatId);
     const path = join(directory, 'events.jsonl');
@@ -54,7 +55,7 @@ describe('hostAttachment', () => {
         logRow(index + 1, {
           runId: 'new-run',
           type: 'message.appended',
-          message: { id: `reply-${index}`, role: 'assistant', content: `Replacement ${index}` },
+          message: { id: testMessageId(`reply-${index}`), role: 'assistant', content: `Replacement ${index}` },
         }),
       ),
       lifecycleRow(256, 'completed', 'new-run'),
@@ -184,7 +185,7 @@ describe('hostAttachment', () => {
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         onStatus,
         connect: async () => ({ catchUp, read: vi.fn(), subscribe, subscribeLive, close: async () => undefined }),
@@ -197,7 +198,7 @@ describe('hostAttachment', () => {
       const oldReader = subscribe.mock.calls[0]![3]!;
       oldReader({
         status: 'batch',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'first-writer',
         sourceHealth: healthy,
         cursor: 0,
@@ -205,27 +206,27 @@ describe('hostAttachment', () => {
         endCursor: 1,
         events: [lifecycleRow(0, 'completed', 'old-run')],
       });
-      deliverLive?.('chat_1', {
+      deliverLive?.(testChatId('chat_1'), {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'new-writer',
         runId: 'run_1',
-        messageId: 'new-reply',
+        messageId: testMessageId('new-reply'),
         contentIndex: 0,
         delta: 'first live prefix',
         offset: 0,
       });
-      oldReader({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' });
+      oldReader({ status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' });
       await vi.waitFor(() => {
         expect(subscribe).toHaveBeenCalledTimes(2);
       });
-      expect(subscribe.mock.calls[1]![0]).toEqual({ chatId: 'chat_1', cursor: 0 });
+      expect(subscribe.mock.calls[1]![0]).toEqual({ chatId: testChatId('chat_1'), cursor: 0 });
       expect(stoppedReaders[0]).toHaveBeenCalledOnce();
       const freshBase = projection.getSnapshot().context;
       // A callback retained by the retired consumer cannot publish or initiate another capture.
       oldReader({
         status: 'batch',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'first-writer',
         sourceHealth: healthy,
         cursor: 0,
@@ -237,7 +238,7 @@ describe('hostAttachment', () => {
       const writerReader = subscribe.mock.calls[1]![3]!;
       writerReader({
         status: 'batch',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'new-writer',
         sourceHealth: healthy,
         cursor: 0,
@@ -249,7 +250,7 @@ describe('hostAttachment', () => {
         expect.objectContaining({ type: 'text-delta', delta: 'first live prefix' }),
       );
       // The writer can finish while the reader is paging its in-memory history.
-      writerReader({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' });
+      writerReader({ status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' });
       await vi.waitFor(() => {
         expect(subscribe).toHaveBeenCalledTimes(3);
       });
@@ -286,7 +287,7 @@ describe('hostAttachment', () => {
       const onStatus = vi.fn();
       const actor = createActor(hostAttachment, {
         input: {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           projection,
           onStatus,
           connect: async () => ({ catchUp, read: vi.fn(), subscribe, close: async () => undefined }),
@@ -302,7 +303,7 @@ describe('hostAttachment', () => {
           cause === 'generation-at-zero'
             ? {
                 status: 'batch',
-                chatId: 'chat_1',
+                chatId: testChatId('chat_1'),
                 sourceGeneration: 'replacement-empty',
                 sourceHealth: healthy,
                 cursor: 0,
@@ -310,7 +311,7 @@ describe('hostAttachment', () => {
                 endCursor: 0,
                 events: [],
               }
-            : { status: 'refused', chatId: 'chat_1', reason: cause };
+            : { status: 'refused', chatId: testChatId('chat_1'), reason: cause };
         subscribe.mock.calls[0]![3]!(answer);
         await vi.waitFor(() => {
           expect(catchUp).toHaveBeenCalledTimes(2);
@@ -401,7 +402,7 @@ describe('hostAttachment', () => {
     const connect = vi.fn(async () => client);
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
-      input: { chatId: 'chat_1', projection, connect, onStatus },
+      input: { chatId: testChatId('chat_1'), projection, connect, onStatus },
     }).start();
     try {
       await vi.waitFor(() => {
@@ -459,7 +460,7 @@ describe('hostAttachment', () => {
       const onStatus = vi.fn();
       const actor = createActor(hostAttachment, {
         input: {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           projection,
           onStatus,
           connect: async () => ({ read, catchUp, subscribe, close: async () => undefined }),
@@ -469,13 +470,13 @@ describe('hostAttachment', () => {
         await vi.waitFor(() => {
           expect(read).toHaveBeenCalledOnce();
         });
-        expect(read).toHaveBeenCalledWith({ chatId: 'chat_1', ...original.ledger.position });
+        expect(read).toHaveBeenCalledWith({ chatId: testChatId('chat_1'), ...original.ledger.position });
         expect(onStatus).not.toHaveBeenCalledWith({ type: 'attachment.attached' });
         expect(subscribe).not.toHaveBeenCalled();
         const damaged = { historyIntact: false, newerHistory: false, quarantined: true };
         observation.resolve({
           status: 'batch',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           sourceGeneration: 'retained',
           sourceHealth: damaged,
           cursor,
@@ -490,7 +491,7 @@ describe('hostAttachment', () => {
         expect(projection.getSnapshot().context.sourceHealth).toEqual(damaged);
         expect(projection.getSnapshot().context.ledger.historyIntact).toBe(false);
         expect(subscribe).toHaveBeenCalledWith(
-          { chatId: 'chat_1', ...original.ledger.position, sourceHealth: damaged },
+          { chatId: testChatId('chat_1'), ...original.ledger.position, sourceHealth: damaged },
           expect.any(Function),
           expect.any(Function),
           expect.any(Function),
@@ -522,10 +523,10 @@ describe('hostAttachment', () => {
       const read = vi.fn(
         async (): Promise<ReadAnswer> =>
           mismatch === 'identity-mismatch' || mismatch === 'cursor-ahead'
-            ? { status: 'refused', chatId: 'chat_1', reason: mismatch }
+            ? { status: 'refused', chatId: testChatId('chat_1'), reason: mismatch }
             : {
                 status: 'batch',
-                chatId: mismatch === 'chat' ? 'other-chat' : 'chat_1',
+                chatId: testChatId(mismatch === 'chat' ? 'other-chat' : 'chat_1'),
                 sourceGeneration: mismatch === 'generation' ? 'replacement' : 'retained',
                 sourceHealth: healthy,
                 cursor: mismatch === 'cursor' ? 1 : 0,
@@ -548,7 +549,7 @@ describe('hostAttachment', () => {
       const onStatus = vi.fn();
       const actor = createActor(hostAttachment, {
         input: {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           projection,
           onStatus,
           connect: async () => ({ read, catchUp, subscribe, close: async () => undefined }),
@@ -592,10 +593,10 @@ describe('hostAttachment', () => {
       });
       const read = vi
         .fn<AgentHostClient['read']>()
-        .mockResolvedValueOnce({ status: 'refused', chatId: 'chat_1', reason })
+        .mockResolvedValueOnce({ status: 'refused', chatId: testChatId('chat_1'), reason })
         .mockResolvedValue({
           status: 'batch',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           sourceGeneration: 'retained',
           sourceHealth: healthy,
           cursor: 0,
@@ -609,7 +610,7 @@ describe('hostAttachment', () => {
       const onStatus = vi.fn();
       const actor = createActor(hostAttachment, {
         input: {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           projection,
           onStatus,
           connect: async () => ({ read, catchUp, subscribe, subscribeLive, close: async () => undefined }),
@@ -664,7 +665,7 @@ describe('hostAttachment', () => {
     const read = vi.fn(
       async (): Promise<ReadAnswer> => ({
         status: 'batch',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'retained',
         sourceHealth: healthy,
         cursor: 1,
@@ -678,7 +679,7 @@ describe('hostAttachment', () => {
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         onStatus,
         connect: async () => ({ read, catchUp, subscribe, close: async () => undefined }),
@@ -694,7 +695,7 @@ describe('hostAttachment', () => {
       expect(onStatus).not.toHaveBeenCalledWith({ type: 'attachment.attached' });
       subscribe.mock.calls[0]?.[3]?.({
         status: 'batch',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'retained',
         sourceHealth: healthy,
         cursor: 17,
@@ -726,7 +727,7 @@ describe('hostAttachment', () => {
         type: 'page',
         answer: {
           status: 'batch',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           sourceGeneration: 'grown',
           cursor: 0,
           nextCursor: 2,
@@ -744,7 +745,7 @@ describe('hostAttachment', () => {
     const subscribe = vi.fn<AgentHostClient['subscribe']>(() => vi.fn());
     const farPage: ReadAnswer = {
       status: 'batch',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       sourceGeneration: 'grown',
       sourceHealth: healthy,
       cursor: 0,
@@ -762,7 +763,7 @@ describe('hostAttachment', () => {
     });
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         connect: async () => ({ read, catchUp, subscribe, close: async () => undefined }),
       },
@@ -779,7 +780,11 @@ describe('hostAttachment', () => {
       expect(catchUp).toHaveBeenCalledTimes(2);
       expect(projection.getSnapshot().context.ledger.position.cursor).toBe(2);
       expect(projection.getSnapshot().context.ledger.runs['run_1']?.lifecycle).toBe('completed');
-      expect(subscribe.mock.calls[1]?.[0]).toMatchObject({ chatId: 'chat_1', cursor: 2, sourceGeneration: 'grown' });
+      expect(subscribe.mock.calls[1]?.[0]).toMatchObject({
+        chatId: testChatId('chat_1'),
+        cursor: 2,
+        sourceGeneration: 'grown',
+      });
       // The first page ended inside a turn; it was never published, so the chat never showed that turn running.
       expect(published).not.toContain(16);
     } finally {
@@ -809,7 +814,7 @@ describe('hostAttachment', () => {
       const onStatus = vi.fn();
       const actor = createActor(hostAttachment, {
         input: {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           projection,
           onStatus,
           connect: async () => ({ read, catchUp: writerOwnedCatchUp, subscribe, close: async () => undefined }),
@@ -827,7 +832,7 @@ describe('hostAttachment', () => {
         const retired = projection.getSnapshot().context;
         observation.resolve({
           status: 'batch',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           sourceGeneration: 'retained',
           sourceHealth: healthy,
           cursor: 0,
@@ -863,7 +868,7 @@ describe('hostAttachment', () => {
     };
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_empty',
+        chatId: testChatId('chat_empty'),
         projection,
         onStatus,
         connect: async () => ({ catchUp, read: vi.fn(), subscribe, close: async () => undefined }),
@@ -874,7 +879,7 @@ describe('hostAttachment', () => {
         expect(subscribe).toHaveBeenCalledOnce();
       });
       expect(subscribe).toHaveBeenCalledWith(
-        { chatId: 'chat_empty', cursor: 0, sourceGeneration: 'empty-source', sourceHealth: healthy },
+        { chatId: testChatId('chat_empty'), cursor: 0, sourceGeneration: 'empty-source', sourceHealth: healthy },
         expect.any(Function),
         expect.any(Function),
         expect.any(Function),
@@ -909,7 +914,7 @@ describe('hostAttachment', () => {
           type: 'page',
           answer: {
             status: 'batch',
-            chatId: 'chat_1',
+            chatId: testChatId('chat_1'),
             sourceGeneration: 'new-source',
             cursor: 0,
             nextCursor: 1,
@@ -919,11 +924,17 @@ describe('hostAttachment', () => {
         };
         switch (ending) {
           case 'refused': {
-            yield { type: 'refused', answer: { status: 'refused', chatId: 'chat_1', reason: 'unreadable' } };
+            yield {
+              type: 'refused',
+              answer: { status: 'refused', chatId: testChatId('chat_1'), reason: 'unreadable' },
+            };
             break;
           }
           case 'writer-after-page': {
-            yield { type: 'refused', answer: { status: 'refused', chatId: 'chat_1', reason: 'writer-owned' } };
+            yield {
+              type: 'refused',
+              answer: { status: 'refused', chatId: testChatId('chat_1'), reason: 'writer-owned' },
+            };
             break;
           }
           case 'wrong-source': {
@@ -946,13 +957,17 @@ describe('hostAttachment', () => {
       };
       const actor = createActor(hostAttachment, {
         input: {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           projection,
           onStatus,
           connect: async () => ({
             catchUp,
             read: vi.fn(
-              async (): Promise<ReadAnswer> => ({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' }),
+              async (): Promise<ReadAnswer> => ({
+                status: 'refused',
+                chatId: testChatId('chat_1'),
+                reason: 'identity-mismatch',
+              }),
             ),
             subscribe,
             close: async () => undefined,
@@ -990,7 +1005,7 @@ describe('hostAttachment', () => {
             type: 'page',
             answer: {
               status: 'batch',
-              chatId: 'chat_1',
+              chatId: testChatId('chat_1'),
               sourceGeneration: 'held-source',
               cursor: 0,
               nextCursor: 1,
@@ -1017,7 +1032,7 @@ describe('hostAttachment', () => {
       const onStatus = vi.fn();
       const actor = createActor(hostAttachment, {
         input: {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           projection,
           onStatus,
           connect: async () => ({ catchUp, read: vi.fn(), subscribe, close: async () => undefined }),
@@ -1056,13 +1071,16 @@ describe('hostAttachment', () => {
     const projection = createActor(chatProjectionLogic).start();
     const original = projection.getSnapshot().context;
     const catchUp = vi.fn(async function* (): AsyncIterable<CatchUpFrame> {
-      yield { type: 'refused', answer: { status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' } };
+      yield {
+        type: 'refused',
+        answer: { status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' },
+      };
     });
     const subscribe = vi.fn(() => vi.fn());
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         onStatus,
         connect: async () => ({ catchUp, read: vi.fn(), subscribe, close: async () => undefined }),
@@ -1101,14 +1119,17 @@ describe('hostAttachment', () => {
     const catchUp = vi.fn(async function* (): AsyncIterable<CatchUpFrame> {
       attempt += 1;
       if (attempt === 1) {
-        yield { type: 'refused', answer: { status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' } };
+        yield {
+          type: 'refused',
+          answer: { status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' },
+        };
         return;
       }
       yield {
         type: 'page',
         answer: {
           status: 'batch',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           sourceGeneration: 'replacement',
           cursor: 0,
           nextCursor: 1,
@@ -1127,12 +1148,16 @@ describe('hostAttachment', () => {
     const subscribe = vi.fn(() => vi.fn());
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         connect: async () => ({
           catchUp,
           read: vi.fn(
-            async (): Promise<ReadAnswer> => ({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' }),
+            async (): Promise<ReadAnswer> => ({
+              status: 'refused',
+              chatId: testChatId('chat_1'),
+              reason: 'identity-mismatch',
+            }),
           ),
           subscribe,
           close: async () => undefined,
@@ -1162,18 +1187,21 @@ describe('hostAttachment', () => {
     const release = Promise.withResolvers<void>();
     const catchUp = vi.fn(async function* (): AsyncIterable<CatchUpFrame> {
       if (catchUp.mock.calls.length > 1) {
-        yield { type: 'refused', answer: { status: 'refused', chatId: 'chat_1', reason: 'writer-owned' } };
+        yield { type: 'refused', answer: { status: 'refused', chatId: testChatId('chat_1'), reason: 'writer-owned' } };
         return;
       }
       await release.promise;
-      yield { type: 'refused', answer: { status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' } };
+      yield {
+        type: 'refused',
+        answer: { status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' },
+      };
     });
     let deliverLive: Parameters<AgentHostClient['subscribeLive']>[1] | undefined;
     const subscribe = vi.fn((...parameters: Parameters<AgentHostClient['subscribe']>) => {
       parameters[3]?.({
         status: 'batch',
         sourceHealth: healthy,
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'writer-source',
         cursor: 0,
         nextCursor: 2,
@@ -1185,7 +1213,7 @@ describe('hostAttachment', () => {
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         onStatus,
         connect: async () => ({
@@ -1204,12 +1232,12 @@ describe('hostAttachment', () => {
       await vi.waitFor(() => {
         expect(catchUp).toHaveBeenCalledOnce();
       });
-      deliverLive?.('chat_1', {
+      deliverLive?.(testChatId('chat_1'), {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'writer-source',
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'only first prefix',
         offset: 0,
@@ -1251,7 +1279,7 @@ describe('hostAttachment', () => {
         type: 'page',
         answer: {
           status: 'batch',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           sourceGeneration: 'new-source',
           cursor: 0,
           nextCursor: 2,
@@ -1276,13 +1304,17 @@ describe('hostAttachment', () => {
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         onStatus,
         connect: async () => ({
           catchUp,
           read: vi.fn(
-            async (): Promise<ReadAnswer> => ({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' }),
+            async (): Promise<ReadAnswer> => ({
+              status: 'refused',
+              chatId: testChatId('chat_1'),
+              reason: 'identity-mismatch',
+            }),
           ),
           subscribe,
           subscribeLive: (_chatId: string, listener: Parameters<AgentHostClient['subscribeLive']>[1]) => {
@@ -1310,12 +1342,12 @@ describe('hostAttachment', () => {
         ],
       });
       const latestRemote = projection.getSnapshot().context.remote;
-      deliverLive?.('chat_1', {
+      deliverLive?.(testChatId('chat_1'), {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'new-source',
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'held live prefix',
         offset: 0,
@@ -1332,7 +1364,7 @@ describe('hostAttachment', () => {
       );
       expect(subscribe).toHaveBeenCalledWith(
         {
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           cursor: 2,
           sourceGeneration: 'new-source',
           sourceHealth: healthy,
@@ -1357,7 +1389,7 @@ describe('hostAttachment', () => {
           status: 'batch',
           sourceHealth: healthy,
           sourceGeneration: 'old-writer',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           cursor: 0,
           nextCursor: 0,
           endCursor: 0,
@@ -1365,7 +1397,7 @@ describe('hostAttachment', () => {
         });
         fixture.live('new-writer', 'run_1', 'early prefix');
         expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
-        fixture.answer({ status: 'refused', chatId: 'chat_1', reason: refusal });
+        fixture.answer({ status: 'refused', chatId: testChatId('chat_1'), reason: refusal });
         if (refusal !== 'owner-fenced') {
           await fixture.waitForReader(2);
         }
@@ -1401,7 +1433,7 @@ describe('hostAttachment', () => {
         expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
         expect(fixture.liveSubscriptions()).toBe(1);
         if (conflict === 'source') {
-          fixture.answer({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' });
+          fixture.answer({ status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' });
           await fixture.waitForReader(2);
         }
         if (conflict === 'source') {
@@ -1410,7 +1442,7 @@ describe('hostAttachment', () => {
           fixture.answer({
             status: 'batch',
             sourceHealth: healthy,
-            chatId: 'chat_1',
+            chatId: testChatId('chat_1'),
             sourceGeneration: 'writer-1',
             cursor: 2,
             nextCursor: 4,
@@ -1438,7 +1470,7 @@ describe('hostAttachment', () => {
       fixture.admit('writer-1');
       fixture.live('writer-2', 'run_1', 'new writer');
       expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
-      fixture.answer({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' });
+      fixture.answer({ status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' });
       await fixture.waitForReader(2);
       fixture.admit('writer-2');
       expect(chunksOf(fixture.projection.getSnapshot().context.live?.chunks)).toContainEqual(
@@ -1471,9 +1503,9 @@ describe('hostAttachment', () => {
         type: 'live',
         event: {
           type: 'text-delta',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           runId: 'run_1',
-          messageId: 'assistant-1',
+          messageId: testMessageId('assistant-1'),
           contentIndex: 0,
           delta: 'replacement',
         },
@@ -1494,7 +1526,7 @@ describe('hostAttachment', () => {
         status: 'batch',
         sourceHealth: healthy,
         sourceGeneration: 'writer-1',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         cursor: 0,
         nextCursor: 0,
         endCursor: 0,
@@ -1518,13 +1550,13 @@ describe('hostAttachment', () => {
         status: 'batch',
         sourceHealth: healthy,
         sourceGeneration: 'writer-1',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         cursor: 2,
         nextCursor: 3,
         endCursor: 3,
         events: [lifecycleRow(2, 'completed')],
       });
-      fixture.answer({ status: 'refused', chatId: 'chat_1', reason: 'identity-mismatch' });
+      fixture.answer({ status: 'refused', chatId: testChatId('chat_1'), reason: 'identity-mismatch' });
       await fixture.waitForReader(2);
       fixture.admit('writer-2');
       fixture.live('writer-2', 'run_1', 'replacement');
@@ -1545,7 +1577,7 @@ describe('hostAttachment', () => {
         expect(fixture.projection.getSnapshot().context.live).toBeUndefined();
         switch (boundary) {
           case 'unreadable': {
-            fixture.answer({ status: 'refused', chatId: 'chat_1', reason: 'unreadable' });
+            fixture.answer({ status: 'refused', chatId: testChatId('chat_1'), reason: 'unreadable' });
             break;
           }
           case 'detach': {
@@ -1599,7 +1631,7 @@ describe('hostAttachment', () => {
     let onLive: Parameters<AgentHostClient['subscribeLive']>[1] | undefined;
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         connect: async () => ({
           catchUp: writerOwnedCatchUp,
@@ -1620,12 +1652,12 @@ describe('hostAttachment', () => {
       await vi.waitFor(() => {
         expect(onLive).toBeDefined();
       });
-      onLive?.('chat_1', {
+      onLive?.(testChatId('chat_1'), {
         type: 'thinking-delta',
         sourceGeneration: 'writer-1',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
-        messageId: 'assistant-1',
+        messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'Projection reasoning alpha.',
         offset: 0,
@@ -1635,7 +1667,7 @@ describe('hostAttachment', () => {
         status: 'batch',
         sourceHealth: healthy,
         sourceGeneration: 'writer-1',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         cursor: 0,
         nextCursor: 2,
         endCursor: 2,
@@ -1664,7 +1696,7 @@ describe('hostAttachment', () => {
           status: 'batch',
           sourceHealth: healthy,
           sourceGeneration: 'writer-1',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           cursor: 0,
           nextCursor: 2,
           endCursor: 2,
@@ -1675,7 +1707,7 @@ describe('hostAttachment', () => {
     });
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         connect: async () => ({
           catchUp: writerOwnedCatchUp,
           read: vi.fn(),
@@ -1692,14 +1724,14 @@ describe('hostAttachment', () => {
     const delta = {
       type: 'text-delta',
       sourceGeneration: 'writer-1',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       runId: 'run_1',
-      messageId: 'assistant-1',
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       offset: 0,
     } as const;
-    onLive?.('chat_1', delta);
+    onLive?.(testChatId('chat_1'), delta);
     expect(chunksOf(projection.getSnapshot().context.live?.chunks)).toContainEqual(
       expect.objectContaining({
         type: 'text-delta',
@@ -1708,7 +1740,7 @@ describe('hostAttachment', () => {
     );
     actor.stop();
     expect(stopLive).toHaveBeenCalledOnce();
-    onLive?.('chat_1', { ...delta, delta: ' after stop' });
+    onLive?.(testChatId('chat_1'), { ...delta, delta: ' after stop' });
     expect(projection.getSnapshot().context.live).toBeUndefined();
     projection.stop();
   });
@@ -1724,7 +1756,7 @@ describe('hostAttachment', () => {
           status: 'batch',
           sourceHealth: healthy,
           sourceGeneration: 'writer-1',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           cursor: 0,
           nextCursor: 2,
           endCursor: 2,
@@ -1735,7 +1767,7 @@ describe('hostAttachment', () => {
     });
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         connect: async () => ({
           catchUp: writerOwnedCatchUp,
@@ -1752,12 +1784,12 @@ describe('hostAttachment', () => {
     await vi.waitFor(() => {
       expect(projection.getSnapshot().context.ledger.position.cursor).toBe(2);
     });
-    onLive?.('chat_1', {
+    onLive?.(testChatId('chat_1'), {
       type: 'text-delta',
       sourceGeneration: 'writer-1',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       runId: 'run_1',
-      messageId: 'assistant-1',
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       offset: 0,
@@ -1767,7 +1799,7 @@ describe('hostAttachment', () => {
       status: 'batch',
       sourceHealth: healthy,
       sourceGeneration: 'writer-1',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       cursor: 2,
       nextCursor: 4,
       endCursor: 4,
@@ -1780,7 +1812,7 @@ describe('hostAttachment', () => {
           runId: 'run_1',
           type: 'message.appended',
           message: {
-            id: 'assistant-1',
+            id: testMessageId('assistant-1'),
             role: 'assistant',
             content: [{ type: 'text', text: 'Partial' }],
           },
@@ -1809,7 +1841,7 @@ describe('hostAttachment', () => {
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         projection,
         onStatus,
         connect: async () => ({
@@ -1821,7 +1853,7 @@ describe('hostAttachment', () => {
                 status: 'batch',
                 sourceHealth: healthy,
                 sourceGeneration: 'writer-1',
-                chatId: 'chat_1',
+                chatId: testChatId('chat_1'),
                 cursor: 0,
                 nextCursor: 2,
                 endCursor: 2,
@@ -1846,12 +1878,12 @@ describe('hostAttachment', () => {
     await vi.waitFor(() => {
       expect(projection.getSnapshot().context.ledger.position.cursor).toBe(2);
     });
-    onLive?.('chat_1', {
+    onLive?.(testChatId('chat_1'), {
       type: 'text-delta',
       sourceGeneration: 'writer-1',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       runId: 'run_1',
-      messageId: 'assistant-1',
+      messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
       offset: 0,
@@ -1868,14 +1900,14 @@ describe('hostAttachment', () => {
     const onStatus = vi.fn();
     const subscribe = vi.fn((...parameters: Parameters<AgentHostClient['subscribe']>) => {
       queueMicrotask(() => {
-        parameters[3]?.({ status: 'refused', chatId: 'chat_1', reason: 'unreadable' });
+        parameters[3]?.({ status: 'refused', chatId: testChatId('chat_1'), reason: 'unreadable' });
         parameters[2]?.();
       });
       return vi.fn();
     });
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         connect: async () => ({ catchUp: writerOwnedCatchUp, read: vi.fn(), subscribe, close: async () => undefined }),
         projection,
         onStatus,
@@ -1897,7 +1929,7 @@ describe('hostAttachment', () => {
     });
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         connect: async () => ({
           // oxlint-disable-next-line require-yield -- the read fails before its first frame.
           async *catchUp() {
@@ -1951,7 +1983,7 @@ describe('hostAttachment', () => {
           status: 'batch',
           sourceHealth: healthy,
           sourceGeneration: 'writer-1',
-          chatId: 'chat_idle',
+          chatId: testChatId('chat_idle'),
           cursor: 0,
           nextCursor: 0,
           endCursor: 0,
@@ -1963,7 +1995,7 @@ describe('hostAttachment', () => {
     const onStatus = vi.fn();
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_idle',
+        chatId: testChatId('chat_idle'),
         connect: async () => ({ catchUp: writerOwnedCatchUp, read, subscribe, close: async () => undefined }),
         projection,
         onStatus,
@@ -1974,7 +2006,7 @@ describe('hostAttachment', () => {
       expect(onStatus).toHaveBeenCalledWith({ type: 'attachment.attached' });
     });
     expect(subscribe).toHaveBeenCalledWith(
-      { chatId: 'chat_idle', cursor: 0 },
+      { chatId: testChatId('chat_idle'), cursor: 0 },
       expect.any(Function),
       expect.any(Function),
       expect.any(Function),
@@ -1989,7 +2021,7 @@ describe('hostAttachment', () => {
     const subscribe = vi.fn(() => vi.fn());
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_idle',
+        chatId: testChatId('chat_idle'),
         connect: async () => ({ catchUp: writerOwnedCatchUp, read: vi.fn(), subscribe, close: async () => undefined }),
         projection,
         onStatus,
@@ -2011,7 +2043,7 @@ describe('hostAttachment', () => {
         status: 'batch',
         sourceHealth: healthy,
         sourceGeneration: 'writer-1',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         cursor: 0,
         nextCursor: 2,
         endCursor: 2,
@@ -2025,7 +2057,7 @@ describe('hostAttachment', () => {
           status: 'batch',
           sourceHealth: healthy,
           sourceGeneration: 'writer-1',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           cursor: 0,
           nextCursor: 2,
           endCursor: 2,
@@ -2036,7 +2068,7 @@ describe('hostAttachment', () => {
     });
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         connect: async () => ({ catchUp: writerOwnedCatchUp, read, subscribe, close }),
         projection,
       },
@@ -2047,7 +2079,7 @@ describe('hostAttachment', () => {
     });
     expect(read).not.toHaveBeenCalled();
     expect(subscribe).toHaveBeenCalledWith(
-      { chatId: 'chat_1', cursor: 0 },
+      { chatId: testChatId('chat_1'), cursor: 0 },
       expect.any(Function),
       expect.any(Function),
       expect.any(Function),
@@ -2070,14 +2102,14 @@ describe('hostAttachment', () => {
       const onAnswer = parameters[3];
       queueMicrotask(() => {
         if (subscribe.mock.calls.length === 1) {
-          onAnswer?.({ status: 'refused', chatId: 'chat_1', reason: 'cursor-ahead' });
+          onAnswer?.({ status: 'refused', chatId: testChatId('chat_1'), reason: 'cursor-ahead' });
           return;
         }
         onAnswer?.({
           status: 'batch',
           sourceHealth: healthy,
           sourceGeneration: 'writer-1',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           cursor: 0,
           nextCursor: 1,
           endCursor: 1,
@@ -2088,7 +2120,7 @@ describe('hostAttachment', () => {
     });
     const actor = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         connect: async () => ({ catchUp: writerOwnedCatchUp, read, subscribe, close: vi.fn(async () => undefined) }),
         projection,
       },
@@ -2110,7 +2142,7 @@ describe('hostAttachment', () => {
         status: 'batch',
         sourceHealth: healthy,
         sourceGeneration: 'writer-1',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         cursor,
         nextCursor: cursor === 0 ? 1 : cursor,
         endCursor: 1,
@@ -2129,7 +2161,7 @@ describe('hostAttachment', () => {
             status: 'batch',
             sourceHealth: healthy,
             sourceGeneration: 'writer-1',
-            chatId: 'chat_1',
+            chatId: testChatId('chat_1'),
             cursor: 0,
             nextCursor: 1,
             endCursor: 1,
@@ -2145,13 +2177,15 @@ describe('hostAttachment', () => {
       subscribe,
       close,
     }));
-    const first = createActor(hostAttachment, { input: { chatId: 'chat_1', connect, projection } }).start();
+    const first = createActor(hostAttachment, { input: { chatId: testChatId('chat_1'), connect, projection } }).start();
     await vi.waitFor(() => {
       expect(ended).toHaveLength(1);
     });
     ended[0]!();
     first.stop();
-    const second = createActor(hostAttachment, { input: { chatId: 'chat_1', connect, projection } }).start();
+    const second = createActor(hostAttachment, {
+      input: { chatId: testChatId('chat_1'), connect, projection },
+    }).start();
     await vi.waitFor(() => {
       expect(ended).toHaveLength(2);
     });
@@ -2159,7 +2193,7 @@ describe('hostAttachment', () => {
     expect(subscribe).toHaveBeenNthCalledWith(
       2,
       {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration: 'writer-1',
         sourceHealth: healthy,
         cursor: 1,
@@ -2170,7 +2204,7 @@ describe('hostAttachment', () => {
       expect.any(Function),
     );
     expect(read).toHaveBeenCalledExactlyOnceWith({
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       sourceGeneration: 'writer-1',
       cursor: 1,
       last: { leaderEpoch: 'g1', sequence: 0 },
@@ -2187,7 +2221,7 @@ describe('hostAttachment', () => {
     let oldEnded: Parameters<AgentHostClient['subscribe']>[2];
     const old = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         connect: async () => ({
           catchUp: writerOwnedCatchUp,
           read: vi.fn(),
@@ -2208,7 +2242,7 @@ describe('hostAttachment', () => {
     old.stop();
     const replacement = createActor(hostAttachment, {
       input: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         connect: async () => ({
           catchUp: writerOwnedCatchUp,
           read: vi.fn(),
@@ -2218,7 +2252,7 @@ describe('hostAttachment', () => {
                 status: 'batch',
                 sourceHealth: healthy,
                 sourceGeneration: 'writer-1',
-                chatId: 'chat_1',
+                chatId: testChatId('chat_1'),
                 cursor: 0,
                 nextCursor: 1,
                 endCursor: 1,
@@ -2239,7 +2273,7 @@ describe('hostAttachment', () => {
       status: 'batch',
       sourceHealth: healthy,
       sourceGeneration: 'writer-1',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       cursor: 1,
       nextCursor: 2,
       endCursor: 2,
@@ -2268,7 +2302,7 @@ const stagedAttachment = async () => {
   const onStatus = vi.fn();
   const actor = createActor(hostAttachment, {
     input: {
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       projection,
       onStatus,
       connect: async () => ({
@@ -2312,18 +2346,24 @@ const stagedAttachment = async () => {
     },
     liveSubscriptions: (): number => liveSubscriptions,
     live: (sourceGeneration: string, runId: string, delta: string): void => {
-      const block = { chatId: 'chat_1', messageId: 'assistant-1', contentIndex: 0, sourceGeneration, runId };
+      const block = {
+        chatId: testChatId('chat_1'),
+        messageId: testMessageId('assistant-1'),
+        contentIndex: 0,
+        sourceGeneration,
+        runId,
+      };
       if (!started.has(JSON.stringify([sourceGeneration, runId]))) {
         started.add(JSON.stringify([sourceGeneration, runId]));
-        onLive?.('chat_1', { type: 'text-start', ...block });
+        onLive?.(testChatId('chat_1'), { type: 'text-start', ...block });
       }
-      onLive?.('chat_1', { type: 'text-delta', ...block, delta });
+      onLive?.(testChatId('chat_1'), { type: 'text-delta', ...block, delta });
     },
     admit: (sourceGeneration: string, runId = 'run_1', terminal = false): void => {
       answer({
         status: 'batch',
         sourceHealth: healthy,
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         sourceGeneration,
         cursor: 0,
         nextCursor: terminal ? 3 : 2,

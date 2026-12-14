@@ -7,6 +7,7 @@ import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { messageLabel, reportToolPartFailure, toolPartLabel } from '#lib/chat-part-reporting.js';
 import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import type { ChatContextValue } from '#hooks/use-chat.js';
+import { ChatMessageFailedLiveLine } from '#routes/w.$workspace.$project/chat-message-planning.js';
 
 /*
  * The chat's containment rings (chat tool part isolation blueprint R1, WP1). Ring 1 wraps each rendered part of an
@@ -259,7 +260,11 @@ export function ChatMessageBoundary({
           });
         }}
         fallback={(props) => (
-          <FailedStep {...props} action='show this message' text='Tau couldn’t show this message.' />
+          <>
+            <FailedStep {...props} action='show this message' text='Tau couldn’t show this message.' />
+            {/* The failure took the row that held the live line: the line stands beneath the failed step. */}
+            <ChatMessageFailedLiveLine messageId={messageId} />
+          </>
         )}
       >
         {children}

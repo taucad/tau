@@ -24,6 +24,11 @@ import { composerOffersStop, sessionAgentActivityOf, sessionRunActivityOf } from
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+
+/** The run a `continue` resumes. */
+const continuedRunId = testRunId('continued');
 
 export type Store = ChatSessionStore;
 export type Answer = Awaited<ReturnType<AgentHostClient['hostCommand']>>;
@@ -176,11 +181,18 @@ export const throwing = async (): Promise<Answer> => {
 /** What a tab's admission composes for a gesture; a throw refuses it. */
 export type Admit = (gesture: ChatTurnGesture, chatId: Session['chatId']) => ChatTurn | Promise<ChatTurn>;
 
-/** A regenerate's or edit's start under its request id, attempt 0; a continue's resume of `run_continued`, attempt 1. */
+/** A send's, regenerate's or edit's start under its run id, attempt 0; a continue's resume of the continued run, attempt 1. */
 export const defaultAdmit: Admit = (gesture, chatId) => {
   if (gesture.kind === 'send') {
-    const requestId = gesture.requestId ?? `req_${gesture.message.id}`;
-    const command = gesture.command ?? startCommand({ commandId: requestId, chatId, messageId: gesture.message.id });
+    const requestId = gesture.requestId ?? testRunId(gesture.message.id);
+    const command =
+      gesture.command ??
+      startCommand({
+        commandId: startCommandIdOf(requestId),
+        runId: requestId,
+        chatId: testChatId(chatId),
+        messageId: testMessageId(gesture.message.id),
+      });
     return {
       runId: requestId,
       attempt: 0,
@@ -190,16 +202,20 @@ export const defaultAdmit: Admit = (gesture, chatId) => {
   }
   if (gesture.kind === 'continue') {
     return {
-      runId: 'run_continued',
+      runId: continuedRunId,
       attempt: 1,
       leaseTurnId: undefined,
       request: {
         kind: 'continue',
-        command: { type: 'resume', commandId: 'req_continue', payload: { chatId, runId: 'run_continued' } },
+        command: {
+          type: 'resume',
+          commandId: testCommandId('continue'),
+          payload: { chatId: testChatId(chatId), runId: continuedRunId },
+        },
       },
     };
   }
-  const requestId = gesture.kind === 'regenerate' ? (gesture.requestId ?? 'req_regenerate') : 'req_edit';
+  const requestId = gesture.kind === 'regenerate' ? (gesture.requestId ?? testRunId('regenerate')) : testRunId('edit');
   return {
     runId: requestId,
     attempt: 0,
@@ -208,12 +224,12 @@ export const defaultAdmit: Admit = (gesture, chatId) => {
       kind: 'regenerate',
       command: {
         type: 'start',
-        commandId: requestId,
+        commandId: startCommandIdOf(requestId),
         payload: {
-          chatId,
+          chatId: testChatId(chatId),
           runId: requestId,
           trigger: 'submit',
-          message: { id: `user_${requestId}`, role: 'user', content: requestId },
+          message: { id: testMessageId(`user_${requestId}`), role: 'user', content: requestId },
         },
       },
     },
@@ -307,7 +323,7 @@ export const openTab = async (
 
 export const send = (id: ChatEntity['messages'][number]['id']): Extract<ChatTurnGesture, { kind: 'send' }> => ({
   kind: 'send',
-  requestId: `req_${id}`,
+  requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
 });
 
@@ -315,7 +331,7 @@ export const regenerate = (
   id: ChatEntity['messages'][number]['id'],
 ): Extract<ChatTurnGesture, { kind: 'regenerate' }> => ({
   kind: 'regenerate',
-  requestId: `req_${id}`,
+  requestId: testRunId(id),
 });
 
 /** The log, read in pages, each one read answer from where the last ended. */
@@ -420,10 +436,10 @@ export const bound = { timeout: 1500 };
 export const keptOnWait = async (tab: Tab, id: ChatEntity['messages'][number]['id']): Promise<void> => {
   await tab.store.requestTurn(tab.chatId, send(id));
   await vi.waitFor(() => {
-    expect(sent(tab)).toContain(`req_${id}`);
+    expect(sent(tab)).toContain(startCommandIdOf(testRunId(id)));
   });
   await vi.waitFor(() => {
-    expect(turnOf(tab)?.runId).toBe(`req_${id}`);
+    expect(turnOf(tab)?.runId).toBe(testRunId(id));
   });
 };
 
@@ -535,7 +551,7 @@ export const reloadOverWaitingSend = async (
   previousPage.createLog(first.store, chatId).read([]);
   await first.store.requestTurn(chatId, send('s'));
   await vi.waitFor(() => {
-    expect(sent(first)).toEqual(['req_s']);
+    expect(sent(first)).toEqual([startCommandIdOf(testRunId('s'))]);
   });
   first.close();
   const tab = await openTab(device, chatId, { answer, observed: !firstRead });
@@ -548,7 +564,7 @@ export const reloadOverWaitingSend = async (
   }
   await vi.waitFor(
     () => {
-      expect(sent(tab)).toContain('req_s');
+      expect(sent(tab)).toContain(startCommandIdOf(testRunId('s')));
     },
     { timeout: 5000 },
   );

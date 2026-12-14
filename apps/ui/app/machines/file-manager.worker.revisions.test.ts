@@ -12,6 +12,7 @@
  * path count (F9).
  */
 
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIsomorphicGitRevisionPort, lfsObjectPath, lfsPointerFor, RevisionPortError } from '@taucad/revisions';
@@ -41,6 +42,7 @@ import type {
   WorkerRevisionResponse,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import type { TurnPlacementAdapter } from '@taucad/revisions/turn-placement';
+import type * as RevisionEffects from '@taucad/revisions/revision-effects';
 import { createFileSystemBridgeProxy } from '@taucad/fs-bridge';
 import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { createPortRevisionsClient } from '@taucad/agent-host-ui/workers/agent-host-revisions';
@@ -49,6 +51,22 @@ import type { ReportingConsent } from '@taucad/telemetry/client';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
+
+/* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
+const actorOptions = vi.hoisted(
+  () => [] as Array<{ projectId: string; onChatsProjected?: (chatIds: readonly string[]) => void }>,
+);
+vi.mock('@taucad/revisions/revision-effects', async (importOriginal) => {
+  const original = await importOriginal<typeof RevisionEffects>();
+  return {
+    ...original,
+    createProjectRevisionsActor: ((options: (typeof actorOptions)[number]) => {
+      actorOptions.push(options);
+      return (original.createProjectRevisionsActor as (given: unknown) => unknown)(options);
+    }) as typeof original.createProjectRevisionsActor,
+  };
+});
 
 type Harness = {
   readonly service: WorkspaceFileService;
@@ -554,14 +572,18 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const alpha = await fixture.open('alpha');
     const root = await fixture.root('alpha');
 
-    await expect(root.pullRemote('chat-1')).resolves.toBe(true);
+    await expect(root.pullRemote(testChatId('chat-1'))).resolves.toBe(true);
 
-    await root.placementSession();
+    const session = await root.placementSession();
+    const pull = vi.spyOn(session, 'pull');
     /* Round 28: only a remotes read that settled on none says so; one still running is no evidence. */
     await vi.waitFor(async () => {
-      await expect(root.pullRemote('chat-1')).resolves.toBe(false);
+      await expect(root.pullRemote(testChatId('chat-1'))).resolves.toBe(false);
     });
-    alpha.send({ command: 'pullRemote', chatId: 'chat-1', id: 7 });
+    /* Each pull is its own placement request, named by a minted placement request id. */
+    expect(pull.mock.lastCall?.[0]).toMatchObject({ chatId: testChatId('chat-1') });
+    expect(pull.mock.lastCall?.[0].requestId).toMatch(/^plr_[\dA-Za-z]{21}$/u);
+    alpha.send({ command: 'pullRemote', chatId: testChatId('chat-1'), id: 7 });
     await vi.waitFor(() => {
       expect(alpha.frames).toContainEqual({ type: 'result', id: 7, result: { kind: 'pulled', pulls: false } });
     });
@@ -588,7 +610,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     });
 
     await root.placementSession();
-    alpha.send({ command: 'pullRemote', chatId: 'chat-1', id: 7 });
+    alpha.send({ command: 'pullRemote', chatId: testChatId('chat-1'), id: 7 });
     await vi.waitFor(() => {
       expect(alpha.frames).toContainEqual({ type: 'result', id: 7, result: { kind: 'pulled', pulls: true } });
     });
@@ -3119,6 +3141,31 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   }, 20_000);
 });
 
+/* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. */
+describe('the chats a fetch projected', () => {
+  it('should announce every fetch that wrote chats, naming only the ids the chat id kind admits', async () => {
+    const fixture = harness(['alpha']);
+    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    await project.writeFile('main.ts', 'first');
+    await fixture.open('alpha');
+    const root = await fixture.root('alpha');
+    const projected: Array<readonly ChatId[]> = [];
+    root.subscribeEvents((event) => {
+      if (event.type === 'chats.projected') {
+        projected.push(event.chatIds);
+      }
+    });
+    const options = actorOptions.findLast((entry) => entry.projectId === 'alpha');
+
+    expect(options?.onChatsProjected).toBeTypeOf('function');
+    options?.onChatsProjected?.(['chat/legacy']);
+    options?.onChatsProjected?.(['chat/legacy', 'chat_remote']);
+
+    /* A fetch of only refused ids is still announced, so the page rereads the listing that shows those chats. */
+    expect(projected).toEqual([[], ['chat_remote']]);
+  });
+});
+
 describe('the placement session (W8 TS-S5)', () => {
   type Served = { session: TurnPlacementAdapter<FileSystemBridgeConnection>; close: () => void };
   const placementHarness = (extra: { onCreatePort?: () => void } = {}) => {
@@ -3589,7 +3636,7 @@ describe('readiness settles without a large-object download', () => {
       expect.fail(answer.message);
     }
     expect(answer.placement.checkoutId).toBe(checkoutIdOfBranch('side'));
-    alpha.send({ command: 'followChat', chatId: key.chatId });
+    alpha.send({ command: 'followChat', chatId: testChatId(key.chatId) });
     await vi.waitFor(
       () => {
         expect(root.status().checkoutId).toBe(answer.placement.checkoutId);

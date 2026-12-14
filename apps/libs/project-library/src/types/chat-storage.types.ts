@@ -4,6 +4,7 @@
  *
  * @module
  */
+import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
@@ -12,7 +13,7 @@ import type { PartialDeep } from 'type-fest';
 /** What an empty-cancel restore writes. @public */
 export type CommitCancelledDraftRestoreInput = {
   messages: Chat['messages'];
-  clearStartupRequestId?: string;
+  clearStartupRequestId?: ChatStartupRequestId;
 };
 
 /**
@@ -53,22 +54,31 @@ export type WorkingCopyChat<Row extends Chat | ChatRecord = Chat> = Readonly<{
  *
  * @public
  */
+/** A chat this page created: minted by `generateChatId`, so its id is a chat id, unlike a stored record's. @public */
+export type CreatedChat = Chat & Readonly<{ id: ChatId }>;
+
+/**
+ * Chat records keyed by their stored id. The writes only an open chat makes (recency, its generated name, its startup
+ * request, a cancelled draft, its placement) take a `ChatId`; reading, listing, field writes such as rename, archive and
+ * restore, re-keying and removing take the id as the record names it, so a chat an earlier build stored under an id the
+ * kind refuses stays listed, readable, archivable and deletable (branded ids ID2, OQ-B5: refused per row, never lost).
+ */
 export type ChatStorage = {
   /** Create a chat in a working copy; its record names `projectId`, the project that copy holds. */
   createChat(
     workingCopyId: WorkingCopyId,
     projectId: ProjectId,
     chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
-      id?: string;
+      id?: ChatId;
     },
-  ): Promise<Chat>;
-  createNavigationRepairChat(workingCopyId: WorkingCopyId, projectId: ProjectId): Promise<Chat>;
+  ): Promise<CreatedChat>;
+  createNavigationRepairChat(workingCopyId: WorkingCopyId, projectId: ProjectId): Promise<CreatedChat>;
   /**
    * Legacy partial-merge update. Prefer the field-scoped helpers below for new
    * code; this is retained for the full-row replacement path.
    */
   updateChat(workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined>;
-  applyGeneratedChatName(workingCopyId: WorkingCopyId, chatId: string, name: string): Promise<Chat | undefined>;
+  applyGeneratedChatName(workingCopyId: WorkingCopyId, chatId: ChatId, name: string): Promise<Chat | undefined>;
   /**
    * Atomic, field-scoped writer for a single top-level chat field. Preferred
    * over `updateChat` for all single-field writes — eliminates the
@@ -89,17 +99,21 @@ export type ChatStorage = {
    */
   adoptLegacyChatPlacement?(
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatId,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ): Promise<TauAgentHostId | undefined>;
   /** Advance user-action recency monotonically. */
-  touchChatRecency(workingCopyId: WorkingCopyId, chatId: string, requestedAt: number): Promise<Chat | undefined>;
+  touchChatRecency(workingCopyId: WorkingCopyId, chatId: ChatId, requestedAt: number): Promise<Chat | undefined>;
   /**
    * Atomic one-shot startup request consumption. Clears the startup request
    * only when the persisted id still matches `requestId`; returns undefined
    * when the request is missing, already consumed, or stale.
    */
-  consumeChatStartupRequest(workingCopyId: WorkingCopyId, chatId: string, requestId: string): Promise<Chat | undefined>;
+  consumeChatStartupRequest(
+    workingCopyId: WorkingCopyId,
+    chatId: ChatId,
+    requestId: ChatStartupRequestId,
+  ): Promise<Chat | undefined>;
   /**
    * Atomic empty-cancel restore. Replaces the transcript, optionally clearing
    * the matching one-shot startup request in the same transaction. The
@@ -107,7 +121,7 @@ export type ChatStorage = {
    */
   commitCancelledDraftRestore(
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatId,
     input: CommitCancelledDraftRestoreInput,
   ): Promise<Chat | undefined>;
   /**

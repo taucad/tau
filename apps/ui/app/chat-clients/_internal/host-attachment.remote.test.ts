@@ -6,7 +6,7 @@
 import { createActor } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import type { CatchUpFrame, ReadAnswer } from '@taucad/agent-host/wire';
+import type { CatchUpFrame, ChatId, ReadAnswer } from '@taucad/agent-host/wire';
 import type { SourceLiveEvent } from '@taucad/agent-host';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.js';
@@ -17,8 +17,9 @@ import {
   remoteReadRetryMilliseconds,
 } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentStatus, RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
+import { testChatId, testMessageId } from '#services/agent-ids.fixture.js';
 
-const chatId = 'chat_remote';
+const chatId = testChatId('chat_remote');
 const healthy = { historyIntact: true, newerHistory: false, quarantined: false };
 const { first, longest, held } = remoteReadRetryMilliseconds;
 
@@ -430,7 +431,13 @@ describe('hostAttachment remote live before the placement is known', () => {
 
   it('should show a tail delta larger than the local hold when the projection already holds its run (D5)', async () => {
     const block = 'x'.repeat(70_000);
-    const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };
+    const live = {
+      chatId,
+      runId: 'run_1',
+      messageId: testMessageId('assistant_1'),
+      contentIndex: 0,
+      sourceGeneration: 'host-a',
+    };
     const tail: SourceLiveEvent[] = [
       { type: 'text-start', ...live },
       { type: 'text-delta', ...live, delta: block, offset: 0 },
@@ -440,7 +447,7 @@ describe('hostAttachment remote live before the placement is known', () => {
       catchUp: writerOwnedCatchUp,
       subscribe: vi.fn(() => vi.fn()),
       /* A host with a tail sends it in the step that registers the subscription. */
-      subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+      subscribeLive: (_chatId: ChatId, next: (chatId: ChatId, event: SourceLiveEvent) => void) => {
         for (const event of tail) {
           next(chatId, event);
         }
@@ -496,7 +503,7 @@ describe('hostAttachment remote live before the placement is known', () => {
     delivery: 'in the subscribing step' | 'a microtask later',
   ) => {
     let subscriptions = 0;
-    let latest: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
+    let latest: ((chatId: ChatId, event: SourceLiveEvent) => void) | undefined;
     const connect = vi.fn(async () => ({
       read: vi.fn(async () => emptyBatch),
       catchUp: writerOwnedCatchUp,
@@ -515,7 +522,7 @@ describe('hostAttachment remote live before the placement is known', () => {
         );
         return vi.fn();
       }),
-      subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+      subscribeLive: (_chatId: ChatId, next: (chatId: ChatId, event: SourceLiveEvent) => void) => {
         subscriptions += 1;
         latest = next;
         const sent = typeof tail === 'function' ? tail(subscriptions) : tail;
@@ -556,7 +563,13 @@ describe('hostAttachment remote live before the placement is known', () => {
       },
     };
   };
-  const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };
+  const live = {
+    chatId,
+    runId: 'run_1',
+    messageId: testMessageId('assistant_1'),
+    contentIndex: 0,
+    sourceGeneration: 'host-a',
+  };
 
   it.each(['in the subscribing step', 'a microtask later'] as const)(
     "should show a tail under the host's staging budget whole on a fresh remote attach, sent %s, with no loss",
@@ -591,7 +604,7 @@ describe('hostAttachment remote live before the placement is known', () => {
         logRow(2, {
           runId: 'run_1',
           type: 'message.appended',
-          message: { id: 'assistant_1', role: 'assistant', content: [{ type: 'text', text: block }] },
+          message: { id: testMessageId('assistant_1'), role: 'assistant', content: [{ type: 'text', text: block }] },
         }),
       ],
       'in the subscribing step',

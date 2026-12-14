@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { readFile } from 'node:fs/promises';
-import { WebIO, getBounds } from '@gltf-transform/core';
+import { Document as GltfDocument, WebIO, getBounds } from '@gltf-transform/core';
 import { createNodeIo } from '@taucad/geometry-core';
 import { esbuildBundler } from '@taucad/esbuild';
 import { middleware } from '@taucad/middleware';
@@ -1187,6 +1187,144 @@ describe('TscircuitKernel', () => {
       expectInside(bodyOf('M_BAD'), 1, 'M_BAD');
     }, 30_000);
 
+    it('should give a downloaded model the converter cannot read a placeholder body and one warning', async () => {
+      // The converter drops a GLB it cannot parse without an error and draws a translucent box in its place.
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const urlOf = (input: string | URL | Request) =>
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const online = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+        const url = urlOf(input);
+        if (url === `${cdn}/corrupt.glb`) {
+          return new Response(new TextEncoder().encode('glTF this is not a binary glTF'));
+        }
+        throw new TypeError(`fetch failed: ${url}`);
+      });
+      vi.stubGlobal('fetch', online);
+      const runtime = defineRuntime({
+        plugins: [middleware()],
+        kernels: [tscircuitKernel({ parts: 'online' })],
+        bundlers: [esbuildBundler()],
+      });
+      const client = createTestRuntimeClient({
+        runtime,
+        files: {
+          'main.tsx': boardOf([
+            { part: 'M_GOOD', cadModel: `{ objUrl: 'data:model/obj,${encodeURIComponent(triangleObject)}' }` },
+            { part: 'M_CORRUPT', cadModel: `{ glbUrl: '${cdn}/corrupt.glb' }` },
+          ]),
+        },
+      });
+      clients.add(client);
+      const document = client.open({ source: { path: 'main.tsx' }, watch: false });
+      documents.add(document);
+      const view = document.view('board');
+      const outcome = await view.rendering();
+      view.close();
+      vi.stubGlobal('fetch', fetchGuard);
+
+      if (outcome.superseded) {
+        throw new Error('Test render was superseded');
+      }
+      const glb = expectGlb(outcome.rendering);
+      const issues = outcome.rendering.success ? outcome.rendering.issues : [];
+      expect(online.mock.calls.map(([input]) => urlOf(input))).toEqual([`${cdn}/corrupt.glb`]);
+      expect(partIssues(issues, 'M_GOOD')).toEqual([]);
+      expect(partIssues(issues, 'M_CORRUPT')).toEqual([
+        expectPlaceholderWarning('M_CORRUPT', 'modelcdn.tscircuit.com', 'load-failed'),
+      ]);
+      const bodyOf = await bodiesOf(glb);
+      expect(bodyOf('M_GOOD')!.x[1]! - bodyOf('M_GOOD')!.x[0]!).toBeCloseTo(0.5, 2);
+      expectInside(bodyOf('M_CORRUPT'), 1, 'M_CORRUPT');
+      // The courtyard less its excess, opaque: the generic body, not the converter's translucent box.
+      const io = await createNodeIo();
+      const glbDocument = await io.readBinary(glb);
+      const node = glbDocument
+        .getRoot()
+        .listNodes()
+        .find((candidate) => candidate.getName() === 'M_CORRUPT');
+      expect(
+        node
+          ?.getMesh()
+          ?.listPrimitives()
+          .map((primitive) => primitive.getMaterial()?.getAlphaMode()),
+      ).not.toContain('BLEND');
+    }, 30_000);
+
+    it('should keep a downloaded model that is a translucent box', async () => {
+      // A valid GLB that is one translucent box, the shape of the converter's unloaded-model box, keeps its model.
+      const model = new GltfDocument();
+      const buffer = model.createBuffer();
+      // Corner n of the 0.5 mm cube: x, y and z are the 1, 2 and 4 digits of n in binary.
+      const corners = [
+        [0, 0, 0],
+        [0.5, 0, 0],
+        [0, 0.5, 0],
+        [0.5, 0.5, 0],
+        [0, 0, 0.5],
+        [0.5, 0, 0.5],
+        [0, 0.5, 0.5],
+        [0.5, 0.5, 0.5],
+      ].flat();
+      const positions = model.createAccessor().setType('VEC3').setArray(new Float32Array(corners)).setBuffer(buffer);
+      const faces = [
+        0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5,
+      ];
+      const indices = model.createAccessor().setType('SCALAR').setArray(new Uint16Array(faces)).setBuffer(buffer);
+      const glass = model.createMaterial('glass').setBaseColorFactor([0.8, 0.9, 1, 0.4]).setAlphaMode('BLEND');
+      const mesh = model
+        .createMesh('lens')
+        .addPrimitive(
+          model.createPrimitive().setAttribute('POSITION', positions).setIndices(indices).setMaterial(glass),
+        );
+      model.createScene().addChild(model.createNode('lens').setMesh(mesh));
+      const io = await createNodeIo();
+      const translucent = await io.writeBinary(model);
+      const urlOf = (input: string | URL | Request) =>
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const online = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+        const url = urlOf(input);
+        if (url === `${cdn}/translucent.glb`) {
+          return new Response(translucent);
+        }
+        throw new TypeError(`fetch failed: ${url}`);
+      });
+      vi.stubGlobal('fetch', online);
+      const runtime = defineRuntime({
+        plugins: [middleware()],
+        kernels: [tscircuitKernel({ parts: 'online' })],
+        bundlers: [esbuildBundler()],
+      });
+      const client = createTestRuntimeClient({
+        runtime,
+        files: { 'main.tsx': boardOf([{ part: 'M_GLASS', cadModel: `{ glbUrl: '${cdn}/translucent.glb' }` }]) },
+      });
+      clients.add(client);
+      const document = client.open({ source: { path: 'main.tsx' }, watch: false });
+      documents.add(document);
+      const view = document.view('board');
+      const outcome = await view.rendering();
+      view.close();
+      vi.stubGlobal('fetch', fetchGuard);
+
+      if (outcome.superseded) {
+        throw new Error('Test render was superseded');
+      }
+      const glb = expectGlb(outcome.rendering);
+      const issues = outcome.rendering.success ? outcome.rendering.issues : [];
+      expect(partIssues(issues, 'M_GLASS')).toEqual([]);
+      const glbDocument = await io.readBinary(glb);
+      const node = glbDocument
+        .getRoot()
+        .listNodes()
+        .find((candidate) => candidate.getName() === 'M_GLASS');
+      expect(
+        node
+          ?.getMesh()
+          ?.listPrimitives()
+          .map((primitive) => primitive.getMaterial()?.getAlphaMode()),
+      ).toEqual(['BLEND']);
+    }, 30_000);
+
     it('should fit a placeholder to its footprint on the bottom layer and under a 45 degree model turn', async () => {
       const chip = (name: string, attributes: string, cadModel: string) => `
         <chip name="${name}" ${attributes} cadModel={${cadModel}}
@@ -1280,6 +1418,123 @@ describe('TscircuitKernel', () => {
       expect(withOrigin.handle).not.toContain('cachebust_origin');
       expect(withOrigin.circuit).toContain(`${cdn}/part.obj?uuid=0"`);
     }, 20_000);
+  });
+
+  describe('body invariant', () => {
+    // Footprint strings tscircuit's built-in bodies have no body for (owner Finding 2), on parts no pack model fits.
+    // R1 may resolve the 1812 resistor to a pack model; it then has a body and no warning, which this also accepts.
+    const bodilessBoard = `
+      export default () => (
+        <board width="40mm" height="30mm">
+          <chip name="J1" footprint="usbmicro" pcbX={-12} pcbY={6} />
+          <resistor name="R1" resistance="1k" footprint="1812" pcbX={0} pcbY={6} />
+          <chip name="U1" footprint="lcc20" pcbX={12} pcbY={6} />
+        </board>
+      );
+    `;
+    /** The generic-body and placeholder warnings that name a part. */
+    const bodyIssues = (issues: readonly KernelIssue[], name: string) =>
+      issues.filter((issue) => {
+        const details = isRecordObject(issue.details) ? issue.details : {};
+        return (
+          details['kind'] === 'model-placeholder' &&
+          Array.isArray(details['components']) &&
+          details['components'].includes(name)
+        );
+      });
+    /* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return -- Vitest asymmetric matchers are typed as any in structured assertions. */
+    const expectNoModelWarning = (part: string, footprint: string) =>
+      expect.objectContaining({
+        code: 'RUNTIME',
+        severity: 'warning',
+        message: `${part} shows a generic body: tscircuit draws no 3D body for its footprint ${footprint}.`,
+        details: {
+          producer: 'tscircuit',
+          kind: 'model-placeholder',
+          reason: 'no-model',
+          components: [part],
+          footprint,
+        },
+      });
+    /* oxlint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return */
+    const meshNodes = async (glb: Uint8Array<ArrayBuffer>) => {
+      const io = await createNodeIo();
+      const document = await io.readBinary(glb);
+      return new Set(
+        document
+          .getRoot()
+          .listNodes()
+          .filter((node) => node.getMesh())
+          .map((node) => node.getName()),
+      );
+    };
+
+    it('gives every part the converter draws nothing for a body and one warning naming its footprint string', async () => {
+      const client = createClient({ 'main.tsx': bodilessBoard });
+
+      const result = await render(client, 'main.tsx');
+      const glb = expectGlb(result);
+      const issues = result.success ? result.issues : [];
+      const nodes = await meshNodes(glb);
+      for (const part of ['J1', 'R1', 'U1']) {
+        expect(nodes.has(part), `${part} has a body`).toBe(true);
+      }
+      expect(bodyIssues(issues, 'J1')).toEqual([expectNoModelWarning('J1', 'usbmicro')]);
+      expect(bodyIssues(issues, 'U1')).toEqual([expectNoModelWarning('U1', 'lcc20')]);
+      // Core writes the resistor's 1812 as res1812.
+      const resistor = bodyIssues(issues, 'R1');
+      expect(resistor).toEqual(resistor.length === 0 ? [] : [expectNoModelWarning('R1', 'res1812')]);
+    }, 30_000);
+
+    it('converts a board it learned has bodiless parts once, and a board whose parts all have bodies once', async () => {
+      const first = createClient({ 'main.tsx': bodilessBoard });
+      expectGlb(await render(first, 'main.tsx'));
+
+      // A new evaluation of the same board: the footprint strings are remembered, so no second conversion.
+      const runsBefore = converterRuns.count;
+      const second = createClient({ 'main.tsx': bodilessBoard });
+      const result = await render(second, 'main.tsx');
+      expect(converterRuns.count - runsBefore).toBe(1);
+      const issues = result.success ? result.issues : [];
+      expect(bodyIssues(issues, 'J1')).toEqual([expectNoModelWarning('J1', 'usbmicro')]);
+      expect(bodyIssues(issues, 'U1')).toEqual([expectNoModelWarning('U1', 'lcc20')]);
+
+      const bodiedBefore = converterRuns.count;
+      const bodied = createClient({ 'main.tsx': fixtureBoard });
+      const bodiedResult = await render(bodied, 'main.tsx');
+      expect(converterRuns.count - bodiedBefore).toBe(1);
+      expect(
+        (bodiedResult.success ? bodiedResult.issues : []).filter(
+          (issue) => isRecordObject(issue.details) && issue.details['kind'] === 'model-placeholder',
+        ),
+      ).toEqual([]);
+    }, 30_000);
+
+    it('gives a test point and a lone pad no body and no warning, in one conversion', async () => {
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="30mm" height="20mm">
+              <testpoint name="TP1" footprintVariant="pad" pcbX={-6} pcbY={0} />
+              <chip name="P1" footprint="smtpad" pcbX={6} pcbY={0} />
+              <resistor name="R1" resistance="1k" footprint="0402" pcbX={0} pcbY={4} />
+            </board>
+          );
+        `,
+      });
+
+      const runsBefore = converterRuns.count;
+      const result = await render(client, 'main.tsx');
+      const glb = expectGlb(result);
+      expect(converterRuns.count - runsBefore).toBe(1);
+      const issues = result.success ? result.issues : [];
+      const nodes = await meshNodes(glb);
+      for (const part of ['TP1', 'P1']) {
+        expect(nodes.has(part), `${part} has no body`).toBe(false);
+        expect(bodyIssues(issues, part)).toEqual([]);
+      }
+      expect(nodes.has('R1')).toBe(true);
+    }, 30_000);
   });
 
   describe('meshGeometry', () => {

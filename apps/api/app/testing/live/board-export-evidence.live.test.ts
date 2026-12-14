@@ -20,6 +20,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, expectPairedToolMessages, finalText, toolCalls } from '#testing/live/live-assertions.js';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 /** Same supported model/harness pairs as the existing provider matrix. */
 const modelIds: readonly string[] = [
@@ -233,7 +234,7 @@ for (const modelId of modelIds) {
         const reads: string[] = [];
         const session = await createLiveSession({
           gateway,
-          chatId: id,
+          chatId: chatIdSchema.parse(id),
           runId: `${id}-run`,
           leaderEpoch: `${id}-epoch`,
           systemPrompt: liveCadSystemPrompt({ chatId: id, modelId, kernel: 'tscircuit' }),
@@ -243,7 +244,7 @@ for (const modelId of modelIds) {
         });
         try {
           await session.prompt({
-            id: `${id}-user`,
+            id: messageIdSchema.parse(`${id}-user`),
             role: 'user',
             content:
               'Check main.tsx: find the unconnected pin, then list the parts with their values and packages. This is a design question, not a request to download a file. Answer briefly from board evidence.',

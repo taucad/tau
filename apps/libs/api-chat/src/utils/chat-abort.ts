@@ -16,6 +16,8 @@
  *    original AbortSignal reason.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
+
 /**
  * Module-private brand symbol. Because this is a non-global Symbol (not
  * `Symbol.for()`), it cannot be replicated or forged from outside this module.
@@ -44,7 +46,7 @@ export class ChatAbortError extends Error {
     return true;
   }
 
-  public constructor(public readonly chatId: string) {
+  public constructor(public readonly chatId: ChatId) {
     super(`Chat ${chatId} was cancelled by client`);
   }
 }
@@ -70,8 +72,8 @@ export function isChatAbortError(value: unknown): value is ChatAbortError {
 /** Milliseconds. */
 const trackingWindow = 10_000;
 
-const activeChatAborts = new Set<string>();
-const cleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const activeChatAborts = new Set<ChatId>();
+const cleanupTimers = new Map<ChatId, ReturnType<typeof setTimeout>>();
 
 const isAbortLikeError = (error: Error): boolean =>
   error.name === 'AbortError' || (error as { type?: unknown }).type === 'aborted';
@@ -86,7 +88,7 @@ const isAbortLikeError = (error: Error): boolean =>
  * The entry is automatically removed after {@link trackingWindow} to
  * prevent unbounded growth.
  */
-export function registerChatAbort(chatId: string): void {
+export function registerChatAbort(chatId: ChatId): void {
   const existingTimer = cleanupTimers.get(chatId);
   if (existingTimer) {
     clearTimeout(existingTimer);

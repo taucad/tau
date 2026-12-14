@@ -10,6 +10,7 @@ import { sameSourceHealth } from '#log/projection-facts.js';
 import type { ProjectionSourceHealth } from '#log/projection-facts.js';
 import { agentWireLimits } from '#wire/limits.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** A long-poll read of one chat: a launcher's, a host's or a channel client's. @public */
 export type ChatRead = (input: ReadInput) => Promise<ReadAnswer>;
@@ -52,7 +53,7 @@ export const readFolded = async ({
   signal,
 }: Readonly<{
   read: ChatRead;
-  chatId: string;
+  chatId: ChatId;
   ledger: ChatLedger;
   sourceHealth?: ProjectionSourceHealth | undefined;
   signal?: AbortSignal | undefined;
@@ -116,7 +117,7 @@ export const readFolded = async ({
  */
 export const followChat = async function* (
   read: ChatRead,
-  chatId: string,
+  chatId: ChatId,
   options: Readonly<{ signal: AbortSignal; until?: (ledger: ChatLedger) => boolean }>,
 ): AsyncGenerator<
   Readonly<{ ledger: ChatLedger; events: readonly unknown[] }>,

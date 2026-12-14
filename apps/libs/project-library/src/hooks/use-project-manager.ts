@@ -7,6 +7,7 @@
  *
  * @module
  */
+import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { createContext, useContext } from 'react';
 import type { PartialDeep } from 'type-fest';
 import type { ActorRefFrom } from 'xstate';
@@ -22,7 +23,7 @@ import type {
   RelinkTarget,
   WorkspaceBindingRepairResult,
 } from '@taucad/files-ui/filesystem/handle-store';
-import type { CommitCancelledDraftRestoreInput, WorkingCopyChat } from '#types/chat-storage.types.js';
+import type { CommitCancelledDraftRestoreInput, CreatedChat, WorkingCopyChat } from '#types/chat-storage.types.js';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PendingProjectRecovery, SoleCopyCancellation } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
@@ -140,12 +141,12 @@ export type ProjectManagerContextType = {
     workingCopyId: WorkingCopyId,
     projectId: ProjectId,
     chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
-      id?: string;
+      id?: ChatId;
     },
-  ) => Promise<Chat>;
-  createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<Chat>;
+  ) => Promise<CreatedChat>;
+  createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<CreatedChat>;
   updateChat: (workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>) => Promise<Chat | undefined>;
-  applyGeneratedChatName: (workingCopyId: WorkingCopyId, chatId: string, name: string) => Promise<Chat | undefined>;
+  applyGeneratedChatName: (workingCopyId: WorkingCopyId, chatId: ChatId, name: string) => Promise<Chat | undefined>;
   // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
   patchChat: <K extends keyof Chat>(
     workingCopyId: WorkingCopyId,
@@ -153,15 +154,15 @@ export type ProjectManagerContextType = {
     key: K,
     value: Chat[K],
   ) => Promise<Chat | undefined>;
-  touchChatRecency: (workingCopyId: WorkingCopyId, chatId: string, requestedAt: number) => Promise<Chat | undefined>;
+  touchChatRecency: (workingCopyId: WorkingCopyId, chatId: ChatId, requestedAt: number) => Promise<Chat | undefined>;
   consumeChatStartupRequest: (
     workingCopyId: WorkingCopyId,
-    chatId: string,
-    requestId: string,
+    chatId: ChatId,
+    requestId: ChatStartupRequestId,
   ) => Promise<Chat | undefined>;
   commitCancelledDraftRestore: (
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatId,
     input: CommitCancelledDraftRestoreInput,
   ) => Promise<Chat | undefined>;
   softDeleteChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
@@ -178,11 +179,14 @@ export type ProjectManagerContextType = {
   /** Adopt a pre-XD2 record's device-relative placement once, on a session's open (`ChatStorage.adoptLegacyChatPlacement`). */
   adoptLegacyChatPlacement: (
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatId,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ) => Promise<TauAgentHostId | undefined>;
-  /** A fetch projected chats into a working copy: its chat queries, by its route key, and each chat's own are reread. */
-  invalidateProjectedChats: (routeKey: WorkingCopyId, chatIds: readonly string[]) => void;
+  /**
+   * A fetch projected chats into a working copy: its chat listings, by its route key, are reread once whatever ids it
+   * names (none, when it wrote only chats under refused ids), and each named chat's own queries are reread.
+   */
+  invalidateProjectedChats: (routeKey: WorkingCopyId, chatIds: readonly ChatId[]) => void;
   deleteChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
   purgeChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
 };

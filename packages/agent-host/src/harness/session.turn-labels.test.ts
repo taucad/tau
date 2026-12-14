@@ -16,6 +16,7 @@ import { memoryEventLogStorage } from '#log/event-log-storage.fixture.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const minute = 60_000;
 const origin = Date.parse('2026-11-01T09:00:00.000Z');
@@ -54,7 +55,7 @@ const scriptedTransport = (requests: ModelStreamRequest[], toolSteps = 1): Model
       if (generations <= toolSteps) {
         yield {
           type: 'tool-input',
-          toolCallId: `call-${String(generations)}`,
+          toolCallId: testToolCallId(`call-${String(generations)}`),
           toolName: 'read_file',
           input: { targetFile: 'main.scad' },
         };
@@ -79,7 +80,7 @@ const sessionOn = async (
   },
 ) =>
   createAgentSession({
-    chatId: 'chat-r1',
+    chatId: testChatId('chat-r1'),
     runId: input.runId,
     leaderEpoch: `epoch-${input.runId}`,
     systemPrompt: 'system',
@@ -106,14 +107,14 @@ const rowOf = (
 const userRow = (runId: string, sequence: number, at: number): AgentLogEvent => ({
   ...rowOf(runId, sequence, at),
   type: 'message.appended',
-  message: { id: `u-${runId}`, role: 'user', content: 'make a nut' },
+  message: { id: testMessageId(`u-${runId}`), role: 'user', content: 'make a nut' },
 });
 
 const assistantRow = (runId: string, sequence: number, at: number): AgentLogEvent => ({
   ...rowOf(runId, sequence, at),
   type: 'message.appended',
   message: {
-    id: `a-${runId}`,
+    id: testMessageId(`a-${runId}`),
     role: 'assistant',
     content: [{ type: 'text', text: 'answered' }],
     metadata: {
@@ -132,7 +133,7 @@ const toolStepRows = (runId: string, sequence: number, at: number): AgentLogEven
     ...rowOf(runId, sequence, at),
     type: 'message.appended',
     message: {
-      id: `a-${runId}-step-1`,
+      id: testMessageId(`a-${runId}-step-1`),
       role: 'assistant',
       content: [
         {
@@ -154,9 +155,9 @@ const toolStepRows = (runId: string, sequence: number, at: number): AgentLogEven
     ...rowOf(runId, sequence + 1, at),
     type: 'message.appended',
     message: {
-      id: `in-${runId}`,
+      id: testMessageId(`in-${runId}`),
       role: 'tool-input',
-      toolCallId: `call-${runId}`,
+      toolCallId: testToolCallId(`call-${runId}`),
       toolName: 'read_file',
       content: { targetFile: 'main.scad' },
     },
@@ -165,9 +166,9 @@ const toolStepRows = (runId: string, sequence: number, at: number): AgentLogEven
     ...rowOf(runId, sequence + 2, at + 1000),
     type: 'message.appended',
     message: {
-      id: `out-${runId}`,
+      id: testMessageId(`out-${runId}`),
       role: 'tool-output',
-      toolCallId: `call-${runId}`,
+      toolCallId: testToolCallId(`call-${runId}`),
       toolName: 'read_file',
       content: 'module nut() {}',
       isError: false,
@@ -192,7 +193,7 @@ describe('R1 turn labels on every generation step', () => {
       toolSteps: 2,
     });
     const outcome = await session.prompt({
-      id: 'u-1',
+      id: testMessageId('u-1'),
       role: 'user',
       content: 'make a nut',
     });
@@ -215,7 +216,7 @@ describe('R1 turn labels on every generation step', () => {
       requests: first,
       clock,
     });
-    await turnOne.prompt({ id: 'u-1', role: 'user', content: 'make a nut' });
+    await turnOne.prompt({ id: testMessageId('u-1'), role: 'user', content: 'make a nut' });
     await turnOne.close();
 
     /* Ten minutes after turn one's last step was recorded, the person asks again. */
@@ -226,7 +227,7 @@ describe('R1 turn labels on every generation step', () => {
       requests: second,
       clock,
     });
-    await turnTwo.prompt({ id: 'u-2', role: 'user', content: 'now a bolt' });
+    await turnTwo.prompt({ id: testMessageId('u-2'), role: 'user', content: 'now a bolt' });
     await turnTwo.close();
 
     expect(labelsOf(second)).toEqual([
@@ -250,7 +251,7 @@ describe('R1 turn labels on every generation step', () => {
       requests,
       clock,
     });
-    await session.prompt({ id: 'u-1', role: 'user', content: 'again' });
+    await session.prompt({ id: testMessageId('u-1'), role: 'user', content: 'again' });
     await session.close();
 
     expect(labelsOf(requests)).toEqual([
@@ -278,7 +279,7 @@ describe('R1 turn labels on every generation step', () => {
         },
       },
     });
-    await session.prompt({ id: 'u-1', role: 'user', content: 'again' });
+    await session.prompt({ id: testMessageId('u-1'), role: 'user', content: 'again' });
     await session.close();
 
     expect(labelsOf(requests)).toEqual([
@@ -292,7 +293,7 @@ describe('R1 turn labels on every generation step', () => {
       ...rowOf('run-0', sequence, origin - minute),
       type: 'message.appended',
       message: {
-        id: `history-${String(sequence)}`,
+        id: testMessageId(`history-${String(sequence)}`),
         role: 'user',
         content: String(sequence).repeat(4000),
       },
@@ -309,7 +310,7 @@ describe('R1 turn labels on every generation step', () => {
       },
     });
     await session.prompt({
-      id: 'u-1',
+      id: testMessageId('u-1'),
       role: 'user',
       content: 'continue after summary',
     });
@@ -385,7 +386,7 @@ describe('R1 turn labels come from the log, not from a session’s memory', () =
         clock,
       });
       await session.prompt({
-        id: 'u-phone',
+        id: testMessageId('u-phone'),
         role: 'user',
         content: 'from the phone',
       });
@@ -475,7 +476,7 @@ describe('LW17 kernel label on every model call', () => {
       clock: { now: origin },
       overrides: snapshot === undefined ? {} : { snapshot },
     });
-    await session.prompt({ id: 'u-1', role: 'user', content: 'make a nut' });
+    await session.prompt({ id: testMessageId('u-1'), role: 'user', content: 'make a nut' });
     await session.close();
     return requests.map((request) => request.kernel);
   };

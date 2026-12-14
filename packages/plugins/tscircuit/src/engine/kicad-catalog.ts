@@ -138,8 +138,14 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     name: 'LED_SMD/LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm',
     footprint: new URL('../assets/kicad/LED_SMD_LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm.glb', import.meta.url),
-    // KiCad marks the encapsulated die window blue; the real part shows its lead frame through clear epoxy.
-    appearance: { materials: [{ color: [0.137, 0.402, 0.727], finish: 'leadframe' }] },
+    // KiCad marks the cup floor under the window blue; the real part shows its lead frame through clear epoxy.
+    appearance: { lens: { color: [0.137, 0.402, 0.727], form: 'window' } },
+  },
+  {
+    name: 'LED_SMD/LED_RGB_5050-6',
+    footprint: new URL('../assets/kicad/LED_SMD_LED_RGB_5050-6.circuit.json', import.meta.url),
+    model: new URL('../assets/kicad/LED_SMD_LED_RGB_5050-6.glb', import.meta.url),
+    appearance: { lens: { color: [0.137, 0.402, 0.727], form: 'window' } },
   },
   {
     name: 'LED_THT/LED_D3.0mm',
@@ -201,6 +207,11 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     },
   },
   {
+    name: 'Diode_SMD/D_MELF',
+    footprint: new URL('../assets/kicad/Diode_SMD_D_MELF.circuit.json', import.meta.url),
+    model: new URL('../assets/kicad/Diode_SMD_D_MELF.glb', import.meta.url),
+  },
+  {
     name: 'Diode_THT/D_DO-41_SOD81_P10.16mm_Horizontal',
     footprint: new URL('../assets/kicad/Diode_THT_D_DO-41_SOD81_P10.16mm_Horizontal.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/Diode_THT_D_DO-41_SOD81_P10.16mm_Horizontal.glb', import.meta.url),
@@ -259,6 +270,11 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     name: 'Package_TO_SOT_THT/TO-92_Inline',
     footprint: new URL('../assets/kicad/Package_TO_SOT_THT_TO-92_Inline.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/Package_TO_SOT_THT_TO-92_Inline.glb', import.meta.url),
+  },
+  {
+    name: 'Package_TO_SOT_THT/TO-92',
+    footprint: new URL('../assets/kicad/Package_TO_SOT_THT_TO-92.circuit.json', import.meta.url),
+    model: new URL('../assets/kicad/Package_TO_SOT_THT_TO-92.glb', import.meta.url),
   },
   {
     name: 'Package_TO_SOT_THT/TO-220-3_Vertical',
@@ -612,6 +628,11 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     model: new URL('../assets/kicad/Capacitor_SMD_CP_Elec_6.3x5.4.glb', import.meta.url),
   },
   {
+    name: 'Capacitor_Tantalum_SMD/CP_EIA-3216-18_Kemet-A',
+    footprint: new URL('../assets/kicad/Capacitor_Tantalum_SMD_CP_EIA-3216-18_Kemet-A.circuit.json', import.meta.url),
+    model: new URL('../assets/kicad/Capacitor_Tantalum_SMD_CP_EIA-3216-18_Kemet-A.glb', import.meta.url),
+  },
+  {
     name: 'Capacitor_THT/CP_Radial_D5.0mm_P2.00mm',
     footprint: new URL('../assets/kicad/Capacitor_THT_CP_Radial_D5.0mm_P2.00mm.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/Capacitor_THT_CP_Radial_D5.0mm_P2.00mm.glb', import.meta.url),
@@ -620,6 +641,21 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     name: 'Capacitor_THT/CP_Radial_D8.0mm_P3.50mm',
     footprint: new URL('../assets/kicad/Capacitor_THT_CP_Radial_D8.0mm_P3.50mm.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/Capacitor_THT_CP_Radial_D8.0mm_P3.50mm.glb', import.meta.url),
+  },
+  {
+    name: 'Capacitor_THT/CP_Radial_D10.0mm_P5.00mm',
+    footprint: new URL('../assets/kicad/Capacitor_THT_CP_Radial_D10.0mm_P5.00mm.circuit.json', import.meta.url),
+    model: new URL('../assets/kicad/Capacitor_THT_CP_Radial_D10.0mm_P5.00mm.glb', import.meta.url),
+  },
+  {
+    name: 'Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P5.00mm',
+    footprint: new URL('../assets/kicad/Capacitor_THT_C_Disc_D5.0mm_W2.5mm_P5.00mm.circuit.json', import.meta.url),
+    model: new URL('../assets/kicad/Capacitor_THT_C_Disc_D5.0mm_W2.5mm_P5.00mm.glb', import.meta.url),
+  },
+  {
+    name: 'Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P2.50mm',
+    footprint: new URL('../assets/kicad/Capacitor_THT_C_Disc_D5.0mm_W2.5mm_P2.50mm.circuit.json', import.meta.url),
+    model: new URL('../assets/kicad/Capacitor_THT_C_Disc_D5.0mm_W2.5mm_P2.50mm.glb', import.meta.url),
   },
   {
     name: 'Resistor_THT/R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal',
@@ -631,6 +667,15 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
       '../assets/kicad/Resistor_THT_R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal.glb',
       import.meta.url,
     ),
+    appearance: { colorBands: { body: 'light brown body' } },
+  },
+  {
+    name: 'Resistor_THT/R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical',
+    footprint: new URL(
+      '../assets/kicad/Resistor_THT_R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical.circuit.json',
+      import.meta.url,
+    ),
+    model: new URL('../assets/kicad/Resistor_THT_R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical.glb', import.meta.url),
     appearance: { colorBands: { body: 'light brown body' } },
   },
   {

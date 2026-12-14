@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { getToolPartName, isAnyToolPart } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { admitToolPart, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
@@ -272,7 +273,7 @@ function AgentLoginCard({
   onSignInInTerminal,
 }: {
   readonly login: NonNullable<AgentHostApproval['login']>;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly onSignInInTerminal: (() => void) | undefined;
 }): React.JSX.Element {
   const { regenerate } = useChatActions();

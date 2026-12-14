@@ -19,9 +19,10 @@ import type { GatewayModelTransportOptions } from '#transport/gateway-model-tran
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
+import { testChatId, testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
-  attemptId: 'attempt-fixture-1',
+  attemptId: testModelAttemptId('attempt-fixture-1'),
   invocationPurpose: 'generation',
   modelId: 'fixture-model',
   // An OpenAI-COMPATIBLE catalog provider: these keep the openai-completions
@@ -35,7 +36,7 @@ const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamReques
     workspacePrompt: 'workspace',
     dynamicPrompt: 'dynamic',
   }),
-  messages: [{ id: 'user-1', role: 'user', content: 'hello' }],
+  messages: [{ id: testMessageId('user-1'), role: 'user', content: 'hello' }],
   tools: [
     {
       name: 'read_file',
@@ -532,6 +533,67 @@ describe('createGatewayModelTransport', () => {
     ]);
   });
 
+  it('should show a streamed tool call live only once the provider names it, and still settle it', async () => {
+    const transport = createGatewayModelTransport({
+      baseUrl: 'https://gateway.example',
+      fetch: vi.fn(async () =>
+        responseFromChunks([
+          'data: {"id":"chatcmpl-late","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"name":"read_file","arguments":"{\\"target"}}]}}]}\n\n',
+          'data: {"id":"chatcmpl-late","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-late","function":{"arguments":"File\\":\\"main.ts\\"}"}}]}}]}\n\n',
+          'data: {"id":"chatcmpl-late","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+      ),
+    });
+
+    const events = await collect(transport.stream(request()));
+
+    expect(events.filter((event) => event.type.startsWith('tool-input'))).toEqual([
+      {
+        type: 'tool-input-start',
+        contentIndex: 0,
+        toolCallId: testToolCallId('call-late'),
+        toolName: 'read_file',
+      },
+      {
+        type: 'tool-input-delta',
+        contentIndex: 0,
+        toolCallId: testToolCallId('call-late'),
+        toolName: 'read_file',
+        delta: '{"targetFile":"main.ts"}',
+      },
+      {
+        type: 'tool-input',
+        contentIndex: 0,
+        toolCallId: testToolCallId('call-late'),
+        toolName: 'read_file',
+        input: { targetFile: 'main.ts' },
+      },
+    ]);
+    expect(events.at(-1)).toEqual({ type: 'completed', stopReason: 'toolUse' });
+  });
+
+  it('should refuse a streamed tool call that ends with no tool-call id Tau accepts', async () => {
+    const transport = createGatewayModelTransport({
+      baseUrl: 'https://gateway.example',
+      fetch: vi.fn(async () =>
+        responseFromChunks([
+          'data: {"id":"chatcmpl-nameless","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"name":"read_file","arguments":"{\\"targetFile\\":\\"main.ts\\"}"}}]}}]}\n\n',
+          'data: {"id":"chatcmpl-nameless","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+      ),
+    });
+
+    const failure = await collect(transport.stream(request())).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(GatewayModelTransportError);
+    expect(failure).toMatchObject({
+      code: 'MALFORMED_RESPONSE',
+      message: 'pi-ai ended a tool call at content index 0 with no tool-call id Tau accepts.',
+    });
+  });
+
   it('should preserve a Vertex tool-call thought signature through durable replay', async () => {
     const signature = 'opaque-Gemini+/=signature';
     const bodies: unknown[] = [];
@@ -559,7 +621,7 @@ describe('createGatewayModelTransport', () => {
     const createId = (): string => `signed-${id++}`;
     const createSession = async (runId: string) =>
       createAgentSession({
-        chatId: 'chat-signed',
+        chatId: testChatId('chat-signed'),
         runId,
         leaderEpoch: `epoch-${runId}`,
         systemPrompt: 'system',
@@ -588,7 +650,7 @@ describe('createGatewayModelTransport', () => {
 
     const first = await createSession('run-signed-1');
     await first.prompt({
-      id: 'turn-signed-1',
+      id: testMessageId('turn-signed-1'),
       role: 'user',
       content: 'read the file',
     });
@@ -610,7 +672,7 @@ describe('createGatewayModelTransport', () => {
 
     const second = await createSession('run-signed-2');
     await second.prompt({
-      id: 'turn-signed-2',
+      id: testMessageId('turn-signed-2'),
       role: 'user',
       content: 'continue',
     });
@@ -664,9 +726,9 @@ describe('createGatewayModelTransport', () => {
       transport.stream(
         await continuing({
           messages: [
-            { id: 'user-1', role: 'user', content: 'read both files' },
+            { id: testMessageId('user-1'), role: 'user', content: 'read both files' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [
                 {
@@ -680,17 +742,17 @@ describe('createGatewayModelTransport', () => {
               ],
             },
             {
-              id: 'tool-output-a',
+              id: testMessageId('tool-output-a'),
               role: 'tool-output',
-              toolCallId: 'call-a',
+              toolCallId: testToolCallId('call-a'),
               toolName: 'read_file',
               content: 'a',
               isError: false,
             },
             {
-              id: 'tool-output-b',
+              id: testMessageId('tool-output-b'),
               role: 'tool-output',
-              toolCallId: 'call-b',
+              toolCallId: testToolCallId('call-b'),
               toolName: 'read_file',
               content: 'b',
               isError: false,
@@ -731,23 +793,23 @@ describe('createGatewayModelTransport', () => {
       transport.stream(
         request({
           messages: [
-            { id: 'user-1', role: 'user', content: 'read a' },
+            { id: testMessageId('user-1'), role: 'user', content: 'read a' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [{ type: 'toolCall', id: 'call-old', name: 'read_file', arguments: { targetFile: 'a.ts' } }],
             },
             {
-              id: 'tool-output-old',
+              id: testMessageId('tool-output-old'),
               role: 'tool-output',
-              toolCallId: 'call-old',
+              toolCallId: testToolCallId('call-old'),
               toolName: 'read_file',
               content: 'a',
               isError: false,
             },
-            { id: 'user-2', role: 'user', content: 'now read b and c' },
+            { id: testMessageId('user-2'), role: 'user', content: 'now read b and c' },
             {
-              id: 'assistant-2',
+              id: testMessageId('assistant-2'),
               role: 'assistant',
               content: [
                 { type: 'toolCall', id: 'call-new', name: 'read_file', arguments: { targetFile: 'b.ts' } },
@@ -755,17 +817,17 @@ describe('createGatewayModelTransport', () => {
               ],
             },
             {
-              id: 'tool-output-new',
+              id: testMessageId('tool-output-new'),
               role: 'tool-output',
-              toolCallId: 'call-new',
+              toolCallId: testToolCallId('call-new'),
               toolName: 'read_file',
               content: 'b',
               isError: false,
             },
             {
-              id: 'tool-output-next',
+              id: testMessageId('tool-output-next'),
               role: 'tool-output',
-              toolCallId: 'call-next',
+              toolCallId: testToolCallId('call-next'),
               toolName: 'read_file',
               content: 'c',
               isError: false,
@@ -814,7 +876,7 @@ describe('createGatewayModelTransport', () => {
       if (funding.type !== 'funded') {
         throw new Error('Tau Cloud transport must be funded');
       }
-      return async (attemptId = 'attempt-fixture-1', signal = new AbortController().signal) =>
+      return async (attemptId = testModelAttemptId('attempt-fixture-1'), signal = new AbortController().signal) =>
         funding.resolveInvocation({ attemptId, signal });
     };
 
@@ -888,7 +950,7 @@ describe('createGatewayModelTransport', () => {
       await expect(
         resolverFor(async () => {
           throw timedOut;
-        })('attempt-fixture-1', lookupDeadline.signal),
+        })(testModelAttemptId('attempt-fixture-1'), lookupDeadline.signal),
       ).resolves.toEqual({ status: 'unavailable' });
     });
 
@@ -921,7 +983,7 @@ describe('createGatewayModelTransport', () => {
       await expect(
         resolverFor(async () => {
           throw reason;
-        })('attempt-fixture-1', cancelled.signal),
+        })(testModelAttemptId('attempt-fixture-1'), cancelled.signal),
       ).rejects.toBe(reason);
     });
 
@@ -971,15 +1033,15 @@ describe('createGatewayModelTransport', () => {
       const deadline = new AbortController();
       deadline.abort(timedOut);
       await expect(
-        resolverFor(async () => failingBody(timedOut))('attempt-fixture-1', deadline.signal),
+        resolverFor(async () => failingBody(timedOut))(testModelAttemptId('attempt-fixture-1'), deadline.signal),
       ).resolves.toEqual({ status: 'unavailable' });
 
       const cancelled = new DOMException('The operation was aborted.', 'AbortError');
       const cancel = new AbortController();
       cancel.abort(cancelled);
-      await expect(resolverFor(async () => failingBody(cancelled))('attempt-fixture-1', cancel.signal)).rejects.toBe(
-        cancelled,
-      );
+      await expect(
+        resolverFor(async () => failingBody(cancelled))(testModelAttemptId('attempt-fixture-1'), cancel.signal),
+      ).rejects.toBe(cancelled);
     });
 
     it('should refuse an answer this build cannot read as MALFORMED_RESPONSE', async () => {
@@ -1201,7 +1263,7 @@ describe('createGatewayModelTransport', () => {
      * the chat is per-request (one transport serves every chat in it). Absent,
      * not empty, when unknown — a `tau serve` workspace has no cloud project,
      * and the server would drop an unparseable hint anyway. */
-    const both = await headersFor({ projectId: 'proj_fixture' }, { chatId: 'chat_fixture' });
+    const both = await headersFor({ projectId: 'proj_fixture' }, { chatId: testChatId('chat_fixture') });
     expect(both.get('x-tau-project-id')).toBe('proj_fixture');
     expect(both.get('x-tau-chat-id')).toBe('chat_fixture');
 
@@ -1210,7 +1272,7 @@ describe('createGatewayModelTransport', () => {
     expect(neither.has('x-tau-chat-id')).toBe(false);
 
     // Each stands alone: a chat in a project with no cloud identity still names itself.
-    const chatOnly = await headersFor({}, { chatId: 'chat_fixture' });
+    const chatOnly = await headersFor({}, { chatId: testChatId('chat_fixture') });
     expect(chatOnly.has('x-tau-project-id')).toBe(false);
     expect(chatOnly.get('x-tau-chat-id')).toBe('chat_fixture');
   });
@@ -1313,7 +1375,7 @@ describe('createGatewayModelTransport', () => {
         return new Response(response.body, { status: response.status, headers });
       }),
     });
-    const long = request({ messages: [{ id: 'user-1', role: 'user', content: 'q'.repeat(4096) }] });
+    const long = request({ messages: [{ id: testMessageId('user-1'), role: 'user', content: 'q'.repeat(4096) }] });
 
     await collect(transport.stream(long));
     await collect(transport.stream(long));
@@ -1338,10 +1400,10 @@ describe('createGatewayModelTransport', () => {
           return byteSplitResponse(authoritativeGatewayWireFixtures.anthropicToolTurn);
         }),
       });
-    await collect(transportFor().stream(request({ providerKind: 'anthropic', chatId: 'chat_fixture' })));
+    await collect(transportFor().stream(request({ providerKind: 'anthropic', chatId: testChatId('chat_fixture') })));
     await collect(
       transportFor({ kind: 'cloud', build: 'fedcba987654', kernel: 'openscad' }).stream(
-        request({ providerKind: 'anthropic', chatId: 'chat_fixture' }),
+        request({ providerKind: 'anthropic', chatId: testChatId('chat_fixture') }),
       ),
     );
     expect(bodies).toHaveLength(2);
@@ -1367,9 +1429,11 @@ describe('createGatewayModelTransport', () => {
           return responses[providerKind]();
         }),
       });
-      await collect(transport.stream(request({ providerKind, chatId: 'chat_fixture' })));
+      await collect(transport.stream(request({ providerKind, chatId: testChatId('chat_fixture') })));
       await collect(
-        transport.stream(request({ providerKind, chatId: 'chat_fixture', turn: { step: 'first', gap: 'gt_60m' } })),
+        transport.stream(
+          request({ providerKind, chatId: testChatId('chat_fixture'), turn: { step: 'first', gap: 'gt_60m' } }),
+        ),
       );
       expect(bodies).toHaveLength(2);
       expect(bodies[1]).toBe(bodies[0]);
@@ -1409,7 +1473,11 @@ describe('createGatewayModelTransport', () => {
     seen.length = 0;
     await collect(
       transportFor(() => byteSplitResponse(authoritativeGatewayWireFixtures.anthropicToolTurn)).stream(
-        request({ providerKind: 'anthropic', chatId: 'chat_fixture', turn: { step: 'continuation', gap: 'lt_5m' } }),
+        request({
+          providerKind: 'anthropic',
+          chatId: testChatId('chat_fixture'),
+          turn: { step: 'continuation', gap: 'lt_5m' },
+        }),
       ),
     );
     expect(seen).toEqual([
@@ -1646,17 +1714,17 @@ describe('createGatewayModelTransport', () => {
         name: 'a follow-up step with a tool result',
         overrides: {
           messages: [
-            { id: 'user-1', role: 'user', content: 'hello' },
+            { id: testMessageId('user-1'), role: 'user', content: 'hello' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [{ type: 'toolCall', id: 'call-1', name: 'read_file', arguments: { targetFile: 'main.ts' } }],
               metadata: { api: 'anthropic-messages', provider: 'anthropic', model: 'fixture-model' },
             },
             {
-              id: 'tool-1',
+              id: testMessageId('tool-1'),
               role: 'tool-output',
-              toolCallId: 'call-1',
+              toolCallId: testToolCallId('call-1'),
               toolName: 'read_file',
               content: { text: 'export const main = 1;' },
               isError: false,
@@ -1678,7 +1746,7 @@ describe('createGatewayModelTransport', () => {
     ] as const satisfies ReadonlyArray<{ name: string; overrides: Partial<ModelStreamRequest> }>;
 
     it.each(generationShapes)('puts the one-hour lifetime on every Anthropic breakpoint of $name', async (shape) => {
-      const body = await bodyFor({ providerKind: 'anthropic', chatId: 'chat_fixture', ...shape.overrides });
+      const body = await bodyFor({ providerKind: 'anthropic', chatId: testChatId('chat_fixture'), ...shape.overrides });
 
       const breakpoints = anthropicBreakpoints(body);
       expectAdmissibleBreakpoints(breakpoints);
@@ -1725,12 +1793,12 @@ describe('createGatewayModelTransport', () => {
 
         await collect(
           createGatewayModelTransport({ baseUrl: 'https://gateway.example', fetch: fetchFor() }).stream(
-            request({ providerKind, chatId: 'chat_fixture' }),
+            request({ providerKind, chatId: testChatId('chat_fixture') }),
           ),
         );
 
         const hex = (text: string): string => createHash('sha256').update(text).digest('hex');
-        const fixture = request({ providerKind, chatId: 'chat_fixture' });
+        const fixture = request({ providerKind, chatId: testChatId('chat_fixture') });
         const prefix = hex(JSON.stringify([fixture.modelId, fixture.tools, 'static']));
         const shard = Number.parseInt(hex('chat_fixture').slice(0, 8), 16) % promptCacheKeyShards;
         expect(body?.['prompt_cache_key']).toBe(hex(`${prefix}:${String(shard)}`).slice(0, 32));
@@ -1759,19 +1827,19 @@ describe('createGatewayModelTransport', () => {
         return body['prompt_cache_key'];
       };
       const chats = await Promise.all(
-        Array.from({ length: 24 }, async (_, index) => keyFor({ chatId: `chat_${String(index)}` })),
+        Array.from({ length: 24 }, async (_, index) => keyFor({ chatId: testChatId(`chat_${String(index)}`) })),
       );
 
       expect(new Set(chats).size).toBeLessThanOrEqual(promptCacheKeyShards);
       expect(new Set(chats).size).toBeGreaterThan(1);
-      expect(await keyFor({ chatId: 'chat_0' })).toBe(chats[0]);
-      expect(await keyFor({ chatId: 'chat_0', modelId: 'other-model' })).not.toBe(chats[0]);
+      expect(await keyFor({ chatId: testChatId('chat_0') })).toBe(chats[0]);
+      expect(await keyFor({ chatId: testChatId('chat_0'), modelId: 'other-model' })).not.toBe(chats[0]);
     });
 
     it.each(['vertexai', 'cerebras', 'together', 'morph', 'moonshot'] as const)(
       'never puts a cache key or retention on a %s Completions body, which the gateway refuses',
       async (providerKind) => {
-        const body = await bodyFor({ providerKind, chatId: 'chat_fixture' });
+        const body = await bodyFor({ providerKind, chatId: testChatId('chat_fixture') });
 
         expect(body).not.toHaveProperty('prompt_cache_key');
         expect(body).not.toHaveProperty('prompt_cache_retention');
@@ -1873,7 +1941,7 @@ describe('createGatewayModelTransport', () => {
     const file = createMemoryEventLogFile();
     const log = await file.open();
     const session = await createAgentSession({
-      chatId: 'chat-priced',
+      chatId: testChatId('chat-priced'),
       runId: 'run-priced',
       leaderEpoch: 'epoch-priced',
       systemPrompt: 'system',
@@ -1895,7 +1963,7 @@ describe('createGatewayModelTransport', () => {
     });
 
     await session.prompt({
-      id: 'turn-priced',
+      id: testMessageId('turn-priced'),
       role: 'user',
       content: 'price this turn',
     });
@@ -2041,6 +2109,22 @@ describe('createGatewayModelTransport', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it.each(['a/b', 'a b', 'a'.repeat(129)])(
+    'refuses %j as an attempt id before fetch, as the gateway would',
+    async (attemptId) => {
+      const fetchSpy = vi.fn();
+      const transport = createGatewayModelTransport({ baseUrl: 'https://gateway.example', fetch: fetchSpy });
+
+      /* An id no host mints, as a caller that skipped the kind could still hand it over. */
+      const malformed: unknown = { ...request(), attemptId };
+      await expect(collect(transport.stream(malformed as ModelStreamRequest))).rejects.toMatchObject({
+        code: 'INVALID_REQUEST',
+        message: 'Invalid Tau invocation attempt identity.',
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
   it('refuses unsupported Vertex max reasoning before fetch', async () => {
     const fetchSpy = vi.fn();
     const transport = createGatewayModelTransport({ baseUrl: 'https://gateway.example', fetch: fetchSpy });
@@ -2070,7 +2154,7 @@ describe('createGatewayModelTransport', () => {
         await continuing({
           messages: [
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [
                 {
@@ -2123,7 +2207,7 @@ describe('createGatewayModelTransport', () => {
           providerKind: 'anthropic',
           messages: [
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [
                 {
@@ -2141,16 +2225,16 @@ describe('createGatewayModelTransport', () => {
               ],
             },
             {
-              id: 'tool-input-1',
+              id: testMessageId('tool-input-1'),
               role: 'tool-input',
-              toolCallId: 'call-1',
+              toolCallId: testToolCallId('call-1'),
               toolName: 'read_file',
               content: { targetFile: 'main.ts' },
             },
             {
-              id: 'tool-output-1',
+              id: testMessageId('tool-output-1'),
               role: 'tool-output',
-              toolCallId: 'call-1',
+              toolCallId: testToolCallId('call-1'),
               toolName: 'read_file',
               content: 'source',
               isError: false,
@@ -2270,14 +2354,14 @@ describe('createGatewayModelTransport', () => {
           providerKind: 'anthropic',
           reasoning: { effort: 'low', effortInTranscript: true },
           messages: [
-            { id: 'user-1', role: 'user', content: 'hello' },
+            { id: testMessageId('user-1'), role: 'user', content: 'hello' },
             {
-              id: 'assistant-1',
+              id: testMessageId('assistant-1'),
               role: 'assistant',
               content: [{ type: 'text', text: 'hi' }],
               metadata: { reasoningLevel: 'high' },
             },
-            { id: 'user-2', role: 'user', content: 'again' },
+            { id: testMessageId('user-2'), role: 'user', content: 'again' },
           ],
         }),
       );
@@ -2809,7 +2893,7 @@ describe('createGatewayModelTransport', () => {
     const file = createMemoryEventLogFile();
     const log = await file.open();
     const session = await createAgentSession({
-      chatId: 'chat-refused',
+      chatId: testChatId('chat-refused'),
       runId: 'run-refused',
       leaderEpoch: 'epoch-refused',
       systemPrompt: 'system',
@@ -2829,7 +2913,7 @@ describe('createGatewayModelTransport', () => {
       now: () => new Date('2026-09-19T00:00:00.000Z'),
     });
 
-    await session.prompt({ id: 'turn-refused', role: 'user', content: 'run this turn' });
+    await session.prompt({ id: testMessageId('turn-refused'), role: 'user', content: 'run this turn' });
 
     const snapshot = await session.snapshot();
     expect(snapshot.state).toBe('failed');

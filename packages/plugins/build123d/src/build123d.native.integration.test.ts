@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 
 import { createRuntimeParameterAgentClient } from '@taucad/agent-tools/runtime';
 import { validateTauCadTopology } from '@taucad/geometry-core';
+import { parameterRequestIdSchema } from '@taucad/chat/schemas/tools/parameter';
 import { evaluatePose } from '@taucad/kinematics';
 import type { TauCadTopologyPayload, TauCadTopologyRoot } from '@taucad/geometry-core';
 import {
@@ -751,6 +752,8 @@ def textured_part(size):
       if (!resolved.success || resolved.status !== 'resolved' || resolved.current === undefined) {
         throw new Error('Expected the agent to resolve Build123d parameters');
       }
+      const cancelRequestId = parameterRequestIdSchema.parse('build123d-agent:cancel');
+      const confirmRequestId = parameterRequestIdSchema.parse('build123d-agent:confirm');
       const sourceUnitOperation = {
         kind: 'source-unit',
         mode: 'preserve-size',
@@ -768,7 +771,7 @@ def textured_part(size):
         {
           action: 'propose',
           targetFile: 'main.py',
-          requestId: 'build123d-agent:cancel',
+          requestId: cancelRequestId,
           expected: resolved.current.identity,
           pressure: 'final',
           operation: sourceUnitOperation,
@@ -783,7 +786,7 @@ def textured_part(size):
           {
             action: 'cancel',
             targetFile: 'main.py',
-            requestId: 'build123d-agent:cancel',
+            requestId: cancelRequestId,
           },
           { signal: AbortSignal.timeout(30_000) },
         ),
@@ -792,7 +795,7 @@ def textured_part(size):
         {
           action: 'propose',
           targetFile: 'main.py',
-          requestId: 'build123d-agent:confirm',
+          requestId: confirmRequestId,
           expected: resolved.current.identity,
           pressure: 'final',
           operation: sourceUnitOperation,
@@ -807,7 +810,7 @@ def textured_part(size):
           {
             action: 'confirm',
             targetFile: 'main.py',
-            requestId: 'build123d-agent:confirm',
+            requestId: confirmRequestId,
             planFingerprint: proposal.outcome.planFingerprint,
           },
           { signal: AbortSignal.timeout(30_000) },

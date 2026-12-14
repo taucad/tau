@@ -74,6 +74,7 @@
 // EVAL(send-files): pending the file delivery live eval (`apps/api/app/testing/live/file-delivery.live.test.ts`, chat file delivery blueprint WP5) — baseline: the <safety> bullet "Before exporting and overwriting a previously-committed artifact path, surface the change to the user." described nothing (an export writes a new directory per call and cannot overwrite a committed path), and no rule said when to hand a file to the person → target: `send_files` names the requested file in at least 95% of file-request runs, is called in at most 2% of non-file runs, and the median model requests of a delivery turn rise by at most one (guardrails G1, G2, G4), via one <safety> bullet in its place (static prompt 11,990 → 11,998 of 12,000 characters). Must not regress `board-export-evidence.live.test.ts` (G9).
 // EVAL(screenshot-angles): pending the file delivery live eval (blueprint WP6) — `screenshot` takes `angles` in place of `mode` (R17, no alias); the inspect step and <visual_inspection> name six `angles` where they named multi_angle, at equal static length (11,998 of 12,000 characters). The case and its target are in `tool-description.constants.ts`.
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { toolName } from '#constants/index.js';
 import type { ChatMode } from '#constants/index.js';
 import type { ToolSelection } from '#types/tool.types.js';
@@ -208,7 +209,7 @@ ${sections.join('\n\n')}
  * getConversationLogNote('chat_1'); // 'Your conversation log: `.tau/chats/chat_1/events.jsonl`'
  * ```
  */
-export const getConversationLogNote = (chatId: string): string =>
+export const getConversationLogNote = (chatId: ChatId): string =>
   `Your conversation log: \`.tau/chats/${chatId}/events.jsonl\``;
 
 /**
@@ -226,7 +227,7 @@ export function getCadSystemPrompt(
   mode: ChatMode = 'agent',
   testingEnabled = true,
   options: {
-    chatId?: string;
+    chatId?: ChatId;
     modelId?: string;
     contextWindow?: number;
     knowledgeCutoff?: string;

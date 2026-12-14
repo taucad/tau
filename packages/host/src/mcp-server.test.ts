@@ -20,6 +20,9 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { toolName } from '@taucad/chat/constants';
+import type * as TauMcp from '@taucad/mcp';
+import type { TauMcpDispatch } from '@taucad/mcp';
 import { screenshotMcpOutputSchema } from '@taucad/chat/schemas/tools/screenshot';
 import { testModelOutputSchema } from '@taucad/chat/schemas/tools/test-model';
 
@@ -55,6 +58,27 @@ import {
 } from '#mcp-server.js';
 import { connectMcpOverFetch } from '#acp/fixtures/mcp-fetch-client.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
+import { testChatId } from '#wire-ids.fixture.js';
+
+/* The dispatch each mounted request hands the real handler, so a test can call it with an id no client would send. */
+const mounted = vi.hoisted(() => ({ dispatch: undefined as TauMcpDispatch | undefined }));
+
+vi.mock('@taucad/mcp', async (importOriginal) => {
+  const original = await importOriginal<typeof TauMcp>();
+  return {
+    ...original,
+    createTauMcpHttpHandler: (...args: Parameters<typeof original.createTauMcpHttpHandler>) => {
+      const handler = original.createTauMcpHttpHandler(...args);
+      return {
+        ...handler,
+        handle: async (input: Parameters<typeof handler.handle>[0]) => {
+          mounted.dispatch = input.dispatch;
+          return handler.handle(input);
+        },
+      };
+    },
+  };
+});
 
 const token = 'agent-server-token-with-at-least-32-characters';
 const secret = randomBytes(32).toString('base64url');
@@ -206,11 +230,11 @@ describe('createHostMcpEndpoint capability', () => {
     });
     server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
     await server.ready;
-    const capability = endpoint.mint({ runId: 'candidate', chatId: 'chat-1' });
+    const capability = endpoint.mint({ runId: 'candidate', chatId: testChatId('chat-1') });
     const release = endpoint.activate({
       token: capability.token,
       runId: 'candidate',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       signal: new AbortController().signal,
     });
     const client = await connectMcpOverFetch({
@@ -230,7 +254,7 @@ describe('createHostMcpEndpoint capability', () => {
         endpoint!.activate({
           token: capability.token,
           runId: 'candidate',
-          chatId: 'chat-1',
+          chatId: testChatId('chat-1'),
           signal: new AbortController().signal,
         }),
       ).toThrow();
@@ -246,7 +270,7 @@ describe('createHostMcpEndpoint capability', () => {
   it('verifies its own capability and refuses tampered, expired and foreign ones', () => {
     let clock = 1_000_000;
     const mcp = createHostMcpEndpoint({ secret, workspaceRoot, registry, now: () => clock });
-    const capability = mcp.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const capability = mcp.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
 
     const claims = mcp.verify(capability.token);
     expect(claims).toMatchObject({ v: 1, runId: 'run-1', chatId: 'chat-1' });
@@ -286,7 +310,9 @@ describe('createHostMcpEndpoint capability', () => {
       registry,
       now: () => clock,
     });
-    expect(() => mcp.verify(other.mint({ runId: 'run-1', chatId: 'chat-1' }).token)).toThrow(HostMcpCapabilityError);
+    expect(() => mcp.verify(other.mint({ runId: 'run-1', chatId: testChatId('chat-1') }).token)).toThrow(
+      HostMcpCapabilityError,
+    );
 
     clock += hostMcpCapabilityLifetime + 1;
     expect(() => mcp.verify(capability.token)).toThrow(HostMcpCapabilityError);
@@ -294,15 +320,19 @@ describe('createHostMcpEndpoint capability', () => {
 
   it('fences MCP sessions by chat session, never by session id alone', () => {
     const mcp = createHostMcpEndpoint({ secret, workspaceRoot, registry });
-    const session = mcp.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const session = mcp.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
     const key = mcp.authorityKey(mcp.verify(session.token));
 
     /* Stable for the life of the session: every turn of the chat presents the
      * same capability, because it is minted when the session is opened (V7). */
     expect(mcp.authorityKey(mcp.verify(session.token))).toBe(key);
     // A capability naming another chat — or another session — is a different authority.
-    expect(mcp.authorityKey(mcp.verify(mcp.mint({ runId: 'run-9', chatId: 'chat-2' }).token))).not.toBe(key);
-    expect(mcp.authorityKey(mcp.verify(mcp.mint({ runId: 'run-2', chatId: 'chat-1' }).token))).not.toBe(key);
+    expect(mcp.authorityKey(mcp.verify(mcp.mint({ runId: 'run-9', chatId: testChatId('chat-2') }).token))).not.toBe(
+      key,
+    );
+    expect(mcp.authorityKey(mcp.verify(mcp.mint({ runId: 'run-2', chatId: testChatId('chat-1') }).token))).not.toBe(
+      key,
+    );
   });
 
   /* The run is provenance, and provenance must not fence: one session answers
@@ -310,7 +340,7 @@ describe('createHostMcpEndpoint capability', () => {
    * refuse the chat's second turn. */
   it('keeps serving a chat under the capability its session was opened with', () => {
     const mcp = createHostMcpEndpoint({ secret, workspaceRoot, registry });
-    const opened = mcp.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const opened = mcp.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
 
     const claims = mcp.verify(opened.token);
 
@@ -349,11 +379,11 @@ describe('the mounted /mcp route', () => {
     });
     server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
     await server.ready;
-    const capability = endpoint.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const capability = endpoint.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
     const release = endpoint.activate({
       token: capability.token,
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       signal: new AbortController().signal,
     });
     try {
@@ -395,11 +425,11 @@ describe('the mounted /mcp route', () => {
     });
     server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
     await server.ready;
-    const capability = endpoint.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const capability = endpoint.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
     const release = endpoint.activate({
       token: capability.token,
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       signal: new AbortController().signal,
     });
     try {
@@ -447,7 +477,7 @@ describe('the mounted /mcp route', () => {
     await once(rawServer, 'listening');
     const address = rawServer.address() as AddressInfo;
     const url = `http://127.0.0.1:${String(address.port)}/mcp`;
-    const capability = endpoint.mint({ chatId: 'chat-1', runId: 'run-1' });
+    const capability = endpoint.mint({ chatId: testChatId('chat-1'), runId: 'run-1' });
     const headers = {
       authorization: `Bearer ${capability.token}`,
       'content-type': 'application/json',
@@ -471,7 +501,7 @@ describe('the mounted /mcp route', () => {
       const releaseFirst = endpoint.activate({
         token: capability.token,
         runId: 'run-1',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         signal: new AbortController().signal,
       });
       const admitted = once(rawServer, 'request');
@@ -485,7 +515,7 @@ describe('the mounted /mcp route', () => {
       const releaseSecond = endpoint.activate({
         token: capability.token,
         runId: 'run-2',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         signal: new AbortController().signal,
       });
       slow.end(
@@ -534,12 +564,12 @@ describe('the mounted /mcp route', () => {
     });
     expect(unauthorized.status).toBe(401);
 
-    const capability = endpoint.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const capability = endpoint.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
     const turn = new AbortController();
     const release = endpoint.activate({
       token: capability.token,
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       signal: turn.signal,
     });
     const client = await connectMcpOverFetch({
@@ -563,6 +593,37 @@ describe('the mounted /mcp route', () => {
     expect(idle.isError).toBe(true);
     expect(JSON.stringify(idle)).toContain('MCP_RUN_INACTIVE');
     expect(invocations).toHaveLength(1);
+  }, 30_000);
+
+  it('should refuse a call whose id no tool-call id parses, before the registry records it', async () => {
+    endpoint = createHostMcpEndpoint({ secret, workspaceRoot, registry });
+    server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
+    await server.ready;
+    const capability = endpoint.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
+    const release = endpoint.activate({
+      token: capability.token,
+      runId: 'run-1',
+      chatId: testChatId('chat-1'),
+      signal: new AbortController().signal,
+    });
+    try {
+      const client = await connectMcpOverFetch({
+        url: new URL('mcp', server.url()).href,
+        headers: { authorization: `Bearer ${capability.token}` },
+      });
+      await client.callTool('test_model', {});
+      expect(invocations).toHaveLength(1);
+
+      const refused = await mounted.dispatch?.(
+        { toolName: toolName.testModel, args: {} },
+        { toolCallId: '', signal: new AbortController().signal },
+      );
+
+      expect(refused).toMatchObject({ errorCode: 'INVALID_TOOL_CALL_ID' });
+      expect(invocations).toHaveLength(1);
+    } finally {
+      await release();
+    }
   }, 30_000);
 
   it.each([false, true])(
@@ -645,11 +706,11 @@ describe('the mounted /mcp route', () => {
       });
       server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
       await server.ready;
-      const capability = endpoint.mint({ runId: 'run-capture', chatId: 'chat-capture' });
+      const capability = endpoint.mint({ runId: 'run-capture', chatId: testChatId('chat-capture') });
       const release = endpoint.activate({
         token: capability.token,
         runId: 'run-capture',
-        chatId: 'chat-capture',
+        chatId: testChatId('chat-capture'),
         signal: new AbortController().signal,
       });
       const client = await connectMcpOverFetch({
@@ -751,11 +812,11 @@ describe('the mounted /mcp route', () => {
     });
     server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
     await server.ready;
-    const capability = endpoint.mint({ runId: 'run-root', chatId: 'chat-root' });
+    const capability = endpoint.mint({ runId: 'run-root', chatId: testChatId('chat-root') });
     const release = endpoint.activate({
       token: capability.token,
       runId: 'run-root',
-      chatId: 'chat-root',
+      chatId: testChatId('chat-root'),
       signal: new AbortController().signal,
     });
     const client = await connectMcpOverFetch({
@@ -790,11 +851,11 @@ describe('the mounted /mcp route', () => {
     });
     server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
     await server.ready;
-    const capability = endpoint.mint({ runId: 'run-fault', chatId: 'chat-fault' });
+    const capability = endpoint.mint({ runId: 'run-fault', chatId: testChatId('chat-fault') });
     const release = endpoint.activate({
       token: capability.token,
       runId: 'run-fault',
-      chatId: 'chat-fault',
+      chatId: testChatId('chat-fault'),
       signal: new AbortController().signal,
     });
     const client = await connectMcpOverFetch({
@@ -1068,11 +1129,11 @@ describe('the mounted /mcp route', () => {
     });
     server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot, mcp: endpoint });
     await server.ready;
-    const capability = endpoint.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const capability = endpoint.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
     const release = endpoint.activate({
       token: capability.token,
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       signal: new AbortController().signal,
     });
     const session = await openMcpSession(new URL('mcp', server.url()).href, `Bearer ${capability.token}`);
@@ -1269,7 +1330,7 @@ describe('the mounted /mcp route', () => {
       mcp: endpoint,
     });
     await server.ready;
-    const capability = endpoint.mint({ runId: 'run-opened', chatId: 'chat-1' });
+    const capability = endpoint.mint({ runId: 'run-opened', chatId: testChatId('chat-1') });
     const client = await connectMcpOverFetch({
       url: new URL('mcp', server.url()).href,
       headers: { authorization: `Bearer ${capability.token}` },
@@ -1279,7 +1340,7 @@ describe('the mounted /mcp route', () => {
       const release = endpoint.activate({
         token: capability.token,
         runId,
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         signal: new AbortController().signal,
       });
       // oxlint-disable-next-line no-await-in-loop -- the release between calls is the contract under test.
@@ -1311,12 +1372,12 @@ describe('the mounted /mcp route', () => {
     it('should admit a bound session after expiry until release', async () => {
       let clock = Date.now();
       const { url, mcp } = await mount(() => clock);
-      const capability = mcp.mint({ runId: 'run-1', chatId: 'chat-1' });
+      const capability = mcp.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
       const client = await connectMcpOverFetch({ url, headers: { authorization: `Bearer ${capability.token}` } });
       const release = mcp.activate({
         token: capability.token,
         runId: 'run-1',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         signal: new AbortController().signal,
       });
 
@@ -1331,7 +1392,7 @@ describe('the mounted /mcp route', () => {
     it('should refuse an expired unbound token', async () => {
       let clock = Date.now();
       const { url, mcp } = await mount(() => clock);
-      const capability = mcp.mint({ runId: 'run-1', chatId: 'chat-1' });
+      const capability = mcp.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
       clock += hostMcpCapabilityLifetime + 1;
 
       await expect(
@@ -1341,7 +1402,7 @@ describe('the mounted /mcp route', () => {
         mcp.activate({
           token: capability.token,
           runId: 'run-1',
-          chatId: 'chat-1',
+          chatId: testChatId('chat-1'),
           signal: new AbortController().signal,
         }),
       ).toThrow(HostMcpCapabilityError);
@@ -1350,12 +1411,12 @@ describe('the mounted /mcp route', () => {
     it('should refuse past the lease ceiling', async () => {
       let clock = Date.now();
       const { url, mcp } = await mount(() => clock);
-      const capability = mcp.mint({ runId: 'run-1', chatId: 'chat-1' });
+      const capability = mcp.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
       const client = await connectMcpOverFetch({ url, headers: { authorization: `Bearer ${capability.token}` } });
       const release = mcp.activate({
         token: capability.token,
         runId: 'run-1',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         signal: new AbortController().signal,
       });
 
@@ -1388,7 +1449,7 @@ describe('the mounted /mcp route', () => {
         body: JSON.stringify(body),
       });
 
-    const mine = endpoint.mint({ runId: 'run-1', chatId: 'chat-1' });
+    const mine = endpoint.mint({ runId: 'run-1', chatId: testChatId('chat-1') });
     const initialized = await post(
       mine.token,
       {
@@ -1404,7 +1465,7 @@ describe('the mounted /mcp route', () => {
 
     /* A well-formed capability this daemon really did mint — for a different
      * chat. It verifies, and it is still refused on this session (V7). */
-    const foreign = endpoint.mint({ runId: 'run-2', chatId: 'chat-2' });
+    const foreign = endpoint.mint({ runId: 'run-2', chatId: testChatId('chat-2') });
     const refused = await post(
       foreign.token,
       { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'test_model', arguments: {} } },

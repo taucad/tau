@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNodeAttachmentReader } from '#node.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 /* Windows refuses `fsync` on a directory handle with EPERM. This suite gives every directory handle that behaviour,
  * so the Windows path (no directory sync) and the POSIX one (a sync, whose refusal surfaces) both run on any host. */
@@ -27,7 +28,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 const { platform } = process;
 const temporaryDirectories: string[] = [];
 
-const chatId = 'chat-a';
+const chatId = testChatId('chat-a');
 const attachmentPath = `attachments/${'a'.repeat(64)}.png`;
 const bytes = new Uint8Array([1, 2, 3]);
 

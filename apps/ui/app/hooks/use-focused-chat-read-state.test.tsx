@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,7 +44,7 @@ type ProjectContext = NonNullable<ReturnType<typeof useProject>>;
 type EditorRef = ProjectContext['editorRef'];
 const editorRef = mock<EditorRef>();
 editorRef.getSnapshot.mockReturnValue(
-  mock<ReturnType<EditorRef['getSnapshot']>>({ context: { focusedChatId: 'chat-focused' } }),
+  mock<ReturnType<EditorRef['getSnapshot']>>({ context: { focusedChatId: testChatId('chat-focused') } }),
 );
 let visibilityState: DocumentVisibilityState = 'visible';
 
@@ -74,16 +75,18 @@ describe('useFocusedChatReadState', () => {
         focusChat,
         blurChat,
         unreadRecordRef,
-        isUnread: (chatId: string) => recordedUnread.has(chatId),
+        isUnread: (chat) => recordedUnread.has(typeof chat === 'string' ? chat : chat.chatId),
         isReconnecting: () => false,
-        hasUnreadMark: (chatId: string) => markedUnread.has(chatId),
+        hasUnreadMark: (chat) => markedUnread.has(typeof chat === 'string' ? chat : chat.chatId),
         subscribeUnread: (listener: () => void) => {
           unreadListeners.add(listener);
           return () => unreadListeners.delete(listener);
         },
       }),
     );
-    vi.mocked(useChatSidebarStatus).mockImplementation((_projectId, chatId) => status(unreadChats.has(chatId)));
+    vi.mocked(useChatSidebarStatus).mockImplementation((_projectId, chatId) =>
+      status(chatId !== undefined && unreadChats.has(chatId)),
+    );
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibilityState);
     vi.mocked(useProject).mockReturnValue(mock<ProjectContext>({ routeKey: keyProject1, editorRef }));

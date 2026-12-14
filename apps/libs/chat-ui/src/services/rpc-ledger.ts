@@ -9,6 +9,7 @@
  * the real outcome instead of stamping `USER_INTERRUPTED` over a real success
  * or a real RPC-side failure.
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RpcClientErrorCode } from '@taucad/chat';
 
 /**
@@ -33,10 +34,10 @@ type LedgerEntry = { outcome: RpcOutcome; settledAt: number };
  * One working copy's chat, whose settled RPCs these are (project identity W8): two copies of one project can hold the
  * same chat id, and a copy's ledger is never read for the other.
  */
-export type RpcLedgerChat = Readonly<{ routeKey: string; chatId: string }>;
+export type RpcLedgerChat = Readonly<{ routeKey: string; chatId: ChatId }>;
 
 /* By route key, then chat id. */
-const ledgerByChat = new Map<string, Map<string, Map<string, LedgerEntry>>>();
+const ledgerByChat = new Map<string, Map<ChatId, Map<string, LedgerEntry>>>();
 
 function ledgerOf(chat: RpcLedgerChat): Map<string, LedgerEntry> | undefined {
   return ledgerByChat.get(chat.routeKey)?.get(chat.chatId);

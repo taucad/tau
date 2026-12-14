@@ -3,6 +3,7 @@ import type { HostToolInvocation, ModelTransport, ToolRegistry } from '#waist/po
 import { createMemoryEventLog } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import { createToolResultBatchBudget, toolResultBatchBudget } from '#harness/tool-result-budget.js';
+import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 
 /*
  * Regression review R4: the server agent plane capped what one batch of tool results put into context at 200,000
@@ -56,20 +57,20 @@ describe('the session batch budget', () => {
     const stream: ModelTransport['stream'] = async function* () {
       calls++;
       if (calls === 1) {
-        yield { type: 'tool-input', toolCallId: 'a', toolName: 'read_file', input: {} };
-        yield { type: 'tool-input', toolCallId: 'b', toolName: 'read_file', input: {} };
+        yield { type: 'tool-input', toolCallId: testToolCallId('a'), toolName: 'read_file', input: {} };
+        yield { type: 'tool-input', toolCallId: testToolCallId('b'), toolName: 'read_file', input: {} };
         yield { type: 'completed', stopReason: 'toolUse' };
         return;
       }
       if (calls === 2) {
-        yield { type: 'tool-input', toolCallId: 'c', toolName: 'read_file', input: {} };
+        yield { type: 'tool-input', toolCallId: testToolCallId('c'), toolName: 'read_file', input: {} };
         yield { type: 'completed', stopReason: 'toolUse' };
         return;
       }
       yield { type: 'completed', stopReason: 'stop' };
     };
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'Build CAD models.',
@@ -79,7 +80,7 @@ describe('the session batch budget', () => {
       eventLog: await createMemoryEventLog(),
     });
 
-    await expect(session.prompt({ id: 'user-1', role: 'user', content: 'Read.' })).resolves.toEqual({
+    await expect(session.prompt({ id: testMessageId('user-1'), role: 'user', content: 'Read.' })).resolves.toEqual({
       outcome: 'completed',
     });
 

@@ -11,6 +11,7 @@ import type {
   AgentChannelAdmissionConfig,
   CatchUpFrame,
   CatchUpInput,
+  ChatId,
   CommandAnswer,
   HostCommand,
   ReadAnswer,
@@ -224,7 +225,7 @@ const readSession = async (): Promise<SessionRead> => {
 
 /** One read of a chat's durable rows from the reader's own position (SC-R11, SC-R12). */
 export type AgentHostReadInput = {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly cursor: number;
   /** The key of the row at `cursor - 1`, so an owner can refuse a reader on another history. */
   readonly last?: ReadRequest['last'] | undefined;
@@ -257,7 +258,7 @@ export type AgentHostClient = {
    */
   subscribe(
     input: AgentHostReadInput,
-    listener: (chatId: string, event: AgentLogEvent, position?: number) => void,
+    listener: (chatId: ChatId, event: AgentLogEvent, position?: number) => void,
     onEnded?: (error?: unknown) => void,
     /** The exact read batch or refusal, for a projection that owns the cursor. */
     onAnswer?: (answer: ReadAnswer) => ReadRequest['last'] | void,
@@ -267,8 +268,8 @@ export type AgentHostClient = {
    * `subscribe`'s does.
    */
   subscribeLive(
-    chatId: string,
-    listener: (chatId: string, event: SourceLiveEvent) => void,
+    chatId: ChatId,
+    listener: (chatId: ChatId, event: SourceLiveEvent) => void,
     onEnded?: (error?: unknown) => void,
   ): () => void;
   close(): Promise<void>;
@@ -546,12 +547,12 @@ type Incarnation = {
 type ProjectRegistration = { options: AgentHostClientOptions; clients: number };
 
 /** When the page showed a live run's model text, on the page's clock (T10). @public */
-export type BrowserRunPresentation = Readonly<{ projectId: string; chatId: string; runId: string; at: number }>;
+export type BrowserRunPresentation = Readonly<{ projectId: string; chatId: ChatId; runId: string; at: number }>;
 
 /** The account's rating of one run, on the page's clock (T12). @public */
 export type BrowserRunRating = Readonly<{
   projectId: string;
-  chatId: string;
+  chatId: ChatId;
   runId: string;
   value: 'positive' | 'negative';
   at: number;
@@ -569,7 +570,7 @@ export type ResidentAgentWorker = Readonly<{
   connect: (projectId: string, closed?: () => boolean) => Promise<MessagePort>;
   capabilities: (durability: StorageDurabilityClass) => Promise<BrowserAgentHostCapability>;
   /** Inspect an already-open project's leadership actor, without booting a worker or taking a lock. */
-  stoppability: (projectId: string, chatId: string) => Promise<'stoppable' | 'other-build' | 'background-window'>;
+  stoppability: (projectId: string, chatId: ChatId) => Promise<'stoppable' | 'other-build' | 'background-window'>;
   /** Tell an already-open project's host that the page showed a live run's model text at `at`; never boots a worker. */
   presented: (presentation: BrowserRunPresentation) => Promise<void>;
   /**
@@ -1310,7 +1311,7 @@ export const reprovideAgentHostProjects = async (): Promise<void> => residentAge
 /** Inspect an existing browser host's chat leadership for a truthful pre-close prompt. @public */
 export const readBrowserRunStoppability = async (
   projectId: string,
-  chatId: string,
+  chatId: ChatId,
 ): Promise<'stoppable' | 'other-build' | 'background-window'> => residentAgentWorker().stoppability(projectId, chatId);
 
 /**

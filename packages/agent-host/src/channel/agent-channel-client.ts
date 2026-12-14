@@ -32,6 +32,7 @@ import { agentWireCompatSchemas, helloWire, v1RequestFor } from '#channel/wire-v
 import type { AgentWireCompatProtocol, V1Response } from '#channel/wire-v1.js';
 import type { CommandAnswer, CommandInput, CommandVerb, HostCommand } from '#wire/commands.schema.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** Options for {@link createAgentChannelClient}. @public */
 export type AgentChannelClientOptions = Readonly<{
@@ -59,12 +60,12 @@ export type AgentChannelClient = {
   /** Provisional immutable catch-up pages; publish only after their validated marker. */
   catchUp(input: CatchUpInput): AsyncIterable<CatchUpFrame>;
   /** Ephemeral model deltas for one chat. */
-  liveEvents(input: Readonly<{ chatId: string; signal?: AbortSignal | undefined }>): AsyncIterable<SourceLiveEvent>;
+  liveEvents(input: Readonly<{ chatId: ChatId; signal?: AbortSignal | undefined }>): AsyncIterable<SourceLiveEvent>;
   /**
    * Ask the owner to open an external agent's session for a chat ahead of its turn (WP-18). Best effort: an owner
    * on the v1 wire, or one older than the call, opens nothing and this resolves all the same.
    */
-  prewarm(input: Readonly<{ chatId: string; agent: AgentChannelRunKind }>, signal?: AbortSignal): Promise<void>;
+  prewarm(input: Readonly<{ chatId: ChatId; agent: AgentChannelRunKind }>, signal?: AbortSignal): Promise<void>;
   /** One request to the owner's revision root. */
   revision(request: JsonValue, signal?: AbortSignal): Promise<Readonly<{ result: JsonValue; status: JsonValue }>>;
   /** Host-authoritative revision projections and outcomes for this workspace. */
@@ -135,7 +136,7 @@ const guarded = async function* <Event>(
 /** One v1 replay window: `tail` answers at once, and clamps a cursor past the end. */
 const v1Tail = async (
   channel: Channel<AgentWireCompatProtocol>,
-  input: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes?: number | undefined }>,
+  input: Readonly<{ chatId: ChatId; cursor: number; limit: number; maxBytes?: number | undefined }>,
   signal?: AbortSignal,
 ) => {
   const answer = await channel.call('request', { type: 'tail', ...input }, signal);

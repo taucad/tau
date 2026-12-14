@@ -2,6 +2,7 @@
  * Project identity W3 (audit row 24): the chat session store's record ports name the working copy its session's route
  * names, and a read that names no project reads nothing, as the device-wide search it replaced would have.
  */
+import { testChatId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { ProjectLibraryChatPorts } from '@taucad/project-library/runtime/project-library';
@@ -18,19 +19,19 @@ describe('chatRecordDependencies', () => {
     const dependencies = chatRecordDependencies(ports);
     const accept = vi.fn(async () => true);
 
-    await dependencies.getChat('chat_a', route);
-    await dependencies.adoptLegacyChatPlacement?.('chat_a', route, accept);
+    await dependencies.getChat(testChatId('chat_a'), route);
+    await dependencies.adoptLegacyChatPlacement?.(testChatId('chat_a'), route, accept);
     const writes = dependencies.chatRecordsOf(route);
-    await writes.patchChat('chat_a', 'name', 'Renamed');
-    await writes.touchChatRecency('chat_a', 7);
-    await writes.consumeChatStartupRequest('chat_a', 'req_a');
-    await writes.commitCancelledDraftRestore('chat_a', { messages: [] });
+    await writes.patchChat(testChatId('chat_a'), 'name', 'Renamed');
+    await writes.touchChatRecency(testChatId('chat_a'), 7);
+    await writes.consumeChatStartupRequest(testChatId('chat_a'), testStartupRequestId('a'));
+    await writes.commitCancelledDraftRestore(testChatId('chat_a'), { messages: [] });
 
     expect(ports.getChat).toHaveBeenCalledWith(copy, 'chat_a');
     expect(ports.adoptLegacyChatPlacement).toHaveBeenCalledWith(copy, 'chat_a', accept);
     expect(ports.patchChat).toHaveBeenCalledWith(copy, 'chat_a', 'name', 'Renamed');
     expect(ports.touchChatRecency).toHaveBeenCalledWith(copy, 'chat_a', 7);
-    expect(ports.consumeChatStartupRequest).toHaveBeenCalledWith(copy, 'chat_a', 'req_a');
+    expect(ports.consumeChatStartupRequest).toHaveBeenCalledWith(copy, 'chat_a', testStartupRequestId('a'));
     expect(ports.commitCancelledDraftRestore).toHaveBeenCalledWith(copy, 'chat_a', { messages: [] });
   });
 
@@ -38,9 +39,9 @@ describe('chatRecordDependencies', () => {
     const ports = mock<ProjectLibraryChatPorts>();
     const dependencies = chatRecordDependencies(ports);
 
-    await expect(dependencies.getChat('chat_a')).resolves.toBeUndefined();
+    await expect(dependencies.getChat(testChatId('chat_a'))).resolves.toBeUndefined();
     await expect(
-      dependencies.adoptLegacyChatPlacement?.('chat_a', undefined, async () => true),
+      dependencies.adoptLegacyChatPlacement?.(testChatId('chat_a'), undefined, async () => true),
     ).resolves.toBeUndefined();
 
     expect(ports.getChat).not.toHaveBeenCalled();
@@ -74,7 +75,9 @@ describe('chatRecordDependencies', () => {
       commitCancelledDraftRestore: vi.fn(),
     } as unknown as ProjectLibraryChatPorts);
 
-    await expect(dependencies.adoptLegacyChatPlacement?.('chat_a', route, async () => true)).resolves.toBeUndefined();
+    await expect(
+      dependencies.adoptLegacyChatPlacement?.(testChatId('chat_a'), route, async () => true),
+    ).resolves.toBeUndefined();
   });
 
   it('should refuse a route key that names no working copy', () => {

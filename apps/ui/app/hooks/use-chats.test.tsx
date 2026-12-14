@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testChatId } from '#services/agent-ids.fixture.js';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -105,6 +106,29 @@ it.each(['stop', 'purge'])('propagates %s failure without invalidating caches', 
   expect(invalidate).not.toHaveBeenCalled();
 });
 
+/* Branded ids ID2 (OQ-B5): a chat an older build stored under an id the chat id kind refuses never had a session, so
+ * deleting it touches its record alone. */
+it.each(['deleteChat', 'softDeleteChat', 'purgeChat'] as const)(
+  'should %s a chat stored under a refused id without asking the store to stop a session',
+  async (verb) => {
+    const store = mock<ChatSessionStore>();
+    const manager = mock<ReturnType<typeof useProjectManager>>();
+    manager.deleteChat.mockResolvedValue();
+    manager.softDeleteChat.mockResolvedValue(undefined);
+    manager.purgeChat.mockResolvedValue();
+    vi.mocked(useChatSessionStore).mockReturnValue(store);
+    vi.mocked(useProjectManager).mockReturnValue(manager);
+    const client = new QueryClient();
+    const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
+    await result.current[verb]('chat/legacy');
+    expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat/legacy');
+    expect(store.removeChat).not.toHaveBeenCalled();
+  },
+);
+
 it('starts at most four history observations and releases each slot after its complete read', async () => {
   const store = mock<ChatSessionStore>();
   const listeners = new Map<string, Set<() => void>>();
@@ -138,7 +162,14 @@ it('starts at most four history observations and releases each slot after its co
     parts: 0,
   });
   vi.mocked(useChatSessionStore).mockReturnValue(store);
-  const chatIds = ['one', 'two', 'three', 'four', 'five', 'six'];
+  const chatIds = [
+    testChatId('one'),
+    testChatId('two'),
+    testChatId('three'),
+    testChatId('four'),
+    testChatId('five'),
+    testChatId('six'),
+  ];
   const { result, unmount } = renderHook(() => useProjectChatUsage('project', chatIds));
   expect(store.observe).toHaveBeenCalledTimes(4);
   expect(peak).toBe(4);
@@ -163,12 +194,12 @@ it('starts at most four history observations and releases each slot after its co
     expect(store.observe).toHaveBeenCalledTimes(5);
   });
   expect(peak).toBe(4);
-  expect(store.observe.mock.calls.filter(([chatId]) => chatId === 'one')).toHaveLength(1);
+  expect(store.observe.mock.calls.filter(([chatId]) => chatId === testChatId('one'))).toHaveLength(1);
   /* Read as the project's own working copy's chat (project identity W8). */
   expect(store.getHistoricalUsage.mock.calls.filter(([chat]) => typeof chat === 'string')).toEqual([]);
   expect(
     store.getHistoricalUsage.mock.calls.filter(
-      ([chat]) => typeof chat !== 'string' && chat.routeKey === 'project' && chat.chatId === 'one',
+      ([chat]) => typeof chat !== 'string' && chat.routeKey === 'project' && chat.chatId === testChatId('one'),
     ),
   ).toHaveLength(1);
   unmount();
@@ -201,7 +232,7 @@ it('retries a slow history read after its observation slot times out', async () 
     parts: 1,
   });
   vi.mocked(useChatSessionStore).mockReturnValue(store);
-  const chatIds = ['slow'];
+  const chatIds = [testChatId('slow')];
   const { result, unmount } = renderHook(() => useProjectChatUsage('project', chatIds));
   expect(active).toBe(1);
   await act(async () => {
@@ -249,7 +280,7 @@ it('should reread usage when a projection changes during the active materializat
     .mockImplementationOnce(async () => second.promise);
   vi.mocked(useChatSessionStore).mockReturnValue(store);
 
-  const chatIds = ['chat'];
+  const chatIds = [testChatId('chat')];
   const { result, unmount } = renderHook(() => useProjectChatUsage('project', chatIds));
   await waitFor(() => {
     expect(store.getHistoricalUsage).toHaveBeenCalledTimes(1);

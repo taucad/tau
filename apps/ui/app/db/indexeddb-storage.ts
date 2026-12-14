@@ -12,6 +12,7 @@ import type {
 } from '@taucad/project-library/types/project-library.types';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { announceCandidateConsent, withCandidateConsentLock } from '@taucad/ui-core/lib/geospec-candidate-consent';
 import { metaConfig } from '#constants/meta.constants.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
@@ -134,6 +135,19 @@ const deviceEditorStateFromLegacy = (
     previousLayout: row.previousLayout,
     updatedAt: row.updatedAt,
   };
+};
+
+/**
+ * The stored layout with its focused chat only where the chat id kind admits it (branded ids ID2). A layout an older
+ * build wrote names its chat as that build stored it; a refused id reads as no focused chat, so the project opens on
+ * its most recent chat and the rest of the layout is kept.
+ */
+const withAdmittedFocusedChat = (state: EditorState | undefined): EditorState | undefined => {
+  if (state?.focusedChatId === undefined) {
+    return state;
+  }
+  const focusedChatId = chatIdSchema.safeParse(state.focusedChatId).data;
+  return focusedChatId === undefined ? { ...state, focusedChatId: undefined } : state;
 };
 
 /**
@@ -706,7 +720,7 @@ export class IndexedDbStorageProvider implements StorageProvider {
       };
 
       request.onsuccess = () => {
-        resolve(request.result as EditorState | undefined);
+        resolve(withAdmittedFocusedChat(request.result as EditorState | undefined));
       };
 
       transaction.addEventListener('abort', () => {

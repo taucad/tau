@@ -1,3 +1,4 @@
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { createContext, useContext, useMemo, useState } from 'react';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 
@@ -29,7 +30,7 @@ export function ShownCommentsProvider({
   children,
 }: {
   /** The focused chat; absent while the project's chats are not known yet. */
-  readonly chatId: string | undefined;
+  readonly chatId: ChatId | undefined;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [held, setHeld] = useState<{ chatId: string; shown: ShownComments }>();

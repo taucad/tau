@@ -20,7 +20,6 @@ import {
   PanelsTopLeft,
   Plus,
   Puzzle,
-  Search,
   SearchX,
   Store,
 } from 'lucide-react';
@@ -28,7 +27,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
-import { Input } from '@taucad/ui/components/input';
+import { SearchInput } from '@taucad/ui/components/search-input';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { Separator } from '@taucad/ui/components/separator';
 import type { Handle } from '#types/matches.types.js';
@@ -479,17 +478,20 @@ export function PluginStoreView({
                 </Button>
               </div>
               <div className='relative min-w-0 grow sm:w-64'>
-                {/* A page search: 44px with the row text and a 20px glyph inset 12px at phone width, and 44px under a
-                    coarse pointer at every width (OP33). */}
-                <Search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground max-md:left-3 max-md:size-5 pointer-coarse:left-3 pointer-coarse:size-5' />
-                <Input
+                {/* A page search (Rule 2's field scale): the chrome search on a phone, the desktop field from `md` up. */}
+                <SearchInput
                   ref={adoptSearch}
+                  controlSize='chrome'
+                  /* 4 px of block reach makes the 36 px field a 44 px tap (Rule 1). */
+                  containerClassName='touch-reach-y-1'
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
                   }}
+                  onClear={() => {
+                    setQuery('');
+                  }}
                   aria-label='Search plugins'
-                  className='pl-8 max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) pointer-coarse:h-(--chrome-size) pointer-coarse:pl-10 max-md:pointer-coarse:text-(length:--text-row)'
                   placeholder='Search plugins…'
                 />
               </div>

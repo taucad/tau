@@ -7,6 +7,7 @@
 
 import type { LeadershipHost, LeadershipPort } from '#launchers/chat-store.js';
 import { claimRefusalRetryMilliseconds, claimRetryMilliseconds } from '#launchers/leadership/leadership.machine.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** The Node binding's bounds; tests shorten them. @internal */
 export type NodeLeadershipDelays = Readonly<{ claimRetry?: number; claimRefusalRetry?: number }>;
@@ -44,7 +45,7 @@ export const createNodeLeadership = (host: LeadershipHost, delays?: NodeLeadersh
    * HA4 (RC3): claim, and while the refusal is a closing incarnation's (`WRITER_LOCKED`), claim again each pause until
    * the still-closing bound. Any other refusal, or the bound, ends it: the next reconciliation asks again.
    */
-  const claimUntilOpen = async (chatId: string): Promise<void> => {
+  const claimUntilOpen = async (chatId: ChatId): Promise<void> => {
     /* The bound runs from the first refusal, as M2's does (review N2). */
     let refusedAt: number | undefined;
     try {

@@ -31,6 +31,8 @@ import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
 import type { TreeWatcher } from '@taucad/filesystem/backend/node';
 import { classify } from '@taucad/filesystem/path-registry';
 import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 import type { ParameterRecordCodec } from '@taucad/revisions/algorithms';
 import {
   pushExplicitly,
@@ -1564,6 +1566,16 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     }
     return value;
   };
+  /* A revision id the page names is parsed here, so a value that is not one is refused as a bad request (ID3). */
+  const requiredRevisionId = (request: Record<string, JsonValue>, key: string): RevisionId => {
+    const parsed = revisionIdSchema.safeParse(requiredText(request, key));
+    if (!parsed.success) {
+      throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
+        code: 'INVALID_REVISION_REQUEST',
+      });
+    }
+    return parsed.data;
+  };
   const optionalText = (request: Record<string, JsonValue>, key: string): string | undefined => {
     const value = request[key];
     if (value === undefined) {
@@ -1764,7 +1776,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         }
         const made = await port.tag({
           name: text('name'),
-          revisionId: revisionId(text('revisionId')),
+          revisionId: requiredRevisionId(request, 'revisionId'),
           ...(optionalText(request, 'note') === undefined ? {} : { note: optionalText(request, 'note') }),
           ...(number === undefined ? {} : { number }),
         });
@@ -1834,7 +1846,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'restore':
         actor.getSnapshot().children.restore?.send({
           type: 'restore',
-          revisionId: text('revisionId'),
+          revisionId: requiredRevisionId(request, 'revisionId'),
         });
         break;
       case 'undo':
@@ -1846,7 +1858,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'undoMerge':
         actor.getSnapshot().children.restore?.send({
           type: 'undoMerge',
-          revisionId: text('revisionId'),
+          revisionId: requiredRevisionId(request, 'revisionId'),
           before: text('before'),
         });
         break;
@@ -2000,7 +2012,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
             type: 'publish',
             requestId: requestIdOf(request),
             ...(optionalText(request, 'tag') ? { tag: optionalText(request, 'tag') } : {}),
-            ...(optionalText(request, 'revisionId') ? { revisionId: optionalText(request, 'revisionId') } : {}),
+            ...(optionalText(request, 'revisionId') ? { revisionId: requiredRevisionId(request, 'revisionId') } : {}),
           },
         });
         break;
@@ -2026,7 +2038,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'resolve':
         actor.send({
           type: 'resolution',
-          revisionId: text('revisionId'),
+          revisionId: requiredRevisionId(request, 'revisionId'),
           event: {
             type: request['side'] === 'mine' ? 'keepMine' : 'keepTheirs',
             path: text('path'),
@@ -2036,14 +2048,14 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'resolveInEditor':
         actor.send({
           type: 'resolution',
-          revisionId: text('revisionId'),
+          revisionId: requiredRevisionId(request, 'revisionId'),
           event: { type: 'openInEditor', path: text('path') },
         });
         break;
       case 'resolvedInEditor':
         actor.send({
           type: 'resolution',
-          revisionId: text('revisionId'),
+          revisionId: requiredRevisionId(request, 'revisionId'),
           event: {
             type: 'resolvedInEditor',
             path: text('path'),
@@ -2067,7 +2079,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'askChatToResolve':
         actor.send({
           type: 'resolution',
-          revisionId: text('revisionId'),
+          revisionId: requiredRevisionId(request, 'revisionId'),
           event: {
             type:
               request.command === 'finishResolution'

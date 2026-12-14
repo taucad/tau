@@ -2161,6 +2161,12 @@ describe('a restore refusal over the host channel', () => {
     try {
       await revisions.channel.request({ command: 'open' });
       await expect.poll(() => revisions.status().checkoutId, { timeout: 10_000 }).toBeDefined();
+      /* A value that is not a revision id is refused at the request, before it reaches a machine (ID3). */
+      await expect(
+        revisions.channel.request({ command: 'restore', revisionId: '-not a revision' }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
       /* A revision this store never held: the cheapest refusal a restore mints. */
       await revisions.channel.request({ command: 'restore', revisionId: '0'.repeat(40) });
 

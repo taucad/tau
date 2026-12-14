@@ -498,7 +498,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     const toasts = new Topic<RevisionToast>({ name: 'HostRevisionClientToasts' });
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
-    const projectedChatIds = new Set<ChatId>();
+    const projectedChatIds = new Set<string>();
     /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
     let projectedProjectId: string | undefined;
     let status: RevisionStatusProjection | undefined;
@@ -1459,7 +1459,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     const toasts = new Topic<RevisionToast>({ name: 'RevisionClientToasts' });
     // SB4: every client's error toasts reach error reporting, whichever page surface shows them.
     toasts.subscribe(services.reportToast);
-    const projectedChatIds = new Set<ChatId>();
+    const projectedChatIds = new Set<string>();
     /* The project id the live projections named: a late subscriber's replay names the same project, not the route key. */
     let projectedProjectId: string | undefined;
     const pending = new Map<number, PromiseWithResolvers<WorkerRevisionResult>>();

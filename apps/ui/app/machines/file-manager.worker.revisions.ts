@@ -15,7 +15,6 @@
  * `changed` seam.
  */
 
-import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { Topic } from '@taucad/events';
 import {
@@ -1029,10 +1028,10 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
        * through this module and nothing is written under the project. */
       return publishOverHttp(apiBaseUrl, { kind: 'cookie' }, input);
     },
-    onChatsProjected: (projected) => {
-      /* The merge names chats as other devices stored them: one the chat id kind refuses has no live view to refresh. */
-      const chatIds = projected.flatMap((chatId) => chatIdSchema.safeParse(chatId).data ?? []);
-      events.emit({ type: 'chats.projected', projectId, chatIds });
+    onChatsProjected: (chatIds) => {
+      /* The merge names chats as other devices stored them, refused ids included: each is still listed, so the event
+       * carries them all and the page parses one only where it opens a chat's live view. */
+      events.emit({ type: 'chats.projected', projectId, chatIds: [...chatIds] });
     },
     /* Files open before their large objects arrive (the operator's "open the UI, model waits"): the page's viewer waits on this. */
     onLargeObjects: (report) => {

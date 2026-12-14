@@ -254,7 +254,11 @@ export type WorkerRevisionEvent =
       type: 'chats.projected';
       /** The copy's project id, which for a minted copy is not its route key: consumers key by their own route. */
       projectId: string;
-      chatIds: readonly ChatId[];
+      /**
+       * The chats the fetch wrote, as the devices that made them stored their ids: one the chat id kind refuses is
+       * still listed, so it still refreshes the listing, and a consumer parses an id only where it needs a chat id.
+       */
+      chatIds: readonly string[];
     }>
   | Readonly<{ type: 'checkout.changed'; checkoutId: string; paths: readonly string[] }>;
 

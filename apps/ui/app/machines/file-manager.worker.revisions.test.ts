@@ -42,6 +42,7 @@ import type {
   WorkerRevisionResponse,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import type { TurnPlacementAdapter } from '@taucad/revisions/turn-placement';
+import type * as RevisionEffects from '@taucad/revisions/revision-effects';
 import { createFileSystemBridgeProxy } from '@taucad/fs-bridge';
 import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { createPortRevisionsClient } from '@taucad/agent-host-ui/workers/agent-host-revisions';
@@ -50,6 +51,21 @@ import type { ReportingConsent } from '@taucad/telemetry/client';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+
+/* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
+const actorOptions = vi.hoisted(
+  () => [] as Array<{ projectId: string; onChatsProjected?: (chatIds: readonly string[]) => void }>,
+);
+vi.mock('@taucad/revisions/revision-effects', async (importOriginal) => {
+  const original = await importOriginal<typeof RevisionEffects>();
+  return {
+    ...original,
+    createProjectRevisionsActor: ((options: (typeof actorOptions)[number]) => {
+      actorOptions.push(options);
+      return (original.createProjectRevisionsActor as (given: unknown) => unknown)(options);
+    }) as typeof original.createProjectRevisionsActor,
+  };
+});
 
 type Harness = {
   readonly service: WorkspaceFileService;
@@ -3118,6 +3134,30 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       fetchSpy.mockRestore();
     }
   }, 20_000);
+});
+
+/* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. */
+describe('the chats a fetch projected', () => {
+  it('should name every chat the fetch wrote, refused ids included, so the page rereads its listing', async () => {
+    const fixture = harness(['alpha']);
+    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    await project.writeFile('main.ts', 'first');
+    await fixture.open('alpha');
+    const root = await fixture.root('alpha');
+    const projected: Array<readonly string[]> = [];
+    root.subscribeEvents((event) => {
+      if (event.type === 'chats.projected') {
+        projected.push(event.chatIds);
+      }
+    });
+    const options = actorOptions.findLast((entry) => entry.projectId === 'alpha');
+
+    expect(options?.onChatsProjected).toBeTypeOf('function');
+    options?.onChatsProjected?.(['chat/legacy']);
+    options?.onChatsProjected?.(['chat/legacy', 'chat_remote']);
+
+    expect(projected).toEqual([['chat/legacy'], ['chat/legacy', 'chat_remote']]);
+  });
 });
 
 describe('the placement session (W8 TS-S5)', () => {

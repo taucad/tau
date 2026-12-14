@@ -545,6 +545,7 @@
     "apps/libs/project-library": {
       "branded-id-signature:canonicalWorkspaceId": 2,
       "branded-id-signature:chatId": 18,
+      "branded-id-signature:chatIds": 1,
       "branded-id-signature:clearStartupRequestId": 1,
       "branded-id-signature:exceptOperationId": 1,
       "branded-id-signature:failedOperationIds": 1,
@@ -573,6 +574,7 @@
     },
     "apps/libs/revisions-ui": {
       "branded-id-signature:accountId": 10,
+      "branded-id-signature:chatIds": 1,
       "branded-id-signature:checkoutId": 10,
       "branded-id-signature:connectionId": 2,
       "branded-id-signature:deviceId": 1,

@@ -97,6 +97,31 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, ['chat_remote']);
   });
 
+  /* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. It
+   * is still listed, so the listing is reread, but it has no live view to refresh. */
+  it('should reread the listing for a chat stored under a refused id, refreshing only the chats that parse', async () => {
+    renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
+
+    for (const listener of revisionRoot.eventListeners) {
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat/legacy'] });
+    }
+    await waitFor(() => {
+      expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, ['chat/legacy']);
+    });
+    expect(hookState.refreshFromStorage).not.toHaveBeenCalled();
+
+    for (const listener of revisionRoot.eventListeners) {
+      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: ['chat/legacy', 'chat_remote'] });
+    }
+    await waitFor(() => {
+      expect(hookState.refreshFromStorage).toHaveBeenCalledExactlyOnceWith('chat_remote');
+    });
+    expect(hookState.invalidateProjectedChats).toHaveBeenLastCalledWith(hookState.routeKey, [
+      'chat/legacy',
+      'chat_remote',
+    ]);
+  });
+
   it("should reread a minted copy's chat lists by its route key, not the project id the fetch names", async () => {
     /* A minted copy: its route key is not its project id, and its chat queries are filed under the key. */
     hookState.routeKey = 'wc_minted000000000000000';

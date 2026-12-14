@@ -69,18 +69,31 @@ const withoutDroppedFields = (value: Readonly<Record<string, unknown>>): Record<
 /** A stored execution's host: absent, or text an agent host id parses. */
 const executionHostSchema = z.object({ hostId: agentHostIdSchema.optional() });
 
+/** A stored execution of Tau's own agent, whose host is optional: the rest of it is kept as written. */
+const tauExecutionSchema = z.object({ kind: z.literal('tau') }).loose();
+
 /**
- * The record with its execution only when the execution's host parses as an agent host id. A record is read field by
- * field: an execution whose host does not parse is reported and dropped, so the chat runs where the reading device
- * places a chat that names none, and the rest of the record still reads.
+ * The record with its execution's host only when it parses as an agent host id. A record is read field by field: a
+ * host that does not parse is reported and dropped. Tau's own execution names its host optionally, so only the host
+ * leaves it and the chat keeps its model and effort, placed where the reading device places a chat that names none. An
+ * external agent's execution cannot run without its host, so the whole execution is dropped. The rest of the record
+ * still reads.
  */
 const withReadableExecution = (record: Record<string, unknown>): Record<string, unknown> => {
   const execution = record['activeExecution'];
   if (execution === undefined || executionHostSchema.safeParse(execution).success) {
     return record;
   }
+  const tau = tauExecutionSchema.safeParse(execution);
+  if (tau.success) {
+    console.warn(
+      `[chat-record] Chat ${String(record['id'])} names an execution host this build does not read; the host is dropped.`,
+    );
+    const { hostId: _dropped, ...placedLocally } = tau.data;
+    return { ...record, activeExecution: placedLocally };
+  }
   console.warn(
-    `[chat-record] Chat ${String(record['id'])} names an execution host this build does not read; it is dropped.`,
+    `[chat-record] Chat ${String(record['id'])} names an execution host this build does not read; the execution is dropped.`,
   );
   const { activeExecution: _dropped, ...readable } = record;
   return readable;

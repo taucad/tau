@@ -11,6 +11,8 @@ const baseConfig: UserConfig = {
     'src/checkout-id.ts',
     'src/chat-id.ts',
     'src/chat-history-id.ts',
+    'src/agent-host-id.ts',
+    'src/acp-session-id.ts',
     'src/cloud-path.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',

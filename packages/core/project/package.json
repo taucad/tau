@@ -40,6 +40,8 @@
     "./checkout-id": "./src/checkout-id.ts",
     "./chat-id": "./src/chat-id.ts",
     "./chat-history-id": "./src/chat-history-id.ts",
+    "./agent-host-id": "./src/agent-host-id.ts",
+    "./acp-session-id": "./src/acp-session-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
     "./share-artifact": "./src/share-artifact.ts",
     "./share-direct": "./src/share-direct.ts",
@@ -86,6 +88,16 @@
         "types": "./dist/chat-history-id.d.mts",
         "import": "./dist/chat-history-id.mjs",
         "default": "./dist/chat-history-id.mjs"
+      },
+      "./agent-host-id": {
+        "types": "./dist/agent-host-id.d.mts",
+        "import": "./dist/agent-host-id.mjs",
+        "default": "./dist/agent-host-id.mjs"
+      },
+      "./acp-session-id": {
+        "types": "./dist/acp-session-id.d.mts",
+        "import": "./dist/acp-session-id.mjs",
+        "default": "./dist/acp-session-id.mjs"
       },
       "./cloud-path": {
         "types": "./dist/cloud-path.d.mts",

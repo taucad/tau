@@ -69,5 +69,15 @@
       "dist/libs/ids/src/id-mint.mjs"
     ],
     "limit": "1.1 kB"
+  },
+  {
+    "name": "agent-host-id closure (file-only; dependencies excluded): the agent host id kind, its two reserved hosts and the bundled @taucad/ids files it loads. 506 B brotli on Linux, 2026-12-14, from a clean build (ID2)",
+    "path": ["dist/agent-host-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.6 kB"
+  },
+  {
+    "name": "acp-session-id closure (file-only; dependencies excluded): the ACP session id kind and the bundled @taucad/ids files it loads. 471 B brotli on Linux, 2026-12-14, from a clean build (ID2)",
+    "path": ["dist/acp-session-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.6 kB"
   }
 ]

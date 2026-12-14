@@ -46,12 +46,15 @@ export const entryKind = (name: string): KicadPackKind => {
 /**
  * The capacitor kinds a part takes, from what footprinter's parser says of its polarity: polarised, not polarised, or
  * (when the string's function declares neither, as `electrolytic` does) both, and the name and pad fit decide.
+ *
+ * @param footprint - What the parser read from the part's string.
+ * @returns The capacitor kinds the part takes.
  */
-const capacitorKinds = ({ polarized }: ParsedFootprint): readonly KicadPackKind[] => {
-  if (polarized === undefined) {
+const capacitorKinds = (footprint: ParsedFootprint): readonly KicadPackKind[] => {
+  if (footprint.polarized === undefined) {
     return ['capacitor', 'polarized-capacitor'];
   }
-  return [polarized ? 'polarized-capacitor' : 'capacitor'];
+  return [footprint.polarized ? 'polarized-capacitor' : 'capacitor'];
 };
 
 /** The kinds of pack entry a part of this `source_component.ftype` takes. */
@@ -193,6 +196,9 @@ type ParsedFootprint = {
 /**
  * A footprint's polarity from the parser's own boolean fields. A function that declares neither (`electrolytic`) parses
  * a `_polarized` suffix away, so its polarity is unknown rather than absent.
+ *
+ * @param json - The parser's reading of the string.
+ * @returns `true` polarised, `false` not, `undefined` unknown.
  */
 const polarityOf = (json: Record<string, unknown>): boolean | undefined => {
   if (json['polarized'] === true) {
@@ -427,8 +433,9 @@ export const kicadCathodePin = '1';
 /**
  * A part's pads numbered as an entry's model numbers them. For a diode or LED entry, when the part names its cathode
  * pin (the `source_port` hinted `cathode`), the cathode pad takes {@link kicadCathodePin} and the pad that was
- * numbered so takes the cathode's number, so the model's band sits on the pad the netlist wires as cathode. Any other
- * entry, or a part without a cathode, keeps its pin numbers.
+ * numbered so takes the cathode's number, so the model's band sits on the pad the netlist wires as cathode. KiCad's
+ * cathode-at-pad-1 rule is a two-terminal one, so a part with more pads (an RGB LED) pairs by number, as does any other
+ * entry or a part without a cathode.
  *
  * @param pads - The part's pads.
  * @param entryName - The entry's KiCad `Library/Footprint` name.
@@ -442,7 +449,7 @@ export const padsByRole = (
   cathodePin: string | undefined,
 ): readonly PackPad[] => {
   const kind = entryKind(entryName);
-  if (cathodePin === undefined || (kind !== 'diode' && kind !== 'led')) {
+  if (cathodePin === undefined || pads.length !== 2 || (kind !== 'diode' && kind !== 'led')) {
     return pads;
   }
   const swap: Partial<Record<string, string>> = { [cathodePin]: kicadCathodePin, [kicadCathodePin]: cathodePin };

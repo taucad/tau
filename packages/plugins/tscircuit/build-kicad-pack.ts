@@ -31,20 +31,28 @@ import { kicadCatalog as kicadPack } from '#engine/kicad-catalog.js';
 import { kicadFootprintCacheUrl, packFootprintElements } from '#kicad-pack.js';
 import type { KicadPackEntry } from '#kicad-pack.js';
 
-/** The least time between two requests to the mirror, and the first wait after it refuses one. */
-const requestSpacingMs = 3000;
-const retryWaitMs = 60_000;
+/** The least time between two requests to the mirror. Milliseconds. */
+const requestSpacing = 3000;
+/** The first wait after the mirror refuses a request; each further refusal waits one more of it. Milliseconds. */
+const retryWait = 60_000;
 const maxAttempts = 5;
+/** When the last request went out. Milliseconds since the epoch. */
 let lastRequest = 0;
 
-/** Fetches one URL from the mirror, spaced from the previous request and retried with a growing wait on HTTP 429. */
+/**
+ * Fetches one URL from the mirror, spaced from the previous request and retried with a growing wait on HTTP 429.
+ *
+ * @param url - The mirror URL.
+ * @param attempt - Which attempt this is, from 1.
+ * @returns The successful response.
+ */
 const fetchOk = async (url: string, attempt = 1): Promise<Response> => {
-  await sleep(Math.max(0, lastRequest + requestSpacingMs - Date.now()));
+  await sleep(Math.max(0, lastRequest + requestSpacing - Date.now()));
   lastRequest = Date.now();
   const response = await fetch(url);
   if (response.status === 429 && attempt < maxAttempts) {
-    console.warn(`${url}: HTTP 429, retrying in ${(retryWaitMs * attempt) / 1000} s`);
-    await sleep(retryWaitMs * attempt);
+    console.warn(`${url}: HTTP 429, retrying in ${(retryWait * attempt) / 1000} s`);
+    await sleep(retryWait * attempt);
     return fetchOk(url, attempt + 1);
   }
   if (!response.ok) {
@@ -131,7 +139,12 @@ const stepToGlb = async (
   return { glb, triangles };
 };
 
-/** Downloads one entry's footprint and STEP, and writes its footprint JSON and GLB. */
+/**
+ * Downloads one entry's footprint and STEP, and writes its footprint JSON and GLB.
+ *
+ * @param occt - The STEP reader.
+ * @param entry - The pack entry to build.
+ */
 const buildEntry = async (occt: OcctImportJs, entry: KicadPackEntry): Promise<void> => {
   const footprintResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.circuit.json`);
   const footprint = (await footprintResponse.json()) as unknown[];

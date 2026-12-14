@@ -822,9 +822,9 @@ describe('seeded first turn', () => {
     });
     // A lease alone proves no provider call; the seeded intent must reach the gateway.
     await expect.poll(readGatewayRequestCount, { timeout: 60_000 }).toBe(1);
-    // The sender's command id is the durable run id for this attempt.
+    // The sender's run id (`run_` and 21 letters or digits) is the durable run id for this attempt.
     await expect.poll(seededLease, { timeout: 60_000, interval: 250 }).toMatchObject({
-      runId: expect.stringMatching(/^req_/u) as unknown,
+      runId: expect.stringMatching(/^run_[0-9A-Za-z]{21}$/u) as unknown,
     });
     await target.expectVisible(selectors.getByText(partialText, { exact: true }), 120_000);
     await target.reload();
@@ -1013,7 +1013,7 @@ describe('durable log reattach after a reload', () => {
         { timeout: 60_000 },
       )
       .toEqual({
-        runId: expect.stringMatching(/^req_/u) as unknown,
+        runId: expect.stringMatching(/^run_[0-9A-Za-z]{21}$/u) as unknown,
         states: ['admitted', 'running', 'completed'],
         settlements: ['turn.finalized'],
       });

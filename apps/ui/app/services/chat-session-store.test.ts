@@ -1089,7 +1089,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
             startupRequest: {
               id: testStartupRequestId('req_cold_seed'),
               kind: 'regenerate-tail',
-              messageId: seed.id,
+              messageId: testMessageId(seed.id),
               message: seed,
               source: 'homepage-initial-message',
               createdAt: 1,
@@ -1141,7 +1141,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         startupRequest: {
           id: testStartupRequestId('req_remote_seed'),
           kind: 'regenerate-tail',
-          messageId: seed.id,
+          messageId: testMessageId(seed.id),
           message: seed,
           source: 'homepage-initial-message',
           createdAt: 1,
@@ -1233,7 +1233,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           startupRequest: {
             id: testStartupRequestId('req_seed_waiting_ack'),
             kind: 'regenerate-tail',
-            messageId: seed.id,
+            messageId: testMessageId(seed.id),
             message: seed,
             source: 'homepage-initial-message',
             createdAt: 1,
@@ -1356,7 +1356,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           startupRequest: {
             id: testStartupRequestId(`req_seed_${failure}`),
             kind: 'regenerate-tail',
-            messageId: seed.id,
+            messageId: testMessageId(seed.id),
             message: seed,
             source: 'homepage-initial-message',
             createdAt: 1,
@@ -1459,7 +1459,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         startupRequest: {
           id: testStartupRequestId('req_seed_host_load'),
           kind: 'regenerate-tail',
-          messageId: seed.id,
+          messageId: testMessageId(seed.id),
           message: seed,
           source: 'homepage-initial-message',
           createdAt: 1,
@@ -1571,7 +1571,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       startupRequest: {
         id: testStartupRequestId('req_stale_seed_read'),
         kind: 'regenerate-tail',
-        messageId: seed.id,
+        messageId: testMessageId(seed.id),
         message: seed,
         source: 'fix-with-ai-new-chat',
         createdAt: 1,
@@ -1613,7 +1613,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         startupRequest: {
           id: testStartupRequestId('req_seed_before_start'),
           kind: 'regenerate-tail',
-          messageId: seed.id,
+          messageId: testMessageId(seed.id),
           message: seed,
           source: 'homepage-initial-message',
           createdAt: 1,
@@ -1754,7 +1754,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       startupRequest: {
         id: testStartupRequestId('req_seed_superseded'),
         kind: 'regenerate-tail',
-        messageId: seed.id,
+        messageId: testMessageId(seed.id),
         message: seed,
         source: 'homepage-initial-message',
         createdAt: 1,
@@ -1811,7 +1811,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       return {
         runId: requestId,
         attempt: 0,
-        leaseTurnId: seeded ? seed.id : manual.id,
+        leaseTurnId: testTurnId(seeded ? seed.id : manual.id),
         request: seeded
           ? { kind: 'regenerate', command }
           : { kind: 'send', message: manual, command, queueId: gesture.kind === 'send' ? gesture.queueId : undefined },
@@ -4081,8 +4081,8 @@ describe('ChatSessionStore', () => {
       const admitB = vi.fn<ChatTurnAdmit>();
       publishChatTurnAdmission(sessionA.key, admitA);
       publishChatTurnAdmission(sessionB.key, admitB);
-      recordRpcOutcome(sessionA.key, 'call_shared', { kind: 'success', output: 'copy A' });
-      recordRpcOutcome(sessionB.key, 'call_shared', { kind: 'success', output: 'kept' });
+      recordRpcOutcome(sessionA.key, testToolCallId('call_shared'), { kind: 'success', output: 'copy A' });
+      recordRpcOutcome(sessionB.key, testToolCallId('call_shared'), { kind: 'success', output: 'kept' });
       /* Each copy's chat is admitted, and its settled RPCs read, by its own key. */
       expect(chatTurnAdmit(sessionA.key)).toBe(admitA);
       expect(chatTurnAdmit(sessionB.key)).toBe(admitB);
@@ -4090,16 +4090,16 @@ describe('ChatSessionStore', () => {
       store.release(sessionA.key);
       expect(store.get(sessionA.key)).toBeUndefined();
       expect(chatTurnAdmit(sessionA.key)).toBeUndefined();
-      expect(getRpcOutcome(sessionA.key, 'call_shared')).toBeUndefined();
+      expect(getRpcOutcome(sessionA.key, testToolCallId('call_shared'))).toBeUndefined();
       /* Copy B's chat is still open: its admission, its settled RPCs and its listeners are its own to lose. */
       expect(chatTurnAdmit(sessionB.key)).toBe(admitB);
-      expect(getRpcOutcome(sessionB.key, 'call_shared')).toEqual({ kind: 'success', output: 'kept' });
+      expect(getRpcOutcome(sessionB.key, testToolCallId('call_shared'))).toEqual({ kind: 'success', output: 'kept' });
       store.noteCreatedEmpty(copyB, testChatId('shared_chat'));
       expect(listener).toHaveBeenCalledOnce();
 
       store.release(sessionB.key);
       expect(chatTurnAdmit(sessionB.key)).toBeUndefined();
-      expect(getRpcOutcome(sessionB.key, 'call_shared')).toBeUndefined();
+      expect(getRpcOutcome(sessionB.key, testToolCallId('call_shared'))).toBeUndefined();
       unsubscribe();
     });
 
@@ -5351,7 +5351,7 @@ describe('ChatSessionStore', () => {
         return {
           runId: gesture.requestId,
           attempt: 0,
-          leaseTurnId: gesture.message.id,
+          leaseTurnId: testTurnId(gesture.message.id),
           request: { kind: 'send', message: gesture.message, command, queueId: gesture.queueId },
         };
       });

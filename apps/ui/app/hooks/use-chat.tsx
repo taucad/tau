@@ -39,6 +39,7 @@
  */
 
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { ChatStatus } from 'ai';
 import { useSelector } from '@xstate/react';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -204,7 +205,7 @@ export type CombinedChatState = {
   draftToolChoice: string | string[];
   draftMode: ChatMode;
   messageEdits: Record<string, MyUIMessage>;
-  activeEditMessageId: string | undefined;
+  activeEditMessageId: MessageId | undefined;
   editDraftText: string;
   editDraftAttachments: readonly DraftAttachment[];
   /** The open edit's comments and annotated pictures. */
@@ -499,7 +500,7 @@ export type DraftState = {
   draftToolChoice: string | string[];
   draftMode: ChatMode;
   messageEdits: Record<string, MyUIMessage>;
-  activeEditMessageId: string | undefined;
+  activeEditMessageId: MessageId | undefined;
   editDraftText: string;
   editDraftAttachments: readonly DraftAttachment[];
   /** The open edit's comments and annotated pictures. */
@@ -612,7 +613,7 @@ export type DraftActions = {
   setDraftToolChoice: (toolChoice: string | string[]) => void;
   setDraftMode: (mode: string) => void;
   clearDraft: () => void;
-  startEditingMessage: (messageId: string, originalMessage?: MyUIMessage) => void;
+  startEditingMessage: (messageId: MessageId, originalMessage?: MyUIMessage) => void;
   exitEditMode: () => void;
   setEditDraftText: (text: string) => void;
   /**
@@ -623,7 +624,7 @@ export type DraftActions = {
   removeEditDraftAttachment: (index: number) => void;
   /** Replace the open edit's comments and annotated pictures; a record over a limit is refused. */
   setEditDraftAnnotations: (annotations: MessageAnnotations | undefined) => void;
-  clearMessageEdit: (messageId: string) => void;
+  clearMessageEdit: (messageId: MessageId) => void;
 };
 
 export function useDraftActions(): DraftActions {
@@ -653,7 +654,7 @@ export function useDraftActions(): DraftActions {
       clearDraft() {
         draftActorRef.send({ type: 'clearDraft' });
       },
-      startEditingMessage(messageId: string, originalMessage?: MyUIMessage) {
+      startEditingMessage(messageId: MessageId, originalMessage?: MyUIMessage) {
         draftActorRef.send({ type: 'startEditingMessage', messageId, originalMessage });
       },
       exitEditMode() {
@@ -671,7 +672,7 @@ export function useDraftActions(): DraftActions {
       setEditDraftAnnotations(annotations: MessageAnnotations | undefined) {
         draftActorRef.send({ type: 'setEditDraftAnnotations', annotations });
       },
-      clearMessageEdit(messageId: string) {
+      clearMessageEdit(messageId: MessageId) {
         draftActorRef.send({ type: 'clearMessageEdit', messageId });
       },
     }),
@@ -710,7 +711,7 @@ export type ChatActions = DraftActions & {
   continueChat: () => void;
   stop: (origin: StopOrigin) => void;
   editMessage: (
-    messageId: string,
+    messageId: MessageId,
     content: string,
     options?: {
       attachments?: readonly StoredAttachmentRef[];
@@ -804,7 +805,7 @@ export function useChatActions(chatId?: ChatId): ChatActions {
         }
         store.stopRun(resolvedChat, origin);
       },
-      startEditingMessage(messageId: string, originalMessage?: MyUIMessage) {
+      startEditingMessage(messageId: MessageId, originalMessage?: MyUIMessage) {
         const session = resolveSession();
         const resolved =
           originalMessage ??
@@ -814,7 +815,7 @@ export function useChatActions(chatId?: ChatId): ChatActions {
         draftActorRef.send({ type: 'startEditingMessage', messageId, originalMessage: resolved });
       },
 
-      editMessage(messageId: string, content: string, options?) {
+      editMessage(messageId: MessageId, content: string, options?) {
         draftActorRef.send({ type: 'clearMessageEdit', messageId });
         const session = requireSession('editMessage');
         if (!session) {

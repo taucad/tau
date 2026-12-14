@@ -1,3 +1,4 @@
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { Heading } from '@taucad/ui/components/heading';
 import { ChatMessageSurface } from '@taucad/chat-ui/components/chat-message-surface';
 import { memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -791,7 +792,10 @@ export const ChatMessage = memo(function ({
   const isUser = message?.role === messageRole.user;
   /* A request still on its way to the host is not a turn yet: there is nothing to edit until the host has it. */
   const isDeparting = useChatSelector((state) => state.departingMessageId === messageId);
-  const isEditable = isUser && !isDeparting;
+  /* The transcript keys a message by the AI SDK's text id; an edit names it as a message id, and one no message id
+   * parses cannot be edited. */
+  const editableMessageId = useMemo(() => messageIdSchema.safeParse(messageId).data, [messageId]);
+  const isEditable = isUser && !isDeparting && editableMessageId !== undefined;
   const isCollapsedUserMessage = isUser && !isEditing;
   const sentAnnotations = useMemo(
     () => (isUser ? annotationsOf(displayMessage?.metadata) : undefined),
@@ -888,7 +892,7 @@ export const ChatMessage = memo(function ({
     }
 
     if (!isEditing) {
-      startEditingMessage(messageId);
+      startEditingMessage(editableMessageId);
     }
 
     setIsEditing((previous) => !previous);
@@ -971,7 +975,10 @@ export const ChatMessage = memo(function ({
                 // the wire body's `agent` block is composed from the live
                 // `useCadAgentConfig` snapshot — no model/metadata stamping
                 // on the persisted user row.
-                cadChat.edit(messageId, {
+                if (editableMessageId === undefined) {
+                  return;
+                }
+                cadChat.edit(editableMessageId, {
                   text: event.content,
                   attachments: event.attachments,
                   ...(event.references === undefined ? {} : { references: event.references }),

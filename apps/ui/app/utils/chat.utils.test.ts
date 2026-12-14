@@ -1183,10 +1183,14 @@ describe('finalizeInterruptedToolParts', () => {
   );
 
   it('upgrades interrupted parts to output-available when the ledger captured success', () => {
-    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') }, 'tc_keep', {
-      kind: 'success',
-      output: { wrote: true },
-    });
+    recordRpcOutcome(
+      { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') },
+      testToolCallId('tc_keep'),
+      {
+        kind: 'success',
+        output: { wrote: true },
+      },
+    );
 
     const messages: MyUIMessage[] = [
       {
@@ -1216,11 +1220,15 @@ describe('finalizeInterruptedToolParts', () => {
   });
 
   it('writes output-error using ledger codes when ledger captured failure', () => {
-    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') }, 'tc_fail', {
-      kind: 'error',
-      errorCode: 'IO_ERROR',
-      message: 'broken',
-    });
+    recordRpcOutcome(
+      { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_finalize_test') },
+      testToolCallId('tc_fail'),
+      {
+        kind: 'error',
+        errorCode: 'IO_ERROR',
+        message: 'broken',
+      },
+    );
 
     const messages: MyUIMessage[] = [
       {

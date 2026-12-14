@@ -1,4 +1,4 @@
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 
@@ -21,7 +21,12 @@ describe('chatTurnAdmission', () => {
     vi.restoreAllMocks();
   });
 
-  const turn: ChatTurn = { runId: 'run-1', attempt: 0, leaseTurnId: 'user-1', request: { kind: 'regenerate' } };
+  const turn: ChatTurn = {
+    runId: 'run-1',
+    attempt: 0,
+    leaseTurnId: testTurnId('user-1'),
+    request: { kind: 'regenerate' },
+  };
 
   /* An absent focused publisher is an answer, not a peer timer. */
   it('should refuse an admission no route ever publishes without waiting', async () => {

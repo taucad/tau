@@ -4,7 +4,7 @@
  * on the same HA0-shaped harness as `chat-session-store.turn-only.test.ts`: the real store, its real session machine
  * and the machine's real admission over an in-memory device.
  */
-import { testChatId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/chat-projection.fixture.js';
@@ -47,7 +47,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const edit: ChatTurnGesture = { kind: 'edit', messageId: 'msg_edited', text: 'Edited.' };
+const edit: ChatTurnGesture = { kind: 'edit', messageId: testMessageId('msg_edited'), text: 'Edited.' };
 const resume: ChatTurnGesture = { kind: 'continue' };
 
 /** Every event the machine is sent from now, in order. The actor's `send` is a getter, so it is shadowed here. */
@@ -111,7 +111,7 @@ const seeded = (chatId: string): Device => {
     startupRequest: {
       id: testStartupRequestId('seed'),
       kind: 'regenerate-tail',
-      messageId: seedMessage.id,
+      messageId: testMessageId(seedMessage.id),
       message: seedMessage,
       source: 'homepage-initial-message',
       createdAt: 1,

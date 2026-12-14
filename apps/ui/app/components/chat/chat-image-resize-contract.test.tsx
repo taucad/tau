@@ -22,6 +22,7 @@
  */
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- test fixture constants use SCREAMING_SNAKE_CASE */
+import { testMessageId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createActor, createAsyncLogic, waitFor as xstateWaitFor } from 'xstate';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
@@ -126,7 +127,7 @@ const dispatchPreservedToMain: EntryDispatch = (actor, raw) => {
 };
 
 const dispatchToEdit: EntryDispatch = (actor, raw) => {
-  actor.send({ type: 'startEditingMessage', messageId: 'msg-edit-1' });
+  actor.send({ type: 'startEditingMessage', messageId: testMessageId('msg-edit-1') });
   actor.send({ type: 'addEditDraftAttachment', dataUrl: raw, model: visionModel });
 };
 

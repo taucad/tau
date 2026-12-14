@@ -6,7 +6,7 @@
  * admission over an in-memory device (the HA0 harness's shape); no turn is injected. Rows that state a difference of
  * the blueprint's table under Design points name it.
  */
-import { testChatId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
@@ -1618,7 +1618,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
       startupRequest: {
         id: testStartupRequestId('seed'),
         kind: 'regenerate-tail',
-        messageId: seed.id,
+        messageId: testMessageId(seed.id),
         message: seed,
         source: 'homepage-initial-message',
         createdAt: 1,

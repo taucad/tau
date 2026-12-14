@@ -22,8 +22,8 @@ import type { CadReference } from '@taucad/chat/references';
 import type { ExportValidation } from '@taucad/chat/schemas/tools/export-model';
 import type { EvaluateModelOutput } from '@taucad/chat/schemas/tools/evaluate-model';
 import { isUndecidedFailure, summarizeTestModelOutput } from '@taucad/chat/schemas/tools/test-model-summary';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateMessageId, toolCallIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import { metaConfig } from '#constants/meta.constants.js';
 import { formatExportDate } from '@taucad/ui-core/utils/date.utils';
 import { getRpcOutcome } from '@taucad/chat-ui/services/rpc-ledger';
@@ -793,7 +793,9 @@ export function finalizeInterruptedToolParts(
   const updatedParts = lastMessage.parts.map((part) => {
     if (isAnyToolPart(part) && (part.state === 'input-streaming' || part.state === 'input-available')) {
       if (chat) {
-        const ledgered = getRpcOutcome(chat, part.toolCallId);
+        /* The part's id is the AI SDK's text: one no tool-call id parses was never recorded, so it has no outcome. */
+        const toolCallId = toolCallIdSchema.safeParse(part.toolCallId).data;
+        const ledgered = toolCallId === undefined ? undefined : getRpcOutcome(chat, toolCallId);
         if (ledgered?.kind === 'success') {
           // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- ledger payloads mirror live RPC outputs; tool union is wider than TS can correlate here.
           return {
@@ -928,11 +930,11 @@ export function buildUserMessage(input: {
   readonly references?: readonly CadReference[];
   /** The draft's comments and annotated pictures. */
   readonly annotations?: MessageAnnotations;
-}): MyUIMessage {
+}): MyUIMessage & { id: MessageId } {
   const text = composeDraftText(input.text);
   const references = messageReferences(text, input.references ?? []);
   return {
-    id: generatePrefixedId(idPrefix.message),
+    id: generateMessageId(),
     role: 'user',
     parts: [
       ...(input.attachments ?? []).map(

@@ -26,7 +26,7 @@ import type {
   ChatTurn,
   ChatTurnGesture,
 } from './chat-session.machine.js';
-import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
@@ -199,7 +199,7 @@ describe('chatSessionMachine run ownership', () => {
   const turnOf = (runId: string, leaseTurnId: string, attempt = 0): ChatTurn => ({
     runId,
     attempt,
-    leaseTurnId,
+    leaseTurnId: testTurnId(leaseTurnId),
     request: { kind: 'regenerate' },
   });
 
@@ -234,7 +234,7 @@ describe('chatSessionMachine run ownership', () => {
   };
 
   const regenerate: ChatTurnGesture = { kind: 'regenerate' };
-  const edit: ChatTurnGesture = { kind: 'edit', messageId: 'user-1', text: 'Edited.' };
+  const edit: ChatTurnGesture = { kind: 'edit', messageId: testMessageId('user-1'), text: 'Edited.' };
 
   const dispatchedActor = async (script = turnActors()) => {
     const actor = startOwning(script.actors);
@@ -363,7 +363,7 @@ describe('chatSessionMachine run ownership', () => {
     actor.on('startTurnRequest', (event) => dispatched.push(event));
 
     actor.send(request(regenerate));
-    actor.send(request({ kind: 'edit', messageId: 'user-2', text: 'Second.' }));
+    actor.send(request({ kind: 'edit', messageId: testMessageId('user-2'), text: 'Second.' }));
     await vi.waitFor(() => {
       expect(runState(actor)).toBe('dispatched');
     });
@@ -497,7 +497,7 @@ describe('chatSessionMachine run ownership', () => {
       admit: async (): Promise<ChatTurn> => ({
         runId: testRunId('run-9'),
         attempt: 0,
-        leaseTurnId: 'user-9',
+        leaseTurnId: testTurnId('user-9'),
         request: composed,
       }),
     });
@@ -555,7 +555,12 @@ const pendingPlan: AutoResumePlan = {
 };
 
 describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
-  const turn: ChatTurn = { runId: testRunId('r'), attempt: 0, leaseTurnId: 't', request: { kind: 'continue' } };
+  const turn: ChatTurn = {
+    runId: testRunId('r'),
+    attempt: 0,
+    leaseTurnId: testTurnId('t'),
+    request: { kind: 'continue' },
+  };
   const events = [
     ...(['quiet', 'live', 'unknown'] as const).map(
       (log) => ({ type: 'requestTurn', gesture: { kind: 'continue' }, log }) as const,

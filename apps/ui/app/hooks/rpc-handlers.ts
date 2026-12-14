@@ -1,3 +1,4 @@
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 /**
@@ -154,7 +155,7 @@ export type RpcHandlerDependencies = {
   largeObjects?: () => LargeObjectsFacet | undefined;
 };
 export type RpcCallInput = RpcCall & {
-  toolCallId: string;
+  toolCallId: ToolCallId;
 };
 
 /**

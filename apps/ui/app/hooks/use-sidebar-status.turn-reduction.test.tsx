@@ -47,6 +47,7 @@ import {
   testRunId,
   testStartupRequestId,
   testToolCallId,
+  testTurnId,
 } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
@@ -351,7 +352,7 @@ const openTab = async (device: Device, chatId: ChatId, options: TabOptions = {})
           commandId: testCommandId(`req_resume_${String(commandSequence)}`),
           payload: { chatId, runId: resumes },
         };
-        return { runId: resumes, attempt: 1, leaseTurnId: resumes, request: { kind: 'continue', command } };
+        return { runId: resumes, attempt: 1, leaseTurnId: testTurnId(resumes), request: { kind: 'continue', command } };
       }
       const runId =
         (gesture.kind === 'send' || gesture.kind === 'regenerate') && gesture.requestId !== undefined
@@ -371,12 +372,12 @@ const openTab = async (device: Device, chatId: ChatId, options: TabOptions = {})
         return {
           runId,
           attempt: 0,
-          leaseTurnId: gesture.message.id,
+          leaseTurnId: testTurnId(gesture.message.id),
           request: { kind: 'send', message: gesture.message, command, queueId: gesture.queueId },
         };
       }
       const command = regenerateCommand(chatId, runId);
-      return { runId, attempt: 0, leaseTurnId: runId, request: { kind: 'regenerate', command } };
+      return { runId, attempt: 0, leaseTurnId: testTurnId(runId), request: { kind: 'regenerate', command } };
     });
   /* An observed chat is a page that already holds the project's host and the chat's admission when the chat opens. */
   let unpublish = observes ? connect() : () => undefined;
@@ -2129,7 +2130,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
       startupRequest: {
         id: testStartupRequestId('seed'),
         kind: 'regenerate-tail',
-        messageId: seed.id,
+        messageId: testMessageId(seed.id),
         message: seed,
         source: 'homepage-initial-message',
         createdAt: 1,
@@ -2445,7 +2446,7 @@ describe('review round 1: the edge cases', () => {
       startupRequest: {
         id: testStartupRequestId('seed'),
         kind: 'regenerate-tail',
-        messageId: seed.id,
+        messageId: testMessageId(seed.id),
         message: seed,
         source: 'homepage-initial-message',
         createdAt: 1,

@@ -355,7 +355,7 @@ describe('chat session lifecycle wiring (via ChatSessionStore)', () => {
     });
     act(() => {
       result.current.actions.stop('stop-button');
-      result.current.actions.editMessage('missing-edit', 'ignored');
+      result.current.actions.editMessage(testMessageId('missing-edit'), 'ignored');
     });
 
     /* Once, when the turn is taken (PV-S6), at the message's own time. */

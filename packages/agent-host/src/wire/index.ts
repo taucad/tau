@@ -54,6 +54,10 @@ export type {
 export { commandAnswerSchema, commandPayloads } from '#wire/commands.schema.js';
 export { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';
 export type { ChatId } from '@taucad/project-core/chat-id';
+export { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
+export type { AgentHostId } from '@taucad/project-core/agent-host-id';
+export { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
+export type { AcpSessionId } from '@taucad/project-core/acp-session-id';
 export {
   generateMessageId,
   messageIdSchema,

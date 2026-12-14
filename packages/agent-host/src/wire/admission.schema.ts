@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 
 import { jsonValueSchema, modelReasoningConfigSchema, userProviderMessageSchema } from '#log/event-schema.js';
 
@@ -82,7 +83,7 @@ const clientContextSchema = z.strictObject({
  */
 export const agentChannelRunKindSchema = z.strictObject({
   kind: z.literal('acp'),
-  hostId: z.string().min(1).max(256).optional(),
+  hostId: agentHostIdSchema.optional(),
   id: nonEmptyString,
   /** Adapter-specific model id; absent takes whatever the adapter defaults to. */
   model: nonEmptyString.max(128).optional(),

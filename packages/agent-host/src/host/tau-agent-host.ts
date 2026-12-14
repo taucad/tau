@@ -49,6 +49,7 @@ import {
   isJsonObject,
   latestTurnId,
   openToolCalls,
+  selectedHostOf,
 } from '#host/run-history.js';
 import {
   chatRunState,
@@ -1938,7 +1939,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     }>,
   ): Promise<JsonObject | undefined> => {
     const { agentId, agent, admission } = run;
-    const hostId = typeof agent['hostId'] === 'string' ? agent['hostId'] : undefined;
+    const hostId = selectedHostOf(agent);
     const device = await deviceOf();
     const externalMessageId = externalTurnOf(events)?.messageId;
     const turnId = admission?.turnId ?? (externalMessageId === undefined ? undefined : turnIdOf(externalMessageId));
@@ -2839,7 +2840,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
          * turn Tau has just retracted. */
         const { deviceId } = await deviceForExternalTurn();
         const remembered = externalSessionOf(events, agent.id, {
-          hostId: typeof agent['hostId'] === 'string' ? agent['hostId'] : undefined,
+          hostId: selectedHostOf(agent),
           deviceId,
         });
         let state: JsonObject | undefined = remembered;

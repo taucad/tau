@@ -8,6 +8,9 @@ import { transportFailureDiagnosticType } from '#harness/session-record.js';
 import { isAbandonedTurn } from '#log/event-types.js';
 import { toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { reduceEventLog } from '#log/reducer.js';
 import type { LogRowBody } from '#log/chat-ledger.js';
 import type { AgentLogEvent, JsonObject, JsonValue, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
@@ -141,6 +144,29 @@ export const externalTurnOf = (
 };
 
 /**
+ * The host an external run's agent selector names (`config.agent.hostId`), parsed. The admission refuses a host id
+ * that does not parse, so a stored one that does not is reported and read as naming no host, as one that is not text
+ * always has been.
+ *
+ * @param agent - The run's agent selector, as admitted or stored.
+ * @returns The host it names, or `undefined`.
+ */
+export const selectedHostOf = (agent: Readonly<Record<string, JsonValue | undefined>>): AgentHostId | undefined => {
+  const { hostId } = agent;
+  if (typeof hostId !== 'string') {
+    return undefined;
+  }
+  const parsed = agentHostIdSchema.safeParse(hostId);
+  if (!parsed.success) {
+    console.warn(
+      `[agent-host] An external agent's selector names a host id this build does not read; it names no host.`,
+    );
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/**
  * The session one agent last held in this chat, across every run in its log.
  *
  * Deliberately *not* {@link externalTurnOf}: that one answers "is the last run
@@ -165,7 +191,7 @@ export const externalSessionOf = (
     hostId,
     deviceId,
     turnId,
-  }: Readonly<{ hostId?: string | undefined; deviceId?: string | undefined; turnId?: TurnId | undefined }> = {},
+  }: Readonly<{ hostId?: AgentHostId | undefined; deviceId?: string | undefined; turnId?: TurnId | undefined }> = {},
 ): (JsonObject & ExternalSessionState) | undefined => {
   /* Reduced, not raw: `remember` records the session id by *replacing* the
    * user message's envelope, so only the reducer's view carries it. */
@@ -192,9 +218,18 @@ export const externalSessionOf = (
     ) {
       continue;
     }
+    /* A marker whose session id does not parse names no session this build can resume: it is skipped alone, and the
+     * agent's earlier session, if any, is read instead. */
+    const acpSessionId = acpSessionIdSchema.safeParse(marker['acpSessionId']);
+    if (!acpSessionId.success) {
+      console.warn(
+        `[agent-host] The ${agentId} session recorded on message ${message.id} names a session id this build does not read; it is skipped.`,
+      );
+      continue;
+    }
     const { kind: _kind, runKind: _runKind, ...state } = marker;
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- `agentId` is checked above and every other field is optional.
-    return state as JsonObject & ExternalSessionState;
+    return { ...state, acpSessionId: acpSessionId.data } as JsonObject & ExternalSessionState;
   }
   return undefined;
 };

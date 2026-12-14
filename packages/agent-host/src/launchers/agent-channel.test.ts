@@ -27,6 +27,7 @@ import { agentLiveEventSchema, agentWireProtocolSchemas } from '#wire/frames.sch
 import type { AgentWireProtocol } from '#wire/frames.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 
 const answerFor = (command: HostCommand): CommandAnswer => ({
   commandId: command.commandId,
@@ -325,7 +326,7 @@ describe('serveAgentChannel', () => {
     await expect(
       portChannel.call('prewarm', {
         chatId: testChatId('chat-1'),
-        agent: { kind: 'acp', id: 'claude', hostId: 'hst_1' },
+        agent: { kind: 'acp', id: 'claude', hostId: agentHostIdSchema.parse('hst_1') },
       }),
     ).resolves.toEqual({});
     expect(prewarms).toEqual([{ chatId: testChatId('chat-1'), agent: { kind: 'acp', id: 'claude', hostId: 'hst_1' } }]);

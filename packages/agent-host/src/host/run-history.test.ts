@@ -1,8 +1,13 @@
 import { testMessageId } from '#test/wire-ids.fixture.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent, UserProviderMessage } from '#log/event-types.js';
-import { externalSessionOf } from '#host/run-history.js';
+import { externalSessionOf, selectedHostOf } from '#host/run-history.js';
+
+const hostA = agentHostIdSchema.parse('A');
+const hostB = agentHostIdSchema.parse('B');
+const hostC = agentHostIdSchema.parse('C');
 
 const session = (hostId: string | undefined, acpSessionId: string, sequence: number): AgentLogEvent => ({
   version: 1,
@@ -31,18 +36,49 @@ const session = (hostId: string | undefined, acpSessionId: string, sequence: num
 describe('external session host ownership', () => {
   it('restores the matching host when another host has newer settings', () => {
     const events = [session('A', 'session-A', 0), session('B', 'session-B', 1)];
-    expect(externalSessionOf(events, 'grok', { hostId: 'A' })).toMatchObject({
+    expect(externalSessionOf(events, 'grok', { hostId: hostA })).toMatchObject({
       hostId: 'A',
       acpSessionId: 'session-A',
       config: { 'tau.grok.permissions': 'ask' },
     });
-    expect(externalSessionOf(events, 'grok', { hostId: 'B' })?.acpSessionId).toBe('session-B');
-    expect(externalSessionOf(events, 'grok', { hostId: 'C' })).toBeUndefined();
+    expect(externalSessionOf(events, 'grok', { hostId: hostB })?.acpSessionId).toBe('session-B');
+    expect(externalSessionOf(events, 'grok', { hostId: hostC })).toBeUndefined();
   });
   it('does not infer ownership for legacy records', () => {
     const events = [session(undefined, 'legacy', 0)];
-    expect(externalSessionOf(events, 'grok', { hostId: 'A' })).toBeUndefined();
+    expect(externalSessionOf(events, 'grok', { hostId: hostA })).toBeUndefined();
     expect(externalSessionOf(events, 'grok')?.acpSessionId).toBe('legacy');
+  });
+  /* A stored marker is read per row: one whose session id does not parse is skipped and reported, and the agent's
+   * earlier session is read instead. */
+  it('skips and reports a marker whose session id does not parse, and reads the earlier session', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const events = [session('A', 'session-A', 0), session('A', '', 1), session('A', 's'.repeat(1025), 2)];
+      expect(externalSessionOf(events, 'grok', { hostId: hostA })?.acpSessionId).toBe('session-A');
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`message ${testMessageId('user-1')}`));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe('selected external agent host', () => {
+  it('parses the host an agent selector names', () => {
+    expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: 'desktop' })).toBe(desktopAgentHostId);
+    expect(selectedHostOf({ kind: 'acp', id: 'grok' })).toBeUndefined();
+    expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: 7 })).toBeUndefined();
+  });
+  /* The admission refuses such a host id, so a stored one is reported and read as naming no host. */
+  it('reports a stored host id that does not parse and reads it as no host', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(selectedHostOf({ kind: 'acp', id: 'grok', hostId: '' })).toBeUndefined();
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -75,10 +111,10 @@ describe('external session device ownership', () => {
 
   it('restores only the session this device stamped, not one another desktop named later', () => {
     const events = [appended(words('session-1', 0, 'device-1'), 0), appended(words('session-2', 1, 'device-2'), 1)];
-    expect(externalSessionOf(events, 'grok', { hostId: 'desktop', deviceId: 'device-1' })?.acpSessionId).toBe(
+    expect(externalSessionOf(events, 'grok', { hostId: desktopAgentHostId, deviceId: 'device-1' })?.acpSessionId).toBe(
       'session-1',
     );
-    expect(externalSessionOf(events, 'grok', { hostId: 'desktop', deviceId: 'device-2' })?.acpSessionId).toBe(
+    expect(externalSessionOf(events, 'grok', { hostId: desktopAgentHostId, deviceId: 'device-2' })?.acpSessionId).toBe(
       'session-2',
     );
   });
@@ -87,11 +123,13 @@ describe('external session device ownership', () => {
   it('never restores a session from a copy of another device’s turn', () => {
     const own = appended(words('session-1', 0, 'device-1'), 0);
     const copy = appended(abandonedTurnOf(words('session-2', 1, 'device-2')), 1);
-    expect(externalSessionOf([own, copy], 'grok', { hostId: 'desktop', deviceId: 'device-1' })?.acpSessionId).toBe(
-      'session-1',
-    );
+    expect(
+      externalSessionOf([own, copy], 'grok', { hostId: desktopAgentHostId, deviceId: 'device-1' })?.acpSessionId,
+    ).toBe('session-1');
     const legacy = appended(words('legacy', 0), 0);
     const unstampedCopy = appended(abandonedTurnOf(words('session-2', 1)), 1);
-    expect(externalSessionOf([legacy, unstampedCopy], 'grok', { hostId: 'desktop' })?.acpSessionId).toBe('legacy');
+    expect(externalSessionOf([legacy, unstampedCopy], 'grok', { hostId: desktopAgentHostId })?.acpSessionId).toBe(
+      'legacy',
+    );
   });
 });

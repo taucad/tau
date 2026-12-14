@@ -8,6 +8,7 @@
  *
  * @module
  */
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import type { JsonObject, JsonValue, ProviderMessage } from '#log/event-types.js';
 import type { ToolRegistry } from '#waist/ports.js';
 
@@ -23,7 +24,7 @@ const readFileToolName = 'read_file';
  * @param priorToolCallId - The earlier call whose result is still in context.
  * @returns The marker.
  */
-export const readUnchangedMarker = (priorToolCallId: string): string =>
+export const readUnchangedMarker = (priorToolCallId: ToolCallId): string =>
   `[File unchanged since last read in tool_call ${priorToolCallId}. Refer to the earlier read_file output in this conversation.]`;
 
 type JsonRecord = Readonly<Record<string, JsonValue>>;
@@ -63,8 +64,8 @@ const bodyText = (content: JsonValue | undefined): string | undefined => {
  * @param text - The new read's text.
  * @returns The earlier call id, or `undefined`.
  */
-const priorIdenticalRead = (history: readonly ProviderMessage[], key: string, text: string): string | undefined => {
-  const keys = new Map<string, string | undefined>();
+const priorIdenticalRead = (history: readonly ProviderMessage[], key: string, text: string): ToolCallId | undefined => {
+  const keys = new Map<ToolCallId, string | undefined>();
   for (const message of history) {
     if (message.role === 'tool-input' && message.toolName === readFileToolName) {
       keys.set(message.toolCallId, readKey(message.content));

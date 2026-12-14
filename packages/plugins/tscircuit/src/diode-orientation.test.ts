@@ -38,6 +38,7 @@ const board = `
       <diode name="D1" footprint="sod123" pcbY={20} />
       <diode name="D2" footprint="sma" pcbY={14} />
       <diode name="D3" footprint="minimelf" pcbY={8} />
+      <diode name="D5" footprint="melf" pcbX={12} pcbY={8} />
       <led name="L1" color="red" footprint="0603" pcbY={3} />
       <chip name="U1" footprint="sod123" pcbY={-2} />
       <diode name="D4" footprint="kicad:Diode_SMD/D_SOD-123" pcbY={-7} />
@@ -214,6 +215,7 @@ describe('diode and LED orientation by port role', () => {
     ['D1', 'Diode_SMD/D_SOD-123'],
     ['D2', 'Diode_SMD/D_SMA'],
     ['D3', 'Diode_SMD/D_MiniMELF'],
+    ['D5', 'Diode_SMD/D_MELF'],
   ])('puts the band of %s (%s) over the pad of the port hinted cathode', async (name, entry) => {
     const { glb, circuitJson } = rendered;
     const turns = await resolvedTurns(circuitJson, [name]);
@@ -228,7 +230,7 @@ describe('diode and LED orientation by port role', () => {
 
   // Acceptance 2.
   it('turns the models back when the circuit swaps its anode and cathode hints', async () => {
-    const names = ['D1', 'D2', 'D3', 'L1'];
+    const names = ['D1', 'D2', 'D3', 'D5', 'L1'];
     const hinted = await resolvedTurns(rendered.circuitJson, names);
     const swapped = await resolvedTurns(swapRoles(rendered.circuitJson), names);
     expect(hinted['L1']?.entry).toBe('LED_SMD/LED_0603_1608Metric');

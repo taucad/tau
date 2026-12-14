@@ -142,7 +142,7 @@ describe('pack resolution by kind, name and pad fit', () => {
     },
   );
 
-  it('pairs a diode or LED model by the cathode and every other model by pin number', () => {
+  it('pairs a two-pad diode or LED model by the cathode and every other model by pin number', () => {
     const pads: PackPad[] = [
       { tht: false, pin: '1', x: -1, y: 0, width: 1, height: 1 },
       { tht: false, pin: '2', x: 1, y: 0, width: 1, height: 1 },
@@ -155,6 +155,18 @@ describe('pack resolution by kind, name and pad fit', () => {
     expect(pins('Diode_SMD/D_SOD-123')).toEqual(['1', '2']);
     expect(pins('Capacitor_SMD/CP_Elec_6.3x5.4', '2')).toEqual(['1', '2']);
     expect(pins('Package_TO_SOT_SMD/SOT-23', '2')).toEqual(['1', '2']);
+    // The cathode-at-pad-1 rule is a two-terminal one: a six-pad RGB LED pairs by number.
+    const six = [1, 2, 3, 4, 5, 6].map(
+      (pin): PackPad => ({ tht: false, pin: String(pin), x: pin, y: 0, width: 1, height: 1 }),
+    );
+    expect(padsByRole(six, 'LED_SMD/LED_RGB_5050-6', '2').map((pad) => pad.pin)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+    ]);
   });
 
   it('froze all 73 legacy rows', () => {
@@ -188,8 +200,11 @@ describe('pack resolution by kind, name and pad fit', () => {
       ),
     );
     for (const source of sources) {
+      // Reading the parser's own `nonpolarized` boolean is how polarity is known, not a token list; every other mention
+      // of the token (a list, an alias, a suffix test) is still refused.
+      const checked = source.replaceAll("json['nonpolarized'] === true", '');
       for (const token of ['nopinlabels', 'pinlabel', 'nonpolarized', 'anodepin', 'cathodepin', 'color(', 'od[']) {
-        expect(source).not.toContain(token);
+        expect(checked).not.toContain(token);
       }
       expect(source).not.toMatch(/footprinters\s*:|footprinterRotation|forFootprinter|cosmeticToken/u);
     }

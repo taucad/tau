@@ -1,4 +1,5 @@
 export {
+  cameraNearClipDistanceFraction,
   createCameraState,
   createCameraView,
   frameCameraBounds,

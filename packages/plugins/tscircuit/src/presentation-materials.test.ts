@@ -1,6 +1,7 @@
 import { Document, NodeIO } from '@gltf-transform/core';
 import type { Primitive } from '@gltf-transform/core';
 import type { Transmission } from '@gltf-transform/extensions';
+import { transformMesh } from '@gltf-transform/functions';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
@@ -127,13 +128,14 @@ describe('KiCad pack materials (gallery audit)', async () => {
   it('resolves every pack material to a palette entry, an override or a lens', () => {
     const unmatched = materials.filter(({ resolved }) => resolved.rule === 'unmatched');
     expect(unmatched.map(({ entry }) => entry.name)).toEqual([]);
-    expect(materials.length).toBe(281);
+    expect(materials.length).toBe(302);
   });
 
   it('keeps metals metal and dielectrics dielectric', () => {
     for (const { entry, resolved } of materials) {
       const name = resolved.rule.replace(/^override:/u, '');
-      const isMetal = metalNames.has(name) || name === 'leadframe';
+      // A PLCC LED's window floor is its lead frame.
+      const isMetal = metalNames.has(name) || name === 'leadframe' || name === 'window';
       expect(resolved.finish.metallic, `${entry.name}: ${resolved.rule}`).toBe(isMetal ? 1 : 0);
     }
   });
@@ -159,6 +161,16 @@ describe('KiCad pack materials (gallery audit)', async () => {
       'LED_SMD/LED_0805_2012Metric',
       'LED_SMD/LED_1206_3216Metric',
     ]);
+    const windowed = pack.entries.filter((entry) => entry.appearance?.lens?.form === 'window');
+    expect(windowed.map((entry) => entry.name)).toEqual([
+      'LED_SMD/LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm',
+      'LED_SMD/LED_RGB_5050-6',
+    ]);
+    for (const entry of windowed) {
+      expect(
+        materials.filter(({ entry: owner, resolved }) => owner === entry && resolved.rule === 'window'),
+      ).toHaveLength(1);
+    }
   });
 });
 
@@ -228,4 +240,42 @@ describe('applyPartAppearances', () => {
     expect(transmissionOf(cap!.getMaterial())).toBeTruthy();
     expect(transmissionOf(body!.getMaterial())).toBeFalsy();
   });
+
+  it.each(['LED_SMD/LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm', 'LED_SMD/LED_RGB_5050-6'])(
+    'fills the window of %s with clear epoxy and leaves its body opaque',
+    async (name) => {
+      const pack = await loadKicadPack();
+      const entry = pack.entries.find((candidate) => candidate.name === name)!;
+      const document = await new NodeIO().readBinary(new Uint8Array(await readFile(entry.model)));
+      const nodes = document
+        .getRoot()
+        .listNodes()
+        .filter((node) => node.getMesh());
+      const [mesh] = nodes.map((node) => node.getMesh()!);
+      // The pack's models are Z-up; the converter hands them over Y-up.
+      transformMesh(mesh!, [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
+      const top = Math.max(
+        ...mesh!.listPrimitives().map((primitive) => primitive.getAttribute('POSITION')!.getMax([])[1]!),
+      );
+      applyPartAppearances(document, nodes, () => ({ source: 'kicad', lens: entry.appearance!.lens! }));
+
+      const primitives = nodes.flatMap((node) => node.getMesh()!.listPrimitives());
+      const clear = primitives.filter((primitive) => transmissionOf(primitive.getMaterial()));
+      // Only the epoxy over the die is clear: the white package, the leads and the cup floor stay opaque.
+      expect(clear).toHaveLength(1);
+      expect(transmissionOf(clear[0]!.getMaterial())!.getTransmissionFactor()).toBe(1);
+      const epoxy = clear[0]!.getAttribute('POSITION')!;
+      expect(epoxy.getMin([])[1]).toBeCloseTo(epoxy.getMax([])[1]!, 5);
+      expect(epoxy.getMax([])[1]).toBeGreaterThan(top - 0.02);
+      expect(epoxy.getMax([])[1]).toBeLessThan(top);
+      // The white package stays an opaque dielectric; the cup floor and the leads are metal.
+      const opaque = primitives.filter((primitive) => !clear.includes(primitive));
+      const [body, ...metals] = opaque.toSorted(
+        (a, b) => a.getMaterial()!.getMetallicFactor() - b.getMaterial()!.getMetallicFactor(),
+      );
+      expect(body!.getMaterial()!.getMetallicFactor()).toBe(0);
+      expect(Math.min(...body!.getMaterial()!.getBaseColorFactor().slice(0, 3))).toBeGreaterThan(0.6);
+      expect(metals.map((primitive) => primitive.getMaterial()!.getMetallicFactor())).toEqual([1, 1]);
+    },
+  );
 });

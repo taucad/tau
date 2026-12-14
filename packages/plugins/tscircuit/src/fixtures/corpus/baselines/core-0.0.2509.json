@@ -35,7 +35,7 @@
       "settleBudget": 20000,
       "circuit": {
         "errors": {
-          "external_footprint_load_error": 3
+          "external_footprint_load_error": 2
         },
         "pcbTrace": 0,
         "pcbVia": 0,
@@ -45,25 +45,25 @@
       },
       "board": {
         "rendered": true,
-        "componentsWithoutBody": ["CDISC_pack", "CTANT_pack", "USBMICRO_pack"],
+        "componentsWithoutBody": ["CTANT_pack", "USBMICRO_pack"],
         "issues": {
-          "warning": 72
+          "warning": 71
         },
         "modelSources": {
           "C_builtin": "pack Capacitor_SMD/C_0603_1608Metric turn 0",
           "C_pack": "kicad:Capacitor_SMD/C_0603_1608Metric",
-          "CDISC_pack": "none",
+          "CDISC_pack": "kicad:Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P5.00mm",
           "CTANT_pack": "none",
           "DPAK_builtin": "pack Package_TO_SOT_SMD/TO-252-2 turn 0",
           "DPAK_pack": "kicad:Package_TO_SOT_SMD/TO-252-2",
-          "LED5050_builtin": "built-in",
-          "MELF_builtin": "built-in",
+          "LED5050_builtin": "pack LED_SMD/LED_RGB_5050-6 turn 0",
+          "MELF_builtin": "pack Diode_SMD/D_MELF turn 180",
           "MSOP_builtin": "built-in",
           "MSOP_pack": "kicad:Package_SO/MSOP-8_3x3mm_P0.65mm",
           "SMA_chip": "pack Diode_SMD/D_SMA turn 0",
           "SOT89_builtin": "pack Package_TO_SOT_SMD/SOT-89-3 turn 0",
           "SOT89_pack": "kicad:Package_TO_SOT_SMD/SOT-89-3",
-          "TO92_builtin": "built-in",
+          "TO92_builtin": "pack Package_TO_SOT_THT/TO-92 turn 0",
           "TO92_pack": "kicad:Package_TO_SOT_THT/TO-92_Inline",
           "TSSOP_builtin": "built-in",
           "TSSOP_pack": "kicad:Package_SO/TSSOP-16_4.4x5mm_P0.65mm",
@@ -126,7 +126,7 @@
         },
         "modelSources": {
           "D_DO41": "kicad:Diode_THT/D_DO-41_SOD81_P10.16mm_Horizontal",
-          "D_melf": "built-in",
+          "D_melf": "pack Diode_SMD/D_MELF turn 180",
           "D_minimelf": "pack Diode_SMD/D_MiniMELF turn 180",
           "D_sma": "pack Diode_SMD/D_SMA turn 180",
           "D_smb": "pack Diode_SMD/D_SMB turn 180",
@@ -141,11 +141,11 @@
           "LED_white": "pack LED_SMD/LED_0603_1608Metric turn 180",
           "LED_yellow": "pack LED_SMD/LED_0603_1608Metric turn 180",
           "LED3MM": "kicad:LED_THT/LED_D3.0mm",
-          "LED5050": "built-in",
+          "LED5050": "pack LED_SMD/LED_RGB_5050-6 turn 0",
           "LED5MM": "kicad:LED_THT/LED_D5.0mm",
           "Q_SOT23": "pack Package_TO_SOT_SMD/SOT-23 turn 0",
           "Q_SOT89": "pack Package_TO_SOT_SMD/SOT-89-3 turn 0",
-          "Q_TO92": "built-in",
+          "Q_TO92": "pack Package_TO_SOT_THT/TO-92 turn 0",
           "U_dip8": "pack Package_DIP/DIP-8_W7.62mm turn 0",
           "U_DPAK": "pack Package_TO_SOT_SMD/TO-252-2 turn 0",
           "U_lqfp48": "pack Package_QFP/LQFP-48_7x7mm_P0.5mm turn 0",
@@ -230,8 +230,8 @@
           "CEL5": "kicad:Capacitor_THT/CP_Radial_D5.0mm_P2.00mm",
           "CEL8": "kicad:Capacitor_THT/CP_Radial_D8.0mm_P3.50mm",
           "CELECFP": "built-in",
-          "CRADIAL": "built-in",
-          "RAXIAL": "built-in",
+          "CRADIAL": "pack Capacitor_THT/C_Disc_D5.0mm_W2.5mm_P5.00mm turn 0",
+          "RAXIAL": "pack Resistor_THT/R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical turn 0",
           "RDIN0207": "kicad:Resistor_THT/R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
           "RV1": "built-in",
           "X3225": "kicad:Crystal/Crystal_SMD_3225-4Pin_3.2x2.5mm",

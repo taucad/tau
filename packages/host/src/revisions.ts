@@ -24,6 +24,7 @@ import type { ShellExecutionHolds } from '@taucad/shell-service';
 
 import { jsonValueSchema } from '@taucad/agent-host';
 import type { JsonValue } from '@taucad/agent-host';
+import { generatePlacementRequestId } from '@taucad/agent-host/wire';
 import type { AgentChannelRevisionEvent } from '@taucad/agent-host/wire';
 import type { FileMode } from '@taucad/filesystem';
 import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
@@ -1986,7 +1987,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
        * Round 27: through the placement's pull, so the page hears where this device cannot pull the chat at all. */
       case 'pullRemote': {
         const chatId = optionalText(request, 'chatId') ?? '';
-        const answer = await placed?.pull({ requestId: `page-pull:${chatId}:${String(Date.now())}`, chatId });
+        const answer = await placed?.pull({ requestId: generatePlacementRequestId(), chatId });
         if (answer === undefined) {
           actor.send({ type: 'sync', event: { type: 'remoteMoved', generation: 0, refs: [] } });
         }

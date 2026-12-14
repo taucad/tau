@@ -15,6 +15,7 @@
  * `changed` seam.
  */
 
+import { generatePlacementRequestId } from '@taucad/agent-host/wire';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { Topic } from '@taucad/events';
@@ -2119,7 +2120,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     resolvePlaceholder,
     createBranch,
     pullRemote: async (chatId) => {
-      const answer = await session?.pull({ requestId: `page-pull:${chatId}:${String(Date.now())}`, chatId });
+      const answer = await session?.pull({ requestId: generatePlacementRequestId(), chatId });
       if (answer === undefined) {
         actor.send({ type: 'sync', event: { type: 'remoteMoved', generation: 0, refs: [] } });
       }

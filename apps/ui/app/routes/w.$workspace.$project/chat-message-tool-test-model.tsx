@@ -291,7 +291,7 @@ function TestResultCard({
   const groups = numberGroups(groupByTargetFile(passes, failures));
   const summary = summarizeTestModelOutput(result);
   const outcome = testOutcome(result);
-  /* The one predicate the activity line counts by, so the tone and "· 1 failed" never disagree (R4, R5). */
+  /* The one predicate `failedOutcomeOf` reads, so the tone and that predicate never disagree (R4, R5). */
   const hasFailures = isFailedTestRun(result);
   const isAllPassed = !hasFailures && summary.decided && result.passed === result.total;
   const fullResult = isDebug ? result.fullResult : undefined;

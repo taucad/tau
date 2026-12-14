@@ -28,8 +28,8 @@ export const ChatTurnGroup = memo(function ({
   readonly messageIds: readonly string[];
   readonly isLast: boolean;
 }) {
-  /* The turn's ending is the log's: its newest attempt's terminal row. A turn the person stopped, or that failed, never
-   * reached its answer, so its last words stay in view instead of folding with its work. */
+  /* The turn's ending is the log's: its newest attempt's terminal row (`completed`, `failed` or `cancelled`). A turn the
+   * person stopped, or that failed, never completed, so it never folds under a "Worked for" line. */
   const isStopped = useChatSelector(
     useCallback(
       (state: CombinedChatState): boolean => {

@@ -20,12 +20,3 @@ export const formatCount = (count: number): string => count.toLocaleString('en-U
  */
 export const countOf = (count: number, singular: string, plural = `${singular}s`): string =>
   `${formatCount(count)} ${count === 1 ? singular : plural}`;
-
-/**
- * An activity line's failure segment: " · 3 failed", or nothing when no step failed. It starts with its separator, so
- * a squeezed line never ends on a bare dot.
- *
- * @param failures - How many steps failed.
- * @returns The segment's text.
- */
-export const failedSuffix = (failures: number): string => (failures > 0 ? ` · ${formatCount(failures)} failed` : '');

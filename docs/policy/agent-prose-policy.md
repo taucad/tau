@@ -208,14 +208,14 @@ Never ask the person to change a setting to get around a limit: say what cannot 
 
 ### 14. Host-Written Text Follows the Same Rules
 
-- A run that stops, fails or is cancelled keeps its last words in view: they never fold under the "Worked for" line, and an opening line stays above it, in the order it was written. The host adds no closing line of its own under the turn; why the turn stopped and what to do next stay with the chat's own card.
+- A run that stops, fails or is cancelled never folds under a "Worked for" line: only a completed run has worked its way to an answer. Its words and steps stay in view in the order they ran. The host adds no closing line of its own under the turn; why the turn stopped and what to do next stay with the chat's own card.
 - A raw error, a state name or an internal message never appears in the reply slot. A failure the host raises travels as the run's failure, which the chat's card words; the reply the run ends on stays empty. Vendor notices passed through from an external agent (usage limits, sign-in) are host surfaces and get host copy.
 - A message Tau writes in the person's voice asks for a plain answer and does not make the person appear to have asked about code.
 - A system reminder is invisible to the person. The host never shows one, and the instruction that introduces reminders tells the model never to answer one in visible text.
 
 The wording rules for host copy are owned by the UX Policy ("Write Copy From the User's Side", "Report a Problem as "Couldn't …" Then the Next Step"); follow them and do not restate them here.
 
-**Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` and `tau-lint/no-systemic-chat-copy` for the vocabulary and files they list; a stopped turn's last words staying out of the fold are pinned by `apps/ui/app/utils/assistant-message-activity.test.ts`, and the empty reply of a failed history tidy by the agent host's compaction tests; the rest is review.
+**Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` and `tau-lint/no-systemic-chat-copy` for the vocabulary and files they list; a stopped turn staying unfolded is pinned by `apps/ui/app/routes/w.$workspace.$project/chat-turn-group.browser.test.tsx`, and the empty reply of a failed history tidy by the agent host's compaction tests; the rest is review.
 
 ### 15. External Agents Get the Same Rules Through Tau's Channels
 

@@ -9,6 +9,8 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { Button } from '@taucad/ui/components/button';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
+import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { measureTurnRhythm } from '#routes/w.$workspace.$project/chat-turn-rhythm.probe.js';
 import type * as revisionMarker from '#routes/w.$workspace.$project/chat-revision-marker.js';
@@ -25,6 +27,7 @@ type ChatStatus = 'ready' | 'streaming';
 const chat = vi.hoisted(() => ({
   messages: [] as MyUIMessage[],
   status: 'ready' as ChatStatus,
+  projection: undefined as unknown,
 }));
 
 const chatState = () => ({
@@ -36,6 +39,7 @@ const chatState = () => ({
   status: chat.status,
   departingMessageId: undefined,
   hostWait: undefined,
+  projection: chat.projection,
 });
 
 vi.mock('#hooks/use-chat.js', () => ({
@@ -265,6 +269,7 @@ const settle = async (): Promise<void> => {
 afterEach(async () => {
   cleanup();
   saved.clear();
+  chat.projection = undefined;
   await emulateTouch(false);
 });
 
@@ -307,4 +312,52 @@ describe('Chat turn rhythm', () => {
       expect(frame.querySelectorAll('[data-slot="chat-message"]')).toHaveLength(layout.isMobile ? 7 : 8);
     });
   }
+});
+
+/** The chat's log for turn `u1`: admitted, running, then ended `terminal`. */
+const endTurn = (terminal: 'completed' | 'cancelled' | 'failed'): void => {
+  const rows = [
+    lifecycleRow(0, 'admitted'),
+    logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Blend the rib' } }),
+    lifecycleRow(2, 'running'),
+    lifecycleRow(3, terminal),
+  ];
+  chat.projection = reduceChatProjection(initialChatProjection, {
+    type: 'batch',
+    answer: { status: 'batch', cursor: 0, nextCursor: rows.length, endCursor: rows.length, events: rows },
+  }).state;
+};
+
+describe('A turn that did not complete', () => {
+  const stoppedTurn = (): MyUIMessage[] => [
+    request('u1', 'Blend the rib into the head.', 3 * minute),
+    answer(
+      'a1',
+      [
+        text('I’ll replace the ball joint with one smooth curve into the cone.'),
+        readFile('r1', 'main.ts'),
+        command('c1', 'pnpm build'),
+      ],
+      { ago: 3 * minute },
+    ),
+  ];
+
+  it('folds a completed turn under its "Worked for" line', async () => {
+    endTurn('completed');
+    mount(stoppedTurn(), { status: 'ready', width: 440, isMobile: false });
+    await settle();
+    expect(screen.getByText(/^Worked for/u)).toBeVisible();
+  });
+
+  it.each(['cancelled', 'failed'] as const)(
+    'never folds a %s turn: its words and steps stay in view, with no "Worked for" line',
+    async (terminal) => {
+      endTurn(terminal);
+      mount(stoppedTurn(), { status: 'ready', width: 440, isMobile: false });
+      await settle();
+      expect(screen.queryByText(/^Worked for/u)).toBeNull();
+      expect(screen.getByText('I’ll replace the ball joint with one smooth curve into the cone.')).toBeVisible();
+      expect(screen.queryByText(/stopped before it finished/u)).toBeNull();
+    },
+  );
 });

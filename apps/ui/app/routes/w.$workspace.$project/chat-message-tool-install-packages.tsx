@@ -105,7 +105,7 @@ export const packagesReading = (input: InstallPackagesInput, output: InstallPack
   /*
    * A refusal writes nothing: an asked-for change left package.json as it was, or no package is locked. A dependency
    * added again at its current range also leaves package.json as it was, so only a blocking issue refuses. The test is
-   * the one the activity line counts failures by, so the error tone and "· 1 failed" never disagree (R4).
+   * the one `failedOutcomeOf` reads, so the error tone and that predicate never disagree (R4).
    */
   const isRefused = isRefusedInstall(input, output);
   if (isRefused && blockingIssue !== undefined) {

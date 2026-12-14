@@ -825,16 +825,14 @@ describe('Activity feed screenshots', () => {
       run: 'done',
     });
     const fold = screen.getByRole('button', { name: /^Worked for 2m 1\ds/u });
-    // The families name the work; the count of what failed is its own segment, never cut.
-    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images · 1 failed$/u);
-    expect(fold.querySelector('[data-slot="activity-line-failures"]')).toBeVisible();
+    // The families name the work; what failed is never counted on the line.
+    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images$/u);
+    expect(fold.textContent).not.toMatch(/failed/u);
     expect(document.body.textContent).not.toMatch(/denied/u);
     await shoot('14-failed-call-folded');
     await open(/^Worked for/u);
-    await open(/^Read files, ran commands, captured images · 1 failed$/u);
-    expect(
-      screen.getByRole('region', { name: 'Read files, ran commands, captured images · 1 failed details' }),
-    ).toBeVisible();
+    await open(/^Read files, ran commands, captured images$/u);
+    expect(screen.getByRole('region', { name: 'Read files, ran commands, captured images details' })).toBeVisible();
     await shoot('14-failed-call-open');
   });
 
@@ -895,8 +893,8 @@ describe('Activity feed screenshots', () => {
     await userEvent.keyboard('{ArrowLeft}');
     await expect.poll(count).toBe('1 / 6');
     await page.screenshot({ path: `${evidence}/16-carousel-front.png` });
-    // A capture that lands while it is open joins the end: one step past the newest.
-    rerenderScene([...messages.slice(0, 3), turn([capture('s3', images.slice(6, 7))])]);
+    // A capture that lands while it is open joins the end: one step past the newest. It lands in the same turn message.
+    rerenderScene([...messages.slice(0, 3), { ...turn([capture('s3', images.slice(6, 7))]), id: messages[3]!.id }]);
     await expect.poll(count).toBe('1 / 7');
     await userEvent.keyboard('{ArrowRight}'.repeat(6));
     await expect.poll(count).toBe('7 / 7');

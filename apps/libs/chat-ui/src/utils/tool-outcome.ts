@@ -1,8 +1,8 @@
 /**
- * Whether a settled tool step failed: the one predicate the activity lines count and the tool cards tone by.
+ * Whether a settled tool step failed: the one predicate the tool cards tone by.
  *
- * A step is counted in "· N failed" exactly when its row draws the error tone (closeout blueprint R4), so the card and
- * the counter read the same facts here instead of each keeping its own test.
+ * A step counts as failed exactly when its row draws the error tone (closeout blueprint R4), so every card reads the
+ * same facts here instead of each keeping its own test. Activity lines never count failures.
  */
 
 import type { MyMessagePart } from '@taucad/chat';
@@ -216,7 +216,7 @@ const failedOutputs: Readonly<Record<string, (output: unknown, input: unknown) =
  * Whether a step failed: it settled as an error the person did not cause, or its output is one its row draws in the
  * error tone. A step still running, awaiting approval, denied or stopped did not fail.
  *
- * Read by the activity lines' "· N failed" count and by the tool cards' tone, so the two always agree (blueprint R4).
+ * Read by the tool cards' tone, so every card agrees on what failed (blueprint R4).
  *
  * @param part - Any assistant message part.
  * @returns True for a failed step.

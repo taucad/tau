@@ -14,7 +14,6 @@ import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils'
 import type { ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
-  activityLineText,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
   splitWorkingNarrative,
@@ -427,11 +426,10 @@ function renderActivityGroup(
     <ActivityGroup
       key={`${context.messageId}-group-${groupIndex}`}
       summary={group.summary}
-      failures={group.failures}
       isSettled={!context.isMessageActive}
       {...(isLive
         ? {
-            label: <LiveActivityLabel fallback={activityLineText(group.summary, group.failures)} />,
+            label: <LiveActivityLabel fallback={group.summary} />,
             leading: <LiveActivityLeading />,
             meta: <LiveActivityMeta />,
             announcement: <LiveActivityAnnouncement />,
@@ -579,11 +577,13 @@ function AssistantParts({
   /* A line the reader opened before the turn folded stays theirs: the turn waits for the next request to fold. */
   const [readerOpened, setReaderOpened] = useState(() => readerOpenedTurns.has(messageId));
   const elapsed = workedFor(createdAt, endedAt);
-  /* Folded once the turn has finished (its run recorded an end) or a later request follows it, never while it is read
-   * live. A one-line narrative folds only when the line adds the time worked. */
+  /* Folded once the turn has completed (its run recorded an end) or a later request follows it, never while it is read
+   * live. A turn that stopped before it completed (the person stopped it, or it failed) never folds: it has no answer
+   * for "Worked for" to stand above, so its words and steps stay in view as they ran. A one-line narrative folds only
+   * when the line adds the time worked. */
   const fold = useMemo(() => {
     const settled = isPastTurn || (endedAt !== undefined && !readerOpened);
-    const split = settled && !isMessageActive ? splitWorkingNarrative(groups, { stopped: isStoppedTurn }) : undefined;
+    const split = settled && !isMessageActive && !isStoppedTurn ? splitWorkingNarrative(groups) : undefined;
     return split !== undefined && (split.narrative.length > 1 || elapsed !== undefined) ? split : undefined;
   }, [groups, isPastTurn, isStoppedTurn, isMessageActive, endedAt, readerOpened, elapsed]);
   const noteOpening = (event: React.MouseEvent): void => {
@@ -675,7 +675,6 @@ function AssistantParts({
             <ChatWorkedFold
               key='worked-fold'
               summary={fold.summary}
-              failures={fold.failures}
               elapsed={elapsed}
               trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
             >
@@ -692,7 +691,7 @@ type ChatMessageProperties = {
   readonly messageId: string;
   /** A later request follows this message's turn, so its working narrative folds to one line whatever the reader opened. */
   readonly isPastTurn?: boolean;
-  /** This message's turn stopped before it finished (interrupted or failed): its last words never fold. */
+  /** This message's turn stopped before it completed (the person stopped it, or it failed): its work never folds. */
   readonly isStoppedTurn?: boolean;
   /** Rendered after this message's content, before its action row (e.g. the turn's revision marker). */
   readonly footer?: React.ReactNode;

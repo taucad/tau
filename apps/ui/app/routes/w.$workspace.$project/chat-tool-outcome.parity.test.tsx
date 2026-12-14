@@ -46,7 +46,7 @@ vi.mock('@taucad/files-ui/components/files/use-export-to-disk', () => ({
 }));
 
 /*
- * Blueprint R4: a row draws the error tone if and only if its step counts in "· N failed". Each fixture renders through
+ * Blueprint R4: a row draws the error tone if and only if its step failed. Each fixture renders through
  * the seam's renderer map inside a settled activity group, as the transcript draws it, and the row's
  * `[data-tone='error']` must agree with `failedOutcomeOf`.
  *

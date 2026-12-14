@@ -6,7 +6,7 @@ import type { QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-st
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueueMachine } from '@taucad/chat-ui/machines/chat-message-queue.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
-import { testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const specs = import.meta.dirname;
@@ -135,7 +135,7 @@ describe('MessageQueue.tla implementation correspondence', () => {
       type: 'start',
       commandId: startCommandIdOf(one.requestId),
       payload: {
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: one.requestId,
         trigger: 'submit',
         message: { id: one.id, role: 'user', content: 'one' },
@@ -185,7 +185,7 @@ describe('MessageQueue.tla implementation correspondence', () => {
       type: 'start',
       commandId: startCommandIdOf(queued.requestId),
       payload: {
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: queued.requestId,
         trigger: 'submit',
         message: { id: queued.id, role: 'user', content: 'successor' },

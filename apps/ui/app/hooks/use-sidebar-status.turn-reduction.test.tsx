@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Chat as ChatEntity, MyUIMessage } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
 import type { WatchEvent } from '@taucad/filesystem';
-import type { CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
+import type { ChatId, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import type { ChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
@@ -40,7 +40,7 @@ import {
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { selectVisibleChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { refusalOfGesture } from '#utils/run-auto-resume-plan.js';
-import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
@@ -292,7 +292,7 @@ const connectHost = (
   );
 
 /** A regenerate's start command, as the turn host builds it. */
-const regenerateCommand = (chatId: string, runId: RunId): HostCommand =>
+const regenerateCommand = (chatId: ChatId, runId: RunId): HostCommand =>
   ({
     type: 'start',
     commandId: startCommandIdOf(runId),
@@ -300,7 +300,7 @@ const regenerateCommand = (chatId: string, runId: RunId): HostCommand =>
   }) as unknown as HostCommand;
 
 /** Open the chat in one tab, as its route would: acquire the session, publish the connector and the admission. */
-const openTab = async (device: Device, chatId: string, options: TabOptions = {}): Promise<Tab> => {
+const openTab = async (device: Device, chatId: ChatId, options: TabOptions = {}): Promise<Tab> => {
   const {
     answer = applied,
     admits = true,
@@ -606,7 +606,7 @@ const settle = async (): Promise<void> => {
 
 describe('run R1: one read folds the turn’s run ended and another run admitted (difference 5)', () => {
   it('the open chat’s row reads the log: Done once the other run ends, not the turn’s run working', async () => {
-    const chatId = 'chat_r1';
+    const chatId = testChatId('chat_r1');
     const tab = await openTab(createDevice(), chatId);
     const row = renderRow(tab, chatId);
     try {
@@ -642,7 +642,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
 
 /** The first tab's turn, ended in the log as `rows` say; then a reload: a new store over the same device and log. */
 const reloadAfter = async (
-  chatId: string,
+  chatId: ChatId,
   rows: ReadonlyArray<Record<string, unknown>>,
 ): Promise<{ device: Device; tab: Tab; log: ReturnType<typeof createLog> }> => {
   const device = createDevice();
@@ -657,7 +657,7 @@ const reloadAfter = async (
 
 describe('TQ1 option A: after a reload an open chat’s row reads its log (difference 1)', () => {
   it('(a) a failed last run keeps its red mark and reason until the next turn is requested', async () => {
-    const chatId = 'chat_tq1_failed';
+    const chatId = testChatId('chat_tq1_failed');
     const { tab } = await reloadAfter(chatId, [
       admitted(0, testRunId('run_a')),
       lifecycleRow(1, 'running', testRunId('run_a')),
@@ -680,7 +680,7 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
   });
 
   it('(b) a cancelled last run says Stopped until the next turn', async () => {
-    const chatId = 'chat_tq1_cancelled';
+    const chatId = testChatId('chat_tq1_cancelled');
     const { tab } = await reloadAfter(chatId, [
       admitted(0, testRunId('run_a')),
       lifecycleRow(1, 'running', testRunId('run_a')),
@@ -697,7 +697,7 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
   });
 
   it('(d) a finished turn draws what it drew before: no mark once seen', async () => {
-    const chatId = 'chat_tq1_done';
+    const chatId = testChatId('chat_tq1_done');
     const { tab } = await reloadAfter(chatId, [
       admitted(0, testRunId('run_a')),
       lifecycleRow(1, 'running', testRunId('run_a')),
@@ -718,7 +718,7 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
   });
 
   it('(e) a project’s row is red for a failed run in a chat nobody opened, after a reload too, as built', async () => {
-    const chatId = 'chat_tq1_unopened';
+    const chatId = testChatId('chat_tq1_unopened');
     const device = createDevice();
     const rows = [
       admitted(0, testRunId('run_a')),
@@ -740,7 +740,7 @@ describe('TQ1 option A: after a reload an open chat’s row reads its log (diffe
 
 describe('a refusal with no run (difference 4, TQ1 c): the row says it while the card shows it', () => {
   it('an unpublished admission reads Failed before and after a reload, until a later run retires it', async () => {
-    const chatId = 'chat_unpublished';
+    const chatId = testChatId('chat_unpublished');
     const device = createDevice();
     const first = await openTab(device, chatId, { admits: false });
     const log = createLog(chatId, first.store);
@@ -780,7 +780,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
   });
 
   it('a turn with no connector is stamped, and reads Failed after a reload', async () => {
-    const chatId = 'chat_no_connector';
+    const chatId = testChatId('chat_no_connector');
     const device = createDevice();
     const first = await openTab(device, chatId);
     const log = createLog(chatId, first.store);
@@ -808,7 +808,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
   });
 
   it('a turn with no connector leaves the cached status ready, as its listeners last read it', async () => {
-    const chatId = 'chat_no_connector_status';
+    const chatId = testChatId('chat_no_connector_status');
     const device = createDevice();
     const tab = await openTab(device, chatId);
     const log = createLog(chatId, tab.store);
@@ -838,7 +838,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
   });
 
   it('a refused Stop does not make the row say Failed', async () => {
-    const chatId = 'chat_refused_stop';
+    const chatId = testChatId('chat_refused_stop');
     const tab = await openTab(createDevice(), chatId, {
       answer: (command) =>
         command.type === 'cancel'
@@ -877,7 +877,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
   });
 
   it('a refusal the turn host saved is written once', async () => {
-    const chatId = 'chat_host_refusal';
+    const chatId = testChatId('chat_host_refusal');
     const device = createDevice();
     const writes: unknown[] = [];
     const { patch } = device;
@@ -916,7 +916,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
     ['a failed run: the run’s own failure', 'failed'],
     ['a finished run: nothing', 'completed'],
   ] as const)('a quiet refusal shows what the card shows beneath it, over %s', async (_case, ended) => {
-    const chatId = `chat_quiet_${ended}`;
+    const chatId = testChatId(`chat_quiet_${ended}`);
     const device = createDevice();
     const first = await openTab(device, chatId);
     const log = createLog(chatId, first.store);
@@ -971,7 +971,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
 // ===========================================================================
 
 /** A send waiting for its host, then a reload: the new page's replay sets a host wait, with no command held. */
-const reloadOverWaitingSend = async (chatId: string, answer: TabOptions['answer']) => {
+const reloadOverWaitingSend = async (chatId: ChatId, answer: TabOptions['answer']) => {
   const device = createDevice();
   const first = await openTab(device, chatId, { answer: writerLocked });
   const log = createLog(chatId, first.store);
@@ -1002,7 +1002,7 @@ const reloadOverWaitingSend = async (chatId: string, answer: TabOptions['answer'
 
 describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
   it('a turn this page dispatched reads Queued until its log holds the run', async () => {
-    const chatId = 'chat_queued';
+    const chatId = testChatId('chat_queued');
     const answer = Promise.withResolvers<Answer>();
     const tab = await openTab(createDevice(), chatId, { answer: async () => answer.promise });
     const log = createLog(chatId, tab.store);
@@ -1034,7 +1034,7 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
   });
 
   it('the run’s rows before its command’s answer: Queued, then the answer alone repaints the row', async () => {
-    const chatId = 'chat_answer_wake';
+    const chatId = testChatId('chat_answer_wake');
     const answer = Promise.withResolvers<Answer>();
     const tab = await openTab(createDevice(), chatId, { answer: async () => answer.promise });
     const log = createLog(chatId, tab.store);
@@ -1070,7 +1070,7 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
   });
 
   it('on the page that holds a send answered with a wait: Queued while the ledger lacks its run, then the log', async () => {
-    const chatId = 'chat_wait_held';
+    const chatId = testChatId('chat_wait_held');
     const tab = await openTab(createDevice(), chatId, { answer: writerLocked });
     const log = createLog(chatId, tab.store);
     log.read([]);
@@ -1101,7 +1101,7 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
   });
 
   it('after a reload a replay answered with a wait on a quiet log leaves the row plain, as built', async () => {
-    const chatId = 'chat_wait_reload_quiet';
+    const chatId = testChatId('chat_wait_reload_quiet');
     const { tab } = await reloadOverWaitingSend(chatId, writerLocked);
     const row = renderRow(tab, chatId);
     try {
@@ -1116,7 +1116,7 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
   });
 
   it('after a reload a replay answered CHAT_RUN_LIVE reads another tab’s run, its approval and its end', async () => {
-    const chatId = 'chat_wait_reload_live';
+    const chatId = testChatId('chat_wait_reload_live');
     const { tab, log } = await reloadOverWaitingSend(chatId, chatRunLive);
     const row = renderRow(tab, chatId);
     try {
@@ -1143,7 +1143,7 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
   });
 
   it('after a reload a replay that throws PEER_UNRESPONSIVE over its own applied run reads that run, its approval and Done, never Queued', async () => {
-    const chatId = 'chat_wait_reload_own';
+    const chatId = testChatId('chat_wait_reload_own');
     /* Each try of the replay outlasts the command's bound, so the first throw is past it: the effect is unknown. */
     const real = performance.now.bind(performance);
     let skew = 0;
@@ -1181,7 +1181,7 @@ describe('rule 2: the page’s turn awaits its run (difference 2)', () => {
 
 describe('a parked queue: the selector has no rule for it, so the row reads the log', () => {
   it('after a take-back parks the queue on a quiet log, the row is plain', async () => {
-    const chatId = 'chat_parked';
+    const chatId = testChatId('chat_parked');
     const tab = await openTab(createDevice(), chatId, { answer: writerLocked });
     const log = createLog(chatId, tab.store);
     log.read([]);
@@ -1222,7 +1222,7 @@ describe('a parked queue: the selector has no rule for it, so the row reads the 
 
 describe('rule 1: the row reads Stopped while the sidebar Stop has something to stop, then the log', () => {
   it('over an observed run: Stopped, then the run’s cancelled row', async () => {
-    const chatId = 'chat_stop_observed';
+    const chatId = testChatId('chat_stop_observed');
     const tab = await openTab(createDevice(), chatId);
     const log = createLog(chatId, tab.store);
     log.read([admitted(0, testRunId('run_b')), lifecycleRow(1, 'running', testRunId('run_b'))]);
@@ -1249,7 +1249,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   });
 
   it('the composer’s Stop pressed over the pending sidebar Stop takes its origin: the row reads the run, then its cancelled row', async () => {
-    const chatId = 'chat_stop_composer_over_sidebar';
+    const chatId = testChatId('chat_stop_composer_over_sidebar');
     const tab = await openTab(createDevice(), chatId, {
       answer: async (command) =>
         command.type === 'cancel' ? Promise.withResolvers<Answer>().promise : applied(command),
@@ -1286,7 +1286,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   });
 
   it('a sidebar Stop that only inherits the pending target keeps the earlier stamp: through another tab’s run, its approval and its end the row never reads Stopped, then Stopped over the send’s own run', async () => {
-    const chatId = 'chat_stop_inherits';
+    const chatId = testChatId('chat_stop_inherits');
     const device = createDevice();
     const tab = await openTab(device, chatId, {
       answer: async (command, call) =>
@@ -1371,7 +1371,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   ] as const)(
     'over %s, one read that folds its end and another run’s admission: the row reads the new run, not Stopped',
     async (_case, whose) => {
-      const chatId = `chat_stop_limit_${whose}`;
+      const chatId = testChatId(`chat_stop_limit_${whose}`);
       const tab = await openTab(createDevice(), chatId);
       const log = createLog(chatId, tab.store);
       log.read([]);
@@ -1423,7 +1423,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   ] as const)(
     'a regenerate made after the sidebar Stop over %s asks that run to stop, and the row reads Stopped, then the run again, then Queued, then the new run',
     async (_case, whose) => {
-      const chatId = `chat_stop_then_gesture_${whose}`;
+      const chatId = testChatId(`chat_stop_then_gesture_${whose}`);
       const tab = await openTab(createDevice(), chatId);
       const log = createLog(chatId, tab.store);
       log.read([]);
@@ -1484,7 +1484,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
    * remains and the row reads the log (difference 6). W6a's owed-Stop rows over a waiting send are superseded by these.
    */
   const takenBack = async (
-    chatId: string,
+    chatId: ChatId,
     press: (row: ReturnType<typeof renderRow>, tab: Awaited<ReturnType<typeof openTab>>) => void,
   ) => {
     const { device, tab, log } = await reloadOverWaitingSend(chatId, async (command, call) =>
@@ -1509,7 +1509,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   };
 
   it('the sidebar Stop takes a waiting send back after a reload and is let go: the row reads the log', async () => {
-    const chatId = 'chat_taken_back';
+    const chatId = testChatId('chat_taken_back');
     const { tab, row, mark } = await takenBack(chatId, pressSidebarStop);
     try {
       expect(row.since(mark)).toContain('Stopped [none]');
@@ -1521,7 +1521,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   });
 
   it('after the take-back the row follows another tab’s run, its approval and its end', async () => {
-    const chatId = 'chat_taken_back_follows';
+    const chatId = testChatId('chat_taken_back_follows');
     const { tab, log, row } = await takenBack(chatId, pressSidebarStop);
     try {
       log.read([admitted(3, testRunId('run_a'))]);
@@ -1542,7 +1542,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   });
 
   it('after the take-back a turn request refused at admission reads Queued, then Failed, never Stopped', async () => {
-    const chatId = 'chat_taken_back_amend';
+    const chatId = testChatId('chat_taken_back_amend');
     const { tab, row } = await takenBack(chatId, pressSidebarStop);
     try {
       tab.unadmit();
@@ -1560,7 +1560,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   });
 
   it('the composer’s Stop over the waiting send takes it back the same way: the row reads the log', async () => {
-    const chatId = 'chat_taken_back_composer';
+    const chatId = testChatId('chat_taken_back_composer');
     const { tab, row, mark } = await takenBack(chatId, (_row, opened) => {
       act(() => {
         opened.store.stopRun(chatId, 'stop-button');
@@ -1580,7 +1580,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   ] as const)(
     'a sidebar Stop pressed before the first read, which then shows %s',
     async (_case, log) => {
-      const chatId = `chat_deferred_${log}`;
+      const chatId = testChatId(`chat_deferred_${log}`);
       const device = createDevice();
       const first = await openTab(device, chatId, { answer: writerLocked });
       const reads = createLog(chatId, first.store);
@@ -1645,7 +1645,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   );
 
   it('a turn request over a Stop aimed at a handed-over send, before the first read: Stopped, then Queued, then Failed, never Stopped after the request', async () => {
-    const chatId = 'chat_stop_handed_request';
+    const chatId = testChatId('chat_stop_handed_request');
     const device = createDevice();
     const first = await openTab(device, chatId, { answer: writerLocked });
     const reads = createLog(chatId, first.store);
@@ -1720,7 +1720,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   ] as const)(
     'over a handed-over send the log does not show yet, another run %s: Stopped, still Stopped when one read folds that run’s end and the send’s admission, then the send’s cancelled run',
     async (_case, key, other) => {
-      const chatId = `chat_stop_handed_${key}`;
+      const chatId = testChatId(`chat_stop_handed_${key}`);
       const tab = await openTab(createDevice(), chatId);
       const log = createLog(chatId, tab.store);
       log.read([]);
@@ -1771,7 +1771,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
 
   /** A run R whose first attempt failed resumably, and a `continue` of it admitted: its command is out until `answer`
    * settles. */
-  const continueOut = async (chatId: string, answer: TabOptions['answer']) => {
+  const continueOut = async (chatId: ChatId, answer: TabOptions['answer']) => {
     const tab = await openTab(createDevice(), chatId, { resumes: testRunId('run_r'), answer });
     const log = createLog(chatId, tab.store);
     log.read([
@@ -1805,7 +1805,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     logRow(sequence, { runId: testRunId('run_r'), type: 'run.lifecycle', state: 'cancelled', attempt: 2 });
 
   it('pressed while a `continue`’s command is out, accepted before the reopening folds: Stopped throughout, never Queued', async () => {
-    const chatId = 'chat_stop_continue';
+    const chatId = testChatId('chat_stop_continue');
     const resumed = Promise.withResolvers<Answer>();
     const { tab, log, row } = await continueOut(chatId, async (command) =>
       command.type === 'resume' ? resumed.promise : applied(command),
@@ -1844,7 +1844,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   });
 
   it('limit: a snapshot between the `continue`’s answer and its reopening lets the Stop go: Queued, then the run, then its cancelled row', async () => {
-    const chatId = 'chat_stop_continue_limit';
+    const chatId = testChatId('chat_stop_continue_limit');
     const resumed = Promise.withResolvers<Answer>();
     const { tab, log, row } = await continueOut(chatId, async (command) =>
       command.type === 'resume' ? resumed.promise : applied(command),
@@ -1884,7 +1884,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
   });
 
   it('pressed while a start’s command is out, its run folding and ending before the answer: Stopped until the host says the run is not live, then the log', async () => {
-    const chatId = 'chat_stop_start_ended';
+    const chatId = testChatId('chat_stop_start_ended');
     const started = Promise.withResolvers<Answer>();
     const cancelled = Promise.withResolvers<Answer>();
     const tab = await openTab(createDevice(), chatId, {
@@ -1952,7 +1952,7 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
 
 describe('TQ2 option C: a refusal with no run shows live in every tab, open or not', () => {
   it('(g) made in one tab, it shows on the other tab’s row and card at once; the next turn clears both', async () => {
-    const chatId = 'chat_tq2_live';
+    const chatId = testChatId('chat_tq2_live');
     const device = createDevice();
     /* The admission is published per chat for the device, so neither tab publishes one until the next turn. */
     const one = await openTab(device, chatId, { admits: false });
@@ -1987,7 +1987,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
   });
 
   it('(f) a tab where the chat is not open reads the refusal from the listed record', async () => {
-    const chatId = 'chat_tq2_listed';
+    const chatId = testChatId('chat_tq2_listed');
     const device = createDevice();
     const one = await openTab(device, chatId, { admits: false });
     const log = createLog(chatId, one.store);
@@ -2013,7 +2013,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
   });
 
   it('(h) a watch reset re-reads; a closed watch is refreshed once, and not within a second of registering', async () => {
-    const chatId = 'chat_tq2_watch';
+    const chatId = testChatId('chat_tq2_watch');
     const device = createDevice();
     const tab = await openTab(device, chatId);
     createLog(chatId, tab.store).read([]);
@@ -2059,7 +2059,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
   });
 
   it('costs one watch per open session, released at disposal, and one re-read per write, load or own write’s end', async () => {
-    const chatId = 'chat_tq2_cost';
+    const chatId = testChatId('chat_tq2_cost');
     const device = createDevice();
     const watched = () => [...device.watches].filter((watch) => watch.path === chatJsonPath(chatId)).length;
     const tab = await openTab(device, chatId, { admits: false });
@@ -2110,7 +2110,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
   });
 
   it('(i) a chat loaded with a pending seed clears the record’s older refusal, in every tab', async () => {
-    const chatId = 'chat_tq2_seed';
+    const chatId = testChatId('chat_tq2_seed');
     const device = createDevice();
     const seed: MyUIMessage = {
       id: 'msg_seed',
@@ -2166,7 +2166,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
 
 describe('the log as last read (TD1): a catch-up in pages changes nothing on the row', () => {
   it('keeps its last caught-up answer while the log is read in pages', async () => {
-    const chatId = 'chat_pages';
+    const chatId = testChatId('chat_pages');
     const tab = await openTab(createDevice(), chatId);
     const log = createLog(chatId, tab.store);
     log.read([admitted(0, testRunId('run_a')), lifecycleRow(1, 'running', testRunId('run_a'))]);
@@ -2199,7 +2199,7 @@ describe('the log as last read (TD1): a catch-up in pages changes nothing on the
 
 describe('TD4’s wake table: the row repaints on each fact alone', () => {
   it('rule 1, `#releaseStop` alone: a cancel answered RUN_NOT_LIVE lets the Stop go and the row reads the log', async () => {
-    const chatId = 'chat_wake_release';
+    const chatId = testChatId('chat_wake_release');
     const cancelled = Promise.withResolvers<Answer>();
     const tab = await openTab(createDevice(), chatId, {
       answer: async (command) => (command.type === 'cancel' ? cancelled.promise : applied(command)),
@@ -2238,7 +2238,7 @@ describe('TD4’s wake table: the row repaints on each fact alone', () => {
   });
 
   it('rule 1, the cancel’s `sent` write: an owed cancel sent when the host comes back emits the chat topic', async () => {
-    const chatId = 'chat_wake_sent';
+    const chatId = testChatId('chat_wake_sent');
     const tab = await openTab(createDevice(), chatId);
     const log = createLog(chatId, tab.store);
     log.read([admitted(0, testRunId('run_b')), lifecycleRow(1, 'running', testRunId('run_b'))]);
@@ -2276,7 +2276,7 @@ describe('TD4’s wake table: the row repaints on each fact alone', () => {
   });
 
   it('rule 3, the listed record prop alone: an unopened chat’s row says the refusal its listed record gains, and drops it', async () => {
-    const chatId = 'chat_wake_listed';
+    const chatId = testChatId('chat_wake_listed');
     const device = createDevice();
     const other = createStore(device);
     const stopObserving = other.observe(chatId, projectId);
@@ -2327,7 +2327,7 @@ describe('TD4’s wake table: the row repaints on each fact alone', () => {
 
 describe('review round 1: the edge cases', () => {
   it('rule 2: this page’s accepted start still reads Queued while its gate replays another tab’s entry answered CHAT_RUN_LIVE', async () => {
-    const chatId = 'chat_review_own_start';
+    const chatId = testChatId('chat_review_own_start');
     const device = createDevice();
     const tab = await openTab(device, chatId, {
       answer: (command) =>
@@ -2381,7 +2381,7 @@ describe('review round 1: the edge cases', () => {
   }, 20_000);
 
   it('rule 3: an unopened chat whose log is not caught up reads plain over a refusal that log would retire', async () => {
-    const chatId = 'chat_review_unopened_paged';
+    const chatId = testChatId('chat_review_unopened_paged');
     const store = createStore(createDevice());
     const stopObserving = store.observe(chatId, projectId);
     /* The listed refusal was made over run A; the log runs on to a later run R, past this first page. */
@@ -2426,7 +2426,7 @@ describe('review round 1: the edge cases', () => {
   });
 
   it('the seed: a refusal of a pending seed that settles during the load’s clear of an older one still shows', async () => {
-    const chatId = 'chat_review_seed_refused';
+    const chatId = testChatId('chat_review_seed_refused');
     const device = createDevice();
     const seed: MyUIMessage = {
       id: 'msg_seed',
@@ -2508,7 +2508,7 @@ describe('review round 1: the edge cases', () => {
 
 describe('review round 2: two working copies hold one chat id', () => {
   it('each copy’s row reads its own copy’s chat, not the copy opened last', async () => {
-    const chatId = 'chat_two_copies';
+    const chatId = testChatId('chat_two_copies');
     const store = createStore(createDevice());
     const first = store.acquire(chatId, keyWcA);
     const second = store.acquire(chatId, keyWcB);
@@ -2549,7 +2549,7 @@ describe('review round 2: two working copies hold one chat id', () => {
   });
 
   it('the sidebar Stop on one copy’s row withdraws that copy’s edit parked in admission, not the copy opened last', async () => {
-    const chatId = 'chat_two_copies_stop';
+    const chatId = testChatId('chat_two_copies_stop');
     const store = createStore(createDevice());
     const first = store.acquire(chatId, keyWcA);
     const second = store.acquire(chatId, keyWcB);

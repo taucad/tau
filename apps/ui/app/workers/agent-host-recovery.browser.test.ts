@@ -17,7 +17,7 @@ import type {
 import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { disposeOpfsProject, opfsProject, opfsProvider } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
-import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 import { generateCommandId } from '@taucad/agent-host/wire';
 
 afterEach(disposeOpfsProject);
@@ -288,7 +288,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
         type: 'start',
         commandId: testCommandId('start-once'),
         payload: {
-          chatId: 'chat',
+          chatId: testChatId('chat'),
           runId: testRunId('run'),
           trigger: 'submit',
           message: { id: 'user', role: 'user', content: 'Hello.' },
@@ -300,7 +300,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
           const answer = await client!.execute({
             type: 'attach',
             commandId: generateCommandId(),
-            payload: { chatId: 'chat' },
+            payload: { chatId: testChatId('chat') },
           });
           expect(answer, JSON.stringify(answer)).toMatchObject({
             status: 'applied',
@@ -327,7 +327,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
       expect(completions).toHaveLength(lost === 'complete' || lost === 'restart' || lost === 'reopen' ? 2 : 1);
       expect(new Set(admissions.map((input) => JSON.stringify(input))).size).toBe(1);
       expect(new Set(completions.map((input) => JSON.stringify(input))).size).toBe(1);
-      expect(admissions[0]?.key).toMatchObject({ chatId: 'chat', runId: testRunId('run'), attempt: 1 });
+      expect(admissions[0]?.key).toMatchObject({ chatId: testChatId('chat'), runId: testRunId('run'), attempt: 1 });
       await vi.waitFor(async () => {
         const saved = await readChannelDiagnostics();
         const rows = saved.filter((row) => row.projectId === options.authority.projectId);

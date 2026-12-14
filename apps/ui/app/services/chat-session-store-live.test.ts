@@ -5,6 +5,7 @@ import type { MyUIMessage } from '@taucad/chat';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { lifecycleRow, logRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 const visible = (messages: readonly MyUIMessage[]): Array<{ id: string; text: string }> =>
   messages.map((message) => ({
@@ -158,7 +159,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
               status: 'batch',
               sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
               sourceGeneration: 'writer-live',
-              chatId: 'chat',
+              chatId: testChatId('chat'),
               cursor: parameters[0].cursor,
               nextCursor: startCursor,
               endCursor: startCursor,
@@ -218,12 +219,12 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       });
       const identity = {
         sourceGeneration: 'writer-live',
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: 'run_1',
         messageId: 'assistant-1',
         contentIndex: 0,
       };
-      deliverLive?.('chat', {
+      deliverLive?.(testChatId('chat'), {
         ...identity,
         type: kind === 'text' ? 'text-delta' : 'thinking-delta',
         delta: 'AAAA',
@@ -232,7 +233,11 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       await vi.waitFor(() => {
         expect(output()).toBe('Prompt|AAAA');
       });
-      deliverLive?.('chat', { ...identity, type: kind === 'text' ? 'text-end' : 'thinking-end', content: 'BBBB' });
+      deliverLive?.(testChatId('chat'), {
+        ...identity,
+        type: kind === 'text' ? 'text-end' : 'thinking-end',
+        content: 'BBBB',
+      });
       await vi.waitFor(() => {
         expect(output()).toBe('Prompt|BBBB');
       });
@@ -296,7 +301,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
               status: 'batch',
               sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
               sourceGeneration: 'writer-live',
-              chatId: 'chat',
+              chatId: testChatId('chat'),
               cursor: parameters[0].cursor,
               nextCursor: seeded ? 3 : 2,
               endCursor: seeded ? 3 : 2,
@@ -343,14 +348,14 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       });
       const identity = {
         sourceGeneration: 'writer-live',
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: 'run_1',
         messageId: 'assistant-1',
         contentIndex: 0,
       };
       const before = Date.now();
-      deliverLive?.('chat', { ...identity, type: 'text-delta', delta: 'AA', offset: 0 });
-      deliverLive?.('chat', { ...identity, type: 'text-delta', delta: 'BB', offset: 2 });
+      deliverLive?.(testChatId('chat'), { ...identity, type: 'text-delta', delta: 'AA', offset: 0 });
+      deliverLive?.(testChatId('chat'), { ...identity, type: 'text-delta', delta: 'BB', offset: 2 });
       await vi.waitFor(() => {
         expect(visible(session.messages).some((message) => message.text.endsWith('AABB'))).toBe(true);
       });
@@ -384,7 +389,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       lifecycleRow(1, 'running'),
       logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
     ]);
-    const text = { chatId: 'chat', runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
+    const text = { chatId: testChatId('chat'), runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
     store.receiveHostLiveEvent('chat', { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
@@ -421,7 +426,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
       lifecycleRow(1, 'running'),
       logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Go.' } }),
     ]);
-    const text = { chatId: 'chat', runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
+    const text = { chatId: testChatId('chat'), runId: 'run_1', messageId: 'step-1', contentIndex: 0 } as const;
     store.receiveHostLiveEvent('chat', { type: 'text-start', ...text });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);

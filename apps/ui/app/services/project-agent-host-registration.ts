@@ -5,7 +5,7 @@ import { probeBrowserAgentHostCapability } from '#services/agent-host-client.js'
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { AgentChannelClient, StorageDurabilityClass } from '@taucad/agent-host';
 import type { FileSystemBackend } from '@taucad/types';
-import { generateCommandId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId } from '@taucad/agent-host/wire';
 
 export type ProjectAgentHostRegistration = Readonly<{ release: () => Promise<void> }>;
 
@@ -35,11 +35,14 @@ const projectDurability = async (projectId: string): Promise<StorageDurabilityCl
  * A read-only attach on a host channel: it answers at once and opens nothing for a chat nothing wrote (W0.12); a
  * `read` would park.
  */
+/* The probe's sentinel chat, as the agent host takes it; `@taucad/ui-core` names it without the agent's kinds. */
+const probeChatId = chatIdSchema.parse(registrationProbeChatId);
+
 const probeAttach = async (client: AgentChannelClient): Promise<void> => {
   const answer = await client.execute({
     type: 'attach',
     commandId: generateCommandId(),
-    payload: { chatId: registrationProbeChatId },
+    payload: { chatId: probeChatId },
   });
   if (answer.status === 'refused') {
     throw Object.assign(new Error(answer.message), { code: answer.code });

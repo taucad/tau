@@ -4,6 +4,7 @@ import { ChatSessionStore } from '#services/chat-session-store.js';
 import { selectRatableRun } from '#services/chat-rating.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 const unusedHostCommand = async (): Promise<never> => {
   throw new Error('Unexpected host command.');
@@ -29,7 +30,7 @@ const observed = async (events: ReadonlyArray<Record<string, unknown>>) => {
   const batch: ReadAnswer = {
     status: 'batch',
     sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-    chatId: 'chat_rated',
+    chatId: testChatId('chat_rated'),
     cursor: 0,
     nextCursor: events.length,
     endCursor: events.length,

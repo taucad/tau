@@ -18,7 +18,7 @@ import {
   logRow as fixtureLogRow,
   writerOwnedCatchUp,
 } from '#machines/chat-projection.fixture.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
@@ -48,7 +48,7 @@ afterEach(() => {
 // ===========================================================================
 
 const projectId = 'project_reattach';
-const chatId = 'chat_reattach';
+const chatId = testChatId('chat_reattach');
 /** The chat's one run: a well-formed run id, so the page can command it (OQ-B5). */
 const runId = testRunId('run_1');
 const lifecycleRow = (sequence: number, state: string): Record<string, unknown> =>

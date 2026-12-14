@@ -12,6 +12,7 @@ import {
   unsettledReadPollMilliseconds,
 } from '#services/chat-own-segment-source.js';
 import type { OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 const directory = '/projects/p/.tau/chats/chat_own';
 const log = `${directory}/events.jsonl`;
@@ -34,7 +35,7 @@ const finalized = (time = start): unknown => ({
     type: 'turn.finalized',
     attempt: 1,
     turnId: 'user_1',
-    chatId: 'chat_own',
+    chatId: testChatId('chat_own'),
     projectId: 'p',
     checkoutId: 'live',
     revisionId: 'a'.repeat(40),
@@ -106,7 +107,7 @@ const follow = (disk: Disk, clock: { wall: number; mono: number }) => {
   const onStaleRun = vi.fn();
   const onRewrite = vi.fn();
   const source = createOwnSegmentSource({
-    chatId: 'chat_own',
+    chatId: testChatId('chat_own'),
     directory,
     client: () => disk.client,
     projection,

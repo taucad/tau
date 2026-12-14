@@ -9,7 +9,7 @@ import {
   logRow as fixtureLogRow,
   writerOwnedCatchUp,
 } from '#machines/chat-projection.fixture.js';
-import { testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { pendingAgentHostApprovals, pendingApprovals } from '#components/chat/chat-approval-banner.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- mirror the environment module's fixed exported names.
@@ -51,7 +51,7 @@ const createHost = () => {
     status: 'batch',
     sourceHealth: health,
     sourceGeneration: 'writer',
-    chatId: 'chat',
+    chatId: testChatId('chat'),
     cursor,
     nextCursor: rows.length,
     endCursor: rows.length,
@@ -370,12 +370,14 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
       expect(store.getChatStatus('chat')).toBe('ready');
       const cancels = host.hostCommand.mock.calls.filter(([command]) => command.type === 'cancel');
       /* The person's own Stop asks to take the turn back; the host keeps a committed turn as USER_STOPPED either way. */
-      expect(cancels.map(([command]) => command.payload)).toEqual([{ chatId: 'chat', runId, withdraw: true }]);
+      expect(cancels.map(([command]) => command.payload)).toEqual([
+        { chatId: testChatId('chat'), runId, withdraw: true },
+      ]);
       // The cancel's facts are logged as JSON text, which the desktop log keeps whole.
       const logged = info.mock.calls.find(([label]) => label === '[ChatSessionStore] host cancel');
       expect(typeof logged?.[1]).toBe('string');
       expect(JSON.parse(logged![1] as string)).toEqual({
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId,
         withdraw: true,
         commandId: cancels[0]![0].commandId,

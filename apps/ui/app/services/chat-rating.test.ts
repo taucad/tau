@@ -9,8 +9,9 @@ import { ChatRatings, selectRatableRun, selectRunRating } from '#services/chat-r
 import type { RatingAnswer, RatingDelivery, RunRating } from '#services/chat-rating.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import type { ChatSessionDeps } from '#services/chat-session-store.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
-const chatId = 'chat_rated';
+const chatId = testChatId('chat_rated');
 
 /** A run that answered the turn `turn-1` from `sequence`, open or ended (the traces of `chat-session-rating.test.ts`). */
 const rows = (ended: boolean, runId = 'run_1', sequence = 0): Array<Record<string, unknown>> => [

@@ -156,7 +156,8 @@ import type {
 import { chatPulledAtFileName, pulledQuietOf, runHeartbeatMilliseconds, segmentDeviceIdOf } from '@taucad/agent-host';
 import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
 import { generateCommandId, generateRunId, refusalOf, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
-import type { CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
+import { commandableChatIdOf, hostChatIdOf } from '#services/agent-chat-id.js';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
@@ -1043,7 +1044,7 @@ const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
   (answer.code === 'RUN_NOT_LIVE' ||
     (answer.code === 'CHAT_RUN_LIVE' && answer.details?.['runId'] !== undefined && answer.details['runId'] !== runId));
 
-const withSteer = (item: QueuedChatMessage, chatId: string, runId: RunId): QueuedChatMessage => ({
+const withSteer = (item: QueuedChatMessage, chatId: ChatId, runId: RunId): QueuedChatMessage => ({
   ...item,
   steer: {
     type: 'cancel',
@@ -2013,7 +2014,7 @@ export class ChatSessionStore {
     const command: HostCommand = {
       type: 'cancel',
       commandId: generateCommandId(),
-      payload: { chatId: key.chatId, runId },
+      payload: { chatId: commandableChatIdOf(key.chatId), runId },
     };
     logStop(command, 'project-close');
     const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), command);
@@ -2059,7 +2060,7 @@ export class ChatSessionStore {
     const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
       type: 'steer',
       commandId: generateCommandId(),
-      payload: { chatId: key.chatId, runId, message },
+      payload: { chatId: commandableChatIdOf(key.chatId), runId, message },
     });
     return answer.status !== 'refused';
   }
@@ -2093,7 +2094,7 @@ export class ChatSessionStore {
       type: 'resolve-interrupt',
       commandId: generateCommandId(),
       payload: {
-        chatId: key.chatId,
+        chatId: commandableChatIdOf(key.chatId),
         runId,
         interruptId,
         outcome: decision.approved ? 'approved' : 'denied',
@@ -2111,7 +2112,7 @@ export class ChatSessionStore {
       const resumed = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
         type: 'resume',
         commandId: generateCommandId(),
-        payload: { chatId: key.chatId, runId },
+        payload: { chatId: commandableChatIdOf(key.chatId), runId },
       });
       if (resumed.status === 'refused' && resumed.code !== 'INTERRUPT_PENDING') {
         throw refusalError(resumed);
@@ -2667,7 +2668,10 @@ export class ChatSessionStore {
         !current.items.some(
           (entry) => entry.id === sendingId || entry.command !== undefined || entry.steer !== undefined,
         );
-      return { ...current, items: [...current.items, isSteering ? withSteer(item, key.chatId, steerRunId) : item] };
+      return {
+        ...current,
+        items: [...current.items, isSteering ? withSteer(item, commandableChatIdOf(key.chatId), steerRunId) : item],
+      };
     });
     if (isCancelled()) {
       if (!queuedHere.value) {
@@ -2980,7 +2984,7 @@ export class ChatSessionStore {
         return {
           ...record,
           items: record.items.map((entry) =>
-            entry.id === id ? withSteer(entry, key.chatId, steerTarget ?? entry.requestId) : entry,
+            entry.id === id ? withSteer(entry, commandableChatIdOf(key.chatId), steerTarget ?? entry.requestId) : entry,
           ),
         };
       }),
@@ -5043,7 +5047,7 @@ export class ChatSessionStore {
       type: 'cancel',
       commandId: generateCommandId(),
       payload: {
-        chatId: session.chatId,
+        chatId: commandableChatIdOf(session.chatId),
         runId: cancelRunId,
         /* The person's own Stop takes the request back when the turn was not kept yet (`TURN_WITHDRAWN`), into an
          * empty composer only: with new text there, the request stays in the thread as an ordinary stop. */
@@ -5375,7 +5379,9 @@ export class ChatSessionStore {
       execution === undefined ||
       (execution.kind === 'tau' &&
         (host === undefined || host === 'desktop' || (ownLog && isDeviceRelativeHostId(host))));
-    if (superseded() || !placedHere) {
+    /* A chat stored under an id the agent host refuses has no log this page reads as a host's. */
+    const chatId = hostChatIdOf(key.chatId);
+    if (superseded() || !placedHere || chatId === undefined) {
       return notLocal();
     }
     const { createOwnSegmentSource } = await loadCode(async () => import('#services/chat-own-segment-source.js'));
@@ -5386,7 +5392,7 @@ export class ChatSessionStore {
     let decided = false;
     observed.ownDecide = first.resolve;
     observed.source = createOwnSegmentSource({
-      chatId: key.chatId,
+      chatId,
       directory,
       client: () => this.#deps.client,
       projection: {
@@ -5646,11 +5652,16 @@ export class ChatSessionStore {
 
   /** Send `attach` for a chat; its answer is the host's to act on, and a failure is the next trigger's to repeat. */
   async #sendAttach(key: ChatKey, connect: () => ReturnType<ProjectHostConnector['connect']>): Promise<void> {
+    /* A chat stored under an id the agent host refuses has no log a host could hold. */
+    const chatId = hostChatIdOf(key.chatId);
+    if (chatId === undefined) {
+      return;
+    }
     try {
       await this.#sendHostCommandFor(key)(connect, {
         type: 'attach',
         commandId: generateCommandId(),
-        payload: { chatId: key.chatId },
+        payload: { chatId },
       });
     } catch {
       /* HA-I5 sends again on the next open, (re)subscribe or stale poll. */
@@ -5990,7 +6001,9 @@ export class ChatSessionStore {
 
   #startObservedAttachment(key: ChatKey, observed: ObservedChat): void {
     const connector = this.#projectHostConnectors.get(observed.projectId);
-    if (connector === undefined) {
+    /* A chat stored under an id the agent host refuses is shown from its record; no host reads it. */
+    const chatId = hostChatIdOf(key.chatId);
+    if (connector === undefined || chatId === undefined) {
       return;
     }
     let settle = (): void => undefined;
@@ -6000,7 +6013,7 @@ export class ChatSessionStore {
     const connecting = { settled, settle };
     const attachment = createActor(hostAttachment, {
       input: {
-        chatId: key.chatId,
+        chatId,
         local: async () => observed.local ?? false,
         onSubscribed: () => {
           observed.subscriptions = (observed.subscriptions ?? 0) + 1;

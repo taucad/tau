@@ -30,7 +30,7 @@ import { openBrowserProjectHost } from '#workers/agent-host.impl.js';
 import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { livePlacementPort } from '#workers/test/agent-host-resident.fixture.js';
-import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 
 /** Which fault the owner suffers on its next `start`. */
 type Fault = 'none' | 'die-before-effect' | 'die-after-effect' | 'hang' | 'slow';
@@ -39,7 +39,7 @@ type Fault = 'none' | 'die-before-effect' | 'die-after-effect' | 'hang' | 'slow'
 const keepaliveInterval = 1000;
 const livenessTimeout = 3500;
 
-const chatId = 'chat-seam';
+const chatId = testChatId('chat-seam');
 
 /** The chat's cross-tab names, as `chatLeadershipNames` derives them (RH-R6). */
 const namesOf = (projectId: string) => {

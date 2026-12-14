@@ -16,7 +16,7 @@ import {
   retireWorkers,
 } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
-import { testRunId, testCommandId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 import { generateCommandId, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
 
@@ -27,7 +27,7 @@ it('should release settlement waits on abort and after a fact wakes them', async
   const facts: TurnPlacementFact[] = [
     {
       kind: 'leaseHeld',
-      key: { chatId: 'chat', turnId: 'turn', runId: testRunId('run'), attempt: 1 },
+      key: { chatId: testChatId('chat'), turnId: 'turn', runId: testRunId('run'), attempt: 1 },
       checkoutId: 'checkout',
     },
   ];
@@ -123,7 +123,7 @@ it("should keep a new project host's bridges when the previous host's project-cl
       stream.client.execute({
         type: 'attach',
         commandId: testCommandId('req_late-release'),
-        payload: { chatId: 'chat-late' },
+        payload: { chatId: testChatId('chat-late') },
       } as Parameters<AgentChannelClient['execute']>[0]),
     ).resolves.toMatchObject({ status: 'applied' });
     stream.client.close();
@@ -170,7 +170,7 @@ it('should answer needs to a rebridge that names a host that is no longer open',
       stream.client.execute({
         type: 'attach',
         commandId: testCommandId('req_stale-host'),
-        payload: { chatId: 'chat-stale' },
+        payload: { chatId: testChatId('chat-stale') },
       } as Parameters<AgentChannelClient['execute']>[0]),
     ).resolves.toMatchObject({ status: 'applied' });
     stream.client.close();
@@ -250,7 +250,7 @@ it('should rebridge an open project host without replacing it', async () => {
     await client.hostCommand({
       type: 'attach',
       commandId: testCommandId('attach-before-rebridge'),
-      payload: { chatId: 'chat-rebridge' },
+      payload: { chatId: testChatId('chat-rebridge') },
     });
 
     await residentAgentWorker(createWorker).reprovide();
@@ -260,7 +260,7 @@ it('should rebridge an open project host without replacing it', async () => {
       client.hostCommand({
         type: 'attach',
         commandId: testCommandId('attach-after-rebridge'),
-        payload: { chatId: 'chat-rebridge' },
+        payload: { chatId: testChatId('chat-rebridge') },
       }),
     ).resolves.toMatchObject({ status: 'applied' });
   } finally {
@@ -367,7 +367,7 @@ it('should use registered durable compute before and after a project-host rebrid
         type: 'start',
         commandId: startCommandIdOf(runId),
         payload: {
-          chatId: 'chat-durable-compute',
+          chatId: testChatId('chat-durable-compute'),
           runId,
           trigger: 'submit',
           message: { id: `user-${runId}`, role: 'user', content: 'Evaluate main.scad.' },
@@ -395,7 +395,7 @@ it('should use registered durable compute before and after a project-host rebrid
           const answer = await openClient.execute({
             type: 'attach',
             commandId: testCommandId(`attach-${runId}-${crypto.randomUUID()}`),
-            payload: { chatId: 'chat-durable-compute' },
+            payload: { chatId: testChatId('chat-durable-compute') },
           } as Parameters<AgentChannelClient['execute']>[0]);
           expect(answer).toMatchObject({
             status: 'applied',
@@ -525,7 +525,7 @@ it.each(['rebridge', 'isolated'] as const)(
       await client.hostCommand({
         type: 'attach',
         commandId: testCommandId('attach-recovery'),
-        payload: { chatId: 'chat-recovery' },
+        payload: { chatId: testChatId('chat-recovery') },
       });
       servers[0]!.close();
       if (recovery === 'rebridge') {
@@ -535,7 +535,7 @@ it.each(['rebridge', 'isolated'] as const)(
         type: 'start',
         commandId: testCommandId('start-recovery'),
         payload: {
-          chatId: 'chat-recovery',
+          chatId: testChatId('chat-recovery'),
           runId: testRunId('run-recovery'),
           trigger: 'submit',
           message: { id: 'user-recovery', role: 'user', content: 'Hello.' },
@@ -547,7 +547,7 @@ it.each(['rebridge', 'isolated'] as const)(
           const answer = await client.hostCommand({
             type: 'attach',
             commandId: generateCommandId(),
-            payload: { chatId: 'chat-recovery' },
+            payload: { chatId: testChatId('chat-recovery') },
           });
           expect(answer).toMatchObject({
             status: 'applied',

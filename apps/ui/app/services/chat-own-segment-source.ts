@@ -32,6 +32,7 @@ import {
   selectRunPhase,
 } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent } from '#machines/chat-projection.logic.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /** How often an unsettled own run's segment is read again while the page is visible. Milliseconds. @public */
 export const unsettledReadPollMilliseconds = 1000;
@@ -85,7 +86,7 @@ export type OwnSegmentClient = Readonly<{
 
 /** @public */
 export type OwnSegmentSourceInput = Readonly<{
-  chatId: string;
+  chatId: ChatId;
   /** The chat's directory, `/projects/<projectId>/.tau/chats/<chatId>`. */
   directory: string;
   client: () => OwnSegmentClient;
@@ -117,7 +118,7 @@ const page = { limit: agentWireLimits.batchRows, maxBytes: agentWireLimits.batch
 const ended: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled', 'none']);
 
 /** Every page of a view from `cursor`. */
-const pagesOf = (view: ReplayFacts, chatId: string, cursor: number): ProjectionBatch[] => {
+const pagesOf = (view: ReplayFacts, chatId: ChatId, cursor: number): ProjectionBatch[] => {
   const pages: ProjectionBatch[] = [];
   let next = cursor;
   do {
@@ -132,7 +133,7 @@ const pagesOf = (view: ReplayFacts, chatId: string, cursor: number): ProjectionB
 };
 
 /** When the newest row was recorded, by the wall clock; `undefined` for an empty view. */
-const newestRowAt = (view: ReplayFacts, chatId: string): number | undefined => {
+const newestRowAt = (view: ReplayFacts, chatId: ChatId): number | undefined => {
   const end = view.projectionBatch({ chatId, cursor: 0, limit: 0, maxBytes: 0 }).endCursor;
   const last = end === 0 ? undefined : view.projectionBatch({ chatId, cursor: end - 1, limit: 1, maxBytes: 0 });
   const at = last?.facts[0]?.row.recordedAt;

@@ -22,6 +22,7 @@ import { buildEditedUserMessage } from '#utils/chat.utils.js';
 import { selectCaughtUp, selectCurrentRun } from '#machines/chat-projection.logic.js';
 import { createAgentUsageTelemetry } from '#chat-clients/_internal/agent-usage-telemetry.js';
 import { useTelemetryConsent } from '#hooks/use-telemetry-consent.js';
+import { commandableChatIdOf } from '#services/agent-chat-id.js';
 
 /* One stop for whichever of a dispatch's stop and its host's unmount comes first. */
 const eitherStop = (...stops: ReadonlyArray<AbortSignal | undefined>): AbortSignal | undefined => {
@@ -183,7 +184,7 @@ export function ChatTurnHost(): ReactNode {
             request: {
               kind: 'continue',
               command: commandOf({ kind: 'continue' }, admittedMessages, {
-                chatId: activeChatId,
+                chatId: commandableChatIdOf(activeChatId),
                 commandId: generateCommandId(),
                 runId: resumedRunId,
               }),
@@ -230,7 +231,7 @@ export function ChatTurnHost(): ReactNode {
               : { kind: 'regenerate' },
           transcript,
           {
-            chatId: activeChatId,
+            chatId: commandableChatIdOf(activeChatId),
             commandId: startCommandIdOf(runId),
             runId,
             config:

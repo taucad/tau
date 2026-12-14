@@ -10,8 +10,9 @@ import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.js';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
-const chatId = 'chat_local';
+const chatId = testChatId('chat_local');
 const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } };
 const running = lifecycleRow(1, 'running');
 

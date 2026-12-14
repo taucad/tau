@@ -28,7 +28,7 @@ import type { ChatSessionStore } from '#services/chat-session-store.js';
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { testRunId } from '#services/agent-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -191,7 +191,7 @@ function makeAssistantMessage(id: string, text: string): MyUIMessage {
   };
 }
 
-const defaultTestChatId = 'chat_test_default';
+const defaultTestChatId = chatIdSchema.parse('chat_test_default');
 
 /**
  * Mounts the full new-architecture stack: `<ChatSessionStoreProvider projectSessions={liveSessions}>`

@@ -25,7 +25,7 @@ import { ChatSessionStore, selectChatTranscript } from '#services/chat-session-s
 import type { ChatSessionDeps, HostRoute } from '#services/chat-session-store.js';
 import type * as OwnSegmentSourceModule from '#services/chat-own-segment-source.js';
 import { testRunId } from '#services/agent-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 const projectId = 'project_own';
-const chatId = 'chat_own';
+const chatId = chatIdSchema.parse('chat_own');
 const chatDirectory = `/projects/${projectId}/.tau/chats/${chatId}`;
 const ownLog = `${chatDirectory}/events.jsonl`;
 const recordPath = `${chatDirectory}/chat.json`;

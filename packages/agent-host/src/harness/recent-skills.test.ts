@@ -5,6 +5,7 @@ import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#wais
 import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { foldRecentSkills, maxRecentSkills } from '#harness/recent-skills.js';
 import { createAgentSession } from '#harness/session.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 /* Regression review R2: skills loaded with use_skill must survive compaction, folded from the chat's own event log. */
 
@@ -142,7 +143,7 @@ describe('recent skills in a session with no host-supplied store', () => {
     await log.close();
     const transport = new RecordingTransport();
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-2',
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',

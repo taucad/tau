@@ -7,7 +7,11 @@
  * @module
  */
 
-import { resolveViewerAoRadiusCssPixels, viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
+import {
+  resolveViewerAoRadiusCssPixels,
+  resolveViewerAoWorldRadius,
+  viewerRenderProfile,
+} from '@taucad/types/constants/viewer-render-profile';
 import type {
   ViewerColorScheme,
   ViewerEnvironmentCard,
@@ -47,6 +51,33 @@ export const createIsometricCaptureCamera = (): {
   margin: 0.1,
   projection: { kind: 'perspective', verticalFieldOfView: 45 },
 });
+/**
+ * A fixed capture camera, as far as the AO radius needs it: Tau's camera state (`CameraState`) in the units of the
+ * model's radius.
+ *
+ * @public
+ */
+export type ViewerCaptureAoCamera = Readonly<{
+  position: readonly [number, number, number];
+  target: readonly [number, number, number];
+  projection:
+    | Readonly<{ kind: 'perspective'; verticalFieldOfView: number; zoom: number }>
+    | Readonly<{ kind: 'orthographic'; verticalSpan: number; zoom: number }>;
+}>;
+
+/**
+ * What a model-relative AO radius is resolved against: the model's bounding-sphere radius (half the diagonal of its
+ * axis-aligned box, as the viewer measures it) and the fixed camera the capture renders through.
+ *
+ * @public
+ */
+export type ViewerCaptureAoFrame = Readonly<{
+  /** The model's bounding-sphere radius, in the camera's units. */
+  modelRadius: number;
+  /** The fixed camera of the capture. */
+  camera: ViewerCaptureAoCamera;
+}>;
+
 /** Inputs of {@link buildViewerCaptureImageOptions}. @public */
 export type ViewerCaptureImageOptionsInput = Readonly<{
   /** Output width in pixels. */
@@ -69,6 +100,13 @@ export type ViewerCaptureImageOptionsInput = Readonly<{
    * default; `false` leaves the background out, for a transparent image shown over its own page (a card).
    */
   backdrop?: boolean;
+  /**
+   * The model and fixed camera, for the viewer's model-relative AO radius (`ambientOcclusion.radius: 'model'`). The
+   * radius is resolved exactly as the viewer resolves it and sent in output pixels at the camera target, where
+   * nanoraster converts it back. Without it (a fitted or bounds-framed camera, which nanoraster frames itself) the
+   * capture takes the `'viewport'` radius, which equals the model radius at the default framing.
+   */
+  aoFrame?: ViewerCaptureAoFrame;
 }>;
 
 /** An sRGB colour, `#RRGGBB`. @public */
@@ -235,6 +273,46 @@ const toCaptureGround = (
   };
 };
 
+/** The `ao.radiusPixels` range nanoraster accepts. */
+const nanorasterAoRadiusPixelsRange = [1, 128] as const;
+
+/**
+ * World units one output pixel spans at the camera target, as nanoraster converts `ao.radiusPixels`:
+ * `2 tan(fov / 2) d / (zoom h)` in perspective, `span / (zoom h)` in orthographic.
+ */
+const worldPerOutputPixel = ({ position, target, projection }: ViewerCaptureAoCamera, height: number): number => {
+  if (projection.kind === 'orthographic') {
+    return projection.verticalSpan / (projection.zoom * height);
+  }
+  const distance = Math.hypot(position[0] - target[0], position[1] - target[1], position[2] - target[2]);
+  const halfTangent = Math.tan((projection.verticalFieldOfView * Math.PI) / 360);
+  return (2 * halfTangent * distance) / (projection.zoom * height);
+};
+
+/** The AO radius in output pixels: the profile's radius resolved as the viewer resolves it, in nanoraster's range. */
+const resolveCaptureAoRadiusPixels = (
+  ambientOcclusion: ViewerRenderProfile['ambientOcclusion'],
+  size: Readonly<{ width: number; height: number; pixelRatio: number }>,
+  aoFrame: ViewerCaptureAoFrame | undefined,
+): number => {
+  const { width, height, pixelRatio } = size;
+  const viewport = { width: width / pixelRatio, height: height / pixelRatio, dpr: pixelRatio };
+  let pixels: number;
+  if (aoFrame === undefined) {
+    // A camera nanoraster frames itself: the viewport radius, which the model radius equals at the default framing.
+    pixels = resolveViewerAoRadiusCssPixels('viewport', viewport, ambientOcclusion) * pixelRatio;
+  } else {
+    const worldPerPixel = worldPerOutputPixel(aoFrame.camera, height);
+    const world = resolveViewerAoWorldRadius(
+      ambientOcclusion.radius,
+      { modelRadius: aoFrame.modelRadius, worldPerCssPixel: worldPerPixel * pixelRatio, viewport },
+      ambientOcclusion,
+    );
+    pixels = world / worldPerPixel;
+  }
+  return Math.min(nanorasterAoRadiusPixelsRange[1], Math.max(nanorasterAoRadiusPixelsRange[0], pixels));
+};
+
 /**
  * Device pixels per CSS pixel of a capture: its diagonal over the reference frame's diagonal.
  *
@@ -295,17 +373,13 @@ export const buildViewerCaptureImageOptions = (
     shadows = true,
     lightsOn = false,
     backdrop = true,
+    aoFrame,
   }: ViewerCaptureImageOptionsInput,
   profile: ViewerRenderProfile = viewerRenderProfile,
 ): ViewerCaptureImageOptions => {
   const { ambientOcclusion, lighting, edges, toneMapping, exposure, emission } = profile;
   const scheme = profile.colorSchemes[colorScheme];
   const pixelRatio = resolveViewerCapturePixelRatio({ width, height });
-  const radiusCssPixels = resolveViewerAoRadiusCssPixels(
-    ambientOcclusion.radiusCssPixels,
-    { width: width / pixelRatio, height: height / pixelRatio, dpr: pixelRatio },
-    ambientOcclusion,
-  );
   const { headlamp } = lighting;
   const presentation = lightsOn
     ? profile.presentations.lightsOn
@@ -325,7 +399,7 @@ export const buildViewerCaptureImageOptions = (
         : edges.cardLineWidthCssPixels * (width / displayWidth),
     lineColor: toSrgbHex(scheme.edgeColor),
     ao: {
-      radiusPixels: radiusCssPixels * pixelRatio,
+      radiusPixels: resolveCaptureAoRadiusPixels(ambientOcclusion, { width, height, pixelRatio }, aoFrame),
       intensity: ambientOcclusion.intensity,
       distanceFalloff: ambientOcclusion.distanceFalloff,
       falloffEndRatio: ambientOcclusion.falloffEndRatio,

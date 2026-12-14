@@ -18,11 +18,12 @@ import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
 import type { ProviderMessage } from '#log/event-types.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#waist/ports.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
 /** Another device's run, admitted and never settled, whose pulls found its segment quiet past the bound. */
 const abandonedDesktopRun: ForeignRun = {
   deviceId: 'device-desktop',
-  runId: 'run-desktop',
+  runId: testRunId('run-desktop'),
   state: 'running',
   lastRecordedAt: Date.UTC(2026, 8, 1),
   tip: { leaderEpoch: 'desktop', sequence: 1 },
@@ -33,13 +34,13 @@ const abandonedDesktopRun: ForeignRun = {
 
 /** A run whose host went away, as `markAbandoned` leaves it, with `tail` its last message. */
 const abandonedAfter = (tail: ProviderMessage): readonly SeededLogEvent[] => [
-  { type: 'message.appended', runId: 'run-1', message: { id: 'turn-1', role: 'user', content: 'First.' } },
-  { type: 'run.lifecycle', runId: 'run-1', state: 'admitted' },
-  { type: 'run.lifecycle', runId: 'run-1', state: 'running' },
-  { type: 'message.appended', runId: 'run-1', message: tail },
+  { type: 'message.appended', runId: testRunId('run-1'), message: { id: 'turn-1', role: 'user', content: 'First.' } },
+  { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'admitted' },
+  { type: 'run.lifecycle', runId: testRunId('run-1'), state: 'running' },
+  { type: 'message.appended', runId: testRunId('run-1'), message: tail },
   {
     type: 'run.lifecycle',
-    runId: 'run-1',
+    runId: testRunId('run-1'),
     state: 'failed',
     detail: { code: 'RUN_ABANDONED', message: 'The host executing this run is gone.' },
   },
@@ -147,7 +148,7 @@ describe('the history past another device’s abandoned run', () => {
     await seedLog(file, abandonedAfter(callingReply));
     const { host, requests } = hostPastAbandonedRun(file, 'resume-open-call');
 
-    const final = await host.resume('chat-resume-open-call');
+    const final = await host.resume(testChatId('chat-resume-open-call'));
 
     const call = final.findIndex((message) => message.id === 'assistant-1');
     expect(final[call + 1]).toMatchObject({
@@ -171,7 +172,7 @@ describe('the history past another device’s abandoned run', () => {
     await seedLog(file, abandonedAfter(transportMarker));
     const { host, requests } = hostPastAbandonedRun(file, 'resume-rewind');
 
-    const final = await host.resume('chat-resume-rewind');
+    const final = await host.resume(testChatId('chat-resume-rewind'));
 
     expect(final.map((message) => message.id)).toContain('desktop-user');
     expect(final.map((message) => message.id)).not.toContain('assistant-1');
@@ -197,13 +198,16 @@ describe('a person’s turn past another device’s abandoned run', () => {
     const { host, requests } = hostPastAbandonedRun(file, 'turn-open-call');
 
     await host.admit({
-      chatId: 'chat-turn-open-call',
-      runId: 'run-2',
+      chatId: testChatId('chat-turn-open-call'),
+      runId: testRunId('run-2'),
       trigger: 'submit',
       message: { id: 'turn-2', role: 'user', content: 'Now this.' },
     });
     await vi.waitFor(async () => {
-      expect(await host.snapshot('chat-turn-open-call')).toMatchObject({ runId: 'run-2', state: 'completed' });
+      expect(await host.snapshot(testChatId('chat-turn-open-call'))).toMatchObject({
+        runId: testRunId('run-2'),
+        state: 'completed',
+      });
     });
 
     const ids = reduceEventLog(await readLog(file)).map((message) => message.id);

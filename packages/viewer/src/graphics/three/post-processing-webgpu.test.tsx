@@ -71,9 +71,11 @@ const mocks = vi.hoisted(() => {
     kind: 'orthographic',
     isOrthographicCamera: true,
   };
+  const userData: Record<string, unknown> = {};
   const scene = {
     background: { kind: 'background' } as unknown,
     isScene: true,
+    userData,
     traverseVisible: vi.fn<(visit: (object: Mesh) => void) => void>(),
   };
   const invalidate = vi.fn();
@@ -561,6 +563,7 @@ const mount = async (
     antialiasAllowed?: boolean;
     settings?: Partial<PostProcessingSettings>;
     toneMapping?: ToneMapping;
+    modelRadiusMeters?: number;
   } = {},
 ) => {
   const { PostProcessingWebGPU: PostProcessingWebGpu } = await import('#graphics/three/post-processing-webgpu.jsx');
@@ -997,7 +1000,8 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
   );
 
   it('keeps beauty ahead of AO dependencies and preserves its alpha in the AO visualization', async () => {
-    await mount();
+    // A 10 mm model is 10 render units at 1 mm per unit.
+    await mount({ modelRadiusMeters: 0.01 });
     expect(mocks.updateAoCamera).toHaveBeenCalledOnce();
     mocks.getFrame()?.(mocks.state, 0);
     expect(mocks.aoNodes).toHaveLength(1);
@@ -1030,7 +1034,11 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
       distanceFallOff: { value: 0.5 },
     });
     expect(mocks.aoNodes[0]!.scale.value).toBe(0.75);
-    expect(mocks.aoNodes[0]!.radius.value).toBeCloseTo(0.3605551275, 9);
+    // 4% of the model radius, 0.4 render units: 20 CSS pixels at 0.02 units per pixel, inside [2, 72.1].
+    expect(mocks.aoNodes[0]!.radius.value).toBeCloseTo(0.4, 9);
+    const report = mocks.scene.userData['aoRadius'] as { world: number; cssPixels: number };
+    expect(report.world).toBeCloseTo(0.4, 12);
+    expect(report.cssPixels).toBeCloseTo(20, 9);
     expect(mocks.updateAoCamera).toHaveBeenCalledTimes(2);
   });
 

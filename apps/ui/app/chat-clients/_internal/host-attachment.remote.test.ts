@@ -6,7 +6,7 @@
 import { createActor } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import type { CatchUpFrame, ReadAnswer } from '@taucad/agent-host/wire';
+import type { CatchUpFrame, ChatId, ReadAnswer } from '@taucad/agent-host/wire';
 import type { SourceLiveEvent } from '@taucad/agent-host';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.js';
@@ -17,8 +17,9 @@ import {
   remoteReadRetryMilliseconds,
 } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentStatus, RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
-const chatId = 'chat_remote';
+const chatId = testChatId('chat_remote');
 const healthy = { historyIntact: true, newerHistory: false, quarantined: false };
 const { first, longest, held } = remoteReadRetryMilliseconds;
 
@@ -440,7 +441,7 @@ describe('hostAttachment remote live before the placement is known', () => {
       catchUp: writerOwnedCatchUp,
       subscribe: vi.fn(() => vi.fn()),
       /* A host with a tail sends it in the step that registers the subscription. */
-      subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+      subscribeLive: (_chatId: ChatId, next: (chatId: ChatId, event: SourceLiveEvent) => void) => {
         for (const event of tail) {
           next(chatId, event);
         }
@@ -496,7 +497,7 @@ describe('hostAttachment remote live before the placement is known', () => {
     delivery: 'in the subscribing step' | 'a microtask later',
   ) => {
     let subscriptions = 0;
-    let latest: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
+    let latest: ((chatId: ChatId, event: SourceLiveEvent) => void) | undefined;
     const connect = vi.fn(async () => ({
       read: vi.fn(async () => emptyBatch),
       catchUp: writerOwnedCatchUp,
@@ -515,7 +516,7 @@ describe('hostAttachment remote live before the placement is known', () => {
         );
         return vi.fn();
       }),
-      subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+      subscribeLive: (_chatId: ChatId, next: (chatId: ChatId, event: SourceLiveEvent) => void) => {
         subscriptions += 1;
         latest = next;
         const sent = typeof tail === 'function' ? tail(subscriptions) : tail;

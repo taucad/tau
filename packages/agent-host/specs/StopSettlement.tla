@@ -47,6 +47,9 @@
 \* WP-11 (2026-11-26): `prepareInvocation` reads the chat's incrementally folded ledger, the host's (`ledgerOf`),
 \* instead of folding the log from empty. The fold is a left fold, so both ledgers are equal (`replayLog_append`,
 \* ChatLedgerProofs.lean); the corpus test compares them at every prefix. No action or correspondence changes.
+\* Branded ids ID2 (2026-12-14): `settledInvocation` and `prepareInvocation` type the attempt as a `ModelAttemptId`,
+\* and `prepareInvocation` parses the one it mints (`${runId}:${attempt}:${position}`, as before). Types and one parse
+\* only; no action or correspondence changes.
 EXTENDS Integers
 
 CONSTANTS Notice, Budget, Due, ImmediateCut, StartWaits, ResumeWaits, SettlesBy

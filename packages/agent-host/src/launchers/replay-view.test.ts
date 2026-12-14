@@ -8,6 +8,7 @@ import { parseReplayEventLogBytes } from '#log/serialization.js';
 import { foldClassifiedChatLedger } from '#log/chat-ledger.js';
 import { invalidHistoryFixtures } from '#log/invalid-history.fixture.js';
 import { createEventLogAppender } from '#log/event-log-appender.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 vi.mock('#log/serialization.js', async (original) => {
   const actual = await original<typeof SerializationModule>();
@@ -92,12 +93,14 @@ describe('byte-validated replay view', () => {
       expect(await view.log.messages()).toEqual(await canonical.messages());
       expect(view.sourceHealth.historyIntact).toBe(await canonical.historyIntact());
       expect(view.ledger.position.cursor).toBe(3);
-      expect(view.projectionBatch({ chatId: 'chat', cursor: 0, limit: 16, maxBytes: 100_000 }).facts).toHaveLength(3);
+      expect(
+        view.projectionBatch({ chatId: testChatId('chat'), cursor: 0, limit: 16, maxBytes: 100_000 }).facts,
+      ).toHaveLength(3);
       const singleRows = [0, 1, 2].flatMap(
-        (cursor) => view.projectionBatch({ chatId: 'chat', cursor, limit: 1, maxBytes: 100_000 }).facts,
+        (cursor) => view.projectionBatch({ chatId: testChatId('chat'), cursor, limit: 1, maxBytes: 100_000 }).facts,
       );
       expect(singleRows).toEqual(
-        view.projectionBatch({ chatId: 'chat', cursor: 0, limit: 16, maxBytes: 100_000 }).facts,
+        view.projectionBatch({ chatId: testChatId('chat'), cursor: 0, limit: 16, maxBytes: 100_000 }).facts,
       );
     } finally {
       await canonical.close();
@@ -133,7 +136,8 @@ describe('byte-validated replay view', () => {
         // Deliberately exercise runtime mutation available through a readonly public reference.
         Reflect.set(event.message, 'content', 'exposed mutation');
       } else {
-        const fact = first.projectionBatch({ chatId: 'chat', cursor: 0, limit: 16, maxBytes: 100_000 }).facts[0];
+        const fact = first.projectionBatch({ chatId: testChatId('chat'), cursor: 0, limit: 16, maxBytes: 100_000 })
+          .facts[0];
         if (fact?.classification !== 'known' || fact.effect.type !== 'message.appended') {
           throw new Error('Expected an appended message fact');
         }

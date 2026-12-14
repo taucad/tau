@@ -54,6 +54,7 @@ import type { HostEvidence } from '@taucad/agent-observability/host-evidence';
 import { desktopChatObserver, desktopHostBuild } from '#services-host-evidence.js';
 import { createGatewayModelTransport } from '@taucad/agent-host';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 import type { GatewayHostLabels } from '@taucad/agent-host/wire';
 import {
   acpModelProbeTimeout,
@@ -1964,10 +1965,12 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
             agentHostRatingAnswered?.(requestId, rated);
           }
         };
+        /* The page's chat id is parsed here, where it enters the host: one that is no chat id is never rated. */
+        const ratedChat = chatIdSchema.safeParse(chatId);
         if (
           typeof ratedProject !== 'string' ||
           (ratedCopy !== undefined && typeof ratedCopy !== 'string') ||
-          typeof chatId !== 'string' ||
+          !ratedChat.success ||
           typeof runId !== 'string' ||
           (value !== 'positive' && value !== 'negative') ||
           typeof at !== 'number'
@@ -1984,7 +1987,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         const rateAndAnswer = async (): Promise<void> => {
           let rated: 'held' | 'pending' = 'pending';
           try {
-            rated = (await evidence.rate({ chatId, runId, value, at })) === 'held' ? 'held' : 'pending';
+            rated = (await evidence.rate({ chatId: ratedChat.data, runId, value, at })) === 'held' ? 'held' : 'pending';
           } catch {
             /* Unsettled: the page delivers it again. */
           }

@@ -51,6 +51,7 @@ import type {
   ModelTransport,
   ToolRegistry,
 } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 /** A registry whose `read_file` answers with the given body. */
 const registryReading = (body: string): ToolRegistry => ({
@@ -223,7 +224,7 @@ const runChat = async (turns: readonly Turn[]): Promise<ChatRun> => {
     const prompt = turn.staticPrompt ?? staticPrompt;
     // oxlint-disable-next-line no-await-in-loop -- turns are sequential by nature.
     const session = await createAgentSession({
-      chatId: 'chat-t1',
+      chatId: testChatId('chat-t1'),
       runId: turn.runId,
       leaderEpoch: 'epoch-1',
       systemPrompt: `${prompt}\n\n${dynamicPrompt}`,
@@ -977,7 +978,7 @@ describe('committed turn contexts in the durable log', () => {
   it('should commit each turn with the context it ran with, so a later run reads it back byte for byte', async () => {
     const file = createMemoryEventLogFile();
     const session = await createAgentSession({
-      chatId: 'chat-t1',
+      chatId: testChatId('chat-t1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: staticPrompt,

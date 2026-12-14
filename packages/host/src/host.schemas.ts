@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
+import type { ChatId, ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 
 export const pairingResponseSchema = z.object({
   deviceCode: z.string().min(16),
@@ -97,7 +97,7 @@ export type HostControlOutbound =
       readonly v: 1;
       readonly type: 'run';
       readonly runId: string;
-      readonly chatId: string;
+      readonly chatId: ChatId;
       readonly state: HostRunState;
       readonly updatedAt: string;
     }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserChatStore } from '#browser.js';
 import { chatStoreBinding } from '#launchers/chat-store.js';
 import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const logPath = '.tau/chats/chat/events.jsonl';
 const lockPath = `${logPath}.lock`;
@@ -79,7 +80,7 @@ const open = async (
       build: 'build',
       log: { kind: 'provider', fileSystem: createFileSystem(files, mtimes, hold) },
     }),
-  ).openWriter('chat');
+  ).openWriter(testChatId('chat'));
 
 const nodeMarker = encode('4242\n/projects/p/.tau/chats/chat/events.jsonl\n');
 

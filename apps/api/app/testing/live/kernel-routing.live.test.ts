@@ -52,6 +52,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { loadWorkspaceKernelRows } from '#testing/live/workspace-modules.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * AKS-S1, the kernel routing spike (blueprint Appendix E). Runs the development corpus through the production CAD
@@ -290,7 +291,7 @@ describe.skipIf(runnable.length === 0)(
         record = handler.record;
         const session = await createLiveSession({
           gateway,
-          chatId,
+          chatId: chatIdSchema.parse(chatId),
           runId: `${chatId}-run-1`,
           leaderEpoch: `${chatId}-epoch-1`,
           systemPrompt: withKernelText(
@@ -339,7 +340,7 @@ describe.skipIf(runnable.length === 0)(
         const chatId = `kr-po-${testCase.id}-${Math.random().toString(36).slice(2, 8)}`;
         const session = await createLiveSession({
           gateway,
-          chatId,
+          chatId: chatIdSchema.parse(chatId),
           runId: `${chatId}-run-1`,
           leaderEpoch: `${chatId}-epoch-1`,
           systemPrompt: promptOnlySystemPrompt(testCase),

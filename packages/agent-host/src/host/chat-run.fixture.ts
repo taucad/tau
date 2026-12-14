@@ -12,8 +12,10 @@ import { emptyChatLedger, foldChatLedger, gateRows, stampRows } from '#log/chat-
 import type { ChatLedger, LogRowBody } from '#log/chat-ledger.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import type { CommandId } from '#wire/ids.js';
+import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 
-export const chatId = 'chat-1';
+export const chatId = testChatId('chat-1');
 
 /**
  * A `run.lifecycle` body; M1's extra fields ride the loose row.
@@ -28,23 +30,25 @@ export const lifecycle = (state: string, fields: Readonly<Record<string, unknown
 
 /** One command event per verb, framed as M1 reads it. */
 export const commands = {
-  start: (commandId: string, runId = 'run-1') =>
+  start: (commandId: CommandId, runId = testRunId('run-1')) =>
     ({
       type: 'start',
       commandId,
       payload: { chatId, runId, trigger: 'submit', message: { id: `turn-${runId}`, role: 'user', content: 'Hello.' } },
     }) as const,
-  resume: (commandId: string, runId = 'run-1') => ({ type: 'resume', commandId, payload: { chatId, runId } }) as const,
-  cancel: (commandId: string, runId = 'run-1') => ({ type: 'cancel', commandId, payload: { chatId, runId } }) as const,
-  steer: (commandId: string, runId = 'run-1') =>
+  resume: (commandId: CommandId, runId = testRunId('run-1')) =>
+    ({ type: 'resume', commandId, payload: { chatId, runId } }) as const,
+  cancel: (commandId: CommandId, runId = testRunId('run-1')) =>
+    ({ type: 'cancel', commandId, payload: { chatId, runId } }) as const,
+  steer: (commandId: CommandId, runId = testRunId('run-1')) =>
     ({ type: 'steer', commandId, payload: { chatId, runId, message: 'Also this.' } }) as const,
-  interrupt: (commandId: string, runId = 'run-1') =>
+  interrupt: (commandId: CommandId, runId = testRunId('run-1')) =>
     ({
       type: 'interrupt',
       commandId,
       payload: { chatId, runId, interruptId: 'interrupt-1', kind: 'approval', prompt: 'May I?' },
     }) as const,
-  'resolve-interrupt': (commandId: string, runId = 'run-1') =>
+  'resolve-interrupt': (commandId: CommandId, runId = testRunId('run-1')) =>
     ({
       type: 'resolve-interrupt',
       commandId,

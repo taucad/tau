@@ -6,12 +6,13 @@ import type { FinancialActivityKind } from '@taucad/billing';
 import type { HostLabels, ModelInvocationService, ModelProviderWire, TurnTelemetry } from '#model-invocation.types.js';
 import { modelInvocationServiceKey } from '#model-invocation.types.js';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
+import type { ModelAttemptId } from '@taucad/agent-host/wire';
 
 export type LlmGatewayRelayInput = {
   readonly provider: ModelProviderWire;
   readonly body: unknown;
   readonly principalId: string;
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   readonly reply: FastifyReply;
   readonly signal: AbortSignal;
   readonly anthropicVersion?: string;

@@ -12,6 +12,9 @@ import { answersPath, parseQuestionsFile, questionsPath, serializeAnswersFile } 
 
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { placementOver, scriptedTransport } from '#registry/tau-host.fixture.js';
+import { chatIdSchema, generateRunId } from '@taucad/agent-host/wire';
+
+const runQuestionsRunId = generateRunId();
 
 /** A project filesystem that remembers what the tools write. */
 const memoryFileSystem = (files: Map<string, string>): RpcFileSystem => ({
@@ -53,7 +56,7 @@ const memoryFileSystem = (files: Map<string, string>): RpcFileSystem => ({
   },
 });
 
-const chatId = 'chat_questions';
+const chatId = chatIdSchema.parse('chat_questions');
 const question = {
   id: 'wall-material',
   header: 'Material',
@@ -126,7 +129,7 @@ describe('ask_questions through createTauAgentHost', () => {
     try {
       await host.admit({
         chatId,
-        runId: 'run-questions',
+        runId: runQuestionsRunId,
         trigger: 'submit',
         message: { id: 'turn-questions', role: 'user', content: 'Design an enclosure for my printer.' },
       });

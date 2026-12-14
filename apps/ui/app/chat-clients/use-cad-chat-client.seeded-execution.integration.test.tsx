@@ -28,6 +28,10 @@ import type { HostCommand } from '@taucad/agent-host/wire';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -154,7 +158,7 @@ vi.mock('#hooks/use-cad-agent-config.js', async (importOriginal) => ({
   awaitAgentHostAvailability: async () => ({ status: 'available', durability: 'exclusive-append' }),
 }));
 
-const chatId = 'chat_seeded';
+const chatId = testChatId('chat_seeded');
 
 const pendingUserMessage: MyUIMessage = {
   id: 'msg_seeded_pending',
@@ -170,7 +174,7 @@ const buildSeededRow = (activeExecution: CadAgentExecution | undefined): ChatEnt
   messages: [pendingUserMessage],
   ...(activeExecution === undefined ? {} : { activeExecution }),
   startupRequest: {
-    id: 'req_seeded',
+    id: examplePrefixedId(idPrefix.request, 'seeded'),
     kind: 'regenerate-tail',
     messageId: pendingUserMessage.id,
     source: 'homepage-initial-message',
@@ -271,8 +275,8 @@ describe('seeded first turn execution', () => {
 
     expect(command).toMatchObject({
       type: 'start',
-      commandId: 'req_seeded',
-      payload: { runId: 'req_seeded', trigger: 'submit', config: { agent: { kind: 'acp', id: 'codex' } } },
+      commandId: startCommandIdOf(testRunId('seeded')),
+      payload: { runId: testRunId('seeded'), trigger: 'submit', config: { agent: { kind: 'acp', id: 'codex' } } },
     });
     /* V12: the agent selection *and* the CAD context the client composed —
      * without it the daemon prompts an agent that knows no kernel at all. No
@@ -289,8 +293,8 @@ describe('seeded first turn execution', () => {
 
     expect(command).toMatchObject({
       type: 'start',
-      commandId: 'req_seeded',
-      payload: { runId: 'req_seeded', trigger: 'submit', config: { model: { id: 'openai-gpt-5.5' } } },
+      commandId: startCommandIdOf(testRunId('seeded')),
+      payload: { runId: testRunId('seeded'), trigger: 'submit', config: { model: { id: 'openai-gpt-5.5' } } },
     });
     expect(JSON.stringify(command)).not.toContain(cookieModelId);
   });

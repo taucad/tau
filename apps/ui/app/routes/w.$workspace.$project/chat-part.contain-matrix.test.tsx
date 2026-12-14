@@ -118,7 +118,11 @@ vi.mock('#components/chat/chat-message-queue.js', () => ({ ChatMessageQueue: () 
 vi.mock('#components/chat/chat-question-queue.js', () => ({ ChatQuestionQueue: () => null }));
 vi.mock('#components/chat/chat-credits-notice.js', () => ({ ChatCreditsNotice: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-residual.js', () => ({ ChatResidual: () => null }));
-vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({ ChatMessagePlanning: () => null }));
+vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
+  ChatMessagePlanning: () => null,
+  useChatActivity: () => ({ cue: undefined, placement: { at: 'none' }, startedAt: undefined }),
+  ChatMessageFailedLiveLine: () => null,
+}));
 vi.mock('#routes/w.$workspace.$project/chat-revision-marker.js', () => ({ ChatRevisionMarker: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-turn-ending.js', () => ({ ChatTurnEnding: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({

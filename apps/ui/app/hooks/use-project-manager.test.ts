@@ -59,6 +59,7 @@ import type { ProjectNameInput } from '#chat-clients/use-project-name-client.js'
 import { sha256Bytes } from '@taucad/utils/hash';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
+import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
 
 const keyWcRowgonefromstore00000 = routeKeyFixture('wc_rowgonefromstore00000');
 
@@ -124,7 +125,7 @@ const liveWorkspaceDiscovery: ProjectDiscoveryResult = {
     },
   ],
 };
-const operationId = 'req_aaaaaaaaaaaaaaaaaaaaa';
+const operationId = testOperationId('create');
 const phaseOrder: string[] = [];
 let manifestBytes = serializeProjectManifest(projectToManifest(createProjectFixture(fakeProject)));
 
@@ -701,7 +702,7 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   },
 };
 const pendingPermanentDelete: Extract<PendingProjectOperation, { kind: 'permanent-delete' }> = {
-  operationId: 'req_bbbbbbbbbbbbbbbbbbbbb',
+  operationId: testOperationId('delete'),
   kind: 'permanent-delete',
   projectId: fakeProjectId,
   storage: {
@@ -3736,7 +3737,7 @@ describe('useProjectManager.createProject', () => {
 
   /* W7 (charter D12): a staged import's journal holds its locator, and the commit moves the staging in. */
   it('journals a staged import by its locator and commits it from the staging', async () => {
-    const staged = { ...pendingCreate, files: {}, staging: { operationId: 'req_staged' } };
+    const staged = { ...pendingCreate, files: {}, staging: { operationId: testOperationId('staged') } };
     mockPrepareProjectCreation.mockImplementationOnce(async () => {
       phaseOrder.push('pending');
       return staged;
@@ -3758,17 +3759,21 @@ describe('useProjectManager.createProject', () => {
         files: {},
         origin: 'zip',
         location: target.location,
-        staging: { operationId: 'req_staged', carriesWorkbenchLayout: true },
+        staging: { operationId: testOperationId('staged'), carriesWorkbenchLayout: true },
       }),
     );
 
     const prepared = mockPrepareProjectCreation.mock.calls.at(-1)?.[0] as unknown as Record<string, unknown>;
-    expect(prepared['staging']).toStrictEqual({ operationId: 'req_staged' });
+    expect(prepared['staging']).toStrictEqual({ operationId: testOperationId('staged') });
     expect(prepared['seedWorkbench']).toBe(false);
     /* A6: the only file the create adds is the record its first open mints the Start version from. */
     expect(prepared['files']).toStrictEqual({ [startRecordPath]: { content: serializeStartRecord('zip') } });
     expect(mockCommitPendingProjectDirectory).toHaveBeenLastCalledWith(
-      expect.objectContaining({ files: {}, staging: { operationId: 'req_staged' }, scope: { backend: 'opfs' } }),
+      expect.objectContaining({
+        files: {},
+        staging: { operationId: testOperationId('staged') },
+        scope: { backend: 'opfs' },
+      }),
     );
   });
 
@@ -3853,7 +3858,12 @@ describe('useProjectManager.createProject', () => {
     const authored = new TextEncoder().encode(
       JSON.stringify({ ...manifest, ...(declares ? { syncChats: true } : { name: 'Renamed' }) }, undefined, 4),
     );
-    const staged = { ...pendingCreate, files: {}, staging: { operationId: 'req_staged' }, manifestBytes: authored };
+    const staged = {
+      ...pendingCreate,
+      files: {},
+      staging: { operationId: testOperationId('staged') },
+      manifestBytes: authored,
+    };
     mockPrepareProjectCreation.mockImplementationOnce(async () => staged);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     const target = await result.current.prepareImportStaging('Gear Box', { kind: 'home' });
@@ -3863,7 +3873,7 @@ describe('useProjectManager.createProject', () => {
         project: fakeProject,
         files: {},
         location: target.location,
-        staging: { operationId: 'req_staged', manifestBytes: authored },
+        staging: { operationId: testOperationId('staged'), manifestBytes: authored },
       }),
     );
 
@@ -3877,15 +3887,19 @@ describe('useProjectManager.createProject', () => {
 
   /* W7: where a rename copies, an import is written into its project directory, and the create commits there. */
   it('creates an in-place import in the directory it was staged into, and names the stagings the journal owns', async () => {
-    const owner = { ...pendingCreate, operationId: 'op_owner', staging: { operationId: 'req_owned' } };
+    const owner = {
+      ...pendingCreate,
+      operationId: testOperationId('owner'),
+      staging: { operationId: testOperationId('owned') },
+    };
     mockGetPendingProjectOperations.mockResolvedValue([owner]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     const target = await result.current.prepareImportStaging('Gear', { kind: 'home' });
 
-    expect(target.owned).toStrictEqual(['req_owned']);
-    expect(await result.current.ownsImportStaging('req_owned')).toBe(true);
-    expect(await result.current.ownsImportStaging('req_other')).toBe(false);
+    expect(target.owned).toStrictEqual([testOperationId('owned')]);
+    expect(await result.current.ownsImportStaging(testOperationId('owned'))).toBe(true);
+    expect(await result.current.ownsImportStaging(testOperationId('other'))).toBe(false);
 
     mockGetPendingProjectOperations.mockResolvedValue([]);
     await act(async () =>
@@ -3893,7 +3907,7 @@ describe('useProjectManager.createProject', () => {
         project: { name: 'Gear', description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } },
         files: {},
         location: target.location,
-        staging: { operationId: 'req_in_place', providerBasePath: 'staged-here' },
+        staging: { operationId: testOperationId('inplace'), providerBasePath: 'staged-here' },
       }),
     );
 
@@ -5124,7 +5138,7 @@ describe('useProjectManager.createProject', () => {
     /* Each creation journals its own minted key, which its commit must register (W7). */
     mockPrepareProjectCreation.mockImplementation(async (input) => ({
       ...pendingCreate,
-      operationId: input.storage.backend === 'webaccess' ? 'req_disk' : 'req_home',
+      operationId: input.storage.backend === 'webaccess' ? testOperationId('disk') : testOperationId('home'),
       library: { ...pendingCreate.library, workingCopyId: input.workingCopyId },
       ...input.storage,
     }));
@@ -6098,6 +6112,51 @@ describe('useProjectManager.createProject', () => {
     expect(mockCompletePending).toHaveBeenCalledWith(operationId);
     await expect(result.current.getProjectListing()).resolves.toMatchObject({ recoveries: [] });
   });
+
+  /* Branded ids ID2 (R6, OQ-B5): an operation journaled before operations had their own prefix holds a request id. Its
+   * row is refused, not migrated: it lists as failed and discardable, its replay touches nothing, and the journal read
+   * and the other rows go on: another project's row journaled beside it still commits. */
+  const besideProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
+  const rowBesideLegacy: PendingProjectOperation = {
+    ...pendingCreate,
+    operationId: testOperationId('beside'),
+    projectId: besideProjectId,
+    providerBasePath: 'other-project',
+    library: migratedLibraryState(besideProjectId, { lastActivityAt: 10 }),
+  };
+  it.each([
+    ['a create', { ...pendingCreate, operationId: 'req_aaaaaaaaaaaaaaaaaaaaa' }],
+    ['a staged import', { ...pendingCreate, files: {}, staging: { operationId: 'req_staged' } }],
+    ['a permanent delete', { ...pendingPermanentDelete, operationId: 'req_bbbbbbbbbbbbbbbbbbbbb' }],
+  ] satisfies ReadonlyArray<readonly [string, PendingProjectOperation]>)(
+    'refuses %s journaled under the request prefix, lists it as failed and discards it',
+    async (_name, legacy) => {
+      mockGetPendingProjectOperations.mockResolvedValue([legacy, rowBesideLegacy]);
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+      await result.current.getProjectListing();
+      await vi.waitFor(() => {
+        expect(mockCompletePending).toHaveBeenCalledWith(rowBesideLegacy.operationId);
+      });
+      await vi.waitFor(async () => {
+        await expect(result.current.getProjectListing()).resolves.toMatchObject({
+          recoveries: [{ operationId: legacy.operationId, status: 'failed', reason: 'local-state-error' }],
+        });
+      });
+      expect(mockCommitPendingProjectDirectory).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ projectId: besideProjectId }),
+      );
+      expect(mockPermanentlyDeleteProjectDirectory).not.toHaveBeenCalled();
+      expect(mockCompletePending).toHaveBeenCalledExactlyOnceWith(rowBesideLegacy.operationId);
+      mockCompletePending.mockClear();
+
+      mockGetPendingProjectOperations.mockResolvedValue([]);
+      await act(async () => result.current.discardRecovery(legacy.operationId));
+
+      expect(mockCompletePending).toHaveBeenCalledExactlyOnceWith(legacy.operationId);
+      await expect(result.current.getProjectListing()).resolves.toMatchObject({ recoveries: [] });
+    },
+  );
 
   it('reports whether the trash mutation actually happened', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });

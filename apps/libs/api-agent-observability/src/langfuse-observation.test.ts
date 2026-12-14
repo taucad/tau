@@ -23,6 +23,7 @@ import { providerAttemptEvidence, providerContentEvidence } from '#model-invocat
 import type { ObservedAttempt } from '#model-invocation-evidence.js';
 import type { ObservedSettlement } from '@taucad/api-billing';
 import { evidenceKeys } from '@taucad/agent-observability/identity';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 import { generationSettlementKey, settledGenerationKey, settlementEvidence, settles } from '#settlement-evidence.js';
 
 const pseudonym = pseudonymKey(Uint8Array.from(randomBytes(32)));
@@ -121,9 +122,10 @@ const factOf = (evidence: Evidence): FinancialFact => {
   return fact;
 };
 
-const row = (sequence: number) => ({ chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence });
+const hostChat = chatIdSchema.parse('chat-1');
+const row = (sequence: number) => ({ chatId: hostChat, leaderEpoch: 'epoch-a', sequence });
 const hostRun = (change: Partial<ProjectedRun> = {}): ProjectedRun => ({
-  chatId: 'chat-1',
+  chatId: hostChat,
   runId: 'run-1',
   termination: 'completed',
   tools: [],

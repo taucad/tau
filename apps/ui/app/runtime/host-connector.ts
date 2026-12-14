@@ -57,6 +57,7 @@ import type { ChatRatings, RatingAnswer, RatingDelivery } from '#services/chat-r
 import { resolveCatalogModel } from '#hooks/use-models.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
+import { hostChatIdOf } from '#services/agent-chat-id.js';
 
 /**
  * The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. A store without
@@ -271,14 +272,20 @@ export const hostConnectorCallback =
               return 'background-window';
             }
           }
-          return readBrowserRunStoppability(routeKey, chatId);
+          /* A chat stored under an id the agent host refuses has no run a host could hold. */
+          const hostChatId = hostChatIdOf(chatId);
+          return hostChatId === undefined ? 'background-window' : readBrowserRunStoppability(routeKey, hostChatId);
         },
         /* Only a browser host hears what this page showed (T10); a run on a daemon is not timed. */
         presented: async (chatId, runId, at) => {
           try {
             const stored = await chatSessions.getChatHostSettings({ routeKey, chatId });
-            if (daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined) {
-              await noteBrowserRunPresented({ projectId: routeKey, chatId, runId, at });
+            const hostChatId = hostChatIdOf(chatId);
+            if (
+              hostChatId !== undefined &&
+              daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined
+            ) {
+              await noteBrowserRunPresented({ projectId: routeKey, chatId: hostChatId, runId, at });
             }
           } catch {
             /* A lost time is only a missing presentation fact. */

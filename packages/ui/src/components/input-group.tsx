@@ -42,7 +42,7 @@ function InputGroup({
   onClick,
   ...props
 }: React.ComponentProps<'div'> & {
-  /** Its drawn height at phone width: `chrome` (44px) or `control` (36px). Defaults to its container's, else `control`. */
+  /** Its phone-width slot: `chrome` or `control`; both draw the one 36px field. Defaults to its container's, else `control`. */
   readonly controlSize?: ControlSize;
   /** Its drawn height from `md` up, on the field scale: `default` (32px) or `dense` (28px under a fine pointer). */
   readonly fieldSize?: FieldSize;

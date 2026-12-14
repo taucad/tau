@@ -18,6 +18,8 @@ import { createEventLogAppender } from '#log/event-log-appender.js';
 import { followChat } from '#log/follow-chat.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ToolRegistry } from '#waist/ports.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { ChatId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
@@ -37,12 +39,17 @@ const deadPid = (): number => {
 };
 
 /** A workspace whose chat holds a run a previous process left `running`. */
-const seedRunningChat = async (chatId: string): Promise<{ readonly root: string; readonly logPath: string }> => {
+const seedRunningChat = async (chatId: ChatId): Promise<{ readonly root: string; readonly logPath: string }> => {
   const root = await mkdtemp(join(tmpdir(), 'tau-node-leadership-'));
   roots.push(root);
   const directory = join(root, '.tau', 'chats', chatId);
   await mkdir(directory, { recursive: true });
-  const base = { version: 1, leaderEpoch: 'previous-term', recordedAt: new Date().toISOString(), runId: 'run-1' };
+  const base = {
+    version: 1,
+    leaderEpoch: 'previous-term',
+    recordedAt: new Date().toISOString(),
+    runId: testRunId('run-1'),
+  };
   const rows = [
     { ...base, sequence: 0, epoch: 1, type: 'run.lifecycle', state: 'admitted' },
     {
@@ -75,7 +82,7 @@ const launch = (workspaceRoot: string): AgentLauncher => {
 };
 
 /** Wait for the chat's log to hold a terminal row, reading as a viewer would. */
-const terminalRow = async (launcher: AgentLauncher, chatId: string): Promise<AgentLogEvent | undefined> => {
+const terminalRow = async (launcher: AgentLauncher, chatId: ChatId): Promise<AgentLogEvent | undefined> => {
   for await (const page of followChat(async (input) => launcher.read(input), chatId, {
     signal: AbortSignal.timeout(2000),
   })) {
@@ -91,19 +98,19 @@ const terminalRow = async (launcher: AgentLauncher, chatId: string): Promise<Age
 describe('Node leadership', () => {
   /* RH-A3 (Node): the holder's process died; its lock marker names a dead pid and the kernel released its lock. */
   it('should take a chat over after its holding process dies', async () => {
-    const { root, logPath } = await seedRunningChat('chat-dead');
+    const { root, logPath } = await seedRunningChat(testChatId('chat-dead'));
     await writeFile(`${logPath}.lock`, `${String(deadPid())}\n${logPath}\n`, 'utf8');
 
-    const terminal = await terminalRow(launch(root), 'chat-dead');
+    const terminal = await terminalRow(launch(root), testChatId('chat-dead'));
 
     // The claim abandoned the run as its term's first append, one epoch above the dead holder's (I13, D5).
-    expect(terminal).toMatchObject({ type: 'run.lifecycle', state: 'failed', runId: 'run-1', epoch: 2 });
+    expect(terminal).toMatchObject({ type: 'run.lifecycle', state: 'failed', runId: testRunId('run-1'), epoch: 2 });
     expect(terminal?.leaderEpoch).not.toBe('previous-term');
   });
 
   /* RH-S3: a writer whose view predates a restart's claim — here an older build that holds no lock — writes nothing. */
   it("should refuse the previous process's append after a restart claims", async () => {
-    const { root, logPath } = await seedRunningChat('chat-restart');
+    const { root, logPath } = await seedRunningChat(testChatId('chat-restart'));
     const previous = await createEventLogAppender({
       read: async () => new Uint8Array(await readFile(logPath)),
       append: async (bytes) => appendFile(logPath, bytes),
@@ -116,7 +123,7 @@ describe('Node leadership', () => {
       close: async () => undefined,
     });
 
-    const claimed = await terminalRow(launch(root), 'chat-restart');
+    const claimed = await terminalRow(launch(root), testChatId('chat-restart'));
     expect(claimed).toMatchObject({ state: 'failed', epoch: 2 });
     const before = await readFile(logPath, 'utf8');
 
@@ -127,7 +134,7 @@ describe('Node leadership', () => {
         sequence: 3,
         epoch: 1,
         recordedAt: new Date().toISOString(),
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         type: 'run.lifecycle',
         state: 'completed',
       } as AgentLogEvent),
@@ -154,7 +161,7 @@ describe('Node leadership reconciliation', () => {
   it('should claim again while the claim is refused WRITER_LOCKED, until it opens', async () => {
     const { host, claim } = hostAnswering(['WRITER_LOCKED', 'WRITER_LOCKED', undefined]);
     const port = createNodeLeadership(host, delays);
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     await vi.waitFor(() => {
       expect(claim).toHaveBeenCalledTimes(3);
     });
@@ -171,7 +178,7 @@ describe('Node leadership reconciliation', () => {
         claimRefusalRetry: 30,
       },
     );
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     await vi.waitFor(() => {
       expect(claim.mock.calls.length).toBeGreaterThan(1);
     });
@@ -199,7 +206,7 @@ describe('Node leadership reconciliation', () => {
         claimRefusalRetry: 30,
       },
     );
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     await vi.waitFor(() => {
       expect(claim).toHaveBeenCalledTimes(3);
     });
@@ -214,14 +221,14 @@ describe('Node leadership reconciliation', () => {
     const host = {
       claim,
       writing: () => false,
-      claimEnded: (chatId: string) => ended.push(`${chatId}@${String(claim.mock.calls.length)}`),
+      claimEnded: (chatId: ChatId) => ended.push(`${chatId}@${String(claim.mock.calls.length)}`),
     } as unknown as LeadershipHost;
     const port = createNodeLeadership(host, delays);
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     await vi.waitFor(() => {
       expect(ended).toEqual(['chat-1@1']);
     });
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     await vi.waitFor(() => {
       expect(ended).toEqual(['chat-1@1', 'chat-1@2']);
     });
@@ -231,7 +238,7 @@ describe('Node leadership reconciliation', () => {
   it('should not retry any other refusal', async () => {
     const { host, claim } = hostAnswering(['LOG_POISONED', undefined]);
     const port = createNodeLeadership(host, delays);
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     await port.close();
     expect(claim).toHaveBeenCalledTimes(1);
   });
@@ -249,8 +256,8 @@ describe('Node leadership reconciliation', () => {
       { claim, writing: () => false, claimEnded: () => undefined } as unknown as LeadershipHost,
       delays,
     );
-    port.reconcile('chat-1', { wait: true });
-    port.reconcile('chat-1', { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
+    port.reconcile(testChatId('chat-1'), { wait: true });
     expect(claim).toHaveBeenCalledTimes(1);
     const closing = port.close();
     expect(await Promise.race([closing.then(() => 'closed'), pause(20).then(() => 'waiting')])).toBe('closed');
@@ -261,7 +268,7 @@ describe('Node leadership reconciliation', () => {
 
   /* H32: a second process on the project, refused by the live writer that drives the run, reports no takeover. */
   it("should not report a takeover of a run another process's live writer holds", async () => {
-    const { root, logPath } = await seedRunningChat('chat-held');
+    const { root, logPath } = await seedRunningChat(testChatId('chat-held'));
     const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
     try {
       /* The marker names the log by its real path, as the writer that holds it records it. */
@@ -277,8 +284,8 @@ describe('Node leadership reconciliation', () => {
       launchers.push(launcher);
       const answer = await launcher.execute({
         type: 'attach',
-        commandId: 'attach-1',
-        payload: { chatId: 'chat-held' },
+        commandId: testCommandId('attach-1'),
+        payload: { chatId: testChatId('chat-held') },
       });
       expect(answer).toMatchObject({ status: 'applied', details: { takeover: false } });
       /* HA0's `claim.refused`: the refusal reaches the launcher's observer. */

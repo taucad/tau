@@ -5,6 +5,7 @@
  */
 import { unsettledLogRun } from '@taucad/agent-host';
 import { leaseChatLogs } from '@taucad/agent-host/browser';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 import type { Chat } from '@taucad/chat';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
@@ -34,7 +35,12 @@ export const leaseSettledChatLogs = async (
 ): Promise<SettledChatLogsLease> => {
   const { routeKey, chats, readLog } = input;
   /* `@taucad/agent-host` names the lock's scope `projectId`; the page's writers fill it with the copy's route key. */
-  const lease = await leaseChatLogs({ projectId: routeKey, chatIds: chats.map((chat) => chat.id) });
+  /* A chat whose id does not parse as a chat id names no log a writer could hold, so it needs no lease; it is still read. */
+  const chatIds = chats.flatMap((chat) => {
+    const parsed = chatIdSchema.safeParse(chat.id);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const lease = await leaseChatLogs({ projectId: routeKey, chatIds });
   if (lease.status === 'led-elsewhere') {
     throw new Error(
       `${chatLabelOf(chats, lease.chatId)} is open in another tab or window. Close the project there before deleting it.`,

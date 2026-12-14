@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, JsonValue, UserProviderMessage } from '#log/event-types.js';
 import { observeOwnTurns, observeTurns } from '#log/turn-observation.js';
+import { testChatId, testModelAttemptId } from '#test/wire-ids.fixture.js';
 
-const chatId = 'chat-1';
+const chatId = testChatId('chat-1');
 const start = Date.parse('2026-10-29T00:00:00.000Z');
 
 type Body = AgentLogEvent extends infer Event
@@ -41,8 +42,13 @@ const toolTurn: Body[] = [
     context: { version: 1, systemPrompt: 'SYNTHETIC_SYSTEM', initialMessages: [], postCompactionMessages: [] },
   },
   { type: 'run.lifecycle', state: 'running', attempt: 1 },
-  { type: 'model.invocation-prepared', attemptId: 'inv-1', purpose: 'generation', modelId: 'fixture-model' },
-  { type: 'model.invocation-bound', attemptId: 'inv-1', operationId: 'op-1', status: 'pending' },
+  {
+    type: 'model.invocation-prepared',
+    attemptId: testModelAttemptId('inv-1'),
+    purpose: 'generation',
+    modelId: 'fixture-model',
+  },
+  { type: 'model.invocation-bound', attemptId: testModelAttemptId('inv-1'), operationId: 'op-1', status: 'pending' },
   {
     type: 'message.appended',
     message: {
@@ -66,7 +72,7 @@ const toolTurn: Body[] = [
   },
   {
     type: 'model.invocation-settled',
-    attemptId: 'inv-1',
+    attemptId: testModelAttemptId('inv-1'),
     outcome: 'settled',
     operationId: 'op-1',
     chargedCreditAtoms: '10',
@@ -98,7 +104,7 @@ describe('observeTurns', () => {
       revision: 'written',
       invocations: [
         {
-          attemptId: 'inv-1',
+          attemptId: testModelAttemptId('inv-1'),
           purpose: 'generation',
           modelId: 'fixture-model',
           binding: 'pending',
@@ -334,7 +340,12 @@ describe('observeTurns', () => {
       summarizerUsage: null,
     } as const;
     const rows = term('t1', [
-      { type: 'model.invocation-prepared', attemptId: 'inv-c', purpose: 'compaction', modelId: 'fixture-model' },
+      {
+        type: 'model.invocation-prepared',
+        attemptId: testModelAttemptId('inv-c'),
+        purpose: 'compaction',
+        modelId: 'fixture-model',
+      },
       {
         type: 'history.compacted',
         evictedMessageIds: ['m1', 'm2', 'm3'],
@@ -366,11 +377,26 @@ describe('observeTurns', () => {
     });
     const rows = term('t1', [
       input('call-0'),
-      { type: 'model.invocation-prepared', attemptId: 'inv-1', purpose: 'generation', modelId: 'fixture-model' },
+      {
+        type: 'model.invocation-prepared',
+        attemptId: testModelAttemptId('inv-1'),
+        purpose: 'generation',
+        modelId: 'fixture-model',
+      },
       input('call-1'),
-      { type: 'model.invocation-prepared', attemptId: 'inv-c', purpose: 'compaction', modelId: 'fixture-model' },
+      {
+        type: 'model.invocation-prepared',
+        attemptId: testModelAttemptId('inv-c'),
+        purpose: 'compaction',
+        modelId: 'fixture-model',
+      },
       input('call-2'),
-      { type: 'model.invocation-prepared', attemptId: 'inv-2', purpose: 'generation', modelId: 'fixture-model' },
+      {
+        type: 'model.invocation-prepared',
+        attemptId: testModelAttemptId('inv-2'),
+        purpose: 'generation',
+        modelId: 'fixture-model',
+      },
       input('call-3'),
     ]);
 

@@ -28,6 +28,7 @@ import type {
   ModelTransport,
   ToolRegistry,
 } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 type Call = { readonly id: string; readonly name: string; readonly input: JsonValue };
 
@@ -223,7 +224,7 @@ const startBatch = async (
   };
   const transport = scriptedTransport(calls);
   const session = await createAgentSession({
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     runId: 'run-1',
     leaderEpoch: 'epoch-1',
     systemPrompt: 'system',
@@ -630,7 +631,7 @@ describe('any response, any completion order', () => {
     };
     const transport = scriptedTransport(calls.map(({ id, name }) => ({ id, name, input: {} })));
     const session = await createAgentSession({
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       runId: 'run-1',
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',

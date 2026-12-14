@@ -107,11 +107,6 @@
   "app/components/project-library/cloud-project-preview.tsx": {
     "glyphs": 1
   },
-  "app/components/settings/general-settings.tsx": {
-    "overrides": 2,
-    "glyphs": 1,
-    "reason": "A select-style trigger at the settings value column's fixed width."
-  },
   "app/components/settings/machines-settings.tsx": {
     "overrides": 6
   },

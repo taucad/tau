@@ -16,6 +16,8 @@ import { createFakeShellProvider } from '@taucad/native-process-core/shell';
 
 import { createPermissionStore, permissionModeOfRun, recordShellCall } from '#permission-store.js';
 import type { PermissionLogEntry } from '#permission-store.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 let base = '';
 let directory = '';
@@ -53,41 +55,41 @@ describe('permission store (D19, D25)', () => {
     const store = createPermissionStore({ directory });
     expect(await store.defaultMode()).toBe('ask');
     await store.setDefaultMode('bypass');
-    expect(await store.modeOf(project, 'chat-unseeded')).toBe('ask');
+    expect(await store.modeOf(project, chatIdSchema.parse('chat-unseeded'))).toBe('ask');
   });
 
   it('copies the default into a new chat only at seed, and a later default change leaves it alone (A19)', async () => {
     const store = createPermissionStore({ directory });
-    expect(await store.seed(project, 'chat-1')).toBe('ask');
+    expect(await store.seed(project, chatIdSchema.parse('chat-1'))).toBe('ask');
     await store.setDefaultMode('bypass');
-    expect(await store.modeOf(project, 'chat-1')).toBe('ask');
-    expect(await store.seed(project, 'chat-2')).toBe('bypass');
+    expect(await store.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('ask');
+    expect(await store.seed(project, chatIdSchema.parse('chat-2'))).toBe('bypass');
     /* A second seed keeps the entry rather than re-copying the default. */
     await store.setDefaultMode('ask');
-    expect(await store.seed(project, 'chat-2')).toBe('bypass');
+    expect(await store.seed(project, chatIdSchema.parse('chat-2'))).toBe('bypass');
   });
 
   it('keys by the admitted root, so a project reusing another project id inherits nothing (A25)', async () => {
     const store = createPermissionStore({ directory });
-    await store.setChatMode(project, 'chat-1', 'bypass');
-    expect(await store.modeOf(project, 'chat-1')).toBe('bypass');
-    expect(await store.modeOf(copied, 'chat-1')).toBe('ask');
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
+    expect(await store.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('bypass');
+    expect(await store.modeOf(copied, chatIdSchema.parse('chat-1'))).toBe('ask');
   });
 
   it('canonicalises the root, so a symlinked spelling reads the same entry', async () => {
     const link = join(base, 'link');
     await symlink(project, link);
     const store = createPermissionStore({ directory });
-    await store.setChatMode(link, 'chat-1', 'bypass');
-    expect(await store.modeOf(project, 'chat-1')).toBe('bypass');
+    await store.setChatMode(link, chatIdSchema.parse('chat-1'), 'bypass');
+    expect(await store.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('bypass');
   });
 
   it('survives a restart, and keeps nothing in the project folder (A19)', async () => {
     const first = createPermissionStore({ directory });
-    await first.setChatMode(project, 'chat-1', 'bypass');
+    await first.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
     await first.setDefaultMode('bypass');
     const second = createPermissionStore({ directory });
-    expect(await second.modeOf(project, 'chat-1')).toBe('bypass');
+    expect(await second.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('bypass');
     expect(await second.defaultMode()).toBe('bypass');
     const file = JSON.parse(await readFile(join(directory, 'permission-modes.json'), 'utf8')) as Record<
       string,
@@ -102,37 +104,39 @@ describe('permission store (D19, D25)', () => {
     const path = join(directory, 'permission-modes.json');
     const onError = vi.fn();
     await writeFile(path, '{ not json');
-    expect(await createPermissionStore({ directory, onError }).modeOf(project, 'chat-1')).toBe('ask');
+    expect(await createPermissionStore({ directory, onError }).modeOf(project, chatIdSchema.parse('chat-1'))).toBe(
+      'ask',
+    );
     expect(onError).toHaveBeenCalledWith('permissions.store-unreadable', expect.any(String));
     await writeFile(
       path,
       JSON.stringify({ version: 2, defaultMode: 'bypass', chats: { [project]: { 'chat-1': 'bypass' } } }),
     );
     const foreign = createPermissionStore({ directory });
-    expect(await foreign.modeOf(project, 'chat-1')).toBe('ask');
+    expect(await foreign.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('ask');
     expect(await foreign.defaultMode()).toBe('ask');
     await writeFile(
       path,
       JSON.stringify({ version: 1, defaultMode: 'yolo', chats: { [project]: { 'chat-1': true } } }),
     );
     const tampered = createPermissionStore({ directory });
-    expect(await tampered.modeOf(project, 'chat-1')).toBe('ask');
+    expect(await tampered.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('ask');
     expect(await tampered.defaultMode()).toBe('ask');
   });
 
   it('treats `__proto__` as an ordinary chat id', async () => {
     const store = createPermissionStore({ directory });
-    await store.setChatMode(project, '__proto__', 'bypass');
-    expect(await store.modeOf(project, '__proto__')).toBe('bypass');
-    expect(await store.modeOf(project, 'constructor')).toBe('ask');
-    expect(await createPermissionStore({ directory }).modeOf(project, '__proto__')).toBe('bypass');
+    await store.setChatMode(project, chatIdSchema.parse('__proto__'), 'bypass');
+    expect(await store.modeOf(project, chatIdSchema.parse('__proto__'))).toBe('bypass');
+    expect(await store.modeOf(project, chatIdSchema.parse('constructor'))).toBe('ask');
+    expect(await createPermissionStore({ directory }).modeOf(project, chatIdSchema.parse('__proto__'))).toBe('bypass');
   });
 
   it('removes a deleted chat, so its entry never outlives it', async () => {
     const store = createPermissionStore({ directory });
-    await store.setChatMode(project, 'chat-1', 'bypass');
-    expect(await store.remove(project, 'chat-1')).toBe('ask');
-    expect(await store.modeOf(project, 'chat-1')).toBe('ask');
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
+    expect(await store.remove(project, chatIdSchema.parse('chat-1'))).toBe('ask');
+    expect(await store.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('ask');
     const file = JSON.parse(await readFile(join(directory, 'permission-modes.json'), 'utf8')) as {
       chats: Record<string, unknown>;
     };
@@ -142,36 +146,50 @@ describe('permission store (D19, D25)', () => {
   it('logs every change with who, when and from/to, and every seed and removal (A19)', async () => {
     const at = new Date('2026-10-24T21:00:00.000Z');
     const store = createPermissionStore({ directory, now: () => at });
-    await store.seed(project, 'chat-1');
-    await store.setChatMode(project, 'chat-1', 'bypass');
+    await store.seed(project, chatIdSchema.parse('chat-1'));
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
     await store.setDefaultMode('bypass');
-    await store.remove(project, 'chat-1');
+    await store.remove(project, chatIdSchema.parse('chat-1'));
     expect(await logOf()).toEqual([
-      { at: at.toISOString(), event: 'chat-seeded', projectRoot: project, chatId: 'chat-1', mode: 'ask' },
+      {
+        at: at.toISOString(),
+        event: 'chat-seeded',
+        projectRoot: project,
+        chatId: chatIdSchema.parse('chat-1'),
+        mode: 'ask',
+      },
       {
         at: at.toISOString(),
         event: 'mode-changed',
         scope: 'chat',
         projectRoot: project,
-        chatId: 'chat-1',
+        chatId: chatIdSchema.parse('chat-1'),
         from: 'ask',
         to: 'bypass',
         by: 'person',
       },
       { at: at.toISOString(), event: 'mode-changed', scope: 'default', from: 'ask', to: 'bypass', by: 'person' },
-      { at: at.toISOString(), event: 'chat-removed', projectRoot: project, chatId: 'chat-1', mode: 'bypass' },
+      {
+        at: at.toISOString(),
+        event: 'chat-removed',
+        projectRoot: project,
+        chatId: chatIdSchema.parse('chat-1'),
+        mode: 'bypass',
+      },
     ]);
   });
 
   it('serialises concurrent writes, so none is lost', async () => {
     const store = createPermissionStore({ directory });
     await Promise.all(
-      Array.from({ length: 20 }, async (_, index) => store.setChatMode(project, `chat-${String(index)}`, 'bypass')),
+      Array.from({ length: 20 }, async (_, index) =>
+        store.setChatMode(project, chatIdSchema.parse(`chat-${String(index)}`), 'bypass'),
+      ),
     );
     const reopened = createPermissionStore({ directory });
     for (let index = 0; index < 20; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- one read each.
-      expect(await reopened.modeOf(project, `chat-${String(index)}`)).toBe('bypass');
+      expect(await reopened.modeOf(project, chatIdSchema.parse(`chat-${String(index)}`))).toBe('bypass');
     }
   });
 });
@@ -186,7 +204,7 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
     outcome,
   });
 
-  const setup = (chats: ReadonlyMap<string, string>) => {
+  const setup = (chats: ReadonlyMap<string, ChatId>) => {
     const store = createPermissionStore({ directory });
     const provider = createFakeShellProvider(() => ({ status: 'started', stdout: 'ok\n', exit: { exitCode: 0 } }));
     const checkouts = new Map<string, ShellCheckout>([
@@ -218,14 +236,14 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
   };
 
   it('applies a switch from the next call, and a run with no chat reads Ask', async () => {
-    const { store, service, call } = setup(new Map([['run-1', 'chat-1']]));
+    const { store, service, call } = setup(new Map([['run-1', chatIdSchema.parse('chat-1')]]));
     const ask = Object.assign(
       vi.fn(async () => resolved('denied')),
       { recall: vi.fn(async () => undefined) },
     );
     expect(await service.run(call('run-1', ask))).toMatchObject({ status: 'not-started', code: 'access-denied' });
     expect(ask).toHaveBeenCalledTimes(1);
-    await store.setChatMode(project, 'chat-1', 'bypass');
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
     expect(await service.run(call('run-1', ask))).toMatchObject({
       status: 'completed',
       approval: { approvedBy: 'bypass', mode: 'bypass' },
@@ -233,7 +251,7 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
     expect(ask).toHaveBeenCalledTimes(1);
     /* A run the host cannot map to a chat never inherits that chat's Bypass. */
     expect(await service.run(call('run-orphan', ask))).toMatchObject({ status: 'not-started', code: 'access-denied' });
-    await store.setChatMode(project, 'chat-1', 'ask');
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'ask');
     expect(await service.run(call('run-1', ask))).toMatchObject({ status: 'not-started', code: 'access-denied' });
     const log = await logOf();
     const consulted = log.filter((entry) => entry.event === 'mode-consulted');
@@ -246,8 +264,8 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
   });
 
   it('spends a recalled Allow once under Bypass, and records it as the person’s (A25)', async () => {
-    const { store, service, call } = setup(new Map([['run-1', 'chat-1']]));
-    await store.setChatMode(project, 'chat-1', 'bypass');
+    const { store, service, call } = setup(new Map([['run-1', chatIdSchema.parse('chat-1')]]));
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
     const steps: string[] = [];
     let waiting: InterruptResolution | undefined = resolved('approved');
     const approve = Object.assign(
@@ -269,13 +287,13 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
       approval: { approvedBy: 'person', mode: 'bypass' },
     });
     /* Back to Ask: the spent answer is gone, so the identical request asks. */
-    await store.setChatMode(project, 'chat-1', 'ask');
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'ask');
     expect(await service.run(call('run-1', approve))).toMatchObject({ code: 'access-denied' });
     expect(steps).toEqual(['recall', 'recall', 'ask']);
   });
 
   it('a mode change while a request waits neither answers nor cancels it (A25)', async () => {
-    const { store, service, call } = setup(new Map([['run-1', 'chat-1']]));
+    const { store, service, call } = setup(new Map([['run-1', chatIdSchema.parse('chat-1')]]));
     const pending = Promise.withResolvers<InterruptResolution>();
     const approve = Object.assign(
       vi.fn(async () => pending.promise),
@@ -292,7 +310,7 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
     await vi.waitFor(() => {
       expect(approve).toHaveBeenCalledTimes(1);
     });
-    await store.setChatMode(project, 'chat-1', 'bypass');
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 20);
     });
@@ -302,7 +320,7 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
   });
 
   it('logs each finished call with the mode in force and who decided', async () => {
-    const { store, service, call } = setup(new Map([['run-1', 'chat-1']]));
+    const { store, service, call } = setup(new Map([['run-1', chatIdSchema.parse('chat-1')]]));
     const denied = await service.run(
       call(
         'run-1',
@@ -314,17 +332,17 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
     );
     await recordShellCall(store, {
       projectRoot: project,
-      chatId: 'chat-1',
+      chatId: chatIdSchema.parse('chat-1'),
       runId: 'run-1',
       toolCallId: 'call-run-1',
       widened: true,
       output: denied,
     });
-    await store.setChatMode(project, 'chat-1', 'bypass');
+    await store.setChatMode(project, chatIdSchema.parse('chat-1'), 'bypass');
     const granted = await service.run(call('run-1'));
     await recordShellCall(store, {
       projectRoot: project,
-      chatId: 'chat-1',
+      chatId: chatIdSchema.parse('chat-1'),
       runId: 'run-1',
       toolCallId: 'call-run-1',
       widened: true,

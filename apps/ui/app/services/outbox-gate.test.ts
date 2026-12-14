@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { isAfterRunUnseen, selectDepartingSend, selectOutboxGate, selectQueueStrip } from '#services/outbox-gate.js';
 import type { OutboxGateFacts, OutboxReadiness } from '#services/outbox-gate.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import type { RunId } from '@taucad/agent-host/wire';
 
 const entry = (id: string, extra: Partial<QueuedChatMessage> = {}): QueuedChatMessage => ({
   id,
-  requestId: `req_${id}`,
+  requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
   ...extra,
 });
@@ -14,13 +17,20 @@ const prepared = (id: string): QueuedChatMessage =>
   entry(id, {
     command: {
       type: 'start',
-      commandId: `req_${id}`,
-      payload: { chatId: 'chat', runId: `req_${id}`, trigger: 'submit', message: { id, role: 'user', parts: [] } },
+      commandId: startCommandIdOf(testRunId(id)),
+      payload: {
+        chatId: testChatId('chat'),
+        runId: testRunId(id),
+        trigger: 'submit',
+        message: { id, role: 'user', parts: [] },
+      },
     } as unknown as QueuedChatMessage['command'],
   });
 
-const steering = (id: string, runId: string): QueuedChatMessage =>
-  entry(id, { steer: { type: 'cancel', commandId: `steer_${id}`, payload: { chatId: 'chat', runId } } });
+const steering = (id: string, runId: RunId): QueuedChatMessage =>
+  entry(id, {
+    steer: { type: 'cancel', commandId: testCommandId(`steer_${id}`), payload: { chatId: testChatId('chat'), runId } },
+  });
 
 const ready: OutboxReadiness = {
   deliverable: true,
@@ -37,7 +47,7 @@ const facts = (overrides: Partial<OutboxGateFacts> = {}): OutboxGateFacts => ({
   caughtUp: true,
   readiness: ready,
   live: false,
-  run: { runId: 'old', phase: 'completed' },
+  run: { runId: testRunId('old'), phase: 'completed' },
   afterRunUnseen: false,
   withdrawing: undefined,
   ...overrides,
@@ -90,12 +100,12 @@ describe('selectOutboxGate', () => {
     },
     {
       name: 'a live run',
-      overrides: { run: { runId: 'live', phase: 'running' } },
+      overrides: { run: { runId: testRunId('live'), phase: 'running' } },
       expected: { kind: 'hold', reason: 'run-not-ended' },
     },
     {
       name: 'a paused run',
-      overrides: { run: { runId: 'live', phase: 'paused' } },
+      overrides: { run: { runId: testRunId('live'), phase: 'paused' } },
       expected: { kind: 'hold', reason: 'run-not-ended' },
     },
     {
@@ -110,12 +120,15 @@ describe('selectOutboxGate', () => {
     },
     {
       name: 'a stopped run',
-      overrides: { run: { runId: 'old', phase: 'cancelled' } },
+      overrides: { run: { runId: testRunId('old'), phase: 'cancelled' } },
       expected: { kind: 'hold', reason: 'run-not-ended' },
     },
     {
       name: 'a send made after the stopped run',
-      overrides: { items: [entry('a', { afterTerminalRunId: 'old' })], run: { runId: 'old', phase: 'cancelled' } },
+      overrides: {
+        items: [entry('a', { afterTerminalRunId: testRunId('old') })],
+        run: { runId: testRunId('old'), phase: 'cancelled' },
+      },
       expected: { kind: 'deliver', id: 'a' },
     },
     {
@@ -140,7 +153,7 @@ describe('selectOutboxGate', () => {
     },
     {
       name: 'a held send sent now',
-      overrides: { items: [{ ...steering('a', 'old'), held: true }] },
+      overrides: { items: [{ ...steering('a', testRunId('old')), held: true }] },
       expected: { kind: 'deliver', id: 'a' },
     },
     {
@@ -150,17 +163,17 @@ describe('selectOutboxGate', () => {
     },
     {
       name: 'a prepared command behind its own run',
-      overrides: { items: [prepared('b')], run: { runId: 'req_b', phase: 'running' } },
+      overrides: { items: [prepared('b')], run: { runId: testRunId('b'), phase: 'running' } },
       expected: { kind: 'replay', id: 'b' },
     },
     {
       name: 'a prepared command behind another live run',
-      overrides: { items: [prepared('b')], run: { runId: 'live', phase: 'running' } },
+      overrides: { items: [prepared('b')], run: { runId: testRunId('live'), phase: 'running' } },
       expected: { kind: 'hold', reason: 'unrelated-live-run' },
     },
     {
       name: 'a steer of the live run',
-      overrides: { items: [steering('a', 'live')], run: { runId: 'live', phase: 'running' } },
+      overrides: { items: [steering('a', testRunId('live'))], run: { runId: testRunId('live'), phase: 'running' } },
       expected: { kind: 'steer', id: 'a' },
     },
   ] satisfies ReadonlyArray<{
@@ -191,7 +204,7 @@ describe('selectDepartingSend', () => {
   });
 
   it.each([
-    { name: 'behind a live run', overrides: { run: { runId: 'live', phase: 'running' } } },
+    { name: 'behind a live run', overrides: { run: { runId: testRunId('live'), phase: 'running' } } },
     { name: 'behind an unseen handover', overrides: { afterRunUnseen: true } },
     { name: 'held behind a taken-back send', overrides: { items: [entry('a', { held: true })] } },
     { name: 'before the log is read', overrides: { caughtUp: false } },

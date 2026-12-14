@@ -37,8 +37,9 @@ export type SearchInputProperties = {
   /** Visual treatment for the input surface. */
   readonly variant?: 'default' | 'transparent';
   /**
-   * Its drawn height at phone width (Mobile UI Policy, Rule 2): `chrome` (44px, a page or sheet search, with the row
-   * text and a 20px glyph inset 12px) or `control` (36px, a pane search, 16px text and a 16px glyph inset 10px). From
+   * Its type at phone width (Mobile UI Policy, Rule 2): both are 36px, one field height on a phone. `chrome` (a page
+   * or sheet search) takes the row text and a 20px glyph inset 8px, `control` (a pane search) 16px text and a 16px
+   * glyph inset 10px. From
    * `md` up the field keeps the desktop's size under every pointer (Rule 10, compact touch).
    * Defaults to its container's control size, then to its density (`sheet` is chrome, `pane` control), else `control`.
    */
@@ -57,8 +58,8 @@ const searchInputSizeClasses: Record<
   ControlSize,
   { readonly input: string; readonly glyph: string; readonly clear: string }
 > = {
-  /* A page or sheet search draws `--field-search-size` (44 today, OP33) with its 20px glyph inset (height − 20) / 2 at
-     phone width, so a move to 36 is that token alone. From `md` up a touch tablet keeps the desktop field, as a fine
+  /* A page or sheet search draws `--field-search-size` (36, one field height on a phone: operator 2026-12-14,
+     superseding OP33's 44) with its 20px glyph inset (height − 20) / 2 at phone width. From `md` up a touch tablet keeps the desktop field, as a fine
      pointer does (Rule 10, compact touch: the 2026-12-08 decision supersedes OP33's 44px field on a touch tablet); its
      text is the field's 16px there, so iOS does not zoom on focus. */
   chrome: {
@@ -66,7 +67,7 @@ const searchInputSizeClasses: Record<
       'max-md:pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] max-md:not-placeholder-shown:pr-[calc((var(--field-search-size)-1.75rem)/2+2.25rem)] max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
     glyph: 'max-md:left-[calc((var(--field-search-size)-1.25rem)/2)] max-md:size-5',
     /* The clear is concentric with the capsule's end: a 28px circle inset (height − 28) / 2 from the top, bottom and
-       end (8px at 44); the typed text stops 4px before it. */
+       end (4px at 36); the typed text stops 4px before it. */
     clear: 'max-md:right-[calc((var(--field-search-size)-1.75rem)/2)] max-md:size-7',
   },
   control: {
@@ -159,7 +160,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         shape='round'
         /* A search is the capsule at every width (Rule 3), so the clear is a circle concentric with its end: as far
            from the end as from the top and bottom, (height − 24) / 2 (4px in a 32px field, 2 in a 28px one, 6 at
-           `control`), and 8 at `chrome` for its 28px circle. */
+           `control`), and 4 at `chrome` for its 28px circle. */
         className={cn(
           'absolute top-1/2 right-[calc((var(--field-height)-1.5rem)/2)] -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground',
           sizeClasses.clear,

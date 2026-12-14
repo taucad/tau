@@ -92,6 +92,8 @@ import { turnLabelsOf } from '#harness/turn-labels.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import type { ChatId, ModelAttemptId } from '#wire/ids.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
 
 const zeroUsage: Usage = {
   input: 0,
@@ -428,7 +430,7 @@ const createPartial = (model: Model<Api>): AssistantMessage => ({
 type CreateTransportStreamOptions = {
   readonly transport: ModelTransport;
   /** The chat every request from this stream belongs to, for spend attribution. */
-  readonly chatId?: string | undefined;
+  readonly chatId?: ChatId | undefined;
   readonly providerKind?: ModelProviderKind | undefined;
   readonly reasoning?: ModelReasoningConfig | undefined;
   readonly identities: MessageIdentities;
@@ -453,15 +455,17 @@ type CreateTransportStreamOptions = {
       ) => Promise<void>)
     | undefined;
   readonly prepareInvocation?:
-    | ((purpose: 'generation' | 'compaction', modelId: string, signal: AbortSignal) => Promise<string>)
+    | ((purpose: 'generation' | 'compaction', modelId: string, signal: AbortSignal) => Promise<ModelAttemptId>)
     | undefined;
-  readonly bindInvocation?: ((attemptId: string, metadata: ProviderMessageMetadata) => Promise<void>) | undefined;
+  readonly bindInvocation?:
+    | ((attemptId: ModelAttemptId, metadata: ProviderMessageMetadata) => Promise<void>)
+    | undefined;
   /**
    * The attempt id for a call no funded transport prepares (Q13): `${runId}:${attempt}:${n}`, so the API files it under
    * the run's trace (LI2, LI3) as it does a funded call's; `n` is random, so no two calls share an id. Absent, the
    * call takes `createId`.
    */
-  readonly runAttemptId?: (() => Promise<string>) | undefined;
+  readonly runAttemptId?: (() => Promise<ModelAttemptId>) | undefined;
   readonly invocationPurpose?: 'generation' | 'compaction' | undefined;
   /** The next generation step's turn labels (`x-tau-turn-step`, `x-tau-turn-gap`); asked once per generation call. */
   readonly turnLabels?: (() => Promise<GatewayTurnLabels>) | undefined;
@@ -597,7 +601,7 @@ export const settledInvocation = async ({
   signal,
 }: Readonly<{
   funding: Extract<InvocationFunding, { type: 'funded' }>;
-  attemptId: string;
+  attemptId: ModelAttemptId;
   clock: HostClock;
   signal: AbortSignal;
 }>): Promise<InvocationResolution> => {
@@ -690,7 +694,7 @@ const isFunded = (transport: ModelTransport, providerKind: ModelProviderKind | u
  * @returns The `model.invocation-settled` body.
  */
 export const settledRowOf = (
-  attemptId: string,
+  attemptId: ModelAttemptId,
   resolution: Extract<InvocationResolution, Readonly<{ status: 'terminal' | 'voided' }>>,
 ): SessionLogEvent =>
   resolution.status === 'voided'
@@ -848,7 +852,7 @@ export const createTransportStreamFunction =
         const attemptId =
           funded && options.prepareInvocation
             ? await options.prepareInvocation(invocationPurpose, model.id, signal)
-            : ((await options.runAttemptId?.()) ?? options.createId());
+            : ((await options.runAttemptId?.()) ?? modelAttemptIdSchema.parse(options.createId()));
         signal.throwIfAborted();
         const committedContext = options.committedContext?.();
         const committedTurns = (await options.committedTurns?.()) ?? [];
@@ -1275,7 +1279,7 @@ const asMiddleware =
 const compactionModelsWithTransport = (options: {
   readonly transport: ModelTransport;
   /** The chat whose history this compaction summarises. */
-  readonly chatId?: string | undefined;
+  readonly chatId?: ChatId | undefined;
   readonly providerKind?: ModelProviderKind | undefined;
   readonly reasoning?: ModelReasoningConfig | undefined;
   readonly identities: MessageIdentities;
@@ -1301,7 +1305,7 @@ const compactionModelsWithTransport = (options: {
         const attemptId =
           funded && options.prepareInvocation
             ? await options.prepareInvocation('compaction', model.id, signal)
-            : ((await options.runAttemptId?.()) ?? options.createId());
+            : ((await options.runAttemptId?.()) ?? modelAttemptIdSchema.parse(options.createId()));
         signal.throwIfAborted();
         const documents = options.documents();
         const kernel = options.kernel?.();
@@ -1422,7 +1426,7 @@ export type AgentSessionModel = {
 
 /** Dependencies and host context needed to create one pi-backed session. @public */
 export type CreateAgentSessionOptions = {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly runId: string;
   readonly leaderEpoch: string;
   readonly systemPrompt: string;
@@ -1968,7 +1972,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     const events = await record.events();
     return options.ledger === undefined ? foldChatLedger(emptyChatLedger, events) : options.ledger();
   };
-  const bindInvocation = async (attemptId: string, metadata: ProviderMessageMetadata): Promise<void> => {
+  const bindInvocation = async (attemptId: ModelAttemptId, metadata: ProviderMessageMetadata): Promise<void> => {
     const binding = metadata.tauInternal;
     if (binding?.['kind'] !== 'billing-invocation' || binding['attemptId'] !== attemptId) {
       return;
@@ -1998,7 +2002,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     purpose: 'generation' | 'compaction',
     modelId: string,
     signal: AbortSignal,
-  ): Promise<string> => {
+  ): Promise<ModelAttemptId> => {
     const { funding } = options.modelTransport;
     if (funding.type !== 'funded') {
       throw new Error('An unfunded transport prepares no gateway attempt.');
@@ -2041,7 +2045,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     const position = events.filter(
       (event) => event.type === 'model.invocation-prepared' && event.attemptId.startsWith(prefix),
     ).length;
-    const attemptId = `${prefix}${String(position)}`;
+    const attemptId = modelAttemptIdSchema.parse(`${prefix}${String(position)}`);
     await record.append({
       type: 'model.invocation-prepared',
       attemptId,
@@ -2052,8 +2056,10 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     return attemptId;
   };
   /* Q13: an unprepared call still names its run and attempt; the random position keeps every id distinct (I16). */
-  const runAttemptId = async (): Promise<string> =>
-    `${options.runId}:${String(attemptOf(await record.events(), options.runId))}:${randomPosition()}`;
+  const runAttemptId = async (): Promise<ModelAttemptId> =>
+    modelAttemptIdSchema.parse(
+      `${options.runId}:${String(attemptOf(await record.events(), options.runId))}:${randomPosition()}`,
+    );
   /*
    * R1: the run's labels are read from the log once, at this session's first generation step, so a resumed run (on
    * this device or another) labels its steps the way the run that started them would have. Every later step of the

@@ -44,8 +44,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 
 import { agentChannelPort, createAgentChannelClient } from '@taucad/agent-host/channel-client';
-import { agentWireLimits } from '@taucad/agent-host/wire';
-import type { ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
+import { agentWireLimits, chatIdSchema, generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import type { ChatId, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 import { localDatabaseName } from '@taucad/utils/worktree-database';
 import type { AgentChannelClient, AgentLogEvent } from '@taucad/agent-host';
 
@@ -619,7 +619,7 @@ const measureTail = async (input: {
   readonly placement: Placement;
   readonly replicaA: string;
   readonly replicaB: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly random: () => number;
 }): Promise<TailMeasurement> => {
   const { chatId, placement, random, replicaA, replicaB } = input;
@@ -830,14 +830,14 @@ describe.skipIf(!enabled)('DS-3: the cursored tail over the relay replaces durab
 
       /* The owner starts the turn and leaves: always-on means the run outlives
        * the socket that admitted it, and every later reader is a viewer. */
-      const chatId = 'ds3-chat';
+      const chatId = chatIdSchema.parse('ds3-chat');
       const owner = await dialViewer(placement, replicaA);
       const started = await owner.client.execute({
         type: 'start',
-        commandId: 'ds3-start',
+        commandId: generateCommandId(),
         payload: {
           chatId,
-          runId: 'ds3-run',
+          runId: generateRunId(),
           trigger: 'submit',
           message: { id: 'ds3-user-1', role: 'user', content: 'Write the DS-3 fixture steps.' },
         },

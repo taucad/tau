@@ -13,6 +13,7 @@ import type {
   ProviderMessage,
 } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 type ProviderCase = {
   readonly providerKind: Extract<ModelProviderKind, 'openai' | 'anthropic' | 'vertexai' | 'xai'>;
@@ -94,7 +95,7 @@ describe('live gateway provider streaming', () => {
 
   for (const provider of cases) {
     it(`${provider.providerKind}/${provider.modelId} streams a tool turn and resumes it after reload`, async () => {
-      const nonce = `tau-live-${provider.providerKind}-${Date.now().toString(36)}`;
+      const nonce = chatIdSchema.parse(`tau-live-${provider.providerKind}-${Date.now().toString(36)}`);
       const root = await mkdtemp(join(tmpdir(), `tau-agent-live-${provider.providerKind}-`));
       roots.push(root);
       const filePath = join(root, '.tau', 'chats', nonce, 'events.jsonl');

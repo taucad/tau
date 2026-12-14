@@ -26,6 +26,7 @@ import type { SourceLiveEvent } from '#waist/ports.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
+import type { ChatId } from '#wire/ids.js';
 
 /** Whether the page is visible, and its changes (RH-R16); a change to visible is also a `pageshow`. @internal */
 export type PageVisibility = Readonly<{
@@ -180,7 +181,7 @@ export const createBrowserLeadership =
       }
     };
 
-    const open = (chatId: string): Chat => {
+    const open = (chatId: ChatId): Chat => {
       const existing = chats.get(chatId);
       if (existing?.actor.getSnapshot().status === 'active') {
         return existing;

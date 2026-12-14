@@ -8,8 +8,7 @@
  */
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
+import { generateOperationId } from '#types/pending-project-operation.types.js';
 import { selectWorkspaceConnectionState } from '@taucad/files-ui/machines/workspace-connection.machine';
 import type {
   PreparedWorkspaceCatalog,
@@ -33,7 +32,7 @@ import type {
 import type { ScopedStorageClient } from '@taucad/fs-client/file-system-client';
 import { parseWorkspaceMarker, workspaceMarkerPath } from '@taucad/types';
 import { deriveWorkspaceBindingRepairs } from '#runtime/project-library-storage.js';
-import type { PendingProjectOperation } from '#types/pending-project-operation.types.js';
+import type { OperationId, PendingProjectOperation } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryFileManager } from '#types/project-library-io.types.js';
 import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-telemetry.utils';
 import type { Actor, SnapshotFrom } from 'xstate';
@@ -185,7 +184,7 @@ const handleFolderReader = (root: FileSystemDirectoryHandle): FolderReader => {
 
 /** The telemetry of one workspace connection, filled in as its services run. @public */
 export type WorkspaceConnectionTrace = {
-  readonly operationId: string;
+  readonly operationId: OperationId;
   startedAt: number;
   workspaceId: string | undefined;
   registeringDuration: number;
@@ -274,7 +273,7 @@ export class WorkspaceCommands {
     }
     return this.#connectOnce(async (): Promise<ConnectedWorkspace | undefined> => {
       const { workspaceConnection } = this.#host;
-      const operationId = generatePrefixedId(idPrefix.request);
+      const operationId = generateOperationId();
       workspaceConnection.send({ type: 'beginSelection', operationId });
       let selection: DirectoryPick | undefined =
         selectedHandle === undefined ? undefined : { backend: 'webaccess', handle: selectedHandle };

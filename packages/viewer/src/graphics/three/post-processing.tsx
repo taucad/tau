@@ -8,6 +8,7 @@ import { PostProcessingWebGPU } from '#graphics/three/post-processing-webgpu.jsx
 import { PostProcessingWebGL } from '#graphics/three/post-processing-webgl.jsx';
 import { defaultPostProcessingSettings } from '#graphics/three/post-processing-settings.js';
 import type { PostProcessingSettings } from '#graphics/three/post-processing-settings.js';
+import { useOptionalGraphicsSelector } from '#hooks/use-graphics.jsx';
 
 const rendererToneMappingModes = {
   aces: ACESFilmicToneMapping,
@@ -26,6 +27,8 @@ export function PostProcessing({ settings }: { readonly settings?: Partial<PostP
   const { gl, invalidate } = useThree();
   const toneMapping = settings?.toneMapping ?? defaultPostProcessingSettings.toneMapping;
   const { features } = useRenderTier();
+  // The `'model'` AO radius follows the model's size (meters; 0 before the first measurement).
+  const modelRadiusMeters = useOptionalGraphicsSelector((state) => state.context.geometryRadius, 0);
 
   useLayoutEffect(() => {
     // WebGPU tone-maps the scene inside its own pass, so the renderer's output pass only
@@ -43,9 +46,10 @@ export function PostProcessing({ settings }: { readonly settings?: Partial<PostP
         speculativePreparation={features.speculativePreparation}
         antialiasAllowed={features.antialias}
         toneMapping={rendererToneMappingModes[toneMapping]}
+        modelRadiusMeters={modelRadiusMeters}
       />
     );
   }
 
-  return <PostProcessingWebGL settings={settings} />;
+  return <PostProcessingWebGL settings={settings} modelRadiusMeters={modelRadiusMeters} />;
 }

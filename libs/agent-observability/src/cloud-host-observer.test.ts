@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloudHostObserver } from '#cloud-host-observer.js';
 import type { ProjectedRun } from '#projection.js';
 import type { OwnRowsRead } from '@taucad/agent-host';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 let directory: string;
 
@@ -17,12 +18,15 @@ afterEach(async () => {
 });
 
 const run: ProjectedRun = {
-  chatId: 'chat-1',
+  chatId: chatIdSchema.parse('chat-1'),
   runId: 'run-1',
   termination: 'completed',
   tools: [],
   intervals: [],
-  ending: { source: { chatId: 'chat-1', leaderEpoch: 'term-1', sequence: 3 }, at: Date.now() + 60_000 },
+  ending: {
+    source: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'term-1', sequence: 3 },
+    at: Date.now() + 60_000,
+  },
 };
 
 /* eslint-disable @typescript-eslint/naming-convention -- the provisioner's environment variables */
@@ -48,7 +52,7 @@ describe('cloudHostObserver', () => {
       const observe = cloudHostObserver(provisioned({ [name]: undefined }), fetchMock, observeTurns);
 
       const observer = observe('project-1', read);
-      observer.onChatQuiescent('chat-1', true);
+      observer.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
       await Promise.resolve();
       observer.close();
 
@@ -72,7 +76,7 @@ describe('cloudHostObserver', () => {
     const observer = cloudHostObserver(environment, vi.fn<typeof fetch>())('project-1', read);
 
     expect(() => {
-      observer.onChatQuiescent('chat-1', true);
+      observer.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
       observer.close();
     }).not.toThrow();
   });
@@ -98,7 +102,7 @@ describe('cloudHostObserver', () => {
     });
     const observer = cloudHostObserver(provisioned(), fetchMock, observeTurns)('project-1', read);
 
-    observer.onChatQuiescent('chat-1', true);
+    observer.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
     await vi.waitFor(() => {
       expect(requests.some((request) => request.body !== undefined)).toBe(true);
     });

@@ -19,6 +19,7 @@ import { reduceEventLog } from '#log/reducer.js';
 import { abandonedTurnKind } from '#log/event-types.js';
 import type { AgentLogEvent, AssistantProviderMessage, UserProviderMessage } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const oversizedToolHistory = (toolName = 'read_file'): AgentMessage[] =>
   Array.from(
@@ -993,7 +994,7 @@ describe('Compaction', () => {
     const noTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
     let firstId = 0;
     const first = await createAgentSession({
-      chatId: 'chat-tier-2',
+      chatId: testChatId('chat-tier-2'),
       runId: 'run-tier-2',
       leaderEpoch: 'tier-2-epoch',
       systemPrompt: 'system',
@@ -1046,7 +1047,7 @@ describe('Compaction', () => {
       },
     };
     const second = await createAgentSession({
-      chatId: 'chat-tier-2',
+      chatId: testChatId('chat-tier-2'),
       runId: 'run-after-tier-2',
       leaderEpoch: 'after-tier-2-epoch',
       systemPrompt: 'system',
@@ -1150,7 +1151,7 @@ describe('Compaction', () => {
     const dispatched: ModelStreamRequest[] = [];
     const opened = await file.open();
     const session = await createAgentSession({
-      chatId: 'chat-fail-closed',
+      chatId: testChatId('chat-fail-closed'),
       runId: 'run-fail-closed',
       leaderEpoch: 'fail-closed-run-epoch',
       systemPrompt: 'system',

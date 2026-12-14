@@ -58,6 +58,10 @@ export type ViewerParityReference = Readonly<{
    */
   composited: string;
   camera: ViewerParityCameraState;
+  /** The model's bounding-sphere radius in metres, as the viewer measured it: the model-relative AO radius's base. */
+  modelRadius: number;
+  /** The AO radius the viewer drew with, in world units and CSS pixels at the camera target; absent with AO off. */
+  aoRadius?: Readonly<{ world: number; cssPixels: number }>;
   size: readonly [number, number];
   isWebGPUBackend: boolean;
   adapter: unknown;

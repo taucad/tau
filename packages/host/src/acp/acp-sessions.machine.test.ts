@@ -17,6 +17,8 @@ import type { acpSessionMachine } from '#acp/acp-session.machine.js';
 import { acpSessionsIgnoredEvents, acpSessionsMachine, evictionVictims } from '#acp/acp-sessions.machine.js';
 import type { AcpAcquire, AcpPrewarm, AcpSlot } from '#acp/acp-sessions.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { testChatId } from '#wire-ids.fixture.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 const adapter: AcpAdapter = {
   id: 'fake',
@@ -29,7 +31,7 @@ const adapter: AcpAdapter = {
 
 const idleTimeout = 60_000;
 
-const acquire = (chatId: string, requestId: string, overrides: Partial<AcpAcquire> = {}): AcpAcquire => ({
+const acquire = (chatId: ChatId, requestId: string, overrides: Partial<AcpAcquire> = {}): AcpAcquire => ({
   requestId,
   key: `fake:${chatId}`,
   chatId,
@@ -40,7 +42,7 @@ const acquire = (chatId: string, requestId: string, overrides: Partial<AcpAcquir
   ...overrides,
 });
 
-const prewarm = (chatId: string, overrides: Partial<AcpPrewarm> = {}): AcpPrewarm => ({
+const prewarm = (chatId: ChatId, overrides: Partial<AcpPrewarm> = {}): AcpPrewarm => ({
   key: `fake:${chatId}`,
   chatId,
   cwd: '/work',
@@ -73,7 +75,7 @@ const start = (limit = 1) => {
       .filter((delivery) => (delivery.input as { key?: string }).key === key)
       .map((delivery) => delivery.event.type);
   /* Open a chat's child and end its opening turn resting. */
-  const rest = (chatId: string, requestId: string): void => {
+  const rest = (chatId: ChatId, requestId: string): void => {
     actor.send({ type: 'acquire', acquire: acquire(chatId, requestId) });
     actor.send({ type: 'opened', key: `fake:${chatId}` });
     actor.send({
@@ -90,14 +92,14 @@ const start = (limit = 1) => {
 describe('acpSessions', () => {
   it('should never close a lent child on idle expiry, eviction or closeChat', () => {
     const { actor, emitted, sent } = start(1);
-    actor.send({ type: 'acquire', acquire: acquire('a', 'run-a:0') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('a'), 'run-a:0') });
     actor.send({ type: 'opened', key: 'fake:a' });
-    actor.send({ type: 'acquire', acquire: acquire('b', 'run-b:0') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('b'), 'run-b:0') });
     /* Two lent children over a limit of one: eviction closes only resting ones. */
     actor.send({ type: 'opened', key: 'fake:b' });
     /* A stale idle timer for a lent key. */
     actor.send({ type: 'idleExpired', key: 'fake:a' });
-    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: 'a' });
+    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: testChatId('a') });
 
     expect(sent('fake:a')).toEqual([]);
     expect(sent('fake:b')).toEqual([]);
@@ -112,8 +114,8 @@ describe('acpSessions', () => {
 
   it('evicts the least recent resting child once a newer one opens', () => {
     const { actor, sent, rest } = start(1);
-    rest('a', 'run-a:0');
-    actor.send({ type: 'acquire', acquire: acquire('b', 'run-b:0') });
+    rest(testChatId('a'), 'run-a:0');
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('b'), 'run-b:0') });
     expect(sent('fake:a')).toEqual([]);
     actor.send({ type: 'opened', key: 'fake:b' });
     expect(sent('fake:a')).toEqual(['close']);
@@ -121,9 +123,9 @@ describe('acpSessions', () => {
 
   it('queues one acquire on a closing key and spawns after closed', () => {
     const { actor, children, emitted, rest } = start(2);
-    rest('a', 'run-a:0');
+    rest(testChatId('a'), 'run-a:0');
     /* Another tree closes the child (EA-R5); the acquire waits for `closed`. */
-    actor.send({ type: 'acquire', acquire: acquire('a', 'run-a:1', { cwd: '/elsewhere' }) });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('a'), 'run-a:1', { cwd: '/elsewhere' }) });
     expect(children.inputsFor('acpSession')).toHaveLength(1);
     expect(actor.getSnapshot().context.slots['fake:a']?.status).toBe('closing');
 
@@ -137,14 +139,14 @@ describe('acpSessions', () => {
 
   it('refuses a second acquire for a busy chat with CHAT_RUN_LIVE', () => {
     const { actor, emitted, rest } = start(2);
-    actor.send({ type: 'acquire', acquire: acquire('a', 'run-a:0') });
-    actor.send({ type: 'acquire', acquire: acquire('a', 'run-a:1') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('a'), 'run-a:0') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('a'), 'run-a:1') });
     expect(emitted).toMatchObject([{ type: 'refused', requestId: 'run-a:1', failure: { code: 'CHAT_RUN_LIVE' } }]);
 
     /* A queued acquire on a closing key is the chat's live run too. */
-    rest('b', 'run-b:0');
-    actor.send({ type: 'acquire', acquire: acquire('b', 'run-b:1', { cwd: '/elsewhere' }) });
-    actor.send({ type: 'acquire', acquire: acquire('b', 'run-b:2') });
+    rest(testChatId('b'), 'run-b:0');
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('b'), 'run-b:1', { cwd: '/elsewhere' }) });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('b'), 'run-b:2') });
     expect(emitted.at(-1)).toMatchObject({ type: 'refused', requestId: 'run-b:2', failure: { code: 'CHAT_RUN_LIVE' } });
 
     /* Cancelling the queued acquire settles it at once. */
@@ -158,10 +160,10 @@ describe('acpSessions', () => {
 
   it('closes a resting child after E19, and a lend cancels the idle timer in the same step', () => {
     const { actor, clock, sent, rest } = start(2);
-    rest('a', 'run-a:0');
-    rest('b', 'run-b:0');
+    rest(testChatId('a'), 'run-a:0');
+    rest(testChatId('b'), 'run-b:0');
     clock.advance(idleTimeout - 1);
-    actor.send({ type: 'acquire', acquire: acquire('b', 'run-b:1') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('b'), 'run-b:1') });
 
     clock.advance(1);
 
@@ -171,8 +173,8 @@ describe('acpSessions', () => {
 
   it('answers closeChat once the chat has no children left', () => {
     const { actor, emitted, sent, rest } = start(2);
-    rest('a', 'run-a:0');
-    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: 'a' });
+    rest(testChatId('a'), 'run-a:0');
+    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: testChatId('a') });
     expect(sent('fake:a')).toEqual(['close']);
     expect(emitted.map((event) => event.type)).toEqual(['turnSettled']);
 
@@ -185,7 +187,7 @@ describe('acpSessions', () => {
 describe('acpSessions prewarm (WP-18)', () => {
   it('opens a session with no turn, rests it once open and idle-expires it', () => {
     const { actor, children, clock, emitted, sent } = start(1);
-    actor.send({ type: 'prewarm', prewarm: prewarm('a') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('a')) });
     expect(children.inputsFor('acpSession')).toHaveLength(1);
     expect(children.inputsFor('acpSession')[0]).not.toHaveProperty('lend');
     expect(actor.getSnapshot().context.slots['fake:a']?.status).toBe('warming');
@@ -201,15 +203,15 @@ describe('acpSessions prewarm (WP-18)', () => {
   it('reports a prewarm that closes before a turn is lent it, with its failure, and no adopted one', () => {
     const { actor, emitted } = start(2);
     const loggedOut = { code: 'EXTERNAL_AGENT_AUTH_REQUIRED', message: 'codex is not logged in.' };
-    actor.send({ type: 'prewarm', prewarm: prewarm('a') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('a')) });
     actor.send({ type: 'closed', key: 'fake:a', failure: loggedOut });
     expect(emitted).toEqual([{ type: 'warmClosed', key: 'fake:a', failure: loggedOut }]);
     expect(actor.getSnapshot().context.slots).toEqual({});
 
     /* An adopted prewarm is a turn's session: its close reports nothing more. */
-    actor.send({ type: 'prewarm', prewarm: prewarm('b') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('b')) });
     actor.send({ type: 'opened', key: 'fake:b' });
-    actor.send({ type: 'acquire', acquire: acquire('b', 'run-b:0') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('b'), 'run-b:0') });
     actor.send({
       type: 'turnEnded',
       key: 'fake:b',
@@ -223,16 +225,16 @@ describe('acpSessions prewarm (WP-18)', () => {
 
   it('lends the turn that arrives while the prewarm opens, and once it is open', () => {
     const { actor, children, emitted, sent } = start(2);
-    actor.send({ type: 'prewarm', prewarm: prewarm('a') });
-    actor.send({ type: 'acquire', acquire: acquire('a', 'run-a:0') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('a')) });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('a'), 'run-a:0') });
     expect(sent('fake:a')).toEqual(['lend']);
     expect(actor.getSnapshot().context.slots['fake:a']).toMatchObject({ status: 'opening', requestId: 'run-a:0' });
     actor.send({ type: 'opened', key: 'fake:a' });
     expect(actor.getSnapshot().context.slots['fake:a']?.status).toBe('lent');
 
-    actor.send({ type: 'prewarm', prewarm: prewarm('b') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('b')) });
     actor.send({ type: 'opened', key: 'fake:b' });
-    actor.send({ type: 'acquire', acquire: acquire('b', 'run-b:0') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('b'), 'run-b:0') });
 
     expect(sent('fake:b')).toEqual(['lend']);
     expect(children.inputsFor('acpSession')).toHaveLength(2);
@@ -241,9 +243,9 @@ describe('acpSessions prewarm (WP-18)', () => {
 
   it('closes a prewarm the turn cannot use, and opens the turn after closed', () => {
     const { actor, children } = start(2);
-    actor.send({ type: 'prewarm', prewarm: prewarm('a') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('a')) });
     /* The turn's record names a vendor session the prewarm did not restore. */
-    const resumed = acquire('a', 'run-a:0');
+    const resumed = acquire(testChatId('a'), 'run-a:0');
     actor.send({
       type: 'acquire',
       acquire: { ...resumed, opening: { ...resumed.opening, acpSessionId: 'vendor-1' } },
@@ -257,10 +259,10 @@ describe('acpSessions prewarm (WP-18)', () => {
 
   it('opens one prewarm at a time, never by closing a lent child, and evicts another resting one first', () => {
     const { actor, children, sent, rest } = start(1);
-    actor.send({ type: 'acquire', acquire: acquire('a', 'run-a:0') });
+    actor.send({ type: 'acquire', acquire: acquire(testChatId('a'), 'run-a:0') });
     actor.send({ type: 'opened', key: 'fake:a' });
     /* The limit is full with a lent child: no prewarm. */
-    actor.send({ type: 'prewarm', prewarm: prewarm('b') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('b')) });
     expect(children.inputsFor('acpSession')).toHaveLength(1);
 
     actor.send({
@@ -270,8 +272,8 @@ describe('acpSessions prewarm (WP-18)', () => {
       outcome: { ok: true, stopReason: 'end_turn' },
       resting: true,
     });
-    actor.send({ type: 'prewarm', prewarm: prewarm('b') });
-    actor.send({ type: 'prewarm', prewarm: prewarm('c') });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('b')) });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('c')) });
     expect(children.inputsFor('acpSession')).toHaveLength(2);
 
     actor.send({ type: 'opened', key: 'fake:b' });
@@ -279,14 +281,14 @@ describe('acpSessions prewarm (WP-18)', () => {
     expect(sent('fake:b')).toEqual([]);
 
     /* The prewarm now rests oldest: the next open evicts it first. */
-    rest('d', 'run-d:0');
+    rest(testChatId('d'), 'run-d:0');
     expect(sent('fake:b')).toEqual(['close']);
   });
 
   it('abandons a prewarm still opening when its chat closes', () => {
     const { actor, emitted, sent } = start(1);
-    actor.send({ type: 'prewarm', prewarm: prewarm('a') });
-    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: 'a' });
+    actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('a')) });
+    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: testChatId('a') });
     expect(sent('fake:a')).toEqual(['close']);
 
     actor.send({ type: 'closed', key: 'fake:a', failure: undefined });
@@ -299,9 +301,9 @@ describe('evictionVictims', () => {
   const slot = (status: 'lent' | 'resting' | 'closing'): AcpSlot =>
     status === 'lent'
       ? // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- no ref is read.
-        { chatId: 'c', cwd: '/', ref: {} as AcpSlot['ref'], status, requestId: 'r' }
+        { chatId: testChatId('c'), cwd: '/', ref: {} as AcpSlot['ref'], status, requestId: 'r' }
       : // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- no ref is read.
-        { chatId: 'c', cwd: '/', ref: {} as AcpSlot['ref'], status };
+        { chatId: testChatId('c'), cwd: '/', ref: {} as AcpSlot['ref'], status };
 
   it('closes the least recent resting keys beyond the limit, never a lent or closing one', () => {
     const slots = { a: slot('resting'), b: slot('lent'), c: slot('closing'), d: slot('resting'), e: slot('lent') };
@@ -313,7 +315,7 @@ describe('evictionVictims', () => {
 
 describe('acpSessions enumeration', () => {
   it('answers every sampled event in every reachable state (EA-A16)', () => {
-    const report = (chatId: string): AnyEventObject[] => {
+    const report = (chatId: ChatId): AnyEventObject[] => {
       const key = `fake:${chatId}`;
       return [
         { type: 'acquire', acquire: acquire(chatId, `run-${chatId}:0`) },
@@ -341,7 +343,7 @@ describe('acpSessions enumeration', () => {
         { type: 'prewarm', prewarm: prewarm(chatId) },
       ];
     };
-    const events = [...report('a'), ...report('b')];
+    const events = [...report(testChatId('a')), ...report(testChatId('b'))];
     expect(
       unansweredEvents(acpSessionsMachine, {
         input: { limit: 1, idleTimeout, renewalMargin: 1000 },

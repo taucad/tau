@@ -46,6 +46,8 @@ import { gatewayProviderKinds } from '#wire/admission.schema.js';
 import { attemptReceiptSchema, gatewayErrorCodes } from '#wire/gateway.js';
 import type { GatewayErrorCode, GatewayHostLabels, GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
+import type { ChatId, ModelAttemptId } from '#wire/ids.js';
 
 const openAiGatewayPath = 'v1/llm/openai/v1';
 const anthropicGatewayPath = 'v1/llm/anthropic';
@@ -717,7 +719,7 @@ export const promptCacheKeyShards = 4;
  * @param chatId - The chat the invocation belongs to.
  * @returns The 32-hex routing key.
  */
-const promptCacheKeyFor = async (request: ModelStreamRequest, chatId: string): Promise<string> => {
+const promptCacheKeyFor = async (request: ModelStreamRequest, chatId: ChatId): Promise<string> => {
   const staticPrompt = request.systemPromptBlocks?.[0]?.text ?? request.systemPrompt;
   const prefix = await sha256Hex(JSON.stringify([request.modelId, request.tools, staticPrompt]));
   const chat = await sha256Hex(chatId);
@@ -887,10 +889,10 @@ const authenticatedFetch =
     readonly signal: AbortSignal;
     readonly state: GatewayFetchState;
     readonly providerKind: ModelProviderKind;
-    readonly attemptId: string;
+    readonly attemptId: ModelAttemptId;
     /** Spend attribution, each sent only when the caller has one to give. */
     readonly projectId?: string | undefined;
-    readonly chatId?: string | undefined;
+    readonly chatId?: ChatId | undefined;
     /**
      * The billing activity kind this call is, when it is not the gateway's own
      * default. Typed to the kinds this host can honestly claim, so a value the
@@ -1462,7 +1464,7 @@ const providerTransport = (options: GatewayModelTransportOptions): ModelTranspor
   /* No gateway ledger here: the billing layer replaces this facet with its funded one for a funded run. */
   funding: { type: 'unfunded' },
   async *stream(request) {
-    if (!request.attemptId || request.attemptId.length > 128 || !/^[\u0021-\u007E]+$/u.test(request.attemptId)) {
+    if (!modelAttemptIdSchema.safeParse(request.attemptId).success) {
       throw new GatewayModelTransportError({
         code: 'INVALID_REQUEST',
         message: 'Invalid Tau invocation attempt identity.',
@@ -1699,7 +1701,7 @@ const validIdentity = (value: unknown): value is string =>
  */
 const fetchAttempt = async (
   options: GatewayModelTransportOptions,
-  attemptId: string,
+  attemptId: ModelAttemptId,
   signal: AbortSignal,
 ): Promise<Response> => {
   if (!validIdentity(attemptId)) {

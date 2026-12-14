@@ -7,6 +7,7 @@ import type { toolName } from '@taucad/chat/constants';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { AtReferenceProvider } from '@taucad/chat-ui/components/at-reference-context';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
+import { selectLiveLine } from '@taucad/chat-ui/utils/chat-live-line';
 
 const { mockMessagesById, mockMessageOrder, mockStatus, mockSkillsCatalog, mockStartEditingMessage, textRenderCounts } =
   vi.hoisted(() => ({
@@ -279,9 +280,25 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
   ),
 }));
 
-/* The live line reads the active chat's run state; here it is a marker, so a test sees where the one live line lands. */
+/* The live line reads the active chat's run state; here its slots are markers, so a test sees where the one live line
+ * lands. Its placement is the real `selectLiveLine` over this file's chat state, with no run state. */
 vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
-  ChatMessageLiveLine: () => <div data-testid='live-line' />,
+  useChatActivity() {
+    const state = getMockChatSelectorState();
+    const lastId = state.messageOrder.at(-1);
+    const answer = lastId === undefined ? undefined : state.messagesById.get(lastId);
+    const promotedPart = state.latestTaskList?.part;
+    return {
+      ...selectLiveLine({
+        runState: undefined,
+        chatStatus: state.status,
+        parts: answer?.role === 'assistant' ? answer.parts : undefined,
+        ...(answer?.role === 'assistant' ? { answer } : {}),
+        ...(promotedPart === undefined ? {} : { promotedPart }),
+      }),
+      startedAt: undefined,
+    };
+  },
   LiveActivityLeading: () => <span data-testid='live-leading' />,
   LiveActivityLabel: () => <span data-testid='live-label' />,
   LiveActivityMeta: () => <span data-testid='live-meta' />,
@@ -665,7 +682,7 @@ describe('ChatMessage activity composition', () => {
     expect(group.textContent).not.toMatch(/steps?/u);
   });
 
-  it('draws the live line on its own under streaming words, and only for the latest message', () => {
+  it('never draws a standalone live line itself: under streaming words the group is not live, and the turn owns the line', () => {
     const earlier: MyUIMessage = {
       id: 'msg-earlier',
       role: 'assistant',
@@ -689,10 +706,7 @@ describe('ChatMessage activity composition', () => {
 
     const { unmount } = render(<ChatMessage messageId={message.id} />);
     expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-live', 'false');
-    const line = screen.getByTestId('live-line');
-    expect(screen.getByText('Drafting the answer').compareDocumentPosition(line)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(screen.queryByTestId('live-line')).toBeNull();
     unmount();
 
     render(<ChatMessage messageId={earlier.id} />);

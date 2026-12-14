@@ -11,8 +11,10 @@ import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.j
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentInput, HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
-const chatId = 'chat_anchor';
+const chatId = testChatId('chat_anchor');
 const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } };
 const running = lifecycleRow(1, 'running');
 
@@ -60,7 +62,7 @@ const checkpointRow = (sequence: number, text: string) =>
   });
 
 type Subscription = Readonly<{
-  next: (chatId: string, event: SourceLiveEvent) => void;
+  next: (chatId: ChatId, event: SourceLiveEvent) => void;
   ended: ((error?: unknown) => void) | undefined;
   release: ReturnType<typeof vi.fn>;
 }>;
@@ -91,8 +93,8 @@ const attach = (
         catchUp: vi.fn(),
         subscribe: vi.fn(),
         subscribeLive: (
-          _chatId: string,
-          next: (chatId: string, event: SourceLiveEvent) => void,
+          _chatId: ChatId,
+          next: (chatId: ChatId, event: SourceLiveEvent) => void,
           ended?: (error?: unknown) => void,
         ) => {
           if (subscriptions.length + 1 === options.throwOn) {

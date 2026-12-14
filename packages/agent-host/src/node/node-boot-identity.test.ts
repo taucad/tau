@@ -13,6 +13,7 @@ import type * as FilesystemNode from '@taucad/filesystem/backend/node';
 import { createNodeEventLog } from '#node.js';
 import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
 import type { ToolRegistry } from '#waist/ports.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 
 const roots: string[] = [];
 
@@ -31,7 +32,12 @@ const seedRunningChat = async (
   roots.push(root);
   const directory = join(root, '.tau', 'chats', 'chat');
   await mkdir(directory, { recursive: true });
-  const base = { version: 1, leaderEpoch: 'previous-term', recordedAt: recordedAt.toISOString(), runId: 'run-1' };
+  const base = {
+    version: 1,
+    leaderEpoch: 'previous-term',
+    recordedAt: recordedAt.toISOString(),
+    runId: testRunId('run-1'),
+  };
   const rows = [
     { ...base, sequence: 0, epoch: 1, type: 'run.lifecycle', state: 'admitted' },
     {
@@ -166,7 +172,11 @@ describe('Node writer marker boot identity (H33)', () => {
         onClaimRefused,
       });
       try {
-        const answer = await launcher.execute({ type: 'attach', commandId: 'attach-1', payload: { chatId: 'chat' } });
+        const answer = await launcher.execute({
+          type: 'attach',
+          commandId: testCommandId('attach-1'),
+          payload: { chatId: testChatId('chat') },
+        });
         expect(answer).toMatchObject({ status: 'applied', details: { takeover: false } });
         expect(onClaimRefused).toHaveBeenCalledWith('chat', 'WRITER_LOCKED');
         expect(await readFile(logPath, 'utf8')).not.toContain('"state":"failed"');

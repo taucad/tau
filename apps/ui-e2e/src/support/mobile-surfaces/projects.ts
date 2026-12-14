@@ -31,10 +31,10 @@ export const projectsSurface: MobileSurface = {
       minCount: 1,
     },
     {
-      name: 'Toolbar search and Filter',
+      name: 'Toolbar search and Filter (one field height)',
       selector: '[aria-label="Filter"], input[type="search"]',
       at: 'phone',
-      height: 44,
+      height: 36,
       minCount: 2,
     },
   ],

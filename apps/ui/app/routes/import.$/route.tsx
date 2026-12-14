@@ -63,6 +63,7 @@ import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { largeObjectThresholdBytes, RevisionPortError } from '@taucad/revisions';
 import { idPrefix } from '@taucad/types/constants';
 import { generatePrefixedId } from '@taucad/utils/id';
+import { generateOperationId } from '@taucad/project-library/types/pending-project-operation.types';
 import { workbenchPaths } from '@taucad/workbench';
 import { GithubRepositoryPicker, useGithubConnectionAvailable } from '#components/github/github-repository-picker.js';
 import type { GithubRepositorySelection } from '#components/github/github-repository-picker.js';
@@ -420,7 +421,7 @@ export default function ImportRoute(): React.JSX.Element {
             const project = await createFromStagedImport({
               session: await importSession(),
               target,
-              operationId: generatePrefixedId(idPrefix.request),
+              operationId: generateOperationId(),
               owns: projectManager.ownsImportStaging,
               create: async (staging) =>
                 projectManager.createProject({
@@ -478,7 +479,7 @@ export default function ImportRoute(): React.JSX.Element {
             const project = await createFromStagedImport({
               session: await importSession(),
               target,
-              operationId: generatePrefixedId(idPrefix.request),
+              operationId: generateOperationId(),
               owns: projectManager.ownsImportStaging,
               onProgress: (progress) => {
                 input.onProgress(progress.files, progress.totalFiles);
@@ -925,7 +926,7 @@ export default function ImportRoute(): React.JSX.Element {
           signal: linkedImportAbortRef.current.signal,
           session: await importSession(),
           target,
-          operationId: generatePrefixedId(idPrefix.request),
+          operationId: generateOperationId(),
           owns: projectManager.ownsImportStaging,
           linked: prepared.request,
           create: async (staging) =>
@@ -1324,8 +1325,7 @@ export default function ImportRoute(): React.JSX.Element {
                           value={publicRepoUrl}
                           aria-describedby={repoUrlHintId}
                           aria-invalid={isRepoUrlRejected}
-                          /* A form field: the 36px control height at phone width (Rule 2). */
-                          className='pr-8 font-mono text-sm max-md:h-(--control-size)'
+                          className='pr-8 font-mono text-sm'
                           onChange={(event) => {
                             setRepoUrlDraft(event.target.value);
                           }}

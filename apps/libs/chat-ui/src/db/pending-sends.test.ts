@@ -3,10 +3,13 @@ import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueuePath, createChatMessageQueueStore } from '#db/chat-message-queue-store.js';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
 import { createPendingSendsStore, movePendingSends, pendingSendsPath } from '#db/pending-sends.js';
+import { runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 
 const item = (id: string): QueuedChatMessage => ({
   id,
-  requestId: `req_${id}`,
+  requestId: runIdSchema.parse(examplePrefixedId(idPrefix.run, id.replaceAll('-', ''))),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
 });
 
@@ -85,6 +88,32 @@ describe('pending sends (P36)', () => {
     expect(await d.pendingItems()).toEqual([]);
   });
 
+  it('should keep a send an earlier version left in the pending record set aside through a move (OQ-B5)', async () => {
+    const d = device();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const requestId = examplePrefixedId(idPrefix.request, 'old');
+    const legacy = {
+      id: 'old',
+      requestId,
+      message: { id: 'old', role: 'user', parts: [{ type: 'text', text: 'old' }] },
+      tab: 'tab-gone',
+    };
+    const path = pendingSendsPath('project');
+    const saved = async (file: string): Promise<unknown> =>
+      JSON.parse(new TextDecoder().decode(await d.client.readFile(file))) as unknown;
+    await d.client.writeFile(path, new TextEncoder().encode(JSON.stringify({ version: 1, items: [legacy] })));
+    await d.pending().enqueue(item('one'));
+    expect(await saved(path)).toEqual({ version: 1, items: [item('one')], setAside: [legacy] });
+
+    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
+
+    expect(await d.ids('chat-a')).toEqual(['one']);
+    expect(await saved(chatMessageQueuePath('project', 'chat-a'))).toEqual({ version: 1, items: [item('one')] });
+    expect(await saved(path)).toEqual({ version: 1, items: [], setAside: [legacy] });
+    expect(await d.pending().read()).toEqual({ version: 1, items: [], setAsideCount: 1 });
+    warn.mockRestore();
+  });
+
   it('should leave nothing for a second tab that also sees focusedChat (a)', async () => {
     const d = device();
     await d.pending().enqueue(item('one'));
@@ -134,16 +163,16 @@ describe('pending sends (P36)', () => {
     expect(await d.pendingItems()).toEqual([]);
   });
 
-  it("should skip an item whose queue drained when the chat ledger's applied set holds its requestId (c)", async () => {
+  it("should skip an item whose queue drained when the chat ledger's applied set holds its start command (c)", async () => {
     const d = device();
     await d.pending().enqueue(item('one'));
     d.crashOn(pendingSendsPath('project'), 1);
     await expect(movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock })).rejects.toThrow(
       'crashed',
     );
-    /* Delivered and removed from the queue: the ledger applied its start command, whose id is its requestId. */
+    /* Delivered and removed from the queue: the ledger applied its start command, keyed `startCommandIdOf(requestId)`. */
     await d.queue('chat-a').update((record) => ({ ...record, items: [] }));
-    const applied = new Set(['req_one']);
+    const applied = new Set<string>([startCommandIdOf(item('one').requestId)]);
 
     await movePendingSends(d.client, {
       projectId: 'project',

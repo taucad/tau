@@ -1,5 +1,9 @@
-import { resolveViewerAoRadiusCssPixels, viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
-import type { ViewerToneMapping } from '@taucad/types/constants/viewer-render-profile';
+import {
+  resolveViewerAoRadiusCssPixels,
+  resolveViewerAoWorldRadius,
+  viewerRenderProfile,
+} from '@taucad/types/constants/viewer-render-profile';
+import type { ViewerAoRadiusFrame, ViewerToneMapping } from '@taucad/types/constants/viewer-render-profile';
 
 /**
  * Diagnostic controls shared by the production viewport and calibration captures.
@@ -9,8 +13,11 @@ import type { ViewerToneMapping } from '@taucad/types/constants/viewer-render-pr
 export type PostProcessingSettings = Readonly<{
   /** Execute the AO estimator. False keeps beauty and tone mapping and ignores displayMode. */
   aoEnabled: boolean;
-  /** CSS-pixel radius, or 1% of the viewport diagonal with a four-device-pixel minimum. */
-  radiusCssPixels: number | 'viewport';
+  /**
+   * AO sampling radius: `'model'`, a fraction of the model's size held within a range of screen sizes (the default); or
+   * a fixed screen size, `'viewport'` (1% of the viewport diagonal with a four-device-pixel minimum) or CSS pixels.
+   */
+  radiusCssPixels: number | 'viewport' | 'model';
   /** Apply visibility to scene radiance or to tone-mapped linear display RGB. */
   aoCompositeStage: 'scene' | 'display';
   /** WebGL/N8AO visibility exponent. Zero leaves the surface unoccluded. */
@@ -39,7 +46,7 @@ export type PostProcessingSettings = Readonly<{
  */
 export const defaultPostProcessingSettings: PostProcessingSettings = {
   aoEnabled: true,
-  radiusCssPixels: viewerRenderProfile.ambientOcclusion.radiusCssPixels,
+  radiusCssPixels: viewerRenderProfile.ambientOcclusion.radius,
   aoCompositeStage: 'display',
   intensity: 3,
   gtaoIntensity: viewerRenderProfile.ambientOcclusion.intensity,
@@ -52,11 +59,30 @@ export const defaultPostProcessingSettings: PostProcessingSettings = {
 };
 
 /**
- * Resolve the common screen-space radius before adapting it to either estimator.
+ * Resolve a fixed screen-space radius in CSS pixels.
  *
  * @public
  */
 export const resolveAoRadiusCssPixels = (
-  radius: PostProcessingSettings['radiusCssPixels'],
+  radius: Exclude<PostProcessingSettings['radiusCssPixels'], 'model'>,
   viewport: { readonly width: number; readonly height: number; readonly dpr: number },
 ): number => resolveViewerAoRadiusCssPixels(radius, viewport);
+
+/**
+ * Resolve the radius in world units at the camera target, for either estimator: the profile's
+ * `resolveViewerAoWorldRadius`, which captures resolve too.
+ *
+ * @public
+ */
+export const resolveAoWorldRadius = (
+  radius: PostProcessingSettings['radiusCssPixels'],
+  frame: ViewerAoRadiusFrame,
+): number => resolveViewerAoWorldRadius(radius, frame);
+
+/**
+ * The AO radius the viewer last resolved, published on the scene as `userData.aoRadius` for calibration and
+ * diagnostics: world units and CSS pixels at the camera target.
+ *
+ * @public
+ */
+export type ViewerAoRadiusReport = { world: number; cssPixels: number };

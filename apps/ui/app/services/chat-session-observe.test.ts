@@ -1,6 +1,6 @@
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CommandAnswer, HostCommand, ReadAnswer } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer, HostCommand, ReadAnswer } from '@taucad/agent-host/wire';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { chunksOf } from '#machines/chat-projection.logic.js';
 import type { ChatSessionDeps } from '#services/chat-session-store.js';
@@ -8,6 +8,9 @@ import { compactRow, lifecycleRow, writerOwnedCatchUp } from '#machines/chat-pro
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 
 const keyProject2 = routeKeyFixture('project_2');
 
@@ -61,14 +64,14 @@ describe('ChatSessionStore.observe', () => {
           expect(answer).toBeDefined();
         });
         vi.useFakeTimers();
-        answer?.({ status: 'refused', chatId: 'chat_retry_owner', reason: 'owner-fenced' });
+        answer?.({ status: 'refused', chatId: testChatId('chat_retry_owner'), reason: 'owner-fenced' });
         if (!sameTurn) {
           await Promise.resolve();
         }
         if (ending === 'live-ended') {
           endLive?.();
         } else {
-          answer?.({ status: 'refused', chatId: 'chat_retry_owner', reason: 'unreadable' });
+          answer?.({ status: 'refused', chatId: testChatId('chat_retry_owner'), reason: 'unreadable' });
         }
         await Promise.resolve();
         // HA3: the redial is the retry's first step (250 ms at the jitter's ceiling); a fenced reread does not dial.
@@ -106,7 +109,7 @@ describe('ChatSessionStore.observe', () => {
       if (captures === 1) {
         yield {
           type: 'refused',
-          answer: { status: 'refused', chatId: 'chat_reader_recovery', reason: 'writer-owned' },
+          answer: { status: 'refused', chatId: testChatId('chat_reader_recovery'), reason: 'writer-owned' },
         };
         return;
       }
@@ -114,7 +117,7 @@ describe('ChatSessionStore.observe', () => {
         type: 'page',
         answer: {
           status: 'batch',
-          chatId: 'chat_reader_recovery',
+          chatId: testChatId('chat_reader_recovery'),
           sourceGeneration: 'replacement-writer',
           cursor: 0,
           nextCursor: 2,
@@ -152,12 +155,12 @@ describe('ChatSessionStore.observe', () => {
       await vi.waitFor(() => {
         expect(answer).toBeDefined();
       });
-      answer?.({ status: 'refused', chatId: 'chat_reader_recovery', reason: 'owner-fenced' });
+      answer?.({ status: 'refused', chatId: testChatId('chat_reader_recovery'), reason: 'owner-fenced' });
       ended?.();
       await Promise.resolve();
       if (liveState.active) {
-        live?.('chat_reader_recovery', {
-          chatId: 'chat_reader_recovery',
+        live?.(testChatId('chat_reader_recovery'), {
+          chatId: testChatId('chat_reader_recovery'),
           runId: 'same-run',
           sourceGeneration: 'replacement-writer',
           type: 'text-delta',
@@ -187,8 +190,8 @@ describe('ChatSessionStore.observe', () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
     const release = store.observe('shared-chat', 'original-copy');
     const session = store.acquire('shared-chat', 'other-copy');
-    expect(session.key).toEqual({ routeKey: 'other-copy', chatId: 'shared-chat' });
-    expect(store.get({ routeKey: 'original-copy', chatId: 'shared-chat' })).toBeUndefined();
+    expect(session.key).toEqual({ routeKey: 'other-copy', chatId: testChatId('shared-chat') });
+    expect(store.get({ routeKey: 'original-copy', chatId: testChatId('shared-chat') })).toBeUndefined();
     expect(store.observedChatIdsOf('original-copy')).toEqual(['shared-chat']);
     expect(store.observedChatIdsOf('other-copy')).toEqual(['shared-chat']);
     store.release(session.key);
@@ -199,7 +202,7 @@ describe('ChatSessionStore.observe', () => {
 
   it('should leave the registration probe unowned when a second project observes it', () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
-    const probeChatId = '00000000-0000-4000-8000-000000000000';
+    const probeChatId = testChatId('00000000-0000-4000-8000-000000000000');
     const releaseHome = store.observe(probeChatId, 'proj_home');
     const releaseWorkspace = store.observe(probeChatId, 'proj_workspace');
     expect(store.observedChatIdsOf('proj_home')).toEqual([]);
@@ -229,21 +232,21 @@ describe('ChatSessionStore.observe', () => {
           parameters[3]?.({
             status: 'batch',
             sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-            chatId: 'chat_approval',
+            chatId: testChatId('chat_approval'),
             cursor: 0,
             nextCursor: 4,
             endCursor: 4,
             events: [
-              lifecycleRow(0, 'admitted', 'run-reloaded'),
-              lifecycleRow(1, 'running', 'run-reloaded'),
+              lifecycleRow(0, 'admitted', testRunId('run-reloaded')),
+              lifecycleRow(1, 'running', testRunId('run-reloaded')),
               {
-                ...lifecycleRow(2, 'paused', 'run-reloaded'),
+                ...lifecycleRow(2, 'paused', testRunId('run-reloaded')),
                 type: 'interrupt.recorded',
                 interruptId: 'interrupt-1',
                 phase: 'requested',
                 reason: 'ask',
               },
-              lifecycleRow(3, 'paused', 'run-reloaded'),
+              lifecycleRow(3, 'paused', testRunId('run-reloaded')),
             ],
           });
         });
@@ -262,15 +265,15 @@ describe('ChatSessionStore.observe', () => {
     expect(hostCommand.mock.calls.map(([command]) => command.type)).toEqual(['resolve-interrupt', 'resume']);
     expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
       payload: {
-        chatId: 'chat_approval',
-        runId: 'run-reloaded',
+        chatId: testChatId('chat_approval'),
+        runId: testRunId('run-reloaded'),
         interruptId: 'interrupt-1',
         outcome: 'approved',
         optionId: 'once',
       },
     });
     expect(hostCommand.mock.calls[1]?.[0]).toMatchObject({
-      payload: { chatId: 'chat_approval', runId: 'run-reloaded' },
+      payload: { chatId: testChatId('chat_approval'), runId: testRunId('run-reloaded') },
     });
     expect(store.get('chat_approval')).toBeUndefined();
     unpublish();
@@ -352,11 +355,14 @@ describe('ChatSessionStore.observe', () => {
           parameters[3]?.({
             status: 'batch',
             sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-            chatId: 'chat_unseen',
+            chatId: testChatId('chat_unseen'),
             cursor: 0,
             nextCursor: 2,
             endCursor: 2,
-            events: [lifecycleRow(0, 'admitted', 'run-unseen'), lifecycleRow(1, 'running', 'run-unseen')],
+            events: [
+              lifecycleRow(0, 'admitted', testRunId('run-unseen')),
+              lifecycleRow(1, 'running', testRunId('run-unseen')),
+            ],
           });
         });
         return vi.fn();
@@ -372,9 +378,9 @@ describe('ChatSessionStore.observe', () => {
     expect(store.get('chat_unseen')).toBeUndefined();
     expect(hostCommand.mock.calls[0]?.[0]).toMatchObject({
       type: 'cancel',
-      payload: { chatId: 'chat_unseen', runId: 'run-unseen' },
+      payload: { chatId: testChatId('chat_unseen'), runId: testRunId('run-unseen') },
     });
-    expect(hostCommand.mock.calls[0]?.[0].commandId).toMatch(/^req_/u);
+    expect(hostCommand.mock.calls[0]?.[0].commandId).toMatch(/^cmd_/u);
     expect(hostCommand).toHaveBeenCalledOnce();
     unpublish();
     release();
@@ -391,9 +397,11 @@ describe('ChatSessionStore.observe', () => {
       options: Readonly<{
         placement: (chatId: string) => Promise<{ hostId: string | undefined } | undefined>;
         hostCommand: (command: HostCommand) => Promise<CommandAnswer>;
-        chatId: string;
+        chatId: ChatId;
+        runId?: string;
       }>,
     ) => {
+      const runId = options.runId ?? testRunId('run-cmd');
       const store = new ChatSessionStore({ projectSessions: liveSessions });
       const release = store.observe(options.chatId, 'project_cmd');
       const close = vi.fn(async () => undefined);
@@ -410,7 +418,7 @@ describe('ChatSessionStore.observe', () => {
               cursor: 0,
               nextCursor: 2,
               endCursor: 2,
-              events: [lifecycleRow(0, 'admitted', 'run-cmd'), lifecycleRow(1, 'running', 'run-cmd')],
+              events: [lifecycleRow(0, 'admitted', runId), lifecycleRow(1, 'running', runId)],
             });
           });
           return vi.fn();
@@ -437,9 +445,22 @@ describe('ChatSessionStore.observe', () => {
       };
     };
 
+    /* OQ-B5: a run the log recorded under a request id, before runs had their own kind, takes no command. */
+    it('sends no cancel to a run an earlier version recorded under a request id', async () => {
+      const { result, hostCommand, dispose } = await attachedCancel({
+        chatId: testChatId('chat_old_run'),
+        placement: async () => ({ hostId: undefined }),
+        hostCommand: applied,
+        runId: examplePrefixedId(idPrefix.request, 'oldrun'),
+      });
+      expect(result).toBe('absent');
+      expect(hostCommand).not.toHaveBeenCalled();
+      dispose();
+    });
+
     it('sends a command on the attached client when the connector would dial the same host', async () => {
       const { result, connect, close, hostCommand, dispose } = await attachedCancel({
-        chatId: 'chat_borrow',
+        chatId: testChatId('chat_borrow'),
         placement: async () => ({ hostId: undefined }),
         hostCommand: applied,
       });
@@ -452,7 +473,7 @@ describe('ChatSessionStore.observe', () => {
 
     it('dials its own connection when the chat now runs on another host', async () => {
       const { connect, close, hostCommand, dispose } = await attachedCancel({
-        chatId: 'chat_moved',
+        chatId: testChatId('chat_moved'),
         placement: async () => ({ hostId: 'daemon-elsewhere' }),
         hostCommand: applied,
       });
@@ -464,7 +485,7 @@ describe('ChatSessionStore.observe', () => {
 
     it('dials its own connection when the connector cannot say where it would dial', async () => {
       const { connect, dispose } = await attachedCancel({
-        chatId: 'chat_unknown_placement',
+        chatId: testChatId('chat_unknown_placement'),
         placement: async () => undefined,
         hostCommand: applied,
       });
@@ -475,7 +496,7 @@ describe('ChatSessionStore.observe', () => {
     it('retires an attached client a command failed on, and sends the same key on a dialled one', async () => {
       let calls = 0;
       const { result, connect, close, hostCommand, dispose } = await attachedCancel({
-        chatId: 'chat_retire',
+        chatId: testChatId('chat_retire'),
         placement: async () => ({ hostId: undefined }),
         hostCommand: async (command) => {
           calls += 1;
@@ -502,7 +523,7 @@ describe('ChatSessionStore.observe', () => {
       read: vi.fn(),
       subscribe: (...parameters: Parameters<AgentHostClient['subscribe']>) => {
         queueMicrotask(() => {
-          parameters[3]?.({ status: 'refused', chatId: 'chat_unreadable', reason: 'unreadable' });
+          parameters[3]?.({ status: 'refused', chatId: testChatId('chat_unreadable'), reason: 'unreadable' });
           parameters[2]?.();
         });
         return vi.fn();
@@ -525,7 +546,7 @@ describe('ChatSessionStore.observe', () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
     const close = vi.fn(async () => undefined);
     const read = vi.fn(
-      async ({ chatId, cursor }: { chatId: string; cursor: number }): Promise<ReadAnswer> => ({
+      async ({ chatId, cursor }: { chatId: ChatId; cursor: number }): Promise<ReadAnswer> => ({
         status: 'batch',
         sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
         chatId,
@@ -599,7 +620,7 @@ describe('ChatSessionStore.observe', () => {
         read: async (): Promise<ReadAnswer> => ({
           status: 'batch',
           sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-          chatId: 'chat_unopened',
+          chatId: testChatId('chat_unopened'),
           cursor: 0,
           nextCursor: 2,
           endCursor: 2,
@@ -611,7 +632,7 @@ describe('ChatSessionStore.observe', () => {
             onAnswer?.({
               status: 'batch',
               sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-              chatId: 'chat_unopened',
+              chatId: testChatId('chat_unopened'),
               cursor: 0,
               nextCursor: 2,
               endCursor: 2,

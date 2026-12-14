@@ -187,11 +187,18 @@ export const sidebarSearchSurface: MobileSurface = {
   ],
   expectations: [
     {
-      name: 'Search sheet field and Close (OP100)',
-      selector: '[data-slot="command-palette-sheet"] :is(input, button[aria-label="Close"])',
+      name: 'Search sheet Close (OP100)',
+      selector: '[data-slot="command-palette-sheet"] button[aria-label="Close"]',
       at: 'phone',
       height: 44,
-      minCount: 2,
+      minCount: 1,
+    },
+    {
+      name: 'Search sheet field (one field height)',
+      selector: '[data-slot="command-palette-sheet"] input',
+      at: 'phone',
+      height: 36,
+      minCount: 1,
     },
   ],
   sweep: { selector: 'button, [role="option"], input', minSweep: 2 },

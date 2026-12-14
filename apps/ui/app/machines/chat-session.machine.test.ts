@@ -26,12 +26,13 @@ import type {
   ChatTurn,
   ChatTurnGesture,
 } from './chat-session.machine.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
 
 const start = () => {
-  const actor = createActor(chatSessionMachine, { input: { chatId: 'chat-1', projectId: 'proj_1' } });
+  const actor = createActor(chatSessionMachine, { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' } });
   actor.start();
   return actor;
 };
@@ -73,16 +74,21 @@ describe('chatSessionMachine', () => {
    * `serializeState` collapses the other regions so the graph is the run region's.
    */
   it('covers every run state with generated paths (V23)', () => {
-    const turn: ChatTurn = { runId: 'run-1', attempt: 0, leaseTurnId: undefined, request: { kind: 'regenerate' } };
+    const turn: ChatTurn = {
+      runId: testRunId('run-1'),
+      attempt: 0,
+      leaseTurnId: undefined,
+      request: { kind: 'regenerate' },
+    };
     const paths = getShortestPaths(chatSessionMachine, {
-      input: { chatId: 'chat-1', projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
       serializeState: (state) => JSON.stringify((state.value as { run: unknown }).run),
       events: [
         request({ kind: 'regenerate' }, 'quiet'),
         request({ kind: 'regenerate' }, 'live'),
         request({ kind: 'regenerate' }, 'unknown'),
         { type: 'turnAdmitted', turn },
-        { type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 },
+        { type: 'turnReleased', cause: 'ended', runId: testRunId('run-1'), attempt: 1 },
         { type: 'turnReleased', cause: 'refused', commandId: undefined },
         { type: 'logQuiet' },
         { type: 'logLive' },
@@ -210,7 +216,7 @@ describe('chatSessionMachine run ownership', () => {
     const admit = fromSafeAsync<{ type: 'turnAdmitted'; turn: ChatTurn }, { chatId: string; gesture: ChatTurnGesture }>(
       async ({ input }) => {
         admissions.push(input);
-        const turn = await (script.admit?.(input) ?? Promise.resolve(turnOf('run-1', 'user-1')));
+        const turn = await (script.admit?.(input) ?? Promise.resolve(turnOf(testRunId('run-1'), 'user-1')));
         return { type: 'turnAdmitted', turn };
       },
     );
@@ -220,7 +226,7 @@ describe('chatSessionMachine run ownership', () => {
   const startOwning = (actors: ReturnType<typeof turnActors>['actors']) => {
     const guard = guardActors({ ignore: { 'chat-session': chatSessionIgnoredEvents } });
     const actor = createActor(chatSessionMachine.provide({ actors }), {
-      input: { chatId: 'chat-1', projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
       inspect: guard.inspect,
     });
     actor.start();
@@ -285,12 +291,12 @@ describe('chatSessionMachine run ownership', () => {
   it('ends a dispatched turn only at an end of its own run above its attempt (TD2 L1)', async () => {
     const actor = await dispatchedActor();
 
-    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-old', attempt: 1 });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: testRunId('run-old'), attempt: 1 });
     expect(runState(actor)).toBe('dispatched');
-    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 0 });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: testRunId('run-1'), attempt: 0 });
     expect(runState(actor)).toBe('dispatched');
 
-    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: testRunId('run-1'), attempt: 1 });
     expect(runState(actor)).toBe('idle');
     expect(selectChatTurn(actor.getSnapshot())).toBeUndefined();
     expect(actor.getSnapshot().hasTag('open')).toBe(false);
@@ -298,8 +304,16 @@ describe('chatSessionMachine run ownership', () => {
   });
 
   it('matches an outcome to the turn by its command id, and goes to refused only for a refusal (TD3)', async () => {
-    const command = startCommand({ commandId: 'cmd-1', chatId: 'chat-1', runId: 'run-1', messageId: 'user-1' });
-    const commanded = (): ChatTurn => ({ ...turnOf('run-1', 'user-1'), request: { kind: 'regenerate', command } });
+    const command = startCommand({
+      commandId: testCommandId('cmd-1'),
+      chatId: testChatId('chat-1'),
+      runId: testRunId('run-1'),
+      messageId: 'user-1',
+    });
+    const commanded = (): ChatTurn => ({
+      ...turnOf(testRunId('run-1'), 'user-1'),
+      request: { kind: 'regenerate', command },
+    });
     for (const [cause, state] of [
       ['refused', 'refused'],
       ['nothing', 'idle'],
@@ -307,9 +321,9 @@ describe('chatSessionMachine run ownership', () => {
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop -- each cause is its own actor, in turn.
       const actor = await dispatchedActor(turnActors({ admit: async () => commanded() }));
-      actor.send({ type: 'turnReleased', cause, commandId: 'cmd-other' });
+      actor.send({ type: 'turnReleased', cause, commandId: testCommandId('cmd-other') });
       expect(runState(actor)).toBe('dispatched');
-      actor.send({ type: 'turnReleased', cause, commandId: 'cmd-1' });
+      actor.send({ type: 'turnReleased', cause, commandId: testCommandId('cmd-1') });
       expect(runState(actor)).toBe(state);
       actor.stop();
     }
@@ -325,10 +339,10 @@ describe('chatSessionMachine run ownership', () => {
     expect(runState(actor)).toBe('holding.turn');
     expect(interrupts).toHaveLength(1);
     expect(script.admissions).toHaveLength(1);
-    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf('run-1', 'user-1'));
+    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf(testRunId('run-1'), 'user-1'));
     expect(selectChatGesture(actor.getSnapshot())).toEqual(edit);
 
-    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: testRunId('run-1'), attempt: 1 });
     /* The turn's own stop was aimed at it, not at what the log holds next: the gesture waits unread (TD1). */
     expect(runState(actor)).toBe('holding.log.unread');
     actor.send({ type: 'logQuiet' });
@@ -356,7 +370,7 @@ describe('chatSessionMachine run ownership', () => {
 
     /* The replaced admission answers late. Its turn is not this chat's: the
      * actor that took its lease releases it, and nothing here adopts it. */
-    first.resolve(turnOf('run-1', 'user-1'));
+    first.resolve(turnOf(testRunId('run-1'), 'user-1'));
     await vi.waitFor(() => {
       expect(dispatched).toHaveLength(1);
     });
@@ -386,7 +400,7 @@ describe('chatSessionMachine run ownership', () => {
     expect(selectChatGesture(actor.getSnapshot())).toBeUndefined();
 
     /* The abandoned admission answers late; nothing is dispatched. */
-    admission.resolve(turnOf('run-1', 'msg-q'));
+    admission.resolve(turnOf(testRunId('run-1'), 'msg-q'));
     await Promise.resolve();
     await Promise.resolve();
     expect(dispatched).toEqual([]);
@@ -480,7 +494,12 @@ describe('chatSessionMachine run ownership', () => {
     const message: MyUIMessage = { id: 'user-9', role: 'user', parts: [] };
     const composed: ChatRequest = { kind: 'send', message };
     const script = turnActors({
-      admit: async (): Promise<ChatTurn> => ({ runId: 'run-9', attempt: 0, leaseTurnId: 'user-9', request: composed }),
+      admit: async (): Promise<ChatTurn> => ({
+        runId: testRunId('run-9'),
+        attempt: 0,
+        leaseTurnId: 'user-9',
+        request: composed,
+      }),
     });
     const actor = startOwning(script.actors);
     const dispatched: Array<{ readonly chatId: string; readonly request: unknown }> = [];
@@ -491,9 +510,9 @@ describe('chatSessionMachine run ownership', () => {
     await vi.waitFor(() => {
       expect(dispatched).toHaveLength(1);
     });
-    expect(dispatched[0]).toMatchObject({ chatId: 'chat-1', request: composed });
+    expect(dispatched[0]).toMatchObject({ chatId: testChatId('chat-1'), request: composed });
     expect(selectChatTurn(actor.getSnapshot())).toEqual({
-      runId: 'run-9',
+      runId: testRunId('run-9'),
       attempt: 0,
       leaseTurnId: 'user-9',
       request: composed,
@@ -505,12 +524,12 @@ describe('chatSessionMachine run ownership', () => {
   /* A continue's turn waits above the attempt its admission read (charter D8): its reopening's end releases it, not
    * the end it resumed. */
   it('releases a continue only at an end above the attempt it resumed', async () => {
-    const resumed: ChatTurn = { ...turnOf('run-1', 'user-1', 1), request: { kind: 'continue' } };
+    const resumed: ChatTurn = { ...turnOf(testRunId('run-1'), 'user-1', 1), request: { kind: 'continue' } };
     const actor = await dispatchedActor(turnActors({ admit: async () => resumed }));
 
-    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: testRunId('run-1'), attempt: 1 });
     expect(runState(actor)).toBe('dispatched');
-    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 2 });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: testRunId('run-1'), attempt: 2 });
     expect(runState(actor)).toBe('idle');
     actor.stop();
   });
@@ -519,7 +538,7 @@ describe('chatSessionMachine run ownership', () => {
 const countdownPlan = (attempt: number, delayMilliseconds = 3000): AutoResumePlan => ({
   key: `rateLimit:run-1:${String(attempt)}`,
   kind: 'rateLimit',
-  runId: 'run-1',
+  runId: testRunId('run-1'),
   attempt,
   delayMilliseconds,
   resumeAt: delayMilliseconds,
@@ -528,7 +547,7 @@ const countdownPlan = (attempt: number, delayMilliseconds = 3000): AutoResumePla
 const pendingPlan: AutoResumePlan = {
   key: 'modelPending:run-1:1',
   kind: 'modelPending',
-  runId: 'run-1',
+  runId: testRunId('run-1'),
   attempt: 1,
   attemptId: 'req_1:1:5',
   boundMilliseconds: 20_000,
@@ -536,7 +555,7 @@ const pendingPlan: AutoResumePlan = {
 };
 
 describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
-  const turn: ChatTurn = { runId: 'r', attempt: 0, leaseTurnId: 't', request: { kind: 'continue' } };
+  const turn: ChatTurn = { runId: testRunId('r'), attempt: 0, leaseTurnId: 't', request: { kind: 'continue' } };
   const events = [
     ...(['quiet', 'live', 'unknown'] as const).map(
       (log) => ({ type: 'requestTurn', gesture: { kind: 'continue' }, log }) as const,
@@ -544,7 +563,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
     { type: 'turnAdmitted', turn },
     { type: 'withdrawTurn', queueId: 'q' },
     { type: 'withdrawTurn' },
-    { type: 'turnReleased', cause: 'ended', runId: 'r', attempt: 1 },
+    { type: 'turnReleased', cause: 'ended', runId: testRunId('r'), attempt: 1 },
     { type: 'turnReleased', cause: 'refused', commandId: undefined },
     { type: 'turnReleased', cause: 'nothing', commandId: undefined },
     { type: 'logQuiet' },
@@ -568,7 +587,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
   it('answers every sampled event, or declares it ignored, in every reachable state', () => {
     expect(
       unansweredEvents(chatSessionMachine, {
-        input: { chatId: 'chat-1', projectId: 'proj_1' },
+        input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
         events,
         limit: 100_000,
         ignore: chatSessionIgnoredEvents,
@@ -588,7 +607,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
     const stalePlans: string[] = [];
     expect(
       unansweredEvents(chatSessionMachine, {
-        input: { chatId: 'chat-1', projectId: 'proj_1' },
+        input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
         events: waitEvents,
         limit: 100_000,
         ignore: chatSessionIgnoredEvents,
@@ -618,18 +637,18 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
         actors: {
           admitTurn: fromSafeAsync<{ type: 'turnAdmitted'; turn: ChatTurn }, unknown>(async () => ({
             type: 'turnAdmitted',
-            turn: { ...turn, runId: 'run-1' },
+            turn: { ...turn, runId: testRunId('run-1') },
           })),
         },
       }),
-      { input: { chatId: 'chat-1', projectId: 'proj_1' }, inspect: guard.inspect },
+      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, inspect: guard.inspect },
     ).start();
     actor.send({ type: 'requestTurn', gesture: { kind: 'continue' }, log: 'unknown' });
     actor.send({ type: 'logQuiet' });
     await vi.waitFor(() => {
       expect(actor.getSnapshot().matches({ run: 'dispatched' })).toBe(true);
     });
-    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: testRunId('run-1'), attempt: 1 });
     expect(actor.getSnapshot().matches({ run: 'idle' })).toBe(true);
     actor.stop();
   });
@@ -654,7 +673,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
       },
     });
     const actor = createActor(logic, {
-      input: { chatId: 'chat-1', projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
       clock,
       inspect: guard.inspect,
     }).start();
@@ -770,7 +789,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
           }),
         },
       }),
-      { input: { chatId: 'chat-1', projectId: 'proj_1' }, clock },
+      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, clock },
     ).start();
     const due: AutoResumePlan[] = [];
     actor.on('autoResumeDue', ({ plan }) => {
@@ -899,7 +918,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
           }),
         },
       }),
-      { input: { chatId: 'chat-1', projectId: 'proj_1' }, clock },
+      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, clock },
     ).start();
     actor.send({ type: 'autoResumeOffered', plan: pendingPlan });
     await clock.advanceAsync(0);

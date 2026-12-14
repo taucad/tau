@@ -32,7 +32,8 @@ import { createTestRuntimeClient } from '@taucad/runtime-testing';
 import type { Node as GltfNode } from '@gltf-transform/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { measureBoard, measureCircuit } from '#fixtures/corpus/measure.js';
+import type * as GltfEngine from '#engine/gltf.js';
+import { measureBoard, measureCircuit, measureModelSources } from '#fixtures/corpus/measure.js';
 import type { BoardMeasurement, CircuitMeasurement, CorpusElement } from '#fixtures/corpus/measure.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
@@ -90,6 +91,24 @@ const readBaseline = async (): Promise<EngineBaseline | undefined> => {
 // Test utilities
 // =============================================================================
 
+// The converter's input of the latest whole-board conversion: the model resolver's output, read for each part's
+// model source. The kernel converts again when a part drew no body, so the latest input is the one the GLB shows.
+const converterInputs = vi.hoisted(() => ({ latest: undefined as readonly unknown[] | undefined }));
+vi.mock('#engine/gltf.js', async (importOriginal) => {
+  const original = await importOriginal<typeof GltfEngine>();
+  return {
+    ...original,
+    convertCircuitJsonToGltf: async (...input: Parameters<typeof original.convertCircuitJsonToGltf>) => {
+      const [circuitJson] = input;
+      // A single-part probe (a passed-on model converted alone) is not the board.
+      if (circuitJson.some((element) => element.type === 'source_component')) {
+        converterInputs.latest = circuitJson;
+      }
+      return original.convertCircuitJsonToGltf(...input);
+    },
+  };
+});
+
 const fetchGuard = vi.fn((): never => {
   throw new Error('network access is not allowed during a tscircuit render');
 });
@@ -116,6 +135,7 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
   const client = createTestRuntimeClient({ runtime: createRuntime(), files });
   clients.add(client);
   const document = client.open({ source: { path: boardEntry }, watch: false });
+  converterInputs.latest = undefined;
 
   const started = performance.now();
   const pcbView = document.view('pcb');
@@ -152,6 +172,10 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
     }
   }
   document.close();
+  const converterInput = converterInputs.latest;
+  if (!isElementArray(converterInput)) {
+    throw new TypeError('The board view did not convert the circuit.');
+  }
 
   return {
     settleTime,
@@ -161,6 +185,7 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
       rendered: artifact?.mimeType === 'model/gltf-binary',
       meshNodeNames,
       issueSeverities: outcome.rendering.issues.map((issue) => issue.severity),
+      modelSources: await measureModelSources(parsed, converterInput),
     }),
   };
 };

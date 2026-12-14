@@ -57,6 +57,8 @@ import { createMcpViewerPartThumbnails } from '#mcp-viewer-thumbnails.js';
 import type { ViewerThumbnailRuntime } from '#mcp-viewer-thumbnails.js';
 import type { SourceSnapshotter } from '#mcp-viewer-share.js';
 import { prepareKernelToolName } from '#prepare-kernel-tool.js';
+import type { ChatId } from '@taucad/agent-host/wire';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Milliseconds a host-minted capability may live.
@@ -470,7 +472,7 @@ const hostFault = (tool: string, error: unknown): TauMcpRpcFailure => ({
 const capabilityClaimsSchema = z
   .object({
     v: z.literal(1),
-    chatId: z.string().min(1),
+    chatId: chatIdSchema,
     /** Nonce naming *this* chat session; a second session in the same chat gets its own. */
     sessionKey: z.string().min(1),
     /** Provenance only: which run opened the session. It fences nothing (V7). */
@@ -518,7 +520,7 @@ export type HostMcpEndpoint = {
    * Called once per session open — new or resumed — never per turn, because the
    * server list handed to an agent must not change while its session lives.
    */
-  mint(input: { readonly runId: string; readonly chatId: string }): {
+  mint(input: { readonly runId: string; readonly chatId: ChatId }): {
     readonly token: string;
     readonly expiresAt: string;
   };
@@ -530,7 +532,7 @@ export type HostMcpEndpoint = {
   activate(input: {
     readonly token: string;
     readonly runId: string;
-    readonly chatId: string;
+    readonly chatId: ChatId;
     readonly signal: AbortSignal;
   }): () => Promise<void>;
   /** Answer one HTTP request on the `/mcp` route. */

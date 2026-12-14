@@ -39,6 +39,7 @@ import {
   textOf,
   toolCalls,
 } from '#testing/live/live-assertions.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Live provider-switch suite.
@@ -277,7 +278,7 @@ const runLeg = async (options: LegOptions): Promise<HostRunSnapshot> => {
   };
   const session = await createLiveSession({
     gateway: thread.gateway,
-    chatId: thread.chatId,
+    chatId: chatIdSchema.parse(thread.chatId),
     runId,
     leaderEpoch: `${thread.chatId}-epoch-1`,
     model: legModel(options.modelId, options),

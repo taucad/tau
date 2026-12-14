@@ -23,6 +23,8 @@ import { followChat } from '#log/follow-chat.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { RunId } from '#wire/ids.js';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -68,15 +70,15 @@ const launch = (
   return { launcher, files };
 };
 
-const chatId = 'chat-1';
+const chatId = testChatId('chat-1');
 let keys = 0;
 
 /** Start a run and follow it to its end, as the page does; the chat is relinquished once it is quiescent. */
-const runToEnd = async (launcher: AgentLauncher, files: MemoryOpfsFiles, runId: string): Promise<CommandAnswer> => {
+const runToEnd = async (launcher: AgentLauncher, files: MemoryOpfsFiles, runId: RunId): Promise<CommandAnswer> => {
   keys += 1;
   const answer = await launcher.execute({
     type: 'start',
-    commandId: `cmd-${String(keys)}`,
+    commandId: testCommandId(`cmd-${String(keys)}`),
     payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
   });
   if (answer.status === 'refused') {
@@ -111,19 +113,19 @@ const pageThrough = async (read: AgentLauncher['readEvents']): Promise<AgentLogE
 describe('the OPFS writer opens only under a claim', () => {
   it('should refuse a read through the host of a relinquished chat, and start the next turn', async () => {
     const { launcher, files } = launch();
-    expect(await runToEnd(launcher, files, 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await runToEnd(launcher, files, testRunId('run-1'))).toMatchObject({ status: 'applied' });
 
     await expect(launcher.host.readEvents({ chatId, cursor: 0, limit: 256 })).rejects.toMatchObject({
       code: 'LOG_CLOSED',
     });
 
     expect(openHandles(files)).toBe(0);
-    expect(await runToEnd(launcher, files, 'run-2')).toMatchObject({ status: 'applied' });
+    expect(await runToEnd(launcher, files, testRunId('run-2'))).toMatchObject({ status: 'applied' });
   });
 
   it('should keep every file it writes inside the chats directory it is handed (STO-25 E1a)', async () => {
     const { launcher, files } = launch();
-    expect(await runToEnd(launcher, files, 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await runToEnd(launcher, files, testRunId('run-1'))).toMatchObject({ status: 'applied' });
 
     /* The handle is the project's `.tau/chats`: paths are the chat's own, never the project's. */
     const paths = [...files.keys()];
@@ -133,14 +135,14 @@ describe('the OPFS writer opens only under a claim', () => {
 
   it("should read an idle chat's own rows through the launcher without taking its handle", async () => {
     const { launcher, files } = launch();
-    expect(await runToEnd(launcher, files, 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await runToEnd(launcher, files, testRunId('run-1'))).toMatchObject({ status: 'applied' });
 
     const batch = await launcher.readEvents({ chatId, cursor: 0, limit: 256 });
 
-    expect(batch.events.at(-1)).toMatchObject({ runId: 'run-1', type: 'turn.finalized' });
+    expect(batch.events.at(-1)).toMatchObject({ runId: testRunId('run-1'), type: 'turn.finalized' });
     expect(batch.events).toHaveLength(batch.endCursor);
     expect(openHandles(files)).toBe(0);
-    expect(await runToEnd(launcher, files, 'run-2')).toMatchObject({ status: 'applied' });
+    expect(await runToEnd(launcher, files, testRunId('run-2'))).toMatchObject({ status: 'applied' });
   });
 
   it('should give an observer every row when the chat is relinquished between its pages', async () => {
@@ -159,14 +161,14 @@ describe('the OPFS writer opens only under a claim', () => {
         observed.push(observe());
       }
     });
-    expect(await runToEnd(launcher, files, 'run-1')).toMatchObject({ status: 'applied' });
+    expect(await runToEnd(launcher, files, testRunId('run-1'))).toMatchObject({ status: 'applied' });
     const observations = await Promise.all(observed);
     const rows = observations.find((observation) => observation?.at(-1)?.type === 'turn.finalized');
 
     const whole = await launcher.readEvents({ chatId, cursor: 0, limit: 256 });
     expect(rows).toEqual(whole.events);
-    expect(rows?.at(-1)).toMatchObject({ runId: 'run-1', type: 'turn.finalized' });
+    expect(rows?.at(-1)).toMatchObject({ runId: testRunId('run-1'), type: 'turn.finalized' });
     expect(openHandles(files)).toBe(0);
-    expect(await runToEnd(launcher, files, 'run-2')).toMatchObject({ status: 'applied' });
+    expect(await runToEnd(launcher, files, testRunId('run-2'))).toMatchObject({ status: 'applied' });
   });
 });

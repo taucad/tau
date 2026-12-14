@@ -15,6 +15,7 @@ import { probeHostShell } from '@taucad/shell-service';
 
 import { createHostToolRegistry } from '#agent-tools.js';
 import { placementOver, scriptedTransport } from '#shell/tau-host.fixture.js';
+import { testChatId, testRunId } from '#wire-ids.fixture.js';
 
 const required = (name: string): string => {
   const value = process.env[name];
@@ -26,7 +27,7 @@ const required = (name: string): string => {
 
 const project = required('TAU_CRASH_PROJECT');
 const marker = required('TAU_CRASH_MARKER');
-const runId = 'run-e11';
+const runId = testRunId('run-e11');
 const probe = await probeHostShell({
   /*
    * The provider validates that every prepared private root sits directly under its configured session parent (I7),
@@ -81,7 +82,7 @@ const host = createTauAgentHost({
 });
 process.stdout.write('crash fixture admitting\n');
 await host.admit({
-  chatId: 'chat-e11',
+  chatId: testChatId('chat-e11'),
   runId,
   trigger: 'submit',
   message: { id: 'turn-e11', role: 'user', content: 'Start the long job.' },

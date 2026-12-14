@@ -848,7 +848,7 @@ function MachinesPanel({ client }: { readonly client: MachineClient }): React.JS
                 clearCode();
               }}
             >
-              <SelectTrigger id='machines-bind-model' className='w-full bg-card'>
+              <SelectTrigger id='machines-bind-model' className='w-full'>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

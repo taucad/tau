@@ -4,9 +4,14 @@ import type { ProjectedRun, ProjectionContext } from '#projection.js';
 import { projectRun } from '#projection.js';
 import type { FeedbackGrants } from '#scorecard.js';
 import { checkSequence, phaseDurations, reconcileEvidence, scoreCohort, scorecard } from '#scorecard.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
-const row = (sequence: number, leaderEpoch = 'epoch-a') => ({ chatId: 'chat-1', leaderEpoch, sequence });
+const row = (sequence: number, leaderEpoch = 'epoch-a') => ({
+  chatId: chatIdSchema.parse('chat-1'),
+  leaderEpoch,
+  sequence,
+});
 
 /** A completed tool call whose input row is `sequence`, running from `start` to `end` after `at`. */
 const tool = (
@@ -24,7 +29,7 @@ const tool = (
 });
 
 const run = (change: Partial<ProjectedRun> = {}): ProjectedRun => ({
-  chatId: 'chat-1',
+  chatId: chatIdSchema.parse('chat-1'),
   runId: 'run-1',
   termination: 'completed',
   tools: [tool('call-1', 3, [3000, 5000]), tool('call-2', 5, [4000, 6000])],

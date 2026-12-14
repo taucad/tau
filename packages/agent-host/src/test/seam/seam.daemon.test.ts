@@ -31,10 +31,12 @@ import { parseEventLog } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { HostCommand } from '#wire/commands.schema.js';
 import type { ToolRegistry } from '#waist/ports.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { CommandId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
-const chatId = 'chat-seam';
+const chatId = testChatId('chat-seam');
 
 const sseResponse = (): Response => {
   const encoder = new TextEncoder();
@@ -51,7 +53,7 @@ const sseResponse = (): Response => {
   );
 };
 
-const startCommand = (commandId: string, runId = 'run-1'): HostCommand => ({
+const startCommand = (commandId: CommandId, runId = testRunId('run-1')): HostCommand => ({
   type: 'start',
   commandId,
   payload: { chatId, runId, trigger: 'submit', message: { id: `user-${runId}`, role: 'user', content: 'hello' } },
@@ -293,7 +295,7 @@ const followToEnd = async (client: AgentChannelClient): Promise<readonly unknown
   }
 };
 
-const admittedRows = (rows: readonly AgentLogEvent[], runId = 'run-1'): readonly AgentLogEvent[] =>
+const admittedRows = (rows: readonly AgentLogEvent[], runId = testRunId('run-1')): readonly AgentLogEvent[] =>
   rows.filter((row) => row.type === 'run.lifecycle' && row.state === 'admitted' && row.runId === runId);
 
 describe('the seam on the daemon leg', () => {
@@ -302,13 +304,13 @@ describe('the seam on the daemon leg', () => {
     const client = seam.dial();
     seam.fault = 'die-after-effect';
 
-    const answer = await client.execute(startCommand('cmd-c1'));
+    const answer = await client.execute(startCommand(testCommandId('cmd-c1')));
 
-    expect(answer).toMatchObject({ commandId: 'cmd-c1', status: 'replayed', effect: 'durable' });
+    expect(answer).toMatchObject({ commandId: testCommandId('cmd-c1'), status: 'replayed', effect: 'durable' });
     expect(seam.closes.map((close) => close.code)).toContain('PEER_GONE');
     const admitted = admittedRows(await seam.rows());
     expect(admitted).toHaveLength(1);
-    expect(admitted[0]).toMatchObject({ commandId: 'cmd-c1' });
+    expect(admitted[0]).toMatchObject({ commandId: testCommandId('cmd-c1') });
   });
 
   it('C2/N2: should apply the re-send once when the owner died before the append', async () => {
@@ -316,9 +318,9 @@ describe('the seam on the daemon leg', () => {
     const client = seam.dial();
     seam.fault = 'die-before-effect';
 
-    const answer = await client.execute(startCommand('cmd-c2'));
+    const answer = await client.execute(startCommand(testCommandId('cmd-c2')));
 
-    expect(answer).toMatchObject({ commandId: 'cmd-c2', status: 'applied', effect: 'durable' });
+    expect(answer).toMatchObject({ commandId: testCommandId('cmd-c2'), status: 'applied', effect: 'durable' });
     expect(admittedRows(await seam.rows())).toHaveLength(1);
   });
 
@@ -328,7 +330,7 @@ describe('the seam on the daemon leg', () => {
     seam.fault = 'hang';
     const began = performance.now();
 
-    const answer = await client.execute(startCommand('cmd-c3'));
+    const answer = await client.execute(startCommand(testCommandId('cmd-c3')));
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
     expect(seam.closes.map((close) => close.code)).toContain('PEER_UNRESPONSIVE');
@@ -341,7 +343,7 @@ describe('the seam on the daemon leg', () => {
     const client = seam.dial();
     seam.fault = 'slow';
 
-    const answer = await client.execute(startCommand('cmd-c4'));
+    const answer = await client.execute(startCommand(testCommandId('cmd-c4')));
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
     expect(seam.closes).toEqual([]);
@@ -355,12 +357,12 @@ describe('the seam on the daemon leg', () => {
 
     const unreadable = await client.execute({
       type: 'start',
-      commandId: 'cmd-bad',
-      payload: { chatId, runId: 'run-1', mode: 'direct' },
+      commandId: testCommandId('cmd-bad'),
+      payload: { chatId, runId: testRunId('run-1'), mode: 'direct' },
     } as unknown as HostCommand);
     expect(unreadable).toMatchObject({ status: 'refused', effect: 'not-applied', code: 'COMMAND_UNREADABLE' });
 
-    await client.execute(startCommand('cmd-c5'));
+    await client.execute(startCommand(testCommandId('cmd-c5')));
     await followToEnd(client);
     const rows = await seam.rows();
 
@@ -418,7 +420,7 @@ describe('the seam on the daemon leg', () => {
       }
       throw new Error('The follower ended before a durable row');
     })();
-    await client.execute(startCommand('cmd-follow'));
+    await client.execute(startCommand(testCommandId('cmd-follow')));
 
     const page = await waiting;
     expect(page.ledger.position.cursor).toBeGreaterThan(0);
@@ -428,14 +430,14 @@ describe('the seam on the daemon leg', () => {
   it('control: a re-send under a fresh key is not recognized as the same command (keys off)', async () => {
     const seam = await harness();
     const client = seam.dial();
-    await client.execute(startCommand('cmd-first'));
+    await client.execute(startCommand(testCommandId('cmd-first')));
     await followToEnd(client);
 
     /* The settled attempt is acknowledged after its row; a start in between waits (`CHAT_RUN_LIVE`), as a client re-sends. */
-    let again = await client.execute(startCommand('cmd-second'));
+    let again = await client.execute(startCommand(testCommandId('cmd-second')));
     while (again.status === 'refused' && again.code === 'CHAT_RUN_LIVE') {
       // oxlint-disable-next-line no-await-in-loop -- a wait refusal is re-sent.
-      again = await client.execute(startCommand('cmd-second'));
+      again = await client.execute(startCommand(testCommandId('cmd-second')));
     }
 
     expect(again).not.toMatchObject({ status: 'replayed' });
@@ -531,19 +533,19 @@ describe('mixed builds during the compatibility window (I32)', () => {
       await gate.held;
       expect(seam.reads.some((read) => read.following && read.cursor === 0 && read.status === 'batch')).toBe(true);
       const current = seam.dial();
-      await current.execute(startCommand('writer-start'));
+      await current.execute(startCommand(testCommandId('writer-start')));
       await followToEnd(current);
       const replay = await v1.call('request', {
         type: 'start',
         chatId,
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         trigger: 'submit',
         message: { id: 'user-run-1', role: 'user', content: 'hello' },
       });
       expect(replay).toMatchObject({
         type: 'result',
         operation: 'start',
-        snapshot: { runId: 'run-1', state: 'completed' },
+        snapshot: { runId: testRunId('run-1'), state: 'completed' },
       });
       expect(admittedRows(await seam.rows())).toHaveLength(1);
       expect(seam.effects.filter((command) => command.type === 'start')).toHaveLength(1);
@@ -569,7 +571,7 @@ describe('mixed builds during the compatibility window (I32)', () => {
     const start: V1Request = {
       type: 'start',
       chatId,
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       trigger: 'submit',
       message: { id: 'user-run-1', role: 'user', content: 'hello' },
     };
@@ -584,7 +586,7 @@ describe('mixed builds during the compatibility window (I32)', () => {
       again: again.type === 'result' && again.snapshot.state,
       admitted: admittedRows(await seam.rows()).length,
       tailed: tail.type === 'tail' && tail.batch.events.length > 0,
-    }).toEqual({ first: 'run-1', again: 'completed', admitted: 1, tailed: true });
+    }).toEqual({ first: testRunId('run-1'), again: 'completed', admitted: 1, tailed: true });
   });
 
   it('v2 client, v1 daemon: refuses authoritative reads while preserving execute and lost-command behavior', async () => {
@@ -598,7 +600,7 @@ describe('mixed builds during the compatibility window (I32)', () => {
       return {
         type: 'result',
         operation: 'cancel',
-        snapshot: { chatId, runId: 'run-1', turnId: 'turn-1', state: 'cancelled', messages: [] },
+        snapshot: { chatId, runId: testRunId('run-1'), turnId: 'turn-1', state: 'cancelled', messages: [] },
       };
     });
     const client = createAgentChannelClient({ connect: () => new WebSocket(daemon.url) });
@@ -606,14 +608,18 @@ describe('mixed builds during the compatibility window (I32)', () => {
       client.close();
     });
 
-    const cancel = await client.execute({ type: 'cancel', commandId: 'cmd-v1', payload: { chatId, runId: 'run-1' } });
+    const cancel = await client.execute({
+      type: 'cancel',
+      commandId: testCommandId('cmd-v1'),
+      payload: { chatId, runId: testRunId('run-1') },
+    });
     await expect(client.read({ chatId, cursor: 0, limit: 16, maxBytes: 65_536 })).rejects.toMatchObject({
       code: 'WIRE_VERSION_UNSUPPORTED',
     });
     const steer = client.execute({
       type: 'steer',
-      commandId: 'cmd-steer',
-      payload: { chatId, runId: 'run-1', message: 'more' },
+      commandId: testCommandId('cmd-steer'),
+      payload: { chatId, runId: testRunId('run-1'), message: 'more' },
     });
     await vi.waitFor(() => {
       expect(daemon.received.some((request) => request.type === 'steer')).toBe(true);
@@ -634,7 +640,7 @@ describe('mixed builds during the compatibility window (I32)', () => {
       steers: daemon.received.filter((request) => request.type === 'steer').length,
     }).toEqual({
       cancel: { status: 'applied', effect: 'durable' },
-      sentCancel: { type: 'cancel', chatId, runId: 'run-1' },
+      sentCancel: { type: 'cancel', chatId, runId: testRunId('run-1') },
       lost: 'lost',
       steers: 1,
     });

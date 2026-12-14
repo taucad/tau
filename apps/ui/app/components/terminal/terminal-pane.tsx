@@ -654,7 +654,8 @@ export function TerminalPane({
               <Input
                 ref={actionInputRef}
                 aria-label='Find in Terminal'
-                className='absolute top-2 right-2 h-7 w-40 bg-background text-xs'
+                fieldSize='dense'
+                className='absolute top-2 right-2 w-40 text-xs'
                 autoFocus
                 value={findTerm}
                 onChange={(event) => {

@@ -6,12 +6,14 @@ import type { QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-st
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueueMachine } from '@taucad/chat-ui/machines/chat-message-queue.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
+import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const specs = import.meta.dirname;
 const workspace = path.resolve(specs, '../../../..');
 const item = (id: string): QueuedChatMessage => ({
   id,
-  requestId: `req_${id}`,
+  requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
 });
 
@@ -131,9 +133,9 @@ describe('MessageQueue.tla implementation correspondence', () => {
     await follower.enqueue(two);
     const command = {
       type: 'start',
-      commandId: one.requestId,
+      commandId: startCommandIdOf(one.requestId),
       payload: {
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: one.requestId,
         trigger: 'submit',
         message: { id: one.id, role: 'user', content: 'one' },
@@ -147,7 +149,7 @@ describe('MessageQueue.tla implementation correspondence', () => {
     const replay = await recovered.read();
     expect(JSON.stringify(replay.items[0]?.command)).toBe(preparedBytes);
     expect(replay.items[0]?.commandPlacement).toBe('host:a');
-    await recovered.acknowledge(one.id, 'unrelated-command');
+    await recovered.acknowledge(one.id, testCommandId('unrelated-command'));
     const unacknowledged = await follower.read();
     expect(unacknowledged.items.map((entry) => entry.id)).toEqual(['one', 'two']);
     // Acknowledge: deletion and the successor's visibility barrier are one durable write.
@@ -181,9 +183,9 @@ describe('MessageQueue.tla implementation correspondence', () => {
     });
     const command = {
       type: 'start',
-      commandId: queued.requestId,
+      commandId: startCommandIdOf(queued.requestId),
       payload: {
-        chatId: 'chat',
+        chatId: testChatId('chat'),
         runId: queued.requestId,
         trigger: 'submit',
         message: { id: queued.id, role: 'user', content: 'successor' },

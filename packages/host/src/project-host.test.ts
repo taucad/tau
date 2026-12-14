@@ -29,6 +29,9 @@ import type { ProjectFileSystem, ProjectHost, ProjectHostOptions, ProjectHostRun
 import { hostDeviceId } from '#revisions.js';
 import type { TurnCheckout } from '#revisions.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { commandPayloads, startCommandIdOf } from '@taucad/agent-host/wire';
+import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
 const registrySpy = vi.spyOn(agentTools, 'createHostToolRegistry');
 
@@ -155,11 +158,19 @@ const quit = async (actor: ReturnType<typeof createProjectHostActor>): Promise<v
 };
 
 /** A client's start of `runId` in `chatId`. */
-const startOf = (chatId: string, runId: string): Parameters<AgentLauncher['execute']>[0] => ({
+const startOf = (chatId: ChatId, runId: RunId): Parameters<AgentLauncher['execute']>[0] => ({
   type: 'start',
-  commandId: `start-${runId}`,
+  commandId: startCommandIdOf(runId),
   payload: { trigger: 'submit', chatId, runId, message: { id: `user-${runId}`, role: 'user', content: 'Go.' } },
 });
+
+/** A start under a chat id no log could live under, as a client could send it before the wire parses it. */
+const unstorableStart = {
+  trigger: 'submit',
+  chatId: 'a/b',
+  runId: testRunId('run-p'),
+  message: { id: 'user-p', role: 'user', content: 'Go.' },
+};
 
 /** How long the host's drain takes, bounded at 5 s. Milliseconds. */
 const drainTime = async (opened: ReturnType<typeof openProjectHost>): Promise<number> => {
@@ -306,7 +317,7 @@ describe('createProjectHost', () => {
       opaque: false,
     });
     seams.execute = async () => ({
-      commandId: 'command-1',
+      commandId: testCommandId('command-1'),
       generation: 0,
       status: 'applied',
       effect: 'durable',
@@ -314,9 +325,9 @@ describe('createProjectHost', () => {
     });
     seams.ledger = {
       ...emptyChatLedger,
-      currentRunId: 'run-new',
+      currentRunId: testRunId('run-new'),
       /* `run-old` ended in a previous process and nothing here settles it until W8. */
-      runs: { 'run-old': run('terminal', 'failed'), 'run-new': run('settled', 'completed') },
+      runs: { 'run-old': run('terminal', 'failed'), [testRunId('run-new')]: run('settled', 'completed') },
     } satisfies ChatLedger;
     cleanups.push(async () => {
       seams.execute = undefined;
@@ -326,8 +337,8 @@ describe('createProjectHost', () => {
     cleanups.push(async () => opened.host.close());
     await opened.host.launcher.execute({
       type: 'resume',
-      commandId: 'command-1',
-      payload: { chatId: 'chat-1', runId: 'run-new' },
+      commandId: testCommandId('command-1'),
+      payload: { chatId: 'chat-1', runId: testRunId('run-new') },
     } as Parameters<AgentLauncher['execute']>[0]);
 
     const stop = new AbortController();
@@ -373,7 +384,7 @@ describe('createProjectHost', () => {
     const { launcher } = served[0]!;
     /* A run this host admitted and that is still running, so the release drains. */
     seams.execute = async () => ({
-      commandId: 'start-1',
+      commandId: testCommandId('start-1'),
       generation: 0,
       status: 'applied',
       effect: 'durable',
@@ -395,26 +406,29 @@ describe('createProjectHost', () => {
         },
       },
     } satisfies ChatLedger;
-    const start = async (chatId: string, runId: string) =>
+    const start = async (chatId: ChatId, runId: RunId) =>
       launcher.execute({
         type: 'start',
-        commandId: `start-${runId}`,
+        commandId: startCommandIdOf(runId),
         payload: { trigger: 'submit', chatId, runId, message: { id: `user-${runId}`, role: 'user', content: 'Go.' } },
       } as Parameters<AgentLauncher['execute']>[0]);
-    await start('chat-1', 'run-1');
+    await start(testChatId('chat-1'), testRunId('run-1'));
     seams.execute = undefined;
 
     actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
     await vi.waitFor(() => {
       expect(actor.getSnapshot().matches('draining')).toBe(true);
     });
-    await expect(start('chat-2', 'run-2')).resolves.toMatchObject({ status: 'refused', code: 'HOST_CLOSED' });
+    await expect(start(testChatId('chat-2'), testRunId('run-2'))).resolves.toMatchObject({
+      status: 'refused',
+      code: 'HOST_CLOSED',
+    });
 
     actor.send({ type: 'connect', gen: 2, connectionId: 'remount' });
     await vi.waitFor(() => {
       expect(actor.getSnapshot().matches('serving')).toBe(true);
     });
-    await expect(start('chat-2', 'run-2')).resolves.not.toMatchObject({ code: 'HOST_CLOSED' });
+    await expect(start(testChatId('chat-2'), testRunId('run-2'))).resolves.not.toMatchObject({ code: 'HOST_CLOSED' });
   }, 30_000);
 
   /* W6.r1 finding 17 (MC-R14, MC-R15): only the composition's own effects report `opened` and `closed`. */
@@ -496,9 +510,9 @@ describe('createProjectHost', () => {
     seams.execute = async () => admission.promise;
     seams.ledger = {
       ...emptyChatLedger,
-      currentRunId: 'run-late',
+      currentRunId: testRunId('run-late'),
       runs: {
-        'run-late': {
+        [testRunId('run-late')]: {
           kind: 'tau',
           attempt: 1,
           lifecycle: 'running',
@@ -512,11 +526,11 @@ describe('createProjectHost', () => {
     } satisfies ChatLedger;
     const started = launcher.execute({
       type: 'start',
-      commandId: 'start-late',
+      commandId: testCommandId('start-late'),
       payload: {
         trigger: 'submit',
         chatId: 'chat-late',
-        runId: 'run-late',
+        runId: testRunId('run-late'),
         message: { id: 'u', role: 'user', content: 'Go.' },
       },
     } as Parameters<AgentLauncher['execute']>[0]);
@@ -526,7 +540,13 @@ describe('createProjectHost', () => {
       setTimeout(resolve, 300);
     });
     expect(actor.getSnapshot().matches('draining')).toBe(true);
-    admission.resolve({ commandId: 'start-late', generation: 0, status: 'applied', effect: 'durable', cursor: 1 });
+    admission.resolve({
+      commandId: testCommandId('start-late'),
+      generation: 0,
+      status: 'applied',
+      effect: 'durable',
+      cursor: 1,
+    });
 
     await expect(started).resolves.toMatchObject({ status: 'applied' });
     expect(actor.getSnapshot().matches('draining')).toBe(true);
@@ -539,9 +559,9 @@ describe('createProjectHost', () => {
     const opened = openProjectHost(await desktopProjectHostOptions(), () => admitting);
     cleanups.push(async () => opened.host.close());
 
-    const early = opened.host.launcher.execute(startOf('chat-a', 'run-a'));
+    const early = opened.host.launcher.execute(startOf(testChatId('chat-a'), testRunId('run-a')));
     admitting = false;
-    const late = opened.host.launcher.execute(startOf('chat-b', 'run-b'));
+    const late = opened.host.launcher.execute(startOf(testChatId('chat-b'), testRunId('run-b')));
 
     /* This host has no model, so the early start gets past the gate and is refused for that instead. */
     await expect(early).resolves.toMatchObject({ status: 'refused', code: 'HOST_MODEL_UNAVAILABLE' });
@@ -554,7 +574,7 @@ describe('createProjectHost', () => {
     const opened = openProjectHost(await desktopProjectHostOptions(), () => true);
     cleanups.push(async () => opened.host.close());
 
-    const started = opened.host.launcher.execute(startOf('chat-r', 'run-r'));
+    const started = opened.host.launcher.execute(startOf(testChatId('chat-r'), testRunId('run-r')));
     const began = performance.now();
     const drained = opened.drained(AbortSignal.timeout(5000));
 
@@ -577,7 +597,9 @@ describe('createProjectHost', () => {
     const opened = openProjectHost(await desktopProjectHostOptions(), () => true);
     cleanups.push(async () => opened.host.close());
 
-    await expect(opened.host.launcher.execute(startOf('chat-t', 'run-t'))).rejects.toThrow('Stopped serving');
+    await expect(opened.host.launcher.execute(startOf(testChatId('chat-t'), testRunId('run-t')))).rejects.toThrow(
+      'Stopped serving',
+    );
 
     await expect(drainTime(opened)).resolves.toBeLessThan(2000);
   }, 30_000);
@@ -587,7 +609,9 @@ describe('createProjectHost', () => {
     const opened = openProjectHost(await desktopProjectHostOptions(), () => true);
     cleanups.push(async () => opened.host.close());
 
-    await expect(opened.host.launcher.execute(startOf('chat-q', 'run-q'))).resolves.toMatchObject({
+    await expect(
+      opened.host.launcher.execute(startOf(testChatId('chat-q'), testRunId('run-q'))),
+    ).resolves.toMatchObject({
       status: 'refused',
     });
 
@@ -596,14 +620,12 @@ describe('createProjectHost', () => {
   }, 30_000);
 
   /* W6.r1 round 5 (P5a): a chat id no log could live under is refused before the host counts or records it, so
-   * neither its drain nor its close trips over it. */
+   * neither its drain nor its close trips over it. It is no chat id, so the wire refuses it before any host sees it. */
   it('should refuse an unstorable chat id before counting or recording it', async () => {
     const opened = openProjectHost(await desktopProjectHostOptions(), () => true);
 
-    await expect(opened.host.launcher.execute(startOf('a/b', 'run-p'))).resolves.toMatchObject({
-      status: 'refused',
-      code: 'STORAGE_PATH_INVALID',
-    });
+    expect(commandPayloads.start.safeParse({ ...unstorableStart, chatId: 'chat-p' }).success).toBe(true);
+    expect(commandPayloads.start.safeParse(unstorableStart).success).toBe(false);
 
     await expect(drainTime(opened)).resolves.toBeLessThan(2000);
     await expect(opened.host.close()).resolves.toBeUndefined();
@@ -647,10 +669,7 @@ describe('createProjectHost', () => {
       { timeout: 15_000 },
     );
 
-    await expect(served[0]!.launcher.execute(startOf('a/b', 'run-p'))).resolves.toMatchObject({
-      status: 'refused',
-      code: 'STORAGE_PATH_INVALID',
-    });
+    expect(commandPayloads.start.safeParse(unstorableStart).success).toBe(false);
     actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
 
     await released;
@@ -675,7 +694,7 @@ describe('createProjectHost', () => {
       },
     });
 
-    const batch = await read!({ chatId: 'chat-1', cursor: 0, limit: 16 });
+    const batch = await read!({ chatId: testChatId('chat-1'), cursor: 0, limit: 16 });
     /* The design a run left is read at its revision, never from the live workspace (LW6). */
     const design = await sources!.design({ revision: 'unknown-revision', paths: ['main.ts'] });
     await project.close();
@@ -770,13 +789,17 @@ describe('createProjectHost', () => {
       { timeout: 15_000 },
     );
     seams.execute = async () => ({
-      commandId: 'start-run-f',
+      commandId: testCommandId('start-run-f'),
       generation: 0,
       status: 'applied',
       effect: 'durable',
       cursor: 1,
     });
-    await expect(served[0]!.launcher.execute(startOf('chat-f', 'run-f'))).resolves.toMatchObject({ status: 'applied' });
+    await expect(served[0]!.launcher.execute(startOf(testChatId('chat-f'), testRunId('run-f')))).resolves.toMatchObject(
+      {
+        status: 'applied',
+      },
+    );
     const failure = new Error('The chat store could not be read.');
     seams.followFailure = failure;
 
@@ -854,7 +877,7 @@ describe('createProjectHost', () => {
   it('should let go of every chat writer even when the launcher close fails', async () => {
     const options = await desktopProjectHostOptions();
     const first = createProjectHost(options);
-    const claimed = await first.launcher.host.claim('chat-lock');
+    const claimed = await first.launcher.host.claim(testChatId('chat-lock'));
     expect(claimed).not.toHaveProperty('refused');
     seams.closeFailures = 1;
     cleanups.push(async () => {
@@ -864,7 +887,7 @@ describe('createProjectHost', () => {
 
     const second = createProjectHost(options);
     cleanups.push(async () => second.close());
-    expect(await second.launcher.host.claim('chat-lock')).not.toHaveProperty('refused');
+    expect(await second.launcher.host.claim(testChatId('chat-lock'))).not.toHaveProperty('refused');
   }, 30_000);
 
   /* M1 Mac: a read that reaches a closed host (a quiescence observer, a late tool callback) reopened the chat's writer
@@ -872,13 +895,15 @@ describe('createProjectHost', () => {
   it('should not reopen a chat writer for a read after the host closed', async () => {
     const options = await desktopProjectHostOptions();
     const first = createProjectHost(options);
-    expect(await first.launcher.host.claim('chat-late-read')).not.toHaveProperty('refused');
+    expect(await first.launcher.host.claim(testChatId('chat-late-read'))).not.toHaveProperty('refused');
     await first.close();
-    await first.launcher.host.readEvents({ chatId: 'chat-late-read', cursor: 0, limit: 10 }).catch(() => undefined);
+    await first.launcher.host
+      .readEvents({ chatId: testChatId('chat-late-read'), cursor: 0, limit: 10 })
+      .catch(() => undefined);
 
     const second = createProjectHost(options);
     cleanups.push(async () => second.close());
-    expect(await second.launcher.host.claim('chat-late-read')).not.toHaveProperty('refused');
+    expect(await second.launcher.host.claim(testChatId('chat-late-read'))).not.toHaveProperty('refused');
   }, 30_000);
 
   /* W6.r1 Low (library-API §11): a Node watch that ends with its channel is closed, not reset. */

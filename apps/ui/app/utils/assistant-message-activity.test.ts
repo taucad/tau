@@ -28,6 +28,7 @@ import {
 } from '@taucad/chat-ui/utils/tool-outcome';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 type Part = MyUIMessage['parts'][number];
 
@@ -428,7 +429,7 @@ describe('assistant message activity', () => {
 
   it("finds the chat's latest task list whose list is fully written and valid", () => {
     const validInput = {
-      chatId: 'chat_01',
+      chatId: testChatId('chat_01'),
       items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }],
     };
     const update = (toolCallId: string, state: string, input: unknown = validInput): Part =>
@@ -448,7 +449,7 @@ describe('assistant message activity', () => {
             latest,
             update('c', 'output-error'),
             update('d', 'input-streaming'),
-            update('e', 'input-available', { chatId: 'chat_01' }),
+            update('e', 'input-available', { chatId: testChatId('chat_01') }),
             update('f', 'input-available', null),
           ],
         },
@@ -502,14 +503,14 @@ describe('assistant message activity', () => {
     const native = {
       ...tool('tool-update_todos'),
       input: {
-        chatId: 'chat_01',
+        chatId: testChatId('chat_01'),
         items: [{ id: 'a', title: 'Model', status: 'pending' }],
       },
     } as unknown as Part;
     const mcp = {
       ...dynamic({ nativeName: 'update_todos' }),
       input: {
-        chatId: 'chat_01',
+        chatId: testChatId('chat_01'),
         items: [{ id: 'b', title: 'Mesh', status: 'done' }],
       },
     } as unknown as Part;
@@ -996,7 +997,7 @@ describe('desktop in-project turn replay', () => {
     const derived = selectTranscript(projected);
     return finalizeInterruptedToolParts(
       [...derived],
-      { routeKey: 'wc_ledgercopy', chatId: 'chat_31RN18nUqDU3WBOn8v3Bn' },
+      { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_31RN18nUqDU3WBOn8v3Bn') },
       'success',
     );
   };
@@ -1007,7 +1008,7 @@ describe('desktop in-project turn replay', () => {
    * `session.ts:573-580` composes it and `agent-host-client.ts` forwards it. */
   const lateToolInputEnd = {
     type: 'tool-input-end',
-    chatId: 'chat_31RN18nUqDU3WBOn8v3Bn',
+    chatId: testChatId('chat_31RN18nUqDU3WBOn8v3Bn'),
     runId: secondRunId,
     messageId: 'ad1ca7df08c1e464962bcf6f697aa3e4',
     contentIndex: 1,
@@ -1080,7 +1081,7 @@ describe('desktop in-project turn replay', () => {
     const streamed = reduceChunks(chunks).message;
     const [message] = finalizeInterruptedToolParts(
       [streamed!],
-      { routeKey: 'wc_ledgercopy', chatId: 'chat_31RN18nUqDU3WBOn8v3Bn' },
+      { routeKey: 'wc_ledgercopy', chatId: testChatId('chat_31RN18nUqDU3WBOn8v3Bn') },
       'success',
     );
 

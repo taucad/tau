@@ -29,6 +29,7 @@ import type {
   TurnPlacementPort,
 } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
+import { chatIdSchema, runIdSchema } from '@taucad/agent-host/wire';
 import {
   createFileInputSchema,
   createFileOutputSchema,
@@ -69,7 +70,7 @@ if (values.project === undefined) {
 }
 
 const projectDirectory = resolve(values.project);
-const chatId = values['chat-id'];
+const chatId = chatIdSchema.parse(values['chat-id']);
 const checkoutId = values.checkout;
 const modelId = 'anthropic-claude-fable-5.1';
 
@@ -608,7 +609,7 @@ const prompt = 'an open 4:1 planetary gear stage: fixed ring, keyed input shaft,
 try {
   await host.admit({
     chatId,
-    runId: 'run_hero_1',
+    runId: runIdSchema.parse('run_hero10000000000000000'),
     trigger: 'submit',
     message: { id: 'msg_hero_user_1', role: 'user', content: prompt, metadata: { timestamp: clock } },
     config: {

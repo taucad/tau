@@ -14,6 +14,7 @@ import { createAgentSession } from '#harness/session.js';
 import type { CreateAgentSessionOptions } from '#harness/session.js';
 import { createCachedSystemPromptBlocks, createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import type { HostToolResult, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 /* A small synthetic image payload: identity is about bytes, not pictures. */
 const fakePng = Buffer.from('synthetic-image-bytes-'.repeat(64)).toString('base64');
@@ -66,7 +67,7 @@ const runSteps = async (
   };
   let ids = 0;
   const session = await createAgentSession({
-    chatId: 'chat-t1-run',
+    chatId: testChatId('chat-t1-run'),
     runId: 'run-1',
     leaderEpoch: 'epoch-1',
     systemPrompt: `${staticPrompt}\n\n${dynamicPrompt}`,

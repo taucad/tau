@@ -31,12 +31,13 @@ const desktopHeightClass: Readonly<Record<FieldSize, string>> = {
   dense: '[--field-height:--spacing(7)] md:pointer-coarse:[--field-height:--spacing(8)]',
 };
 
-/* At phone width: 36 (`control`), or 44 where a slot names `chrome`. A page or sheet search reads
-   `--field-search-size`, so moving it to 36 is one line in `tokens.css`. */
+/* At phone width every field is 36 (operator, 2026-12-14: one field height on a phone, superseding OP33's 44 page
+   search), whether its slot names `control` or `chrome`. A page or sheet search reads `--field-search-size`, which
+   `tokens.css` sets to the control size. */
 const phoneHeightClass: Readonly<Record<FieldKind, Readonly<Record<ControlSize, string>>>> = {
   field: {
     control: 'max-md:[--field-height:var(--control-size)]',
-    chrome: 'max-md:[--field-height:var(--chrome-size)]',
+    chrome: 'max-md:[--field-height:var(--control-size)]',
   },
   search: {
     control: 'max-md:[--field-height:var(--control-size)]',

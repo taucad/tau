@@ -1,5 +1,5 @@
 import { SettingsGroup, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
-import { Check, ChevronDown, Circle, Contrast, Laptop, Moon, Sun } from 'lucide-react';
+import { Check, Circle, Contrast, Laptop, Moon, Sun } from 'lucide-react';
 import { Theme, useTheme, themeOptions } from '#hooks/use-theme.js';
 import type { ThemeWithSystem } from '#hooks/use-theme.js';
 import { useColor } from '#hooks/use-color.js';
@@ -9,7 +9,7 @@ import { useClientFact, writeClientFacts } from '#lib/client-facts.js';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { ColorPicker } from '@taucad/ui-kit/components/color-picker';
 import { Switch } from '@taucad/ui/components/switch';
-import { Button } from '@taucad/ui/components/button';
+import { FieldTrigger } from '@taucad/ui/components/field-trigger';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { SettingsChoice } from '@taucad/settings-ui/components/settings/settings-choice';
 
@@ -96,13 +96,10 @@ export function GeneralSettings(): React.JSX.Element {
                 )}
                 onSelect={handleThemeChange}
               >
-                <Button variant='outline' className='w-36 justify-between font-normal'>
-                  <span className='flex items-center gap-2'>
-                    {getThemeIcon(themeWithSystem)}
-                    <span className='truncate'>{currentOption.name}</span>
-                  </span>
-                  <ChevronDown className='size-4 shrink-0 text-muted-foreground' />
-                </Button>
+                <FieldTrigger className='w-36'>
+                  {getThemeIcon(themeWithSystem)}
+                  <span className='truncate'>{currentOption.name}</span>
+                </FieldTrigger>
               </ComboBoxResponsive>
             )
           }
@@ -120,13 +117,10 @@ export function GeneralSettings(): React.JSX.Element {
                 setHue(value.h);
               }}
             >
-              <Button variant='outline' className='w-36 justify-between font-normal'>
-                <span className='flex items-center gap-2'>
-                  <span className='size-4 shrink-0 rounded-full bg-primary' />
-                  <span className='truncate'>Hue {hue}°</span>
-                </span>
-                <ChevronDown className='shrink-0 text-muted-foreground' />
-              </Button>
+              <FieldTrigger className='w-36'>
+                <span className='size-4 shrink-0 rounded-full bg-primary' />
+                <span className='truncate'>Hue {hue}°</span>
+              </FieldTrigger>
             </ColorPicker>
           }
         />

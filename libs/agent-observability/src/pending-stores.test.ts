@@ -6,6 +6,7 @@ import { createEvidenceOutbox, memoryPendingStore } from '#delivery.js';
 import { evidenceKeys } from '#identity.js';
 import { deleteIndexedDbPendingStore, filePendingStore, indexedDbPendingStore } from '#pending-stores.js';
 import { projectRun } from '#projection.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
 
@@ -14,12 +15,15 @@ const envelopes = async (count: number, policyEpoch = 'epoch-1', offset = 0): Pr
     Array.from({ length: count }, async (_, index) =>
       projectRun(
         {
-          chatId: 'chat-1',
+          chatId: chatIdSchema.parse('chat-1'),
           runId: `run-${index}`,
           termination: 'completed',
           tools: [],
           intervals: [],
-          ending: { source: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: index + offset }, at: at + index },
+          ending: {
+            source: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: index + offset },
+            at: at + index,
+          },
         },
         {
           principal: 'user-a',

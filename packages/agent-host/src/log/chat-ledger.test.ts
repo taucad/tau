@@ -13,6 +13,7 @@ import { classifyLogRow } from '#log/event-schema.js';
 import { projectLogRow } from '#log/projection-facts.js';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 /** Rows of one term, `e01` with epoch 1, numbered from 0 in order. */
 const term = (bodies: ReadonlyArray<Record<string, unknown>>, leaderEpoch = 'e01', epoch = 1): AgentLogEvent[] =>
@@ -70,7 +71,9 @@ describe('turn change proof', () => {
       leaderEpoch: 'e01',
       recordedAt: 'now',
       runId: 'run-1',
-      bodies: [{ type: 'turn.changed', turnId: 'turn-1', chatId: 'chat-1', attempt: 1, checkoutId: 'live' }],
+      bodies: [
+        { type: 'turn.changed', turnId: 'turn-1', chatId: testChatId('chat-1'), attempt: 1, checkoutId: 'live' },
+      ],
     });
     expect(stamped[0]?.attempt).toBe(1);
     expect(foldChatLedger(ledger, stamped).runs['run-1']?.changes?.[2]).toBeUndefined();
@@ -154,7 +157,7 @@ describe('foldReadAnswer', () => {
           ledger,
           answer: {
             status: 'batch',
-            chatId: 'chat-1',
+            chatId: testChatId('chat-1'),
             sourceGeneration: 'source-1',
             cursor,
             nextCursor: cursor + page.length,
@@ -184,7 +187,7 @@ describe('foldReadAnswer', () => {
           ledger,
           answer: {
             status: 'batch',
-            chatId: 'chat-1',
+            chatId: testChatId('chat-1'),
             sourceGeneration: 'source-1',
             cursor: facts.length,
             nextCursor: facts.length,
@@ -655,7 +658,7 @@ describe('agent-loop decisions (R9)', () => {
       ledger: emptyChatLedger,
       answer: {
         status: 'batch',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         sourceGeneration: 'source-1',
         cursor: 0,
         nextCursor: facts.length,
@@ -761,7 +764,7 @@ describe('prefix breaks (provider reasoning replay contract P1)', () => {
       ledger: emptyChatLedger,
       answer: {
         status: 'batch',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         sourceGeneration: 'source-1',
         cursor: 0,
         nextCursor: facts.length,

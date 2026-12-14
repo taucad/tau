@@ -5,16 +5,17 @@ import { createEvidenceOutbox, memoryPendingStore } from '#delivery.js';
 import type { ProjectedRun } from '#projection.js';
 import type { ReportingGrant } from '#reporter.js';
 import { createEvidenceReporter, purposeGrantOf, summaryGrantOf } from '#reporter.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
 
 const run = (index: number, endedAt = at + 1000): ProjectedRun => ({
-  chatId: 'chat-1',
+  chatId: chatIdSchema.parse('chat-1'),
   runId: `run-${index}`,
   termination: 'completed',
   tools: [],
   intervals: [],
-  ending: { source: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: index }, at: endedAt },
+  ending: { source: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: index }, at: endedAt },
 });
 
 const grant = (change: Partial<ReportingGrant> = {}): ReportingGrant => ({
@@ -174,8 +175,8 @@ describe('the content grant (LW6)', () => {
         call: `call-${index}`,
         toolName: 'edit_file',
         outcome: 'completed',
-        input: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: 100 + index },
-        output: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: 200 + index },
+        input: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: 100 + index },
+        output: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: 200 + index },
         startedAt: at + 500,
         settledAt: at + 600,
         arguments: { targetFile: 'main.ts' },
@@ -289,7 +290,7 @@ describe('createEvidenceReporter', () => {
     const failed: ProjectedRun = { ...run(0), termination: 'failed' };
     const resumed: ProjectedRun = {
       ...run(0, at + 5000),
-      ending: { source: { chatId: 'chat-1', leaderEpoch: 'epoch-a', sequence: 9 }, at: at + 5000 },
+      ending: { source: { chatId: chatIdSchema.parse('chat-1'), leaderEpoch: 'epoch-a', sequence: 9 }, at: at + 5000 },
     };
 
     await reporter.refresh();

@@ -145,7 +145,7 @@ function SelectTrigger({
   onBlur,
   ...properties
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
-  /** At the `default` size, its drawn height at phone width: `control` (36px, the default) or `chrome` (44px). */
+  /** At the `default` size, its phone-width slot: `control` (the default) or `chrome`; both draw the one 36px field. */
   readonly controlSize?: ControlSize;
 }): React.JSX.Element {
   const size = React.useContext(SelectSizeContext);

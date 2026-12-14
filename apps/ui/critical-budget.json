@@ -12,7 +12,7 @@
     "adaptive": {
       "project": {
         "brotliBytes": 2112906,
-        "requests": 307,
+        "requests": 311,
         "largestChunkBrotliBytes": 167750,
         "knownHeavy": {}
       },

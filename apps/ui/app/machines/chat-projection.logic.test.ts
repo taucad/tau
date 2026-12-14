@@ -48,6 +48,7 @@ import {
 } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent, ChatProjectionReadAnswer } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow, runningRows } from '#machines/chat-projection.fixture.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 /* Three recorded runs, and two seeded logs whose runs pause on an interrupt. */
 const logs = [
@@ -386,7 +387,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       type: 'live',
       event: {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
         messageId: 'assistant-1',
         contentIndex: 0,
@@ -1264,13 +1265,13 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(
         3,
         verified
-          ? { type: 'turn.changed', chatId: 'chat-1', turnId: 'u1', attempt: 1, checkoutId: 'live' }
+          ? { type: 'turn.changed', chatId: testChatId('chat-1'), turnId: 'u1', attempt: 1, checkoutId: 'live' }
           : { type: 'message.appended', message: { id: 'a1', role: 'assistant', content: 'Done' } },
       ),
       lifecycleRow(4, 'completed'),
       logRow(5, {
         type: 'turn.finalized',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         projectId: 'p',
         turnId: 'u1',
         attempt: 1,
@@ -1574,7 +1575,11 @@ describe('compact captured projection parity', () => {
       try {
         let raw = project(rows, pageSize ?? 7);
         let validated = false;
-        for await (const frame of launcher.catchUp({ chatId: 'parity', limit: pageSize ?? 1, maxBytes: 1024 * 1024 })) {
+        for await (const frame of launcher.catchUp({
+          chatId: testChatId('parity'),
+          limit: pageSize ?? 1,
+          maxBytes: 1024 * 1024,
+        })) {
           if (frame.type === 'page') {
             const event = { type: 'facts', answer: frame.answer };
             actor.send(event);
@@ -1661,7 +1666,7 @@ it('should retain uncommitted live output when a different historical run is cor
     type: 'live',
     event: {
       type: 'text-delta',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       runId: 'active-run',
       messageId: 'new-message',
       contentIndex: 0,
@@ -1715,7 +1720,7 @@ const retainedPresentation = () => {
     type: 'live',
     event: {
       type: 'text-delta',
-      chatId: 'chat_1',
+      chatId: testChatId('chat_1'),
       runId: 'run_1',
       messageId: 'live-text',
       contentIndex: 0,
@@ -1807,7 +1812,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
         type: 'live',
         event: {
           type: 'text-end',
-          chatId: 'chat_1',
+          chatId: testChatId('chat_1'),
           runId: 'run_1',
           messageId: `completed-${index}`,
           contentIndex: 0,
@@ -1819,7 +1824,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
       type: 'live',
       event: {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
         messageId: 'active-tail',
         contentIndex: 0,
@@ -1854,7 +1859,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
             type: 'live',
             event: {
               type: 'text-delta',
-              chatId: 'chat_1',
+              chatId: testChatId('chat_1'),
               runId: 'run_1',
               messageId: 'active-tail',
               contentIndex: 0,
@@ -1904,7 +1909,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
 it.each(['text', 'thinking'] as const)(
   'should isolate old %s blocks across checkpoints, corrections and late frames',
   (kind) => {
-    const identity = { chatId: 'chat_1', runId: 'run_1', messageId: 'streamed', contentIndex: 0 };
+    const identity = { chatId: testChatId('chat_1'), runId: 'run_1', messageId: 'streamed', contentIndex: 0 };
     const key = JSON.stringify(['run_1', 'streamed', 0]);
     const active = project([lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')], 1);
     const first = reduceChatProjection(active, {
@@ -1981,7 +1986,7 @@ it.each(['text', 'thinking'] as const)(
 
 it('should isolate tool input and output blocks from previously published snapshots', () => {
   const identity = {
-    chatId: 'chat_1',
+    chatId: testChatId('chat_1'),
     runId: 'run_1',
     messageId: 'tool-message',
     contentIndex: 0,
@@ -2423,7 +2428,7 @@ it.each(['text', 'thinking'] as const)(
     const live = reduceChatProjection(base, {
       type: 'live',
       event: {
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
         messageId: 'progress',
         contentIndex: 0,
@@ -2446,7 +2451,7 @@ it.each(['text', 'thinking'] as const)(
 );
 
 describe('anchored presentation keeps what a block presents (D6)', () => {
-  const identity = { chatId: 'chat_1', runId: 'run_1', messageId: 'streamed', contentIndex: 0 } as const;
+  const identity = { chatId: testChatId('chat_1'), runId: 'run_1', messageId: 'streamed', contentIndex: 0 } as const;
   const running = [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')];
   const checkpoint = (kind: 'text' | 'thinking', content: string, sequence = 2) =>
     logRow(sequence, {
@@ -2596,7 +2601,7 @@ describe('durable tool results read after the next step went live (LiveOverlay.t
     | Readonly<{ type: 'thinking-end'; content: string }>;
   const thinking = (event: ThinkingEvent): ChatProjectionEvent => ({
     type: 'live',
-    event: { chatId: 'chat_1', runId: 'run_1', messageId: 'step-2', contentIndex: 0, ...event },
+    event: { chatId: testChatId('chat_1'), runId: 'run_1', messageId: 'step-2', contentIndex: 0, ...event },
   });
   const present = (state: ChatProjection) =>
     reduceChunks(chunksOf(state.live?.chunks ?? state.views['run_1']?.chunks)).message;
@@ -2711,7 +2716,7 @@ describe('the time an answer worked', () => {
       type: 'live',
       event: {
         type: 'text-delta',
-        chatId: 'chat_1',
+        chatId: testChatId('chat_1'),
         runId: 'run_1',
         messageId: 'live-text',
         contentIndex: 0,

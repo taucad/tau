@@ -5,6 +5,7 @@ import { createMemoryEventLog, createMemoryEventLogFile, sharedRead, fundedFacet
 import { createAgentSession, requestedMaxTokens } from '#harness/session.js';
 import type { CreateAgentSessionOptions } from '#harness/session.js';
 import type { SessionLogEvent } from '#harness/session-record.js';
+import { testChatId } from '#test/wire-ids.fixture.js';
 
 const user = { id: 'user-1', role: 'user', content: 'Build the engine.' } as const;
 const toolRegistry: ToolRegistry = {
@@ -20,7 +21,7 @@ const open = async (options: {
   appendEvent?: CreateAgentSessionOptions['appendEvent'];
 }) =>
   createAgentSession({
-    chatId: 'chat-1',
+    chatId: testChatId('chat-1'),
     runId: 'run-1',
     leaderEpoch: 'epoch-1',
     systemPrompt: 'Build CAD models.',

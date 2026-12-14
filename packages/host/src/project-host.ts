@@ -42,6 +42,7 @@ import type {
   TurnCheckout,
 } from '#revisions.js';
 import type { ShellExecutionHolds, ShellHoldAnswer, ShellProjectExecutions } from '@taucad/shell-service';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /**
  * Admit a checkout's filesystem as the host tools' filesystem. Revision hosts type checkout filesystems loosely, so the
@@ -148,7 +149,7 @@ export type ProjectHostOptions = Pick<
     shell?:
       | ((
           checkouts: ShellCheckouts,
-          chatOfRun: (runId: string) => string | undefined,
+          chatOfRun: (runId: string) => ChatId | undefined,
         ) => HostToolRegistryOptions['shell'])
       | undefined;
     /**
@@ -160,7 +161,7 @@ export type ProjectHostOptions = Pick<
       | ((
           read: OwnRowsRead,
           sources: ChatObservationSources,
-        ) => Readonly<{ onChatQuiescent: (chatId: string, quiescent: boolean) => void; close: () => void }>)
+        ) => Readonly<{ onChatQuiescent: (chatId: ChatId, quiescent: boolean) => void; close: () => void }>)
       | undefined;
     /**
      * W8 TS-S4: build this project's placement port. Every attempt is placed and settled through it and runs on its
@@ -375,8 +376,8 @@ const settled =
 
 /* The chat a client started a run under here, from the host's own count of entered runs; undefined for any other run. */
 const chatOfEntered =
-  (entered: ReadonlyMap<string, ReadonlySet<string>>) =>
-  (runId: string): string | undefined => {
+  (entered: ReadonlyMap<ChatId, ReadonlySet<string>>) =>
+  (runId: string): ChatId | undefined => {
     for (const [chatId, runIds] of entered) {
       if (runIds.has(runId)) {
         return chatId;
@@ -397,7 +398,7 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
   const { workspaceRoot, fileSystem } = options;
   /* The runs a client sent while this host served, by chat: counted before anything is awaited, so a drain that begins
    * while one is still being placed follows it, and the launcher admits it though it arrives during the drain (T3). */
-  const entered = new Map<string, Set<string>>();
+  const entered = new Map<ChatId, Set<string>>();
   /* The counted starts and resumes not yet answered: a drain waits for them, so it never follows a run it is still
    * unknown whether the launcher admitted (W6.r1 round 5). */
   const answering = new Set<Promise<unknown>>();
@@ -634,15 +635,17 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
           return launcher.execute(command);
         }
         const { chatId, runId } = command.payload;
-        /* A chat id no log could live under is refused before anything counts or records it (W6.r1 round 5). */
-        if (!chatIdSchema.safeParse(chatId).success) {
+        /* The channel parses every command, so only an in-process caller that bypassed the `ChatId` type reaches here
+         * with another chat id: it is refused before anything counts or records it (W6.r1 round 5). */
+        const parsedChat = chatIdSchema.safeParse(chatId);
+        if (!parsedChat.success) {
           return {
             commandId: command.commandId,
             generation: 0,
             status: 'refused',
             effect: 'not-applied',
             code: 'STORAGE_PATH_INVALID',
-            message: 'chatId must be one storage path segment.',
+            message: parsedChat.error.issues[0]?.message ?? 'Expected a chat id.',
           };
         }
         if (admitting?.() === false) {

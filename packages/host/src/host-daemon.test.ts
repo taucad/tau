@@ -27,6 +27,7 @@ import type { FileSystemBridgeConnection } from '@taucad/runtime/filesystem';
 import type * as runtimeFilesystem from '@taucad/runtime/filesystem';
 import type * as runtimeHost from '@taucad/runtime/host';
 import type * as runtimeHostNode from '@taucad/runtime/host/node';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { z } from 'zod';
 
 import { startHostDaemon } from '#host-daemon.js';
@@ -43,6 +44,7 @@ import * as projectHosts from '#project-host.js';
 import type { HostJobWorkerFactory } from '#job-worker.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
+import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
 
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
@@ -624,7 +626,7 @@ describe('startHostDaemon', () => {
       void filesystem(candidate);
     }).toThrow(/unadmitted/u);
 
-    checkouts.set('run-candidate', {
+    checkouts.set(testRunId('run-candidate'), {
       cwd: candidateRoot,
       mode: 'candidate',
       baseRevisionId: '',
@@ -638,12 +640,12 @@ describe('startHostDaemon', () => {
       toolCallId: 'candidate-write',
       toolName: 'create_file',
       input: { targetFile: 'agent.txt', content: 'candidate\n' },
-      runId: 'run-candidate',
+      runId: testRunId('run-candidate'),
       signal: new AbortController().signal,
     });
     expect(candidateWrite.isError).toBe(false);
     expect(await readFile(join(candidateRoot, 'agent.txt'), 'utf8')).toBe('candidate\n');
-    checkouts.delete('run-candidate');
+    checkouts.delete(testRunId('run-candidate'));
     expect(await Promise.resolve(filesystem(candidate))).toBeDefined();
     checkouts.delete('run-candidate-2');
     expect(() => {
@@ -1498,11 +1500,11 @@ describe('startHostDaemon', () => {
         if (event.type === 'agent' && event.state === 'ready') {
           started = agentServerSpy.mock.calls.at(-1)?.[0].launcher.execute({
             type: 'start',
-            commandId: 'start-on-channel-ready',
+            commandId: testCommandId('start-on-channel-ready'),
             payload: {
               trigger: 'submit',
-              chatId: 'chat-channel-ready',
-              runId: 'run-channel-ready',
+              chatId: testChatId('chat-channel-ready'),
+              runId: testRunId('run-channel-ready'),
               message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
             },
           });
@@ -1588,11 +1590,11 @@ describe('startHostDaemon', () => {
     await expect(
       launcher.execute({
         type: 'start',
-        commandId: 'start-while-repairing',
+        commandId: testCommandId('start-while-repairing'),
         payload: {
           trigger: 'submit',
-          chatId: 'chat-repair',
-          runId: 'run-repair',
+          chatId: testChatId('chat-repair'),
+          runId: testRunId('run-repair'),
           message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         },
       }),
@@ -1795,7 +1797,7 @@ describe('startHostDaemon', () => {
         expect(project.credential()).toMatchObject({ mode });
         /* A call is made only on its run's transport; the mode does not change how the call authenticates. */
         const stream = project.modelTransport.deployment!.forRun('unfunded').stream({
-          attemptId: 'attempt-model-auth',
+          attemptId: modelAttemptIdSchema.parse('attempt-model-auth'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',
@@ -1867,7 +1869,7 @@ describe('startHostDaemon', () => {
           throw new TypeError('Expected the daemon to open a project host.');
         }
         const stream = project.modelTransport.deployment!.forRun(tauCloudEnabled ? 'funded' : 'unfunded').stream({
-          attemptId: 'attempt-host-labels',
+          attemptId: modelAttemptIdSchema.parse('attempt-host-labels'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',
@@ -2069,11 +2071,11 @@ describe('startHostDaemon', () => {
       expect(first.options.credential()).toEqual({ mode: 'session', principal: 'user_a' });
       await first.launcher.execute({
         type: 'start',
-        commandId: 'cmd-local-account',
+        commandId: testCommandId('cmd-local-account'),
         payload: {
           trigger: 'submit',
-          chatId: 'chat-account',
-          runId: 'run-account',
+          chatId: testChatId('chat-account'),
+          runId: testRunId('run-account'),
           message: { id: 'user-1', role: 'user', content: 'hello' },
         },
       });
@@ -2098,8 +2100,8 @@ describe('startHostDaemon', () => {
         async () => {
           const answer = await second!.launcher.execute({
             type: 'attach',
-            commandId: `attach-${String(Date.now())}`,
-            payload: { chatId: 'chat-account' },
+            commandId: testCommandId(`attach-${String(Date.now())}`),
+            payload: { chatId: testChatId('chat-account') },
           });
           expect(answer).toMatchObject({ details: { snapshot: { state: 'failed' } } });
         },
@@ -2109,8 +2111,8 @@ describe('startHostDaemon', () => {
       await expect(
         second.launcher.execute({
           type: 'resume',
-          commandId: 'cmd-local-account-resume',
-          payload: { chatId: 'chat-account', runId: 'run-account' },
+          commandId: testCommandId('cmd-local-account-resume'),
+          payload: { chatId: testChatId('chat-account'), runId: testRunId('run-account') },
         }),
       ).resolves.toMatchObject({ status: 'refused', code: 'MODEL_ATTEMPT_OTHER_ACCOUNT' });
     } finally {
@@ -2189,11 +2191,11 @@ describe('startHostDaemon', () => {
       try {
         await launcher.execute({
           type: 'start',
-          commandId: 'cmd-lazy',
+          commandId: testCommandId('cmd-lazy'),
           payload: {
             trigger: 'submit',
-            chatId: 'chat-lazy',
-            runId: 'run-lazy',
+            chatId: testChatId('chat-lazy'),
+            runId: testRunId('run-lazy'),
             message: { id: 'user-1', role: 'user', content: 'hello' },
           },
         });

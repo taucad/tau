@@ -3,6 +3,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ZodType } from 'zod';
 import { financialIdentitySchema } from '@taucad/billing';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
+import type { ModelAttemptId } from '@taucad/agent-host/wire';
 import { agentPlacements, kernelIds, turnGaps, turnSteps } from '@taucad/telemetry';
 import type { FinancialActivityKind } from '@taucad/billing';
 import { LlmGatewayError } from '#llm-gateway.error.js';
@@ -225,14 +227,15 @@ export const readHostLabels = (request: FastifyRequest): { readonly hostLabels?:
   };
 };
 
-/** Validates the required opaque version-1 invocation identity. */
-export const validateAttemptId = (value: string | undefined): string => {
-  if (value === undefined || !/^[\u0021-\u007E]{1,128}$/u.test(value)) {
+/** Validates the required version-1 invocation identity: a model attempt id, as the agent host mints it. */
+export const validateAttemptId = (value: string | undefined): ModelAttemptId => {
+  const attemptId = modelAttemptIdSchema.safeParse(value);
+  if (!attemptId.success) {
     throw new LlmGatewayError(
       HttpStatus.BAD_REQUEST,
       'INVALID_REQUEST',
       'A valid x-tau-attempt-id header is required.',
     );
   }
-  return value;
+  return attemptId.data;
 };

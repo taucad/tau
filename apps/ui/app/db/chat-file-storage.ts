@@ -9,7 +9,6 @@ import type { ChatRecord } from '@taucad/chat/schemas';
 import { parseChatRecord, serializeChatRecord } from '@taucad/chat/schemas';
 import { chatLogFileName, chatRecordFileName, chatRecordsPath } from '@taucad/revisions';
 import { errorCategory, idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
 import { isRecord } from '@taucad/utils/schema';
 import { isNotFound } from '@taucad/chat-ui/db/attachment-store';
 import { composerRecordPaths, createComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
@@ -24,6 +23,7 @@ import type {
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad/chat-ui/utils/chat-execution';
+import { generateChatId } from '@taucad/agent-host/wire';
 
 /**
  * The chat store, on the filesystem.
@@ -552,7 +552,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       id?: string;
     },
   ): Promise<Chat> => {
-    const id = chat.id ?? generatePrefixedId(idPrefix.chat);
+    const id = chat.id ?? generateChatId();
     const timestamp = Date.now();
     const created: Chat = {
       ...chat,

@@ -2,6 +2,7 @@ import type { SourceLiveEvent } from '@taucad/agent-host';
 import type {
   CatchUpFrame,
   CatchUpInput,
+  ChatId,
   CommandAnswer,
   HostCommand,
   ReadAnswer,
@@ -43,7 +44,7 @@ export type AgentHostTransport = {
   /** Capture bounded provisional pages and validate their exact source before publication. */
   catchUp(input: CatchUpInput): AsyncIterable<CatchUpFrame>;
   /** Ephemeral model deltas for one chat, for as long as `signal` lives. */
-  liveEvents(chatId: string, signal: AbortSignal): AsyncIterable<SourceLiveEvent>;
+  liveEvents(chatId: ChatId, signal: AbortSignal): AsyncIterable<SourceLiveEvent>;
   /**
    * Report the wire's final death — a worker that could not be replaced, a
    * daemon that could not be redialled. Fires at most once. A transport that

@@ -22,7 +22,7 @@ import { fakePlacement } from '#host/tau-agent-host.fixture.js';
 import { createAgentLauncher } from '#launchers/agent-launcher.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { chatStoreBinding, createChatStore } from '#launchers/chat-store.js';
-import type { ChatStore } from '#launchers/chat-store.js';
+import type { ChatStore, ChatStoreBinding } from '#launchers/chat-store.js';
 import type { EventLogAppender } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
@@ -37,10 +37,12 @@ import type {
   TurnPlacementPort,
 } from '#waist/ports.js';
 import { refusalOf } from '#wire/refusals.js';
+import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import type { CommandId, RunId } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
-const chatId = 'chat-1';
+const chatId = testChatId('chat-1');
 const decoder = new TextDecoder();
 
 /** A model that answers every call with one line of text and records what it was sent. */
@@ -135,13 +137,13 @@ const launch = (
 };
 
 let keys = 0;
-const key = (): string => {
+const key = (): CommandId => {
   keys += 1;
-  return `cmd-${String(keys)}`;
+  return testCommandId(`cmd-${String(keys)}`);
 };
 
 /** Wait until a run completes and its placement settlement releases the chat. */
-const settleRun = async (launcher: AgentLauncher, runId: string): Promise<HostRunSnapshot> => {
+const settleRun = async (launcher: AgentLauncher, runId: RunId): Promise<HostRunSnapshot> => {
   /* 10 s: a caller may still hold the placement acknowledgement while this polls, and CI runners are slow. */
   for (let attempt = 0; attempt < 1000; attempt++) {
     // oxlint-disable-next-line no-await-in-loop -- polling a durable projection is sequential by nature.
@@ -160,7 +162,7 @@ const settleRun = async (launcher: AgentLauncher, runId: string): Promise<HostRu
 };
 
 /** Start a turn once the chat is free (the last run's settlement may still be landing), and wait until it completes. */
-const turnWhenFree = async (launcher: AgentLauncher, runId: string, text: string): Promise<HostRunSnapshot> => {
+const turnWhenFree = async (launcher: AgentLauncher, runId: RunId, text: string): Promise<HostRunSnapshot> => {
   await vi.waitFor(
     async () => {
       const answer = await launcher.execute({
@@ -176,7 +178,7 @@ const turnWhenFree = async (launcher: AgentLauncher, runId: string, text: string
 };
 
 /** Start one user turn and wait until its run completes. */
-const turn = async (launcher: AgentLauncher, runId: string, text: string): Promise<HostRunSnapshot | undefined> => {
+const turn = async (launcher: AgentLauncher, runId: RunId, text: string): Promise<HostRunSnapshot | undefined> => {
   const answer = await launcher.execute({
     type: 'start',
     commandId: key(),
@@ -253,10 +255,10 @@ describe('a chat continued on a second device', () => {
       const onDesktop = launch(createNodeChatStore({ workspaceRoot: desktop }), desktopModel.transport);
       const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), phoneModel.transport);
 
-      await turn(onDesktop, 'run-desktop-1', 'first, on the desktop');
+      await turn(onDesktop, testRunId('run-desktop-1'), 'first, on the desktop');
       await project(phone, 'device-desktop', await readFile(ownLog(desktop), 'utf8'));
 
-      await turn(onPhone, 'run-phone-1', 'second, on the phone');
+      await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
       expect(transcriptOf(phoneModel.requests.at(-1))).toEqual([
         'user: first, on the desktop',
         'assistant: desktop answer',
@@ -265,7 +267,7 @@ describe('a chat continued on a second device', () => {
 
       /* The desktop's log is still open from its first turn: the next admission reads what sync brought since. */
       await project(desktop, 'device-phone', await readFile(ownLog(phone), 'utf8'));
-      await turn(onDesktop, 'run-desktop-2', 'third, back on the desktop');
+      await turn(onDesktop, testRunId('run-desktop-2'), 'third, back on the desktop');
       expect(transcriptOf(desktopModel.requests.at(-1))).toEqual([
         'user: first, on the desktop',
         'assistant: desktop answer',
@@ -288,11 +290,11 @@ describe('a chat continued on a second device', () => {
       const onDesktop = launch(createNodeChatStore({ workspaceRoot: desktop }), desktopModel.transport);
       const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), phoneModel.transport);
 
-      await turn(onDesktop, 'run-desktop-1', 'first, on the desktop');
+      await turn(onDesktop, testRunId('run-desktop-1'), 'first, on the desktop');
       await project(phone, 'device-desktop', await readFile(ownLog(desktop), 'utf8'));
-      await turn(onPhone, 'run-phone-1', 'second, on the phone');
+      await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
       await project(desktop, 'device-phone', await readFile(ownLog(phone), 'utf8'));
-      await turn(onDesktop, 'run-desktop-2', 'third, back on the desktop');
+      await turn(onDesktop, testRunId('run-desktop-2'), 'third, back on the desktop');
       /* The last turn's settlement may still be landing (`settling`): the next one is sent once the chat is free. */
       await vi.waitFor(
         async () => {
@@ -301,7 +303,7 @@ describe('a chat continued on a second device', () => {
             commandId: key(),
             payload: {
               chatId,
-              runId: 'run-desktop-3',
+              runId: testRunId('run-desktop-3'),
               trigger: 'submit',
               message: { id: 'user-run-desktop-3', role: 'user', content: 'fourth, still on the desktop' },
             },
@@ -310,7 +312,7 @@ describe('a chat continued on a second device', () => {
         },
         { timeout: 3000, interval: 20 },
       );
-      await settleRun(onDesktop, 'run-desktop-3');
+      await settleRun(onDesktop, testRunId('run-desktop-3'));
 
       const inOrder = [
         'user: first, on the desktop',
@@ -323,13 +325,13 @@ describe('a chat continued on a second device', () => {
       ];
       expect(transcriptOf(desktopModel.requests.at(-1))).toEqual(inOrder);
       const desktopRows = rowsOf(await readFile(ownLog(desktop), 'utf8'));
-      const termOf = (runId: string): string | undefined => desktopRows.find((row) => row.runId === runId)?.leaderEpoch;
-      expect(termOf('run-desktop-2')).not.toBe(termOf('run-desktop-1'));
+      const termOf = (runId: RunId): string | undefined => desktopRows.find((row) => row.runId === runId)?.leaderEpoch;
+      expect(termOf(testRunId('run-desktop-2'))).not.toBe(termOf(testRunId('run-desktop-1')));
       /* Its next turn, with nothing new from the phone, stays in the term it opened. */
-      expect(termOf('run-desktop-3')).toBe(termOf('run-desktop-2'));
+      expect(termOf(testRunId('run-desktop-3'))).toBe(termOf(testRunId('run-desktop-2')));
 
       await project(phone, 'device-desktop', await readFile(ownLog(desktop), 'utf8'));
-      await turn(onPhone, 'run-phone-2', 'fifth, on the phone');
+      await turn(onPhone, testRunId('run-phone-2'), 'fifth, on the phone');
       expect(transcriptOf(phoneModel.requests.at(-1))).toEqual([
         ...inOrder,
         'assistant: desktop answer',
@@ -362,16 +364,16 @@ describe('a chat continued on a second device', () => {
           recordingModel('desktop answer').transport,
         );
         const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), recordingModel('phone answer').transport);
-        await turn(onDesktop, 'run-desktop-1', 'first, on the desktop');
+        await turn(onDesktop, testRunId('run-desktop-1'), 'first, on the desktop');
         await project(phone, 'device-desktop', await readFile(ownLog(desktop), 'utf8'));
-        await turn(onPhone, 'run-phone-1', 'second, on the phone');
+        await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
         await project(desktop, 'device-phone', shifted(await readFile(ownLog(phone), 'utf8'), offset));
 
-        await turnWhenFree(onDesktop, 'run-desktop-2', 'third, back on the desktop');
+        await turnWhenFree(onDesktop, testRunId('run-desktop-2'), 'third, back on the desktop');
 
         const rows = rowsOf(await readFile(ownLog(desktop), 'utf8'));
-        const termOf = (runId: string): string | undefined => rows.find((row) => row.runId === runId)?.leaderEpoch;
-        expect(termOf('run-desktop-2')).not.toBe(termOf('run-desktop-1'));
+        const termOf = (runId: RunId): string | undefined => rows.find((row) => row.runId === runId)?.leaderEpoch;
+        expect(termOf(testRunId('run-desktop-2'))).not.toBe(termOf(testRunId('run-desktop-1')));
       });
 
       /*
@@ -384,7 +386,7 @@ describe('a chat continued on a second device', () => {
         const store = createNodeChatStore({ workspaceRoot: desktop });
         const hold = { closes: false };
         const released = Promise.withResolvers<void>();
-        const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+        const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
         const open = binding.openWriter;
         binding.openWriter = async (id) => {
           const log = await open(id);
@@ -401,18 +403,18 @@ describe('a chat continued on a second device', () => {
         const onDesktop = launch(store, recordingModel('desktop answer').transport, { closingWait: 100 });
         const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), recordingModel('phone answer').transport);
         try {
-          await turn(onDesktop, 'run-desktop-1', 'first, on the desktop');
+          await turn(onDesktop, testRunId('run-desktop-1'), 'first, on the desktop');
           await project(phone, 'device-desktop', await readFile(ownLog(desktop), 'utf8'));
-          await turn(onPhone, 'run-phone-1', 'second, on the phone');
+          await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
           await project(desktop, 'device-phone', await readFile(ownLog(phone), 'utf8'));
           hold.closes = true;
 
-          await turnWhenFree(onDesktop, 'run-desktop-2', 'third, back on the desktop');
+          await turnWhenFree(onDesktop, testRunId('run-desktop-2'), 'third, back on the desktop');
 
           const rows = rowsOf(await readFile(ownLog(desktop), 'utf8'));
-          const termOf = (runId: string): string | undefined => rows.find((row) => row.runId === runId)?.leaderEpoch;
-          expect(termOf('run-desktop-2')).toBeDefined();
-          expect(termOf('run-desktop-2')).not.toBe(termOf('run-desktop-1'));
+          const termOf = (runId: RunId): string | undefined => rows.find((row) => row.runId === runId)?.leaderEpoch;
+          expect(termOf(testRunId('run-desktop-2'))).toBeDefined();
+          expect(termOf(testRunId('run-desktop-2'))).not.toBe(termOf(testRunId('run-desktop-1')));
         } finally {
           hold.closes = false;
           released.resolve();
@@ -425,7 +427,7 @@ describe('a chat continued on a second device', () => {
         const store = createNodeChatStore({ workspaceRoot: desktop });
         const hold = { refresh: false };
         const released = Promise.withResolvers<void>();
-        const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+        const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
         const open = binding.openWriter;
         binding.openWriter = async (id) => {
           const log = await open(id);
@@ -456,20 +458,20 @@ describe('a chat continued on a second device', () => {
           },
         });
         try {
-          await turn(onDesktop, 'run-desktop-1', 'first');
+          await turn(onDesktop, testRunId('run-desktop-1'), 'first');
           hold.refresh = true;
 
           const first = onDesktop.execute({
             type: 'resume',
             commandId: key(),
-            payload: { chatId, runId: 'run-absent' },
+            payload: { chatId, runId: testRunId('run-absent') },
           });
           const send = onDesktop.execute({
             type: 'start',
             commandId: key(),
             payload: {
               chatId,
-              runId: 'run-desktop-2',
+              runId: testRunId('run-desktop-2'),
               trigger: 'submit',
               message: { id: 'user-run-desktop-2', role: 'user', content: 'second' },
             },
@@ -477,7 +479,7 @@ describe('a chat continued on a second device', () => {
           const stop = onDesktop.execute({
             type: 'cancel',
             commandId: key(),
-            payload: { chatId, runId: 'run-desktop-2' },
+            payload: { chatId, runId: testRunId('run-desktop-2') },
           });
           released.resolve();
           await first;
@@ -488,9 +490,9 @@ describe('a chat continued on a second device', () => {
            * (no run, or the first turn's incarnation still settling), and the superseded Send wrote nothing.
            */
           await expect(stop).resolves.toMatchObject({ status: 'refused' });
-          expect(rowsOf(await readFile(ownLog(desktop), 'utf8')).some((row) => row.runId === 'run-desktop-2')).toBe(
-            false,
-          );
+          expect(
+            rowsOf(await readFile(ownLog(desktop), 'utf8')).some((row) => row.runId === testRunId('run-desktop-2')),
+          ).toBe(false);
         } finally {
           gate.resolve();
         }
@@ -508,7 +510,7 @@ describe('a chat continued on a second device', () => {
         const hold = { refresh: false };
         const released = Promise.withResolvers<void>();
         const opened: Array<WeakRef<EventLogAppender>> = [];
-        const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+        const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
         const open = binding.openWriter;
         binding.openWriter = async (id) => {
           const log = await open(id);
@@ -527,7 +529,7 @@ describe('a chat continued on a second device', () => {
               });
         };
         const onDesktop = launch(store, recordingModel('answer').transport);
-        await turn(onDesktop, 'run-desktop-1', 'first');
+        await turn(onDesktop, testRunId('run-desktop-1'), 'first');
         await sleep(50);
         hold.refresh = true;
 
@@ -536,7 +538,7 @@ describe('a chat continued on a second device', () => {
           commandId: key(),
           payload: {
             chatId,
-            runId: 'run-desktop-2',
+            runId: testRunId('run-desktop-2'),
             trigger: 'submit',
             message: { id: 'user-run-desktop-2', role: 'user', content: 'second' },
           },
@@ -544,7 +546,7 @@ describe('a chat continued on a second device', () => {
         const stop = onDesktop.execute({
           type: 'cancel',
           commandId: key(),
-          payload: { chatId, runId: 'run-desktop-2' },
+          payload: { chatId, runId: testRunId('run-desktop-2') },
         });
         await stop;
         released.resolve();
@@ -570,18 +572,20 @@ describe('a chat continued on a second device', () => {
         const desktopModel = recordingModel('desktop answer');
         const onDesktop = launch(createNodeChatStore({ workspaceRoot: desktop }), desktopModel.transport);
         const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), recordingModel('phone answer').transport);
-        await turn(onDesktop, 'run-desktop-1', 'first, on the desktop');
+        await turn(onDesktop, testRunId('run-desktop-1'), 'first, on the desktop');
         await project(phone, 'device-desktop', await readFile(ownLog(desktop), 'utf8'));
-        await turn(onPhone, 'run-phone-1', 'second, on the phone');
+        await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
         const phoneRows = shifted(await readFile(ownLog(phone), 'utf8'), foreignClockAheadMilliseconds / 2);
         await project(desktop, 'device-phone', phoneRows);
 
-        await turnWhenFree(onDesktop, 'run-desktop-2', 'third, back on the desktop');
-        await turnWhenFree(onDesktop, 'run-desktop-3', 'fourth, still on the desktop');
+        await turnWhenFree(onDesktop, testRunId('run-desktop-2'), 'third, back on the desktop');
+        await turnWhenFree(onDesktop, testRunId('run-desktop-3'), 'fourth, still on the desktop');
 
         /* Terms merge by their start: the new term starts after the phone's, so its turn merges after the phone's. */
         const phoneStart = Math.min(...rowsOf(phoneRows).map((row) => Date.parse(row.recordedAt)));
-        const second = rowsOf(await readFile(ownLog(desktop), 'utf8')).filter((row) => row.runId === 'run-desktop-2');
+        const second = rowsOf(await readFile(ownLog(desktop), 'utf8')).filter(
+          (row) => row.runId === testRunId('run-desktop-2'),
+        );
         expect(Math.min(...second.map((row) => Date.parse(row.recordedAt)))).toBeGreaterThan(phoneStart);
         expect(transcriptOf(desktopModel.requests.at(-1))).toEqual([
           'user: first, on the desktop',
@@ -605,16 +609,18 @@ describe('a chat continued on a second device', () => {
         const desktopModel = recordingModel('desktop answer');
         const onDesktop = launch(createNodeChatStore({ workspaceRoot: desktop }), desktopModel.transport);
         const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), recordingModel('phone answer').transport);
-        await turn(onDesktop, 'run-desktop-1', 'first, on the desktop');
+        await turn(onDesktop, testRunId('run-desktop-1'), 'first, on the desktop');
         await project(phone, 'device-desktop', await readFile(ownLog(desktop), 'utf8'));
-        await turn(onPhone, 'run-phone-1', 'second, on the phone');
+        await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
         await project(desktop, 'device-phone', shifted(await readFile(ownLog(phone), 'utf8'), day));
 
         const before = Date.now();
-        await turnWhenFree(onDesktop, 'run-desktop-2', 'third, back on the desktop');
+        await turnWhenFree(onDesktop, testRunId('run-desktop-2'), 'third, back on the desktop');
         const after = Date.now();
 
-        const second = rowsOf(await readFile(ownLog(desktop), 'utf8')).filter((row) => row.runId === 'run-desktop-2');
+        const second = rowsOf(await readFile(ownLog(desktop), 'utf8')).filter(
+          (row) => row.runId === testRunId('run-desktop-2'),
+        );
         for (const row of second) {
           expect(Date.parse(row.recordedAt)).toBeGreaterThanOrEqual(before);
           expect(Date.parse(row.recordedAt)).toBeLessThanOrEqual(after);
@@ -646,7 +652,7 @@ describe('a chat continued on a second device', () => {
             commandId: key(),
             payload: {
               chatId,
-              runId: 'run-phone-1',
+              runId: testRunId('run-phone-1'),
               trigger: 'submit',
               message: { id: 'user-run-phone-1', role: 'user', content: 'on the phone' },
             },
@@ -660,9 +666,9 @@ describe('a chat continued on a second device', () => {
             commandId: key(),
             payload: {
               chatId,
-              runId: 'run-desktop-1',
+              runId: testRunId('run-desktop-1'),
               trigger: 'submit',
-              message: { id: 'user-run-desktop-1', role: 'user', content: 'on the desktop' },
+              message: { id: `user-${testRunId('run-desktop-1')}`, role: 'user', content: 'on the desktop' },
             },
           });
 
@@ -676,19 +682,19 @@ describe('a chat continued on a second device', () => {
         const desktop = await workspace();
         const phone = await workspace();
         const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), recordingModel('phone answer').transport);
-        await turn(onPhone, 'run-phone-1', 'first, on the phone');
+        await turn(onPhone, testRunId('run-phone-1'), 'first, on the phone');
         await project(desktop, 'device-phone', shifted(await readFile(ownLog(phone), 'utf8'), -day));
         const onDesktop = launch(
           createNodeChatStore({ workspaceRoot: desktop }),
           recordingModel('desktop answer').transport,
         );
-        await turn(onDesktop, 'run-desktop-1', 'second, on the desktop');
+        await turn(onDesktop, testRunId('run-desktop-1'), 'second, on the desktop');
 
-        await turnWhenFree(onDesktop, 'run-desktop-2', 'third, on the desktop');
+        await turnWhenFree(onDesktop, testRunId('run-desktop-2'), 'third, on the desktop');
 
         const rows = rowsOf(await readFile(ownLog(desktop), 'utf8'));
-        const termOf = (runId: string): string | undefined => rows.find((row) => row.runId === runId)?.leaderEpoch;
-        expect(termOf('run-desktop-2')).toBe(termOf('run-desktop-1'));
+        const termOf = (runId: RunId): string | undefined => rows.find((row) => row.runId === runId)?.leaderEpoch;
+        expect(termOf(testRunId('run-desktop-2'))).toBe(termOf(testRunId('run-desktop-1')));
       });
     });
 
@@ -699,7 +705,7 @@ describe('a chat continued on a second device', () => {
       const store = createNodeChatStore({ workspaceRoot: desktop });
       let refreshes = 0;
       /* The launcher opens writers through the store's binding: count the refreshes of the logs it hands out. */
-      const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+      const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
       const open = binding.openWriter;
       binding.openWriter = async (id) => {
         const log = await open(id);
@@ -715,9 +721,9 @@ describe('a chat continued on a second device', () => {
       };
       const onDesktop = launch(store, recordingModel('desktop answer').transport);
       const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), recordingModel('phone answer').transport);
-      await turn(onPhone, 'run-phone-1', 'first, on the phone');
+      await turn(onPhone, testRunId('run-phone-1'), 'first, on the phone');
       await project(desktop, 'device-phone', await readFile(ownLog(phone), 'utf8'));
-      await turn(onDesktop, 'run-desktop-1', 'second, on the desktop');
+      await turn(onDesktop, testRunId('run-desktop-1'), 'second, on the desktop');
 
       /* Retried while the last run's settlement lands: only the attempt that is admitted is counted. */
       await vi.waitFor(
@@ -728,7 +734,7 @@ describe('a chat continued on a second device', () => {
             commandId: key(),
             payload: {
               chatId,
-              runId: 'run-desktop-2',
+              runId: testRunId('run-desktop-2'),
               trigger: 'submit',
               message: { id: 'user-run-desktop-2', role: 'user', content: 'third, on the desktop' },
             },
@@ -739,7 +745,7 @@ describe('a chat continued on a second device', () => {
       );
 
       expect(refreshes).toBe(1);
-      await settleRun(onDesktop, 'run-desktop-2');
+      await settleRun(onDesktop, testRunId('run-desktop-2'));
     });
 
     it('should append only this device’s rows to its own events.jsonl', async () => {
@@ -748,21 +754,21 @@ describe('a chat continued on a second device', () => {
       const onDesktop = launch(createNodeChatStore({ workspaceRoot: desktop }), recordingModel('desktop').transport);
       const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), recordingModel('phone').transport);
 
-      await turn(onDesktop, 'run-desktop-1', 'first');
+      await turn(onDesktop, testRunId('run-desktop-1'), 'first');
       const foreign = await readFile(ownLog(desktop), 'utf8');
       await project(phone, 'device-desktop', foreign);
-      const snapshot = await turn(onPhone, 'run-phone-1', 'second');
+      const snapshot = await turn(onPhone, testRunId('run-phone-1'), 'second');
 
       const own = rowsOf(await readFile(ownLog(phone), 'utf8'));
       const foreignEpochs = new Set(rowsOf(foreign).map((row) => row.leaderEpoch));
       expect(own.some((row) => foreignEpochs.has(row.leaderEpoch))).toBe(false);
-      expect(new Set(own.map((row) => row.runId))).toEqual(new Set(['run-phone-1']));
+      expect(new Set(own.map((row) => row.runId))).toEqual(new Set([testRunId('run-phone-1')]));
       /* The foreign segment is read, never rewritten. */
       expect(await readFile(join(phone, '.tau', 'chats', chatId, 'events', 'device-desktop.jsonl'), 'utf8')).toBe(
         foreign,
       );
       /* Run bookkeeping is this device's: the phone's current run is its own, not the desktop's. */
-      expect(snapshot?.runId).toBe('run-phone-1');
+      expect(snapshot?.runId).toBe(testRunId('run-phone-1'));
     });
   });
 
@@ -807,7 +813,7 @@ describe('a chat continued on a second device', () => {
         } satisfies ModelTransport,
       };
     };
-    const start = async (launcher: AgentLauncher, runId: string, text: string) =>
+    const start = async (launcher: AgentLauncher, runId: RunId, text: string) =>
       launcher.execute({
         type: 'start',
         commandId: key(),
@@ -830,7 +836,7 @@ describe('a chat continued on a second device', () => {
       const desktop = await workspace();
       const held = heldModel('desktop answer');
       const launcher = launch(createNodeChatStore({ workspaceRoot: desktop }), held.transport);
-      const started = await start(launcher, 'run-desktop-1', 'in flight on the desktop');
+      const started = await start(launcher, testRunId('run-desktop-1'), 'in flight on the desktop');
       expect(started.status).toBe('applied');
       let bytes = '';
       for (let attempt = 0; attempt < 300; attempt++) {
@@ -844,7 +850,7 @@ describe('a chat continued on a second device', () => {
       }
       throw new Error('The desktop run never started.');
     };
-    const settle = async (launcher: AgentLauncher, runId: string): Promise<void> => {
+    const settle = async (launcher: AgentLauncher, runId: RunId): Promise<void> => {
       for (let attempt = 0; attempt < 300; attempt++) {
         // oxlint-disable-next-line no-await-in-loop -- polling a durable projection is sequential by nature.
         const attached = await launcher.execute({
@@ -872,7 +878,7 @@ describe('a chat continued on a second device', () => {
       const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), phoneModel.transport);
       await project(phone, 'device-desktop', inFlight.bytes);
 
-      const refused = await start(onPhone, 'run-phone-1', 'second, on the phone');
+      const refused = await start(onPhone, testRunId('run-phone-1'), 'second, on the phone');
 
       expect(refused).toMatchObject({
         status: 'refused',
@@ -880,7 +886,7 @@ describe('a chat continued on a second device', () => {
         effect: 'not-applied',
         details: {
           deviceId: 'device-desktop',
-          runId: 'run-desktop-1',
+          runId: testRunId('run-desktop-1'),
           state: 'running',
         },
       });
@@ -890,9 +896,9 @@ describe('a chat continued on a second device', () => {
       expect(await readFile(ownLog(phone), 'utf8').catch(() => '')).toBe('');
 
       inFlight.release();
-      await settle(inFlight.launcher, 'run-desktop-1');
+      await settle(inFlight.launcher, testRunId('run-desktop-1'));
       await project(phone, 'device-desktop', await readFile(ownLog(inFlight.desktop), 'utf8'));
-      await turn(onPhone, 'run-phone-1', 'second, on the phone');
+      await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
 
       expect(transcriptOf(phoneModel.requests.at(-1))).toEqual([
         'user: in flight on the desktop',
@@ -909,7 +915,7 @@ describe('a chat continued on a second device', () => {
       /* A directory where a segment file should be: listed, but every read of it fails. */
       await mkdir(join(phone, '.tau', 'chats', chatId, 'events', 'device-desktop.jsonl'), { recursive: true });
 
-      const refused = await start(onPhone, 'run-phone-1', 'on the phone');
+      const refused = await start(onPhone, testRunId('run-phone-1'), 'on the phone');
 
       expect(refused).toMatchObject({ status: 'refused', code: 'SEGMENTS_UNREADABLE' });
       expect(refusalOf('SEGMENTS_UNREADABLE').retry).toBe('wait');
@@ -925,10 +931,10 @@ describe('a chat continued on a second device', () => {
       const segments = join(phone, '.tau', 'chats', chatId, 'events');
       const command = {
         type: 'start',
-        commandId: 'cmd-resent',
+        commandId: testCommandId('cmd-resent'),
         payload: {
           chatId,
-          runId: 'run-phone-1',
+          runId: testRunId('run-phone-1'),
           trigger: 'submit',
           message: { id: 'user-run-phone-1', role: 'user', content: 'on the phone' },
         },
@@ -942,10 +948,10 @@ describe('a chat continued on a second device', () => {
       await expect(onPhone.execute(command)).resolves.toMatchObject({ code: 'RUN_ACTIVE_ON_ANOTHER_DEVICE' });
 
       inFlight.release();
-      await settle(inFlight.launcher, 'run-desktop-1');
+      await settle(inFlight.launcher, testRunId('run-desktop-1'));
       await project(phone, 'device-desktop', await readFile(ownLog(inFlight.desktop), 'utf8'));
       await expect(onPhone.execute(command)).resolves.toMatchObject({ status: 'applied' });
-      await settleRun(onPhone, 'run-phone-1');
+      await settleRun(onPhone, testRunId('run-phone-1'));
     });
 
     /*
@@ -971,10 +977,10 @@ describe('a chat continued on a second device', () => {
         await utimes(join(phone, '.tau', 'chats', chatId, 'events', 'device-desktop.jsonl'), slept, slept);
         await pulled(phone, 60_000);
 
-        expect(await start(onPhone, 'run-phone-1', 'second, on the phone')).toMatchObject({
+        expect(await start(onPhone, testRunId('run-phone-1'), 'second, on the phone')).toMatchObject({
           status: 'refused',
           code: 'RUN_ACTIVE_ON_ANOTHER_DEVICE',
-          details: { runId: 'run-desktop-1' },
+          details: { runId: testRunId('run-desktop-1') },
         });
         expect(pulls).toEqual([chatId]);
 
@@ -985,12 +991,12 @@ describe('a chat continued on a second device', () => {
           leaderEpoch: last.leaderEpoch,
           sequence: last.sequence + 1,
           recordedAt: new Date().toISOString(),
-          runId: 'run-desktop-1',
+          runId: testRunId('run-desktop-1'),
           type: 'run.heartbeat',
         };
         await project(phone, 'device-desktop', `${inFlight.bytes}${JSON.stringify(heartbeat)}\n`);
         await pulled(phone, 0);
-        expect(await start(onPhone, 'run-phone-1', 'second, on the phone')).toMatchObject({
+        expect(await start(onPhone, testRunId('run-phone-1'), 'second, on the phone')).toMatchObject({
           code: 'RUN_ACTIVE_ON_ANOTHER_DEVICE',
         });
 
@@ -999,13 +1005,13 @@ describe('a chat continued on a second device', () => {
           join(phone, '.tau', 'chats', chatId, 'events', 'pulled-at'),
           `${String(Date.now())}\ndevice-desktop.jsonl ${String(Buffer.byteLength(inFlight.bytes))} ${String(foreignRunStaleMilliseconds + 1)}`,
         );
-        expect(await start(onPhone, 'run-phone-1', 'second, on the phone')).toMatchObject({
+        expect(await start(onPhone, testRunId('run-phone-1'), 'second, on the phone')).toMatchObject({
           code: 'RUN_ACTIVE_ON_ANOTHER_DEVICE',
         });
 
         /* Pulls past the bound find nothing newer than the phone's copy. */
         await pulled(phone);
-        await turn(onPhone, 'run-phone-1', 'second, on the phone');
+        await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
       } finally {
         inFlight.release();
       }
@@ -1037,8 +1043,10 @@ describe('a chat continued on a second device', () => {
         await project(phone, 'device-desktop', inFlight.bytes);
         await utimes(join(phone, '.tau', 'chats', chatId, 'events', 'device-desktop.jsonl'), slept, slept);
 
-        expect(await start(onPhone, 'run-phone-1', 'second, on the phone')).toMatchObject({ status: 'applied' });
-        await settleRun(onPhone, 'run-phone-1');
+        expect(await start(onPhone, testRunId('run-phone-1'), 'second, on the phone')).toMatchObject({
+          status: 'applied',
+        });
+        await settleRun(onPhone, testRunId('run-phone-1'));
       } finally {
         inFlight.release();
       }
@@ -1074,14 +1082,14 @@ describe('a chat continued on a second device', () => {
       );
       vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
       try {
-        expect(await start(onPhone, 'run-phone-1', 'second, on the phone')).toMatchObject({
+        expect(await start(onPhone, testRunId('run-phone-1'), 'second, on the phone')).toMatchObject({
           status: 'refused',
           code: 'RUN_ACTIVE_ON_ANOTHER_DEVICE',
         });
 
         vi.setSystemTime(Date.now() + foreignRunStaleMilliseconds + 1000);
         await pulled(phone);
-        await turn(onPhone, 'run-phone-1', 'second, on the phone');
+        await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
       } finally {
         vi.useRealTimers();
       }
@@ -1091,14 +1099,14 @@ describe('a chat continued on a second device', () => {
         'user: second, on the phone',
       ]);
       const rows = rowsOf(await readFile(ownLog(phone), 'utf8'));
-      const said = rows.findIndex((row) => row.type === 'message.appended' && row.runId === 'run-desktop-1');
+      const said = rows.findIndex((row) => row.type === 'message.appended' && row.runId === testRunId('run-desktop-1'));
       expect(rows[said]).toMatchObject({
-        message: { id: 'user-run-desktop-1', metadata: { tauInternal: { kind: 'abandoned-turn' } } },
+        message: { id: `user-${testRunId('run-desktop-1')}`, metadata: { tauInternal: { kind: 'abandoned-turn' } } },
       });
       expect(rows[said + 1]).toMatchObject({
         type: 'run.lifecycle',
         state: 'admitted',
-        runId: 'run-phone-1',
+        runId: testRunId('run-phone-1'),
         leaderEpoch: rows[said]!.leaderEpoch,
       });
     });
@@ -1110,7 +1118,7 @@ describe('a chat continued on a second device', () => {
     it('should merge the turn it said for an abandoned run with that run’s own rows once they arrive', async () => {
       const inFlight = await desktopInFlight();
       inFlight.release();
-      await settle(inFlight.launcher, 'run-desktop-1');
+      await settle(inFlight.launcher, testRunId('run-desktop-1'));
       const phone = await workspace();
       const phoneModel = recordingModel('phone answer');
       const onPhone = launch(createNodeChatStore({ workspaceRoot: phone }), phoneModel.transport);
@@ -1124,16 +1132,18 @@ describe('a chat continued on a second device', () => {
       );
       vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
       try {
-        expect(await start(onPhone, 'run-phone-1', 'second, on the phone')).toMatchObject({ status: 'refused' });
+        expect(await start(onPhone, testRunId('run-phone-1'), 'second, on the phone')).toMatchObject({
+          status: 'refused',
+        });
         vi.setSystemTime(Date.now() + foreignRunStaleMilliseconds + 1000);
         await pulled(phone);
-        await turn(onPhone, 'run-phone-1', 'second, on the phone');
+        await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
       } finally {
         vi.useRealTimers();
       }
 
       await project(phone, 'device-desktop', await readFile(ownLog(inFlight.desktop), 'utf8'));
-      await turn(onPhone, 'run-phone-2', 'third, on the phone');
+      await turn(onPhone, testRunId('run-phone-2'), 'third, on the phone');
 
       /* The desktop's turn once; its answer, which the phone's turn was not built on, stays out of what it retained. */
       expect(transcriptOf(phoneModel.requests.at(-1))).toEqual([
@@ -1168,26 +1178,30 @@ describe('a chat continued on a second device', () => {
       );
       vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
       try {
-        expect(await start(onPhone, 'run-phone-1', 'second, on the phone')).toMatchObject({ status: 'refused' });
+        expect(await start(onPhone, testRunId('run-phone-1'), 'second, on the phone')).toMatchObject({
+          status: 'refused',
+        });
         vi.setSystemTime(Date.now() + foreignRunStaleMilliseconds + 1000);
         await pulled(phone);
         let settled = false;
         const finishSecond = async (): Promise<void> => {
-          await turn(onPhone, 'run-phone-1', 'second, on the phone');
+          await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
           settled = true;
         };
         const second = finishSecond();
         await vi.waitFor(async () => {
           const attached = await onPhone.execute({ type: 'attach', commandId: key(), payload: { chatId } });
-          expect(attached).toMatchObject({ details: { snapshot: { runId: 'run-phone-1', state: 'completed' } } });
+          expect(attached).toMatchObject({
+            details: { snapshot: { runId: testRunId('run-phone-1'), state: 'completed' } },
+          });
         });
         /* Completion is durable before placement acknowledgement releases the chat. */
         expect(settled).toBe(false);
-        expect(await start(onPhone, 'run-phone-2', 'third, on the phone')).toMatchObject({
+        expect(await start(onPhone, testRunId('run-phone-2'), 'third, on the phone')).toMatchObject({
           status: 'refused',
           code: 'CHAT_RUN_LIVE',
           effect: 'not-applied',
-          details: { state: 'settling', runId: 'run-phone-1' },
+          details: { state: 'settling', runId: testRunId('run-phone-1') },
         });
         release();
         await second;
@@ -1198,11 +1212,11 @@ describe('a chat continued on a second device', () => {
           leaderEpoch: last.leaderEpoch,
           sequence: last.sequence + 1,
           recordedAt: new Date().toISOString(),
-          runId: 'run-desktop-1',
+          runId: testRunId('run-desktop-1'),
           type: 'run.heartbeat',
         };
         await project(phone, 'device-desktop', `${inFlight.bytes}${JSON.stringify(heartbeat)}\n`);
-        await turn(onPhone, 'run-phone-2', 'third, on the phone');
+        await turn(onPhone, testRunId('run-phone-2'), 'third, on the phone');
       } finally {
         release();
         vi.useRealTimers();
@@ -1270,11 +1284,16 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
 
       const rows = await rowsUntil(root, (found) => heartbeatsAfter(found, 'running').length >= 2);
-      expect(heartbeatsAfter(rows, 'running')[0]).toMatchObject({ runId: 'run-1', type: 'run.heartbeat' });
+      expect(heartbeatsAfter(rows, 'running')[0]).toMatchObject({ runId: testRunId('run-1'), type: 'run.heartbeat' });
       expect(published).toContain(chatId);
 
       gate.resolve();
@@ -1334,7 +1353,7 @@ describe('a chat continued on a second device', () => {
           commandId: key(),
           payload: {
             chatId,
-            runId: 'run-1',
+            runId: testRunId('run-1'),
             trigger: 'submit',
             message: { id: 'user-1', role: 'user', content: 'go' },
           },
@@ -1385,7 +1404,12 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
 
@@ -1427,7 +1451,12 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       /* Waits on the rows and the asks themselves, not a wall-clock window that a loaded runner may not fill. */
       const rows = await rowsUntil(root, (found) => heartbeatsAfter(found, 'running').length >= 2 && asked > 2);
@@ -1468,7 +1497,12 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       await rowsUntil(root, (found) => heartbeatsAfter(found, 'running').length >= 3);
       const heartbeats = heartbeatsAfter(rowsNow(), 'running').length;
@@ -1531,7 +1565,12 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       /* Past the ask at the run's start and the publishes of its first rows (they can land over a few ticks): two
        * rechecks in a row that found no new row, so every publish from here is a recheck or a heartbeat's. */
@@ -1589,13 +1628,18 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
       });
       return { root, launcher };
     };
@@ -1610,7 +1654,7 @@ describe('a chat continued on a second device', () => {
      */
     const sendOnceSettled = async (
       launcher: AgentLauncher,
-      command: Omit<Parameters<AgentLauncher['execute']>[0], 'commandId'> & { readonly commandId?: string },
+      command: Omit<Parameters<AgentLauncher['execute']>[0], 'commandId'> & { readonly commandId?: CommandId },
     ): Promise<Awaited<ReturnType<AgentLauncher['execute']>>> => {
       const commandId = command.commandId ?? key();
       return vi.waitFor(
@@ -1638,7 +1682,7 @@ describe('a chat continued on a second device', () => {
       const root = await workspace();
       const store = createNodeChatStore({ workspaceRoot: root });
       const stall = { armed: false };
-      const binding = chatStoreBinding(store) as { openWriter: (id: string) => Promise<EventLogAppender> };
+      const binding = chatStoreBinding(store) as { openWriter: ChatStoreBinding['openWriter'] };
       const open = binding.openWriter;
       binding.openWriter = async (id) => {
         const log = await open(id);
@@ -1672,13 +1716,18 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'turn.finalized'));
       await vi.waitFor(() => {
@@ -1701,7 +1750,7 @@ describe('a chat continued on a second device', () => {
         commandId: key(),
         payload: {
           chatId,
-          runId: 'run-2',
+          runId: testRunId('run-2'),
           trigger: 'submit',
           message: { id: 'user-2', role: 'user', content: 'again' },
         },
@@ -1709,7 +1758,7 @@ describe('a chat continued on a second device', () => {
       const approved = launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
       const refusedStart = await started;
       const refusedApproval = await approved;
@@ -1717,7 +1766,7 @@ describe('a chat continued on a second device', () => {
       const applied = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
 
       expect(refusedStart, JSON.stringify(refusedStart)).toMatchObject({
@@ -1742,9 +1791,13 @@ describe('a chat continued on a second device', () => {
       const approve = launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
-      const stopped = await launcher.execute({ type: 'cancel', commandId: key(), payload: { chatId, runId: 'run-1' } });
+      const stopped = await launcher.execute({
+        type: 'cancel',
+        commandId: key(),
+        payload: { chatId, runId: testRunId('run-1') },
+      });
       const approved = await approve;
 
       expect(stopped, JSON.stringify(stopped)).toMatchObject({ status: 'applied' });
@@ -1771,7 +1824,7 @@ describe('a chat continued on a second device', () => {
         commandId: key(),
         payload: {
           chatId,
-          runId: 'run-2',
+          runId: testRunId('run-2'),
           trigger: 'submit',
           message: { id: 'user-2', role: 'user', content: 'again' },
         },
@@ -1866,7 +1919,7 @@ describe('a chat continued on a second device', () => {
       await sleep(100);
       const recordedAt = new Date().toISOString();
       const foreign = (sequence: number, state: string): string =>
-        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt, runId: 'run-phone', type: 'run.lifecycle', state })}\n`;
+        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt, runId: testRunId('run-phone'), type: 'run.lifecycle', state })}\n`;
       const segments = join(root, '.tau', 'chats', chatId, 'events');
       await mkdir(segments, { recursive: true });
       await writeFile(join(segments, 'device-phone.jsonl'), foreign(0, 'admitted') + foreign(1, 'running'));
@@ -1875,14 +1928,14 @@ describe('a chat continued on a second device', () => {
       const answer = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
 
       expect(answer).toMatchObject({
         status: 'refused',
         code: 'RUN_ACTIVE_ON_ANOTHER_DEVICE',
         effect: 'not-applied',
-        details: { deviceId: 'device-phone', runId: 'run-phone' },
+        details: { deviceId: 'device-phone', runId: testRunId('run-phone') },
       });
       const after = rowsOf(await readFile(ownLog(root), 'utf8')).slice(before);
       expect(after.filter((row) => row.type !== 'run.heartbeat')).toEqual([]);
@@ -1898,9 +1951,13 @@ describe('a chat continued on a second device', () => {
       const approve = launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
-      const stop = launcher.execute({ type: 'cancel', commandId: key(), payload: { chatId, runId: 'run-1' } });
+      const stop = launcher.execute({
+        type: 'cancel',
+        commandId: key(),
+        payload: { chatId, runId: testRunId('run-1') },
+      });
       const approved = await approve;
       const stopped = await stop;
 
@@ -1925,7 +1982,7 @@ describe('a chat continued on a second device', () => {
       const approve = {
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       } as const;
 
       const refused = await sendOnceSettled(launcher, approve);
@@ -1968,13 +2025,18 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'paused'));
       /* The pause settles after its row is durable; an approval before `turn.finalized` meets a settling run. */
@@ -1982,7 +2044,7 @@ describe('a chat continued on a second device', () => {
       /* Past the hold, the phone ran a whole turn on the chat; sync brought its segment here. */
       const at = new Date(Date.now() + 1000).toISOString();
       const phone = (sequence: number, body: Record<string, unknown>): string =>
-        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: 'run-phone', ...body })}\n`;
+        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: testRunId('run-phone'), ...body })}\n`;
       const segments = join(root, '.tau', 'chats', chatId, 'events');
       await mkdir(segments, { recursive: true });
       await writeFile(
@@ -1999,17 +2061,19 @@ describe('a chat continued on a second device', () => {
       /* `turn.finalized` is readable before the pause's placement acknowledgement lands, so the approval may meet it. */
       const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
       expect(approval).toMatchObject({ status: 'applied' });
       const resumed = await launcher.execute({
         type: 'resume',
         commandId: key(),
-        payload: { chatId, runId: 'run-1' },
+        payload: { chatId, runId: testRunId('run-1') },
       });
       expect(resumed).toMatchObject({ status: 'applied' });
       await rowsUntil(root, (found) =>
-        found.some((row) => row.runId === 'run-1' && row.type === 'run.lifecycle' && row.state === 'completed'),
+        found.some(
+          (row) => row.runId === testRunId('run-1') && row.type === 'run.lifecycle' && row.state === 'completed',
+        ),
       );
 
       expect(transcriptOf(requests.at(-1))).toContain('user: from the phone');
@@ -2025,13 +2089,13 @@ describe('a chat continued on a second device', () => {
       /* The pause's settlement writes `turn.finalized` after `paused`; the rows this test counts start past it. */
       await rowsUntil(root, (found) => found.some((row) => row.type === 'turn.finalized'));
       const at = new Date(Date.now() + 1000).toISOString();
-      const phone = (sequence: number, runId: string, body: Record<string, unknown>): string =>
+      const phone = (sequence: number, runId: RunId, body: Record<string, unknown>): string =>
         `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId, ...body })}\n`;
       const segments = join(root, '.tau', 'chats', chatId, 'events');
       await mkdir(segments, { recursive: true });
       await writeFile(
         join(segments, 'device-phone.jsonl'),
-        phone(0, 'run-1', {
+        phone(0, testRunId('run-1'), {
           type: 'message.appended',
           message: {
             id: 'user-1',
@@ -2040,14 +2104,14 @@ describe('a chat continued on a second device', () => {
             metadata: { tauInternal: { kind: 'abandoned-turn' } },
           },
         }) +
-          phone(1, 'run-phone', { type: 'run.lifecycle', state: 'admitted' }) +
-          phone(2, 'run-phone', { type: 'run.lifecycle', state: 'completed' }),
+          phone(1, testRunId('run-phone'), { type: 'run.lifecycle', state: 'admitted' }) +
+          phone(2, testRunId('run-phone'), { type: 'run.lifecycle', state: 'completed' }),
       );
       const before = rowsOf(await readFile(ownLog(root), 'utf8')).length;
 
       const answer = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
 
       expect(answer).toMatchObject({ status: 'refused', code: 'RUN_TAKEN_OVER', effect: 'not-applied' });
@@ -2058,7 +2122,7 @@ describe('a chat continued on a second device', () => {
       const denied = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'denied' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'denied' },
       });
       expect(denied).toMatchObject({ status: 'applied' });
     });
@@ -2072,7 +2136,7 @@ describe('a chat continued on a second device', () => {
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'paused'));
       const at = new Date(Date.now() + 1000).toISOString();
       const phone = (sequence: number, body: Record<string, unknown>): string =>
-        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: 'run-phone', ...body })}\n`;
+        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: testRunId('run-phone'), ...body })}\n`;
       const segments = join(root, '.tau', 'chats', chatId, 'events');
       await mkdir(segments, { recursive: true });
       await writeFile(
@@ -2087,7 +2151,7 @@ describe('a chat continued on a second device', () => {
 
       const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
 
       expect(approval).toMatchObject({ status: 'applied' });
@@ -2103,7 +2167,7 @@ describe('a chat continued on a second device', () => {
     const abandonedDesktopRun = async (root: string): Promise<void> => {
       const at = new Date().toISOString();
       const desktop = (sequence: number, body: Record<string, unknown>): string =>
-        `${JSON.stringify({ version: 1, leaderEpoch: 'desktop', sequence, recordedAt: at, runId: 'run-desktop', ...body })}\n`;
+        `${JSON.stringify({ version: 1, leaderEpoch: 'desktop', sequence, recordedAt: at, runId: testRunId('run-desktop'), ...body })}\n`;
       const segments = join(root, '.tau', 'chats', chatId, 'events');
       await mkdir(segments, { recursive: true });
       const bytes =
@@ -2127,7 +2191,7 @@ describe('a chat continued on a second device', () => {
     const saidDesktopTurn = (
       rows: readonly AgentLogEvent[],
     ): Readonly<{ said?: AgentLogEvent; next?: AgentLogEvent }> => {
-      const index = rows.findIndex((row) => row.type === 'message.appended' && row.runId === 'run-desktop');
+      const index = rows.findIndex((row) => row.type === 'message.appended' && row.runId === testRunId('run-desktop'));
       return index === -1 ? {} : { said: rows[index], next: rows[index + 1] };
     };
 
@@ -2145,7 +2209,7 @@ describe('a chat continued on a second device', () => {
       const approval = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
 
       expect(approval, JSON.stringify(approval)).toMatchObject({ status: 'applied' });
@@ -2156,7 +2220,7 @@ describe('a chat continued on a second device', () => {
       expect(next).toMatchObject({
         type: 'interrupt.recorded',
         phase: 'resolved',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         leaderEpoch: said!.leaderEpoch,
       });
     });
@@ -2166,7 +2230,7 @@ describe('a chat continued on a second device', () => {
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'paused'));
       const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
       });
       expect(approval, JSON.stringify(approval)).toMatchObject({ status: 'applied' });
       await abandonedDesktopRun(root);
@@ -2177,7 +2241,7 @@ describe('a chat continued on a second device', () => {
           const answer = await launcher.execute({
             type: 'resume',
             commandId: key(),
-            payload: { chatId, runId: 'run-1' },
+            payload: { chatId, runId: testRunId('run-1') },
           });
           expect(answer, JSON.stringify(answer)).toMatchObject({ status: 'applied' });
           return answer;
@@ -2196,7 +2260,7 @@ describe('a chat continued on a second device', () => {
       expect(next).toMatchObject({
         type: 'run.lifecycle',
         state: 'running',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         leaderEpoch: said!.leaderEpoch,
       });
     });
@@ -2213,7 +2277,7 @@ describe('a chat continued on a second device', () => {
           type: 'start',
           payload: {
             chatId,
-            runId: 'run-2',
+            runId: testRunId('run-2'),
             trigger: 'submit',
             message: { id: 'user-2', role: 'user', content: 'again' },
           },
@@ -2223,7 +2287,7 @@ describe('a chat continued on a second device', () => {
         'an approval of no pending request',
         {
           type: 'resolve-interrupt',
-          payload: { chatId, runId: 'run-1', interruptId: 'int-unknown', outcome: 'approved' },
+          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-unknown', outcome: 'approved' },
         },
       ],
     ] as const)('should keep a paused run’s heartbeats under its own term after %s', async (_name, command) => {
@@ -2231,7 +2295,7 @@ describe('a chat continued on a second device', () => {
       await rowsUntil(root, (found) => heartbeatsAfter(found, 'paused').length > 0);
       const at = new Date(Date.now() + 1000).toISOString();
       const phone = (sequence: number, body: Record<string, unknown>): string =>
-        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: 'run-phone', ...body })}\n`;
+        `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: testRunId('run-phone'), ...body })}\n`;
       const segments = join(root, '.tau', 'chats', chatId, 'events');
       await mkdir(segments, { recursive: true });
       await writeFile(
@@ -2275,18 +2339,23 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'start',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', trigger: 'submit', message: { id: 'user-1', role: 'user', content: 'go' } },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          trigger: 'submit',
+          message: { id: 'user-1', role: 'user', content: 'go' },
+        },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'running'));
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: 'run-1', interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
       });
 
       const rows = await rowsUntil(root, (found) => heartbeatsAfter(found, 'paused').length >= 2);
 
-      expect(heartbeatsAfter(rows, 'paused')[0]).toMatchObject({ runId: 'run-1' });
+      expect(heartbeatsAfter(rows, 'paused')[0]).toMatchObject({ runId: testRunId('run-1') });
     });
   });
 
@@ -2323,11 +2392,11 @@ describe('a chat continued on a second device', () => {
       const desktopModel = recordingModel('desktop answer');
       const phoneModel = recordingModel('phone answer');
       const onDesktop = launch(store(desktop, 'desktop-tab'), desktopModel.transport);
-      await turn(onDesktop, 'run-desktop-1', 'first, on the desktop');
+      await turn(onDesktop, testRunId('run-desktop-1'), 'first, on the desktop');
 
       phone.files.set(`.tau/chats/${chatId}/events/device-desktop.jsonl`, desktop.files.get(ownLog)!);
       const onPhone = launch(store(phone, 'phone-tab'), phoneModel.transport);
-      await turn(onPhone, 'run-phone-1', 'second, on the phone');
+      await turn(onPhone, testRunId('run-phone-1'), 'second, on the phone');
 
       expect(transcriptOf(phoneModel.requests.at(-1))).toEqual([
         'user: first, on the desktop',
@@ -2335,7 +2404,7 @@ describe('a chat continued on a second device', () => {
         'user: second, on the phone',
       ]);
       const own = rowsOf(phone.files.get(ownLog)!);
-      expect(new Set(own.map((row) => row.runId))).toEqual(new Set(['run-phone-1']));
+      expect(new Set(own.map((row) => row.runId))).toEqual(new Set([testRunId('run-phone-1')]));
     });
 
     /* A segment read is one provider round trip: a missing file is the read's `ENOENT`, never an `exists` first. */
@@ -2350,7 +2419,7 @@ describe('a chat continued on a second device', () => {
       phone.files.set(`.tau/chats/${chatId}/events/device-desktop.jsonl`, new TextEncoder().encode(''));
       const onPhone = launch(store(phone, 'phone-tab'), recordingModel('phone answer').transport);
 
-      await turn(onPhone, 'run-phone-1', 'on the phone');
+      await turn(onPhone, testRunId('run-phone-1'), 'on the phone');
 
       expect(asked.filter((path) => path.includes('/events/'))).toEqual([]);
     });
@@ -2395,7 +2464,7 @@ describe('a chat continued on a second device', () => {
           commandId: key(),
           payload: {
             chatId,
-            runId: 'run-1',
+            runId: testRunId('run-1'),
             trigger: 'submit',
             message: { id: 'user-1', role: 'user', content: 'go' },
           },
@@ -2406,7 +2475,7 @@ describe('a chat continued on a second device', () => {
         await launcher.execute({
           type: 'interrupt',
           commandId: key(),
-          payload: { chatId, runId: 'run-1', interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
         });
         await vi.waitFor(() => {
           expect(rowsIn(fileSystem).some((row) => row.type === 'turn.finalized')).toBe(true);
@@ -2417,7 +2486,7 @@ describe('a chat continued on a second device', () => {
         rowsIn(fileSystem).some((row) => row.type === 'interrupt.recorded' && row.phase === 'resolved');
       const settledRun1 = (fileSystem: MemoryFileSystem): string | undefined =>
         rowsIn(fileSystem)
-          .filter((row) => row.type === 'run.lifecycle' && row.runId === 'run-1')
+          .filter((row) => row.type === 'run.lifecycle' && row.runId === testRunId('run-1'))
           .map((row) => (row.type === 'run.lifecycle' ? row.state : ''))
           .find((state) => state === 'cancelled' || state === 'failed' || state === 'completed');
 
@@ -2433,12 +2502,12 @@ describe('a chat continued on a second device', () => {
         const approved = await launcher.execute({
           type: 'resolve-interrupt',
           commandId: key(),
-          payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
         });
         const stopped = await launcher.execute({
           type: 'cancel',
           commandId: key(),
-          payload: { chatId, runId: 'run-1' },
+          payload: { chatId, runId: testRunId('run-1') },
         });
 
         expect(approved, JSON.stringify(approved)).toMatchObject({ status: 'refused', code: 'SEGMENTS_UNREADABLE' });
@@ -2456,12 +2525,12 @@ describe('a chat continued on a second device', () => {
         const approved = await launcher.execute({
           type: 'resolve-interrupt',
           commandId: key(),
-          payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
+          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
         });
         const denied = await launcher.execute({
           type: 'resolve-interrupt',
           commandId: key(),
-          payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'denied' },
+          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'denied' },
         });
 
         expect(approved, JSON.stringify(approved)).toMatchObject({ status: 'refused', code: 'SEGMENTS_UNREADABLE' });
@@ -2477,7 +2546,7 @@ describe('a chat continued on a second device', () => {
        */
       it('should open a chat whose segment read hangs and refuse a start at the bound', async () => {
         const { fileSystem, stall } = stallingFileSystem();
-        await turn(launch(store(fileSystem, 'tab-1'), recordingModel('answer').transport), 'run-1', 'first');
+        await turn(launch(store(fileSystem, 'tab-1'), recordingModel('answer').transport), testRunId('run-1'), 'first');
         await launchers.pop()!.close();
         stall.armed = true;
         const reopened = launch(store(fileSystem, 'tab-2'), recordingModel('answer').transport, {
@@ -2489,7 +2558,7 @@ describe('a chat continued on a second device', () => {
           commandId: key(),
           payload: {
             chatId,
-            runId: 'run-2',
+            runId: testRunId('run-2'),
             trigger: 'submit',
             message: { id: 'user-2', role: 'user', content: 'again' },
           },
@@ -2509,7 +2578,7 @@ describe('a chat continued on a second device', () => {
         const stopped = await reopened.execute({
           type: 'cancel',
           commandId: key(),
-          payload: { chatId, runId: 'run-1' },
+          payload: { chatId, runId: testRunId('run-1') },
         });
 
         expect(stopped, JSON.stringify(stopped)).toMatchObject({ status: 'applied' });

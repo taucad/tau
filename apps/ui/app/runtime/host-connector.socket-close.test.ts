@@ -16,6 +16,7 @@ import type { HostConnectorChatStore } from '#runtime/host-connector.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
 import { RemoteHostApiError } from '#lib/remote-host-client.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 const api = vi.hoisted(() => ({ sessionRefusal: undefined as Error | undefined, sessions: 0 }));
 
@@ -63,7 +64,7 @@ class RelaySocket extends EventTarget {
 }
 
 const projectId = routeKeyFixture('prj_socket_close');
-const chatId = 'chat-daemon';
+const chatId = testChatId('chat-daemon');
 const daemonExecution: CadAgentExecution = { kind: 'tau', model: 'm', hostId: 'hst_daemon' };
 
 const fileManagerRef = {

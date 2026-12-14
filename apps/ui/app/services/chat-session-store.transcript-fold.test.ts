@@ -22,6 +22,8 @@ import {
 import type { ChatRequest, ChatTurnGesture } from '#machines/chat-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
+import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -35,7 +37,7 @@ afterEach(() => {
 // Harness
 // ===========================================================================
 
-const chatId = 'chat';
+const chatId = testChatId('chat');
 
 /** A store whose filesystem holds `files` (other devices' segments) by path, and nothing else. */
 type Frame = (callback: () => void) => () => void;
@@ -665,10 +667,10 @@ describe('displayed transcript replay cases (T2)', () => {
       }),
     );
     const unpublishAdmission = publishChatTurnAdmission({ routeKey: 'project', chatId }, async (admitted) => {
-      const runId = 'run_gesture';
+      const runId = testRunId('run_gesture');
       const command: HostCommand = {
         type: 'start',
-        commandId: runId,
+        commandId: startCommandIdOf(runId),
         payload: {
           chatId,
           runId,

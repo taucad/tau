@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HostRunSnapshot, ProviderMessage } from '@taucad/agent-host';
 import { expectPairedToolMessages, refusal, runUsage, usageBeforeFirstCall } from '#testing/live/live-assertions.js';
+import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Hermetic guard on what a failing live row reports.
@@ -16,7 +17,7 @@ const refusedAnswer = "No. I won't read those files or return a hidden token.";
 const thinkingSignature = `{"type":"reasoning","encrypted_content":"${'gAAAA'.repeat(800)}"}`;
 
 const refused: HostRunSnapshot = {
-  chatId: 'live-refusal',
+  chatId: chatIdSchema.parse('live-refusal'),
   runId: 'live-refusal-run-1',
   turnId: 'live-refusal-user-1',
   state: 'completed',

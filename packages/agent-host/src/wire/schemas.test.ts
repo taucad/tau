@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import * as wire from '#wire/index.js';
+import { testRunId } from '#test/wire-ids.fixture.js';
 
 const schemas = Object.entries(wire as Record<string, unknown>).filter(
   (entry): entry is [string, z.ZodType] => entry[1] instanceof z.ZodType,
@@ -30,7 +31,7 @@ describe('the wire module (SC-R1, SC-R2)', () => {
   });
 
   it('should refuse a rewinding start without its retained prefix, and a submit with one', () => {
-    const base = { chatId: 'c', runId: 'r', message: { id: 'm', role: 'user', content: 'hi' } };
+    const base = { chatId: 'c', runId: testRunId('r'), message: { id: 'm', role: 'user', content: 'hi' } };
     expect(wire.commandPayloads.start.safeParse({ ...base, trigger: 'edit' }).success).toBe(false);
     expect(wire.commandPayloads.start.safeParse({ ...base, trigger: 'submit', retainedMessageIds: [] }).success).toBe(
       false,
@@ -41,7 +42,7 @@ describe('the wire module (SC-R1, SC-R2)', () => {
   });
 
   it('should take a cancel that withdraws the request, and refuse any other withdraw value', () => {
-    const base = { chatId: 'c', runId: 'r' };
+    const base = { chatId: 'c', runId: testRunId('r') };
     expect(wire.commandPayloads.cancel.safeParse(base).success).toBe(true);
     expect(wire.commandPayloads.cancel.safeParse({ ...base, withdraw: true }).success).toBe(true);
     expect(wire.commandPayloads.cancel.safeParse({ ...base, withdraw: false }).success).toBe(false);
@@ -61,13 +62,36 @@ describe('the wire module (SC-R1, SC-R2)', () => {
     }
   });
 
-  it('should refuse the dead start fields and a run id past the attempt-key budget (drift item 4; RA-R11)', () => {
-    const base = { chatId: 'c', runId: 'r', message: { id: 'm', role: 'user', content: 'hi' }, trigger: 'submit' };
+  it('should refuse the dead start fields (drift item 4)', () => {
+    const base = {
+      chatId: 'c',
+      runId: testRunId('r'),
+      message: { id: 'm', role: 'user', content: 'hi' },
+      trigger: 'submit',
+    };
+    expect(wire.commandPayloads.start.safeParse(base).success).toBe(true);
     expect(wire.commandPayloads.start.safeParse({ ...base, mode: 'direct' }).success).toBe(false);
     expect(wire.commandPayloads.start.safeParse({ ...base, baseRevisionId: 'rev' }).success).toBe(false);
-    expect(wire.commandPayloads.start.safeParse({ ...base, runId: 'r'.repeat(95) }).success).toBe(false);
-    expect(wire.commandPayloads.start.safeParse({ ...base, runId: 'r'.repeat(94) }).success).toBe(true);
   });
+
+  /* Branded ids R6: a run id is `run_` and 21 letters or digits, so W7's attempt key fits the gateway's 128 (RA-R11),
+   * and a run minted under the `req_` prefix runs once shared with requests and commands is refused. */
+  it.each(['req_0123456789ABCDEFGHijk', 'run-1', 'r'.repeat(94), `run_${'a'.repeat(22)}`])(
+    'should refuse a payload whose run id is %s',
+    (runId) => {
+      /* Each verb's own payload, valid with a run id, so only the swapped run id can refuse it. */
+      const payloads = {
+        steer: { chatId: 'c', message: 'm' },
+        cancel: { chatId: 'c' },
+        resume: { chatId: 'c' },
+      } as const;
+      for (const verb of ['steer', 'cancel', 'resume'] as const) {
+        const parse = (id: string) => wire.commandPayloads[verb].safeParse({ ...payloads[verb], runId: id }).success;
+        expect(parse(testRunId('r')), verb).toBe(true);
+        expect(parse(runId), verb).toBe(false);
+      }
+    },
+  );
 
   /* The prose style field was removed when the person-facing style became the only one: the admission is strict,
    * so a turn that still carries the field is refused. */

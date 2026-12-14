@@ -46,12 +46,13 @@ import { When } from '@taucad/ui-kit/utils/when';
 import { ChatTextarea } from '#components/chat/chat-textarea.js';
 import { formatElapsed } from '#components/chat/chat-activity-status.js';
 import {
-  ChatMessageLiveLine,
   LiveActivityAnnouncement,
   LiveActivityLabel,
   LiveActivityLeading,
   LiveActivityMeta,
+  useChatActivity,
 } from '#routes/w.$workspace.$project/chat-message-planning.js';
+import { isLiveLineGroup } from '@taucad/chat-ui/utils/chat-live-line';
 import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { parseLateAnswerMessage } from '@taucad/chat';
@@ -632,9 +633,14 @@ function AssistantParts({
       ?.focus({ preventScroll: true });
   }, [fold]);
   const groupIndices = useMemo(() => new Map(groups.map((group, index) => [group, index])), [groups]);
-  /* While the turn is live its trailing thought or run of tool calls is the live line itself (never a second line). */
+  /* The live line's placement is decided once (`selectLiveLine`): when it names this message's trailing thought or run
+   * of tool calls, that row is the live line itself. A message never draws the standalone line: the turn does. */
+  const { placement } = useChatActivity();
   const lastGroup = groups.at(-1);
-  const liveGroup = isMessageActive && lastGroup?.kind === 'aggregated' ? lastGroup : undefined;
+  const liveGroup =
+    lastGroup?.kind === 'aggregated' && isLiveLineGroup(placement, messageId, lastGroup.partIndices[0])
+      ? lastGroup
+      : undefined;
   const renderGroup = (group: ActivityGroup): React.JSX.Element => {
     const groupIndex = groupIndices.get(group)!;
     return (
@@ -662,12 +668,7 @@ function AssistantParts({
       onBlurCapture={noteBlur}
     >
       {fold === undefined
-        ? [
-            ...groups.map((group) => renderGroup(group)),
-            /* Nothing at the tail can hold the live line (a task card, a checkpoint, nothing yet): it stands alone. While the
-             * answer's words stream it draws nothing: the words say the turn is writing. */
-            isMessageActive && liveGroup === undefined ? <ChatMessageLiveLine key='live-line' /> : null,
-          ]
+        ? groups.map((group) => renderGroup(group))
         : [
             ...fold.leading.map((group) => renderGroup(group)),
             <ChatWorkedFold

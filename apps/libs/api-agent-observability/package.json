@@ -72,6 +72,7 @@
     "nestjs-zod": "^5.4.0"
   },
   "devDependencies": {
+    "@taucad/agent-host": "workspace:*",
     "dotenv": "catalog:",
     "postgres": "4.1.1",
     "reflect-metadata": "^0.2.2",

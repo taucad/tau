@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { commandPayloads } from '@taucad/agent-host/wire';
+import { commandPayloads, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { ChatSnapshot, ContextPayload, MyUIMessage } from '@taucad/chat';
 import { resolveKernel } from '@taucad/types/constants';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
@@ -206,7 +206,7 @@ describe('useCadChatClient host admission integration', () => {
     expect(command.payload.config).toMatchObject({
       model: { id: 'openai-gpt-5.5', providerKind: 'openai' },
     });
-    expect(command.commandId).toBe(command.payload.runId);
+    expect(command.commandId).toBe(startCommandIdOf(command.payload.runId));
   });
 
   it('should include snapshot and contextPayload in the host Start config', async () => {

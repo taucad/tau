@@ -72,6 +72,9 @@ import { createHostMcpEndpoint } from '#mcp-server.js';
 import { grokPermissionConfigId, grokPlanningConfigId } from '#acp/grok-controls.js';
 import { grokNotificationOf } from '#acp/grok-notifications.js';
 import { grokPromptUsageOf } from '#acp/grok-usage.js';
+import { testChatId, testRunId } from '#wire-ids.fixture.js';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
 const execFileAsync = promisify(execFile);
 
@@ -189,7 +192,7 @@ const startHarness = async (): Promise<{
   return { launcher, workspaceRoot, frames };
 };
 
-const readLog = async (workspaceRoot: string, chatId: string): Promise<readonly AgentLogEvent[]> => {
+const readLog = async (workspaceRoot: string, chatId: ChatId): Promise<readonly AgentLogEvent[]> => {
   const raw = await readFile(join(workspaceRoot, '.tau', 'chats', chatId, 'events.jsonl'), 'utf8');
   return raw
     .split('\n')
@@ -208,7 +211,7 @@ const directMessagesOf = (events: readonly ExternalAgentLogEvent[]): readonly Pr
       leaderEpoch: 'test',
       sequence,
       recordedAt: new Date(0).toISOString(),
-      runId: 'run-live-direct',
+      runId: testRunId('run-live-direct'),
     })),
   );
 
@@ -270,8 +273,8 @@ describe.skipIf(!liveEnabled)('a live ACP turn', () => {
     'answers through %s',
     async (agentId) => {
       const { launcher, workspaceRoot } = await startHarness();
-      const chatId = `chat-live-${agentId}`;
-      const runId = `run-live-${agentId}`;
+      const chatId = testChatId(`chat-live-${agentId}`);
+      const runId = testRunId(`run-live-${agentId}`);
       const started = Date.now();
       const liveAbort = new AbortController();
       const live: AgentLiveEvent[] = [];
@@ -285,7 +288,7 @@ describe.skipIf(!liveEnabled)('a live ACP turn', () => {
 
       const accepted = await launcher.execute({
         type: 'start',
-        commandId: `start-${runId}`,
+        commandId: startCommandIdOf(runId),
         payload: {
           trigger: 'submit',
           chatId,
@@ -394,8 +397,8 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
       if (!address || typeof address === 'string') {
         throw new Error('The capture MCP server did not open a TCP port.');
       }
-      const chatId = 'chat-live-capture';
-      const runId = 'run-live-capture';
+      const chatId = testChatId('chat-live-capture');
+      const runId = testRunId('run-live-capture');
       const capability = endpoint.mint({ chatId, runId });
       const release = endpoint.activate({
         token: capability.token,
@@ -474,8 +477,8 @@ describe.each(adapters)('live $id question through Tau', (adapter) => {
   it("asks through mcp.tau.ask_questions and continues with the person's answer", async () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-questions-'));
     roots.push(workspaceRoot);
-    const chatId = 'chat-live-questions';
-    const runId = 'run-live-questions';
+    const chatId = testChatId('chat-live-questions');
+    const runId = testRunId('run-live-questions');
     const record: QuestionRecordFileSystem = {
       exists: async (path) => {
         try {
@@ -604,8 +607,8 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
   (adapter) => {
     it("records the native question and returns the person's answer", async () => {
       const { launcher, workspaceRoot } = await startHarness();
-      const chatId = 'chat-live-plan-question';
-      const runId = 'run-live-plan-question';
+      const chatId = testChatId('chat-live-plan-question');
+      const runId = testRunId('run-live-plan-question');
       const recordPath = join(workspaceRoot, questionsPath(chatId));
       let answered = false;
       /* The person answers B once the card appears. */
@@ -639,7 +642,7 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
       try {
         await launcher.execute({
           type: 'start',
-          commandId: `start-${runId}`,
+          commandId: startCommandIdOf(runId),
           payload: {
             trigger: 'submit',
             chatId,
@@ -943,14 +946,14 @@ const sentFrames = (frames: readonly AcpWireFrame[], method: string): number =>
 describe.skipIf(!liveEnabled || codexAdapter === undefined)('a live ACP chat across two turns', () => {
   it('recalls the first turn on the second, in one session', async () => {
     const { launcher, workspaceRoot, frames } = await startHarness();
-    const chatId = 'chat-live-continuity';
+    const chatId = testChatId('chat-live-continuity');
     const agentId = codexAdapter?.id ?? 'codex';
     const started = Date.now();
 
-    const turn = async (runId: string, text: string): Promise<string> => {
+    const turn = async (runId: RunId, text: string): Promise<string> => {
       await launcher.execute({
         type: 'start',
-        commandId: `start-${runId}`,
+        commandId: startCommandIdOf(runId),
         payload: {
           trigger: 'submit',
           chatId,
@@ -973,8 +976,8 @@ describe.skipIf(!liveEnabled || codexAdapter === undefined)('a live ACP chat acr
       });
     };
 
-    expect(await turn('run-live-continuity-1', 'Remember the number 8127 and say ok.')).toBe('completed');
-    const answered = await turn('run-live-continuity-2', 'What number did I ask you to remember?');
+    expect(await turn(testRunId('run-live-continuity-1'), 'Remember the number 8127 and say ok.')).toBe('completed');
+    const answered = await turn(testRunId('run-live-continuity-2'), 'What number did I ask you to remember?');
 
     const events = await readLog(workspaceRoot, chatId);
     const opened = events.findLast((event) => event.type === 'message.envelope-replaced');
@@ -1236,7 +1239,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok composer contro
     const releases: Array<() => void> = [];
     const approvalCounts: number[] = [];
     try {
-      for (const chatId of ['controls-A', 'controls-B']) {
+      for (const chatId of [testChatId('controls-A'), testChatId('controls-B')]) {
         const runId = `run-${chatId}`;
         const capability = endpoint.mint({ chatId, runId });
         releases.push(
@@ -1494,11 +1497,11 @@ it.skipIf(!grokPersistenceAdapter || process.env['TAU_ACP_LIVE_GROK_PERSISTENCE'
     if (!address || typeof address === 'string') {
       throw new Error('Permission fixture did not open a port');
     }
-    const capability = endpoint.mint({ chatId: 'permission-test', runId: 'permission-run' });
+    const capability = endpoint.mint({ chatId: testChatId('permission-test'), runId: testRunId('permission-run') });
     const release = endpoint.activate({
       token: capability.token,
-      chatId: 'permission-test',
-      runId: 'permission-run',
+      chatId: testChatId('permission-test'),
+      runId: testRunId('permission-run'),
       signal: new AbortController().signal,
     });
     let session: Awaited<ReturnType<typeof openAcpSession>> | undefined;

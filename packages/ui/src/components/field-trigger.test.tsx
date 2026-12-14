@@ -47,6 +47,49 @@ describe('FieldTrigger', () => {
 
     const trigger = screen.getByRole('button', { name: 'Location' });
     expect(trigger).toHaveAttribute('data-placeholder');
-    expect(trigger).toHaveClass('max-md:[--field-height:var(--chrome-size)]');
+    // One field height on a phone (2026-12-14): a chrome slot draws the field at the control size.
+    expect(trigger).toHaveClass('max-md:[--field-height:var(--control-size)]');
+  });
+
+  it('should show a fixed value as a named group with no chevron and no press', () => {
+    render(
+      <FieldTrigger isReadOnly aria-label='File to export'>
+        main.ts
+      </FieldTrigger>,
+    );
+
+    const field = screen.getByRole('group', { name: 'File to export' });
+    expect(field).toHaveAttribute('data-slot', 'field-trigger');
+    expect(field).toHaveClass('rounded-field', 'h-(--field-height)');
+    expect(field.querySelector('svg.lucide-chevron-down')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('should name and describe a fixed value through the elements it points to', () => {
+    render(
+      <>
+        <span id='file-label'>File to export</span>
+        <span id='file-help'>The main file</span>
+        <FieldTrigger isReadOnly aria-labelledby='file-label' aria-describedby='file-help'>
+          main.ts
+        </FieldTrigger>
+      </>,
+    );
+
+    expect(screen.getByRole('group', { name: 'File to export' })).toHaveAccessibleDescription('The main file');
+  });
+
+  it('should show a fixed value as a named group with no chevron and no press', () => {
+    render(
+      <FieldTrigger isReadOnly aria-label='File to export'>
+        main.ts
+      </FieldTrigger>,
+    );
+
+    const field = screen.getByRole('group', { name: 'File to export' });
+    expect(field).toHaveAttribute('data-slot', 'field-trigger');
+    expect(field).toHaveClass('rounded-field', 'h-(--field-height)');
+    expect(field.querySelector('svg.lucide-chevron-down')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

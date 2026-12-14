@@ -3,11 +3,11 @@
  * and confirms first, then every registration is unregistered and the worker caches are swept once.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { leaveServiceWorker, startKernelPacks, stopWorkerCaching } from '#offline/use-pwa.js';
+import { checkForRetiringWorker, leaveServiceWorker, startKernelPacks, stopWorkerCaching } from '#offline/use-pwa.js';
 import { stopCachingMessageType } from '#offline/pwa-messages.js';
 
 const install = (controller: Pick<ServiceWorker, 'postMessage'> | undefined) => {
-  const names = new Set(['tau-assets-v3', 'tau-precache-v3-http://localhost/', 'another-app']);
+  const names = new Set(['tau-assets-v3', 'tau-precache-v3-http://localhost/', 'tau-versions-v3', 'another-app']);
   const steps: string[] = [];
   const unregister = vi.fn(async () => {
     steps.push('unregister');
@@ -16,7 +16,11 @@ const install = (controller: Pick<ServiceWorker, 'postMessage'> | undefined) => 
   Object.defineProperty(globalThis.navigator, 'serviceWorker', {
     configurable: true,
     // oxlint-disable-next-line unicorn/no-null -- the browser's own value for an uncontrolled page.
-    value: { getRegistrations: async () => [{ unregister }], controller: controller ?? null },
+    value: {
+      getRegistrations: async () => [{ unregister }],
+      getRegistration: async () => undefined,
+      controller: controller ?? null,
+    },
   });
   vi.stubGlobal('caches', {
     keys: async () => [...names],
@@ -98,5 +102,15 @@ describe('startKernelPacks (KA5)', () => {
         },
       })),
     ).toBeUndefined();
+  });
+});
+
+describe('checkForRetiringWorker (kill switch)', () => {
+  it('should delete every worker cache, the version records included, when a kill switch page finds no registration', async () => {
+    const { names } = install(undefined);
+
+    await checkForRetiringWorker();
+
+    expect([...names]).toStrictEqual(['another-app']);
   });
 });

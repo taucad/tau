@@ -315,13 +315,7 @@ describe('ChatTextareaAttachmentRail', () => {
     expect(screen.getByRole('region', { name: 'Image preview carousel' })).toBeInTheDocument();
     const previousButton = screen.getByRole('button', { name: 'Previous slide' });
     const nextButton = screen.getByRole('button', { name: 'Next slide' });
-    expect(previousButton).toBeInTheDocument();
-    expect(previousButton.className).toContain('fixed');
-    expect(previousButton.className).toContain('left-4');
     expect(previousButton.className).toContain('size-10');
-    expect(nextButton).toBeInTheDocument();
-    expect(nextButton.className).toContain('fixed');
-    expect(nextButton.className).toContain('right-4');
     expect(nextButton.className).toContain('size-10');
     // The viewer offers no download.
     expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
@@ -332,10 +326,12 @@ describe('ChatTextareaAttachmentRail', () => {
     expect(dialog.className).toContain('p-0');
     expect(dialog.className).toContain('shadow-none');
     expect(dialog.className).not.toContain('bg-background');
+    // Previous, count and next share one bar at the bottom, in that order.
     const counter = screen.getByText('2 / 3');
-    expect(counter).toBeInTheDocument();
-    expect(counter.className).toContain('fixed');
-    expect(counter.className).toContain('bottom-4');
+    const navBar = counter.parentElement!;
+    expect(navBar.className).toContain('fixed');
+    expect(navBar.className).toContain('bottom-4');
+    expect([...navBar.children]).toEqual([previousButton, counter, nextButton]);
     expect(counter.className).toContain('h-10');
     expect(counter.className).toContain('text-sm');
     expect(

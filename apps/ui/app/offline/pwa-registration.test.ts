@@ -293,17 +293,36 @@ describe('startServiceWorker', () => {
     stop();
   });
 
-  it('should delete the worker caches no registration owns before registering (FP3)', async () => {
+  it('should delete nothing when it finds no registration, so a cut install resumes from what it stored (OW2, H3)', async () => {
     registered = false;
-    for (const name of ['tau-assets', 'tau-precache-v3-http://localhost/', 'another-app']) {
+    const left = [
+      'tau-assets-v3',
+      'tau-precache-v3-http://localhost/',
+      'tau-state-v3',
+      'tau-versions-v3',
+      'another-app',
+    ];
+    for (const name of left) {
       cacheNames.add(name);
     }
     const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus });
     await vi.runAllTimersAsync();
 
-    expect([...cacheNames]).toStrictEqual(['another-app']);
+    expect([...cacheNames]).toStrictEqual(left);
+    expect(cacheStorage.delete).not.toHaveBeenCalled();
     expect(register).toHaveBeenCalledOnce();
     expect(onInstallStatus).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('should delete nothing inside a workspace that finds no registration', async () => {
+    registered = false;
+    cacheNames.add('tau-precache-v3-http://localhost/');
+    const stop = startServiceWorker({ inWorkspace: true, verdict, onInstallStatus });
+    await vi.runAllTimersAsync();
+
+    expect([...cacheNames]).toStrictEqual(['tau-precache-v3-http://localhost/']);
+    expect(register).not.toHaveBeenCalled();
     stop();
   });
 
@@ -318,6 +337,7 @@ describe('startServiceWorker', () => {
 
   it('should unregister and delete the worker caches after the limit of failed installs in a row (fleet rule)', async () => {
     cacheNames.add('tau-precache-v3-http://localhost/');
+    cacheNames.add('tau-versions-v3');
     const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus });
     await vi.runAllTimersAsync();
 

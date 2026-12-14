@@ -35,9 +35,13 @@
  * FP3). Over a pre-fix worker (its caches are unversioned or `precache-v2`) it skips waiting on install, since the
  * pages that worker stalls never run the code that would activate a successor (D16). Install never fails on an entry: it stores what it can fetch and reports the rest to its pages.
  * Activation turns navigation preload on, claims pages no worker controlled yet (a first visit), and deletes the
- * previous version's precache entries and the retired `/usage` worker's caches. Every stored response is replayed whole,
- * so `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy` and the CSP come
- * back as the origin served them; no document is ever synthesised.
+ * retired `/usage` worker's caches and the precache entries that neither this version's list nor the previous activated
+ * version's names (offline PWA blueprint revision 6, OW2; H2): each worker stores its list in the version records
+ * (`versionStateCacheName`) when it installs, and activation reads the `active` pointer the last activation wrote, so an
+ * open page of the version it replaces keeps its lazy chunks offline. With build id `0`, no pointer or no list for it,
+ * nothing is deleted. Every stored response is replayed whole, so `Cross-Origin-Opener-Policy`,
+ * `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy` and the CSP come back as the origin served them; no
+ * document is ever synthesised.
  */
 import { setCacheNameDetails } from 'workbox-core';
 import { CacheExpiration } from 'workbox-expiration';
@@ -57,6 +61,7 @@ import {
   readBuildFloorMessage,
 } from '#offline/service-worker-routing.js';
 import {
+  activateVersion,
   completeDocuments,
   fillFromHttpCache,
   installPrecache,
@@ -64,6 +69,7 @@ import {
   createBuildFloorWriter,
   readStoredUrls,
   readVersionState,
+  storeVersionList,
   subresourceKey,
 } from '#offline/service-worker-store.js';
 import {
@@ -73,6 +79,7 @@ import {
   precacheNamePart,
   stateCacheName,
   stopCachingMessageType,
+  versionStateCacheName,
 } from '#offline/pwa-messages.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
 import {
@@ -138,16 +145,13 @@ type InjectedGlobal = {
 type ClientLike = { postMessage(message: ServiceWorkerMessage): void };
 /** An `ExtendableEvent` (install, activate, fetch), which the DOM library does not declare. */
 type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void };
-/** Workbox's own view of the same event. */
-type WorkboxEvent = Parameters<PrecacheController['activate']>[0];
-const asWorkboxEvent = (event: LifecycleEvent): WorkboxEvent => event as unknown as WorkboxEvent;
 
 const scope = globalThis as unknown as WorkerScope;
 
 // `tau-precache-v3-<scope>`: the version tells a fixed worker's caches from a pre-fix worker's (FP3).
 setCacheNameDetails({ prefix: cachePrefix, precache: precacheNamePart });
 
-/** The precache's bookkeeping: each entry's cache key, and the cleanup of a previous version's entries on activation. */
+/** The precache's bookkeeping: each entry's cache key. Activation's cleanup is Tau's own (`activateVersion`). */
 const precache = new PrecacheController();
 // Read as `globalThis.<name>`, which the build replaces textually.
 precache.addToCacheList((globalThis as unknown as InjectedGlobal).__WB_MANIFEST);
@@ -306,6 +310,18 @@ scope.addEventListener('install', (event) => {
       // A new worker writes again, whatever stop an earlier worker of this origin stored (FP5).
       await caching.clear();
       await indexReady;
+      // This version's list, for the activation after this one to keep as the previous version's (H2). Never fails the
+      // install: without it that activation deletes nothing.
+      await settle(
+        (async () => {
+          await storeVersionList({
+            state: await scope.caches.open(versionStateCacheName),
+            origin: scope.location.origin,
+            buildId: workerBuildId,
+            cacheKeys: precache.getURLsToCacheKeys().values(),
+          });
+        })(),
+      );
       const cache = await scope.caches.open(precacheName);
       const report = await installPrecache({
         items: [...precache.getURLsToCacheKeys()].map(([url, cacheKey]) => ({
@@ -344,7 +360,22 @@ scope.addEventListener('activate', (event) => {
     (async () => {
       // Every network answer to a navigation is then the browser's own request (`event.preloadResponse`).
       await scope.registration.navigationPreload?.enable();
-      await precache.activate(asWorkboxEvent(event));
+      // Tau's cleanup in place of Workbox's, which deleted every entry this list does not name: the previous activated
+      // version's files stay for its open pages (H2). A failure deletes nothing more.
+      await settle(
+        caching.write(async () => {
+          const cleanup = await activateVersion({
+            state: await scope.caches.open(versionStateCacheName),
+            precache: await openExisting(precacheName),
+            origin: scope.location.origin,
+            buildId: workerBuildId,
+            cacheKeys: [...precache.getURLsToCacheKeys().values()],
+          });
+          if (cleanup.status === 'kept') {
+            console.warn(`Service worker kept every precache entry on activation: ${cleanup.reason}`);
+          }
+        }),
+      );
       const names = await scope.caches.keys();
       // The retired `/usage` worker's caches and a pre-fix worker's, whose precache Workbox's cleanup cannot see.
       const retired = names.filter((name) => isRetiredWorkerCache(name) || isPreFixWorkerCache(name));

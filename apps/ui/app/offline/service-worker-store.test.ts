@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import {
+  activateVersion,
   buildFloorKey,
   completeDocuments,
   createBuildFloorWriter,
@@ -8,12 +9,22 @@ import {
   installPrecache,
   readStoredBuildFloor,
   readStoredUrls,
+  readVersionList,
+  readVersionPointers,
   readVersionState,
   storeBuildFloor,
+  storeVersionList,
   subresourceKey,
+  versionListPath,
 } from '#offline/service-worker-store.js';
-import type { FloorStorage, PrecacheItem, StoreCache } from '#offline/service-worker-store.js';
-import { versionStateMessageType } from '#offline/pwa-messages.js';
+import type {
+  FloorStorage,
+  PrecacheItem,
+  StoreCache,
+  VersionCleanup,
+  VersionPointers,
+} from '#offline/service-worker-store.js';
+import { stateCacheName, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 
 const origin = 'https://tau.new';
 const shell = `${origin}/w/__shell/__shell/index.html`;
@@ -395,5 +406,203 @@ describe('the stored build floor (FP2)', () => {
 
       expect(storage.names()).toStrictEqual([]);
     });
+  });
+});
+
+describe('the version records and activation’s cleanup (offline PWA blueprint OW2, H2)', () => {
+  const precacheName = 'tau-precache-v3-https://tau.new/';
+
+  /** Cache Storage in memory, keyed by absolute URL as the Cache API keeps requests: what a later worker reads back. */
+  const createStorage = (): {
+    readonly open: (name: string) => Promise<StoreCache>;
+    readonly storage: FloorStorage;
+    readonly names: () => readonly string[];
+    readonly keysOf: (name: string) => readonly string[];
+  } => {
+    const caches = new Map<string, Map<string, Response>>();
+    const absolute = (key: RequestInfo | URL): string =>
+      new URL(typeof key === 'string' || key instanceof URL ? key : key.url, origin).href;
+    const open = async (name: string): Promise<Cache> => {
+      const entries = caches.get(name) ?? new Map<string, Response>();
+      caches.set(name, entries);
+      const cache = mock<Cache>();
+      cache.keys.mockImplementation(async () => [...entries.keys()].map((url) => new Request(url)));
+      cache.match.mockImplementation(async (key) => entries.get(absolute(key))?.clone());
+      cache.put.mockImplementation(async (key, response) => {
+        entries.set(absolute(key), response);
+      });
+      cache.delete.mockImplementation(async (key) => entries.delete(absolute(key)));
+      return cache;
+    };
+    return {
+      open,
+      storage: {
+        has: async (name) => caches.has(name),
+        open,
+        delete: async (name) => caches.delete(name),
+      },
+      names: () => [...caches.keys()],
+      keysOf: (name) => [...(caches.get(name)?.keys() ?? [])].toSorted(),
+    };
+  };
+
+  /** One version of the worker: its build id and its list, each entry a hashed file named for it. */
+  const version = (buildId: number, files: readonly string[]): Readonly<{ buildId: number; cacheKeys: string[] }> => ({
+    buildId,
+    cacheKeys: files.map((file) => `${origin}/assets/${file}.js`),
+  });
+  const shared = 'shared-00000000';
+  const n2 = version(1_795_000_000_000, [shared, 'only-n2-aaaaaaaa', 'n2-n1-bbbbbbbb']);
+  const n1 = version(1_795_000_060_000, [shared, 'n2-n1-bbbbbbbb', 'n1-n-cccccccc', 'only-n1-dddddddd']);
+  const n = version(1_795_000_120_000, [shared, 'n1-n-cccccccc', 'only-n-eeeeeeee']);
+
+  /** A worker of `of` installs: it stores its list in the state cache and its entries in the shared precache. */
+  const install = async (
+    storage: ReturnType<typeof createStorage>,
+    of: Readonly<{ buildId: number; cacheKeys: readonly string[] }>,
+  ): Promise<void> => {
+    const precache = await storage.open(precacheName);
+    await storeVersionList({
+      state: await storage.open(versionStateCacheName),
+      origin,
+      buildId: of.buildId,
+      cacheKeys: of.cacheKeys,
+    });
+    await Promise.all(of.cacheKeys.map(async (key) => precache.put(key, new Response(key))));
+  };
+
+  /** A worker of `of` activates. */
+  const activate = async (
+    storage: ReturnType<typeof createStorage>,
+    of: Readonly<{ buildId: number; cacheKeys: readonly string[] }>,
+  ): Promise<VersionCleanup> =>
+    activateVersion({
+      state: await storage.open(versionStateCacheName),
+      precache: await storage.open(precacheName),
+      origin,
+      buildId: of.buildId,
+      cacheKeys: of.cacheKeys,
+    });
+
+  const pointers = async (storage: ReturnType<typeof createStorage>): Promise<VersionPointers> =>
+    readVersionPointers(await storage.open(versionStateCacheName), origin);
+
+  const listsOf = (storage: ReturnType<typeof createStorage>): readonly string[] =>
+    storage
+      .keysOf(versionStateCacheName)
+      .filter((url) => new URL(url).pathname.startsWith(versionListPath))
+      .map((url) => new URL(url).pathname.slice(versionListPath.length));
+
+  it('should delete only the entries unique to N−2 when N activates after N−2 and N−1', async () => {
+    const storage = createStorage();
+    for (const of of [n2, n1]) {
+      // oxlint-disable-next-line no-await-in-loop -- versions install and activate one after another.
+      await install(storage, of);
+      // oxlint-disable-next-line no-await-in-loop -- versions install and activate one after another.
+      await activate(storage, of);
+    }
+    expect(storage.keysOf(precacheName)).toStrictEqual([...new Set([...n2.cacheKeys, ...n1.cacheKeys])].toSorted());
+
+    await install(storage, n);
+    const cleanup = await activate(storage, n);
+
+    expect(cleanup).toStrictEqual({
+      status: 'cleaned',
+      previous: n1.buildId,
+      deleted: [`${origin}/assets/only-n2-aaaaaaaa.js`],
+    });
+    expect(storage.keysOf(precacheName)).toStrictEqual([...new Set([...n1.cacheKeys, ...n.cacheKeys])].toSorted());
+    await expect(pointers(storage)).resolves.toStrictEqual({ active: n.buildId, previous: n1.buildId });
+    expect(listsOf(storage)).toStrictEqual([String(n1.buildId), String(n.buildId)].toSorted());
+  });
+
+  it('should take as previous the last activated version when one in between never installed here', async () => {
+    const storage = createStorage();
+    await install(storage, n2);
+    await activate(storage, n2);
+
+    await install(storage, n);
+    const cleanup = await activate(storage, n);
+
+    expect(cleanup).toMatchObject({ status: 'cleaned', previous: n2.buildId, deleted: [] });
+    await expect(pointers(storage)).resolves.toStrictEqual({ active: n.buildId, previous: n2.buildId });
+    expect(storage.keysOf(precacheName)).toStrictEqual([...new Set([...n2.cacheKeys, ...n.cacheKeys])].toSorted());
+  });
+
+  it('should delete a replaced waiting worker’s list and keep the version the active pointer names', async () => {
+    const storage = createStorage();
+    await install(storage, n2);
+    await activate(storage, n2);
+    // N−1 installs and waits; N replaces it before it activates. `registration.active` would name N by now, so only the
+    // pointer says which version N replaced.
+    await install(storage, n1);
+    await install(storage, n);
+
+    const cleanup = await activate(storage, n);
+
+    expect(cleanup).toMatchObject({ status: 'cleaned', previous: n2.buildId });
+    expect(listsOf(storage)).toStrictEqual([String(n2.buildId), String(n.buildId)].toSorted());
+    expect(storage.keysOf(precacheName)).toStrictEqual([...new Set([...n2.cacheKeys, ...n.cacheKeys])].toSorted());
+  });
+
+  it('should delete nothing without an active pointer, and point at itself for the next activation', async () => {
+    const storage = createStorage();
+    // A worker from before the state cache left its entries; no activation was recorded.
+    const precache = await storage.open(precacheName);
+    await precache.put(`${origin}/assets/pre-state-ffffffff.js`, new Response(''));
+    await install(storage, n);
+
+    const cleanup = await activate(storage, n);
+
+    expect(cleanup).toStrictEqual({ status: 'kept', reason: 'no-active-pointer' });
+    expect(storage.keysOf(precacheName)).toContain(`${origin}/assets/pre-state-ffffffff.js`);
+    await expect(pointers(storage)).resolves.toStrictEqual({ active: n.buildId });
+  });
+
+  it('should delete nothing when the version the pointer names left no list', async () => {
+    const storage = createStorage();
+    await install(storage, n1);
+    await activate(storage, n1);
+    const state = await storage.open(versionStateCacheName);
+    await state.delete(`${origin}${versionListPath}${String(n1.buildId)}`);
+    await install(storage, n);
+
+    const cleanup = await activate(storage, n);
+
+    expect(cleanup).toStrictEqual({ status: 'kept', reason: 'no-previous-list', previous: n1.buildId });
+    expect(storage.keysOf(precacheName)).toStrictEqual([...new Set([...n1.cacheKeys, ...n.cacheKeys])].toSorted());
+  });
+
+  it('should delete nothing for build id 0, store no list for it, and leave no pointer behind', async () => {
+    const storage = createStorage();
+    await install(storage, n1);
+    await activate(storage, n1);
+    const unstamped = version(0, [shared, 'unstamped-99999999']);
+    await install(storage, unstamped);
+
+    const cleanup = await activate(storage, unstamped);
+
+    expect(cleanup).toStrictEqual({ status: 'kept', reason: 'unstamped-build' });
+    expect(storage.keysOf(precacheName)).toStrictEqual(
+      [...new Set([...n1.cacheKeys, ...unstamped.cacheKeys])].toSorted(),
+    );
+    expect(listsOf(storage)).toStrictEqual([String(n1.buildId)]);
+    await expect(pointers(storage)).resolves.toStrictEqual({});
+  });
+
+  it('should leave the state cache and its records in place when the build floor is forgotten', async () => {
+    const storage = createStorage();
+    await install(storage, n);
+    await activate(storage, n);
+    await storeBuildFloor(storage.storage, stateCacheName, 1_795_000_000_000);
+
+    await storeBuildFloor(storage.storage, stateCacheName, undefined);
+
+    expect(storage.names()).not.toContain(stateCacheName);
+    expect(storage.names()).toContain(versionStateCacheName);
+    await expect(pointers(storage)).resolves.toStrictEqual({ active: n.buildId });
+    await expect(readVersionList(await storage.open(versionStateCacheName), origin, n.buildId)).resolves.toStrictEqual(
+      n.cacheKeys,
+    );
   });
 });

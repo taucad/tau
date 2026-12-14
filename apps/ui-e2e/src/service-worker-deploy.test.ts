@@ -23,6 +23,8 @@
  * pinned revision.
  */
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import process from 'node:process';
 import { chromium } from 'playwright';
 import type { Browser, BrowserContext, Page } from 'playwright';
@@ -30,6 +32,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 // oxlint-disable no-restricted-imports -- The Node-only target runs without browser aliases.
 import {
   buildKillSwitchWorker,
+  buildRoot,
+  deployGap,
   killSwitchPageScript,
   prepareDeploys,
   projectShellUrl,
@@ -38,6 +42,12 @@ import {
 } from './support/two-deploys.ts';
 import type { Deploy, DeployServer, Deploys } from './support/two-deploys.ts';
 // oxlint-enable no-restricted-imports
+
+/** A chunk of Settings' closure (`workerHeldRoots`): in the boot tier, so precached, and loaded by no page here. */
+const settingsChunk = /^\/assets\/settings-content-[\w-]+\.js$/u;
+
+/** A request the page's worker makes: it has no destination. */
+const workerOnly = ['empty'];
 
 const readBuildIdOf = async (page: Page): Promise<string | undefined> =>
   page.evaluate(() => (globalThis as { ENV?: { TAU_BUILD_ID?: string } }).ENV?.TAU_BUILD_ID);
@@ -223,26 +233,35 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     expect(await page.getByRole('heading', { name: 'Something went wrong' }).count()).toBe(0);
 
     // That open's update check installed the next deploy's worker; once the server names the next build the page
-    // activates it without reloading, and activation leaves only the next deploy's shell in the precache.
-    const precachedShellRevisions = async (): Promise<string[]> =>
+    // activates it without reloading. The precache then holds the next deploy's shell beside the previous one's, which
+    // activation keeps for the previous version's open pages (offline PWA blueprint OW2, H2).
+    const precachedShells = async (): Promise<{ readonly revisions: string[]; readonly activated: boolean }> =>
       page.evaluate(async (shellUrl) => {
         const names = await caches.keys();
         const name = names.find((candidate) => candidate.startsWith('tau-precache-'));
         const cache = name === undefined ? undefined : await caches.open(name);
         const keys = cache === undefined ? [] : await cache.keys();
-        return keys
-          .map((request) => new URL(request.url))
-          .filter((url) => url.pathname === shellUrl)
-          .map((url) => url.searchParams.get('__WB_REVISION__') ?? '');
+        const registration = await navigator.serviceWorker.getRegistration();
+        return {
+          revisions: keys
+            .map((request) => new URL(request.url))
+            .filter((url) => url.pathname === shellUrl)
+            .map((url) => url.searchParams.get('__WB_REVISION__') ?? '')
+            .toSorted(),
+          // The new worker's install stores its shell before it waits; only its activation leaves none waiting.
+          activated:
+            registration?.waiting === null &&
+            registration.installing === null &&
+            registration.active?.state === 'activated',
+        };
       }, projectShellUrl);
-    await expect
-      .poll(precachedShellRevisions, { timeout: 60_000, interval: 250 })
-      .toStrictEqual([deploys?.workers.shellRevisions.next]);
-    const noneWaiting = await page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      return registration?.waiting === null;
+    await expect.poll(precachedShells, { timeout: 60_000, interval: 250 }).toStrictEqual({
+      revisions: [
+        deploys?.workers.shellRevisions.previous ?? '',
+        deploys?.workers.shellRevisions.next ?? '',
+      ].toSorted(),
+      activated: true,
     });
-    expect(noneWaiting).toBe(true);
     expect(await buildIdOf()).toBe(String(deploys?.previousBuildId));
 
     const updated = await page.goto(`${live.origin}/w/home/bracket-v2`, { waitUntil: 'networkidle' });
@@ -299,6 +318,199 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     const after = await readWorkerState(page);
     expect(after?.caches).toStrictEqual([]);
   }, 180_000);
+
+  /** The page's precache, as the worker keyed it: every stored URL. */
+  const readPrecachedUrls = async (page: Page): Promise<readonly string[]> =>
+    page.evaluate(async () => {
+      const names = await caches.keys();
+      const name = names.find((candidate) => candidate.startsWith('tau-precache-'));
+      const cache = name === undefined ? undefined : await caches.open(name);
+      const keys = cache === undefined ? [] : await cache.keys();
+      return keys.map((request) => new URL(request.url).pathname);
+    });
+
+  /**
+   * Have the waiting worker of the next deploy (the one the server now serves) take over the page: ask for the update,
+   * activate the worker once it waits, and wait until it controls the page and its activation has finished.
+   */
+  const activateNextWorker = async (page: Page): Promise<void> => {
+    await page.evaluate(() => {
+      (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
+    });
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration?.update();
+    });
+    const takenOver = async (): Promise<boolean> => {
+      try {
+        return await page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+          const { controller } = navigator.serviceWorker;
+          return (
+            controller !== (globalThis as { __previousController?: unknown }).__previousController &&
+            controller?.state === 'activated'
+          );
+        });
+      } catch {
+        return false;
+      }
+    };
+    await expect.poll(takenOver, { timeout: 60_000, interval: 250 }).toBe(true);
+  };
+
+  /* Offline PWA blueprint OW2, row K1 (H2): activation keeps the previous activated version's files, so an open page of
+   * that version still loads its lazy chunks offline, and only the version before it falls to the network. The chunk is
+   * Settings' (`workerHeldRoots`), so it is precached, not a first-use copy; deploy 2 renames it, and the page has not
+   * imported it. Before OW2, Workbox's cleanup deleted every entry the new list did not name, so the import failed. */
+  it('should keep the previous version’s precached chunk for its open page offline, and drop it one deploy later (K1)', async () => {
+    if (browser === undefined) {
+      expect.fail('the browser did not start');
+    }
+    const renamed = await prepareDeploys('service-worker-k1', { rename: settingsChunk });
+    try {
+      // The live deploy's worker, read at each request: deploy 3 is deploy 2 under a later build id, as a deploy that
+      // changes no file still stamps a new one.
+      const workers: Record<Deploy, string> = { ...renamed.workers.scripts };
+      const live = await startDeployServer(
+        renamed.builds,
+        { shells: renamed.shells, workers, clientRoots: renamed.clientRoots },
+        { hold: false },
+      );
+      server = live;
+      context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto(`${live.origin}/projects`, { waitUntil: 'networkidle' });
+      await waitForControllingWorker(page);
+
+      const chunk = [...renamed.renamed.keys()].find((path) => settingsChunk.test(path));
+      if (chunk === undefined) {
+        expect.fail('deploy 2 renamed no Settings chunk');
+      }
+      expect(await readPrecachedUrls(page)).toContain(chunk);
+      // Not imported yet, nor fetched by the page in any other way.
+      const fetchedByPage = await page.evaluate(
+        (path) => performance.getEntriesByType('resource').some((entry) => new URL(entry.name).pathname === path),
+        chunk,
+      );
+      expect(fetchedByPage).toBe(false);
+
+      // Deploy 2 activates under the open page.
+      live.deploy();
+      await activateNextWorker(page);
+      expect(await readPrecachedUrls(page)).toContain(renamed.renamed.get(chunk));
+
+      // Offline, with no first-use copy and no HTTP cache to fall back on: only the precache can answer.
+      await page.evaluate(async () => caches.delete('tau-assets-v3'));
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Network.clearBrowserCache');
+      await context.setOffline(true);
+      // As source text: the test runner rewrites an `import()` written in a function it compiles.
+      const imported = await page.evaluate<string>(
+        `import(${JSON.stringify(chunk)}).then(() => 'resolved', (error) => String(error))`,
+      );
+      expect(imported).toBe('resolved');
+
+      // Deploy 3 activates: the previous version is now deploy 2's, so deploy 1's chunk is deleted and a request for it
+      // reaches the network. A fetch, not an import: the page's module map already holds the module it imported.
+      await context.setOffline(false);
+      workers.next = renamed.workers.scripts.next.replaceAll(
+        String(renamed.nextBuildId),
+        String(renamed.nextBuildId + deployGap),
+      );
+      await activateNextWorker(page);
+      expect(await readPrecachedUrls(page)).not.toContain(chunk);
+      const chunkRequests = (): number => live.requests.filter((request) => request.path === chunk).length;
+      const before = chunkRequests();
+      await page.evaluate(async (path) => {
+        await fetch(path, { cache: 'no-store' }).catch(() => undefined);
+      }, chunk);
+      expect(chunkRequests()).toBe(before + 1);
+    } finally {
+      await renamed.remove();
+    }
+  }, 300_000);
+
+  /* Offline PWA blueprint OW2, row K2 (H3): a first install cut short keeps what it stored, and the next visit's install
+   * fetches only the rest. The server holds one boot-tier file (a Settings chunk no page of this row loads), and while
+   * it is held the test ends the installing worker through the DevTools protocol, which fails its install: the worker
+   * turns `redundant` without reaching `installed`, and a first install that fails removes its registration. Before
+   * OW2 the next page found no registration and deleted every worker cache, so the next install fetched every file
+   * again (Finding 11). */
+  it('should keep a cut first install’s files and fetch only the rest on the next visit (K2)', async () => {
+    if (browser === undefined || deploys === undefined) {
+      expect.fail('the builds and browser did not start');
+    }
+    const list = (
+      JSON.parse(await readFile(join(buildRoot, 'service-worker-precache.json'), 'utf8')) as Array<{ url: string }>
+    ).map((entry) => entry.url);
+    const held = list.find((url) => settingsChunk.test(url));
+    if (held === undefined) {
+      expect.fail('the precache list holds no Settings chunk');
+    }
+    const live = await startDeployServer(
+      deploys.builds,
+      { shells: deploys.shells, workers: deploys.workers.scripts },
+      { hold: false },
+    );
+    server = live;
+    const release = live.inject({ path: held, answer: 'hold', destination: workerOnly });
+    context = await browser.newContext();
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    /** Every status each worker version went through, in order. */
+    const statuses = new Map<string, string[]>();
+    cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+      for (const version of versions) {
+        const seen = statuses.get(version.versionId) ?? [];
+        if (seen.at(-1) !== version.status) {
+          statuses.set(version.versionId, [...seen, version.status]);
+        }
+      }
+    });
+    await cdp.send('ServiceWorker.enable');
+    // `load`, not `networkidle`: the held request stays open until the row releases it.
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+
+    // The install has stored every entry but the held one, which the server has received and holds.
+    await expect
+      .poll(
+        async () => {
+          const stored = await readPrecachedUrls(page);
+          return stored.length;
+        },
+        { timeout: 60_000, interval: 250 },
+      )
+      .toBe(list.length - 1);
+    expect(live.requests.some((request) => request.path === held && request.fault === 'hold')).toBe(true);
+    const installing = [...statuses].find(([, seen]) => seen.at(-1) === 'installing')?.[0];
+    if (installing === undefined) {
+      expect.fail('no worker is installing');
+    }
+    await cdp.send('ServiceWorker.stopWorker', { versionId: installing });
+    await expect.poll(() => statuses.get(installing)?.at(-1), { timeout: 30_000, interval: 100 }).toBe('redundant');
+    expect(statuses.get(installing)).not.toContain('installed');
+    release();
+    const storedAtCut = new Set(await readPrecachedUrls(page));
+    const notStored = list.filter((url) => !storedAtCut.has(url)).toSorted();
+    expect(notStored).toStrictEqual([held]);
+
+    // The next visit, with the HTTP cache cleared, so the server sees every file the install does not already hold.
+    await cdp.send('Network.clearBrowserCache');
+    const from = live.requests.length;
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'networkidle' });
+    await waitForControllingWorker(page);
+    const listed = new Set(list);
+    const fetchedByInstall = [
+      ...new Set(
+        live.requests
+          .slice(from)
+          .filter((request) => !request.credentialed && request.destination === 'empty' && listed.has(request.path))
+          .map((request) => request.path),
+      ),
+    ].toSorted();
+    expect(fetchedByInstall).toStrictEqual(notStored);
+  }, 300_000);
 
   /**
    * A browser still holding the retired `/usage` worker, on a deploy from before PL7: `/offline-shell-worker.js` is

@@ -1872,8 +1872,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       lifecycleRow(2, 'completed', testRunId('req_manual_after_seed')),
     ];
     publishLogRows(store, chatId, manualRows);
-    await settle();
-    expect(session.messages.some((message) => message.id === seed.id)).toBe(false);
+    /* The transcript shows at its next announcement, at most one throttle window later (D-UI-10). */
+    await vi.waitFor(() => {
+      expect(session.messages.some((message) => message.id === seed.id)).toBe(false);
+    });
     expect(session.messages.filter((message) => message.id === manual.id)).toHaveLength(1);
 
     // The durable manual Start has written the local log even though this reloaded reader has not caught up to it.
@@ -1908,8 +1910,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       chatId,
       testStartupRequestId('req_seed_superseded'),
     );
-    await settle();
-    expect(reloadedSession.messages.some((message) => message.id === seed.id)).toBe(false);
+    /* The transcript shows at its next announcement, at most one throttle window later (D-UI-10). */
+    await vi.waitFor(() => {
+      expect(reloadedSession.messages.some((message) => message.id === seed.id)).toBe(false);
+    });
     expect(reloadedSession.messages.filter((message) => message.id === manual.id)).toHaveLength(1);
     expect(hostCommand).toHaveBeenCalledTimes(2);
     consumeGate.resolve();

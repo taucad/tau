@@ -25,8 +25,6 @@ const neverRan: ReadonlySet<string> = new Set(['input-streaming', 'approval-requ
 /** External call kinds that only think or switch the agent's own mode. */
 const inertKinds: ReadonlySet<string> = new Set(['think', 'switch_mode']);
 
-const arrangeWorkbench = 'arrange_workbench';
-
 /**
  * Whether an external agent's call that fits no family could still have written to the project.
  *
@@ -58,12 +56,8 @@ const callEffect = (part: MyMessagePart): StoppedTurnModelState => {
   }
   const family = activityFamily(part);
   /* A parameter change rewrites the model's values just as a file edit rewrites its source, and an install writes the
-   * project's packages. */
+   * project's packages. Arranging the panes (`arrange`) changes the view, not the model. */
   if (family === 'edit' || family === 'parameter-edit' || family === 'packages') {
-    /* Arranging the panes changes the view, not the model. */
-    if (part.type === `tool-${arrangeWorkbench}` || agentToolName(part) === arrangeWorkbench) {
-      return 'unchanged';
-    }
     /* A change that came back happened; one that failed or never answered may have landed in part. */
     return state === 'output-available' ? 'changed' : 'maybe-changed';
   }

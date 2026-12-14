@@ -1107,6 +1107,9 @@ describe('Activity feed screenshots', () => {
       run: 'done',
     });
     await shoot('19-arrangement-closed');
+    // The arrangement is work, so it folds with the turn's other steps under "Worked for …".
+    await open(/^Worked for/u);
+    await open(/^Arranged the workbench/u);
     await open('Arranged 4 views, Parameters');
     const grids = document.querySelectorAll('[data-slot="layout-grid"]');
     expect(grids).toHaveLength(2);
@@ -1166,6 +1169,8 @@ describe('Activity feed screenshots', () => {
       },
       'dark',
     );
+    await open(/^Worked for/u);
+    await open(/^Arranged the workbench/u);
     await open('Arranged 1 view, Parameters, 1 file');
     // Opened tabs without placement draw each lane's shown tabs side by side; Restore waits for this page to show it.
     expect(screen.getByText('Viewer')).toBeVisible();

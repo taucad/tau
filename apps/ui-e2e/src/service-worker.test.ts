@@ -610,10 +610,18 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     });
     const precached = stored.find((cache) => cache.name.startsWith('tau-precache-'));
     expect(precached?.urls.toSorted()).toStrictEqual(precache.map((entry) => entry.url).toSorted());
-    expect(stored.map((cache) => cache.name).filter((name) => !name.startsWith('tau-precache-'))).toStrictEqual(
-      // The asset cache carries the cache version since FP3 (`pwa-messages.ts`).
-      stored.some((cache) => cache.name === 'tau-assets-v3') ? ['tau-assets-v3'] : [],
+    expect(
+      stored
+        .map((cache) => cache.name)
+        .filter((name) => !name.startsWith('tau-precache-'))
+        .toSorted(),
+    ).toStrictEqual(
+      // The asset cache carries the cache version since FP3 (`pwa-messages.ts`), and the version records (offline PWA
+      // blueprint OW2) hold the worker's own bookkeeping, under paths no deploy serves.
+      [...(stored.some((cache) => cache.name === 'tau-assets-v3') ? ['tau-assets-v3'] : []), 'tau-versions-v3'],
     );
+    const records = stored.find((cache) => cache.name === 'tau-versions-v3')?.urls ?? [];
+    expect(records.filter((url) => !url.startsWith('/__tau/'))).toStrictEqual([]);
     const everything = stored.flatMap((cache) => cache.urls);
     expect(everything.filter((url) => /\.data|^\/api\/|^\/auth\/|^\/health\//u.test(url))).toStrictEqual([]);
     expect(precache.filter((entry) => entry.url.endsWith('.wasm'))).toStrictEqual([]);

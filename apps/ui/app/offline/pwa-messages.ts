@@ -36,6 +36,14 @@ export const assetCacheName = `${cachePrefix}-assets-${cacheVersion}`;
 /** The worker's own small state: the last build floor (`minBuildId`) a page handed it from the server (FP2). */
 export const stateCacheName = `${cachePrefix}-state-${cacheVersion}`;
 
+/**
+ * The worker's version records (offline PWA blueprint revision 6, OW2; H2): each version's precache list by build id,
+ * and the `active` and `previous` pointers activation reads and writes, so cleanup keeps the current and the previous
+ * activated version's files. A cache of its own, never the precache, and not {@link stateCacheName}: a page that hands
+ * on no build floor deletes that whole cache, which must not take these records with it.
+ */
+export const versionStateCacheName = `${cachePrefix}-versions-${cacheVersion}`;
+
 /** The pre-fix worker's asset cache, which it filled on first use with a fetch of its own. */
 export const preFixAssetCacheName = `${cachePrefix}-assets`;
 

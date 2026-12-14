@@ -63,6 +63,18 @@ const call = async (
   return toolResult(await target.readAgentHostGatewayRequests());
 };
 
+/**
+ * The latest arrangement's card. A finished turn rests folded behind its "Worked for …" line, and the arrangement is
+ * one of its steps under an "Arranged the workbench" line, so both open first.
+ */
+const latestArrangeCard = async () => {
+  const fold = selectors.getByRole('button', { name: /^Worked\b/u }).last();
+  await target.expectVisible(fold, 60_000);
+  await target.click(fold);
+  await target.click(selectors.getByRole('button', { name: /^Arranged the workbench/u }).last());
+  return selectors.getByRole('button', { name: /^Arranged (?!the workbench)/u }).last();
+};
+
 const openProject = async (): Promise<void> => {
   await target.installAgentHostGatewayFixture([{ text: 'Ready.', usage }]);
   await target.setViewport({ width: 1440, height: 900 });
@@ -161,7 +173,7 @@ test('arranges review views and a report from the live root, then restores', asy
   expect(await target.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(
     'Ask Tau to build anything...',
   );
-  const card = selectors.getByRole('button', { name: /Arranged/u }).last();
+  const card = await latestArrangeCard();
   await target.expectVisible(card, 60_000);
   await target.click(card);
   await target.expectVisible(selectors.getByRole('button', { name: 'Restore previous layout' }).last(), 60_000);
@@ -173,7 +185,7 @@ test('arranges review views and a report from the live root, then restores', asy
   expect(beforeClose['/.tau/workbench/views/left.json']).toBeDefined();
   expect(files['/.tau/workbench/views/left.json']).toBeUndefined();
   await target.expectCount(viewTab('left'), 0, 60_000);
-  const closeCard = selectors.getByRole('button', { name: /Arranged/u }).last();
+  const closeCard = await latestArrangeCard();
   await target.expectVisible(closeCard, 60_000);
   await target.click(closeCard);
   await target.click(selectors.getByRole('button', { name: 'Restore previous layout' }).last());

@@ -29,7 +29,7 @@ import type {
   TurnPlacementPort,
 } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
-import { runIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, runIdSchema } from '@taucad/agent-host/wire';
 import {
   createFileInputSchema,
   createFileOutputSchema,
@@ -70,7 +70,7 @@ if (values.project === undefined) {
 }
 
 const projectDirectory = resolve(values.project);
-const chatId = values['chat-id'];
+const chatId = chatIdSchema.parse(values['chat-id']);
 const checkoutId = values.checkout;
 const modelId = 'anthropic-claude-fable-5.1';
 

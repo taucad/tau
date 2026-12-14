@@ -125,7 +125,6 @@ vi.mock('#routes/w.$workspace.$project/chat-revision-marker.js', async (importOr
       ) : undefined,
   };
 });
-vi.mock('#routes/w.$workspace.$project/chat-turn-ending.js', () => ({ ChatTurnEnding: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({
   ChatError: () => null,
   selectVisibleChatError: () => undefined,

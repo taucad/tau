@@ -671,17 +671,28 @@ export type WorkingNarrative = {
  * ahead of the fold line when they came before any of the work.
  * Whether a one-line narrative is worth folding is the caller's call: it is when the fold line adds the time worked.
  *
+ * A turn that stopped (the person interrupted it, or it failed) never reached its answer, so its last words are the
+ * last thing the person was told and never fold: an opening line stays in view above the fold line, in the order it
+ * was written, and later words are the answer as usual.
+ *
  * @param groups - The turn's groups, from {@link groupAssistantParts}.
+ * @param options - `stopped`: the turn ended before it finished.
  * @returns The split, or `undefined` when no tool call comes before the answer.
  */
-export const splitWorkingNarrative = (groups: readonly ActivityGroup[]): WorkingNarrative | undefined => {
+export const splitWorkingNarrative = (
+  groups: readonly ActivityGroup[],
+  options: { readonly stopped?: boolean } = {},
+): WorkingNarrative | undefined => {
   const isText = (group: ActivityGroup): boolean => group.kind === 'singleton' && group.part.type === 'text';
   const isWork = (group: ActivityGroup): boolean => group.kind === 'aggregated' || isText(group);
   const isTool = (group: ActivityGroup): boolean => group.kind === 'aggregated' && group.category === 'research';
   const afterTools = groups.findLastIndex((group) => isTool(group)) + 1;
   const lastText = groups.findLastIndex((group) => isText(group));
   /* Last words count as the answer only once some work came before them; an opening line is commentary. */
-  const answersBetween = lastText < afterTools && lastText > groups.findIndex((group) => isTool(group));
+  const firstTool = groups.findIndex((group) => isTool(group));
+  const answersBetween = lastText < afterTools && lastText > firstTool;
+  /* A stopped turn's opening line is its last word: it stays in view, ahead of the work it opened. */
+  const keptOpening = options.stopped === true && lastText !== -1 && lastText < firstTool ? lastText : -1;
   const inAnswer = (group: ActivityGroup, index: number): boolean =>
     answersBetween ? index === lastText || (index > lastText && !isWork(group)) : index >= afterTools;
   const narrative: ActivityGroup[] = [];
@@ -691,6 +702,8 @@ export const splitWorkingNarrative = (groups: readonly ActivityGroup[]): Working
   for (const [index, group] of groups.entries()) {
     if (inAnswer(group, index)) {
       answer.push(group);
+    } else if (index === keptOpening) {
+      leading.push(group);
     } else if (isWork(group)) {
       narrative.push(group);
     } else {

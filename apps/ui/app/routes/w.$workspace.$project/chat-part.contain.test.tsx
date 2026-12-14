@@ -100,7 +100,6 @@ vi.mock('#components/chat/chat-credits-notice.js', () => ({ ChatCreditsNotice: (
 vi.mock('#routes/w.$workspace.$project/chat-residual.js', () => ({ ChatResidual: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({ ChatMessagePlanning: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-revision-marker.js', () => ({ ChatRevisionMarker: () => null }));
-vi.mock('#routes/w.$workspace.$project/chat-turn-ending.js', () => ({ ChatTurnEnding: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({
   ChatError: () => null,
   ChatErrorAnnouncement: ({ children }: { readonly children: ReactNode }) => <div>{children}</div>,

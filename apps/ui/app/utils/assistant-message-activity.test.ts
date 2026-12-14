@@ -954,6 +954,25 @@ describe('a finished turn split at its last tool call', () => {
     expect(split?.answer).toEqual([]);
   });
 
+  it("keeps an interrupted turn's only words in view above the fold line, ahead of the work they opened", () => {
+    const opening = text('I’ll replace the joint with one smooth curve.');
+    const parts = [reasoning('Plan'), opening, tool('tool-read_file'), tool('tool-shell', 'output-error')];
+    const split = splitWorkingNarrative(groupAssistantParts(parts), { stopped: true });
+
+    expect(partsOf(split!.leading)).toEqual([opening]);
+    expect(partsOf(split!.narrative)).toEqual([parts[0], parts[2], parts[3]]);
+    expect(split?.answer).toEqual([]);
+  });
+
+  it("keeps an interrupted turn's later words as its answer, below the fold line", () => {
+    const parts = [text('Trying.'), tool('tool-read_file'), text('Now the tests.'), tool('tool-shell')];
+    const split = splitWorkingNarrative(groupAssistantParts(parts), { stopped: true });
+
+    expect(split?.leading).toEqual([]);
+    expect(partsOf(split!.narrative)).toEqual([parts[0], parts[1], parts[3]]);
+    expect(partsOf(split!.answer)).toEqual([parts[2]]);
+  });
+
   it('reads a call the turn ended without settling as done, not still running', () => {
     const parts = [tool('tool-read_file'), tool('tool-shell', 'input-available'), text('Steered elsewhere.')];
 

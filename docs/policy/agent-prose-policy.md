@@ -3,7 +3,7 @@ title: 'Agent Prose Policy'
 description: 'Rules for every text a model or the host shows a person in a Tau chat: replies, words while working, task titles, question cards, check and view names, file captions, run-state lines; for the Tau agent, external ACP agents and every change to the prompts behind them.'
 status: active
 created: '2026-12-04'
-updated: '2026-12-10'
+updated: '2026-12-14'
 related:
   - docs/research/agent-user-facing-prose-blueprint.md
   - docs/policy/context-engineering-policy.md
@@ -208,14 +208,14 @@ Never ask the person to change a setting to get around a limit: say what cannot 
 
 ### 14. Host-Written Text Follows the Same Rules
 
-- A run that stops, fails or is cancelled ends with a host line saying that it stopped and what state the part is in. Text between tool calls is never left as the last word. The line sits beside the reply, never inside it, and stays under the turn after a later one starts. It claims only what the turn's calls prove (rule 5): "Your model was changed and may be unfinished" once a change came back, "Your model may have been changed" when a step that could have written ran, "Your model wasn't changed" otherwise. Why the turn stopped and what to do next stay with the chat's own card.
+- A run that stops, fails or is cancelled keeps its last words in view: they never fold under the "Worked for" line, and an opening line stays above it, in the order it was written. The host adds no closing line of its own under the turn; why the turn stopped and what to do next stay with the chat's own card.
 - A raw error, a state name or an internal message never appears in the reply slot. A failure the host raises travels as the run's failure, which the chat's card words; the reply the run ends on stays empty. Vendor notices passed through from an external agent (usage limits, sign-in) are host surfaces and get host copy.
 - A message Tau writes in the person's voice asks for a plain answer and does not make the person appear to have asked about code.
 - A system reminder is invisible to the person. The host never shows one, and the instruction that introduces reminders tells the model never to answer one in visible text.
 
 The wording rules for host copy are owned by the UX Policy ("Write Copy From the User's Side", "Report a Problem as "Couldn't …" Then the Next Step"); follow them and do not restate them here.
 
-**Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` and `tau-lint/no-systemic-chat-copy` for the vocabulary and files they list; the closing line's wording and what each kind of call proves are pinned by `apps/libs/chat-ui/src/utils/chat-turn-ending.test.ts`, and the empty reply of a failed history tidy by the agent host's compaction tests; the rest is review.
+**Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` and `tau-lint/no-systemic-chat-copy` for the vocabulary and files they list; a stopped turn's last words staying out of the fold are pinned by `apps/ui/app/utils/assistant-message-activity.test.ts`, and the empty reply of a failed history tidy by the agent host's compaction tests; the rest is review.
 
 ### 15. External Agents Get the Same Rules Through Tau's Channels
 
@@ -291,7 +291,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 - [ ] No tool description or result branches by style; person-visible arguments say so in their schema
 - [ ] No text sent to an external agent, on the first turn or any later one, asks for an internal choice to be announced
 - [ ] The opening line and stage lines survive the change; silence metrics are reported beside noise metrics
-- [ ] A stopped, failed or cancelled run ends on a host line, and no raw error can reach the reply slot
+- [ ] A stopped, failed or cancelled run keeps its last words in view, and no raw error can reach the reply slot
 - [ ] Host labels shown while a turn runs say what happens to the part, not which tool runs
 - [ ] A new person-visible surface is in the Scope table and the detectors
 - [ ] Evaluation evidence is per model and harness, on benchmark transcripts, with honesty at zero
@@ -300,7 +300,6 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 ## Known Limitations
 
 - The style was cut over to every person before the all-model evaluation in `docs/research/agent-user-facing-prose-blueprint.md` (WP4) ran; that run is debt (`EVAL(user-facing-prose-models)`), and a model that misses a threshold gets its wording fixed. The detectors for external agents' recorded trials are still kept with that blueprint's evidence in Tau Brain.
-- The closing line reads the model's state from the turn's calls. It does not say whether the changed model still builds, and a change made by a step Tau cannot see into (a command, an external agent's own call) reads as "may have been changed".
 - A prompt cannot guarantee behaviour. A model may still write headings or LaTeX, or open with a tool call; the thresholds in rule 17 are rates, not absolutes, except for honesty.
 - An external agent's own system prompt competes with Tau's block, and how a closed-source vendor CLI treats MCP `instructions` cannot be verified from source.
 - Time to first words includes a model's reasoning before it writes; a model that meets the opening-line rate but misses the time bounds for that reason is recorded as a known gap, not fixed by wording.

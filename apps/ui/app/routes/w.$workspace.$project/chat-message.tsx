@@ -555,12 +555,14 @@ function AssistantParts({
   parts,
   messageId,
   isPastTurn,
+  isStoppedTurn,
   createdAt,
   endedAt,
 }: {
   readonly parts: readonly MyMessagePart[];
   readonly messageId: string;
   readonly isPastTurn: boolean;
+  readonly isStoppedTurn: boolean;
   readonly createdAt: number | undefined;
   readonly endedAt: number | undefined;
 }): React.JSX.Element {
@@ -581,9 +583,9 @@ function AssistantParts({
    * live. A one-line narrative folds only when the line adds the time worked. */
   const fold = useMemo(() => {
     const settled = isPastTurn || (endedAt !== undefined && !readerOpened);
-    const split = settled && !isMessageActive ? splitWorkingNarrative(groups) : undefined;
+    const split = settled && !isMessageActive ? splitWorkingNarrative(groups, { stopped: isStoppedTurn }) : undefined;
     return split !== undefined && (split.narrative.length > 1 || elapsed !== undefined) ? split : undefined;
-  }, [groups, isPastTurn, isMessageActive, endedAt, readerOpened, elapsed]);
+  }, [groups, isPastTurn, isStoppedTurn, isMessageActive, endedAt, readerOpened, elapsed]);
   const noteOpening = (event: React.MouseEvent): void => {
     if (
       fold === undefined &&
@@ -690,6 +692,8 @@ type ChatMessageProperties = {
   readonly messageId: string;
   /** A later request follows this message's turn, so its working narrative folds to one line whatever the reader opened. */
   readonly isPastTurn?: boolean;
+  /** This message's turn stopped before it finished (interrupted or failed): its last words never fold. */
+  readonly isStoppedTurn?: boolean;
   /** Rendered after this message's content, before its action row (e.g. the turn's revision marker). */
   readonly footer?: React.ReactNode;
 };
@@ -737,6 +741,7 @@ export const ChatMessage = memo(function ({
   messageId,
   footer,
   isPastTurn = false,
+  isStoppedTurn = false,
 }: ChatMessageProperties): React.JSX.Element | undefined {
   const userMessageCollapseRowThreshold = 8;
   const userMessageCollapseCharacterThreshold = 900;
@@ -1026,6 +1031,7 @@ export const ChatMessage = memo(function ({
                   parts={inlineParts}
                   messageId={displayMessage.id}
                   isPastTurn={isPastTurn}
+                  isStoppedTurn={isStoppedTurn}
                   createdAt={displayMessage.metadata?.createdAt}
                   endedAt={displayMessage.metadata?.endedAt ?? undefined}
                 />

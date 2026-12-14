@@ -1,16 +1,18 @@
-import { memo } from 'react';
+import { memo, useCallback } from 'react';
 import { cn } from '@taucad/ui/utils/cn';
 import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
 import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
-import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
 import { ChatMessageDividers } from '#routes/w.$workspace.$project/chat-transcript-dividers.js';
 import { ChatError } from '#routes/w.$workspace.$project/chat-error.js';
+import { useChatSelector } from '#hooks/use-chat.js';
+import type { CombinedChatState } from '#hooks/use-chat.js';
+import { selectTurnRevision } from '#machines/chat-projection.logic.js';
 
 /**
  * The transcript's spacing scale, the one place it is set, the same on every surface. Within a turn its parts (a
- * divider, a message, the live line, how the turn ended, its error) stand 4px apart: the turn column's gap. Turns
+ * divider, a message, the live line, its error) stand 4px apart: the turn column's gap. Turns
  * stand 8px apart: each is its own virtual row, so the space is the turn's 4px of padding above and below. No message
  * or row carries a margin of its own, so whatever role follows a message (and whether that message drew its action
  * row) the space between them is one of these two. Under a coarse pointer a row's 24px buttons reach 4px past their
@@ -26,6 +28,21 @@ export const ChatTurnGroup = memo(function ({
   readonly messageIds: readonly string[];
   readonly isLast: boolean;
 }) {
+  /* The turn's ending is the log's: its newest attempt's terminal row. A turn the person stopped, or that failed, never
+   * reached its answer, so its last words stay in view instead of folding with its work. */
+  const isStopped = useChatSelector(
+    useCallback(
+      (state: CombinedChatState): boolean => {
+        const turnId = messageIds[0];
+        if (turnId === undefined || state.projection === undefined) {
+          return false;
+        }
+        const terminal = selectTurnRevision(state.projection, turnId)?.terminal;
+        return terminal === 'failed' || terminal === 'cancelled';
+      },
+      [messageIds],
+    ),
+  );
   return (
     <div data-slot='chat-turn' className={cn('mx-auto w-[calc(100%_-_1rem)] max-w-xl', chatTurnClassName)}>
       {messageIds.map((id, index) => (
@@ -36,6 +53,7 @@ export const ChatTurnGroup = memo(function ({
           <ChatMessage
             messageId={id}
             isPastTurn={!isLast}
+            isStoppedTurn={isStopped}
             // The request's revision summary is a card attached under the user
             // message, so appending assistant messages never moves it.
             footer={index === 0 ? <ChatRevisionMarker userMessageId={id} isLatestTurn={isLast} /> : undefined}
@@ -44,8 +62,6 @@ export const ChatTurnGroup = memo(function ({
       ))}
       {/* The latest turn ends on its live line until its answer streams and draws the line itself. */}
       {isLast ? <ChatMessagePlanning className='mx-4' /> : null}
-      {/* A turn that stopped ends on the host's line, above the latest turn's card (agent prose policy rule 14). */}
-      <ChatTurnEnding messageIds={messageIds} isLatestTurn={isLast} className='mx-4' />
       {isLast ? <ChatError className='mx-4' /> : null}
     </div>
   );

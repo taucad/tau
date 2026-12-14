@@ -1764,14 +1764,19 @@ describe('createAgentLauncher', () => {
     expect(warn).toHaveBeenCalledWith(
       '[agent-host] A lease names chat "../escape", which is no chat id; it is left as it is.',
     );
-    warn.mockRestore();
 
+    /* A fact whose lease names no chat id is left, and the listen goes on to the next one. */
     for (const push of facts) {
+      push({ kind: 'leaseHeld', key: { ...key(testChatId('chat-fact')), chatId: 'my chat' }, checkoutId: 'live' });
       push({ kind: 'leaseHeld', key: key(testChatId('chat-fact')), checkoutId: 'live' });
     }
     await vi.waitFor(async () => {
       expect(await abandoned(onFact)).toBe(true);
     });
+    expect(warn).toHaveBeenCalledWith(
+      '[agent-host] A lease names chat "my chat", which is no chat id; it is left as it is.',
+    );
+    warn.mockRestore();
   });
 
   /*

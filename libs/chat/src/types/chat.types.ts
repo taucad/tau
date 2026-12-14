@@ -16,8 +16,8 @@ export type MessagePart = MyUIMessage['parts'][number];
 
 /**
  * A new chat's one-shot intent to run its first message once the chat opens. A stored one whose id is no
- * {@link ChatStartupRequestId}, such as one minted under the `req_` prefix it once shared with HTTP requests, is not
- * read as one: its reader drops it.
+ * {@link ChatStartupRequestId}, such as one minted under the `req_` prefix it once shared with HTTP requests, is never
+ * run: its reader keeps it on the record but loads the chat with the history error and no pending first message.
  *
  * @public
  */

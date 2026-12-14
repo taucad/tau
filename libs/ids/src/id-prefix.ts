@@ -51,6 +51,11 @@ export const idPrefix = {
   placementRequest: 'plr',
   /** A chat's startup request (`Chat.startupRequest.id`): the one-shot intent to run a new chat's first message. */
   chatStartupRequest: 'csr',
+  /**
+   * A chat admission key (`admission.idempotencyKey`): the key a client admits one logical chat run under, re-sent only
+   * when that run is retried. Its kind stays opaque, so a key an earlier client minted as a UUID still reads.
+   */
+  chatAdmission: 'cak',
   /** An agent run id: one turn's run, minted by the client that starts it and named by every command about it. */
   run: 'run',
   /**

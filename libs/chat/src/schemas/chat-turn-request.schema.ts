@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, opaqueIdFormat, randomUuid } from '@taucad/ids';
+import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { safeValidateUiMessages, uiMessagesSchema } from '#schemas/message.schema.js';
@@ -17,7 +17,9 @@ export type ChatAdmissionKey = Id<'ChatAdmissionKey'>;
 
 /**
  * A chat admission key: the client chooses it, so it is opaque. Any characters, 1 to 128 of them; the admission a
- * request carries also asks for at least 16 ({@link chatRunAdmissionSchema}).
+ * request carries also asks for at least 16 ({@link chatRunAdmissionSchema}). Tau mints `cak_` keys
+ * ({@link generateChatAdmissionKey}); a key an earlier client minted as a UUID, stored or re-sent on a retry, still
+ * reads.
  *
  * @public
  */
@@ -28,10 +30,11 @@ export const chatAdmissionKeySchema: IdSchema<ChatAdmissionKey> = idSchema(
 /**
  * Mint a chat admission key.
  *
- * @returns A fresh key: a random UUID.
+ * @returns A fresh key: `cak_` and 21 letters or digits.
  * @public
  */
-export const generateChatAdmissionKey = (): ChatAdmissionKey => chatAdmissionKeySchema.parse(randomUuid());
+export const generateChatAdmissionKey = (): ChatAdmissionKey =>
+  chatAdmissionKeySchema.parse(generatePrefixedId(idPrefix.chatAdmission));
 
 /**
  * Admission metadata for one logical chat run.

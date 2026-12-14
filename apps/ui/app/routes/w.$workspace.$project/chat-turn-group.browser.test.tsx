@@ -361,3 +361,74 @@ describe('A turn that did not complete', () => {
     },
   );
 });
+
+/** A small solid image, as a capture returns one. */
+const pixel = (hue: number): string => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 32;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = `hsl(${String(hue)} 60% 40%)`;
+  context.fillRect(0, 0, 32, 32);
+  return canvas.toDataURL('image/png');
+};
+const capture = (id: string, count: number): MyMessagePart =>
+  ({
+    type: 'tool-screenshot',
+    toolCallId: id,
+    state: 'output-available',
+    input: { angles: ['front'], targetFile: 'main.ts' },
+    output: {
+      images: Array.from({ length: count }, (_, index) => ({
+        view: '3d',
+        angle: 'front',
+        dataUrl: pixel(index * 50),
+      })),
+    },
+  }) as unknown as MyMessagePart;
+
+describe('The "Worked for" line at any width', () => {
+  for (const width of [440, 320, 260, 220, 180]) {
+    it(`never lets its words run under its previews (${String(width)}px)`, async () => {
+      await page.viewport(1024, 768);
+      endTurn('completed');
+      const frame = mount(
+        [
+          request('u1', 'What kind of electric drill do you want?', 3 * minute),
+          answer(
+            'a1',
+            [
+              text('Sketching the drill.'),
+              readFile('r1', 'main.ts'),
+              command('c1', 'pnpm geospec run'),
+              capture('s1', 6),
+              text('Here are two takes on the drill.'),
+            ],
+            { ago: 3 * minute },
+          ),
+        ],
+        { status: 'ready', width, isMobile: false },
+      );
+      await settle();
+      const line = frame.querySelector<HTMLElement>('[data-slot="worked-fold"] button')!;
+      expect(line).toHaveAccessibleName(/^Worked for 1m 4s · /u);
+      const box = line.getBoundingClientRect();
+      const label = line.querySelector<HTMLElement>('[data-slot="activity-line-label"]')!.getBoundingClientRect();
+      const trailing = line.querySelector<HTMLElement>('[data-slot="activity-line-trailing"]');
+      /* Every part of the line paints inside it, and the words end before the previews begin. */
+      for (const child of line.children) {
+        const rect = child.getBoundingClientRect();
+        const name = child instanceof HTMLElement ? (child.dataset['slot'] ?? child.tagName) : child.tagName;
+        if (rect.width > 0) {
+          expect.soft(rect.right, name).toBeLessThanOrEqual(box.right + 1);
+        }
+      }
+      if (trailing !== null && trailing.getBoundingClientRect().width > 0) {
+        expect(label.right).toBeLessThanOrEqual(trailing.getBoundingClientRect().left);
+      }
+      /* The words are never squeezed out: the previews give way first. */
+      expect(label.width).toBeGreaterThan(40);
+      await page.screenshot({ element: line, path: `${evidence}/worked-for-${String(width)}.png` });
+    });
+  }
+});

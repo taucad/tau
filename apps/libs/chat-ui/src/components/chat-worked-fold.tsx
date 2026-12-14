@@ -1,14 +1,8 @@
-import { ChevronRight } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 import { chatBlockStackClassName } from '#components/chat-block-stack.js';
-import {
-  ChatRow,
-  activityChevronClassName,
-  activityLineClassName,
-  activityTrailingClassName,
-} from '#components/chat-activity-group.js';
+import { ChatActivityLineContent, ChatRow, activityLineClassName } from '#components/chat-activity-group.js';
 
 type ChatWorkedFoldProps = {
   /** Every tool family the narrative ran, as an activity summary reads it ("Read files, ran commands"). */
@@ -40,23 +34,12 @@ export function ChatWorkedFold({ summary, children, elapsed, trailing }: ChatWor
         <CollapsibleTrigger asChild>
           {/* Text-first like every settled activity line: the leading slot belongs to the live line alone. */}
           <Button variant='ghost' size='xs' className={activityLineClassName}>
-            {/* The time never truncates; the summary gives way first. */}
-            <span className='flex min-w-0'>
-              <span className='shrink-0'>{elapsed === undefined ? 'Worked' : `Worked for ${elapsed}`}</span>
-              {detail === '' ? undefined : (
-                /* The separator gives way with the summary, so a squeezed line never ends on a bare dot. */
-                <span className='min-w-0 truncate whitespace-pre'>{` · ${detail}`}</span>
-              )}
-            </span>
-            <ChevronRight
-              aria-hidden='true'
-              className={cn(activityChevronClassName, 'group-data-[state=open]/chat-tool-trigger:rotate-90')}
+            {/* One truncating label, the anatomy every activity line shares, so nothing in the line can overflow into
+             * its previews: a narrow line cuts its words from the end, the summary first and the time last. */}
+            <ChatActivityLineContent
+              label={`${elapsed === undefined ? 'Worked' : `Worked for ${elapsed}`}${detail === '' ? '' : ` · ${detail}`}`}
+              trailing={trailing}
             />
-            {trailing === undefined || trailing === null ? undefined : (
-              <span data-slot='activity-line-trailing' className={activityTrailingClassName}>
-                {trailing}
-              </span>
-            )}
           </Button>
         </CollapsibleTrigger>
       </ChatRow>

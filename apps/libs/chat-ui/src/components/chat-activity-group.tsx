@@ -63,9 +63,12 @@ export const activityChevronClassName =
 
 /**
  * A line's far-edge preview: its images sit 5px in from the edge of the column, on the same right edge as the images
- * of the rows beneath it (the box's 1px border and a 4px inset, twice the 2px above and below a row's image).
+ * of the rows beneath it (the box's 1px border and a 4px inset, twice the 2px above and below a row's image). A line
+ * under 16rem (the `activity-line` container) drops its preview, so the line's words keep their room; the opened line
+ * still shows every image.
  */
-export const activityTrailingClassName = 'ml-auto -mr-0.75 flex shrink-0 items-center gap-1 pl-2';
+export const activityTrailingClassName =
+  'ml-auto -mr-0.75 flex shrink-0 items-center gap-1 pl-2 @max-3xs/activity-line:hidden';
 
 /**
  * One activity line's trigger: a muted, text-first row at body size, as wide as its column plus the left gutter its

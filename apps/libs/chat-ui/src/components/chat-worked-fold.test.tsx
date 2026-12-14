@@ -50,10 +50,13 @@ describe('ChatWorkedFold', () => {
       </ChatWorkedFold>,
     );
 
-    expect(screen.getByRole('button', { name: 'Worked for 27s · ran commands, read files' })).toBeVisible();
-    expect(screen.getByText('Worked for 27s')).toHaveClass('shrink-0');
-    // Its separator truncates with it, so a squeezed line never ends on a bare dot.
-    expect(screen.getByText('· ran commands, read files')).toHaveClass('truncate');
+    const line = screen.getByRole('button', { name: 'Worked for 27s · ran commands, read files' });
+    expect(line).toBeVisible();
+    // One truncating label: the line cuts its words from the end, and nothing in it is held at a fixed width.
+    const label = line.querySelector('[data-slot="activity-line-label"]');
+    expect(label).toHaveTextContent('Worked for 27s · ran commands, read files');
+    expect(label).toHaveClass('min-w-0', 'truncate');
+    expect(label?.querySelector('.shrink-0')).toBeNull();
   });
 
   it('stands its line in a row box and its narrative in the answer’s 8 px block stack, with no block margin', async () => {

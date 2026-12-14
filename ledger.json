@@ -1,122 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T22:50:36.270Z",
+  "updatedAt": "2026-12-14T23:07:36.146Z",
   "ingested": [
-    {
-      "run": 46518820555,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "108b0721e8dd928272b8a53aa5d393525dad63a9",
-      "at": "2026-11-30T23:03:10Z",
-      "conclusion": "success",
-      "artifacts": 4,
-      "counted": 316,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46523301237,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "91cd5e60dbe2da5f2f49982a301cd85de64c14b0",
-      "at": "2026-11-30T23:03:29Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46529800011,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3165",
-      "sha": "6395352bbfcfb79d5e583533bd56bbdaa613aa8e",
-      "at": "2026-11-30T22:55:47Z",
-      "conclusion": "cancelled",
-      "artifacts": 23,
-      "counted": 18222,
-      "replayed": 10927,
-      "rejected": 0
-    },
-    {
-      "run": 46529802505,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3153",
-      "sha": "f3fed5e5365b7e4870c8945db350e22d183cba2f",
-      "at": "2026-11-30T22:56:50Z",
-      "conclusion": "cancelled",
-      "artifacts": 29,
-      "counted": 2121,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46529805708,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3151",
-      "sha": "5a6af83c92693c5b16ebd2ff83d0361422594efb",
-      "at": "2026-11-30T22:56:53Z",
-      "conclusion": "cancelled",
-      "artifacts": 21,
-      "counted": 1990,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46529809250,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3164",
-      "sha": "7ff775a318bb9cb648c92b45b4a35030a20c467d",
-      "at": "2026-11-30T22:55:31Z",
-      "conclusion": "cancelled",
-      "artifacts": 20,
-      "counted": 19602,
-      "replayed": 4381,
-      "rejected": 0
-    },
-    {
-      "run": 46529811692,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3167",
-      "sha": "4d8a3e8a3744d337b8ec60727a68ac5be85911cf",
-      "at": "2026-11-30T22:56:51Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46531533630,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2902",
-      "sha": "3d5f5f618fabd4a6da28876f26a6c3fd3ade4dff",
-      "at": "2026-11-30T22:56:57Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46531738781,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3170",
-      "sha": "51cfd42069b0f71245f93f864163c04912eeec29",
-      "at": "2026-11-30T22:57:02Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 46531886927,
       "attempt": 1,
@@ -20440,6 +20325,19 @@
       "counted": 19637,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49413052026,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "e4591e8a8f87dd6508ca1b66040e7f9cb1402c3d",
+      "at": "2026-12-14T23:07:25Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20786,14 +20684,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 629,
-      "tests": 629,
+      "executions": 630,
+      "tests": 630,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T22:10:53Z",
+      "lastSeen": "2026-12-14T23:07:25Z",
       "targets": {
-        "vitest linux-x64 project=suites": 596
+        "vitest linux-x64 project=suites": 597
       }
     },
     "archive-core:test": {

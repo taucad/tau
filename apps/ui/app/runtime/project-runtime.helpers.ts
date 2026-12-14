@@ -117,8 +117,8 @@ export async function ensureFocusedChatForProject({
 }): Promise<
   { type: 'focusedChatEnsured'; focusedChatId: ChatId } | { type: 'focusedChatDeferred'; focusedChatId?: undefined }
 > {
-  /* A refused selection falls back silently, by design (operator ruling OQ-B5: refused, never migrated). A `?chat=`
-   * the chat id kind refuses reads as no request (`projectChatIdFromSearch`), and a persisted focus an older build wrote
+  /* A refused selection falls back silently, by design (operator ruling OQ-B5: refused, never migrated). A chat named
+   * in the address that the chat id kind refuses reads as no request (`projectChatIdFromSearch`), and a persisted focus an older build wrote
    * under a refused id reads as none (`withAdmittedFocusedChat`), so neither reaches here: the route opens the most
    * recent chat the kind admits, or makes one. The refused chat stays listed, renamable and deletable; it is not
    * opened, so there is nothing to tell the person beyond the row they can still see. */

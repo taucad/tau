@@ -346,10 +346,12 @@ const mergeRecord = (record: ComposerRecord, fields: ComposerRecordPatch): Compo
     fields.readThrough === undefined
       ? { ...record.readThrough }
       : omitEmpty({ ...record.readThrough, ...fields.readThrough }, (value) => value === false);
-  const placements =
-    fields.placements === undefined
-      ? { ...record.placements }
-      : omitEmpty({ ...record.placements, ...fields.placements }, (value) => value === false);
+  /* A `false` placement removes the chat's entry. */
+  const placements: Record<string, AgentHostId> = Object.fromEntries(
+    Object.entries({ ...record.placements, ...fields.placements }).flatMap(([chatId, placement]) =>
+      placement === false ? [] : [[chatId, placement] as const],
+    ),
+  );
 
   return {
     version: 1,
@@ -361,7 +363,7 @@ const mergeRecord = (record: ComposerRecord, fields: ComposerRecordPatch): Compo
     ...withField('unread', nonEmptyMap(unread) as Readonly<Record<string, true>> | undefined),
     ...withField('readThrough', nonEmptyMap(readThrough) as Readonly<Record<string, RowKey>> | undefined),
     ...withField('execution', fields.execution ?? record.execution),
-    ...withField('placements', nonEmptyMap(placements) as Readonly<Record<string, AgentHostId>> | undefined),
+    ...withField('placements', nonEmptyMap(placements)),
   };
 };
 

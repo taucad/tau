@@ -8,6 +8,7 @@
   "apps/ui/app/machines/focus.machine.conformance.test.ts": 1,
   "apps/ui/app/routes/w.$workspace.$project/file-pane-alternate-view.ts": 2,
   "apps/ui/app/workbench-records/entries-record-session.test.ts": 1,
+  "libs/chat/src/rpc/handlers/handle-write-todos.test.ts": 1,
   "libs/fs-bridge/src/filesystem-bridge-protocol.ts": 2,
   "libs/grammars/src/bash/bash.parser.terms.ts": 2,
   "libs/grammars/src/bash/bash.parser.ts": 2,

@@ -113,7 +113,7 @@ describe('AxesWebGpuFatLine resource guard', () => {
       });
       // Late import keeps the mock registration above effective.
       const { AxesWebGpuFatLine } = await import('#graphics/three/react/axes-helper.jsx');
-      root.render(<AxesWebGpuFatLine color='red' opacity={0.6} positiveEnd={positiveEnd} thickness={1.25} />);
+      root.render(<AxesWebGpuFatLine color='red' positiveEnd={positiveEnd} thickness={1.25} />);
     });
 
     return {

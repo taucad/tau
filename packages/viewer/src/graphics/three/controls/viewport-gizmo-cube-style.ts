@@ -1,5 +1,5 @@
 import { Color, SRGBColorSpace } from 'three';
-import { axesHelperColors } from '#graphics/three/overlay-colors.constants.js';
+import { axesHelperColors, viewportAxisColors } from '#graphics/three/overlay-colors.constants.js';
 import { sectionPlaneTileTints } from '#constants/axes-colors.js';
 import { timeViewerCanvas2d } from '#lib/viewer-load-timing.js';
 
@@ -78,9 +78,6 @@ const resolveViewportGizmoStyle = ({
   const hover = new Color(accentColor);
   const luminance = 0.2126 * hover.r + 0.7152 * hover.g + 0.0722 * hover.b;
   const label = readColor('--foreground', neutral(isDark ? (isHighContrast ? 1 : 0.95) : 0.16));
-  // Preserve Tau's XYZ hues and lift their luminance on dark canvases so the small
-  // orientation labels remain legible; the face palette stays achromatic.
-  const axisColor = (value: string): string => new Color(value).lerp(new Color(label), isDark ? 0.3 : 0).getStyle();
   return {
     face: readColor(
       isDark ? (isHighContrast ? '--border' : '--accent') : '--border',
@@ -93,7 +90,8 @@ const resolveViewportGizmoStyle = ({
     hoverLabel: neutral(luminance > 0.179 ? 0 : 1),
     ballLabel: neutral(0.16),
     font: styles.getPropertyValue('--font-sans').trim() || "'Geist Sans', ui-sans-serif, system-ui, sans-serif",
-    axes: { x: axisColor(axesHelperColors.x), y: axisColor(axesHelperColors.y), z: axisColor(axesHelperColors.z) },
+    // The scene axes draw these same colours (Tau Brain `research/viewer-axes-display-colour.md`).
+    axes: viewportAxisColors({ colorScheme, isHighContrast }),
     planeTiles: { x: planeTile('x'), y: planeTile('y'), z: planeTile('z') },
   };
 };

@@ -41,15 +41,36 @@ import type {
   Response as PageResponse,
   Route,
 } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-// oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
-import { pageNeedsConnectionCopy, settingsNeedConnectionCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+/* oxlint-disable no-restricted-imports -- the app's own offline copy: the rows read the words the page shows. */
+/* eslint-disable @nx/enforce-module-boundaries -- as above */
+import {
+  codeNotOnDeviceCopy,
+  pageNeedsConnectionCopy,
+  settingsNeedConnectionCopy,
+} from '../../ui/app/lib/offline-copy.ts';
+/* eslint-enable @nx/enforce-module-boundaries -- the imports above only */
+/* oxlint-enable no-restricted-imports -- the imports above only */
 // oxlint-disable-next-line no-restricted-imports -- the registry's own list: the row opens every page it names.
 import { offlineDocumentPaths, shellSentinel } from '../../ui/app/lib/route-classes.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 // oxlint-disable-next-line no-restricted-imports -- the build's own pack mapping: the row holds the stored catalogue to it.
 import { isPackUrl, readPackSet } from '../../ui/scripts/precache-list.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
-// oxlint-disable-next-line no-restricted-imports -- the worker's own message type: the rows ask it for its version state.
-import { versionStateMessageType } from '../../ui/app/offline/pwa-messages.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+// oxlint-disable no-restricted-imports -- The Node-only target runs without browser aliases.
+import {
+  checkForUpdate,
+  fillLogPageScript,
+  prepareDeploys,
+  readFillLog,
+  readFillTraffic,
+  readPrecachedPaths,
+  readVersionWhole,
+  readWaitingInstalled,
+  saveDataPageScript,
+  startDeployServer,
+  waitForWhole,
+} from './support/two-deploys.ts';
+import type { Deploy, DeployServer, Deploys, FillLogEntry } from './support/two-deploys.ts';
+// oxlint-enable no-restricted-imports
 
 type ServerBuild = Parameters<typeof createRequestHandler>[0]['build'];
 // oxlint-disable-next-line typescript/no-restricted-types -- Workbox's precache wire value for "no revision".
@@ -128,51 +149,6 @@ const waitForControllingWorker = async (page: Page, timeout = 60_000): Promise<v
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', undefined, {
     timeout,
     polling: 250,
-  });
-};
-
-/**
- * Whether the controlling worker reports its version whole: every catalogue entry stored or superseded (R7's version
- * state, `versionStateMessageType`). `false` without a controller or an answer within 5 s.
- */
-const readVersionWhole = async (page: Page): Promise<boolean> =>
-  page.evaluate(
-    async (type) =>
-      new Promise<boolean>((resolve) => {
-        const { controller } = navigator.serviceWorker;
-        if (controller === null) {
-          resolve(false);
-          return;
-        }
-        const channel = new MessageChannel();
-        const timer = setTimeout(() => {
-          resolve(false);
-        }, 5000);
-        channel.port1.addEventListener('message', (event: MessageEvent<{ whole?: unknown }>) => {
-          clearTimeout(timer);
-          resolve(event.data.whole === true);
-        });
-        channel.port1.start();
-        controller.postMessage({ type }, [channel.port2]);
-      }),
-    versionStateMessageType,
-  );
-
-/** Wait, with the page idle on an app page that asks for the fill (OW3), until the worker reports its version whole. */
-const waitForWhole = async (page: Page, timeout = 300_000): Promise<void> => {
-  await expect.poll(async () => readVersionWhole(page), { timeout, interval: 1000 }).toBe(true);
-};
-
-/**
- * Keeps a context's pages from asking for the fill (OW3): `Save-Data` on, with no stored request, so a row reads the
- * boot tier the install stored and nothing the fill added.
- */
-const keepFillAway = async (context: BrowserContext): Promise<void> => {
-  await context.addInitScript(() => {
-    Object.defineProperty(Navigator.prototype, 'connection', {
-      configurable: true,
-      get: () => ({ saveData: true, effectiveType: '4g', addEventListener: () => undefined }),
-    });
   });
 };
 
@@ -349,6 +325,16 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     });
   }, 120_000);
 
+  /** What a row started that outlives it (its deploys' copies, its fault server), removed after it. */
+  const rowCleanups: Array<() => Promise<void>> = [];
+
+  afterEach(async () => {
+    for (const cleanup of rowCleanups.splice(0).toReversed()) {
+      // oxlint-disable-next-line no-await-in-loop -- a row's servers and copies, removed in turn.
+      await cleanup();
+    }
+  });
+
   afterAll(async () => {
     await context?.close();
     await browser?.close();
@@ -453,8 +439,9 @@ describe('the web app’s service worker on a built app (PL7)', () => {
    * deleted and the HTTP cache cleared, an offline open of a local project and of Home gets both from the worker, and
    * the file service does not fail to start. Before OW1 no class's closure held them (blueprint Finding 4): both
    * requests failed and the project showed the file service's start failure. The project's own lazy code (the kernel
-   * runtime's client, the panes) is outside the boot tier until the fill (OW3), so the row reads the frame and the file
-   * service, not the workspace.
+   * runtime's client, the panes) is outside the boot tier: its pages ask for the fill as any app page does (OW3), and
+   * the open reads whatever the fill stored by then, so the row reads the frame and the file service, not the
+   * workspace. A pane whose chunk is not stored yet says so in place (WP4), never with the error page.
    */
   it('B1: should start the file service offline from the precache alone, the worker answering its two workers', async () => {
     const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
@@ -462,8 +449,6 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await fresh.addInitScript(() => {
         Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
       });
-      // B1 reads the boot tier alone: its pages never ask for the fill (OW3).
-      await keepFillAway(fresh);
       await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
       const online = await fresh.newPage();
       await online.goto(`${origin()}/projects/new`);
@@ -697,64 +682,140 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     await page.close();
   }, 120_000);
 
-  /*
-   * F1 (offline PWA blueprint revision 6, OW3): once the fill has made the version whole, offline, a local project
-   * opens and draws its workspace, a never-visited route opens, and no same-origin request fails except packs, the
-   * API and the replicad runtime source map (Risks); no S4 file is among the failures. Before OW3 the project's lazy
-   * code was outside the precache and the open stopped at "Couldn't open this project. You're offline."
-   */
-  it('F1: should open a local project and a never-visited route offline once the fill made the version whole', async () => {
+  /** A fresh context with the suite's page scripts and preference: Do Not Track, `tau-entry=app`, and `scripts`. */
+  const freshContext = async (scripts: readonly string[] = [], at = origin()): Promise<BrowserContext> => {
     const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    await fresh.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+    });
+    for (const script of scripts) {
+      // oxlint-disable-next-line no-await-in-loop -- a page script or two, added in order.
+      await fresh.addInitScript(script);
+    }
+    await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: at }]);
+    return fresh;
+  };
+
+  /** Create a local project from `/projects/new` online, of the kernel `kernel` names when given; returns its URL. */
+  const createProject = async (page: Page, name: string, kernel?: string): Promise<string> => {
+    await page.goto(`${origin()}/projects/new`);
+    await waitForControllingWorker(page);
+    await page.locator('input#project-name').fill(name);
+    if (kernel !== undefined) {
+      await page.getByRole('radiogroup').getByText(kernel, { exact: true }).click();
+    }
+    await page.getByRole('button', { name: /Create Project/u }).click();
+    await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+    await page.locator(workspace).waitFor({ timeout: 60_000 });
+    return page.url();
+  };
+
+  /** Leave only the precache and the version records, and clear the HTTP cache: only the worker's catalogue answers. */
+  const keepOnlyPrecache = async (fresh: BrowserContext, page: Page): Promise<void> => {
+    await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        if (!name.startsWith('tau-precache-') && name !== 'tau-versions-v3') {
+          // oxlint-disable-next-line no-await-in-loop -- a handful of caches, deleted in turn.
+          await caches.delete(name);
+        }
+      }
+    });
+    const session = await fresh.newCDPSession(page);
+    await session.send('Network.clearBrowserCache');
+    await session.detach();
+  };
+
+  /*
+   * F1 (offline PWA blueprint revision 6, OW3): once the fill has made the version whole, offline, a local KCL project
+   * opens and draws its workspace; its `main.kcl` opens in the editor and takes typing, and the KCL language service
+   * starts (its worker and wasm, S4, from the catalogue) and reports a diagnostic for what was typed; the viewer's and
+   * Settings' chunks import; a never-visited route opens. No module fails to load, and no same-origin request fails
+   * except packs, the API and the replicad runtime source map (Risks); no S4 file is among the failures. Before OW3
+   * the project's lazy code was outside the precache and the open stopped at "Couldn't open this project. You're
+   * offline."
+   */
+  it('F1: should open a local project, edit its KCL file with its language service, import the viewer and Settings and open a never-visited route offline once whole', async () => {
+    const fresh = await freshContext();
     try {
-      await fresh.addInitScript(() => {
-        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
-      });
-      await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
       const online = await fresh.newPage();
-      await online.goto(`${origin()}/projects/new`);
-      await waitForControllingWorker(online);
-      await online.locator('input#project-name').fill('Filled gearbox');
-      await online.getByRole('button', { name: /Create Project/u }).click();
-      await online.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
-      await online.locator(workspace).waitFor({ timeout: 60_000 });
-      const projectUrl = online.url();
+      const projectUrl = await createProject(online, 'Filled gearbox', 'Zoo (KCL)');
       await online.goto(`${origin()}/projects`);
       await waitForWhole(online);
-      // Only the precache answers offline: the first-use cache and the HTTP cache go.
-      await online.evaluate(async () => {
-        for (const name of await caches.keys()) {
-          if (!name.startsWith('tau-precache-') && name !== 'tau-versions-v3') {
-            // oxlint-disable-next-line no-await-in-loop -- a handful of caches, deleted in turn.
-            await caches.delete(name);
-          }
-        }
-      });
-      const session = await fresh.newCDPSession(online);
-      await session.send('Network.clearBrowserCache');
-      await session.detach();
+      await keepOnlyPrecache(fresh, online);
       await online.close();
 
       await fresh.setOffline(true);
       const page = await fresh.newPage();
       const failed: string[] = [];
+      const moduleErrors: string[] = [];
       page.on('requestfailed', (request) => {
         const url = new URL(request.url());
-        if (url.origin === origin()) {
+        // A request the page itself abandoned (a navigation away) is no failure of the device's catalogue.
+        if (url.origin === origin() && request.failure()?.errorText !== 'net::ERR_ABORTED') {
           failed.push(url.pathname);
+        }
+      });
+      page.on('console', (message) => {
+        if (
+          /Failed to fetch dynamically imported module|error loading dynamically imported module/iu.test(message.text())
+        ) {
+          moduleErrors.push(message.text());
         }
       });
       const project = await readOpen(page, await page.goto(projectUrl));
       expect(project).toStrictEqual(isolatedFromCache);
       await page.locator(workspace).waitFor({ timeout: 60_000 });
+
+      // The editor: open `main.kcl` from the Files pane, as a person does with the command search, and type into it.
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await page.getByPlaceholder('Search projects, chats, and actions…').fill('Open files');
+      await page.getByText('Open files', { exact: true }).click();
+      await page.getByRole('treeitem', { name: 'main.kcl', exact: true }).first().click({ timeout: 60_000 });
+      const editor = page.locator('.cm-editor .cm-content').first();
+      await editor.waitFor({ timeout: 60_000 });
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+End');
+      const typed = 'offlineTyped = (';
+      await page.keyboard.type(`\n${typed}`);
+      await expect.poll(async () => editor.textContent(), { timeout: 30_000 }).toContain(typed);
+      // The language service answers: its diagnostic for the unclosed expression just typed.
+      await expect
+        .poll(async () => page.locator('.cm-editor .cm-lintRange-error, .cm-editor .cm-lint-marker-error').count(), {
+          timeout: 90_000,
+          interval: 500,
+        })
+        .toBeGreaterThan(0);
+
       const projectState = {
         frame: await page.locator('[data-slot="workspace-frame"]').count(),
         error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
         offlineOpen: await page.getByText(/Couldn.t open this project/u).count(),
       };
+      // The viewer's and Settings' chunks, imported as source text (the runner rewrites an `import()` it compiles).
+      const chunks = catalogue
+        .map((entry) => entry.url)
+        .filter((url) => /^\/assets\/(?:chat-viewer|settings-content)-[\w-]{8}\.js$/u.test(url));
+      expect(chunks).toHaveLength(2);
+      const imports: Record<string, string> = {};
+      for (const url of chunks) {
+        // oxlint-disable-next-line no-await-in-loop -- one import at a time, each answer named.
+        imports[url] = await page.evaluate<string>(
+          `import(${JSON.stringify(url)}).then(() => 'resolved', (error) => String(error))`,
+        );
+      }
+
       const settings = await readOpen(page, await page.goto(`${origin()}/projects?settings=compute`));
       expect(settings.status).toBe(200);
       await page.getByRole('dialog').first().waitFor({ timeout: 30_000 });
       const settingsError = await page.getByRole('heading', { name: 'Something went wrong' }).count();
+      // A route this device never opened: its own offline document, from the worker.
+      const neverVisited = offlineDocumentPaths.find((path) => !['/projects', '/projects/new', '/'].includes(path));
+      if (neverVisited === undefined) {
+        expect.fail('the registry names no other offline page');
+      }
+      const route = await readOpen(page, await page.goto(`${origin()}${neverVisited}`));
+      await page.getByRole('main').waitFor({ timeout: 30_000 });
+      const routeError = await page.getByRole('heading', { name: 'Something went wrong' }).count();
       await page.close();
 
       const s4 = new Set(catalogue.filter((entry) => entry.group === 'S4').map((entry) => entry.url));
@@ -767,17 +828,383 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       );
       expect({
         projectState,
+        imports,
         settingsError,
+        route: { status: route.status, fromServiceWorker: route.fromServiceWorker, error: routeError },
+        moduleErrors,
         unexpected,
         s4Failures: failed.filter((path) => s4.has(path)),
       }).toStrictEqual({
         projectState: { frame: 1, error: 0, offlineOpen: 0 },
+        imports: Object.fromEntries(chunks.map((url) => [url, 'resolved'])),
         settingsError: 0,
+        route: { status: 200, fromServiceWorker: true, error: 0 },
+        moduleErrors: [],
         unexpected: [],
         s4Failures: [],
       });
     } finally {
       await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /*
+   * The fill window (offline PWA blueprint revision 6, OW3; F7's words): a version not yet whole can hold the
+   * project's open code and not the viewer's chunk. Offline, the viewer's pane then says the code is not on this
+   * device (WP4) and the rest of the workspace stays; the error page ("Something went wrong") must not replace the
+   * workspace. The row makes that state exactly: the version filled whole, then the viewer's chunk deleted from the
+   * precache (the worker finds it gone and passes the request to the network, which is offline). Before the viewer's
+   * chunk boundary the pane's failed import reached the route's error page.
+   */
+  it('should show WP4’s words in the viewer’s pane, not the error page, when the version lacks the viewer’s chunk offline', async () => {
+    const fresh = await freshContext();
+    try {
+      const online = await fresh.newPage();
+      const projectUrl = await createProject(online, 'Window gearbox');
+      await online.goto(`${origin()}/projects`);
+      await waitForWhole(online);
+      await keepOnlyPrecache(fresh, online);
+      const viewer = catalogue.find((entry) => /^\/assets\/chat-viewer-[\w-]{8}\.js$/u.test(entry.url))?.url;
+      if (viewer === undefined) {
+        expect.fail('the catalogue holds no viewer chunk');
+      }
+      const deleted = await online.evaluate(async (url) => {
+        const names = await caches.keys();
+        const name = names.find((candidate) => candidate.startsWith('tau-precache-'));
+        const cache = name === undefined ? undefined : await caches.open(name);
+        return cache === undefined ? false : cache.delete(url);
+      }, viewer);
+      expect(deleted).toBe(true);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const project = await readOpen(page, await page.goto(projectUrl));
+      expect(project).toStrictEqual(isolatedFromCache);
+      // The pane's alert (`PanelEmptyState` owns its `data-slot`), inside the workspace's frame.
+      const failedPane = page
+        .locator('[data-slot="workspace-frame"]')
+        .getByRole('alert')
+        .filter({ hasText: codeNotOnDeviceCopy[1] })
+        .first();
+      await failedPane.waitFor({ timeout: 60_000 });
+      expect({
+        words: await failedPane.textContent().then((text) => text?.includes(codeNotOnDeviceCopy[1])),
+        error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        frame: await page.locator('[data-slot="workspace-frame"]').count(),
+        whole: await readVersionWhole(page),
+      }).toStrictEqual({ words: true, error: 0, frame: 1, whole: false });
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /*
+   * The `Save-Data` Settings row (OW3, Q3 B): under `Save-Data` with no stored request the device holds only the boot
+   * tier, and Settings is in it (`workerHeldRoots`): offline, `?settings=compute` opens and a local setting saves.
+   */
+  it('should open Settings offline under Save-Data with no fill, and save a local setting', async () => {
+    const fresh = await freshContext([saveDataPageScript, fillLogPageScript]);
+    try {
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      // Long enough for an idle page to ask: it never does under Save-Data without the request.
+      await online.waitForTimeout(5000);
+      expect(await readFillTraffic(online)).toMatchObject({ asked: 0 });
+      expect(await readVersionWhole(online)).toBe(false);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const opened = await readOpen(page, await page.goto(`${origin()}/?settings=compute`));
+      expect(opened).toStrictEqual(isolatedFromCache);
+      const compute = page.getByRole('region', { name: 'Compute settings' });
+      const reuse = compute.getByRole('combobox', { name: 'Reuse results' });
+      await reuse.click({ timeout: 60_000 });
+      await page.getByRole('option', { name: 'Off' }).click();
+      await expect.poll(async () => reuse.textContent()).toBe('Off');
+      await page.goto(`${origin()}/?settings=compute`);
+      const reopened = page
+        .getByRole('region', { name: 'Compute settings' })
+        .getByRole('combobox', { name: 'Reuse results' });
+      await reopened.waitFor({ timeout: 60_000 });
+      expect(await reopened.textContent()).toBe('Off');
+      expect(await page.getByRole('heading', { name: 'Something went wrong' }).count()).toBe(0);
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 300_000);
+
+  /*
+   * F6, the page side on a real build (OW3, Triggered): a page sends no fill request offline, under `Save-Data` without
+   * the person's stored request, in safe mode, or while its own project open holds the fill; with the request stored
+   * (as OW4's switch writes it) the same page under `Save-Data` asks. The page's messages to its workers are recorded
+   * by a page script (`fillLogPageScript`).
+   */
+  it('F6: should ask for no fill batch offline, under Save-Data without the request, in safe mode or during its own open', async () => {
+    const asked = (log: readonly FillLogEntry[]): number => log.filter((entry) => entry.sent === 'tau-fill').length;
+    // Under `Save-Data`: none without the request, and batches once the request is stored.
+    const saving = await freshContext([saveDataPageScript, fillLogPageScript]);
+    try {
+      const page = await saving.newPage();
+      await page.goto(`${origin()}/projects`);
+      await waitForControllingWorker(page);
+      await page.waitForTimeout(5000);
+      expect(asked(await readFillLog(page)), 'under Save-Data without the request').toBe(0);
+      await page.evaluate(
+        async () =>
+          new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open('tau-offline-request', 1);
+            request.addEventListener('upgradeneeded', () => {
+              request.result.createObjectStore('state');
+            });
+            request.addEventListener('error', () => {
+              reject(request.error ?? new Error('IndexedDB refused'));
+            });
+            request.addEventListener('success', () => {
+              const transaction = request.result.transaction('state', 'readwrite');
+              transaction.objectStore('state').put(true, 'request');
+              transaction.addEventListener('complete', () => {
+                request.result.close();
+                resolve();
+              });
+            });
+          }),
+      );
+      await page.reload();
+      await expect.poll(async () => asked(await readFillLog(page)), { timeout: 30_000 }).toBeGreaterThan(0);
+      await page.close();
+    } finally {
+      await saving.close();
+    }
+
+    const fresh = await freshContext([fillLogPageScript]);
+    try {
+      const creator = await fresh.newPage();
+      const projectUrl = await createProject(creator, 'Held gearbox');
+      await creator.close();
+      // A document load of the project: the page's open sends its hold, and no fill request between it and its release.
+      const online = await fresh.newPage();
+      await online.goto(projectUrl);
+      await online.locator(workspace).waitFor({ timeout: 60_000 });
+      await expect
+        .poll(async () => readFillLog(online).then((log) => log.some((entry) => entry.sent === 'tau-fill-hold')), {
+          timeout: 30_000,
+        })
+        .toBe(true);
+      const openLog = await readFillLog(online);
+      const holdAt = openLog.find((entry) => entry.sent === 'tau-fill-hold' && (entry.until ?? 0) > 0)?.at;
+      const releaseAt = openLog.find((entry) => entry.sent === 'tau-fill-hold' && entry.until === 0)?.at;
+      expect(holdAt, 'the project open sent a hold').toBeDefined();
+      const duringHold = openLog.filter(
+        (entry) =>
+          entry.sent === 'tau-fill' && entry.at > (holdAt ?? 0) && entry.at < (releaseAt ?? Number.POSITIVE_INFINITY),
+      );
+      expect(duringHold, 'fill requests while the page’s own open held').toStrictEqual([]);
+
+      // Safe mode: the page stops the workers and registers nothing, so it asks for nothing.
+      const safe = await fresh.newPage();
+      const safeUrl = new URL(projectUrl);
+      safeUrl.searchParams.set('safe', '1');
+      await safe.goto(safeUrl.href);
+      await safe.waitForTimeout(5000);
+      expect(asked(await readFillLog(safe)), 'in safe mode').toBe(0);
+      await safe.close();
+
+      // Offline: a page the worker answers asks for nothing until it is online again.
+      const offlineContext = await freshContext([fillLogPageScript]);
+      try {
+        // Installed from the publication viewer, off the fill's allowlist: no batch runs before the browser goes offline.
+        const installed = await offlineContext.newPage();
+        await installed.goto(`${origin()}${kernelFixture}`);
+        await waitForControllingWorker(installed);
+        await offlineContext.setOffline(true);
+        await installed.goto(`${origin()}/projects`);
+        await installed.waitForTimeout(5000);
+        expect(asked(await readFillLog(installed)), 'offline').toBe(0);
+        await offlineContext.setOffline(false);
+        await expect.poll(async () => asked(await readFillLog(installed)), { timeout: 30_000 }).toBeGreaterThan(0);
+      } finally {
+        await offlineContext.close();
+      }
+    } finally {
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /** Every request the worker sent for a catalogue file and the server answered: path to count. */
+  const workerAnswers = (live: DeployServer): Map<string, number> => {
+    const listed = new Set(catalogue.map((entry) => entry.url));
+    const answered = new Map<string, number>();
+    for (const request of live.requests) {
+      if (
+        request.destination === 'empty' &&
+        !request.credentialed &&
+        request.fault === undefined &&
+        listed.has(request.path)
+      ) {
+        answered.set(request.path, (answered.get(request.path) ?? 0) + 1);
+      }
+    }
+    return answered;
+  };
+
+  /** One build served as two deploys (`support/two-deploys.ts`) for a row that injects faults; removed after the row. */
+  const startFaultServer = async (
+    name: string,
+    options: Readonly<{
+      rename?: RegExp;
+      retain?: boolean;
+      workers?: (deploys: Deploys) => Record<Deploy, string>;
+    }> = {},
+  ): Promise<{ readonly live: DeployServer; readonly deploys: Deploys }> => {
+    const deploys = await prepareDeploys(name, options.rename === undefined ? {} : { rename: options.rename });
+    rowCleanups.push(async () => deploys.remove());
+    const live = await startDeployServer(
+      deploys.builds,
+      {
+        shells: deploys.shells,
+        workers: options.workers?.(deploys) ?? deploys.workers.scripts,
+        clientRoots: deploys.clientRoots,
+      },
+      { hold: false, retain: options.retain ?? false },
+    );
+    rowCleanups.push(async () => live.close());
+    return { live, deploys };
+  };
+
+  /*
+   * F3 (offline PWA blueprint revision 6, OW3; Resumable): the server refuses the worker's connections after 100 files
+   * of the fill, mid-batch. The page hears `network` and waits; once the server serves again, later batches store the
+   * rest, and no file the worker stored is fetched again: each catalogue file is answered to the worker once.
+   */
+  it('F3: should store the rest of a batch the server cut in later batches, fetching no stored file again', async () => {
+    const { live } = await startFaultServer('service-worker-f3-cut');
+    const fresh = await freshContext([fillLogPageScript], live.origin);
+    try {
+      // Installed from the publication viewer, off the fill's allowlist: the fill starts once the fault is in place.
+      const page = await fresh.newPage();
+      await page.goto(`${live.origin}${kernelFixture}`);
+      await waitForControllingWorker(page);
+      const release = live.inject({ path: /^\/assets\//u, answer: 'reset', destination: ['empty'], after: 100 });
+      await page.goto(`${live.origin}/projects`);
+      await expect
+        .poll(async () => readFillTraffic(page).then((traffic) => traffic.answers.includes('network')), {
+          timeout: 120_000,
+          interval: 500,
+        })
+        .toBe(true);
+      const cut = live.requests.filter((request) => request.fault === 'reset').length;
+      release();
+      // The page waits for `online` or its backoff after `network`: the browser goes offline and back.
+      await fresh.setOffline(true);
+      await fresh.setOffline(false);
+      await waitForWhole(page);
+      const refetched = [...workerAnswers(live)].filter(([, count]) => count > 1);
+      expect({ cut: cut > 0, refetched }).toStrictEqual({ cut: true, refetched: [] });
+    } finally {
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /*
+   * F3 (OW3; Retry): a hashed file the server answers 404 is tried once more in the same worker start, then skipped, so
+   * the version stays not whole and the page's requests end (`nothing-storable`). The next worker start tries it again:
+   * served then, it makes the version whole.
+   */
+  it('F3: should try a file answered 404 once more per worker start, keeping the version not whole until it is served', async () => {
+    const { live } = await startFaultServer('service-worker-f3-404');
+    const missing = catalogue.find(
+      (entry) =>
+        (entry.group === 'S2' || entry.group === 'S3') && /^\/assets\/.+-[\w-]{8}\.(?!js)\w+$/u.test(entry.url),
+    )?.url;
+    if (missing === undefined) {
+      expect.fail('the catalogue holds no hashed static file');
+    }
+    const release = live.inject({ path: missing, answer: 'not-found', destination: ['empty'] });
+    const tried = (): number =>
+      live.requests.filter((request) => request.path === missing && !request.credentialed).length;
+    const fresh = await freshContext([fillLogPageScript], live.origin);
+    try {
+      const page = await fresh.newPage();
+      await page.goto(`${live.origin}/projects`);
+      await waitForControllingWorker(page);
+      await expect
+        .poll(async () => readFillTraffic(page).then((traffic) => traffic.answers.includes('nothing-storable')), {
+          timeout: 240_000,
+          interval: 500,
+        })
+        .toBe(true);
+      expect({ tried: tried(), whole: await readVersionWhole(page) }).toStrictEqual({ tried: 2, whole: false });
+
+      // The next worker start: the worker is stopped and the page loaded again, with the file served.
+      release();
+      const session = await fresh.newCDPSession(page);
+      await session.send('ServiceWorker.enable');
+      await session.send('ServiceWorker.stopAllWorkers');
+      await session.detach();
+      await page.reload();
+      await waitForWhole(page, 120_000);
+      expect(tried()).toBe(3);
+    } finally {
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /*
+   * F3 (OW3; Checked bytes, Superseded): a deploy lands between the install and the first fill batch, and its server
+   * keeps the previous deploy's hashed files but never the files no page loads (`.map`, `.br`, `.gz`, the module
+   * graphs: `retain-previous-assets.mts` `isNeverLoadedByPages`). The first batch fetches `warm.json` at its head, which
+   * the deploy changed: its bytes do not match the revision the worker's list gives it, so it is not stored and is
+   * recorded as superseded, and the version still reaches whole. The catalogue names none of the never-retained files,
+   * so the worker asks for none. The next update (deploy 2's worker, which reaches the device only then) runs its
+   * diff batch, since the active version is whole: its renamed S1 chunks are stored before it activates.
+   */
+  it('F3: should reach whole across a deploy before the first batch, superseding what it changed, and run the next update’s diff batch', async () => {
+    const neverRetained = /(?:\.map|\.br|\.gz)$|^\/assets\/tau-module-graph-[\w-]+\.json$/u;
+    // Each request reads the live deploy's worker: deploy 2's reaches the device only once deploy 1 is whole.
+    const workers: Record<Deploy, string> = { previous: '', next: '' };
+    const { live, deploys } = await startFaultServer('service-worker-f3-deploy', {
+      rename: /^\/assets\/chat-viewer-[\w-]{8}\.js$/u,
+      retain: true,
+      workers: (prepared) => {
+        workers.previous = prepared.workers.scripts.previous;
+        workers.next = prepared.workers.scripts.previous;
+        return workers;
+      },
+    });
+    const fresh = await freshContext([], live.origin);
+    try {
+      // Installed from the publication viewer, off the fill's allowlist: no batch runs before the deploy lands.
+      const page = await fresh.newPage();
+      await page.goto(`${live.origin}${kernelFixture}`);
+      await waitForControllingWorker(page);
+      live.deploy();
+      live.inject({ path: neverRetained, answer: 'not-found' });
+      await page.goto(`${live.origin}/projects`);
+      await waitForWhole(page);
+      const warmStored = await readPrecachedPaths(page).then((paths) => paths.includes('/__shell/warm.json'));
+      const askedNeverRetained = live.requests.filter(
+        (request) => !request.credentialed && request.destination === 'empty' && neverRetained.test(request.path),
+      );
+      expect({ warmStored, askedNeverRetained }).toStrictEqual({ warmStored: false, askedNeverRetained: [] });
+
+      workers.next = deploys.workers.scripts.next;
+      await checkForUpdate(page);
+      await expect.poll(async () => readWaitingInstalled(page), { timeout: 120_000, interval: 250 }).toBe(true);
+      const renamedS1 = [...deploys.renamed]
+        .filter(([from]) => catalogue.find((entry) => entry.url === from)?.group === 'S1')
+        .map(([, to]) => to);
+      const stored = await readPrecachedPaths(page);
+      expect(renamedS1.length).toBeGreaterThan(0);
+      expect(renamedS1.filter((url) => !stored.includes(url))).toStrictEqual([]);
+    } finally {
       await fresh.close();
     }
   }, 600_000);

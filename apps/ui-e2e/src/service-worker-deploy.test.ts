@@ -33,15 +33,24 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   buildKillSwitchWorker,
   buildRoot,
+  checkForUpdate,
   deployGap,
+  fillLogPageScript,
   killSwitchPageScript,
   prepareDeploys,
   projectShellUrl,
+  readCatalogue,
+  readFillTraffic,
+  readVersionWhole,
+  readWaitingInstalled,
   startDeployServer,
   waitForControllingWorker,
+  waitForWhole,
 } from './support/two-deploys.ts';
 import type { Deploy, DeployServer, Deploys } from './support/two-deploys.ts';
 // oxlint-enable no-restricted-imports
+// oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
+import { codeNotOnDeviceCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 
 /** A chunk of Settings' closure (`workerHeldRoots`): in the boot tier, so precached, and loaded by no page here. */
 const settingsChunk = /^\/assets\/settings-content-[\w-]+\.js$/u;
@@ -116,11 +125,18 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     browser = await chromium.launch({ executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'] });
   }, 120_000);
 
+  /** Each row's own deploys, removed after it. */
+  const cleanups: Array<() => Promise<void>> = [];
+
   afterEach(async () => {
     await context?.close();
     await server?.close();
     context = undefined;
     server = undefined;
+    for (const cleanup of cleanups.splice(0)) {
+      // oxlint-disable-next-line no-await-in-loop -- a row's copies, removed in turn.
+      await cleanup();
+    }
   });
 
   afterAll(async () => {
@@ -511,6 +527,334 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     ].toSorted();
     expect(fetchedByInstall).toStrictEqual(notStored);
   }, 300_000);
+
+  /** A publication viewer page: off the fill's allowlist (card C1 option A), so a page there asks for no batch. */
+  const publicationPage = '/s/builtin~replicad.hollow-box';
+
+  /** The chat viewer's chunk: S1, outside the boot tier, and imported by a project's viewer pane only. */
+  const viewerChunk = /^\/assets\/chat-viewer-[\w-]{8}\.js$/u;
+
+  /** Each catalogue entry's group, by URL (deploy 1's catalogue, which names deploy 2's files by their old URLs). */
+  const groupOf = (url: string): string | undefined => readCatalogue().find((entry) => entry.url === url)?.group;
+
+  /** Deploy 2's URL of the one deploy 1 file the pattern names, which deploy 2 renamed. */
+  const renamedOne = (renamed: Deploys, pattern: RegExp): Readonly<{ from: string; to: string }> => {
+    const from = [...renamed.renamed.keys()].find((path) => pattern.test(path));
+    const to = from === undefined ? undefined : renamed.renamed.get(from);
+    if (from === undefined || to === undefined) {
+      expect.fail(`deploy 2 renamed no file matching ${String(pattern)}`);
+    }
+    return { from, to };
+  };
+
+  /**
+   * Two deploys of which the second renames the files `pattern` names, the first live, and a fresh context whose page
+   * has filled deploy 1 to whole on `/projects` (an app page that asks for the fill, OW3).
+   */
+  const openFilled = async (
+    name: string,
+    pattern: RegExp,
+    { scripts = [] }: Readonly<{ scripts?: readonly string[] }> = {},
+  ): Promise<{ readonly page: Page; readonly live: DeployServer; readonly renamed: Deploys }> => {
+    if (browser === undefined) {
+      expect.fail('the browser did not start');
+    }
+    const renamed = await prepareDeploys(name, { rename: pattern });
+    cleanups.push(async () => renamed.remove());
+    const live = await startDeployServer(
+      renamed.builds,
+      { shells: renamed.shells, workers: renamed.workers.scripts, clientRoots: renamed.clientRoots },
+      { hold: false },
+    );
+    server = live;
+    context = await browser.newContext();
+    // Do Not Track keeps the analytics notice away, so it covers no button the rows press.
+    await context.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+    });
+    for (const script of scripts) {
+      // oxlint-disable-next-line no-await-in-loop -- a page script or two, added in order.
+      await context.addInitScript(script);
+    }
+    await context.addCookies([{ name: 'tau-entry', value: 'app', url: live.origin }]);
+    const page = await context.newPage();
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await waitForControllingWorker(page);
+    await waitForWhole(page);
+    return { page, live, renamed };
+  };
+
+  /** What the page's R7 tags would read for a code-load failure now (`code-load-tags.ts`, the same worker question). */
+  const readWorkerTags = async (page: Page): Promise<{ controlled: string; versionWhole: string }> =>
+    page.evaluate(
+      async () =>
+        new Promise<{ controlled: string; versionWhole: string }>((resolve) => {
+          const { controller } = navigator.serviceWorker;
+          if (controller === null) {
+            resolve({ controlled: 'false', versionWhole: 'unknown' });
+            return;
+          }
+          const pageBuild = Number((globalThis as { ENV?: { TAU_BUILD_ID?: string } }).ENV?.TAU_BUILD_ID);
+          const channel = new MessageChannel();
+          const timer = setTimeout(() => {
+            resolve({ controlled: 'true', versionWhole: 'unknown' });
+          }, 5000);
+          channel.port1.addEventListener('message', (event: MessageEvent<{ whole: boolean; buildId: number }>) => {
+            clearTimeout(timer);
+            const { whole, buildId } = event.data;
+            resolve({
+              controlled: 'true',
+              versionWhole: buildId === pageBuild ? (whole ? 'true' : 'false') : 'other_build',
+            });
+          });
+          channel.port1.start();
+          controller.postMessage({ type: 'tau-version-state' }, [channel.port2]);
+        }),
+    );
+
+  /** Offline with only the precache to answer: the first-use cache and the HTTP cache go first. */
+  const goOfflineOnPrecache = async (page: Page): Promise<void> => {
+    await page.evaluate(async () => caches.delete('tau-assets-v3'));
+    const cdp = await (context ?? expect.fail('no context')).newCDPSession(page);
+    await cdp.send('Network.clearBrowserCache');
+    await cdp.detach();
+    await context?.setOffline(true);
+  };
+
+  /* Offline PWA blueprint revision 6, OW3, row F2 (I4): an update to a device that holds a whole version stores its diff
+   * in its install event, after the boot tier, so right after it activates, before any fill batch, a deploy-2 page
+   * imports renamed S1 chunks no page requested, offline. The page is kept from asking for deploy 2's fill: it waits on
+   * the publication viewer, which is off the fill's allowlist (card C1 option A). Before OW3 the install held only the boot tier,
+   * so the renamed S1 chunks were on no device. Loopback: F2 records no slow-link time. */
+  it('F2: should import renamed S1 chunks offline right after an update activates, its diff batch having stored them', async () => {
+    const { page, live, renamed } = await openFilled('service-worker-f2', viewerChunk, {
+      scripts: [fillLogPageScript],
+    });
+    const renamedS1 = [...renamed.renamed]
+      .filter(([from, to]) => groupOf(from) === 'S1' && to.endsWith('.js'))
+      .map(([, to]) => to);
+    expect(renamedS1.length, 'deploy 2 renames S1 chunks').toBeGreaterThan(0);
+    // No page asks for deploy 2's fill: the publication viewer is off the allowlist (card C1 option A).
+    await page.goto(`${live.origin}${publicationPage}`, { waitUntil: 'load' });
+    live.deploy();
+    await activateNextWorker(page);
+    expect(await readFillTraffic(page)).toMatchObject({ asked: 0 });
+    const precached = new Set(await readPrecachedUrls(page));
+    expect(renamedS1.filter((url) => !precached.has(url))).toStrictEqual([]);
+
+    await goOfflineOnPrecache(page);
+    try {
+      await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+      expect(await readBuildIdOf(page)).toBe(String(renamed.nextBuildId));
+      const imported: Record<string, string> = {};
+      for (const url of renamedS1) {
+        // oxlint-disable-next-line no-await-in-loop -- one import at a time, each answer named.
+        imported[url] = await page.evaluate<string>(
+          `import(${JSON.stringify(url)}).then(() => 'resolved', (error) => String(error))`,
+        );
+      }
+      expect(imported).toStrictEqual(Object.fromEntries(renamedS1.map((url) => [url, 'resolved'])));
+    } finally {
+      await context?.setOffline(false);
+    }
+  }, 600_000);
+
+  /* OW3, row F7 (the fill window): an update whose diff batch could not store one renamed chunk (the server refuses the
+   * worker's connection for it, a network error the retry rule leaves for a later batch) activates not whole. Offline a
+   * project's viewer then shows WP4's words in its pane, not the error page, and the R7 tags read `controlled=true,
+   * version_whole=false`. Back online, a fill batch stores the chunk and the version reads whole. */
+  it('F7: should show WP4’s words for a chunk the update did not store, tag it not whole, and fill it once online', async () => {
+    const { page, live, renamed } = await openFilled('service-worker-f7', viewerChunk);
+    await page.goto(`${live.origin}/projects/new`, { waitUntil: 'load' });
+    await page.locator('input#project-name').fill('Window gearbox');
+    await page.getByRole('button', { name: /Create Project/u }).click();
+    await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+    await page.locator('[data-project-workspace]').waitFor({ timeout: 60_000 });
+    const projectUrl = page.url();
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await waitForWhole(page);
+
+    const { to: chunk } = renamedOne(renamed, viewerChunk);
+    const release = live.inject({ path: chunk, answer: 'reset', destination: workerOnly });
+    live.deploy();
+    await activateNextWorker(page);
+    expect(await readPrecachedUrls(page)).not.toContain(chunk);
+    expect(await readVersionWhole(page)).toBe(false);
+
+    await goOfflineOnPrecache(page);
+    let offline: { tags: unknown; words: string | undefined; error: number; buildId: string | undefined };
+    try {
+      await page.goto(projectUrl, { waitUntil: 'load' });
+      // The pane's alert (`PanelEmptyState` owns its `data-slot`), inside the workspace's frame.
+      const failed = page
+        .locator('[data-slot="workspace-frame"]')
+        .getByRole('alert')
+        .filter({ hasText: codeNotOnDeviceCopy[1] })
+        .first();
+      await failed.waitFor({ timeout: 60_000 });
+      offline = {
+        tags: await readWorkerTags(page),
+        words: (await failed.textContent()) ?? undefined,
+        error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        buildId: await readBuildIdOf(page),
+      };
+    } finally {
+      await context?.setOffline(false);
+    }
+    expect(offline.tags).toStrictEqual({ controlled: 'true', versionWhole: 'false' });
+    expect(offline.words).toContain(codeNotOnDeviceCopy[1]);
+    expect(offline.error).toBe(0);
+    expect(offline.buildId).toBe(String(renamed.nextBuildId));
+
+    // Online, the fill stores it: the page on an app page asks, and one batch takes the chunk.
+    release();
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await waitForWhole(page, 120_000);
+    expect(await readPrecachedUrls(page)).toContain(chunk);
+    expect(
+      live.requests.filter((request) => request.path === chunk && request.fault === undefined && !request.credentialed),
+    ).toHaveLength(1);
+  }, 600_000);
+
+  /* OW3, row F8 (H3): an update's install stopped during its diff batch, after its boot tier, is no failed install.
+   * Deploy 2's install stores its boot tier, then its diff batch asks for a renamed S1 chunk the server holds; the test
+   * ends the installing worker through the DevTools protocol, which fails its install (`redundant` before `installed`).
+   * The fleet counter stays at 0 and no worker cache goes; the next update check installs deploy 2 again without a diff
+   * batch (its "boot tier stored" record is there) and activates it into the fill window, where the fill makes it
+   * whole. Before OW3 every stopped install counted as failed, and three in a row retired the worker. */
+  it('F8: should count no failed install for an update stopped in its diff batch, and resume it without one', async () => {
+    const { page, live, renamed } = await openFilled('service-worker-f8', viewerChunk);
+    const cdp = await (context ?? expect.fail('no context')).newCDPSession(page);
+    const statuses = new Map<string, string[]>();
+    cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+      for (const version of versions) {
+        const seen = statuses.get(version.versionId) ?? [];
+        if (seen.at(-1) !== version.status) {
+          statuses.set(version.versionId, [...seen, version.status]);
+        }
+      }
+    });
+    await cdp.send('ServiceWorker.enable');
+    const { to: held } = renamedOne(renamed, viewerChunk);
+    const release = live.inject({ path: held, answer: 'hold', destination: workerOnly });
+    live.deploy();
+    await checkForUpdate(page);
+    await expect
+      .poll(() => live.requests.some((request) => request.path === held && request.fault === 'hold'), {
+        timeout: 120_000,
+        interval: 250,
+      })
+      .toBe(true);
+    const installing = [...statuses].find(([, seen]) => seen.at(-1) === 'installing')?.[0];
+    if (installing === undefined) {
+      expect.fail('no worker is installing');
+    }
+    await cdp.send('ServiceWorker.stopWorker', { versionId: installing });
+    await expect.poll(() => statuses.get(installing)?.at(-1), { timeout: 30_000, interval: 100 }).toBe('redundant');
+    expect(statuses.get(installing)).not.toContain('installed');
+    release();
+    // The page's fleet rule has judged the `redundant` install by now: give its lock and its records the time.
+    await page.waitForTimeout(2000);
+    const afterCut = await page.evaluate(async () => ({
+      counter: Number(localStorage.getItem('tau-service-worker-failed-installs') ?? 0),
+      caches: await caches.keys().then((names) => names.filter((name) => name.startsWith('tau-')).toSorted()),
+    }));
+    expect(afterCut.counter).toBe(0);
+    expect(afterCut.caches).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^tau-precache-/u), 'tau-versions-v3']),
+    );
+
+    // The next update check installs deploy 2 again: a retry of the same build runs no diff batch.
+    const before = live.requests.filter((request) => request.path === held).length;
+    await checkForUpdate(page);
+    await expect.poll(async () => readWaitingInstalled(page), { timeout: 120_000, interval: 250 }).toBe(true);
+    expect(live.requests.filter((request) => request.path === held).length).toBe(before);
+    expect(await readPrecachedUrls(page)).not.toContain(held);
+    await activateNextWorker(page);
+    await waitForWhole(page, 120_000);
+    expect(await readPrecachedUrls(page)).toContain(held);
+  }, 600_000);
+
+  /* OW3, row F5 (H4): a fill batch held when a kill switch worker comes writes nothing after its activation, and no
+   * worker cache exists afterwards. The server holds one S1 file of the fill (the worker's request only); the kill
+   * switch deploys and its retiring worker installs and waits. Chrome activates a waiting worker only once the active
+   * one has no event in flight (the existing kill switch row), and the batch runs in its fill request's event, so the
+   * retiring worker waits on the held batch: it cannot activate while the batch runs. Once the held fetch is answered
+   * the batch ends, the retiring worker takes over, deletes every worker cache and unregisters, and nothing recreates
+   * a cache. The gated write's own refusal after a deletion (`caches.has`) is the unit row's. */
+  it('F5: should write nothing from a fill batch held across a kill switch worker’s activation', async () => {
+    if (browser === undefined || deploys === undefined) {
+      expect.fail('the builds and browser did not start');
+    }
+    const held = readCatalogue().find((entry) => entry.group === 'S1' && entry.url.endsWith('.js'))?.url;
+    if (held === undefined) {
+      expect.fail('the catalogue holds no S1 chunk');
+    }
+    const live = await startDeployServer(
+      deploys.builds,
+      { shells: deploys.shells, workers: { previous: deploys.workers.scripts.previous, next: killSwitchWorker } },
+      { hold: false },
+    );
+    server = live;
+    const release = live.inject({ path: held, answer: 'hold', destination: workerOnly });
+    context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await waitForControllingWorker(page);
+    // The fill has asked for the held file: its batch waits on it.
+    await expect
+      .poll(() => live.requests.some((request) => request.path === held && request.fault === 'hold'), {
+        timeout: 60_000,
+        interval: 250,
+      })
+      .toBe(true);
+    await context.addInitScript(killSwitchPageScript);
+    live.deploy();
+    await checkForUpdate(page);
+    await expect.poll(async () => readWaitingInstalled(page), { timeout: 60_000, interval: 250 }).toBe(true);
+    // A page load would let the retiring worker take over, but the held batch keeps the active worker's event open.
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'commit' });
+    await page.waitForTimeout(5000);
+    const whileHeld = await readWorkerState(page);
+    expect(whileHeld?.registered).toBe(true);
+    expect(await readWaitingInstalled(page)).toBe(true);
+    release();
+    // The held fetch is answered: the batch ends, and the next page load lets the retiring worker take over.
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'commit' });
+    await expect
+      .poll(async () => readWorkerState(page), { timeout: 60_000, interval: 250 })
+      .toStrictEqual({ registered: false, caches: [] });
+    await page.waitForTimeout(5000);
+    expect(await readWorkerState(page)).toStrictEqual({ registered: false, caches: [] });
+  }, 300_000);
+
+  /* OW3, row F5 (H4): safe mode during an update's diff batch reaches the installing worker. Deploy 1 is whole; deploy
+   * 2's install stores its boot tier and its diff batch waits on a held renamed chunk; the page enters safe mode
+   * (`?safe=1`), which stops the cache writes of every installing and waiting worker as well as the controller's,
+   * unregisters and deletes the worker caches. The stop ends the diff batch at once, its held fetch aborted: the
+   * unregistration waits on the running install (one job at a time per scope), so a batch that kept running would keep
+   * every cache until its 150 s bound. No worker cache exists, the state cache included, and the held fetch's answer
+   * recreates none. */
+  it('F5: should reach the installing worker with safe mode during an update’s diff batch, leaving no worker cache', async () => {
+    const { page, live, renamed } = await openFilled('service-worker-f5-safe', viewerChunk);
+    const { to: held } = renamedOne(renamed, viewerChunk);
+    const release = live.inject({ path: held, answer: 'hold', destination: workerOnly });
+    live.deploy();
+    await checkForUpdate(page);
+    await expect
+      .poll(() => live.requests.some((request) => request.path === held && request.fault === 'hold'), {
+        timeout: 120_000,
+        interval: 250,
+      })
+      .toBe(true);
+    await page.goto(`${live.origin}/projects?safe=1`, { waitUntil: 'load' });
+    await expect
+      .poll(async () => readWorkerState(page), { timeout: 60_000, interval: 250 })
+      .toStrictEqual({ registered: false, caches: [] });
+    release();
+    await page.waitForTimeout(5000);
+    expect(await readWorkerState(page)).toStrictEqual({ registered: false, caches: [] });
+  }, 600_000);
 
   /**
    * A browser still holding the retired `/usage` worker, on a deploy from before PL7: `/offline-shell-worker.js` is

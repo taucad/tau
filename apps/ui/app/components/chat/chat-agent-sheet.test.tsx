@@ -1155,7 +1155,7 @@ describe('ChatAgentSheet', () => {
       expect(screen.queryByPlaceholderText('Search Codex models…')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Search' }));
       expect(screen.getByPlaceholderText('Search Codex models…')).toHaveFocus();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
       expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
     } finally {
       viewport.isMobile = false;

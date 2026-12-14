@@ -21,7 +21,7 @@ describe('HeaderSearch', () => {
     expect(close).toHaveAttribute('data-slot', 'header-search-close');
     expect(close).toHaveAttribute('type', 'button');
     expect(close.querySelector('svg')).not.toBeNull();
-    expect(close).not.toHaveTextContent(/cancel/i);
+    expect(close.textContent).not.toMatch(/cancel/iu);
     close.click();
     expect(onClose).toHaveBeenCalledOnce();
   });

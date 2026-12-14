@@ -7,7 +7,7 @@
  *
  * @module
  */
-import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { createContext, useContext } from 'react';
 import type { PartialDeep } from 'type-fest';
 import type { ActorRefFrom } from 'xstate';
@@ -158,7 +158,7 @@ export type ProjectManagerContextType = {
   consumeChatStartupRequest: (
     workingCopyId: WorkingCopyId,
     chatId: ChatId,
-    requestId: string,
+    requestId: ChatStartupRequestId,
   ) => Promise<Chat | undefined>;
   commitCancelledDraftRestore: (
     workingCopyId: WorkingCopyId,

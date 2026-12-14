@@ -220,10 +220,11 @@ const searchSheetPlaceholder = 'Search projects and commands';
 
 /*
  * OP100: the sheet header's search field is the chrome capsule at the one phone field height (36 px, 2026-12-14), the
- * row text, and a 20 px glyph inset 8 px, as the shared `SearchInput` draws it in a `sheet`; the field is cmdk's own so the list keeps its keyboard.
+ * row text, and a 20 px glyph inset 8 px, as the shared `SearchInput` draws it in a `sheet`; the field is cmdk's own so
+ * the list keeps its keyboard. Its height outranks the drawer's touch-row height for command fields (`!`).
  */
 const searchSheetFieldClass =
-  'h-(--field-search-size) rounded-full pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] text-(length:--text-row) text-ellipsis [box-shadow:var(--sheet-control-shadow)] placeholder:text-(length:--text-row) pointer-coarse:text-(length:--text-row)';
+  'h-(--field-search-size)! rounded-full pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] text-(length:--text-row) text-ellipsis [box-shadow:var(--sheet-control-shadow)] placeholder:text-(length:--text-row) pointer-coarse:text-(length:--text-row)';
 
 const commandValue = (item: CommandPaletteItem): string => `${item.searchValue ?? item.label} ${item.id}`;
 

@@ -1,0 +1,170 @@
+{
+  "//": "Omega GSL worker closure: one static, cgo-free Go executable per target (tau-omega-worker, built by scripts/prepare-omega-worker.mts from the Omega Core commit omega-source.pin.json names), with the licence texts of everything it links and its CycloneDX SBOM beside it under bin/. Each pin is the sha256 of a layer archive addressed by digest on the dependency hosts (blobs/sha256/<hex>) and on an immutable GitHub Release. Linux archives serve glibc and musl alike. Pins are rewritten by the prepare script's --compose from layer records, never by hand. SPIKE STATE 2026-12-14: the digests are of archives built on the spike machine; nothing is uploaded yet, so `tau prepare omega` works only from a seed.",
+  "schemaVersion": 1,
+  "kernels": {
+    "omega": {
+      "requires": ["engine"],
+      "extensions": ["gsl"]
+    }
+  },
+  "dependencies": {
+    "engine": [
+      {
+        "target": {
+          "runtime": "native",
+          "os": "darwin",
+          "arch": "arm64",
+          "minimumOsVersion": "12.0"
+        },
+        "files": [
+          {
+            "name": "omega",
+            "integrity": "sha256-GpdhA8XO0x5YjKtrkSZwWYNFS3zJ9Nc0WvXsuDRh4mo=",
+            "byteLength": 5741746,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://dependencies.tau.new/blobs/sha256/1a976103c5ced31e588cab6b9126705983454b7cc9f4d7345af5ecb83461e26a",
+                "https://github.com/taucad/tau/releases/download/omega-layer-1a976103c5ced31e/tau-omega-compile-darwin-arm64.tar.gz"
+              ]
+            },
+            "destination": "bin",
+            "stripComponents": 1,
+            "unpackedByteLength": 15877217
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "darwin",
+          "arch": "x64",
+          "minimumOsVersion": "12.0"
+        },
+        "files": [
+          {
+            "name": "omega",
+            "integrity": "sha256-GPvwwPsUxewhnowsR4I1RkWeTC8Yk9uGnqFUH8TKfd0=",
+            "byteLength": 6044186,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://dependencies.tau.new/blobs/sha256/18fbf0c0fb14c5ec219e8c2c47823546459e4c2f1893db869ea1541fc4ca7ddd",
+                "https://github.com/taucad/tau/releases/download/omega-layer-18fbf0c0fb14c5ec/tau-omega-compile-darwin-x64.tar.gz"
+              ]
+            },
+            "destination": "bin",
+            "stripComponents": 1,
+            "unpackedByteLength": 16594287
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "arm64",
+          "libc": "glibc"
+        },
+        "files": [
+          {
+            "name": "omega",
+            "integrity": "sha256-ZyNfpK0mUdNhQAtR/yULhxc4/OySB6XKtcL+hXhS3aM=",
+            "byteLength": 5578182,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://dependencies.tau.new/blobs/sha256/67235fa4ad2651d361400b51ff250b871738fcec9207a5cab5c2fe857852dda3",
+                "https://github.com/taucad/tau/releases/download/omega-layer-67235fa4ad2651d3/tau-omega-compile-linux-arm64.tar.gz"
+              ]
+            },
+            "destination": "bin",
+            "stripComponents": 1,
+            "unpackedByteLength": 15664285
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "arm64",
+          "libc": "musl"
+        },
+        "files": [
+          {
+            "name": "omega",
+            "integrity": "sha256-ZyNfpK0mUdNhQAtR/yULhxc4/OySB6XKtcL+hXhS3aM=",
+            "byteLength": 5578182,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://dependencies.tau.new/blobs/sha256/67235fa4ad2651d361400b51ff250b871738fcec9207a5cab5c2fe857852dda3",
+                "https://github.com/taucad/tau/releases/download/omega-layer-67235fa4ad2651d3/tau-omega-compile-linux-arm64.tar.gz"
+              ]
+            },
+            "destination": "bin",
+            "stripComponents": 1,
+            "unpackedByteLength": 15664285
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "x64",
+          "libc": "glibc"
+        },
+        "files": [
+          {
+            "name": "omega",
+            "integrity": "sha256-h+ESmC0AKq5kcS56ZCtDSyZWwTpTHXQ1xjgtA90FLtg=",
+            "byteLength": 6007081,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://dependencies.tau.new/blobs/sha256/87e112982d002aae64712e7a642b434b2656c13a531d7435c6382d03dd052ed8",
+                "https://github.com/taucad/tau/releases/download/omega-layer-87e112982d002aae/tau-omega-compile-linux-x64.tar.gz"
+              ]
+            },
+            "destination": "bin",
+            "stripComponents": 1,
+            "unpackedByteLength": 16442525
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "x64",
+          "libc": "musl"
+        },
+        "files": [
+          {
+            "name": "omega",
+            "integrity": "sha256-h+ESmC0AKq5kcS56ZCtDSyZWwTpTHXQ1xjgtA90FLtg=",
+            "byteLength": 6007081,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://dependencies.tau.new/blobs/sha256/87e112982d002aae64712e7a642b434b2656c13a531d7435c6382d03dd052ed8",
+                "https://github.com/taucad/tau/releases/download/omega-layer-87e112982d002aae/tau-omega-compile-linux-x64.tar.gz"
+              ]
+            },
+            "destination": "bin",
+            "stripComponents": 1,
+            "unpackedByteLength": 16442525
+          }
+        ]
+      }
+    ]
+  }
+}

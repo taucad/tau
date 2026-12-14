@@ -1,0 +1,57 @@
+{
+  "//": "Variants staged for layer targets the prepare script builds and tau-plugin.json does not pin yet. Windows: the worker cross-compiles and is digested here, but the native sandbox refuses Windows until its backend accepts per-launch paths, and the executable has not been run on Windows. Move an entry into tau-plugin.json in the change that lands its first green native suite on that target.",
+  "engine": [
+    {
+      "target": {
+        "runtime": "native",
+        "os": "win32",
+        "arch": "arm64",
+        "minimumOsVersion": "10.0"
+      },
+      "files": [
+        {
+          "name": "omega",
+          "integrity": "sha256-ZowJ/WwoCxoqBmjzH+5dOb26F5YvN/rwPrYhOdnWhaE=",
+          "byteLength": 5619312,
+          "format": "tar.gz",
+          "origin": {
+            "kind": "url",
+            "urls": [
+              "https://dependencies.tau.new/blobs/sha256/668c09fd6c280b1a2a0668f31fee5d39bdba17962f37faf03eb62139d9d685a1",
+              "https://github.com/taucad/tau/releases/download/omega-layer-668c09fd6c280b1a/tau-omega-compile-win32-arm64.tar.gz"
+            ]
+          },
+          "destination": "bin",
+          "stripComponents": 1,
+          "unpackedByteLength": 15744031
+        }
+      ]
+    },
+    {
+      "target": {
+        "runtime": "native",
+        "os": "win32",
+        "arch": "x64",
+        "minimumOsVersion": "10.0"
+      },
+      "files": [
+        {
+          "name": "omega",
+          "integrity": "sha256-gWZMj1pXECThqHYyvVCjfZKSJw9Ine85nvAd6CIPRWI=",
+          "byteLength": 6105217,
+          "format": "tar.gz",
+          "origin": {
+            "kind": "url",
+            "urls": [
+              "https://dependencies.tau.new/blobs/sha256/81664c8f5a571024e1a87632bd50a37d9292270f489def399ef01de8220f4562",
+              "https://github.com/taucad/tau/releases/download/omega-layer-81664c8f5a571024/tau-omega-compile-win32-x64.tar.gz"
+            ]
+          },
+          "destination": "bin",
+          "stripComponents": 1,
+          "unpackedByteLength": 16710687
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "name": "omega",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/plugins/omega",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:package", "ci:native-hosts"],
+  "targets": {
+    "test": {
+      "dependsOn": ["prepare-layer"]
+    },
+    "prepare-layer": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Build the Omega GSL worker for this host from the pinned Omega Core source (CGO_ENABLED=0, reproducible), plus the test-only probe worker, and stage both in out/omega-layer/seed. Needs the pinned Go toolchain: on PATH, or named by TAU_OMEGA_GO."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "commands": [
+          "node --import @oxc-node/core/register packages/plugins/omega/scripts/prepare-omega-worker.mts --host",
+          "node --import @oxc-node/core/register packages/plugins/omega/scripts/prepare-omega-worker.mts --host --probe"
+        ],
+        "parallel": false
+      }
+    },
+    "prepare-layer-all": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Cross-compile the Omega GSL worker for all six targets and build each twice from a cold cache; fails when two builds differ."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "command": "node --import @oxc-node/core/register packages/plugins/omega/scripts/prepare-omega-worker.mts --all --reproduce"
+      }
+    },
+    "check-manifest": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Fail when tau-plugin.json, tau-plugin.variants.json or tau-plugin.cdx.json differ from what the layer records under out/omega-layer compose."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "command": "node --import @oxc-node/core/register packages/plugins/omega/scripts/prepare-omega-worker.mts --compose --check"
+      }
+    },
+    "test:native-linux": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "The native Omega suites on linux-x64: the closure prepared offline from the seed, compared with the golden receipt, then driven inside the native sandbox (bubblewrap, socat and ripgrep on PATH)."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/packages/plugins/omega",
+        "command": "../../../node_modules/.bin/vitest run src/omega-closure.native.integration.test.ts src/omega.native.integration.test.ts src/omega.native-sandbox.integration.test.ts src/omega.native-lifecycle.integration.test.ts"
+      }
+    },
+    "test:native-darwin": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "The native Omega suites on darwin-arm64, the counterpart of test:native-linux under Seatbelt. Not run yet: the spike had no macOS host."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/packages/plugins/omega",
+        "command": "../../../node_modules/.bin/vitest run src/omega-closure.native.integration.test.ts src/omega.native.integration.test.ts src/omega.native-sandbox.integration.test.ts src/omega.native-lifecycle.integration.test.ts"
+      }
+    },
+    "check-dependency-urls": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": ".",
+        "command": "node scripts/src/check-dependency-urls.ts packages/plugins/omega/tau-plugin.json"
+      }
+    }
+  }
+}

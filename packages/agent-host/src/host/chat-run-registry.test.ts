@@ -27,6 +27,7 @@ import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import type {
   ModelStreamEvent,
   ModelTransport,
+  PlacedAttemptKey,
   ToolRegistry,
   TurnAttemptKey,
   TurnPlacementPort,
@@ -1531,6 +1532,42 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     await host.close();
   });
 
+  // A placed fact whose turn id no turn id parses names no attempt here: it is skipped alone and reported with its run
+  // and attempt, and the chat's other facts are still served.
+  it('should skip and report a placed fact whose turn id does not parse, and serve the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const file = createMemoryLogFile();
+      const fake = fakePort(file, idle);
+      const unreadable: PlacedAttemptKey = {
+        chatId: testChatId('chat-unreadable-fact'),
+        turnId: '',
+        runId: testRunId('run-9'),
+        attempt: 2,
+      };
+      const port: TurnPlacementPort = {
+        ...fake.port,
+        async *settlements(input) {
+          yield { kind: 'changed', key: unreadable, checkoutId: 'checkout-live' };
+          yield* fake.port.settlements(input);
+        },
+      };
+      const host = placedHost(file, port, 'unreadable-fact');
+
+      await start(host, testChatId('chat-unreadable-fact'), testRunId('run-1'));
+      await vi.waitFor(() => {
+        expect(fake.calls.map((call) => call.verb)).toContain('acknowledge');
+      });
+
+      const log = await readLog(file);
+      expect(log.filter((event) => event.type === 'turn.changed')).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`run ${testRunId('run-9')} attempt 2`));
+      await host.close();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   // TS-S7 step 4, first row (RA-S13's deferred half): a lease whose attempt the log already settled is acknowledged at
   // opening, before any command is served; the host died between the row and its acknowledge.
   it('should acknowledge at opening a held lease whose attempt the log already settled', async () => {
@@ -1635,6 +1672,57 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     );
 
     expect(fake.calls).toEqual([expect.objectContaining({ verb: 'acknowledge', key: legacy })]);
+  });
+
+  // A held lease whose turn id no turn id parses is left for its owner and reported with its run and attempt; the
+  // chat's other leases are still reconciled.
+  it('should leave and report a held lease whose turn id does not parse, and reconcile the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const file = createMemoryLogFile();
+      const settled: TurnAttemptKey = {
+        chatId: testChatId('chat-unreadable-lease'),
+        turnId: testTurnId('turn-1'),
+        runId: testRunId('run-1'),
+        attempt: 0,
+      };
+      const unreadable: PlacedAttemptKey = { ...settled, turnId: '', runId: testRunId('run-9'), attempt: 2 };
+      await seedLog(file, [
+        ...completedFirstTurn,
+        {
+          type: 'turn.finalized',
+          runId: testRunId('run-1'),
+          turnId: testTurnId('turn-1'),
+          chatId: testChatId('chat-unreadable-lease'),
+          projectId: 'project-1',
+          changedPaths: [],
+          trigger: 'turn',
+          runIds: [testRunId('run-1')],
+        },
+      ]);
+      const fake = fakePort(file, idle);
+      const host = placedHost(
+        file,
+        {
+          ...fake.port,
+          reconcile: async ({ requestId }) => ({
+            requestId,
+            status: 'applied',
+            held: [unreadable, settled].map((key) => ({ key, checkoutId: 'checkout-live' })),
+          }),
+        },
+        'unreadable-lease',
+      );
+
+      const claimed = await host.claim(testChatId('chat-unreadable-lease'));
+      expect(claimed).not.toHaveProperty('refused');
+      await host.close();
+
+      expect(fake.calls).toEqual([expect.objectContaining({ verb: 'acknowledge', key: settled })]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Lease ${testRunId('run-9')} attempt 2`));
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   // TS-Q5, W8.r1 MU1: a held lease whose attempt has no row is settled first: complete, the row, then acknowledge.

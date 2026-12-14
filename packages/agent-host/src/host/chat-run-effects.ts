@@ -192,6 +192,9 @@ export const createChatRunEffects = (
       const turnId = placedTurnIdOf(fact.key.turnId);
       const rowTurnId = fact.kind === 'settled' ? placedTurnIdOf(fact.row.turnId) : turnId;
       if (turnId === undefined || rowTurnId === undefined) {
+        console.warn(
+          `[agent-host] A placed ${fact.kind} fact for run ${fact.key.runId} attempt ${String(fact.key.attempt)} names no turn id this build reads; it is skipped.`,
+        );
         continue;
       }
       const key: TurnAttemptKey = { ...fact.key, chatId: input.chatId, turnId };
@@ -243,8 +246,14 @@ export const createChatRunEffects = (
     }
     const held: TurnAttemptKey[] = [];
     for (const { key: placed, checkoutId } of answer.held) {
+      if (placed.chatId !== input.chatId) {
+        continue;
+      }
       const turnId = placedTurnIdOf(placed.turnId);
-      if (placed.chatId !== input.chatId || turnId === undefined) {
+      if (turnId === undefined) {
+        console.warn(
+          `[agent-host] Lease ${placed.runId} attempt ${String(placed.attempt)} on checkout ${checkoutId} names no turn id this build reads; it is left for its owner.`,
+        );
         continue;
       }
       const key: TurnAttemptKey = { ...placed, chatId: input.chatId, turnId };

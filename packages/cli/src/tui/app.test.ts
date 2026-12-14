@@ -24,7 +24,14 @@ import { fileURLToPath } from 'node:url';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
-import { chatIdSchema, generateCommandId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
+import {
+  chatIdSchema,
+  generateCommandId,
+  generateRunId,
+  messageIdSchema,
+  runIdSchema,
+  turnIdSchema,
+} from '@taucad/agent-host/wire';
 import type { ChatId, CommandAnswer, ReadAnswer, RunId } from '@taucad/agent-host/wire';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -843,7 +850,7 @@ describe('tau tui', () => {
         runId: newRunId,
         type: 'message.appended',
         message: {
-          id: 'new-user',
+          id: messageIdSchema.parse('new-user'),
           role: 'user',
           content: 'slow noask again',
           metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex', model: 'gpt-5.3-codex' } },
@@ -855,7 +862,7 @@ describe('tau tui', () => {
         sequence: 4,
         runId: oldRunId,
         type: 'turn.finalized',
-        turnId: 'old-user',
+        turnId: turnIdSchema.parse('old-user'),
         chatId,
         projectId: 'project-1',
         changedPaths: [],
@@ -867,15 +874,15 @@ describe('tau tui', () => {
         sequence: 5,
         runId: oldRunId,
         type: 'message.envelope-replaced',
-        messageId: 'old-assistant',
-        replacement: { id: 'old-assistant', role: 'assistant', content: 'late old envelope' },
+        messageId: messageIdSchema.parse('old-assistant'),
+        replacement: { id: messageIdSchema.parse('old-assistant'), role: 'assistant', content: 'late old envelope' },
       },
       {
         ...base,
         sequence: 6,
         runId: newRunId,
         type: 'message.appended',
-        message: { id: 'new-assistant', role: 'assistant', content: 'new turn is active' },
+        message: { id: messageIdSchema.parse('new-assistant'), role: 'assistant', content: 'new turn is active' },
       },
     ] satisfies AgentLogEvent[];
     const opened = vi.spyOn(agentClient, 'openAgentChannel').mockResolvedValue({
@@ -945,7 +952,7 @@ describe('tau tui', () => {
     const chatId = chatIdSchema.parse('chat-tui-takeover-copy');
     const base = { version: 1, leaderEpoch: 'epoch-1', recordedAt: new Date(0).toISOString() } as const;
     const externalTurn = {
-      id: 'abandoned-user',
+      id: messageIdSchema.parse('abandoned-user'),
       role: 'user',
       content: 'turn another device left behind',
       metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex', model: 'gpt-5.3-codex' } },
@@ -1061,7 +1068,7 @@ describe('tau tui', () => {
         runId: 'external-run',
         type: 'message.appended',
         message: {
-          id: 'external-user',
+          id: messageIdSchema.parse('external-user'),
           role: 'user',
           content: 'external turn',
           metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex' } },

@@ -18,6 +18,7 @@
  * FIX-DAEMON-RENDER".
  */
 
+import { testToolCallId } from '#wire-ids.fixture.js';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -396,7 +397,7 @@ describe('daemon runtime child per agent root (from source)', () => {
         });
 
         const outcome = await registry.invoke({
-          toolCallId: 'daemon-screenshot',
+          toolCallId: testToolCallId('daemon-screenshot'),
           toolName: 'screenshot',
           input: { targetFile: 'main.ts', angles: ['isometric'] },
           signal: new AbortController().signal,
@@ -465,7 +466,12 @@ describe('daemon runtime child per agent root (from source)', () => {
           input: Parameters<typeof registry.invoke>[0]['input'],
         ) => {
           const started = performance.now();
-          const outcome = await registry.invoke({ toolCallId, toolName, input, signal: new AbortController().signal });
+          const outcome = await registry.invoke({
+            toolCallId: testToolCallId(toolCallId),
+            toolName,
+            input,
+            signal: new AbortController().signal,
+          });
           return { ...outcome, ms: Math.round(performance.now() - started) };
         };
         const webpAt = async (path: string): Promise<string> => {

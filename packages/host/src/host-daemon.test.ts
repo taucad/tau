@@ -44,7 +44,7 @@ import * as projectHosts from '#project-host.js';
 import type { HostJobWorkerFactory } from '#job-worker.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
-import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
@@ -525,7 +525,7 @@ describe('startHostDaemon', () => {
       expect(registrySpy.mock.lastCall?.[0]?.systemSkillBundles).toEqual(workbenchBundles);
       const { registry } = requiredDaemonComposition();
       const activated = await registry.invoke({
-        toolCallId: 'workbench-skill',
+        toolCallId: testToolCallId('workbench-skill'),
         toolName: 'use_skill',
         input: { skillName: 'workbench' },
         signal: new AbortController().signal,
@@ -565,7 +565,7 @@ describe('startHostDaemon', () => {
       }
       const registry = registryResult.value;
       const create = await registry.invoke({
-        toolCallId: 'runtime-authority-create',
+        toolCallId: testToolCallId('runtime-authority-create'),
         toolName: 'create_file',
         input: {
           targetFile: 'main.scad',
@@ -575,7 +575,7 @@ describe('startHostDaemon', () => {
       });
       expect(create.isError).toBe(false);
       outcome = await registry.invoke({
-        toolCallId: 'runtime-authority-render',
+        toolCallId: testToolCallId('runtime-authority-render'),
         toolName: 'evaluate_model',
         input: { targetFile: 'main.scad' },
         signal: new AbortController().signal,
@@ -637,7 +637,7 @@ describe('startHostDaemon', () => {
       baseRevisionId: '',
     });
     const candidateWrite = await registry.invoke({
-      toolCallId: 'candidate-write',
+      toolCallId: testToolCallId('candidate-write'),
       toolName: 'create_file',
       input: { targetFile: 'agent.txt', content: 'candidate\n' },
       runId: testRunId('run-candidate'),
@@ -670,7 +670,7 @@ describe('startHostDaemon', () => {
     await first.writeFile('record.json', expected);
     const { events: watchEvents, unsubscribe } = await armDaemonWatch(first, second);
     const watchedWrite = await registry.invoke({
-      toolCallId: 'live-watch-write',
+      toolCallId: testToolCallId('live-watch-write'),
       toolName: 'create_file',
       input: { targetFile: 'watched.txt', content: 'watched\n' },
       signal: new AbortController().signal,
@@ -798,7 +798,7 @@ describe('startHostDaemon', () => {
         throw new TypeError('Expected the daemon tool registry.');
       }
       const agentWrite = await registryResult.value.invoke({
-        toolCallId: 'page-watch-write',
+        toolCallId: testToolCallId('page-watch-write'),
         toolName: 'create_file',
         input: { targetFile: 'agent.txt', content: 'from the agent\n' },
         signal: new AbortController().signal,
@@ -895,7 +895,7 @@ describe('startHostDaemon', () => {
         throw new TypeError('Expected the daemon tool registry.');
       }
       const write = await registryResult.value.invoke({
-        toolCallId: 'revision-drain-write',
+        toolCallId: testToolCallId('revision-drain-write'),
         toolName: 'create_file',
         input: { targetFile: 'pending.txt', content: 'accepted\n' },
         signal: new AbortController().signal,
@@ -1505,7 +1505,7 @@ describe('startHostDaemon', () => {
               trigger: 'submit',
               chatId: testChatId('chat-channel-ready'),
               runId: testRunId('run-channel-ready'),
-              message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
+              message: { id: testMessageId('message-1'), role: 'user', content: 'Model a bracket.' },
             },
           });
         }
@@ -1595,7 +1595,7 @@ describe('startHostDaemon', () => {
           trigger: 'submit',
           chatId: testChatId('chat-repair'),
           runId: testRunId('run-repair'),
-          message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
+          message: { id: testMessageId('message-1'), role: 'user', content: 'Model a bracket.' },
         },
       }),
     ).resolves.toMatchObject({ status: 'refused', effect: 'not-applied', code: 'HOST_NOT_PAIRED' });
@@ -1802,7 +1802,7 @@ describe('startHostDaemon', () => {
           modelId: 'fixture-model',
           providerKind: 'vertexai',
           systemPrompt: 'Reply briefly.',
-          messages: [{ id: 'user-1', role: 'user', content: 'Hello' }],
+          messages: [{ id: testMessageId('user-1'), role: 'user', content: 'Hello' }],
           tools: [],
           signal: AbortSignal.timeout(10_000),
         });
@@ -1874,7 +1874,7 @@ describe('startHostDaemon', () => {
           modelId: 'fixture-model',
           providerKind: 'vertexai',
           systemPrompt: 'Reply briefly.',
-          messages: [{ id: 'user-1', role: 'user', content: 'Hello' }],
+          messages: [{ id: testMessageId('user-1'), role: 'user', content: 'Hello' }],
           tools: [],
           signal: AbortSignal.timeout(10_000),
         });
@@ -2076,7 +2076,7 @@ describe('startHostDaemon', () => {
           trigger: 'submit',
           chatId: testChatId('chat-account'),
           runId: testRunId('run-account'),
-          message: { id: 'user-1', role: 'user', content: 'hello' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
         },
       });
       await vi.waitFor(
@@ -2196,7 +2196,7 @@ describe('startHostDaemon', () => {
             trigger: 'submit',
             chatId: testChatId('chat-lazy'),
             runId: testRunId('run-lazy'),
-            message: { id: 'user-1', role: 'user', content: 'hello' },
+            message: { id: testMessageId('user-1'), role: 'user', content: 'hello' },
           },
         });
         const settled = sessionStatus === 200 ? '"type":"model.invocation-prepared"' : '"code":"DEPLOYMENT_UNKNOWN"';

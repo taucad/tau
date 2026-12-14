@@ -1,3 +1,4 @@
+import { testToolCallId } from '#wire-ids.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID, X509Certificate } from 'node:crypto';
@@ -578,7 +579,7 @@ describe('an agent action a person approved, through a real machine host', () =>
         };
       const unload = async (toolCallId: string, approve: ReturnType<typeof answeredBy>) =>
         registry.invoke({
-          toolCallId,
+          toolCallId: testToolCallId(toolCallId),
           toolName: 'machine_action',
           input: {
             machineId,

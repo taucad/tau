@@ -2,6 +2,7 @@
  * A Tau agent host's two collaborators for the shell's end-to-end rows: a scripted model and W8's placement port. The
  * same shapes as `@taucad/agent-tools`' own fixture, which is off its export map.
  */
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import type {
   JsonValue,
   ModelStreamEvent,
@@ -45,7 +46,12 @@ export const scriptedTransport = (
         yield { type: 'text-delta', text: response.text };
       }
       for (const call of response.toolCalls ?? []) {
-        yield { type: 'tool-input', toolCallId: call.id, toolName: call.name, input: call.input };
+        yield {
+          type: 'tool-input',
+          toolCallId: toolCallIdSchema.parse(call.id),
+          toolName: call.name,
+          input: call.input,
+        };
       }
       yield {
         type: 'usage',

@@ -30,7 +30,7 @@ import type { acpSessionMachine } from '#acp/acp-session.machine.js';
 import { acpSessionsIgnoredEvents, acpSessionsMachine } from '#acp/acp-sessions.machine.js';
 import type { AcpAcquire, AcpPrewarm, AcpSessionsInput, AcpSlot } from '#acp/acp-sessions.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
-import { testChatId } from '#wire-ids.fixture.js';
+import { testChatId, testMessageId } from '#wire-ids.fixture.js';
 
 /** `AcpSessions.export.cfg`'s scope. */
 const keys = ['a', 'b'] as const;
@@ -209,7 +209,14 @@ const acquireOf = (harness: AcpSessionsHarness, key: string): AcpAcquire => {
     cwd: '/work',
     at: atFor(harness, key),
     capabilityExpiresAt: expiresAt,
-    opening: { adapter, cwd: '/work', mcpServers: [], sessionMessageId: 'm', sessionCommitted: false, notices: true },
+    opening: {
+      adapter,
+      cwd: '/work',
+      mcpServers: [],
+      sessionMessageId: testMessageId('m'),
+      sessionCommitted: false,
+      notices: true,
+    },
     lend: { requestId, prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
   };
 };
@@ -221,7 +228,14 @@ const prewarmOf = (key: string): AcpPrewarm => ({
   cwd: '/work',
   at: 0,
   capabilityExpiresAt: expiresAt,
-  opening: { adapter, cwd: '/work', mcpServers: [], sessionMessageId: 'm', sessionCommitted: false, notices: true },
+  opening: {
+    adapter,
+    cwd: '/work',
+    mcpServers: [],
+    sessionMessageId: testMessageId('m'),
+    sessionCommitted: false,
+    notices: true,
+  },
 });
 
 /** Start the parent over stub children. */

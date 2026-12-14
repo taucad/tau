@@ -72,7 +72,7 @@ import { createHostMcpEndpoint } from '#mcp-server.js';
 import { grokPermissionConfigId, grokPlanningConfigId } from '#acp/grok-controls.js';
 import { grokNotificationOf } from '#acp/grok-notifications.js';
 import { grokPromptUsageOf } from '#acp/grok-usage.js';
-import { testChatId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#wire-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
@@ -293,7 +293,7 @@ describe.skipIf(!liveEnabled)('a live ACP turn', () => {
           trigger: 'submit',
           chatId,
           runId,
-          message: { id: `user-${agentId}`, role: 'user', content: prompt },
+          message: { id: testMessageId(`user-${agentId}`), role: 'user', content: prompt },
           config: {
             agent: {
               kind: 'acp',
@@ -648,7 +648,7 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
             chatId,
             runId,
             message: {
-              id: `user-${runId}`,
+              id: testMessageId(`user-${runId}`),
               role: 'user',
               content: `Use your ${adapter.id === 'grok' ? 'ask_user_question' : 'request_user_input'} tool to ask me one question: should the desk ornament be printed in PLA or PETG? Recommend PLA. After I answer, reply with one sentence naming the material I chose and stop. Do not edit files.`,
             },
@@ -958,7 +958,7 @@ describe.skipIf(!liveEnabled || codexAdapter === undefined)('a live ACP chat acr
           trigger: 'submit',
           chatId,
           runId,
-          message: { id: `user-${runId}`, role: 'user', content: text },
+          message: { id: testMessageId(`user-${runId}`), role: 'user', content: text },
           config: {
             agent: {
               kind: 'acp',

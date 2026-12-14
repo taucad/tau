@@ -29,7 +29,7 @@ import type { ProjectFileSystem, ProjectHost, ProjectHostOptions, ProjectHostRun
 import { hostDeviceId } from '#revisions.js';
 import type { TurnCheckout } from '#revisions.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 import { commandPayloads, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
@@ -161,7 +161,12 @@ const quit = async (actor: ReturnType<typeof createProjectHostActor>): Promise<v
 const startOf = (chatId: ChatId, runId: RunId): Parameters<AgentLauncher['execute']>[0] => ({
   type: 'start',
   commandId: startCommandIdOf(runId),
-  payload: { trigger: 'submit', chatId, runId, message: { id: `user-${runId}`, role: 'user', content: 'Go.' } },
+  payload: {
+    trigger: 'submit',
+    chatId,
+    runId,
+    message: { id: testMessageId(`user-${runId}`), role: 'user', content: 'Go.' },
+  },
 });
 
 /** A start under a chat id no log could live under, as a client could send it before the wire parses it. */
@@ -922,7 +927,7 @@ describe('createProjectHost', () => {
     const registry = registrySpy.mock.results.at(-1)?.value as ToolRegistry;
     seams.parameterFiles.length = 0;
     await registry.invoke({
-      toolCallId: 'call-1',
+      toolCallId: testToolCallId('call-1'),
       toolName: 'get_parameters',
       input: { targetFile: 'main.ts' },
       signal: new AbortController().signal,
@@ -1082,7 +1087,7 @@ describe('createProjectHost', () => {
     );
     /* And the tool reads through the actor the host built over the root's runtime. */
     const answer = await registry.invoke({
-      toolCallId: 'call-1',
+      toolCallId: testToolCallId('call-1'),
       toolName: 'get_parameters',
       input: { targetFile: 'main.ts' },
       signal: new AbortController().signal,

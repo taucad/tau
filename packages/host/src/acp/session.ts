@@ -75,12 +75,14 @@ import type {
 } from '@agentclientprotocol/sdk';
 
 import type { ExternalAgentTurn } from '@taucad/agent-host/launcher';
-import { providerPermissionSchema } from '@taucad/agent-host/wire';
+import { messageIdSchema, providerPermissionSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import type {
   ExternalAgentLogin,
   ExternalAgentStop,
+  MessageId,
   ProviderPermissionObservation,
   ProviderPermissionResolution,
+  ToolCallId,
 } from '@taucad/agent-host/wire';
 import type {
   ExternalAgentLogEvent,
@@ -259,8 +261,15 @@ export const isPresent = <Value>(value: Value): value is NonNullable<Value> => v
 /* A vendor string a durable row requires to be non-empty: an empty one is absent (launch audit E-3). */
 const named = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 
-/** The `call.toolCallId` recorded for a vendor call that names none. */
-export const unnamedVendorCallId = 'unnamed';
+/** The `call.toolCallId` recorded for a vendor call that names none, or one no tool-call id parses. */
+export const unnamedVendorCallId = toolCallIdSchema.parse('unnamed');
+
+/* The vendor's call id, parsed where its update becomes a durable row: one it names that no tool-call id parses is
+ * recorded as unnamed rather than refusing the row (E-3). */
+const vendorCallId = (value: unknown): ToolCallId => {
+  const parsed = toolCallIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : unnamedVendorCallId;
+};
 
 /**
  * A path is inside the session's own directory, and reachable there at the
@@ -1314,7 +1323,7 @@ export type OpenAcpSessionOptions = {
   /** The limit reset the chat's record holds, so a stop in a new session can still name it (W10 F8). */
   readonly limit?: AcpLimitReset | undefined;
   /** Existing durable ACP session-state envelope to replace across reconnects. */
-  readonly sessionMessageId?: string | undefined;
+  readonly sessionMessageId?: MessageId | undefined;
   readonly onFrame?: ((frame: AcpWireFrame) => void) | undefined;
   readonly createId: () => string;
   /** Cancels session bootstrap before it becomes reusable. */
@@ -1628,7 +1637,7 @@ export const createTurnProjection = (options: {
     phase?: string;
     reasoningSummary?: string;
     summaryIndex?: number;
-    readonly durableId: string;
+    readonly durableId: MessageId;
     readonly startedAtMs: number;
     text: string;
     committed: boolean;
@@ -1651,7 +1660,7 @@ export const createTurnProjection = (options: {
       readback?: { readonly observe: () => Promise<ProviderPermissionObservation> };
     }
   >();
-  let finalCarrierId: string | undefined;
+  let finalCarrierId: MessageId | undefined;
   /**
    * Tool calls awaiting their result, with the fullest facts seen so far, so a
    * `tool_call_update` names its input and an `in_progress` refinement is not
@@ -1661,7 +1670,7 @@ export const createTurnProjection = (options: {
     string,
     {
       readonly toolName: string;
-      readonly callId: string;
+      readonly callId: ToolCallId;
       readonly tauMcp?: NormalizedTauMcpCall | undefined;
       facts: NonNullable<ToolInputProviderMessage['call']>;
       input: JsonValue;
@@ -1704,9 +1713,9 @@ export const createTurnProjection = (options: {
   } = {};
   let sessionPresentation = emptySessionPresentation;
   let grokState = initialGrokNotificationState();
-  let activityMessageId: string | undefined;
+  let activityMessageId: MessageId | undefined;
   let activityCommitted = false;
-  let sessionMessageId: string | undefined;
+  let sessionMessageId: MessageId | undefined;
   let sessionCommitted = false;
 
   /* Serialized: the durable log is ordered, and ACP delivers notifications as
@@ -1838,7 +1847,7 @@ export const createTurnProjection = (options: {
       await options.publishSessionState(sessionPresentation);
       return;
     }
-    sessionMessageId ??= options.createId();
+    sessionMessageId ??= messageIdSchema.parse(options.createId());
     const content = asJson({
       type: 'acp-session',
       agentId: options.agentId,
@@ -1870,7 +1879,7 @@ export const createTurnProjection = (options: {
     await flushBoundary();
     const state = grokState.presentation;
     const message: ProviderMessage = {
-      id: (activityMessageId ??= options.createId()),
+      id: (activityMessageId ??= messageIdSchema.parse(options.createId())),
       role: 'assistant',
       content: [asJson({ type: 'acp-activity', agentId: options.agentId, ...state })],
       metadata: externalMetadata,
@@ -1895,7 +1904,7 @@ export const createTurnProjection = (options: {
       {
         type: 'message.appended',
         message: {
-          id: options.createId(),
+          id: messageIdSchema.parse(options.createId()),
           role: 'assistant',
           content: [asJson(content)],
           metadata: externalMetadata,
@@ -1920,7 +1929,7 @@ export const createTurnProjection = (options: {
     /* The row schema refuses an empty id or path; a refused row would blind the rest of the turn (E-3). */
     const locations = update.locations?.filter((location) => location.path !== '');
     return {
-      toolCallId: named(update.toolCallId) ?? unnamedVendorCallId,
+      toolCallId: vendorCallId(update.toolCallId),
       ...(isPresent(update.kind) ? { kind: update.kind } : {}),
       ...(isPresent(update.title) ? { title: update.title } : {}),
       ...(isPresent(update.status) ? { status: update.status } : {}),
@@ -2030,7 +2039,7 @@ export const createTurnProjection = (options: {
       {
         type: 'message.appended',
         message: {
-          id: options.createId(),
+          id: messageIdSchema.parse(options.createId()),
           role: 'tool-output',
           toolCallId: open.callId,
           toolName: open.toolName,
@@ -2059,8 +2068,8 @@ export const createTurnProjection = (options: {
 
   const projectToolCall = async (update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' }>): Promise<void> => {
     await flushBoundary();
-    const callId = options.createId();
-    const inputMessageId = options.createId();
+    const callId = toolCallIdSchema.parse(options.createId());
+    const inputMessageId = messageIdSchema.parse(options.createId());
     const facts = callFacts(update);
     const tauMcp = normalizedTauMcpCall(update, options.tauMcpServerName, options.agentId);
     /* The first non-empty name: an empty title is no name, and the row schema refuses an empty one (E-3). */
@@ -2136,7 +2145,7 @@ export const createTurnProjection = (options: {
         const block: AssistantBlock = (priorBlock?.endedAt === undefined ? priorBlock : undefined) ?? {
           sourceId,
           kind,
-          durableId: options.createId(),
+          durableId: messageIdSchema.parse(options.createId()),
           startedAtMs: Date.now(),
           text: '',
           committed: false,
@@ -2295,7 +2304,7 @@ export const createTurnProjection = (options: {
               {
                 type: 'message.appended',
                 message: {
-                  id: options.createId(),
+                  id: messageIdSchema.parse(options.createId()),
                   role: 'assistant',
                   content: [
                     asJson({
@@ -2493,7 +2502,7 @@ export const createTurnProjection = (options: {
         {
           type: 'message.appended',
           message: {
-            id: (finalCarrierId ??= options.createId()),
+            id: (finalCarrierId ??= messageIdSchema.parse(options.createId())),
             role: 'assistant',
             content: [],
             metadata: messageMetadata(true),

@@ -13,7 +13,7 @@ import type { TurnAttemptKey, TurnPlacementPort } from '@taucad/agent-host';
 
 import { createShellCheckouts } from '#project-host.js';
 import type { ProjectRevisions, TurnCheckout } from '#revisions.js';
-import { testChatId } from '#wire-ids.fixture.js';
+import { testChatId, testTurnId } from '#wire-ids.fixture.js';
 
 type Executions = ProjectRevisions['executions'];
 
@@ -52,7 +52,7 @@ const recording = (leases: Awaited<ReturnType<Executions['leases']>> = []) => {
 
 const keyOf = (attempt: number): TurnAttemptKey => ({
   chatId: testChatId('chat'),
-  turnId: 'turn',
+  turnId: testTurnId('turn'),
   runId: 'run',
   attempt,
 });

@@ -25,7 +25,7 @@ import type { GrokNotification } from '#acp/grok-notifications.js';
 import type { GrokModels } from '#acp/grok-models.js';
 import type { JsonObject } from '@taucad/agent-host';
 import type { GrokPromptUsage } from '#acp/grok-usage.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 
 const json = <T>() => z.custom<T>();
 
@@ -81,7 +81,7 @@ export const childContextSchema = z.object({
   mode: z.string().optional(),
   notices: z.boolean(),
   cwdMoved: z.boolean(),
-  sessionMessageId: z.string(),
+  sessionMessageId: messageIdSchema,
   sessionCommitted: z.boolean(),
   directories: z.array(z.string()),
   facts: json<AcpAgentFacts>(),

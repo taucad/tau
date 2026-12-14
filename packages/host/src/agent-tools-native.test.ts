@@ -1,3 +1,4 @@
+import { testToolCallId } from '#wire-ids.fixture.js';
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
@@ -307,7 +308,7 @@ describe('native host GeoSpec composition', () => {
     };
     const testModel = async (registry: ToolRegistry) =>
       registry.invoke({
-        toolCallId: 'test-model',
+        toolCallId: testToolCallId('test-model'),
         toolName: 'test_model',
         input: {},
         signal: new AbortController().signal,
@@ -390,7 +391,7 @@ describe('native host GeoSpec composition', () => {
             runtimeClient: async () => hostRuntime(),
           });
           const result = await registry.invoke({
-            toolCallId: 'test-model',
+            toolCallId: testToolCallId('test-model'),
             toolName: 'test_model',
             input: {},
             signal: new AbortController().signal,
@@ -534,7 +535,7 @@ describe('native host GeoSpec composition', () => {
       };
       const evaluate = async (registry: ToolRegistry) =>
         registry.invoke({
-          toolCallId: 'evaluate-model',
+          toolCallId: testToolCallId('evaluate-model'),
           toolName: 'evaluate_model',
           input: { targetFile: 'main.ts' },
           signal: new AbortController().signal,

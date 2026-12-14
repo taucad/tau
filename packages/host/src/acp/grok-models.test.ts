@@ -3,6 +3,7 @@
  * for, and read by a live session as its model choice.
  */
 
+import { testMessageId } from '#wire-ids.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -117,7 +118,7 @@ describe('acpSession with a pushed model list', () => {
           adapter,
           cwd: '/work',
           mcpServers: [],
-          sessionMessageId: 'session-message',
+          sessionMessageId: testMessageId('session-message'),
           sessionCommitted: false,
           notices: false,
         },

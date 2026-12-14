@@ -17,7 +17,7 @@ import type { acpSessionMachine } from '#acp/acp-session.machine.js';
 import { acpSessionsIgnoredEvents, acpSessionsMachine, evictionVictims } from '#acp/acp-sessions.machine.js';
 import type { AcpAcquire, AcpPrewarm, AcpSlot } from '#acp/acp-sessions.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
-import { testChatId } from '#wire-ids.fixture.js';
+import { testChatId, testMessageId } from '#wire-ids.fixture.js';
 import type { ChatId } from '@taucad/agent-host/wire';
 
 const adapter: AcpAdapter = {
@@ -37,7 +37,14 @@ const acquire = (chatId: ChatId, requestId: string, overrides: Partial<AcpAcquir
   chatId,
   cwd: '/work',
   at: 0,
-  opening: { adapter, cwd: '/work', mcpServers: [], sessionMessageId: 'm', sessionCommitted: false, notices: true },
+  opening: {
+    adapter,
+    cwd: '/work',
+    mcpServers: [],
+    sessionMessageId: testMessageId('m'),
+    sessionCommitted: false,
+    notices: true,
+  },
   lend: { requestId, prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
   ...overrides,
 });
@@ -47,7 +54,14 @@ const prewarm = (chatId: ChatId, overrides: Partial<AcpPrewarm> = {}): AcpPrewar
   chatId,
   cwd: '/work',
   at: 0,
-  opening: { adapter, cwd: '/work', mcpServers: [], sessionMessageId: 'w', sessionCommitted: false, notices: true },
+  opening: {
+    adapter,
+    cwd: '/work',
+    mcpServers: [],
+    sessionMessageId: testMessageId('w'),
+    sessionCommitted: false,
+    notices: true,
+  },
   ...overrides,
 });
 

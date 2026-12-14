@@ -1,3 +1,4 @@
+import { testToolCallId } from '#wire-ids.fixture.js';
 import type { ParameterSnapshot } from '@taucad/parameters';
 /**
  * What the daemon offers the model, and what it does with it.
@@ -107,7 +108,7 @@ const makeSystemSkill = async (): Promise<SystemSkillBundle> => {
 
 const invoke = async (registry: ReturnType<typeof createHostToolRegistry>, toolName: string, input: JsonValue) =>
   registry.invoke({
-    toolCallId: 'call-1',
+    toolCallId: testToolCallId('call-1'),
     toolName,
     input,
     signal: new AbortController().signal,
@@ -493,7 +494,7 @@ describe('createHostToolRegistry', () => {
     });
     const controller = new AbortController();
     const request = registry.invoke({
-      toolCallId: 'cancel-geospec',
+      toolCallId: testToolCallId('cancel-geospec'),
       toolName: 'test_model',
       input: {},
       signal: controller.signal,
@@ -802,7 +803,7 @@ describe('createHostToolRegistry', () => {
     expect(registry.list().map((tool) => tool.name)).toContain('request_job');
 
     const requested = await registry.invoke({
-      toolCallId: 'call-1',
+      toolCallId: testToolCallId('call-1'),
       toolName: 'request_job',
       input: { targetFile: 'main.ts' },
       runId: 'mcp:project',
@@ -815,7 +816,7 @@ describe('createHostToolRegistry', () => {
     await expect(readFile(join(project, artifact.path))).resolves.toBeDefined();
 
     const refused = await registry.invoke({
-      toolCallId: 'call-2',
+      toolCallId: testToolCallId('call-2'),
       toolName: 'request_job',
       input: { targetFile: 'main.ts' },
       runId: 'mcp:unnamed',
@@ -828,7 +829,7 @@ describe('createHostToolRegistry', () => {
     expect(requestJob).toHaveBeenCalledOnce();
     /* Only a job tool asks which project a root is. */
     await registry.invoke({
-      toolCallId: 'call-3',
+      toolCallId: testToolCallId('call-3'),
       toolName: 'list_machines',
       input: {},
       runId: 'mcp:unnamed',
@@ -1011,7 +1012,7 @@ describe('createHostToolRegistry', () => {
 
       const readIn = async (runId: string): Promise<unknown> =>
         registry.invoke({
-          toolCallId: `call-${runId}`,
+          toolCallId: testToolCallId(`call-${runId}`),
           toolName: 'read_file',
           input: { targetFile: 'main.ts' },
           runId,
@@ -1048,7 +1049,7 @@ describe('createHostToolRegistry', () => {
     try {
       const registry = createHostToolRegistry({ workspaceRoot, checkouts });
       await registry.invoke({
-        toolCallId: 'candidate-read',
+        toolCallId: testToolCallId('candidate-read'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
         runId: 'run-1',
@@ -1205,7 +1206,7 @@ describe('createHostToolRegistry', () => {
         newString: 'alpha-export-2',
       });
       const alphaExport2 = await alpha.invoke({
-        toolCallId: 'call-2',
+        toolCallId: testToolCallId('call-2'),
         toolName: 'export_model',
         input: { targetFile: 'main.ts', to: 'stl' },
         signal: new AbortController().signal,
@@ -1244,7 +1245,7 @@ describe('createHostToolRegistry', () => {
       cancelled.abort();
       await expect(
         alpha.invoke({
-          toolCallId: 'cancelled-alpha',
+          toolCallId: testToolCallId('cancelled-alpha'),
           toolName: 'edit_file',
           input: { targetFile: 'main.ts', oldString: 'alpha-export-2', newString: 'wrong' },
           signal: cancelled.signal,
@@ -1406,7 +1407,7 @@ describe('createHostToolRegistry', () => {
     });
     const controller = new AbortController();
     const cancelled = registry.invoke({
-      toolCallId: 'cancelled',
+      toolCallId: testToolCallId('cancelled'),
       toolName: 'evaluate_model',
       input: { targetFile: 'cancelled.ts' },
       signal: controller.signal,
@@ -1418,7 +1419,7 @@ describe('createHostToolRegistry', () => {
 
     const siblingController = new AbortController();
     const sibling = registry.invoke({
-      toolCallId: 'sibling',
+      toolCallId: testToolCallId('sibling'),
       toolName: 'evaluate_model',
       input: { targetFile: 'sibling.ts' },
       signal: siblingController.signal,
@@ -1449,7 +1450,7 @@ describe('createHostToolRegistry', () => {
     });
     const controller = new AbortController();
     const capture = registry.invoke({
-      toolCallId: 'capture',
+      toolCallId: testToolCallId('capture'),
       toolName: 'screenshot',
       input: { targetFile: 'main.ts', angles: ['isometric'] },
       signal: controller.signal,

@@ -2,6 +2,7 @@
  * Open one ACP session over the child machine (W10 EA-S5).
  */
 
+import { messageIdSchema } from '@taucad/agent-host/wire';
 import { createActor, waitFor } from 'xstate';
 import type { ContentBlock, SessionConfigOption } from '@agentclientprotocol/sdk';
 
@@ -54,7 +55,7 @@ export const openAcpSession = async (options: OpenAcpSessionOptions): Promise<Ac
         ...(options.acpSessionId === undefined ? {} : { acpSessionId: options.acpSessionId }),
         ...(options.priorUsage === undefined ? {} : { priorUsage: options.priorUsage }),
         ...(options.limit === undefined ? {} : { limit: options.limit }),
-        sessionMessageId: options.sessionMessageId ?? options.createId(),
+        sessionMessageId: options.sessionMessageId ?? messageIdSchema.parse(options.createId()),
         sessionCommitted: options.sessionMessageId !== undefined,
         notices: false,
       },

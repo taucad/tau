@@ -26,7 +26,7 @@ import type { AgentLogEvent, ToolRegistry } from '@taucad/agent-host';
 
 import { createAcpExternalAgentPort } from '#acp/run.js';
 import type { AcpAdapter } from '#acp/registry.js';
-import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#wire-ids.fixture.js';
 
 const fakeAgent: AcpAdapter = {
   id: 'codex',
@@ -141,7 +141,7 @@ describe('an approval nobody answers', () => {
         trigger: 'submit',
         chatId,
         runId,
-        message: { id: 'user-1', role: 'user', content: 'abandon this turn' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'abandon this turn' },
         config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
       },
     });
@@ -191,7 +191,7 @@ describe('an approval nobody answers', () => {
         trigger: 'submit',
         chatId,
         runId,
-        message: { id: 'user-1', role: 'user', content: 'write the file please' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'write the file please' },
         config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
       },
     });
@@ -241,7 +241,7 @@ describe('an approval nobody answers', () => {
         trigger: 'submit',
         chatId,
         runId,
-        message: { id: 'user-1', role: 'user', content: 'write the file please' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'write the file please' },
         config: { agent: { kind: 'acp', id: 'codex' }, systemPrompt: '', toolChoice: 'auto' },
       },
     });

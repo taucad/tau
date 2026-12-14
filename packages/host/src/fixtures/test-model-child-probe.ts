@@ -8,6 +8,7 @@
  * worker pool. Prints one `PROBE <json>` line and exits.
  */
 
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { fileURLToPath } from 'node:url';
 
 import { WebSocket } from 'ws';
@@ -49,7 +50,7 @@ try {
   const offered = registry.list().some((tool) => tool.name === 'test_model');
   const outcome = offered
     ? await registry.invoke({
-        toolCallId: 'test-model-child-probe',
+        toolCallId: toolCallIdSchema.parse('test-model-child-probe'),
         toolName: 'test_model',
         input: { files: ['main.geospec.ts'], testNamePattern },
         signal: new AbortController().signal,

@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { idPrefix } from '#id-prefix.js';
 import { opaqueIdFormat, prefixedIdFormat, sha256DigestFormat } from '#id-formats.js';
 
-const issue = (result: { readonly error?: { readonly issues: ReadonlyArray<{ code: string; message: string }> } }) =>
-  result.error?.issues.map(({ code, message }) => ({ code, message }));
+const issue = (result: {
+  readonly error?: {
+    readonly issues: ReadonlyArray<{ code: string; message: string }>;
+  };
+}) => result.error?.issues.map(({ code, message }) => ({ code, message }));
 
 describe('prefixedIdFormat', () => {
-  const format = prefixedIdFormat({ prefix: idPrefix.workspace, noun: 'workspace id' });
+  const format = prefixedIdFormat({
+    prefix: idPrefix.workspace,
+    noun: 'workspace id',
+  });
 
   it('should accept the prefix and 21 letters or digits', () => {
     expect(format.parse('wsp_0123456789ABCDEFGHijk')).toBe('wsp_0123456789ABCDEFGHijk');
@@ -22,7 +28,10 @@ describe('prefixedIdFormat', () => {
     ['an empty string', ''],
   ])('should refuse %s with a message naming the shape', (_case, value) => {
     expect(issue(format.safeParse(value))).toEqual([
-      { code: 'invalid_format', message: 'Expected a workspace id: wsp_ followed by 21 letters or digits.' },
+      {
+        code: 'invalid_format',
+        message: 'Expected a workspace id: wsp_ followed by 21 letters or digits.',
+      },
     ]);
   });
 });
@@ -43,7 +52,10 @@ describe('sha256DigestFormat', () => {
     ['a bare digest', hex],
   ])('should refuse %s with a message naming the shape', (_case, value) => {
     expect(issue(format.safeParse(value))).toEqual([
-      { code: 'invalid_format', message: 'Expected a content digest: sha256: followed by 64 lowercase hex digits.' },
+      {
+        code: 'invalid_format',
+        message: 'Expected a content digest: sha256: followed by 64 lowercase hex digits.',
+      },
     ]);
   });
 });
@@ -59,13 +71,19 @@ describe('opaqueIdFormat', () => {
   it('should refuse an empty value', () => {
     expect(issue(format.safeParse(''))).toEqual([
       { code: 'too_small', message: 'Expected a Stripe account id.' },
-      { code: 'invalid_format', message: 'A Stripe account id holds letters, digits and . _ : - only.' },
+      {
+        code: 'invalid_format',
+        message: 'A Stripe account id holds letters, digits and . _ : - only.',
+      },
     ]);
   });
 
   it('should refuse a value over the bound', () => {
     expect(issue(format.safeParse('a'.repeat(13)))).toEqual([
-      { code: 'too_big', message: 'A Stripe account id has at most 12 characters.' },
+      {
+        code: 'too_big',
+        message: 'A Stripe account id has at most 12 characters.',
+      },
     ]);
   });
 
@@ -74,7 +92,10 @@ describe('opaqueIdFormat', () => {
     ['a parent directory', '..'],
   ])('should refuse %s, which names a directory in a path', (_case, value) => {
     expect(issue(format.safeParse(value))).toEqual([
-      { code: 'invalid_format', message: 'A Stripe account id holds letters, digits and . _ : - only.' },
+      {
+        code: 'invalid_format',
+        message: 'A Stripe account id holds letters, digits and . _ : - only.',
+      },
     ]);
   });
 
@@ -89,14 +110,20 @@ describe('opaqueIdFormat', () => {
     ['a non-ASCII letter', 'acct_é'],
   ])('should refuse %s', (_case, value) => {
     expect(issue(format.safeParse(value))).toEqual([
-      { code: 'invalid_format', message: 'A Stripe account id holds letters, digits and . _ : - only.' },
+      {
+        code: 'invalid_format',
+        message: 'A Stripe account id holds letters, digits and . _ : - only.',
+      },
     ]);
   });
 });
 
-describe('opaqueIdFormat with the printable alphabet', () => {
-  const format = opaqueIdFormat({ noun: 'message id', maxLength: 64, alphabet: 'printable' });
-  const holds = 'A message id holds no control characters or line breaks.';
+describe('opaqueIdFormat with any characters', () => {
+  const format = opaqueIdFormat({
+    noun: 'message id',
+    maxLength: 64,
+    alphabet: 'any',
+  });
 
   it.each([
     ['a prefixed id', 'msg_0123456789ABCDEFGHijk'],
@@ -104,31 +131,21 @@ describe('opaqueIdFormat with the printable alphabet', () => {
     ['an id holding a path with a space', 'tau:safeguard:per_target_edit:src/my part.scad:5'],
     ['a non-ASCII letter', 'call_é'],
     ['a whole dot', '.'],
+    ['a tab', 'msg\t1'],
+    ['a line feed', 'msg\n1'],
+    ['a null character', 'msg\u00001'],
+    ['a line separator', `msg${String.fromCodePoint(0x20_28)}1`],
   ])('should accept %s', (_case, value) => {
     expect(format.parse(value)).toBe(value);
   });
 
   it('should refuse an empty value', () => {
-    expect(issue(format.safeParse(''))).toEqual([
-      { code: 'too_small', message: 'Expected a message id.' },
-      { code: 'invalid_format', message: holds },
-    ]);
+    expect(issue(format.safeParse(''))).toEqual([{ code: 'too_small', message: 'Expected a message id.' }]);
   });
 
   it('should refuse a value over the bound', () => {
     expect(issue(format.safeParse('a'.repeat(65)))).toEqual([
       { code: 'too_big', message: 'A message id has at most 64 characters.' },
     ]);
-  });
-
-  it.each([
-    ['a line feed', 'msg\n1'],
-    ['a carriage return', 'msg\r1'],
-    ['a tab', 'msg\t1'],
-    ['a null character', 'msg\u00001'],
-    ['a line separator', `msg${String.fromCodePoint(0x20_28)}1`],
-    ['a paragraph separator', `msg${String.fromCodePoint(0x20_29)}1`],
-  ])('should refuse %s', (_case, value) => {
-    expect(issue(format.safeParse(value))).toEqual([{ code: 'invalid_format', message: holds }]);
   });
 });

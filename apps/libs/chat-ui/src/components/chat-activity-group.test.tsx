@@ -74,7 +74,7 @@ describe('ChatActivityGroup', () => {
     expect(screen.getByRole('region', { name: 'Ran commands details' })).toBeInTheDocument();
   });
 
-  it('as the live line, reads spinner, present-tense words, time, then the chevron', () => {
+  it('as the live line, hangs its spinner in the gutter before the row, then reads present-tense words, time and the chevron', () => {
     render(
       <ChatActivityGroup
         summary='Reading files'
@@ -92,7 +92,13 @@ describe('ChatActivityGroup', () => {
 
     expect(trigger).toHaveAttribute('aria-busy', 'true');
     expect(trigger).toHaveClass('aria-busy:hover:text-muted-foreground');
-    expect(slots).toEqual(['spinner', 'activity-line-label', 'elapsed', 'svg']);
+    expect(slots).toEqual(['activity-line-label', 'elapsed', 'svg']);
+    /* Outside the trigger, which clips what it holds, and out of the row's flow: the words never move for it. */
+    const marker = screen.getByTestId('spinner').parentElement;
+    expect(marker).toHaveAttribute('data-slot', 'activity-marker');
+    expect(marker).toHaveClass('absolute', 'end-full');
+    expect(marker?.parentElement).toHaveAttribute('data-slot', 'chat-row');
+    expect(marker?.parentElement).toHaveClass('relative');
   });
 
   it('holds a preview at the far edge, after the chevron', () => {

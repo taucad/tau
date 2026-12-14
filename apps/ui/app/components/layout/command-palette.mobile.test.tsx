@@ -88,7 +88,7 @@ describe('Commands on a phone', () => {
     expect(field).toHaveClass('h-(--field-search-size)!', 'rounded-full', 'text-ellipsis');
     // The same 44px chrome circle every sheet header ends with, not a text Cancel.
     const close = within(sheet).getByRole('button', { name: 'Close' });
-    expect(close).toHaveClass('max-md:size-(--chrome-size)', 'shrink-0');
+    expect(close).toHaveClass('size-11', 'rounded-full!', 'shrink-0');
     expect(within(sheet).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
     expect(sheet.querySelector('[data-slot=drawer-divider]')).toBeNull();
     // The field's wrapper takes the row's remaining width and may shrink below its content.

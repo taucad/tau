@@ -194,10 +194,10 @@ export const sidebarSearchSurface: MobileSurface = {
       minCount: 1,
     },
     {
-      name: 'Search sheet field (one field height)',
+      name: 'Search sheet field (a header search matches its Close)',
       selector: '[data-slot="command-palette-sheet"] input',
       at: 'phone',
-      height: 36,
+      height: 44,
       minCount: 1,
     },
   ],

@@ -62,8 +62,9 @@ export const ChatTurnGroup = memo(function ({
         </ChatMessageBoundary>
       ))}
       {/* The latest turn's standalone live line: the only place it is drawn, unless the answer's trailing thought or
-       * tool row holds it (`selectLiveLine`). A message that draws nothing yet never takes the line with it. */}
-      {isLast ? <ChatMessagePlanning className='mx-4' /> : null}
+       * tool row holds it (`selectLiveLine`). A message that draws nothing yet never takes the line with it. It sets its
+       * own inset: where the row that takes it over will stand. */}
+      {isLast ? <ChatMessagePlanning /> : null}
       {isLast ? <ChatError className='mx-4' /> : null}
     </div>
   );

@@ -51,10 +51,7 @@ describe('external session host ownership', () => {
   });
   /* A stored marker is read per row: one whose session id does not parse is reported and ends the earlier session's
    * ownership, so its turn's state is read without a session id and a fresh session opens. */
-  it.each([
-    { label: 'empty', unreadable: '' },
-    { label: 'too long', unreadable: 's'.repeat(1025) },
-  ])(
+  it.each([{ label: 'too long', unreadable: 's'.repeat(1025) }])(
     'reads a marker whose session id does not parse ($label) as a fresh session, never the earlier one',
     ({ unreadable }) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -70,6 +67,20 @@ describe('external session host ownership', () => {
       }
     },
   );
+  /* An empty id is the session machine's own mark for a session it never opened: it ends the earlier session's
+   * ownership the same way, and is no unreadable id to report. */
+  it('reads a marker whose session never opened as a fresh session, without a report', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const events = [session('A', 'session-A', 0), session('A', '', 1)];
+      const remembered = externalSessionOf(events, 'grok', { hostId: hostA });
+      expect(remembered).toMatchObject({ agentId: 'grok', hostId: 'A', config: { 'tau.grok.permissions': 'ask' } });
+      expect(remembered).not.toHaveProperty('acpSessionId');
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
   /* Each row stands alone: a later readable session is read as ever, whatever an earlier row held. */
   it('reads a later readable session past an earlier marker that does not parse', () => {
     const events = [session('A', '', 0), session('A', 'session-A', 1)];

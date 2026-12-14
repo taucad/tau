@@ -224,9 +224,10 @@ export const externalSessionOf = (
     const { kind: _kind, runKind: _runKind, acpSessionId: recorded, ...state } = marker;
     /* A marker whose session id does not parse still ends the agent's earlier session here: its turn opened another,
      * so it is read without a session id and the runner opens a fresh one, never resuming the earlier session (the
-     * same rule the ACP runner's handoff keeps). */
+     * same rule the ACP runner's handoff keeps). An empty id is the session machine's own mark for a session it never
+     * opened, so it is read the same way without a report; any other id is one this build reads more strictly. */
     const acpSessionId = acpSessionIdSchema.safeParse(recorded);
-    if (!acpSessionId.success) {
+    if (!acpSessionId.success && recorded !== '') {
       console.warn(
         `[agent-host] The ${agentId} session recorded on message ${message.id} names a session id this build does not read; a fresh session opens.`,
       );

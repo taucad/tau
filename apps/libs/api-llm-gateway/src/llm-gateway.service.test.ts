@@ -5,6 +5,7 @@ import type { FastifyReply } from 'fastify';
 import { LlmGatewayService } from '#llm-gateway.service.js';
 import type { LlmGatewayRelayInput } from '#llm-gateway.service.js';
 import type { ModelInvocationService } from '#model-invocation.types.js';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -24,7 +25,7 @@ describe('LlmGatewayService', () => {
       provider: 'openai-completions',
       body: { model: 'gpt' },
       principalId: 'user',
-      attemptId: 'attempt',
+      attemptId: modelAttemptIdSchema.parse('attempt'),
       reply: reply as unknown as FastifyReply,
       signal: new AbortController().signal,
     });
@@ -43,7 +44,7 @@ describe('LlmGatewayService', () => {
         provider: 'anthropic',
         body: {},
         principalId: 'user',
-        attemptId: 'attempt',
+        attemptId: modelAttemptIdSchema.parse('attempt'),
         reply: reply as unknown as FastifyReply,
         signal: new AbortController().signal,
         ...extra,
@@ -72,7 +73,7 @@ describe('LlmGatewayService', () => {
         provider: 'openai-responses',
         body: { model: 'openai-gpt-6-luna' },
         principalId: 'user',
-        attemptId: 'attempt',
+        attemptId: modelAttemptIdSchema.parse('attempt'),
         reply: reply as unknown as FastifyReply,
         signal: new AbortController().signal,
       }),
@@ -105,7 +106,7 @@ describe('LlmGatewayService', () => {
       provider: 'openai-completions',
       body: { model: 'google-gemini-4-hydrogen' },
       principalId: 'user',
-      attemptId: 'attempt',
+      attemptId: modelAttemptIdSchema.parse('attempt'),
       reply,
       signal: new AbortController().signal,
     });

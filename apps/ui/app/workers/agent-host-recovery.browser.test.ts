@@ -17,7 +17,7 @@ import type {
 import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { disposeOpfsProject, opfsProject, opfsProvider } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { generateCommandId } from '@taucad/agent-host/wire';
 
 afterEach(disposeOpfsProject);
@@ -291,7 +291,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
           chatId: testChatId('chat'),
           runId: testRunId('run'),
           trigger: 'submit',
-          message: { id: 'user', role: 'user', content: 'Hello.' },
+          message: { id: testMessageId('user'), role: 'user', content: 'Hello.' },
         },
       } as const;
       await expect(client.execute(command)).resolves.toMatchObject({ status: 'applied' });

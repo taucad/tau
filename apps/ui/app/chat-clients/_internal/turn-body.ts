@@ -7,7 +7,7 @@ import type { ChatExecutionTarget } from '@taucad/chat/schemas';
 import { modelSupportsInput } from '@taucad/chat';
 import { chatStateMessage, createCachedSystemPromptBlocks } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host';
-import { generateRunId } from '@taucad/agent-host/wire';
+import { generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
 import type { AgentHostClientOptions } from '#services/agent-host-client.js';
 import {
@@ -225,7 +225,7 @@ export const agentHostConfig = (input: {
   const turnContext = [getConversationLogNote(input.chatId), snapshotContext].filter(Boolean).join('\n\n');
   const snapshotMessages: NonNullable<BrowserHostAdmissionConfig['contextMessages']> = [
     {
-      id: `tau:snapshot-context:${input.runId}`,
+      id: messageIdSchema.parse(`tau:snapshot-context:${input.runId}`),
       role: 'user',
       content: turnContext,
       metadata: { tauInternal: { kind: 'snapshot-context', anchorId: input.chatId, pruning: 'replace-by-id' } },

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
 import { ownerWaitOf, sendHostCommand } from '#chat-clients/_internal/host-command.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const start: HostCommand = {
@@ -11,7 +11,7 @@ const start: HostCommand = {
   payload: {
     chatId: testChatId('chat-1'),
     runId: testRunId('gesture-1'),
-    message: { id: 'user-1', role: 'user', content: 'Make a cube' },
+    message: { id: testMessageId('user-1'), role: 'user', content: 'Make a cube' },
     trigger: 'submit',
   },
 };

@@ -40,7 +40,7 @@ import {
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { selectVisibleChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { refusalOfGesture } from '#utils/run-auto-resume-plan.js';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
@@ -360,7 +360,7 @@ const openTab = async (device: Device, chatId: ChatId, options: TabOptions = {})
             chatId,
             runId,
             trigger: 'submit',
-            message: { id: gesture.message.id, role: 'user', content: gesture.message.id },
+            message: { id: testMessageId(gesture.message.id), role: 'user', content: gesture.message.id },
           },
         };
         return {
@@ -419,7 +419,7 @@ const send = (id: string): Extract<ChatTurnGesture, { kind: 'send' }> => ({
 
 const regenerate: ChatTurnGesture = { kind: 'regenerate' };
 
-const edit: ChatTurnGesture = { kind: 'edit', messageId: 'msg_edited', text: 'Edited.' };
+const edit: ChatTurnGesture = { kind: 'edit', messageId: testMessageId('msg_edited'), text: 'Edited.' };
 
 /** The log, read in pages, each one read answer from where the last ended. Every tab reads the same log. */
 const createLog = (chatId: ChatId, ...stores: Store[]) => {
@@ -474,7 +474,7 @@ const approvalRequested = (sequence: number, runId: string) =>
       prompt: 'Write main.geospec.ts?',
       agentId: 'claude',
       context: {
-        toolCall: { toolCallId: `toolu_${runId}`, title: 'Write main.geospec.ts' },
+        toolCall: { toolCallId: testToolCallId(`toolu_${runId}`), title: 'Write main.geospec.ts' },
         options: [
           { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
           { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
@@ -2113,7 +2113,7 @@ describe('TQ2 option C: a refusal with no run shows live in every tab, open or n
     const chatId = testChatId('chat_tq2_seed');
     const device = createDevice();
     const seed: MyUIMessage = {
-      id: 'msg_seed',
+      id: testMessageId('msg_seed'),
       role: 'user',
       parts: [{ type: 'text', text: 'Make a cube' }],
       metadata: { status: 'pending' },
@@ -2429,7 +2429,7 @@ describe('review round 1: the edge cases', () => {
     const chatId = testChatId('chat_review_seed_refused');
     const device = createDevice();
     const seed: MyUIMessage = {
-      id: 'msg_seed',
+      id: testMessageId('msg_seed'),
       role: 'user',
       parts: [{ type: 'text', text: 'Make a cube' }],
       metadata: { status: 'pending' },

@@ -6,7 +6,7 @@ import type { QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-st
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueueMachine } from '@taucad/chat-ui/machines/chat-message-queue.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const specs = import.meta.dirname;
@@ -138,7 +138,7 @@ describe('MessageQueue.tla implementation correspondence', () => {
         chatId: testChatId('chat'),
         runId: one.requestId,
         trigger: 'submit',
-        message: { id: one.id, role: 'user', content: 'one' },
+        message: { id: testMessageId(one.id), role: 'user', content: 'one' },
       },
     } as const;
     await first.update((record) => ({ ...record, items: [{ ...one, command, commandPlacement: 'host:a' }, two] }));
@@ -188,7 +188,7 @@ describe('MessageQueue.tla implementation correspondence', () => {
         chatId: testChatId('chat'),
         runId: queued.requestId,
         trigger: 'submit',
-        message: { id: queued.id, role: 'user', content: 'successor' },
+        message: { id: testMessageId(queued.id), role: 'user', content: 'successor' },
       },
     } as const;
     await open().update((record) => ({

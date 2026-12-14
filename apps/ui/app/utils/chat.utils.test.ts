@@ -18,7 +18,7 @@ import { metaConfig } from '#constants/meta.constants.js';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
 
 const baseMessage = (parts: MyUIMessage['parts']): MyUIMessage => ({
   id: 'msg-1',
@@ -86,9 +86,9 @@ it.each([1, 16, 113])('should converge live, reload and export for 55 calls and 
       type: 'tool-output-update',
       chatId: testChatId('convergence'),
       runId: 'run_1',
-      messageId: 'in-11',
+      messageId: testMessageId('in-11'),
       contentIndex: 0,
-      toolCallId: 'call-11',
+      toolCallId: testToolCallId('call-11'),
       toolName: 'shell',
       output: 'early',
       isError: false,

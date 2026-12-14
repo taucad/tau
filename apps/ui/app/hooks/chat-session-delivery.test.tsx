@@ -11,7 +11,7 @@ import { projectSessionMachine } from '#machines/project-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 const keyProject = routeKeyFixture('project');
@@ -172,7 +172,7 @@ it('should deliver a reply through the retained active session without a sidebar
         payload: {
           chatId: testChatId('mounted'),
           runId: testRunId('run'),
-          message: { id: 'u', role: 'user', content: 'hi' },
+          message: { id: testMessageId('u'), role: 'user', content: 'hi' },
           trigger: 'submit',
         },
       },
@@ -300,7 +300,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
         payload: {
           chatId: testChatId('mounted'),
           runId: testRunId('run'),
-          message: { id: 'u', role: 'user', content: 'hi' },
+          message: { id: testMessageId('u'), role: 'user', content: 'hi' },
           trigger: 'submit',
         },
       },
@@ -340,7 +340,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
         type: 'thinking-start',
         chatId: testChatId('mounted'),
         runId: testRunId('run'),
-        messageId: 'live-a',
+        messageId: testMessageId('live-a'),
         contentIndex: 0,
       });
       deliverLive?.(testChatId('mounted'), {
@@ -348,7 +348,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
         type: 'thinking-delta',
         chatId: testChatId('mounted'),
         runId: testRunId('run'),
-        messageId: 'live-a',
+        messageId: testMessageId('live-a'),
         contentIndex: 0,
         delta: 'Unique mounted held reasoning',
       });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, render as renderBare, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -122,20 +123,32 @@ const partFromEvents = async (events: readonly AgentLogEvent[]): Promise<Dynamic
 
 const listFilesRows = [
   {
-    id: 'm1',
+    id: testMessageId('m1'),
     role: 'tool-input',
-    toolCallId: 'call-1',
+    toolCallId: testToolCallId('call-1'),
     toolName: 'listFiles',
-    call: { toolCallId: 'list-1', kind: 'read', title: 'List files', status: 'pending', nativeName: 'listFiles' },
+    call: {
+      toolCallId: testToolCallId('list-1'),
+      kind: 'read',
+      title: 'List files',
+      status: 'pending',
+      nativeName: 'listFiles',
+    },
     content: { path: '.' },
     metadata: externalMetadata,
   },
   {
-    id: 'm2',
+    id: testMessageId('m2'),
     role: 'tool-output',
-    toolCallId: 'call-1',
+    toolCallId: testToolCallId('call-1'),
     toolName: 'listFiles',
-    call: { toolCallId: 'list-1', kind: 'read', title: 'List files', status: 'completed', nativeName: 'listFiles' },
+    call: {
+      toolCallId: testToolCallId('list-1'),
+      kind: 'read',
+      title: 'List files',
+      status: 'completed',
+      nativeName: 'listFiles',
+    },
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Codex's own `rawOutput` field names.
     content: { formatted_output: 'tau.json\npackage.json', exit_code: 0 },
     isError: false,
@@ -166,15 +179,15 @@ afterEach(cleanup);
  * envelope replaced with the completed facts, then the result row.
  */
 const imageGenerationEvents = (image: JsonObject, result: JsonValue): AgentLogEvent[] => {
-  const call = { toolCallId: 'exec-1', kind: 'other', title: 'Image generation' };
+  const call = { toolCallId: testToolCallId('exec-1'), kind: 'other', title: 'Image generation' };
   const content = [
     { type: 'content', content: { type: 'text', text: 'Revised prompt: a clean relief render' } },
     { type: 'content', content: image },
   ];
   const input = {
-    id: 'g1',
+    id: testMessageId('g1'),
     role: 'tool-input',
-    toolCallId: 'call-g',
+    toolCallId: testToolCallId('call-g'),
     toolName: 'Image generation',
     call: { ...call, status: 'in_progress' },
     content: { id: 'exec-1' },
@@ -186,7 +199,7 @@ const imageGenerationEvents = (image: JsonObject, result: JsonValue): AgentLogEv
       ...base,
       sequence: 2,
       type: 'message.envelope-replaced',
-      messageId: 'g1',
+      messageId: testMessageId('g1'),
       replacement: { ...input, call: { ...call, status: 'completed', content } },
     },
     {
@@ -194,9 +207,9 @@ const imageGenerationEvents = (image: JsonObject, result: JsonValue): AgentLogEv
       sequence: 3,
       type: 'message.appended',
       message: {
-        id: 'g2',
+        id: testMessageId('g2'),
         role: 'tool-output',
-        toolCallId: 'call-g',
+        toolCallId: testToolCallId('call-g'),
         toolName: 'Image generation',
         call: { ...call, status: 'completed', content },
         content: { status: 'completed', revisedPrompt: 'a clean relief render', result, savedPath: '/x/exec-1.png' },
@@ -241,12 +254,12 @@ describe('external tool media', () => {
     const image = { type: 'image', data: 'c2NyZWVu', mimeType: 'image/png' };
     const part = await partFromLog([
       {
-        id: 'b1',
+        id: testMessageId('b1'),
         role: 'tool-input',
-        toolCallId: 'call-b',
+        toolCallId: testToolCallId('call-b'),
         toolName: 'mcp.browser.screenshot',
         call: {
-          toolCallId: 'mcp-1',
+          toolCallId: testToolCallId('mcp-1'),
           kind: 'execute',
           title: 'Browser screenshot',
           status: 'pending',
@@ -256,11 +269,16 @@ describe('external tool media', () => {
         metadata: externalMetadata,
       },
       {
-        id: 'b2',
+        id: testMessageId('b2'),
         role: 'tool-output',
-        toolCallId: 'call-b',
+        toolCallId: testToolCallId('call-b'),
         toolName: 'mcp.browser.screenshot',
-        call: { toolCallId: 'mcp-1', kind: 'execute', title: 'Browser screenshot', status: 'completed' },
+        call: {
+          toolCallId: testToolCallId('mcp-1'),
+          kind: 'execute',
+          title: 'Browser screenshot',
+          status: 'completed',
+        },
         content: {
           result: { content: [image, { type: 'image', data: 'c2Vjb25k', mimeType: 'image/png' }] },
           error: null,
@@ -281,12 +299,12 @@ describe('external tool media', () => {
     const user = userEvent.setup();
     const part = await partFromLog([
       {
-        id: 'r1',
+        id: testMessageId('r1'),
         role: 'tool-input',
-        toolCallId: 'call-r',
+        toolCallId: testToolCallId('call-r'),
         toolName: 'fetch',
         call: {
-          toolCallId: 'fetch-1',
+          toolCallId: testToolCallId('fetch-1'),
           kind: 'fetch',
           title: 'Fetch notes',
           status: 'completed',
@@ -318,12 +336,12 @@ describe('external tool media', () => {
   it('plays audio a call produced', async () => {
     const part = await partFromLog([
       {
-        id: 'a1',
+        id: testMessageId('a1'),
         role: 'tool-input',
-        toolCallId: 'call-a',
+        toolCallId: testToolCallId('call-a'),
         toolName: 'speak',
         call: {
-          toolCallId: 'speak-1',
+          toolCallId: testToolCallId('speak-1'),
           kind: 'other',
           title: 'Speak',
           status: 'completed',
@@ -371,7 +389,7 @@ describe('the external tool-call renderer', () => {
     // Terminal output facts replace transient input facts without losing identity.
     expect(part.toolMetadata).toEqual({
       tau: {
-        toolCallId: 'list-1',
+        toolCallId: testToolCallId('list-1'),
         status: 'completed',
         kind: 'read',
         title: 'List files',
@@ -409,12 +427,12 @@ describe('the external tool-call renderer', () => {
      * carries nothing, so the ACP projection folds it into the result row. */
     const part = await partFromLog([
       {
-        id: 'm3',
+        id: testMessageId('m3'),
         role: 'tool-input',
-        toolCallId: 'call-2',
+        toolCallId: testToolCallId('call-2'),
         toolName: 'applyPatch',
         call: {
-          toolCallId: 'edit-1',
+          toolCallId: testToolCallId('edit-1'),
           kind: 'edit',
           title: 'Editing files',
           status: 'pending',
@@ -424,11 +442,17 @@ describe('the external tool-call renderer', () => {
         metadata: externalMetadata,
       },
       {
-        id: 'm4',
+        id: testMessageId('m4'),
         role: 'tool-output',
-        toolCallId: 'call-2',
+        toolCallId: testToolCallId('call-2'),
         toolName: 'applyPatch',
-        call: { toolCallId: 'edit-1', kind: 'edit', status: 'completed', nativeName: 'applyPatch', content },
+        call: {
+          toolCallId: testToolCallId('edit-1'),
+          kind: 'edit',
+          status: 'completed',
+          nativeName: 'applyPatch',
+          content,
+        },
         content,
         isError: false,
         metadata: externalMetadata,
@@ -449,11 +473,11 @@ describe('the external tool-call renderer', () => {
         ...base,
         type: 'message.appended',
         message: {
-          id: 'terminal-input',
+          id: testMessageId('terminal-input'),
           role: 'tool-input',
-          toolCallId: 'call-terminal',
+          toolCallId: testToolCallId('call-terminal'),
           toolName: 'shell',
-          call: { toolCallId: 'vendor-terminal', status: 'pending', title: 'Starting shell' },
+          call: { toolCallId: testToolCallId('vendor-terminal'), status: 'pending', title: 'Starting shell' },
           content: { command: 'old' },
           metadata: externalMetadata,
         },
@@ -461,13 +485,13 @@ describe('the external tool-call renderer', () => {
       {
         ...base,
         type: 'message.envelope-replaced',
-        messageId: 'terminal-input',
+        messageId: testMessageId('terminal-input'),
         replacement: {
-          id: 'terminal-input',
+          id: testMessageId('terminal-input'),
           role: 'tool-input',
-          toolCallId: 'call-terminal',
+          toolCallId: testToolCallId('call-terminal'),
           toolName: 'shell',
-          call: { toolCallId: 'vendor-terminal', status: 'completed', title: 'Finished shell' },
+          call: { toolCallId: testToolCallId('vendor-terminal'), status: 'completed', title: 'Finished shell' },
           content: { command: 'final' },
           metadata: externalMetadata,
         },
@@ -476,9 +500,9 @@ describe('the external tool-call renderer', () => {
         ...base,
         type: 'message.appended',
         message: {
-          id: 'terminal-output',
+          id: testMessageId('terminal-output'),
           role: 'tool-output',
-          toolCallId: 'call-terminal',
+          toolCallId: testToolCallId('call-terminal'),
           toolName: 'shell',
           content: { stdout: 'done' },
           isError: false,
@@ -492,7 +516,7 @@ describe('the external tool-call renderer', () => {
       input: { command: 'final' },
       output: { stdout: 'done' },
       title: 'Finished shell',
-      toolMetadata: { tau: { toolCallId: 'vendor-terminal', status: 'completed' } },
+      toolMetadata: { tau: { toolCallId: testToolCallId('vendor-terminal'), status: 'completed' } },
     });
   });
 
@@ -500,12 +524,12 @@ describe('the external tool-call renderer', () => {
     const user = userEvent.setup();
     const part = await partFromLog([
       {
-        id: 'm4',
+        id: testMessageId('m4'),
         role: 'tool-input',
-        toolCallId: 'call-3',
+        toolCallId: testToolCallId('call-3'),
         toolName: 'shell',
         call: {
-          toolCallId: 'shell-1',
+          toolCallId: testToolCallId('shell-1'),
           kind: 'execute',
           title: 'openscad main.scad',
           status: 'pending',
@@ -516,12 +540,12 @@ describe('the external tool-call renderer', () => {
         metadata: externalMetadata,
       },
       {
-        id: 'm5',
+        id: testMessageId('m5'),
         role: 'tool-output',
-        toolCallId: 'call-3',
+        toolCallId: testToolCallId('call-3'),
         toolName: 'shell',
         call: {
-          toolCallId: 'shell-1',
+          toolCallId: testToolCallId('shell-1'),
           kind: 'execute',
           status: 'completed',
           nativeName: 'shell',
@@ -551,7 +575,7 @@ describe('the external tool-call renderer', () => {
     renderExternal({
       type: 'dynamic-tool',
       toolName: 'shell',
-      toolCallId: 'call-ok',
+      toolCallId: testToolCallId('call-ok'),
       state: 'output-available',
       input: { command: 'pnpm test' },
       // eslint-disable-next-line @typescript-eslint/naming-convention -- Codex wire output keys.
@@ -568,7 +592,7 @@ describe('the external tool-call renderer', () => {
     renderExternal({
       type: 'dynamic-tool',
       toolName: 'think',
-      toolCallId: 'call-think',
+      toolCallId: testToolCallId('call-think'),
       state: 'output-available',
       input: {},
       output: [{ type: 'content', content: { type: 'text', text: 'The wall is too thin; thicken it to 2 mm.' } }],
@@ -587,20 +611,20 @@ describe('the external tool-call renderer', () => {
     const command = `sed -n '1,240p' ${skills}/cad-openscad/SKILL.md && sed -n '1,280p' ${skills}/geospec-authoring/SKILL.md`;
     const part = await partFromLog([
       {
-        id: 'm-skill',
+        id: testMessageId('m-skill'),
         role: 'tool-input',
-        toolCallId: 'call-skill',
+        toolCallId: testToolCallId('call-skill'),
         toolName: command,
-        call: { toolCallId: 'exec-1', kind: 'execute', title: command, status: 'pending' },
+        call: { toolCallId: testToolCallId('exec-1'), kind: 'execute', title: command, status: 'pending' },
         content: { command, cwd: '/work' },
         metadata: externalMetadata,
       },
       {
-        id: 'm-skill-out',
+        id: testMessageId('m-skill-out'),
         role: 'tool-output',
-        toolCallId: 'call-skill',
+        toolCallId: testToolCallId('call-skill'),
         toolName: command,
-        call: { toolCallId: 'exec-1', kind: 'execute', status: 'completed' },
+        call: { toolCallId: testToolCallId('exec-1'), kind: 'execute', status: 'completed' },
         // eslint-disable-next-line @typescript-eslint/naming-convention -- Codex's own `rawOutput` field names.
         content: { formatted_output: '--- name: cad-openscad', exit_code: 0 },
         isError: false,
@@ -623,20 +647,20 @@ describe('the external tool-call renderer', () => {
     const command = `sed -n '267,322p' '/Tau/acp-skills/6948/.agents/skills/geospec-authoring/api-types.md' && command -v dotnet`;
     const part = await partFromLog([
       {
-        id: 'm-fail',
+        id: testMessageId('m-fail'),
         role: 'tool-input',
-        toolCallId: 'call-fail',
+        toolCallId: testToolCallId('call-fail'),
         toolName: command,
-        call: { toolCallId: 'exec-2', kind: 'execute', title: command, status: 'pending' },
+        call: { toolCallId: testToolCallId('exec-2'), kind: 'execute', title: command, status: 'pending' },
         content: { command, cwd: '/work' },
         metadata: externalMetadata,
       },
       {
-        id: 'm-fail-out',
+        id: testMessageId('m-fail-out'),
         role: 'tool-output',
-        toolCallId: 'call-fail',
+        toolCallId: testToolCallId('call-fail'),
         toolName: command,
-        call: { toolCallId: 'exec-2', kind: 'execute', status: 'failed' },
+        call: { toolCallId: testToolCallId('exec-2'), kind: 'execute', status: 'failed' },
         // eslint-disable-next-line @typescript-eslint/naming-convention -- Codex's own `rawOutput` field names.
         content: { formatted_output: 'GeoSpecMeshIntegrityExpectation: {', exit_code: 1 },
         isError: true,
@@ -662,13 +686,13 @@ describe('the external tool-call renderer', () => {
     const errorText = JSON.stringify({
       errorCode: 'USER_INTERRUPTED',
       message: 'Interrupted by user.',
-      toolCallId: 'call-stop',
+      toolCallId: testToolCallId('call-stop'),
       toolName: command,
     });
     const part: DynamicToolUIPart = {
       type: 'dynamic-tool',
       toolName: command,
-      toolCallId: 'call-stop',
+      toolCallId: testToolCallId('call-stop'),
       state: 'output-error',
       input: { command },
       errorText,
@@ -708,11 +732,11 @@ describe('the external tool-call renderer', () => {
 
     const part = await partFromLog([
       {
-        id: 'm6',
+        id: testMessageId('m6'),
         role: 'tool-input',
-        toolCallId: 'call-4',
+        toolCallId: testToolCallId('call-4'),
         toolName: 'shell',
-        call: { toolCallId: 'shell-2', kind: 'execute', title: hostile, status: 'pending' },
+        call: { toolCallId: testToolCallId('shell-2'), kind: 'execute', title: hostile, status: 'pending' },
         content: {},
         metadata: externalMetadata,
       },
@@ -730,12 +754,12 @@ describe('the external tool-call renderer', () => {
 
     const located = await partFromLog([
       {
-        id: 'm7',
+        id: testMessageId('m7'),
         role: 'tool-input',
-        toolCallId: 'call-5',
+        toolCallId: testToolCallId('call-5'),
         toolName: 'readFile',
         call: {
-          toolCallId: 'read-1',
+          toolCallId: testToolCallId('read-1'),
           kind: 'read',
           title: 'Read file',
           status: 'pending',
@@ -755,12 +779,12 @@ describe('the external tool-call renderer', () => {
 
     const edited = await partFromLog([
       {
-        id: 'm8',
+        id: testMessageId('m8'),
         role: 'tool-input',
-        toolCallId: 'call-6',
+        toolCallId: testToolCallId('call-6'),
         toolName: 'applyPatch',
         call: {
-          toolCallId: 'edit-2',
+          toolCallId: testToolCallId('edit-2'),
           kind: 'edit',
           title: 'Editing files',
           status: 'pending',
@@ -770,11 +794,17 @@ describe('the external tool-call renderer', () => {
         metadata: externalMetadata,
       },
       {
-        id: 'm9',
+        id: testMessageId('m9'),
         role: 'tool-output',
-        toolCallId: 'call-6',
+        toolCallId: testToolCallId('call-6'),
         toolName: 'applyPatch',
-        call: { toolCallId: 'edit-2', kind: 'edit', status: 'completed', nativeName: 'applyPatch', content: diff },
+        call: {
+          toolCallId: testToolCallId('edit-2'),
+          kind: 'edit',
+          status: 'completed',
+          nativeName: 'applyPatch',
+          content: diff,
+        },
         content: diff,
         isError: false,
         metadata: externalMetadata,
@@ -790,11 +820,16 @@ describe('the external tool-call renderer', () => {
 
     const thinkPart = await partFromLog([
       {
-        id: 'm7',
+        id: testMessageId('m7'),
         role: 'tool-input',
-        toolCallId: 'call-5',
+        toolCallId: testToolCallId('call-5'),
         toolName: 'think',
-        call: { toolCallId: 'think-1', kind: 'think', title: 'Consider the fillet radius', status: 'pending' },
+        call: {
+          toolCallId: testToolCallId('think-1'),
+          kind: 'think',
+          title: 'Consider the fillet radius',
+          status: 'pending',
+        },
         content: {},
         metadata: externalMetadata,
       },
@@ -818,7 +853,7 @@ describe('foreign MCP tool calls', () => {
     const part: Record<string, unknown> = {
       type: 'dynamic-tool',
       toolName: name,
-      toolCallId: `call-${name}`,
+      toolCallId: testToolCallId(`call-${name}`),
       state: options.state ?? 'output-available',
       input: options.input ?? {},
       ...(options.state === 'output-error'

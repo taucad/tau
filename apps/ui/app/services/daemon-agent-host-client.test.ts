@@ -4,7 +4,7 @@ import type { AgentChannelClient, AgentLogEvent, HostRunSnapshot } from '@taucad
 import type { CatchUpFrame, ChatId, CommandAnswer, HostCommand, ReadRequest } from '@taucad/agent-host/wire';
 import { createAgentHostClient } from '#services/agent-host-client.js';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
-import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 type FakeChannel = AgentChannelClient & {
   readonly commands: HostCommand[];
@@ -17,7 +17,7 @@ type FakeChannel = AgentChannelClient & {
 const snapshotFor = (chatId: ChatId, runId: string, state: HostRunSnapshot['state']): HostRunSnapshot => ({
   chatId,
   runId,
-  turnId: `turn-${runId}`,
+  turnId: testTurnId(`turn-${runId}`),
   state,
   messages: [],
 });
@@ -175,7 +175,7 @@ describe('createDaemonAgentHostTransport', () => {
           chatId: testChatId('chat-1'),
           runId: testRunId('run-1'),
           trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'Build it.' },
+          message: { id: testMessageId('user-1'), role: 'user', content: 'Build it.' },
           config: {
             systemPrompt: 'admission prompt',
             systemPromptBlocks: [
@@ -225,7 +225,7 @@ describe('createDaemonAgentHostTransport', () => {
         chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
         trigger: 'submit',
-        message: { id: 'user-1', role: 'user', content: 'Build it.' },
+        message: { id: testMessageId('user-1'), role: 'user', content: 'Build it.' },
         config: { agent: { kind: 'acp', id: 'claude-code' }, systemPrompt: 'CAD prompt', toolChoice: 'auto' },
       },
     });

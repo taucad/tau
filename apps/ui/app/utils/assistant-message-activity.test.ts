@@ -28,7 +28,7 @@ import {
 } from '@taucad/chat-ui/utils/tool-outcome';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
 
 type Part = MyUIMessage['parts'][number];
 
@@ -1003,14 +1003,14 @@ describe('desktop in-project turn replay', () => {
   };
 
   const secondRunId = 'req_VW4Q9O77Z8IOFHDu1VK98';
-  const racedToolCallId = 'desktop-e2e-call-5';
+  const racedToolCallId = testToolCallId('desktop-e2e-call-5');
   /* Verbatim shape of the live row the host emits for that call, as
    * `session.ts:573-580` composes it and `agent-host-client.ts` forwards it. */
   const lateToolInputEnd = {
     type: 'tool-input-end',
     chatId: testChatId('chat_31RN18nUqDU3WBOn8v3Bn'),
     runId: secondRunId,
-    messageId: 'ad1ca7df08c1e464962bcf6f697aa3e4',
+    messageId: testMessageId('ad1ca7df08c1e464962bcf6f697aa3e4'),
     contentIndex: 1,
     toolCallId: racedToolCallId,
     toolName: 'create_file',

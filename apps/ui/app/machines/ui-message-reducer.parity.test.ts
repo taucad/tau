@@ -7,6 +7,7 @@
  * SDK oracle this test replaced (git history of this file, T1), never from `reduceChunks` itself.
  */
 
+import { testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -188,8 +189,14 @@ const live = (event: LiveFields): ChatProjectionEvent => ({
 const prestartedPairEvents = (): readonly ChatProjectionEvent[] => {
   const rows = prestartedSkillPairRows();
   const at = (sequence: number): ChatProjectionEvent => batchOf([rows[sequence]], sequence, rows.length);
-  const tool = { runId: 'run_1', messageId: 'step-1', contentIndex: 1, toolCallId: 'skill-b', toolName: 'use_skill' };
-  const text = { runId: 'run_1', messageId: 'step-2', contentIndex: 0 };
+  const tool = {
+    runId: 'run_1',
+    messageId: testMessageId('step-1'),
+    contentIndex: 1,
+    toolCallId: testToolCallId('skill-b'),
+    toolName: 'use_skill',
+  };
+  const text = { runId: 'run_1', messageId: testMessageId('step-2'), contentIndex: 0 };
   return [
     at(0),
     at(1),
@@ -223,24 +230,30 @@ const steeringMidStream = (): readonly ChatProjectionEvent[] => {
   const rows = [
     logRow(0, { type: 'run.lifecycle', state: 'admitted', attempt: 1 }),
     logRow(1, { type: 'run.lifecycle', state: 'running', attempt: 1 }),
-    logRow(2, { type: 'message.appended', message: { id: 'user-1', role: 'user', content: 'Make a cube.' } }),
+    logRow(2, {
+      type: 'message.appended',
+      message: { id: testMessageId('user-1'), role: 'user', content: 'Make a cube.' },
+    }),
     logRow(3, {
       type: 'message.appended',
       message: {
-        id: 'step-1',
+        id: testMessageId('step-1'),
         role: 'assistant',
         content: [{ type: 'text', text: 'Drafting' }],
         metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } },
       },
     }),
-    logRow(4, { type: 'message.appended', message: { id: 'steer:1', role: 'user', content: 'Make it red.' } }),
+    logRow(4, {
+      type: 'message.appended',
+      message: { id: testMessageId('steer:1'), role: 'user', content: 'Make it red.' },
+    }),
     logRow(5, {
       type: 'message.appended',
-      message: { id: 'step-2', role: 'assistant', content: [{ type: 'text', text: 'Red cube.' }] },
+      message: { id: testMessageId('step-2'), role: 'assistant', content: [{ type: 'text', text: 'Red cube.' }] },
     }),
     logRow(6, { type: 'run.lifecycle', state: 'completed', attempt: 1 }),
   ];
-  const text = { runId: 'run_1', messageId: 'step-1', contentIndex: 0 };
+  const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
   const at = (sequence: number): ChatProjectionEvent => batchOf([rows[sequence]], sequence, rows.length);
   return [
     at(0),
@@ -299,10 +312,10 @@ describe('reduceChunks parity with the frozen AI SDK reader answers (T1, T4)', (
    */
   it('should skip and count an output with no call where the SDK throws (D1)', () => {
     const chunks: UIMessageChunk[] = [
-      { type: 'start', messageId: 'm' },
+      { type: 'start', messageId: testMessageId('m') },
       { type: 'text-start', id: 't' },
       { type: 'text-delta', id: 't', delta: 'Before' },
-      { type: 'tool-output-available', toolCallId: 'missing', output: 'x' },
+      { type: 'tool-output-available', toolCallId: testToolCallId('missing'), output: 'x' },
       { type: 'text-delta', id: 'missing-block', delta: 'lost' },
       { type: 'text-delta', id: 't', delta: ' after' },
     ];
@@ -310,7 +323,7 @@ describe('reduceChunks parity with the frozen AI SDK reader answers (T1, T4)', (
 
     expect(ours.skipped).toBe(2);
     expect(ours.message).toEqual({
-      id: 'm',
+      id: testMessageId('m'),
       role: 'assistant',
       parts: [{ type: 'text', text: 'Before after', state: 'streaming' }],
     });

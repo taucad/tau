@@ -11,11 +11,11 @@ import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.j
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentInput, HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
 import type { ChatId } from '@taucad/agent-host/wire';
 
 const chatId = testChatId('chat_anchor');
-const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } };
+const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: testTurnId('user_1') } };
 const running = lifecycleRow(1, 'running');
 
 const facts = (rows: readonly unknown[]): ProjectionBatch =>
@@ -26,7 +26,13 @@ const facts = (rows: readonly unknown[]): ProjectionBatch =>
 
 type Kind = 'text' | 'thinking';
 const block = (kind: Kind = 'text', runId = 'run_1', sourceGeneration = 'host-a') =>
-  ({ chatId, runId, messageId: 'assistant_1', contentIndex: kind === 'text' ? 0 : 1, sourceGeneration }) as const;
+  ({
+    chatId,
+    runId,
+    messageId: testMessageId('assistant_1'),
+    contentIndex: kind === 'text' ? 0 : 1,
+    sourceGeneration,
+  }) as const;
 const start = (kind: Kind = 'text', runId?: string, generation?: string): SourceLiveEvent => ({
   type: kind === 'text' ? 'text-start' : 'thinking-start',
   ...block(kind, runId, generation),
@@ -54,7 +60,7 @@ const checkpointRow = (sequence: number, text: string) =>
   logRow(sequence, {
     type: 'message.appended',
     message: {
-      id: 'assistant_1',
+      id: testMessageId('assistant_1'),
       role: 'assistant',
       content: [{ type: 'text', text }],
       metadata: { tauInternal: { kind: 'stream', streamState: 'checkpoint' } },
@@ -254,9 +260,9 @@ describe('hostAttachment anchored presentation (D6)', () => {
     const tool = {
       chatId,
       runId: 'run_1',
-      messageId: 'assistant_1',
+      messageId: testMessageId('assistant_1'),
       contentIndex: 2,
-      toolCallId: 'call_1',
+      toolCallId: testToolCallId('call_1'),
       toolName: 'edit_file',
       sourceGeneration: 'host-a',
     };

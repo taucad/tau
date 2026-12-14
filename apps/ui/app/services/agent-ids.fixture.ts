@@ -5,8 +5,15 @@
 
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { chatIdSchema, commandIdSchema, runIdSchema } from '@taucad/agent-host/wire';
-import type { ChatId, CommandId, RunId } from '@taucad/agent-host/wire';
+import {
+  chatIdSchema,
+  commandIdSchema,
+  messageIdSchema,
+  runIdSchema,
+  toolCallIdSchema,
+  turnIdSchema,
+} from '@taucad/agent-host/wire';
+import type { ChatId, CommandId, MessageId, RunId, ToolCallId, TurnId } from '@taucad/agent-host/wire';
 
 /** A short, stable tag for a seed too long to keep whole. */
 const tagOf = (seed: string): string => {
@@ -57,3 +64,27 @@ export const runOfStart = (commandId: CommandId): RunId =>
  * @returns The chat id.
  */
 export const testChatId = (name: string): ChatId => chatIdSchema.parse(name);
+
+/**
+ * A message id. A message id is opaque, so a readable name such as `'user-1'` is itself well formed; this parses it.
+ *
+ * @param name - The message's id, such as `'user-1'`.
+ * @returns The message id.
+ */
+export const testMessageId = (name: string): MessageId => messageIdSchema.parse(name);
+
+/**
+ * A turn id: the id of the user message that opened the turn, parsed as the turn id kind.
+ *
+ * @param name - The turn's id, such as `'user-1'`.
+ * @returns The turn id.
+ */
+export const testTurnId = (name: string): TurnId => turnIdSchema.parse(name);
+
+/**
+ * A tool-call id. A tool-call id is opaque, so a readable name such as `'call-1'` is itself well formed; this parses it.
+ *
+ * @param name - The call's id, such as `'call-1'`.
+ * @returns The tool-call id.
+ */
+export const testToolCallId = (name: string): ToolCallId => toolCallIdSchema.parse(name);

@@ -17,7 +17,7 @@ import {
   remoteReadRetryMilliseconds,
 } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentStatus, RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId } from '#services/agent-ids.fixture.js';
 
 const chatId = testChatId('chat_remote');
 const healthy = { historyIntact: true, newerHistory: false, quarantined: false };
@@ -431,7 +431,13 @@ describe('hostAttachment remote live before the placement is known', () => {
 
   it('should show a tail delta larger than the local hold when the projection already holds its run (D5)', async () => {
     const block = 'x'.repeat(70_000);
-    const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };
+    const live = {
+      chatId,
+      runId: 'run_1',
+      messageId: testMessageId('assistant_1'),
+      contentIndex: 0,
+      sourceGeneration: 'host-a',
+    };
     const tail: SourceLiveEvent[] = [
       { type: 'text-start', ...live },
       { type: 'text-delta', ...live, delta: block, offset: 0 },
@@ -557,7 +563,13 @@ describe('hostAttachment remote live before the placement is known', () => {
       },
     };
   };
-  const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };
+  const live = {
+    chatId,
+    runId: 'run_1',
+    messageId: testMessageId('assistant_1'),
+    contentIndex: 0,
+    sourceGeneration: 'host-a',
+  };
 
   it.each(['in the subscribing step', 'a microtask later'] as const)(
     "should show a tail under the host's staging budget whole on a fresh remote attach, sent %s, with no loss",
@@ -592,7 +604,7 @@ describe('hostAttachment remote live before the placement is known', () => {
         logRow(2, {
           runId: 'run_1',
           type: 'message.appended',
-          message: { id: 'assistant_1', role: 'assistant', content: [{ type: 'text', text: block }] },
+          message: { id: testMessageId('assistant_1'), role: 'assistant', content: [{ type: 'text', text: block }] },
         }),
       ],
       'in the subscribing step',

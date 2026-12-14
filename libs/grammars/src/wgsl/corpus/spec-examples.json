@@ -1,0 +1,1016 @@
+{
+  "notice": "This file includes material copied from WebGPU Shading Language, https://www.w3.org/TR/WGSL/ (the code examples of gpuweb/gpuweb wgsl/index.bs). Copyright © 2026 World Wide Web Consortium. https://www.w3.org/copyright/software-license-2023/",
+  "source": "https://github.com/gpuweb/gpuweb/blob/e868a14cc11c83fed872cbae9fefbe1b0a13560a/wgsl/index.bs",
+  "commit": "e868a14cc11c83fed872cbae9fefbe1b0a13560a",
+  "changes": "Extracted from the example blocks; function-scope and type-scope examples are wrapped as the specification's own checker (wgsl/tools/extract-grammar.py) wraps them.",
+  "examples": [
+    {
+      "id": "spec-001-line-304",
+      "line": 304,
+      "heading": "",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // A fragment shader which lights textured geometry with point lights.\n\n    // Lights from a storage buffer binding.\n    struct PointLight {\n      position : vec3f,\n      color : vec3f,\n    }\n\n    struct LightStorage {\n      pointCount : u32,\n      point : array<PointLight>,\n    }\n    @group(0) @binding(0) var<storage> lights : LightStorage;\n\n    // Texture and sampler.\n    @group(1) @binding(0) var baseColorSampler : sampler;\n    @group(1) @binding(1) var baseColorTexture : texture_2d<f32>;\n\n    // Function arguments are values from the vertex shader.\n    @fragment\n    fn fragmentMain(@location(0) worldPos : vec3f,\n                    @location(1) normal : vec3f,\n                    @location(2) uv : vec2f) -> @location(0) vec4f {\n      // Sample the base color of the surface from a texture.\n      let baseColor = textureSample(baseColorTexture, baseColorSampler, uv);\n\n      let N = normalize(normal);\n      var surfaceColor = vec3f(0);\n\n      // Loop over the scene point lights.\n      for (var i = 0u; i < lights.pointCount; i++) {\n        let worldToLight = lights.point[i].position - worldPos;\n        let dist = length(worldToLight);\n        let dir = normalize(worldToLight);\n\n        // Determine the contribution of this light to the surface color.\n        let radiance = lights.point[i].color * (1 / pow(dist, 2));\n        let nDotL = max(dot(N, dir), 0);\n\n        // Accumulate light contribution to the surface color.\n        surfaceColor += baseColor.rgb * radiance * nDotL;\n      }\n\n      // Return the accumulated surface color.\n      return vec4(surfaceColor, baseColor.a);\n    }"
+    },
+    {
+      "id": "spec-002-line-855",
+      "line": 855,
+      "heading": "Range diagnostic filter on texture sampling",
+      "scope": "global",
+      "expectError": false,
+      "program": "  var<private> d: f32;\n  fn helper() -> vec4<f32> {\n    // Disable the derivative_uniformity diagnostic in the\n    // body of the \"if\".\n    if (d < 0.5) @diagnostic(off,derivative_uniformity) {\n      return textureSample(t,s,vec2(0,0));\n    }\n    return vec4(0.0);\n  }"
+    },
+    {
+      "id": "spec-003-line-871",
+      "line": 871,
+      "heading": "Global diagnostic filter for derivative uniformity",
+      "scope": "global",
+      "expectError": false,
+      "program": "  diagnostic(off,derivative_uniformity);\n  var<private> d: f32;\n  fn helper() -> vec4<f32> {\n    if (d < 0.5) {\n      // The derivative_uniformity diagnostic is disabled here\n      // by the global diagnostic filter.\n      return textureSample(t,s,vec2(0,0));\n    } else {\n      // The derivative_uniformity diagnostic is set to 'warning' severity.\n      @diagnostic(warning,derivative_uniformity) {\n        return textureSample(t,s,vec2(0,0));\n      }\n    }\n    return vec4(0.0);\n  }"
+    },
+    {
+      "id": "spec-004-line-1086",
+      "line": 1086,
+      "heading": "Comments",
+      "scope": "global",
+      "expectError": false,
+      "program": "  const f = 1.5; // This is line-ending comment.\n  const g = 2.5; /* This is a block comment\n                  that spans lines.\n                  /* Block comments can nest.\n                   */\n                  But all block comments must terminate.\n                 */"
+    },
+    {
+      "id": "spec-005-line-1121",
+      "line": 1121,
+      "heading": "boolean literals",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const a = true;\n    const b = false;"
+    },
+    {
+      "id": "spec-006-line-1154",
+      "line": 1154,
+      "heading": "decimal integer literals",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const a = 1u;\n    const b = 123;\n    const c = 0;\n    const d = 0i;"
+    },
+    {
+      "id": "spec-007-line-1167",
+      "line": 1167,
+      "heading": "hexadecimal integer literals",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const a = 0x123;\n    const b = 0X123u;\n    const c = 0x3f;"
+    },
+    {
+      "id": "spec-008-line-1204",
+      "line": 1204,
+      "heading": "decimal floating point literals",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const a = 0.e+4f;\n    const b = 01.;\n    const c = .01;\n    const d = 12.34;\n    const f = .0f;\n    const g = 0h;\n    const h = 1e-3;"
+    },
+    {
+      "id": "spec-009-line-1253",
+      "line": 1253,
+      "heading": "hexadecimal floating point literals",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const a = 0xa.fp+2;\n    const b = 0x1P+4f;\n    const c = 0X.3;\n    const d = 0x3p+2h;\n    const e = 0X1.fp-4;\n    const f = 0x3.2p+2h;"
+    },
+    {
+      "id": "spec-010-line-1903",
+      "line": 1903,
+      "heading": "Using hypothetical enable-extensions",
+      "scope": "global",
+      "expectError": true,
+      "program": "    // Enable a hypothetical extension for arbitrary precision floating point types.\n    enable arbitrary_precision_float;\n    enable arbitrary_precision_float; // A redundant enable directive is ok.\n\n    // Enable a hypothetical extension to control the rounding mode.\n    enable rounding_mode;\n\n    // Assuming arbitrary_precision_float enables use of:\n    //    - a type f<E,M>\n    //    - as a type in function return, formal parameters and let-declarations\n    //    - as a value constructor from AbstractFloat\n    //    - operands to division operator: /\n    // Assuming @rounding_mode attribute is enabled by the rounding_mode enable directive.\n    @rounding_mode(round_to_even)\n    fn halve_it(x : f<8, 7>) -> f<8, 7> {\n      let two = f<8, 7>(2);\n      return x / 2; // uses round to even rounding mode.\n    }"
+    },
+    {
+      "id": "spec-011-line-2197",
+      "line": 2197,
+      "heading": "Valid and invalid declarations",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // Valid, user-defined variables can have the same name as a built-in function.\n    var<private> modf: f32 = 0.0;\n\n    // Valid, foo_1 is in scope for the entire program.\n    var<private> foo: f32 = 0.0; // foo_1\n\n    // Valid, bar_1 is in scope for the entire program.\n    var<private> bar: u32 = 0u; // bar_1\n\n    // Valid, my_func_1 is in scope for the entire program.\n    // Valid, foo_2 is in scope until the end of the function.\n    fn my_func(foo: f32) { // my_func_1, foo_2\n      // Any reference to 'foo' resolves to the function parameter.\n\n      // Invalid, modf resolves to the module-scope variable.\n      let res = modf(foo);\n\n      // Invalid, the scope of foo_2 ends at the of the function.\n      var foo: f32; // foo_3\n\n      // Valid, bar_2 is in scope until the end of the function.\n      var bar: u32; // bar_2\n      // References to 'bar' resolve to bar_2\n      {\n        // Valid, foo_4 is in scope until the end of the compound statement.\n        var foo : f32; // foo_4\n\n        // Valid, bar_3 is in scope until the end of the compound statement.\n        var bar: u32; // bar_3\n        // References to 'bar' resolve to bar_3\n\n        // Invalid, bar_4 has the same end scope as bar_3.\n        var bar: i32; // bar_4\n\n        // Valid, i_1 is in scope until the end of the for loop\n        for ( var i: i32 = 0; i < 10; i++ ) { // i_1\n          // Invalid, i_2 has the same end scope as i_1.\n          var i: i32 = 1; // i_2.\n        }\n      }\n\n      // Invalid, bar_5 has the same end scope as bar_2.\n      var bar: u32; // bar_5\n\n      // Valid, later_def, a module scope declaration, is in scope for the entire program.\n      var early_use : i32 = later_def;\n    }\n\n    // Invalid, bar_6 has the same scope as bar_1.\n    var<private> bar: u32 = 1u; // bar_6\n\n    // Invalid, my_func_2 has the same end scope as my_func_1.\n    fn my_func() { } // my_func_2\n\n    // Valid, my_foo_1 is in scope for the entire program.\n    fn my_foo( //my_foo_1\n      // Valid, my_foo_2 is in scope until the end of the function.\n      my_foo: i32 // my_foo_2\n    ) { }\n\n    var<private> later_def : i32 = 1;"
+    },
+    {
+      "id": "spec-012-line-2263",
+      "line": 2263,
+      "heading": "Shadowing predeclared objects",
+      "scope": "global",
+      "expectError": false,
+      "program": "     // This declaration hides the predeclared 'min' built-in function.\n     // Since this declaration is at module-scope, it is in scope over the entire\n     // source.  The built-in function is no longer accessible.\n     fn min() -> u32 { return 0; }\n\n     const rgba8unorm = 12; // This shadows the predeclared 'rgba8unorm' enumerant."
+    },
+    {
+      "id": "spec-013-line-3020",
+      "line": 3020,
+      "heading": "Vector",
+      "scope": "type",
+      "expectError": false,
+      "program": "const type_scope:\n    vec2<f32>  // is a vector of two f32s.\n=\n    vec2<f32>  // is a vector of two f32s.\n()\n;"
+    },
+    {
+      "id": "spec-014-line-3026",
+      "line": 3026,
+      "heading": "Component-wise addition",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    let x : vec3<f32> = a + b; // a and b are vec3<f32>\n    // x[0] = a[0] + b[0]\n    // x[1] = a[1] + b[1]\n    // x[2] = a[2] + b[2]\n}"
+    },
+    {
+      "id": "spec-015-line-3117",
+      "line": 3117,
+      "heading": "Matrix",
+      "scope": "type",
+      "expectError": false,
+      "program": "const type_scope:\n    mat2x3<f32>  // This is a 2 column, 3 row matrix of 32-bit floats.\n                 // Equivalently, it is 2 column vectors of type vec3<f32>.\n=\n    mat2x3<f32>  // This is a 2 column, 3 row matrix of 32-bit floats.\n                 // Equivalently, it is 2 column vectors of type vec3<f32>.\n()\n;"
+    },
+    {
+      "id": "spec-016-line-3264",
+      "line": 3264,
+      "heading": "Example fixed-size array types, non-overridable element count",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // array<f32,8> and array<i32,8> are different types:\n    // different element types\n    var<private> a: array<f32,8>;\n    var<private> b: array<i32,8>;\n    var<private> c: array<i32,8u>;  // array<i32,8> and array<i32,8u> are the same type\n\n    const width = 8;\n    const height = 8;\n\n    // array<i32,8>, array<i32,8u>, and array<i32,width> are the same type.\n    // Their element counts evaluate to 8.\n    var<private> d: array<i32,width>;\n\n    // array<i32,height> and array<i32,width> are the same type.\n    var<private> e: array<i32,width>;\n    var<private> f: array<i32,height>;"
+    },
+    {
+      "id": "spec-017-line-3290",
+      "line": 3290,
+      "heading": "",
+      "scope": "global",
+      "expectError": false,
+      "program": "    override blockSize = 16;\n\n    var<workgroup> odds: array<i32,blockSize>;\n    var<workgroup> evens: array<i32,blockSize>; // Same type\n\n    // None of the following have the same type as 'odds' and 'evens'.\n\n    // Different type: Not the identifier 'blockSize'\n    var<workgroup> evens_0: array<i32,16>;\n    // Different type: Uses arithmetic to express the element count.\n    var<workgroup> evens_1: array<i32,(blockSize * 2 / 2)>;\n    // Different type: Uses parentheses, not just an identifier.\n    var<workgroup> evens_2: array<i32,(blockSize)>;\n\n    // An invalid example, because the overridable element count may only occur\n    // at the outer level.\n    // var<workgroup> both: array<array<i32,blockSize>,2>;\n\n    // An invalid example, because the overridable element count is only\n    // valid for workgroup variables.\n    // var<private> bad_address_space: array<i32,blockSize>;"
+    },
+    {
+      "id": "spec-018-line-3369",
+      "line": 3369,
+      "heading": "Structure",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // A structure with three members.\n    struct Data {\n      a: i32,\n      b: vec2<f32>,\n      c: array<i32,10>, // last comma is optional\n    }\n\n    // Declare a variable storing a value of type Data.\n    var<private> some_data: Data;"
+    },
+    {
+      "id": "spec-019-line-3413",
+      "line": 3413,
+      "heading": "Structure declaration",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct my_struct {\n      a: f32,\n      b: vec4<f32>\n    }"
+    },
+    {
+      "id": "spec-020-line-3422",
+      "line": 3422,
+      "heading": "Structure used to declare a buffer",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // Runtime Array\n    alias RTArr = array<vec4<f32>>;\n    struct S {\n      a: f32,\n      b: f32,\n      data: RTArr\n    }\n    @group(0) @binding(0) var<storage> buffer: S;"
+    },
+    {
+      "id": "spec-021-line-3791",
+      "line": 3791,
+      "heading": "Pointer type",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn my_function(\n      /* 'ptr<function,i32,read_write>' is the type of a pointer value that references\n         memory for keeping an 'i32' value, using memory locations in the 'function'\n         address space.  Here 'i32' is the store type.\n         The implied access mode is 'read_write'.\n         See \"Address Space\" section for defaults. */\n      ptr_int: ptr<function,i32>,\n\n      // 'ptr<private,array<f32,50>,read_write>' is the type of a pointer value that\n      // refers to memory for keeping an array of 50 elements of type 'f32', using\n      // memory locations in the 'private' address space.\n      // Here the store type is 'array<f32,50>'.\n      // The implied access mode is 'read_write'.\n      // See the \"Address space section for defaults.\n      ptr_array: ptr<private, array<f32, 50>>\n    ) { }"
+    },
+    {
+      "id": "spec-022-line-3956",
+      "line": 3956,
+      "heading": "Reading and writing via swizzle views on references",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn swizzle_read_and_write() {\n      var v: vec4u;\n\n      // Same as:  v.y = 1; v.z = 2;\n      // However, the vector is read from memory and written to memory exactly once.\n      v.yz = vec2u(1,2);\n\n      // Same as: let u = vec3(v.a, v.g, v.b);\n      // Expression v.agb is a swizzle view of type swizzle<function,u32,4,3>.\n      // The effective-value-type of a let declaration must be concrete constructible\n      // or a pointer type.  So the swizzle view is automatically converted to vec3u\n      // by invoking the Swizzle View Load Rule.\n      let u = v.agb;\n\n      // Swizzles can be chained.\n      // Same as: v.zy = vec2(99,100);\n      v.yz.yx = vec2(99,100);\n\n      // Applying a single letter on a swizzle view yields a reference\n      // to a scalar component of the underlying vector.\n      // Same as: v.z = 99;\n      v.yz.y = 99;\n\n      // Indexing a swizzle view yields a reference to one of the vector's\n      // components. It acts as if forming a single-letter vector access,\n      // but the index chooses which letter to use from the swizzle name.\n      v.zy[1] = 50; // Same as v.y = 50;\n    }"
+    },
+    {
+      "id": "spec-023-line-3990",
+      "line": 3990,
+      "heading": "Reading and writing via swizzle views on pointers",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // This example assumes support for pointer_composite_access in addition to\n    // swizzle_assignment.\n    requires pointer_composite_access;\n\n    fn swizzle_read_and_write_via_pointer(p: ptr<function,vec4u>) {\n      // Same as:  (*p).y = 1; (*p).z = 2;\n      p.yz = vec2u(1,2);\n\n      // Same as: let u = vec3((*p).a, (*p).g, (*p).b);\n      let u = p.agb;\n\n      // Swizzles can be chained.\n      // Same as: p.zy = vec2(99,100);\n      p.yz.yx = vec2(99,100);\n\n      // A swizzle view can be constructed from a pointer.\n      // Applying a single letter to a swizzle view yields a reference\n      // to a scalar component of the underlying vector.\n      // Same as: (*p).z = 99;\n      p.yz.y = 99;\n\n      // Indexing a swizzle view yields a reference to one of the vector's\n      // components. It acts as if forming a single-letter vector access,\n      // but the index chooses which letter to use from the swizzle name.\n      p.zy[1] = 50; // Same as (*p).y = 50;\n    }"
+    },
+    {
+      "id": "spec-024-line-4022",
+      "line": 4022,
+      "heading": "Invalid swizzle views",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn invalid_swizzle_cases() {\n      var v: vec2u;\n\n      // Invalid: cannot assign to swizzles that repeat components\n      v.xx = vec2u(1,2);\n\n      // Invalid: 'z' is out of bounds for the target vector.\n      v.xz = vec2u(1,2);\n      let u = v.xz;\n\n      // Invalid: Must not mix letter schemes xyzw vs. rgba\n      v.xr = vec2u(1,2);\n\n      // It is not possible to take the address of a swizzle view.\n      // Here, v.xy is a swizzle view (&v,`01`)\n      // The & operator does not apply to swizzle views, so type checking fails.\n      let p = &v.xy;\n    }"
+    },
+    {
+      "id": "spec-025-line-4054",
+      "line": 4054,
+      "heading": "Swizzle writes to different vector components may race",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<workgroup> w: vec4u;\n\n    @compute @workgroup_size(2)\n    fn this_races(@builtin(local_invocation_index) gid: u32) {\n      if (gid == 0) {\n        w.xy = vec2u(0,1);  // Writes the whole vector, races with other invocation.\n      } else {\n        w.zw = vec2u(2,3);  // Writes the whole vector, races with other invocation.\n      }\n    }"
+    },
+    {
+      "id": "spec-026-line-4132",
+      "line": 4132,
+      "heading": "Invalid memory reference still inside a variable",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct Particle {\n       position: vec2f,\n       velocity: vec2f,\n       color_index: i32,\n    }\n\n    @group(0) @binding(0)\n    var<storage,read_write> the_particle: Particle;\n\n    fn particle_velocity_component(p: Particle, i: i32) -> f32 {\n      return the_particle.velocity[i]; // A valid reference when i is 0 or 1.\n    }"
+    },
+    {
+      "id": "spec-027-line-4254",
+      "line": 4254,
+      "heading": "Reference types enable simple use of variables",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @compute @workgroup_size(1)\n    fn main() {\n      // 'i' has reference type ref<function,i32,read_write>\n      // The memory locations for 'i' store the i32 value 0.\n      var i: i32 = 0;\n\n      // 'i + 1' can only match a type rule where the 'i' subexpression is of type i32.\n      // So the expression 'i + 1' has type i32, and at evaluation, the 'i' subexpression\n      // evaluates to the i32 value stored in the memory locations for 'i' at the time\n      // of evaluation.\n      let one: i32 = i + 1;\n\n      // Update the value in the locations referenced by 'i' so they hold the value 2.\n      i = one + 1;\n\n      // Update the value in the locations referenced by 'i' so they hold the value 5.\n      // The evaluation of the right-hand-side occurs before the assignment takes effect.\n      i = i + 3;\n    }"
+    },
+    {
+      "id": "spec-028-line-4278",
+      "line": 4278,
+      "heading": "Returning a reference returns the value loaded via the reference",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<private> age: i32;\n    fn get_age() -> i32 {\n      // The type of the expression in the return statement must be 'i32' since it\n      // must match the declared return type of the function.\n      // The 'age' expression is of type ref<private,i32,read_write>.\n      // Apply the Load Rule, since the store type of the reference matches the\n      // required type of the expression, and no other type rule applies.\n      // The evaluation of 'age' in this context is the i32 value loaded from the\n      // memory locations referenced by 'age' at the time the return statement is\n      // executed.\n      return age;\n    }\n\n    fn caller() {\n      age = 21;\n      // The copy_age constant will get the i32 value 21.\n      let copy_age: i32 = get_age();\n    }"
+    },
+    {
+      "id": "spec-029-line-4308",
+      "line": 4308,
+      "heading": "Using a pointer as a short name for part of a variable",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct Particle {\n      position: vec3<f32>,\n      velocity: vec3<f32>\n    }\n    struct System {\n      active_index: i32,\n      timestep: f32,\n      particles: array<Particle,100>\n    }\n    @group(0) @binding(0) var<storage,read_write> system: System;\n\n    @compute @workgroup_size(1)\n    fn main() {\n      // Form a pointer to a specific Particle in storage memory.\n      let active_particle = &system.particles[system.active_index];\n\n      let delta_position: vec3<f32> = (*active_particle).velocity * system.timestep;\n      let current_position: vec3<f32>  = (*active_particle).position;\n      (*active_particle).position = delta_position + current_position;\n    }"
+    },
+    {
+      "id": "spec-030-line-4333",
+      "line": 4333,
+      "heading": "Using a pointer as a formal parameter",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn add_one(x: ptr<function,i32>) {\n      /* Update the locations for 'x' to contain the next higher integer value,\n         (or to wrap around to the largest negative i32 value).\n         On the left-hand side, unary '*' converts the pointer to a reference that\n         can then be assigned to. It has a read_write access mode, by default.\n         /* On the right-hand side:\n            - Unary '*' converts the pointer to a reference, with a read_write\n              access mode.\n            - The only matching type rule is for addition (+) and requires '*x' to\n              have type i32, which is the store type for '*x'.  So the Load Rule\n              applies and '*x' evaluates to the value stored in the memory for '*x'\n              at the time of evaluation, which is the i32 value for 0.\n            - Add 1 to 0, to produce a final value of 1 for the right-hand side. */\n         Store 1 into the memory for '*x'. */\n      *x = *x + 1;\n    }\n\n    @compute @workgroup_size(1)\n    fn main() {\n      var i: i32 = 0;\n\n      // Modify the contents of 'i' so it will contain 1.\n      // Use unary '&' to get a pointer value for 'i'.\n      // This is a clear signal that the called function has access to the memory\n      // for 'i', and may modify it.\n      add_one(&i);\n      let one: i32 = i;  // 'one' has value 1.\n    }"
+    },
+    {
+      "id": "spec-031-line-4399",
+      "line": 4399,
+      "heading": "Component reference from a composite reference",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct S {\n        age: i32,\n        weight: f32\n    }\n    var<private> person: S;\n    // Elsewhere, 'person' denotes the reference to the memory underlying the variable,\n    // and will have type ref<private,S,read_write>.\n\n    fn f() {\n        var uv: vec2<f32>;\n        // For the remainder of this function body, 'uv' denotes the reference\n        // to the memory underlying the variable, and will have type\n        // ref<function,vec2<f32>,read_write>.\n\n        // Evaluate the left-hand side of the assignment:\n        //   Evaluate 'uv.x' to yield a reference:\n        //   1. First evaluate 'uv', yielding a reference to the memory for\n        //      the 'uv' variable. The result has type ref<function,vec2<f32>,read_write>.\n        //   2. Then apply the '.x' vector access phrase, yielding a reference to\n        //      the memory for the first component of the vector pointed at by the\n        //      reference value from the previous step.\n        //      The result has type ref<function,f32,read_write>.\n        // Evaluating the right-hand side of the assignment yields the f32 value 1.0.\n        // Store the f32 value 1.0 into the storage memory locations referenced by uv.x.\n        uv.x = 1.0;\n\n        // Evaluate the left-hand side of the assignment:\n        //   Evaluate 'uv[1]' to yield a reference:\n        //   1. First evaluate 'uv', yielding a reference to the memory for\n        //      the 'uv' variable. The result has type ref<function,vec2<f32>,read_write>.\n        //   2. Then apply the '[1]' array index phrase, yielding a reference to\n        //      the memory for second component of the vector referenced from\n        //      the previous step.  The result has type ref<function,f32,read_write>.\n        // Evaluating the right-hand side of the assignment yields the f32 value 2.0.\n        // Store the f32 value 2.0 into the storage memory locations referenced by uv[1].\n        uv[1] = 2.0;\n\n        var m: mat3x2<f32>;\n        // When evaluating 'm[2]':\n        // 1. First evaluate 'm', yielding a reference to the memory for\n        //    the 'm' variable. The result has type ref<function,mat3x2<f32>,read_write>.\n        // 2. Then apply the '[2]' array index phrase, yielding a reference to\n        //    the memory for the third column vector pointed at by the reference\n        //    value from the previous step.\n        //    Therefore the 'm[2]' expression has type ref<function,vec2<f32>,read_write>.\n        // The 'let' declaration is for type vec2<f32>, so the declaration\n        // statement requires the initializer to be of type vec2<f32>.\n        // The Load Rule applies (because no other type rule can apply), and\n        // the evaluation of the initializer yields the vec2<f32> value loaded\n        // from the memory locations referenced by 'm[2]' at the time the declaration\n        // is executed.\n        let p_m_col2: vec2<f32> = m[2];\n\n        var A: array<i32,5>;\n        // When evaluating 'A[4]'\n        // 1. First evaluate 'A', yielding a reference to the memory for\n        //    the 'A' variable. The result has type ref<function,array<i32,5>,read_write>.\n        // 2. Then apply the '[4]' array index phrase, yielding a reference to\n        //    the memory for the fifth element of the array referenced by\n        //    the reference value from the previous step.\n        //    The result value has type ref<function,i32,read_write>.\n        // The let-declaration requires the right-hand-side to be of type i32.\n        // The Load Rule applies (because no other type rule can apply), and\n        // the evaluation of the initializer yields the i32 value loaded from\n        // the memory locations referenced by 'A[4]' at the time the declaration\n        // is executed.\n        let A_4_value: i32 = A[4];\n\n        // When evaluating 'person.weight'\n        // 1. First evaluate 'person', yielding a reference to the memory for\n        //    the 'person' variable declared at module scope.\n        //    The result has type ref<private,S,read_write>.\n        // 2. Then apply the '.weight' member access phrase, yielding a reference to\n        //    the memory for the second member of the memory referenced by\n        //    the reference value from the previous step.\n        //    The result has type ref<private,f32,read_write>.\n        // The let-declaration requires the right-hand-side to be of type f32.\n        // The Load Rule applies (because no other type rule can apply), and\n        // the evaluation of the initializer yields the f32 value loaded from\n        // the memory locations referenced by 'person.weight' at the time the\n        // declaration is executed.\n        let person_weight: f32 = person.weight;\n\n        // Alternatively, references can also be formed from pointers using\n        // the same syntax.\n\n        let uv_ptr = &uv;\n        // For the remainder of this function body, 'uv_ptr' denotes a pointer\n        // to the memory underlying 'uv', and will have the type\n        // ptr<function,vec2<f32>,read_write>.\n\n        // Evaluate the left-hand side of the assignment:\n        //   Evaluate '*uv_ptr' to yield a reference:\n        //   1. First evaluate 'uv_ptr', yielding a pointer to the memory for\n        //      the 'uv' variable. The result has type ptr<function,vec2<f32>,read_write>.\n        //   2. Then apply the indirection expression operator, yielding a\n        //      reference to memory for 'uv'.\n        // Evaluating the right-hand side of the assignment yields the vec2<f32> value (1.0, 2.0).\n        // Store the value (1.0, 2.0) into the storage memory locations referenced by uv.\n        *uv_ptr = vec2f(1.0, 2.0);\n\n        // Evaluate the left-hand side of the assignment:\n        //   Evaluate 'uv_ptr.x' to yield a reference:\n        //   1. First evaluate 'uv_ptr', yielding a pointer to the memory for\n        //      the 'uv' variable. The result has type ptr<function,vec2<f32>,read_write>.\n        //   2. Then apply the '.x' vector access phrase, yielding a reference to\n        //      the memory for the first component of the vector pointed at by the\n        //      reference value from the previous step.\n        //      The result has type ref<function,f32,read_write>.\n        // Evaluating the right-hand side of the assignment yields the f32 value 1.0.\n        // Store the f32 value 1.0 into the storage memory locations referenced by uv.x.\n        uv_ptr.x = 1.0;\n\n        // Evaluate the left-hand side of the assignment:\n        //   Evaluate 'uv_ptr[1]' to yield a reference:\n        //   1. First evaluate 'uv_ptr', yielding a pointer to the memory for\n        //      the 'uv' variable. The result has type ptr<function,vec2<f32>,read_write>.\n        //   2. Then apply the '[1]' array index phrase, yielding a reference to\n        //      the memory for second component of the vector referenced from\n        //      the previous step.  The result has type ref<function,f32,read_write>.\n        // Evaluating the right-hand side of the assignment yields the f32 value 2.0.\n        // Store the f32 value 2.0 into the storage memory locations referenced by uv[1].\n        uv_ptr[1] = 2.0;\n\n        let m_ptr = &m;\n        // When evaluating 'm_ptr[2]':\n        // 1. First evaluate 'm_ptr', yielding a pointer to the memory for\n        //    the 'm' variable. The result has type ptr<function,mat3x2<f32>,read_write>.\n        // 2. Then apply the '[2]' array index phrase, yielding a reference to\n        //    the memory for the third column vector pointed at by the reference\n        //    value from the previous step.\n        //    Therefore the 'm[2]' expression has type ref<function,vec2<f32>,read_write>.\n        // The 'let' declaration is for type vec2<f32>, so the declaration\n        // statement requires the initializer to be of type vec2<f32>.\n        // The Load Rule applies (because no other type rule can apply), and\n        // the evaluation of the initializer yields the vec2<f32> value loaded\n        // from the memory locations referenced by 'm[2]' at the time the declaration\n        // is executed.\n        let p_m_col2: vec2<f32> = m_ptr[2];\n\n        let A_ptr = &A;\n        // When evaluating 'A[4]'\n        // 1. First evaluate 'A', yielding a pointer to the memory for\n        //    the 'A' variable. The result has type ptr<function,array<i32,5>,read_write>.\n        // 2. Then apply the '[4]' array index phrase, yielding a reference to\n        //    the memory for the fifth element of the array referenced by\n        //    the reference value from the previous step.\n        //    The result value has type ref<function,i32,read_write>.\n        // The let-declaration requires the right-hand-side to be of type i32.\n        // The Load Rule applies (because no other type rule can apply), and\n        // the evaluation of the initializer yields the i32 value loaded from\n        // the memory locations referenced by 'A[4]' at the time the declaration\n        // is executed.\n        let A_4_value: i32 = A_ptr[4];\n\n        let person_ptr = &person;\n        // When evaluating 'person.weight'\n        // 1. First evaluate 'person_ptr', yielding a pointer to the memory for\n        //    the 'person' variable declared at module scope.\n        //    The result has type ptr<private,S,read_write>.\n        // 2. Then apply the '.weight' member access phrase, yielding a reference to\n        //    the memory for the second member of the memory referenced by\n        //    the reference value from the previous step.\n        //    The result has type ref<private,f32,read_write>.\n        // The let-declaration requires the right-hand-side to be of type f32.\n        // The Load Rule applies (because no other type rule can apply), and\n        // the evaluation of the initializer yields the f32 value loaded from\n        // the memory locations referenced by 'person.weight' at the time the\n        // declaration is executed.\n        let person_weight: f32 = person_ptr.weight;\n    }"
+    },
+    {
+      "id": "spec-032-line-4592",
+      "line": 4592,
+      "heading": "Pointer from a variable",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // Declare a variable in the private address space, for storing an f32 value.\n    var<private> x: f32;\n\n    fn f() {\n        // Declare a variable in the function address space, for storing an i32 value.\n        var y: i32;\n\n        // The name 'x' resolves to the module-scope variable 'x',\n        // and has reference type ref<private,f32,read_write>.\n        // Applying the unary '&' operator converts the reference to a pointer.\n        // The access mode is the same as the access mode of the original variable, so\n        // the fully specified type is ptr<private,f32,read_write>.  But read_write\n        // is the default access mode for function address space, so read_write does not\n        // have to be spelled in this case\n        let x_ptr: ptr<private,f32> = &x;\n\n        // The name 'y' resolves to the function-scope variable 'y',\n        // and has reference type ref<private,i32,read_write>.\n        // Applying the unary '&' operator converts the reference to a pointer.\n        // The access mode defaults to 'read_write'.\n        let y_ptr: ptr<function,i32> = &y;\n\n        // A new variable, distinct from the variable declared at module scope.\n        var x: u32;\n\n        // Here, the name 'x' resolves to the function-scope variable 'x' declared in\n        // the previous statement, and has type ref<function,u32,read_write>.\n        // Applying the unary '&' operator converts the reference to a pointer.\n        // The access mode defaults to 'read_write'.\n        let inner_x_ptr: ptr<function,u32> = &x;\n    }"
+    },
+    {
+      "id": "spec-033-line-5159",
+      "line": 5159,
+      "heading": "Type Alias",
+      "scope": "global",
+      "expectError": false,
+      "program": "    alias Arr = array<i32, 5>;\n\n    alias RTArr = array<vec4<f32>>;\n\n    alias single = f32;     // Declare an alias for f32\n    const pi_approx: single = 3.1415;\n    fn two_pi() -> single {\n      return single(2) * pi_approx;\n    }"
+    },
+    {
+      "id": "spec-034-line-5526",
+      "line": 5526,
+      "heading": "const-declarations at module scope",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const a = 4;                  // AbstractInt with a value of 4.\n    const b : i32 = 4;            // i32 with a value of 4.\n    const c : u32 = 4;            // u32 with a value of 4.\n    const d : f32 = 4;            // f32 with a value of 4.\n    const e = vec3(a, a, a);      // vec3 of AbstractInt with a value of (4, 4, 4).\n    const f = 2.0;                // AbstractFloat with a value of 2.\n    const g = mat2x2(a, f, a, f); // mat2x2 of AbstractFloat with a value of:\n                                  // ((4.0, 2.0), (4.0, 2.0)).\n                                  // The AbstractInt a converts to AbstractFloat.\n                                  // An AbstractFloat cannot convert to AbstractInt.\n    const h = array(a, f, a, f);  // array of AbstractFloat with 4 components:\n                                  // (4.0, 2.0, 4.0, 2.0)."
+    },
+    {
+      "id": "spec-035-line-5576",
+      "line": 5576,
+      "heading": "Module constants, pipeline-overrideable",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @id(0)    override has_point_light: bool = true;  // Algorithmic control\n    @id(1200) override specular_param: f32 = 2.3;     // Numeric control\n    @id(1300) override gain: f32;                     // Must be overridden\n              override width: f32 = 0.0;              // Specified at the API level using\n                                                      // the name \"width\".\n              override depth: f32;                    // Specified at the API level using\n                                                      // the name \"depth\".\n                                                      // Must be overridden.\n              override height = 2 * depth;            // The default value\n                                                      // (if not set at the API level),\n                                                      // depends on another\n                                                      // overridable constant.\n"
+    },
+    {
+      "id": "spec-036-line-5613",
+      "line": 5613,
+      "heading": "let-declared constants at function scope",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    // 'blockSize' denotes the i32 value 1024.\n    let blockSize: i32 = 1024;\n\n    // 'row_size' denotes the u32 value 16u.  The type is inferred.\n    let row_size = 16u;\n}"
+    },
+    {
+      "id": "spec-037-line-5781",
+      "line": 5781,
+      "heading": "Variable initial values",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var i: i32;         // Initial value is 0.  Not recommended style.\n    loop {\n      var twice: i32 = 2 * i;   // Re-evaluated each iteration.\n      i++;\n      if i == 5 { break; }\n    }\n}"
+    },
+    {
+      "id": "spec-038-line-5795",
+      "line": 5795,
+      "heading": "Reading a variable multiple times",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var x: f32 = 1.0;\n    let y = x * x + x + 1;\n}"
+    },
+    {
+      "id": "spec-039-line-5805",
+      "line": 5805,
+      "heading": "Module scope variable declarations",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<private> decibels: f32;\n    var<workgroup> worklist: array<i32,10>;\n\n    struct Params {\n      specular: f32,\n      count: i32\n    }\n\n    // Uniform buffer. Always read-only, and has more restrictive layout rules.\n    @group(0) @binding(2)\n    var<uniform> param: Params;    // A uniform buffer\n\n    // A storage buffer, for reading and writing\n    @group(0) @binding(0)\n    var<storage,read_write> pbuf: array<vec2<f32>>;\n\n    // Textures and samplers are always in \"handle\" space.\n    @group(0) @binding(1)\n    var filter_params: sampler;"
+    },
+    {
+      "id": "spec-040-line-5829",
+      "line": 5829,
+      "heading": "Access modes for buffers",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // Storage buffers\n    @group(0) @binding(0)\n    var<storage,read> buf1: Buffer;       // Can read, cannot write.\n    @group(0) @binding(0)\n    var<storage> buf2: Buffer;            // Can read, cannot write.\n    @group(0) @binding(1)\n    var<storage,read_write> buf3: Buffer; // Can both read and write.\n\n    struct ParamsTable {weight: f32}\n\n    // Uniform buffer. Always read-only, and has more restrictive layout rules.\n    @group(0) @binding(2)\n    var<uniform> params: ParamsTable;     // Can read, cannot write."
+    },
+    {
+      "id": "spec-041-line-5847",
+      "line": 5847,
+      "heading": "Function scope variables and constants",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn f() {\n       var<function> count: u32;  // A variable in function address space.\n       var delta: i32;            // Another variable in the function address space.\n       var sum: f32 = 0.0;        // A function address space variable with initializer.\n       var pi = 3.14159;          // Infer the f32 store type from the initializer.\n    }"
+    },
+    {
+      "id": "spec-042-line-6088",
+      "line": 6088,
+      "heading": "Indeterminate value example",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn fun() {\n       var extracted_values: array<i32,2>;\n       const v = vec2<i32>(0,1);\n\n       for (var i: i32 = 0; i < 2 ; i++) {\n          // A runtime-expression used to index a vector, but outside the\n          // indexing bounds of the vector, produces an indeterminate value\n          // of the vector component type.\n          let extract = v[i+5];\n\n          // Now 'extract' is any value of type i32.\n\n          // Save it for later.\n          extracted_values[i] = extract;\n\n          if extract == extract {\n             // This is always executed\n          }\n          if extract < 2 {\n             // This might be executed, but might not be executed.\n             // Even though the original vector components are 0 and 1,\n             // the extracted value might not be either of those values.\n          }\n       }\n       if extracted_values[0] == extracted_values[1] {\n          // This might be executed, but might not be executed.\n       }\n    }\n\n    fn float_fun(runtime_index: u32) {\n       const v = vec2<f32>(0,1); // A vector of floating point values\n\n       // As in the previous example, 'float_extract' is an indeterminate value.\n       // Since it is a floating point type, it may be a NaN.\n       let float_extract: f32 = v[runtime_index+5];\n\n       if float_extract == float_extract {\n          // This *might not* be executed, because:\n          //  -  'float_extract' may be NaN, and\n          //  -  a NaN is never equal to any other floating point number,\n          //     even another NaN.\n       }\n    }"
+    },
+    {
+      "id": "spec-043-line-6251",
+      "line": 6251,
+      "heading": "",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: vec3<f32> = vec3<f32>(1., 2., 3.);\n    var b: f32 = a.y;          // b = 2.0\n    var c: vec2<f32> = a.bb;   // c = (3.0, 3.0)\n    var d: vec3<f32> = a.zyx;  // d = (3.0, 2.0, 1.0)\n    var e: f32 = a[1];         // e = 2.0\n}"
+    },
+    {
+      "id": "spec-044-line-7755",
+      "line": 7755,
+      "heading": "Operator precedence corner cases",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    let a = x & (y ^ (z | w)); // Invalid: x & y ^ z | w\n    let b = (x + y) << (z >= w); // Invalid: x + y << z >= w\n    let c = x < (y > z); // Invalid: x < y > z\n    let d = x && (y || z); // Invalid: x && y || z\n}"
+    },
+    {
+      "id": "spec-045-line-7906",
+      "line": 7906,
+      "heading": "Assignments",
+      "scope": "global",
+      "expectError": false,
+      "program": "        struct S {\n            age: i32,\n            weight: f32\n        }\n        var<private> person: S;\n\n        fn f() {\n            var a: i32 = 20;\n            a = 30;           // Replace the contents of 'a' with 30.\n\n            person.age = 31;  // Write 31 into the age field of the person variable.\n\n            var uv: vec2<f32>;\n            uv.y = 1.25;      // Place 1.25 into the second component of uv.\n\n            let uv_x_ptr: ptr<function,f32> = &uv.x;\n            *uv_x_ptr = 2.5;  // Place 2.5 into the first component of uv.\n\n            var sibling: S;\n            // Copy the contents of the 'person' variable into the 'sibling' variable.\n            sibling = person;\n        }"
+    },
+    {
+      "id": "spec-046-line-7979",
+      "line": 7979,
+      "heading": "Swizzle assignment order of evaluation",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<private> v: array<vec4u,1>;\n\n    fn update_and_index() -> u32 {\n      v[0] += vec4u(2,4,8,10);\n      return 0;\n    }\n\n    fn update_and_rhs() -> vec2u {\n      v[0].x = 900;\n      v[0].z = 100;\n      return vec2u(55,66);\n    }\n\n    fn eval_order_swizzle_assignment() {\n      v[0] = vec4u(0,0,0,0);\n\n      // 1. Evaluate the pointer p, which evaluates\n      //    the index on the left handside,\n      //    setting v[0] = vec4u(2,4,8,10) as a side effect\n      //    and yielding 0 for the index.\n      // 2. Evaluate the right-hand size, setting\n      //     v[0].x = 900\n      //     v[0].z = 100\n      //    and yielding vec2u(55,66).\n      // 3. The swizzle assignment then updates only v[0].x and v[0].y,\n      //    preserving v[0].z and v[0].w.\n\n      v[update_and_index()].yx = update_and_rhs();\n\n      // Now v[0] equals vec4u(66,55,100,10);\n    }"
+    },
+    {
+      "id": "spec-047-line-8045",
+      "line": 8045,
+      "heading": "Using phony-assignment to throw away an un-needed function result",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<private> counter: i32;\n\n    fn increment_and_yield_previous() -> i32 {\n      let previous = counter;\n      counter = counter + 1;\n      return previous;\n    }\n\n    fn user() {\n      // Increment the counter, but don't use the result.\n      _ = increment_and_yield_previous();\n    }"
+    },
+    {
+      "id": "spec-048-line-8063",
+      "line": 8063,
+      "heading": "Using phony-assignment to occupy bindings without using them",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct BufferContents {\n        counter: atomic<u32>,\n        data: array<vec4<f32>>\n    }\n    @group(0) @binding(0) var<storage> buf: BufferContents;\n    @group(0) @binding(1) var t: texture_2d<f32>;\n    @group(0) @binding(2) var s: sampler;\n\n    @fragment\n    fn shade_it() -> @location(0) vec4<f32> {\n      // Declare that buf, t, and s are part of the shader interface, without\n      // using them for anything.\n      _ = &buf;\n      _ = t;\n      _ = s;\n      return vec4<f32>();\n    }"
+    },
+    {
+      "id": "spec-049-line-8183",
+      "line": 8183,
+      "heading": "Compound assignment",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<private> next_item: i32 = 0;\n\n    fn advance_item() -> i32 {\n       next_item += 1;   // Adds 1 to next_item.\n       return next_item - 1;\n    }\n\n    fn bump_item() {\n      var data: array<f32,10>;\n      next_item = 0;\n      // Adds 5.0 to data[0], calling advance_item() only once.\n      data[advance_item()] += 5.0;\n      // next_item will be 1 here.\n    }\n\n    fn precedence_example() {\n      var value = 1;\n      // The right-hand side of a compound assignment is its own expression.\n      value *= 2 + 3; // Same as value = value * (2 + 3);\n      // 'value' now holds 5.\n    }"
+    },
+    {
+      "id": "spec-050-line-8223",
+      "line": 8223,
+      "heading": "Compound swizzle assignment order of evaluation",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<private> v: array<vec4u,1>;\n\n    fn update_and_index() -> u32 {\n      v[0] += vec4u(2,4,8,10);\n      return 0;\n    }\n\n    fn update_and_rhs() -> vec2u {\n      v[0].x = 900;\n      v[0].z = 100;\n      return vec2u(55,66);\n    }\n\n    fn eval_order_compound_swizzle_assignment() {\n      v[0] = vec4u(0,0,0,0);\n\n      // 1. Evaluate the pointer p, which evaluates\n      //    the index on the left handside,\n      //    setting v[0] = vec4u(2,4,8,10) as a side effect\n      //    and yielding 0 for the index.\n      // 2. The swizzle name is .yx and so IndexList is the list 1,0.\n      //    Perform SwizzleViewRead(p,IndexList),\n      //    yielding view_contents = vec2u(4,2).\n      // 3. Evaluate the right-hand size, setting\n      //     v[0].x = 900\n      //     v[0].z = 100\n      //    and yielding vec2u(55,66).\n      // 4. Compute update vector as\n      //           view_contents + vec2u(55,66)\n      //         = vec2u(4,2) + vec2u(55,66)\n      //         = vec2u(59,68)\n      // 5. The swizzle assignment then updates only v[0].x and v[0].y,\n      //    preserving v[0].z and v[0].w.\n\n      v[update_and_index()].yx += update_and_rhs();\n\n      // Now v[0] equals vec4u(68,59,100,10);\n    }"
+    },
+    {
+      "id": "spec-051-line-8331",
+      "line": 8331,
+      "heading": "Increment and decrement",
+      "scope": "global",
+      "expectError": false,
+      "program": "        fn f() {\n            var a: i32 = 20;\n            a++;\n            // Now a contains 21\n            a--;\n            // Now a contains 20\n        }"
+    },
+    {
+      "id": "spec-052-line-8446",
+      "line": 8446,
+      "heading": "WGSL Switch",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a : i32;\n    let x : i32 = generateValue();\n    switch x {\n      case 0: {      // The colon is optional\n        a = 1;\n      }\n      default {      // The default need not appear last\n        a = 2;\n      }\n      case 1, 2, {   // Multiple selector values can be used\n        a = 3;\n      }\n      case 3, {      // The trailing comma is optional\n        a = 4;\n      }\n      case 4 {\n        a = 5;\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-053-line-8470",
+      "line": 8470,
+      "heading": "WGSL Switch with default combined",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    const c = 2;\n    var a : i32;\n    let x : i32 = generateValue();\n    switch x {\n      case 0: {\n        a = 1;\n      }\n      case 1, c {       // Const-expression can be used in case selectors\n        a = 3;\n      }\n      case 3, default { // The default keyword can be used with other clauses\n        a = 4;\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-054-line-8524",
+      "line": 8524,
+      "heading": "for loop",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    for (var i: i32 = 0; i < 4; i++) {\n      a *= 2;\n    }\n}"
+    },
+    {
+      "id": "spec-055-line-8533",
+      "line": 8533,
+      "heading": "loop",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    var i: i32 = 0;      // <1>\n    loop {\n      if i >= 4 { break; }\n\n      a = a * 2;\n\n      i++;\n    }\n}"
+    },
+    {
+      "id": "spec-056-line-8548",
+      "line": 8548,
+      "heading": "for loop with continue",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    let step: i32 = 1;\n    for (var i: i32 = 0; i < 4; i += step) {\n      if (i % 2 == 0) { continue; }\n      a *= 2;\n    }\n}"
+    },
+    {
+      "id": "spec-057-line-8559",
+      "line": 8559,
+      "heading": "loop with continue",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    var i: i32 = 0;\n    loop {\n      if i >= 4 { break; }\n\n      let step: i32 = 1;\n\n      i = i + step;\n      if i % 2 == 0 { continue; }\n\n      a = a * 2;\n    }\n}"
+    },
+    {
+      "id": "spec-058-line-8576",
+      "line": 8576,
+      "heading": "loop with continue and continuing",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    var i: i32 = 0;\n    loop {\n      if i >= 4 { break; }\n\n      let step: i32 = 1;\n\n      if i % 2 == 0 { continue; }\n\n      a = a * 2;\n\n      continuing {   // <2>\n        i = i + step;\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-059-line-8669",
+      "line": 8669,
+      "heading": "For to Loop transformation, with a condition: before",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    for (var i: i32 = 0; i < 4; i++) {\n      if a == 0 {\n        continue;\n      }\n      a = a + 2;\n    }\n}"
+    },
+    {
+      "id": "spec-060-line-8683",
+      "line": 8683,
+      "heading": "For to Loop transformation, with a condition: after",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    { // Introduce new scope for loop variable i\n      var i: i32 = 0;\n      loop {\n        if !(i < 4) {\n          break;\n        }\n\n        if a == 0 {\n          continue;\n        }\n        a = a + 2;\n\n        continuing {\n          i++;\n        }\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-061-line-8706",
+      "line": 8706,
+      "heading": "For to Loop transformation, without a condition: before",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    for (var i: i32 = 0; ; i++) {\n      if a == 0 {\n        continue;\n      }\n      if i == 4 { break; }\n      a = a + 2;\n    }\n}"
+    },
+    {
+      "id": "spec-062-line-8721",
+      "line": 8721,
+      "heading": "For to Loop transformation, without a condition: after",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    { // Introduce new scope for loop variable i\n      var i: i32 = 0;\n      loop {\n        // Note: Desugaring does not introduce an if clause here.\n\n        if a == 0 {\n          continue;\n        }\n        if i == 4 { break; }\n        a = a + 2;\n\n        continuing {\n          i++;\n        }\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-063-line-8783",
+      "line": 8783,
+      "heading": "WGSL Invalid loop break from a continuing clause",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    var i: i32 = 0;\n    loop {\n      let step: i32 = 1;\n\n      if i % 2 == 0 { continue; }\n\n      a = a * 2;\n\n      continuing {\n        i = i + step;\n        if i >= 4 { break; } // Invalid.  Use break-if instead.\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-064-line-8817",
+      "line": 8817,
+      "heading": "WGSL Valid loop break-if from a continuing clause",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    var a: i32 = 2;\n    var i: i32 = 0;\n    loop {\n      let step: i32 = 1;\n\n      if i % 2 == 0 { continue; }\n\n      a = a * 2;\n\n      continuing {\n        i = i + step;\n        break if i >= 4;\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-065-line-8859",
+      "line": 8859,
+      "heading": "Invalid continue bypasses declaration",
+      "scope": "function",
+      "expectError": true,
+      "program": "fn function_scope() {\n    var i: i32 = 0;\n    loop {\n      if i >= 4 { break; }\n      if i % 2 == 0 { continue; } // <3>\n\n      let step: i32 = 2;\n\n      continuing {\n        i = i + step;\n      }\n    }\n}"
+    },
+    {
+      "id": "spec-066-line-8928",
+      "line": 8928,
+      "heading": "Using the discard statement to throw away a fragment",
+      "scope": "global",
+      "expectError": false,
+      "program": "  @group(0) @binding(0)\n  var<storage, read_write> will_emit_color : u32;\n\n  fn discard_if_shallow(pos: vec4<f32>) {\n    if pos.z < 0.001 {\n      // If this is executed, then the will_emit_color variable will\n      // never be set to 1 because helper invocations will not write\n      // to shared memory.\n      discard;\n    }\n    will_emit_color = 1;\n  }\n\n  @fragment\n  fn main(@builtin(position) coord_in: vec4<f32>)\n    -> @location(0) vec4<f32>\n  {\n    discard_if_shallow(coord_in);\n\n    // Set the value to 1 and emit red, but only if the helper function\n    // did not execute the discard statement.\n    will_emit_color = 1;\n    return vec4<f32>(1.0, 0.0, 0.0, 1.0);\n  }"
+    },
+    {
+      "id": "spec-067-line-9185",
+      "line": 9185,
+      "heading": "Trivially dead code is allowed",
+      "scope": "global",
+      "expectError": true,
+      "program": "    fn simple() -> i32 {\n      var a: i32;\n      return 0;  // Behavior: {Return}\n      a = 1;     // Valid, statically unreachable code.\n                 //   Statement behavior: {Next}\n                 //   Overall behavior (due to sequential statements): {Return}\n      return 2;  // Valid, statically unreachable code. Behavior: {Return}\n    } // Function behavior: {Return}"
+    },
+    {
+      "id": "spec-068-line-9198",
+      "line": 9198,
+      "heading": "Compound statements are supported",
+      "scope": "global",
+      "expectError": true,
+      "program": "    fn nested() -> i32 {\n      var a: i32;\n      {             // The start of a compound statement.\n        a = 2;      // Behavior: {Next}\n        return 1;   // Behavior: {Return}\n      }             // The compound statement as a whole has behavior {Return}\n      a = 1;        // Valid, statically unreachable code.\n                    //   Statement behavior: {Next}\n                    //   Overall behavior (due to sequential statements): {Return}\n      return 2;     // Valid, statically unreachable code. Behavior: {Return}\n    }"
+    },
+    {
+      "id": "spec-069-line-9214",
+      "line": 9214,
+      "heading": "if/then behaves as if there is an empty else",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn if_example() {\n      var a: i32 = 0;\n      loop {\n        if a == 5 {\n          break;      // Behavior: {Break}\n        }             // Behavior of the whole if compound statement: {Break, Next},\n                      //   as the if has an implicit empty else\n        a = a + 1;    // Valid, as the previous statement had \"Next\" in its behavior\n      }\n    }"
+    },
+    {
+      "id": "spec-070-line-9229",
+      "line": 9229,
+      "heading": "if/then/else has the behavior of both sides",
+      "scope": "global",
+      "expectError": true,
+      "program": "    fn if_example() {\n      var a: i32 = 0;\n      loop {\n        if a == 5 {\n          break;      // Behavior: {Break}\n        } else {\n          continue;   // Behavior: {Continue}\n        }             // Behavior of the whole if compound statement: {Break, Continue}\n        a = a + 1;    // Valid, statically unreachable code.\n                      //   Statement behavior: {Next}\n                      //   Overall behavior: {Break, Continue}\n      }\n    }"
+    },
+    {
+      "id": "spec-071-line-9247",
+      "line": 9247,
+      "heading": "if/else if/else behaves like a nested if/else",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn if_example() {\n      var a: i32 = 0;\n      loop {\n        // if e1 s1 else if e2 s2 else s3\n        // is identical to\n        // if e1 else { if e2 s2 else s3 }\n        if a == 5 {\n          break;      // Behavior: {Break}\n        } else if a == 42 {\n          continue;   // Behavior: {Continue}\n        } else {\n          return;     // Behavior {Return}\n        }             // Behavior of the whole if compound statement:\n                      //   {Break, Continue, Return}\n      }               // Behavior of the whole loop compound statement {Next, Return}\n    }                 // Behavior of the whole function {Next}"
+    },
+    {
+      "id": "spec-072-line-9268",
+      "line": 9268,
+      "heading": "Break in switch becomes Next",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn switch_example() {\n      var a: i32 = 0;\n      switch a {\n        default: {\n          break;   // Behavior: {Break}\n        }\n      }            // Behavior: {Next}, as switch replaces Break by Next\n      a = 5;       // Valid, as the previous statement had Next in its behavior\n    }"
+    },
+    {
+      "id": "spec-073-line-9282",
+      "line": 9282,
+      "heading": "Obviously infinite loops",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn invalid_infinite_loop() {\n      loop { }     // Behavior: { }.  Invalid because it's empty.\n    }"
+    },
+    {
+      "id": "spec-074-line-9290",
+      "line": 9290,
+      "heading": "Discard will not terminate a loop",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn invalid_infinite_loop() {\n      loop {\n        discard; // Behavior { Next }.\n      }          // Invalid, behavior of the whole loop is { }.\n    }"
+    },
+    {
+      "id": "spec-075-line-9300",
+      "line": 9300,
+      "heading": "A conditional continue with continuing statement",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn conditional_continue() {\n      var a: i32;\n      loop {\n        if a == 5 { break; } // Behavior: {Break, Next}\n        if a % 2 == 1 {      // Valid, as the previous statement has Next in its behavior\n          continue;          // Behavior: {Continue}\n        }                    // Behavior: {Continue, Next}\n        a = a * 2;           // Valid, as the previous statement has Next in its behavior\n        continuing {         // Valid as the continuing statement has behavior {Next}\n                             //  which does not include any of:\n                             //  {Break, Continue, Return}\n          a = a + 1;\n        }\n      }                      // The loop as a whole has behavior {Next},\n                             //  as it absorbs \"Continue\" and \"Next\",\n                             //  then replaces \"Break\" with \"Next\"\n    }"
+    },
+    {
+      "id": "spec-076-line-9322",
+      "line": 9322,
+      "heading": "A redundant continue with continuing statement",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn redundant_continue_with_continuing() {\n      var a: i32;\n      loop {\n        if a == 5 { break; }\n        continue;   // Valid. This is redundant, branching to the next statement.\n        continuing {\n          a = a + 1;\n        }\n      }\n    }"
+    },
+    {
+      "id": "spec-077-line-9337",
+      "line": 9337,
+      "heading": "A continue at the end of a loop body",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn continue_end_of_loop_body() {\n      for (var i: i32 = 0; i < 5; i++ ) {\n        continue;   // Valid. This is redundant,\n                    //   branching to the end of the loop body.\n      }             // Behavior: {Next},\n                    //   as loops absorb \"Continue\",\n                    //   and \"for\" loops always add \"Next\"\n    }"
+    },
+    {
+      "id": "spec-078-line-9351",
+      "line": 9351,
+      "heading": "return required in functions that have a return type",
+      "scope": "global",
+      "expectError": true,
+      "program": "    fn missing_return () -> i32 {\n      var a: i32 = 0;\n      if a == 42 {\n        return a;       // Behavior: {Return}\n      }                 // Behavior: {Next, Return}\n    }                   // Error: Next is invalid in the body of a\n                        //   function with a return type"
+    },
+    {
+      "id": "spec-079-line-9363",
+      "line": 9363,
+      "heading": "continue must be in a loop",
+      "scope": "global",
+      "expectError": true,
+      "program": "    fn continue_out_of_loop () {\n      var a: i32 = 0;\n      if a > 0  {\n        continue;       // Behavior: {Continue}\n      }                 // Behavior: {Next, Continue}\n    }                   // Error: Continue is invalid in the body of a function"
+    },
+    {
+      "id": "spec-080-line-9406",
+      "line": 9406,
+      "heading": "Static assertion examples",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const x = 1;\n    const y = 2;\n    const_assert x < y; // valid at module-scope.\n    const_assert(y != 0); // parentheses are optional.\n\n    fn foo() {\n      const z = x + y - 2;\n      const_assert z > 0; // valid in functions.\n      let a  = 3;\n      const_assert a != 0; // invalid, the expression must be a const-expression.\n    }"
+    },
+    {
+      "id": "spec-081-line-9492",
+      "line": 9492,
+      "heading": "Simple functions",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // Declare the add_two function.\n    // It has two formal parameters, i and b.\n    // It has a return type of i32.\n    // It has a body with a return statement.\n    fn add_two(i: i32, b: f32) -> i32 {\n      return i + 2;  // A formal parameter is available for use in the body.\n    }\n\n    // A compute shader entry point function, 'main'.\n    // It has no specified return type.\n    // It invokes the add_two function, and captures\n    // the resulting value in the named value 'six'.\n    @compute @workgroup_size(1)\n    fn main() {\n       let six: i32 = add_two(4, 5.0);\n    }"
+    },
+    {
+      "id": "spec-082-line-9583",
+      "line": 9583,
+      "heading": "const-functions",
+      "scope": "global",
+      "expectError": false,
+      "program": "    const first_one = firstLeadingBit(1234 + 4567); // Evaluates to 12\n                                                    // first_one has the type i32, because\n                                                    // firstLeadingBit cannot operate on\n                                                    // AbstractInt\n\n    @id(1) override x : i32;\n    override y = firstLeadingBit(x); // const-expressions can be\n                                     // used in override-expressions.\n                                     // firstLeadingBit(x) is not a\n                                     // const-expression in this context.\n\n    fn foo() {\n      var a : array<i32, firstLeadingBit(257)>; // const-functions can be used in\n                                                // const-expressions if all their\n                                                // parameters are const-expressions.\n    }"
+    },
+    {
+      "id": "spec-083-line-9622",
+      "line": 9622,
+      "heading": "Valid and invalid pointer arguments",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn bar(p : ptr<function, f32>) {\n    }\n\n    fn baz(p : ptr<private, i32>) {\n    }\n\n    fn bar2(p : ptr<function, f32>) {\n      let a = &*&*(p);\n\n      bar(p); // Valid\n      bar(a); // Valid\n    }\n\n    fn baz2(p : ptr<storage, f32>) {\n    }\n\n    struct S {\n      x : i32\n    }\n\n    @group(0) @binding(0)\n    var<storage> ro_storage : f32;\n    @group(0) @binding(1)\n    var<storage, read_write> rw_storage : f32;\n\n    var usable_priv : i32;\n    var unusable_priv : array<i32, 4>;\n    fn foo() {\n      var usable_func : f32;\n      var unusable_func : S;\n      var i32_func : i32;\n\n      let a_priv = &usable_priv;\n      let b_priv = a_priv;\n      let c_priv = &*&usable_priv;\n      let d_priv = &(unusable_priv.x);\n      let e_priv = d_priv;\n\n      let a_func = &usable_func;\n      let b_func = &unusable_func;\n      let c_func = &(*b_func)[0];\n      let d_func = c_func;\n      let e_func = &*a_func;\n\n      baz(&usable_priv); // Valid, address-of a variable.\n      baz(a_priv);       // Valid, effectively address-of a variable.\n      baz(b_priv);       // Valid, effectively address-of a variable.\n      baz(c_priv);       // Valid, effectively address-of a variable.\n      baz(d_priv);       // Valid, memory view has changed.\n      baz(e_priv);       // Valid, memory view has changed.\n      baz(&i32_func);    // Invalid, address space mismatch.\n\n      bar(&usable_func); // Valid, address-of a variable.\n      bar(c_func);       // Valid, memory view has changed.\n      bar(d_func);       // Valid, memory view has changed.\n      bar(e_func);       // Valid, effectively address-of a variable.\n\n      baz2(&ro_storage); // Valid, address-of a variable.\n      baz2(&rw_storage); // Invalid, access mode mismatch.\n    }"
+    },
+    {
+      "id": "spec-084-line-9750",
+      "line": 9750,
+      "heading": "Alias analysis",
+      "scope": "global",
+      "expectError": false,
+      "program": "    var<private> x : i32 = 0;\n\n    fn f1(p1 : ptr<function, i32>, p2 : ptr<function, i32>) {\n      *p1 = *p2;\n    }\n\n    fn f2(p1 : ptr<function, i32>, p2 : ptr<function, i32>) {\n      f1(p1, p2);\n    }\n\n    fn f3() {\n      var a : i32 = 0;\n      f2(&a, &a);  // Invalid. Cannot pass two pointer parameters\n                   // with the same root identifier when one or\n                   // more are written (even by a subfunction).\n    }\n\n    fn f4(p1 : ptr<function, i32>, p2 : ptr<function, i32>) -> i32 {\n      return *p1 + *p2;\n    }\n\n    fn f5() {\n      var a : i32 = 0;\n      let b = f4(&a, &a); // Valid. p1 and p2 in f4 are both only read.\n    }\n\n    fn f6(p : ptr<private, i32>) {\n      x = *p;\n    }\n\n    fn f7(p : ptr<private, i32>) -> i32 {\n      return x + *p;\n    }\n\n    fn f8() {\n      let a = f6(&x); // Invalid. x is written as a global variable and\n                      // read as a parameter.\n      let b = f7(&x); // Valid. x is only read as both a parameter and\n                      // a variable.\n    }"
+    },
+    {
+      "id": "spec-085-line-10364",
+      "line": 10364,
+      "heading": "Entry Point",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @vertex\n    fn vert_main() -> @builtin(position) vec4<f32> {\n      return vec4<f32>(0.0, 0.0, 0.0, 1.0);\n    }\n\n    @fragment\n    fn frag_main(@builtin(position) coord_in: vec4<f32>) -> @location(0) vec4<f32> {\n      return vec4<f32>(coord_in.x, coord_in.y, 0.0, 1.0);\n    }\n\n    @compute @workgroup_size(1)\n    fn comp_main() { }"
+    },
+    {
+      "id": "spec-086-line-10397",
+      "line": 10397,
+      "heading": "workgroup_size Attribute",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @compute @workgroup_size(8,4,1)\n    fn sorter() { }\n\n    @compute @workgroup_size(8u)\n    fn reverser() { }\n\n    // Using an pipeline-overridable constant.\n    @id(42) override block_width = 12u;\n    @compute @workgroup_size(block_width)\n    fn shuffler() { }\n\n    // Error: workgroup_size must be specified on compute shader\n    @compute\n    fn bad_shader() { }"
+    },
+    {
+      "id": "spec-087-line-10647",
+      "line": 10647,
+      "heading": "Declaring built-in values",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct VertexOutput {\n      @builtin(position) my_pos: vec4<f32>,\n      @builtin(clip_distances) my_clip_distances: array<f32, 8>,\n    }\n\n    @vertex\n    fn vs_main(\n      @builtin(vertex_index) my_index: u32,\n      @builtin(instance_index) my_inst_index: u32,\n    ) -> VertexOutput {}\n\n    struct FragmentOutput {\n      @builtin(frag_depth) depth: f32,\n      @builtin(sample_mask) mask_out: u32\n    }\n\n    @fragment\n    fn fs_main(\n      @builtin(front_facing) is_front: bool,\n      @builtin(position) coord: vec4<f32>,\n      @builtin(sample_index) my_sample_index: u32,\n      @builtin(sample_mask) mask_in: u32,\n    ) -> FragmentOutput {}\n\n    @compute @workgroup_size(64)\n    fn cs_main(\n      @builtin(local_invocation_id) local_id: vec3<u32>,\n      @builtin(local_invocation_index) local_index: u32,\n      @builtin(global_invocation_id) global_id: vec3<u32>,\n   ) {}"
+    },
+    {
+      "id": "spec-088-line-11267",
+      "line": 11267,
+      "heading": "Applying location attributes",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct A {\n      @location(0) x: f32,\n      // Despite locations being 16-bytes, x and y cannot share a location\n      @location(1) y: f32\n    }\n\n    // in1 occupies locations 0 and 1.\n    // in2 occupies location 2.\n    // The return value occupies location 0.\n    @fragment\n    fn fragShader(in1: A, @location(2) in2: f32) -> @location(0) vec4<f32> {\n     // ...\n    }"
+    },
+    {
+      "id": "spec-089-line-11287",
+      "line": 11287,
+      "heading": "Mixing builtins and user-defined IO",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // Mixed builtins and user-defined inputs.\n    struct MyInputs {\n      @location(0) x: vec4<f32>,\n      @builtin(front_facing) y: bool,\n      @location(1) @interpolate(flat) z: u32\n    }\n\n    struct MyOutputs {\n      @builtin(frag_depth) x: f32,\n      @location(0) y: vec4<f32>\n    }\n\n    @fragment\n    fn fragShader(in1: MyInputs) -> MyOutputs {\n      // ...\n    }"
+    },
+    {
+      "id": "spec-090-line-11308",
+      "line": 11308,
+      "heading": "Invalid location assignments",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct A {\n      @location(0) x: f32,\n      // Invalid, x and y cannot share a location.\n      @location(0) y: f32\n    }\n\n    struct B {\n      @location(0) x: f32\n    }\n\n    struct C {\n      // Invalid, structures with user-defined IO cannot be nested.\n      b: B\n    }\n\n    struct D {\n      x: vec4<f32>\n    }\n\n    @fragment\n    // Invalid, location cannot be applied to a structure type.\n    fn fragShader1(@location(0) in1: D) {\n      // ...\n    }\n\n    @fragment\n    // Invalid, in1 and in2 cannot share a location.\n    fn fragShader2(@location(0) in1: f32, @location(0) in2: f32) {\n      // ...\n    }\n\n    @fragment\n    // Invalid, location cannot be applied to a structure.\n    fn fragShader3(@location(0) in1: vec4<f32>) -> @location(0) D {\n      // ...\n    }"
+    },
+    {
+      "id": "spec-091-line-11545",
+      "line": 11545,
+      "heading": "number of elements in a simple runtime sized array",
+      "scope": "global",
+      "expectError": false,
+      "program": "@group(0) @binding(1) var<storage> weights: array<f32>;"
+    },
+    {
+      "id": "spec-092-line-11575",
+      "line": 11575,
+      "heading": "number of elements in a complex runtime sized array",
+      "scope": "global",
+      "expectError": false,
+      "program": "struct PointLight {                          //             align(16) size(32)\n  position : vec3f,                          // offset(0)   align(16) size(12)\n  // -- implicit member alignment padding -- // offset(12)            size(4)\n  color : vec3f,                             // offset(16)  align(16) size(12)\n  // -- implicit struct size padding --      // offset(28)            size(4)\n}\n\nstruct LightStorage {                        //             align(16)\n  pointCount : u32,                          // offset(0)   align(4)  size(4)\n  // -- implicit member alignment padding -- // offset(4)             size(12)\n  point : array<PointLight>,                 // offset(16)  align(16) elementsize(32)\n}\n\n@group(0) @binding(1) var<storage> lights : LightStorage;"
+    },
+    {
+      "id": "spec-093-line-11987",
+      "line": 11987,
+      "heading": "Layout of structures using implicit member sizes and alignments",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct A {                                     //             align(8)  size(24)\n        u: f32,                                    // offset(0)   align(4)  size(4)\n        v: f32,                                    // offset(4)   align(4)  size(4)\n        w: vec2<f32>,                              // offset(8)   align(8)  size(8)\n        x: f32                                     // offset(16)  align(4)  size(4)\n        // -- implicit struct size padding --      // offset(20)            size(4)\n    }\n\n    struct B {                                     //             align(16) size(160)\n        a: vec2<f32>,                              // offset(0)   align(8)  size(8)\n        // -- implicit member alignment padding -- // offset(8)             size(8)\n        b: vec3<f32>,                              // offset(16)  align(16) size(12)\n        c: f32,                                    // offset(28)  align(4)  size(4)\n        d: f32,                                    // offset(32)  align(4)  size(4)\n        // -- implicit member alignment padding -- // offset(36)            size(4)\n        e: A,                                      // offset(40)  align(8)  size(24)\n        f: vec3<f32>,                              // offset(64)  align(16) size(12)\n        // -- implicit member alignment padding -- // offset(76)            size(4)\n        g: array<A, 3>,    // element stride 24       offset(80)  align(8)  size(72)\n        h: i32                                     // offset(152) align(4)  size(4)\n        // -- implicit struct size padding --      // offset(156)           size(4)\n    }\n\n    @group(0) @binding(0)\n    var<storage,read_write> storage_buffer: B;"
+    },
+    {
+      "id": "spec-094-line-12017",
+      "line": 12017,
+      "heading": "Layout of structures with explicit member sizes and alignments",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct A {                                     //             align(8)  size(32)\n        u: f32,                                    // offset(0)   align(4)  size(4)\n        v: f32,                                    // offset(4)   align(4)  size(4)\n        w: vec2<f32>,                              // offset(8)   align(8)  size(8)\n        @size(16) x: f32                           // offset(16)  align(4)  size(16)\n    }\n\n    struct B {                                     //             align(16) size(208)\n        a: vec2<f32>,                              // offset(0)   align(8)  size(8)\n        // -- implicit member alignment padding -- // offset(8)             size(8)\n        b: vec3<f32>,                              // offset(16)  align(16) size(12)\n        c: f32,                                    // offset(28)  align(4)  size(4)\n        d: f32,                                    // offset(32)  align(4)  size(4)\n        // -- implicit member alignment padding -- // offset(36)            size(12)\n        @align(16) e: A,                           // offset(48)  align(16) size(32)\n        f: vec3<f32>,                              // offset(80)  align(16) size(12)\n        // -- implicit member alignment padding -- // offset(92)            size(4)\n        g: array<A, 3>,    // element stride 32       offset(96)  align(8)  size(96)\n        h: i32                                     // offset(192) align(4)  size(4)\n        // -- implicit struct size padding --      // offset(196)           size(12)\n    }\n\n    @group(0) @binding(0)\n    var<uniform> uniform_buffer: B;"
+    },
+    {
+      "id": "spec-095-line-12048",
+      "line": 12048,
+      "heading": "Fixed-size array layout examples",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n    // Array where:\n    //   - alignment is 4 = AlignOf(f32)\n    //   - element stride is 4 = roundUp(AlignOf(f32),SizeOf(f32)) = roundUp(4,4)\n    //   - size is 32 = stride * number_of_elements = 4 * 8\n    var small_stride: array<f32, 8>;\n\n    // Array where:\n    //   - alignment is 16 = AlignOf(vec3<f32>) = 16\n    //   - element stride is 16 = roundUp(AlignOf(vec3<f32>), SizeOf(vec3<f32>))\n    //                          = roundUp(16,12)\n    //   - size is 128 = stride * number_of_elements = 16 * 8\n    var bigger_stride: array<vec3<f32>, 8>;\n}"
+    },
+    {
+      "id": "spec-096-line-12065",
+      "line": 12065,
+      "heading": "Runtime-sized array layout examples",
+      "scope": "global",
+      "expectError": false,
+      "program": "    // Array where:\n    //   - alignment is 4 = AlignOf(f32)\n    //   - element stride is 4 = roundUp(AlignOf(f32),SizeOf(f32)) = 4\n    // If B is the effective buffer binding size for the binding on the\n    // draw or dispatch command, the number of elements is:\n    //   N_runtime = floor(B / element stride) = floor(B / 4)\n    @group(0) @binding(0)\n    var<storage> weights: array<f32>;\n\n    // Array where:\n    //   - alignment is 16 = AlignOf(vec3<f32>) = 16\n    //   - element stride is 16 = roundUp(AlignOf(vec3<f32>), SizeOf(vec3<f32>))\n    //                          = roundUp(16,12)\n    // If B is the effective buffer binding size for the binding on the\n    // draw or dispatch command, the number of elements is:\n    //   N_runtime = floor(B / element stride) = floor(B / 16)\n    var<storage> directions: array<vec3<f32>>;"
+    },
+    {
+      "id": "spec-097-line-12278",
+      "line": 12278,
+      "heading": "Satisfying offset requirements for uniform address space",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct S {\n      x: f32\n    }\n    struct Invalid {\n      a: S,\n      b: f32 // invalid: offset between a and b is 4 bytes, but must be at least 16\n    }\n    @group(0) @binding(0) var<uniform> invalid: Invalid;\n\n    struct Valid {\n      a: S,\n      @align(16) b: f32 // valid: offset between a and b is 16 bytes\n    }\n    @group(0) @binding(1) var<uniform> valid: Valid;"
+    },
+    {
+      "id": "spec-098-line-12297",
+      "line": 12297,
+      "heading": "Satisfying stride requirements for uniform address space",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct small_stride {\n      a: array<f32,8> // stride 4\n    }\n    // Invalid, stride must be a multiple of 16\n    @group(0) @binding(0) var<uniform> invalid: small_stride;\n\n    struct wrapped_f32 {\n      @size(16) elem: f32\n    }\n    struct big_stride {\n      a: array<wrapped_f32,8> // stride 16\n    }\n    @group(0) @binding(1) var<uniform> valid: big_stride;     // Valid"
+    },
+    {
+      "id": "spec-099-line-12374",
+      "line": 12374,
+      "heading": "Accessing memory locations",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct S {\n      a : f32,\n      b : u32,\n      c : f32\n    }\n\n    @group(0) @binding(0)\n    var<storage> v : S;\n\n    fn foo() {\n      let x = v.b; // Does not access memory locations for v.a or v.c.\n    }"
+    },
+    {
+      "id": "spec-100-line-12840",
+      "line": 12840,
+      "heading": "pointers in the uniformity analysis",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn foo(p : ptr<function, array<f32, 4>>, i : i32) -> f32 {\n      let p1 = p;\n      var x = i;\n      let p2 = &((*p1)[x]);\n      x = 0;\n      *p2 = 5;\n      return (*p1)[x];\n    }\n\n    // This is the equivalent version of foo for the analysis.\n    fn foo_for_analysis(p : ptr<function, array<f32, 4>>, i : i32) -> f32 {\n      var p_var = *p;            // Introduce variable for p.\n      let p1 = &p_var;           // Use the variable for p1\n      var x = i;\n      let x_tmp1 = x;            // Capture value of x\n      let p2 = &(p_var[x_tmp1]); // Substitute p1's initializer\n      x = 0;\n      *(&(p_var[x_tmp1])) = 5;   // Substitute p2's initializer\n      return (*(&p_var))[x];     // Substitute p1's initializer\n    }"
+    },
+    {
+      "id": "spec-101-line-13727",
+      "line": 13727,
+      "heading": "WGSL invalid textureSample",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @group(0) @binding(0) var t : texture_2d<f32>;\n    @group(0) @binding(1) var s : sampler;\n\n    @fragment\n    fn main(@builtin(position) pos : vec4<f32>) {\n      if (pos.x < 0.5) {\n        // Invalid textureSample function call.\n        _ = textureSample(t, s, pos.xy);\n      }\n    }"
+    },
+    {
+      "id": "spec-102-line-13778",
+      "line": 13778,
+      "heading": "WGSL using function variable",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @group(0) @binding(0) var<storage, read_write> a : i32;\n    @group(0) @binding(1) var<uniform> b : i32;\n\n    @compute @workgroup_size(16,1,1)\n    fn main() {\n      var x : i32;\n      x = a;\n      if x > 0 {\n        // Invalid barrier function call.\n        workgroupBarrier();\n      }\n      x = b;\n      if x < 0 {\n        // Valid barrier function call.\n        storageBarrier();\n      }\n    }"
+    },
+    {
+      "id": "spec-103-line-13819",
+      "line": 13819,
+      "heading": "Invalid composite value WGSL",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct Inputs {\n      // workgroup_id is a uniform built-in value.\n      @builtin(workgroup_id) wgid : vec3<u32>,\n      // local_invocation_index is a non-uniform built-in value.\n      @builtin(local_invocation_index) lid : u32\n    }\n\n    @compute @workgroup_size(16,1,1)\n    fn main(inputs : Inputs) {\n      // This comparison is always uniform,\n      // but the analysis cannot determine that.\n      if inputs.wgid.x == 1 {\n        workgroupBarrier();\n      }\n    }"
+    },
+    {
+      "id": "spec-104-line-13854",
+      "line": 13854,
+      "heading": "Valid alternative WGSL",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @compute @workgroup_size(16,1,1)\n    fn main(@builtin(workgroup_id) wgid : vec3<u32>,\n            @builtin(local_invocation_index) lid : u32) {\n      // The uniformity analysis can now correctly determine this comparison is\n      // always uniform.\n      if wgid.x == 1 {\n        // Valid barrier function call.\n        workgroupBarrier();\n      }\n    }"
+    },
+    {
+      "id": "spec-105-line-13889",
+      "line": 13889,
+      "heading": "Loop uniformity WGSL",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @compute @workgroup_size(16,1,1)\n    fn main(@builtin(local_invocation_index) lid : u32) {\n      for (var i = 0u; i < 10; i++) {\n        workgroupBarrier();\n        if (lid + i) > 7 {\n          break;\n        }\n      }\n    }"
+    },
+    {
+      "id": "spec-106-line-13921",
+      "line": 13921,
+      "heading": "User-defined function call uniformity WGSL",
+      "scope": "global",
+      "expectError": false,
+      "program": "    fn scale(in1 : f32, in2 : f32) -> f32 {\n      let v = in1 / in2;\n      return v;\n    }\n\n    @group(0) @binding(0) var t : texture_2d<f32>;\n    @group(0) @binding(1) var s : sampler;\n\n    @fragment\n    fn main(@builtin(position) pos : vec4<f32>) {\n      let tmp = scale(pos.x, 0.5);\n      if tmp > 1.0 {\n        _ = textureSample(t, s, pos.xy);\n      }\n    }"
+    },
+    {
+      "id": "spec-107-line-15072",
+      "line": 15072,
+      "heading": "Zero-valued structures",
+      "scope": "global",
+      "expectError": false,
+      "program": "    struct Student {\n      grade: i32,\n      GPA: f32,\n      attendance: array<bool,4>\n    }\n\n    fn func() {\n      var s: Student;\n\n      // The zero value for Student\n      s = Student();\n\n      // The same value, written explicitly.\n      s = Student(0, 0.0, array<bool,4>(false, false, false, false));\n\n      // The same value, written with zero-valued members.\n      s = Student(i32(), f32(), array<bool,4>());\n    }"
+    },
+    {
+      "id": "spec-108-line-16138",
+      "line": 16138,
+      "heading": "Getting the number of elements in a runtime-sized array",
+      "scope": "global",
+      "expectError": false,
+      "program": "struct PointLight {\n  position : vec3f,\n  color : vec3f,\n}\n\nstruct LightStorage {\n  pointCount : u32,\n  point : array<PointLight>,\n}\n\n@group(0) @binding(1) var<storage> lights : LightStorage;\n\nfn num_point_lights() -> u32 {\n  return arrayLength( &lights.point );\n}"
+    },
+    {
+      "id": "spec-109-line-16930",
+      "line": 16930,
+      "heading": "frexp usage",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n     // Infers result type\n     let fraction_and_exponent = frexp(1.5);\n     // Sets fraction_only to 0.75\n     let fraction_only = frexp(1.5).fract;\n}"
+    },
+    {
+      "id": "spec-110-line-17018",
+      "line": 17018,
+      "heading": "abstract frexp usage",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n     // Infers result type\n     const fraction_and_exponent = frexp(1.5);\n     // Sets fraction_only to 0.75\n     const fraction_only = frexp(1.5).fract;\n}"
+    },
+    {
+      "id": "spec-111-line-17428",
+      "line": 17428,
+      "heading": "modf usage",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n     // Infers result type\n     let fract_and_whole = modf(1.5);\n     // Sets fract_only to 0.5\n     let fract_only = modf(1.5).fract;\n     // Sets whole_only to 1.0\n     let whole_only = modf(1.5).whole;\n}"
+    },
+    {
+      "id": "spec-112-line-17505",
+      "line": 17505,
+      "heading": "modf abstract usage",
+      "scope": "function",
+      "expectError": false,
+      "program": "fn function_scope() {\n     // Infers result type\n     const fract_and_whole = modf(1.5);\n     // Sets fract_only to 0.5\n     const fract_only = modf(1.5).fract;\n     // Sets whole_only to 1.0\n     const whole_only = modf(1.5).whole;\n}"
+    },
+    {
+      "id": "spec-113-line-18521",
+      "line": 18521,
+      "heading": "Gather components from texels in 2D texture",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @group(0) @binding(0) var t: texture_2d<f32>;\n    @group(0) @binding(1) var dt: texture_depth_2d;\n    @group(0) @binding(2) var s: sampler;\n\n    fn gather_x_components(c: vec2<f32>) -> vec4<f32> {\n      return textureGather(0,t,s,c);\n    }\n    fn gather_y_components(c: vec2<f32>) -> vec4<f32> {\n      return textureGather(1,t,s,c);\n    }\n    fn gather_z_components(c: vec2<f32>) -> vec4<f32> {\n      return textureGather(2,t,s,c);\n    }\n    fn gather_depth_components(c: vec2<f32>) -> vec4<f32> {\n      return textureGather(dt,s,c);\n    }"
+    },
+    {
+      "id": "spec-114-line-18663",
+      "line": 18663,
+      "heading": "Gather depth comparison",
+      "scope": "global",
+      "expectError": false,
+      "program": "    @group(0) @binding(0) var dt: texture_depth_2d;\n    @group(0) @binding(1) var s: sampler;\n\n    fn gather_depth_compare(c: vec2<f32>, depth_ref: f32) -> vec4<f32> {\n      return textureGatherCompare(dt,s,c,depth_ref);\n    }"
+    },
+    {
+      "id": "spec-115-line-20004",
+      "line": 20004,
+      "heading": "Operation of atomic addition as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicAdd(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = old + v;\n  return old;\n}"
+    },
+    {
+      "id": "spec-116-line-20024",
+      "line": 20024,
+      "heading": "Operation of atomic subtraction as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicSub(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = old - v;\n  return old;\n}"
+    },
+    {
+      "id": "spec-117-line-20044",
+      "line": 20044,
+      "heading": "Operation of atomic maximum as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicMax(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = max(old, v);\n  return old;\n}"
+    },
+    {
+      "id": "spec-118-line-20064",
+      "line": 20064,
+      "heading": "Operation of atomic minimum as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicMin(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = min(old, v);\n  return old;\n}"
+    },
+    {
+      "id": "spec-119-line-20084",
+      "line": 20084,
+      "heading": "Operation of atomic bitwise and as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicAnd(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = old & v;\n  return old;\n}"
+    },
+    {
+      "id": "spec-120-line-20104",
+      "line": 20104,
+      "heading": "Operation of atomic bitwise or as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicOr(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = old | v;\n  return old;\n}"
+    },
+    {
+      "id": "spec-121-line-20124",
+      "line": 20124,
+      "heading": "Operation of atomic bitwise xor as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicXor(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = old ^ v;\n  return old;\n}"
+    },
+    {
+      "id": "spec-122-line-20144",
+      "line": 20144,
+      "heading": "Operation of atomic exchange as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicExchange(atomic_ptr: ptr<AS, atomic<T>, read_write>, v : T) -> T {\n  let old = *atomic_ptr;\n  *atomic_ptr = v;\n  return old;\n}"
+    },
+    {
+      "id": "spec-123-line-20182",
+      "line": 20182,
+      "heading": "Operation of atomic compare exchange as a function",
+      "scope": "global",
+      "expectError": false,
+      "program": "// All operations are performed atomically\nfn atomicCompareExchangeWeak(atomic_ptr: ptr<AS, atomic<T>, read_write>, cmp : T, v : T) ->\n  __atomic_compare_exchange_result<T> {\n  let old = *atomic_ptr;\n  // This comparison may spuriously fail.\n  let comparison = old == cmp;\n  if comparison {\n    *atomic_ptr = v;\n  }\n  return __atomic_compare_exchange_result<T>(old, comparison);\n}"
+    },
+    {
+      "id": "spec-124-line-21388",
+      "line": 21388,
+      "heading": "WGSL bufferView usage",
+      "scope": "global",
+      "expectError": false,
+      "program": "  requires buffer_view;\n\n  @group(0) @binding(0) var<storage> in : buffer;\n  @group(0) @binding(1) var<storage, read_write> out : buffer;\n\n  struct S {\n    a : mat3x3f,\n    b : vec2f,\n  }\n\n  fn foo(offsets : array<u32, 4>) {\n    // Read and write some of the data as vec4u.\n    let p1 = bufferView<vec4u>(&in, offsets[0]);\n    *bufferView<vec4u>(&out, offsets[1]) = *p1;\n\n    // Read and write some of the other data via a structure.\n    let p2 = bufferView<array<S, 2>>(&in, offsets[2]);\n    let v = (*p2)[1].a;\n    *bufferView<mat3x3f>(&out, offsets[3]) = v;\n  }"
+    },
+    {
+      "id": "spec-125-line-21564",
+      "line": 21564,
+      "heading": "WGSL bufferArrayView usage",
+      "scope": "global",
+      "expectError": false,
+      "program": "    requires buffer_view;\n\n    const stride = 32;\n    const N = 4;\n    const size = 2048;\n    const_assert stride * N < size;\n\n    struct strided_u32 {\n      @size(stride) a : u32,\n    }\n\n    @group(0) @binding(0) var<uniform> in : buffer<size>;\n    @group(0) @binding(1) var<storage, read_write> out: array<u32, N>;\n\n    fn foo(offset : u32) {\n      // Read a strided array from in and copy it unstrided to out.\n      var tmp : array<u32, N>;\n      let view = bufferArrayView<array<strided_u32>>(&in, offset, stride * N);\n      for (var i = 0; i < N; i++) {\n        tmp[i] = (*view)[i].a;\n      }\n      out = tmp;\n    }"
+    },
+    {
+      "id": "spec-126-line-21616",
+      "line": 21616,
+      "heading": "bufferLength values",
+      "scope": "global",
+      "expectError": false,
+      "program": "    requires buffer_view;\n    requires unrestricted_pointer_parameters;\n\n    @group(0) @binding(0) var<storage> b1 : buffer<2048>;\n    @group(0) @binding(0) var<storage> b2 : buffer<4096>;\n\n    fn foobar(p : ptr<storage, buffer>) -> u32 {\n      return bufferLength(p);\n    }\n    fn bar(p : ptr<storage, buffer<1024>>) -> u32 {\n      return foobar(p);\n    }\n    fn foo(p : ptr<storage, buffer<256>>) -> u32 {\n      return bufferLength(p);\n    }\n\n    @compute @workgroup_size(1)\n    fn main() {\n      let len1 = bufferLength(&b1); // 2048\n      let len2 = bufferLength(&b2); // 4096\n\n      let len3 = foo(&b1); // 256\n      let len4 = foo(&b2); // 256\n\n      let len5 = bar(&b1); // 1024\n      let len6 = bar(&b2); // 1024\n\n      let len7 = foobar(&b1); // 2048\n      let len8 = foobar(&b2); // 4096\n    }"
+    }
+  ]
+}

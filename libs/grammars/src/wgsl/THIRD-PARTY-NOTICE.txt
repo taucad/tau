@@ -1,0 +1,79 @@
+Third-party material in libs/grammars/src/wgsl
+==============================================
+
+WGSL specification (gpuweb/gpuweb)
+----------------------------------
+
+Source:   https://github.com/gpuweb/gpuweb, directory wgsl/
+Revision: e868a14cc11c83fed872cbae9fefbe1b0a13560a (2026-12-08)
+Used in:  wgsl.grammar (derived from wgsl/syntax.bnf and the grammar and token lists of
+          wgsl/index.bs), wgsl-tokens.ts (template list discovery from wgsl/index.bs, nested
+          comment scan after wgsl/grammar/src/scanner.c, reserved words from
+          wgsl/wgsl.reserved.plain) and corpus/spec-examples.json (the code examples of
+          wgsl/index.bs, copied).
+Changes:  the grammar is rewritten in Lezer notation with Tau's node names and a WESL dialect;
+          the algorithms are reimplemented in TypeScript; the examples are extracted, and the
+          function-scope and type-scope ones wrapped, as wgsl/tools/extract-grammar.py does.
+
+The repository's LICENSE.md licenses its documents under the W3C Software and Document License
+and contributions to software under the GPU for the Web 3-Clause BSD License. Both follow, as
+they appear in LICENSE.md at that revision.
+
+This software includes material copied from or derived from WebGPU Shading Language,
+https://www.w3.org/TR/WGSL/. Copyright © 2026 World Wide Web Consortium.
+https://www.w3.org/copyright/software-license-2023/
+
+W3C Software and Document License
+
+By obtaining and/or copying this work, you (the licensee) agree that you have read, understood, and will comply with the following terms and conditions.
+
+Permission to copy, modify, and distribute this work, with or without modification, for any purpose and without fee or royalty is hereby granted, provided that you include the following on ALL copies of the work or portions thereof, including modifications:
+
+The full text of this NOTICE in a location viewable to users of the redistributed or derivative work.
+Any pre-existing intellectual property disclaimers, notices, or terms and conditions. If none exist, the W3C software and document short notice should be included.
+Notice of any changes or modifications, through a copyright statement on the new code or document such as "This software or document includes material copied from or derived from [title and URI of the W3C document]. Copyright © [$year-of-document] World Wide Web Consortium. https://www.w3.org/copyright/software-license-2023/"
+
+THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF ANY USE OF THE SOFTWARE OR DOCUMENT.
+
+The name and trademarks of copyright holders may NOT be used in advertising or publicity pertaining to the work without specific, written prior permission. Title to copyright in this work will at all times remain with copyright holders.
+
+GPU for the Web 3-Clause BSD License
+
+Copyright <YEAR> <COPYRIGHT HOLDER&>
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+   1. Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+
+   2. Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+   3. Neither the name of the copyright holder nor the names of its
+      contributors may be used to endorse or promote products derived from this
+      software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+WESL specification (wgsl-tooling-wg/wesl-spec)
+----------------------------------------------
+
+Source:   https://github.com/wgsl-tooling-wg/wesl-spec
+Revision: 37bf3f3a2164781040e7a42fc6529cb34e2c059b (2026-11-10)
+Used in:  the `wesl` dialect of wgsl.grammar follows the grammar fragments of Imports.md,
+          ConditionalTranslation.md, Visibility.md and ModuleAttributes.md. No text is copied.
+Licence:  MIT OR Apache-2.0 (COPYRIGHT, LICENSE-MIT and LICENSE-APACHE in that repository).
+          Copyright (c) The webgpu-tools Contributors.

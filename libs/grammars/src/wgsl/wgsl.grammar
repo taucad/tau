@@ -1,0 +1,309 @@
+// WGSL (WebGPU Shading Language), with a `wesl` dialect for WESL imports,
+// qualified names, visibility and conditional translation attributes.
+//
+// Derived from the grammar of the WGSL specification: gpuweb/gpuweb `wgsl/syntax.bnf`, the
+// template list discovery algorithm and token lists of `wgsl/index.bs`, and the nested comment
+// logic of `wgsl/grammar/src/scanner.c`, at commit e868a14cc11c83fed872cbae9fefbe1b0a13560a.
+// https://github.com/gpuweb/gpuweb/tree/e868a14cc11c83fed872cbae9fefbe1b0a13560a/wgsl
+//
+// This software includes material copied from or derived from WebGPU Shading Language,
+// https://www.w3.org/TR/WGSL/. Copyright © 2026 World Wide Web Consortium.
+// https://www.w3.org/copyright/software-license-2023/
+// The scanner logic is used under the GPU for the Web 3-Clause BSD License.
+//
+// The `wesl` dialect follows wgsl-tooling-wg/wesl-spec (MIT OR Apache-2.0) `Imports.md`,
+// `ConditionalTranslation.md`, `Visibility.md` and `ModuleAttributes.md` at commit
+// 37bf3f3a2164781040e7a42fc6529cb34e2c059b.
+//
+// Licence texts: THIRD-PARTY-NOTICE.txt beside this file.
+//
+// Tau changes: Lezer rule and node names; the expression rules keep the specification's strata, so
+// mixed operators that WGSL rejects without parentheses are rejected here too; template list
+// delimiters, nested block comments, built-in type names and reserved words come from
+// `wgsl-tokens.ts`.
+//
+// Deliberate supersets, so that an editor keeps its highlighting: reserved words, `__` names and
+// identifiers outside XID parse as names (`InvalidName`); integers may have leading zeros;
+// attribute names and argument counts are not checked; attributes are accepted before `struct`,
+// `alias` and `const` in plain WGSL, as WESL allows.
+
+@dialects { wesl }
+
+@top Module { directive* ImportStatement* ModuleAttribute* declaration* }
+
+directive {
+  DiagnosticDirective { ConditionalAttribute? kw<"diagnostic"> DiagnosticControl ";" } |
+  EnableDirective { ConditionalAttribute? kw<"enable"> commaSep1<ExtensionName> ";" } |
+  RequiresDirective { ConditionalAttribute? kw<"requires"> commaSep1<ExtensionName> ";" }
+}
+
+ExtensionName { contextName }
+
+DiagnosticControl { "(" SeverityName "," DiagnosticRule ","? ")" }
+SeverityName { contextName }
+DiagnosticRule { contextName ("." contextName)? }
+
+// WESL: `import a::b::{c, d as e};`
+ImportStatement { attribute* visibility? weslKw<"import"> relative? (ImportCollection | importPath) ";" }
+relative { weslKw<"package"> "::" | (weslKw<"super"> "::")+ }
+importPath { Namespace "::" (ImportCollection | importPath) | ImportItem | ImportWildcard }
+ImportCollection { "{" commaSep1<importPath> "}" }
+ImportItem { ImportName (weslKw<"as"> ImportName)? }
+ImportName { name }
+ImportWildcard { "*" }
+
+// WESL: `@!wildcardable;`
+ModuleAttribute { moduleAttributeStart AttributeName ArgList? ";" }
+
+visibility { weslKw<"public"> | @extend[@name=private,@dialect=wesl]<identifier, "private"> }
+
+declaration {
+  ";" |
+  ConditionalAttribute GlobalBlock |
+  VariableDeclaration { attribute* visibility? variable ("=" expression)? ";" } |
+  ConstantDeclaration { attribute* visibility? kw<"const"> typedDefinition "=" expression ";" } |
+  OverrideDeclaration { attribute* visibility? kw<"override"> typedDefinition ("=" expression)? ";" } |
+  AliasDeclaration { attribute* visibility? kw<"alias"> TypeDefinition "=" typeSpecifier ";" } |
+  StructDeclaration { attribute* visibility? kw<"struct"> TypeDefinition StructBody } |
+  FunctionDeclaration { attribute* visibility? kw<"fn"> FunctionName ParamList ReturnType? compound } |
+  ConstAssert { ConditionalAttribute? kw<"const_assert"> expression ";" }
+}
+
+GlobalBlock { "{" declaration* "}" }
+
+attribute { Attribute | ConditionalAttribute }
+
+Attribute {
+  "@" AttributeName (!attributeArguments ArgList)? |
+  "@" kw<"const"> |
+  "@" kw<"diagnostic"> DiagnosticControl |
+  "@" namedArguments
+}
+
+namedArguments[@dynamicPrecedence=1] {
+  attributeKw<"builtin"> "(" BuiltinValue ","? ")" |
+  attributeKw<"interpolate"> "(" InterpolationName ("," InterpolationName)? ","? ")"
+}
+
+AttributeName { contextName }
+BuiltinValue { contextName }
+InterpolationName { contextName }
+
+// WESL: `@if(feature)`, `@elif(feature)` and `@else`. The tokenizer only yields these in the dialect.
+ConditionalAttribute { conditionStart ArgList | elseAttribute }
+
+StructBody { "{" commaSep1<StructMember> "}" }
+StructMember { attribute* PropertyDefinition ":" typeSpecifier }
+PropertyDefinition { memberName }
+
+ParamList { "(" commaSep1<Parameter>? ")" }
+Parameter { attribute* VariableDefinition ":" typeSpecifier }
+ReturnType { "->" attribute* typeSpecifier }
+
+variable { kw<"var"> VariableQualifier? typedDefinition }
+VariableQualifier { TemplateStart commaSep1<expression> TemplateEnd }
+typedDefinition { VariableDefinition (":" typeSpecifier)? }
+
+typeSpecifier { qualified<TypeName | BuiltinType> TemplateArgs? }
+TemplateArgs { TemplateStart commaSep1<expression> TemplateEnd }
+
+statement {
+  ";" |
+  compound |
+  IfStatement { attribute* kw<"if"> expression compound (kw<"else"> kw<"if"> expression compound)* (kw<"else"> compound)? } |
+  SwitchStatement { attribute* kw<"switch"> expression attribute* SwitchBody } |
+  LoopStatement { attribute* kw<"loop"> attribute* LoopBody } |
+  ForStatement { attribute* kw<"for"> ForHeader compound } |
+  WhileStatement { attribute* kw<"while"> expression compound } |
+  ReturnStatement { ConditionalAttribute? kw<"return"> expression? ";" } |
+  BreakStatement { ConditionalAttribute? kw<"break"> ";" } |
+  ContinueStatement { ConditionalAttribute? kw<"continue"> ";" } |
+  DiscardStatement { ConditionalAttribute? kw<"discard"> ";" } |
+  ConstAssert { ConditionalAttribute? kw<"const_assert"> expression ";" } |
+  ExpressionStatement { ConditionalAttribute? CallExpression ";" } |
+  ConditionalAttribute? declarationStatement ";" |
+  ConditionalAttribute? updateStatement ";"
+}
+
+// The specification's compound_statement. Attributes stay outside `Block` so its first child is the brace.
+compound { attribute* Block }
+Block { "{" statement* "}" }
+
+SwitchBody { "{" (CaseClause | DefaultClause)+ "}" }
+CaseClause { ConditionalAttribute? kw<"case"> commaSep1<kw<"default"> | expression> ":"? compound }
+DefaultClause { ConditionalAttribute? kw<"default"> ":"? compound }
+
+LoopBody { "{" statement* ContinuingStatement? "}" }
+ContinuingStatement { ConditionalAttribute? kw<"continuing"> attribute* ContinuingBlock }
+ContinuingBlock { "{" statement* BreakIfStatement? "}" }
+BreakIfStatement { ConditionalAttribute? kw<"break"> kw<"if"> expression ";" }
+
+ForHeader {
+  "(" (declarationStatement | updateStatement | CallExpression)? ";" expression? ";"
+  (updateStatement | CallExpression)? ")"
+}
+
+declarationStatement {
+  VariableDeclaration { variable ("=" expression)? } |
+  LetDeclaration { kw<"let"> typedDefinition "=" expression } |
+  ConstantDeclaration { kw<"const"> typedDefinition "=" expression }
+}
+
+updateStatement {
+  AssignmentStatement { (leftHandSide | Phony { "_" }) assignmentOperator expression } |
+  UpdateStatement { leftHandSide ("++" | "--") }
+}
+
+assignmentOperator { "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | ">>=" | "<<=" }
+
+leftHandSide {
+  leftHandPostfix |
+  UnaryExpression { ("*" | "&") leftHandSide }
+}
+
+leftHandPostfix {
+  qualified<VariableName> |
+  ParenthesizedExpression { "(" leftHandSide ")" } |
+  CallExpression |
+  MemberExpression { leftHandPostfix "." PropertyName } |
+  IndexExpression { leftHandPostfix "[" expression "]" }
+}
+
+// The strata below are the specification's: `a + b << c`, `a < b < c`, `a && b || c` and
+// `a & b | c` need parentheses.
+expression { relational | shortCircuitOr | shortCircuitAnd | bitwise }
+
+shortCircuitOr { BinaryExpression { (relational | shortCircuitOr) "||" relational } }
+shortCircuitAnd { BinaryExpression { (relational | shortCircuitAnd) "&&" relational } }
+
+bitwise { bitwiseAnd | bitwiseOr | bitwiseXor }
+bitwiseAnd { BinaryExpression { (unary | bitwiseAnd) "&" unary } }
+bitwiseOr { BinaryExpression { (unary | bitwiseOr) "|" unary } }
+bitwiseXor { BinaryExpression { (unary | bitwiseXor) "^" unary } }
+
+relational {
+  shift |
+  BinaryExpression { shift ("<" | ">" | "<=" | ">=" | "==" | "!=") shift }
+}
+
+shift {
+  additive |
+  BinaryExpression { unary ("<<" | ">>") unary }
+}
+
+additive {
+  multiplicative |
+  BinaryExpression { additive ("+" | "-") multiplicative }
+}
+
+multiplicative {
+  unary |
+  BinaryExpression { multiplicative ("*" | "/" | "%") unary }
+}
+
+unary {
+  postfix |
+  UnaryExpression { ("-" | "!" | "~" | "*" | "&") unary }
+}
+
+postfix {
+  primary |
+  MemberExpression { postfix "." PropertyName } |
+  IndexExpression { postfix "[" expression "]" }
+}
+
+primary {
+  templateElaborated |
+  CallExpression |
+  Integer |
+  Float |
+  kw<"true"> |
+  kw<"false"> |
+  ParenthesizedExpression { "(" expression ")" }
+}
+
+CallExpression { templateElaborated ArgList }
+
+templateElaborated { qualified<VariableName | BuiltinType> TemplateArgs? }
+
+ArgList { "(" commaSep1<expression>? ")" }
+
+// WESL: `tau::sdf::round_box`, `package::util::f`, `super::g`.
+qualified<final> { relative? (Namespace "::")* final }
+Namespace { name | builtinType }
+
+VariableName { name }
+VariableDefinition { name | builtinType }
+FunctionName { name | builtinType }
+TypeName { name }
+TypeDefinition { name | builtinType }
+PropertyName { memberName }
+BuiltinType { builtinType }
+InvalidName { invalidName }
+
+name { identifier | InvalidName }
+memberName { identifier | builtinType | InvalidName }
+// Context-dependent names (attributes, built-in values, extensions, diagnostics) are not identifiers.
+contextName { identifier | builtinType | invalidName }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+weslKw<term> { @specialize[@name={term},@dialect=wesl]<identifier, term> }
+attributeKw<term> { @extend[@name={term}]<identifier, term> }
+
+commaSep1<term> { term ("," term)* ","? }
+
+@skip { whitespace | LineComment | DocComment | BlockComment }
+
+@precedence { attributeArguments }
+
+@external tokens blockComment from "#wgsl/wgsl-tokens.js" { BlockComment[isolate] }
+
+@external tokens contextTokens from "#wgsl/wgsl-tokens.js" {
+  TemplateStart[closedBy="TemplateEnd"],
+  TemplateEnd[openedBy="TemplateStart"],
+  conditionStart,
+  elseAttribute,
+  moduleAttributeStart
+}
+
+@external specialize {identifier} specializeIdentifier from "#wgsl/wgsl-tokens.js" { builtinType, invalidName }
+
+@tokens {
+  // Pattern_White_Space, the specification's blankspace.
+  whitespace { $[ \t\n\u{b}\u{c}\r\u{85}\u{200e}\u{200f}\u{2028}\u{2029}]+ }
+
+  DocComment[isolate] { "///" ![\n\u{b}\u{c}\r\u{85}\u{2028}\u{2029}]* }
+  LineComment[isolate] { "//" ![\n\u{b}\u{c}\r\u{85}\u{2028}\u{2029}]* }
+
+  // A superset of XID_Start and XID_Continue; `specializeIdentifier` rejects what is not an identifier.
+  identifierStart { $[A-Za-z\u{a1}-\u{167f}\u{1681}-\u{1fff}\u{2010}-\u{2027}\u{202a}-\u{202e}\u{2030}-\u{205e}\u{2061}-\u{2fff}\u{3001}-\u{fefe}\u{ff00}-\u{10ffff}] }
+  identifierChar { identifierStart | $[0-9_] }
+  identifier { identifierStart identifierChar* | "_" identifierChar+ }
+
+  hex { $[0-9A-Fa-f] }
+  exponent { $[eE] $[+\-]? @digit+ }
+  hexExponent { $[pP] $[+\-]? @digit+ $[fh]? }
+
+  Integer { @digit+ $[iu]? | "0" $[xX] hex+ $[iu]? }
+
+  Float {
+    @digit+ $[fh] |
+    @digit* "." @digit+ exponent? $[fh]? |
+    @digit+ "." @digit* exponent? $[fh]? |
+    @digit+ exponent $[fh]? |
+    "0" $[xX] (hex* "." hex+ | hex+ "." hex*) hexExponent? |
+    "0" $[xX] hex+ hexExponent
+  }
+
+  @precedence { DocComment, LineComment, "/" }
+  @precedence { Float, Integer, "." }
+  @precedence { identifier, "_" }
+
+  "(" ")" "{" "}" "[" "]"
+  "," ";" ":" "." "::"[@dialect=wesl] "->" "@" "_"
+  "=" "+=" "-=" "*=" "/=" "%=" "&=" "|=" "^=" ">>=" "<<=" "++" "--"
+  "+" "-" "*" "/" "%" "&" "|" "^" "~" "!" "&&" "||"
+  "<" ">" "<=" ">=" "==" "!=" "<<" ">>"
+}
+
+@detectDelim

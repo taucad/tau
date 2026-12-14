@@ -209,8 +209,9 @@ const isRefusedLegacyChatId = (value: unknown): boolean =>
  * Whether an item failed to read only because its delivery names a chat by an id an earlier build accepted and the
  * agent host no longer does (one queued before chats had their own id kind, refused rather than migrated, OQ-B5). Such
  * a send can never be delivered, so it is set aside like an earlier build's send instead of refusing every item beside
- * it. A chat id no earlier build could have written, such as one a newer build accepts, is not read as one: that item
- * refuses the whole file.
+ * it. Only a chat id the earlier format accepted and this kind refuses is set aside; any other chat id fault (empty,
+ * path-like, not a string, or beside another fault) refuses the whole file. A newer build that widens the chat id kind
+ * may accept an id this build sets aside, so that widening must re-read the file's `setAside` list.
  */
 const namesNoChat = (entry: unknown, error: z.ZodError): boolean =>
   error.issues.every((issue) => {
@@ -227,9 +228,9 @@ const namesNoChat = (entry: unknown, error: z.ZodError): boolean =>
 /**
  * Read the saved file one item at a time. A send queued before run and command ids had their own kinds (it holds a
  * request id, refused rather than migrated, OQ-B5), or one whose delivery names its chat by an id an earlier build
- * accepted and no host now does, is set aside: it is kept in the file's `setAside` list, never
+ * accepted and this chat id kind refuses, is set aside: it is kept in the file's `setAside` list, never
  * delivered, and no longer blocks the items beside it or a later send. Any other item this build cannot read, such as
- * one a newer build wrote, refuses the whole file, which is preserved, so this build never takes that send from it. A
+ * one a newer build wrote with a field this build does not know, refuses the whole file, which is preserved, so this build never takes that send from it. A
  * file that is not a queue record at all is refused whole and preserved too.
  */
 const readSaved = async (input: unknown): Promise<SavedQueue> => {

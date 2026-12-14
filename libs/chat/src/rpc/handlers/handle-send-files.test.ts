@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it, vi } from 'vitest';
 import type { RpcFileStat, RpcFileSystem, RpcGraphicsClient, RpcRenderOutcomeEvent } from '#rpc/rpc-dependencies.js';
 import { rpcClientErrorCode, rpcSchemasRegistry } from '#schemas/rpc.schema.js';
@@ -97,7 +98,7 @@ describe('handleSendFiles', () => {
     it('should accept a caption, files, labelled views and sources, with the trusted call id', () => {
       expect(
         inputSchema.safeParse({
-          toolCallId: 'call_1',
+          toolCallId: toolCallIdSchema.parse('call_1'),
           caption: 'Card holder and bin',
           files: [{ path: exportedStl, source: 'models/card-holder.ts' }, { path: capture }],
           views: [{ path: captureWebp, label: 'Magnet pocket, underside', source: 'models/card-holder.ts' }],
@@ -134,7 +135,11 @@ describe('handleSendFiles', () => {
     const fileSystem = fileSystemOf({ 'reports/test-results.md': fileStat(1200) });
 
     const result = await handleSendFiles(
-      { toolCallId: 'call_1', caption: 'Test results', files: [{ path: 'reports/test-results.md' }] },
+      {
+        toolCallId: toolCallIdSchema.parse('call_1'),
+        caption: 'Test results',
+        files: [{ path: 'reports/test-results.md' }],
+      },
       { fileSystem },
     );
 
@@ -157,7 +162,11 @@ describe('handleSendFiles', () => {
     const fileSystem = fileSystemOf({ 'node_modules/x/index.js': coded('EACCES'), 'a.stl': fileStat(10) });
 
     const result = await handleSendFiles(
-      { toolCallId: 'call_1', caption: 'Files', files: [{ path: 'a.stl' }, { path: 'node_modules/x/index.js' }] },
+      {
+        toolCallId: toolCallIdSchema.parse('call_1'),
+        caption: 'Files',
+        files: [{ path: 'a.stl' }, { path: 'node_modules/x/index.js' }],
+      },
       { fileSystem },
     );
 
@@ -173,7 +182,7 @@ describe('handleSendFiles', () => {
 
     const result = await handleSendFiles(
       {
-        toolCallId: 'call_1',
+        toolCallId: toolCallIdSchema.parse('call_1'),
         caption: 'Files',
         files: [{ path: 'gone.stl' }, { path: 'a.stl' }, { path: 'also-gone.step' }],
       },
@@ -191,7 +200,7 @@ describe('handleSendFiles', () => {
     const fileSystem = fileSystemOf({ exports: folderStat });
 
     const result = await handleSendFiles(
-      { toolCallId: 'call_1', caption: 'Files', files: [{ path: 'exports' }] },
+      { toolCallId: toolCallIdSchema.parse('call_1'), caption: 'Files', files: [{ path: 'exports' }] },
       { fileSystem },
     );
 
@@ -206,7 +215,7 @@ describe('handleSendFiles', () => {
     const fileSystem = fileSystemOf({ 'scan.ply': fileStat(sendFilesDownloadLimit + 1) });
 
     const result = await handleSendFiles(
-      { toolCallId: 'call_1', caption: 'Scan', files: [{ path: 'scan.ply' }] },
+      { toolCallId: toolCallIdSchema.parse('call_1'), caption: 'Scan', files: [{ path: 'scan.ply' }] },
       { fileSystem },
     );
 
@@ -222,7 +231,7 @@ describe('handleSendFiles', () => {
 
     const result = await handleSendFiles(
       {
-        toolCallId: 'call_1',
+        toolCallId: toolCallIdSchema.parse('call_1'),
         caption: 'Drawing',
         files: [{ path: 'drawing.png' }],
         views: [{ path: 'drawing.png', label: 'Front' }],
@@ -243,7 +252,7 @@ describe('handleSendFiles', () => {
     const fileSystem = fileSystemOf({ [body]: fileStat(10), [roof]: fileStat(10) });
 
     const result = await handleSendFiles(
-      { toolCallId: 'call_3', caption: 'Dollhouse', files: [{ path: body }, { path: roof }] },
+      { toolCallId: toolCallIdSchema.parse('call_3'), caption: 'Dollhouse', files: [{ path: body }, { path: roof }] },
       { fileSystem },
     );
 
@@ -261,7 +270,7 @@ describe('handleSendFiles', () => {
 
     const result = await handleSendFiles(
       {
-        toolCallId: 'call_3',
+        toolCallId: toolCallIdSchema.parse('call_3'),
         caption: 'Roof',
         files: [{ path: stl }, { path: step }, { path: capture }, { path: captureWebp }],
       },
@@ -279,7 +288,12 @@ describe('handleSendFiles', () => {
     const fileSystem = fileSystemOf({ 'a.stl': fileStat(10), [path]: stat });
 
     const result = await handleSendFiles(
-      { toolCallId: 'call_1', caption: 'Bin', files: [{ path: 'a.stl' }], views: [{ path, label: 'Notes' }] },
+      {
+        toolCallId: toolCallIdSchema.parse('call_1'),
+        caption: 'Bin',
+        files: [{ path: 'a.stl' }],
+        views: [{ path, label: 'Notes' }],
+      },
       { fileSystem },
     );
 
@@ -295,7 +309,7 @@ describe('handleSendFiles', () => {
 
     const result = await handleSendFiles(
       {
-        toolCallId: 'call_1',
+        toolCallId: toolCallIdSchema.parse('call_1'),
         caption: 'Bin',
         files: [{ path: 'a.stl' }],
         views: [{ path: 'drawings/front.jpg', label: 'Front' }],
@@ -311,7 +325,7 @@ describe('handleSendFiles', () => {
 
     const result = await handleSendFiles(
       {
-        toolCallId: 'call_1',
+        toolCallId: toolCallIdSchema.parse('call_1'),
         caption: 'Bin',
         files: [{ path: 'a.stl', source: 'models/lid.ts' }],
         views: [{ path: capture, label: 'Lip', source: 'models/bin.ts' }],
@@ -330,7 +344,11 @@ describe('handleSendFiles', () => {
     const fileSystem = fileSystemOf({ exports: folderStat, 'big.stl': fileStat(sendFilesDownloadLimit + 1) });
 
     const result = await handleSendFiles(
-      { toolCallId: 'call_1', caption: 'Files', files: [{ path: 'exports' }, { path: 'big.stl' }] },
+      {
+        toolCallId: toolCallIdSchema.parse('call_1'),
+        caption: 'Files',
+        files: [{ path: 'exports' }, { path: 'big.stl' }],
+      },
       { fileSystem },
     );
 
@@ -347,7 +365,7 @@ describe('handleSendFiles', () => {
 
     const result = await handleSendFiles(
       {
-        toolCallId: 'call_1',
+        toolCallId: toolCallIdSchema.parse('call_1'),
         caption: 'Bracket from three angles',
         files: [{ path: capture }, { path: exportedStl }, { path: captureWebp }],
         views: [{ path: `attachments/${'c'.repeat(64)}.png`, label: 'Lip' }],
@@ -377,7 +395,7 @@ describe('handleSendFiles', () => {
       const graphics = graphicsWith(renderModelFile);
 
       const result = await handleSendFiles(
-        { toolCallId: 'call_2', caption: 'Card holder as STL', files: [{ path: exportedStl }] },
+        { toolCallId: toolCallIdSchema.parse('call_2'), caption: 'Card holder as STL', files: [{ path: exportedStl }] },
         { fileSystem, graphics },
       );
 
@@ -399,7 +417,7 @@ describe('handleSendFiles', () => {
 
       const result = await handleSendFiles(
         {
-          toolCallId: 'call|3',
+          toolCallId: toolCallIdSchema.parse('call|3'),
           caption: 'Plate and base',
           files: [{ path: 'cad/mounting-plate.step' }, { path: 'archive/base-v1.stl' }],
         },
@@ -433,7 +451,7 @@ describe('handleSendFiles', () => {
       const graphics = { ...graphicsWith(vi.fn(madeRender)), warmModelRender };
 
       await handleSendFiles(
-        { toolCallId: 'call_w', caption: 'Plate', files: [{ path: 'cad/plate.step' }] },
+        { toolCallId: toolCallIdSchema.parse('call_w'), caption: 'Plate', files: [{ path: 'cad/plate.step' }] },
         { fileSystem, graphics },
       );
       expect(warmModelRender).toHaveBeenCalledOnce();
@@ -442,7 +460,7 @@ describe('handleSendFiles', () => {
       );
 
       await handleSendFiles(
-        { toolCallId: 'call_n', caption: 'Notes', files: [{ path: 'notes.txt' }] },
+        { toolCallId: toolCallIdSchema.parse('call_n'), caption: 'Notes', files: [{ path: 'notes.txt' }] },
         { fileSystem, graphics },
       );
       expect(warmModelRender).toHaveBeenCalledOnce();
@@ -457,7 +475,11 @@ describe('handleSendFiles', () => {
       const graphics = graphicsWith(renderModelFile);
 
       const result = await handleSendFiles(
-        { toolCallId: 'call_4', caption: 'Big parts', files: [{ path: 'big.step' }, { path: 'big.stl' }] },
+        {
+          toolCallId: toolCallIdSchema.parse('call_4'),
+          caption: 'Big parts',
+          files: [{ path: 'big.step' }, { path: 'big.stl' }],
+        },
         { fileSystem, graphics },
       );
 
@@ -486,7 +508,7 @@ describe('handleSendFiles', () => {
       /* The real 2 s budget: `AbortSignal.timeout` runs on the platform's own clock, which fake timers do not move. */
       const pending = handleSendFiles(
         {
-          toolCallId: 'call_5',
+          toolCallId: toolCallIdSchema.parse('call_5'),
           caption: 'Three parts',
           files: [{ path: 'a.stl' }, { path: 'b.stl' }, { path: 'c.stl' }],
         },
@@ -517,7 +539,11 @@ describe('handleSendFiles', () => {
       );
 
       const result = await handleSendFiles(
-        { toolCallId: 'call_6', caption: 'Parts', files: [{ path: 'a.stl' }, { path: 'b.step' }] },
+        {
+          toolCallId: toolCallIdSchema.parse('call_6'),
+          caption: 'Parts',
+          files: [{ path: 'a.stl' }, { path: 'b.step' }],
+        },
         { fileSystem, graphics },
       );
 
@@ -536,15 +562,15 @@ describe('handleSendFiles', () => {
       const renderModelFile = vi.fn(madeRender);
 
       const withoutPort = await handleSendFiles(
-        { toolCallId: 'call_7', caption: 'Part', files: [{ path: 'a.stl' }] },
+        { toolCallId: toolCallIdSchema.parse('call_7'), caption: 'Part', files: [{ path: 'a.stl' }] },
         { fileSystem, graphics: graphicsWith(undefined) },
       );
       const withoutGraphics = await handleSendFiles(
-        { toolCallId: 'call_7', caption: 'Part', files: [{ path: 'a.stl' }] },
+        { toolCallId: toolCallIdSchema.parse('call_7'), caption: 'Part', files: [{ path: 'a.stl' }] },
         { fileSystem },
       );
       const textFile = await handleSendFiles(
-        { toolCallId: 'call_7', caption: 'Notes', files: [{ path: 'notes.md' }] },
+        { toolCallId: toolCallIdSchema.parse('call_7'), caption: 'Notes', files: [{ path: 'notes.md' }] },
         { fileSystem, graphics: graphicsWith(renderModelFile) },
       );
 

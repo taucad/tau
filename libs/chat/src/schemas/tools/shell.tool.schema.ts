@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { z } from 'zod';
 
 import { rootedPathSchema } from '#schemas/rooted-path.schema.js';
@@ -235,7 +236,7 @@ export const isShellError = (output: ShellOutput): boolean => !(output.status ==
 export const shellApprovalPayloadSchema = z.object({
   kind: z.literal('shell'),
   shell: z.enum(shellKinds),
-  toolCallId: z.string(),
+  toolCallId: toolCallIdSchema,
   command: z.string(),
   commandDigest: z.string(),
   cwd: z.string(),

@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { handleAskQuestions } from '#rpc/handlers/handle-ask-questions.js';
@@ -36,7 +37,7 @@ const memoryFileSystem = (): QuestionRecordFileSystem & { files: Map<string, str
 
 const input = (waitSeconds?: number): AskQuestionsRpcInput => ({
   chatId,
-  toolCallId: 'call_1',
+  toolCallId: toolCallIdSchema.parse('call_1'),
   ...(waitSeconds === undefined ? {} : { waitSeconds }),
   questions: [
     {

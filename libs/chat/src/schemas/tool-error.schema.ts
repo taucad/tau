@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { z } from 'zod';
 
 /** All possible tool execution error codes. @public */
@@ -20,7 +21,7 @@ export const toolErrorCodeSchema = z.enum(toolErrorCodes);
 const toolErrorBase = z.object({
   message: z.string(),
   toolName: z.string(),
-  toolCallId: z.string(),
+  toolCallId: toolCallIdSchema,
 });
 
 const validationErrorBase = toolErrorBase.extend({

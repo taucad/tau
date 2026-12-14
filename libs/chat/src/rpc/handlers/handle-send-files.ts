@@ -1,3 +1,4 @@
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import { lookupMimeType } from '@taucad/types/constants/mime-types';
 import type { SendFilesRpcInput, SendFilesRpcResult } from '#schemas/rpc.schema.js';
 import { rpcClientErrorCode } from '#schemas/rpc.schema.js';
@@ -105,7 +106,7 @@ const renderBeside = async (path: string, fileSystem: RpcFileSystem): Promise<{ 
 /** What a render on send needs: the models with no render, the call's id and signal, and its ports. */
 type RenderOnSendRequest = Readonly<{
   models: readonly Checked[];
-  toolCallId: string;
+  toolCallId: ToolCallId;
   fileSystem: RpcFileSystem;
   graphics: RpcGraphicsClient | undefined;
   signal: AbortSignal | undefined;

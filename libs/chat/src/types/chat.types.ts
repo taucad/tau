@@ -1,4 +1,5 @@
 import type { ConstantRecord, ChatError } from '@taucad/types';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { KernelId, KernelPreference } from '@taucad/types/constants';
 import type { messageRole, messageStatus } from '#constants/message.constants.js';
@@ -24,7 +25,7 @@ export type MessagePart = MyUIMessage['parts'][number];
 export type ChatStartupRequest = {
   id: ChatStartupRequestId;
   kind: 'regenerate-tail';
-  messageId: string;
+  messageId: MessageId;
   /** Exact pending command input until the host durably accepts Start; absent in older records. */
   message?: MyUIMessage;
   source: 'homepage-initial-message' | 'fix-with-ai-new-chat' | 'resolve-conflict-new-chat';

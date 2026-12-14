@@ -1,3 +1,4 @@
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import { z } from 'zod';
 import type { ToolExecutionError } from '#types/tool.types.js';
 import type { RpcExecutionError, RpcValidationError } from '#types/rpc.types.js';
@@ -66,7 +67,7 @@ export function isToolExecutionError(value: unknown): value is ToolExecutionErro
 export function rpcErrorToToolError(
   rpcError: RpcExecutionError | RpcValidationError,
   toolName: string,
-  toolCallId: string,
+  toolCallId: ToolCallId,
 ): ToolExecutionError {
   // Map RPC error codes to tool error codes
   switch (rpcError.errorCode) {
@@ -215,7 +216,7 @@ export class ToolError extends Error {
 export function assertRpcExecution<T>(
   result: T | RpcExecutionError | RpcValidationError,
   toolName: string,
-  toolCallId: string,
+  toolCallId: ToolCallId,
 ): asserts result is Exclude<T, RpcExecutionError | RpcValidationError> {
   if (isRpcExecutionError(result)) {
     throw new ToolError(rpcErrorToToolError(result, toolName, toolCallId));
@@ -290,7 +291,7 @@ export function assertRpcSuccess<T extends { success: boolean }>(
   result: T | RpcExecutionError | RpcValidationError,
   options: {
     toolName: string;
-    toolCallId: string;
+    toolCallId: ToolCallId;
     clientErrorMessage?: ClientErrorMessageResolver;
   },
 ): asserts result is Exclude<T, RpcExecutionError | RpcValidationError | RpcClientError> {

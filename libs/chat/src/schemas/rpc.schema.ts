@@ -8,6 +8,7 @@
  *
  * The rpcSchemasRegistry is used by ChatRpcService for validating inputs and results.
  */
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import type { z } from 'zod';
 import { z as zod } from 'zod';
 import { rpcName } from '#constants/rpc.constants.js';
@@ -186,7 +187,7 @@ const writeTodosRpc = defineRpc({
 
 const askQuestionsRpc = defineRpc({
   /* The trusted call id joins after parsing, as export_model's does; model input cannot choose it. */
-  input: askQuestionsInputSchema.extend({ toolCallId: zod.string().min(1).max(256).optional() }),
+  input: askQuestionsInputSchema.extend({ toolCallId: toolCallIdSchema.optional() }),
   success: askQuestionsOutputSchema,
 });
 
@@ -243,14 +244,14 @@ const runGeoSpecTestsRpc = defineRpc({
 
 const exportModelRpc = defineRpc({
   input: exportModelInputSchema.extend({
-    toolCallId: zod.string(),
+    toolCallId: toolCallIdSchema,
   }),
   success: exportModelOutputSchema,
 });
 
 /* The trusted call id joins after parsing, as export_model's does: a render on send is written under it. */
 const sendFilesRpc = defineRpc({
-  input: sendFilesInputSchema.extend({ toolCallId: zod.string().min(1) }),
+  input: sendFilesInputSchema.extend({ toolCallId: toolCallIdSchema }),
   success: sendFilesOutputSchema,
 });
 

@@ -3,6 +3,7 @@
  * The shell service's admission, approval, bounds and outcomes, driven through the deterministic fake provider
  * (testing contract, layering rule 2). Nothing here proves containment: the conformance rows run the real provider.
  */
+import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -129,7 +130,7 @@ const call = (
   input: ShellInput,
   extra: Readonly<{ approve?: HostToolApproval; signal?: AbortSignal; runId?: string }> = {},
 ) => ({
-  toolCallId: 'call-1',
+  toolCallId: toolCallIdSchema.parse('call-1'),
   runId: extra.runId ?? 'run-1',
   signal: extra.signal ?? new AbortController().signal,
   approve: extra.approve,
@@ -477,7 +478,7 @@ describe('the launch Tau compiles (D4, D20, D26, A05)', () => {
     const runs = controllers.map(async (controller, index) =>
       service.run({
         ...call({ command: 'sleep 300' }, { signal: controller.signal }),
-        toolCallId: `call-${String(index)}`,
+        toolCallId: toolCallIdSchema.parse(`call-${String(index)}`),
       }),
     );
     await vi.waitFor(() => {
@@ -505,7 +506,7 @@ describe('the launch Tau compiles (D4, D20, D26, A05)', () => {
     const holding = new AbortController();
     const holder = service.run({
       ...call({ command: 'sleep 300' }, { signal: holding.signal }),
-      toolCallId: 'call-holder',
+      toolCallId: toolCallIdSchema.parse('call-holder'),
     });
     await vi.waitFor(() => {
       expect(provider.launches).toHaveLength(1);
@@ -514,7 +515,7 @@ describe('the launch Tau compiles (D4, D20, D26, A05)', () => {
     late.abort();
     const queued = service.run({
       ...call({ command: 'echo queued' }, { signal: late.signal }),
-      toolCallId: 'call-late',
+      toolCallId: toolCallIdSchema.parse('call-late'),
     });
     /* It settles while the holder still has the slot: it never waits for a slot it would refuse to use. */
     const settled = await Promise.race([
@@ -743,7 +744,7 @@ describe('approval lifecycle (D19, D23, D25, A12, A25)', () => {
     const payload: ShellApprovalPayload = {
       kind: 'shell',
       shell: 'bash',
-      toolCallId: 'call-1',
+      toolCallId: toolCallIdSchema.parse('call-1'),
       command: 'npm install',
       commandDigest: 'sha256:1',
       cwd: '',
@@ -751,7 +752,9 @@ describe('approval lifecycle (D19, D23, D25, A12, A25)', () => {
       access: { reason: 'r', read: [], write: [], domains: ['registry.npmjs.org'] },
       lifetime: 'invocation',
     };
-    expect(shellApprovalKey({ ...payload, toolCallId: 'call-2' })).toBe(shellApprovalKey(payload));
+    expect(shellApprovalKey({ ...payload, toolCallId: toolCallIdSchema.parse('call-2') })).toBe(
+      shellApprovalKey(payload),
+    );
     expect(shellApprovalKey({ ...payload, command: 'npm ci' })).not.toBe(shellApprovalKey(payload));
     expect(shellApprovalKey({ ...payload, checkout: { ...payload.checkout, admission: 'b' } })).not.toBe(
       shellApprovalKey(payload),

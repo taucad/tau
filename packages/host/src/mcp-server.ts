@@ -64,7 +64,7 @@ import type { ChatId, ToolCallId } from '@taucad/agent-host/wire';
  * parses is refused there rather than recorded. */
 const refusedToolCallId: TauMcpRpcFailure = {
   errorCode: 'INVALID_TOOL_CALL_ID',
-  message: 'The call names no tool-call id Tau accepts: 1 to 512 characters, none a control character or a line break.',
+  message: 'The call names no tool-call id Tau accepts: 1 to 8192 characters.',
 };
 
 /**

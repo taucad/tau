@@ -2773,6 +2773,25 @@ it('should record a vendor call with empty names, ids and paths as rows the log 
   ).toBe(true);
 });
 
+it('should record a vendor call whose id no tool-call id parses under the unnamed id, and accept its row (E-3)', async () => {
+  const appended: ExternalAgentLogEvent[] = [];
+  const projection = createTurnProjection({ agentId: 'codex', createId: randomUUID, turn: stubTurn(appended) });
+
+  projection.update({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'c'.repeat(8193),
+    title: 'Run it',
+    kind: 'execute',
+    status: 'pending',
+  } as SessionUpdate);
+  await projection.flush();
+
+  const messages = appended.flatMap((event) => (event.type === 'message.appended' ? [event.message] : []));
+  const input = messages.find((message): message is MessageOf<'tool-input'> => message.role === 'tool-input');
+  expect(input).toMatchObject({ call: { toolCallId: testToolCallId('unnamed') } });
+  expect(providerMessageSchema.safeParse(input).success).toBe(true);
+});
+
 it('should give neither call a result when two open calls share an empty id (E-3)', async () => {
   const appended: ExternalAgentLogEvent[] = [];
   const projection = createTurnProjection({ agentId: 'codex', createId: randomUUID, turn: stubTurn(appended) });

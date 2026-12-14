@@ -264,8 +264,9 @@ const named = (value: unknown): string | undefined => (typeof value === 'string'
 /** The `call.toolCallId` recorded for a vendor call that names none, or one no tool-call id parses. */
 export const unnamedVendorCallId = toolCallIdSchema.parse('unnamed');
 
-/* The vendor's call id, parsed where its update becomes a durable row: one it names that no tool-call id parses is
- * recorded as unnamed rather than refusing the row (E-3). */
+/* The vendor's call id, parsed where its update becomes a durable row: one it names that no tool-call id parses (one
+ * over 8192 characters, since a tool-call id admits any characters) is recorded as unnamed rather than refusing the
+ * row (E-3). */
 const vendorCallId = (value: unknown): ToolCallId => {
   const parsed = toolCallIdSchema.safeParse(value);
   return parsed.success ? parsed.data : unnamedVendorCallId;

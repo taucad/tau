@@ -192,7 +192,7 @@ describe('serveLocalHostMcp', () => {
   it('should refuse a call whose id no tool-call id parses, before the registry records it', async () => {
     const { dispatch, invocations, local } = await serve(ready);
     try {
-      const result = await dispatch(evaluate, { toolCallId: 'line\nbreak' });
+      const result = await dispatch(evaluate, { toolCallId: '' });
 
       expect(result).toMatchObject({ errorCode: 'INVALID_TOOL_CALL_ID' });
       expect(invocations).toEqual([]);

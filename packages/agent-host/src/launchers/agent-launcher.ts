@@ -45,6 +45,7 @@ import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { generatePlacementRequestId } from '#wire/ids.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
@@ -1114,7 +1115,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     );
   };
   const reconcileHeld = async (turnPlacement: NonNullable<AgentLauncherOptions['turnPlacement']>): Promise<void> => {
-    const answer = await turnPlacement.reconcile({ requestId: `reconcile:${createId()}` });
+    const answer = await turnPlacement.reconcile({ requestId: generatePlacementRequestId() });
     if (answer.status !== 'refused') {
       for (const chatId of new Set(answer.held.map((held) => held.key.chatId))) {
         reconcileLeased(chatId);

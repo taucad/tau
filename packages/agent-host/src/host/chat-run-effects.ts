@@ -27,6 +27,7 @@ import type { JsonValue, RunFailureDetail } from '#log/event-types.js';
 import { codedFailureDetail } from '#harness/coded-failure.js';
 import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
+import { generatePlacementRequestId } from '#wire/ids.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
@@ -229,7 +230,6 @@ export const createChatRunEffects = (
       }
     }
   };
-  const requestId = (verb: string, key: TurnAttemptKey): string => `${verb}:${key.runId}:${String(key.attempt)}`;
   /*
    * Reconcile at opening (TS-S7 step 4; RA-S13): a lease whose attempt the log already settled, because a host died
    * between the row and its acknowledge, is acknowledged before M1 serves any command. A record written before W5
@@ -239,7 +239,7 @@ export const createChatRunEffects = (
    */
   const reconcileOpened = async (placement: TurnPlacementPort, ledger: ChatLedger): Promise<TurnAttemptKey[]> => {
     const answer = await placement
-      .reconcile({ requestId: `reconcile:${input.chatId}:${input.leaderEpoch}`, chatId: input.chatId })
+      .reconcile({ requestId: generatePlacementRequestId(), chatId: input.chatId })
       .catch(() => undefined);
     if (answer === undefined || answer.status === 'refused') {
       return [];
@@ -264,7 +264,7 @@ export const createChatRunEffects = (
         );
       } else if (run.settlements.some((settlement) => key.attempt === 0 || settlement.attempt === key.attempt)) {
         // oxlint-disable-next-line no-await-in-loop -- one acknowledge at a time, in lease order.
-        await placement.acknowledge({ requestId: requestId('acknowledge', key), key }).catch(() => undefined);
+        await placement.acknowledge({ requestId: generatePlacementRequestId(), key }).catch(() => undefined);
       } else {
         held.push(key);
       }
@@ -427,7 +427,7 @@ export const createChatRunEffects = (
       settleInto(
         async () =>
           port.admit({
-            requestId: requestId('admit', args.key),
+            requestId: generatePlacementRequestId(),
             key: args.key,
             ...(args.checkoutId === undefined ? {} : { checkoutId: args.checkoutId }),
             ...(args.request === undefined ? {} : { request: args.request }),
@@ -473,7 +473,7 @@ export const createChatRunEffects = (
         return;
       }
       settleInto(
-        async () => port.complete({ requestId: requestId('complete', args.key), key: args.key, cut: args.cut }),
+        async () => port.complete({ requestId: generatePlacementRequestId(), key: args.key, cut: args.cut }),
         (answer) => {
           deliver({
             type: 'completeAnswered',
@@ -496,7 +496,7 @@ export const createChatRunEffects = (
         deliver({ type: 'abandoned', key: args.key, ...(unknown ? { unknown: true } : {}) });
       };
       settleInto(
-        async () => port.abandon({ requestId: requestId('abandon', args.key), key: args.key }),
+        async () => port.abandon({ requestId: generatePlacementRequestId(), key: args.key }),
         () => {
           abandoned(false);
         },
@@ -513,7 +513,7 @@ export const createChatRunEffects = (
         deliver({ type: 'acknowledged', key: args.key, ...(unknown ? { unknown: true } : {}) });
       };
       settleInto(
-        async () => port.acknowledge({ requestId: requestId('acknowledge', args.key), key: args.key }),
+        async () => port.acknowledge({ requestId: generatePlacementRequestId(), key: args.key }),
         () => {
           acknowledged(false);
         },

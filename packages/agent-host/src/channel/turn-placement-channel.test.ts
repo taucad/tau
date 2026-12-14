@@ -1,14 +1,14 @@
 /**
  * The placement session on rpc (W6 RH-S11, W8 TS-S5): both halves over one `MessageChannel`, with a scripted session.
  */
-import { serveAgentWorkerChannel } from '#channel/worker-channel.js';
+import { connectAgentWorkerChannel, serveAgentWorkerChannel } from '#channel/worker-channel.js';
 import { z } from 'zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { connectTurnPlacementChannel, serveTurnPlacementChannel } from '#channel/turn-placement-channel.js';
 import type { TurnPlacementSession } from '#channel/turn-placement-channel.js';
 import type { ToolRegistry, TurnPlacementFact } from '#waist/ports.js';
-import { testChatId, testTurnId } from '#test/wire-ids.fixture.js';
+import { testChatId, testPlacementRequestId, testTurnId } from '#test/wire-ids.fixture.js';
 
 const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: 'run-1', attempt: 1 };
 const registry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
@@ -77,32 +77,38 @@ describe('the placement session channel', () => {
     const served = session();
     const { client, toolsFor } = connect(served);
 
-    await expect(client.admit({ requestId: 'admit-1', key })).resolves.toMatchObject({
-      requestId: 'admit-1',
+    await expect(client.admit({ requestId: testPlacementRequestId('admit-1'), key })).resolves.toMatchObject({
+      requestId: testPlacementRequestId('admit-1'),
       status: 'applied',
       placement: { checkoutId: 'live', mode: 'direct', root: '/project', tools: registry },
     });
     expect(toolsFor).toHaveBeenCalledWith({ port: expect.any(MessagePort) as unknown });
-    await expect(client.admit({ requestId: 'admit-2', key, checkoutId: 'gone' })).resolves.toMatchObject({
+    await expect(
+      client.admit({ requestId: testPlacementRequestId('admit-2'), key, checkoutId: 'gone' }),
+    ).resolves.toMatchObject({
       status: 'refused',
       code: 'CHECKOUT_UNKNOWN',
     });
-    await expect(client.complete({ requestId: 'complete-1', key, cut: true })).resolves.toEqual({
-      requestId: 'complete-1',
-      status: 'applied',
-    });
-    await expect(client.reconcile({ requestId: 'reconcile-1' })).resolves.toMatchObject({
+    await expect(client.complete({ requestId: testPlacementRequestId('complete-1'), key, cut: true })).resolves.toEqual(
+      {
+        requestId: testPlacementRequestId('complete-1'),
+        status: 'applied',
+      },
+    );
+    await expect(client.reconcile({ requestId: testPlacementRequestId('reconcile-1') })).resolves.toMatchObject({
       held: [{ key, checkoutId: 'live' }],
     });
-    expect(served.complete).toHaveBeenCalledWith({ requestId: 'complete-1', key, cut: true });
+    expect(served.complete).toHaveBeenCalledWith({ requestId: testPlacementRequestId('complete-1'), key, cut: true });
   });
 
   /* XD3: a session with no publish verb records no chat ref, so no other device reads the chat: no heartbeat. */
   it('should refuse a publish CHAT_NOT_SHARED for a session with no publish verb', async () => {
     const { client } = connect(session());
 
-    await expect(client.publish?.({ requestId: 'publish-1', chatId: testChatId('chat-1') })).resolves.toMatchObject({
-      requestId: 'publish-1',
+    await expect(
+      client.publish?.({ requestId: testPlacementRequestId('publish-1'), chatId: testChatId('chat-1') }),
+    ).resolves.toMatchObject({
+      requestId: testPlacementRequestId('publish-1'),
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
     });
@@ -141,8 +147,10 @@ describe('the placement session channel', () => {
       port1.close();
     });
 
-    await expect(client.publish?.({ requestId: 'publish-1', chatId: testChatId('chat-1') })).resolves.toMatchObject({
-      requestId: 'publish-1',
+    await expect(
+      client.publish?.({ requestId: testPlacementRequestId('publish-1'), chatId: testChatId('chat-1') }),
+    ).resolves.toMatchObject({
+      requestId: testPlacementRequestId('publish-1'),
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
     });
@@ -153,15 +161,53 @@ describe('the placement session channel', () => {
     const { client } = connect(served);
 
     await expect(
-      client.complete({ requestId: 'complete-1', key: { ...key, attempt: 0 }, cut: true }),
+      client.complete({ requestId: testPlacementRequestId('complete-1'), key: { ...key, attempt: 0 }, cut: true }),
     ).rejects.toMatchObject({ code: 'FRAME_UNREADABLE' });
     await expect(
-      client.acknowledge({ requestId: 'ack-1', key, extra: true } as unknown as Parameters<
+      client.acknowledge({ requestId: testPlacementRequestId('ack-1'), key, extra: true } as unknown as Parameters<
         typeof client.acknowledge
       >[0]),
     ).rejects.toMatchObject({ code: 'FRAME_UNREADABLE' });
     expect(served.complete).not.toHaveBeenCalled();
     expect(served.acknowledge).not.toHaveBeenCalled();
+  });
+
+  /* Branded ids R6: a build that composed its request ids from the verb, chat and run (`reconcile:…`) is refused as
+   * unreadable, one request at a time: the session is never called, and the next request of a reloaded page reads. */
+  it('should answer a request id composed by an older build FRAME_UNREADABLE and never call the session', async () => {
+    const served = session();
+    const { port1, port2 } = new MessageChannel();
+    serveTurnPlacementChannel({ port: port1, projectId: 'project-1', session: served });
+    type OlderClient = {
+      readonly hello: Readonly<{ projectId: string }>;
+      readonly calls: {
+        readonly reconcile: { args: unknown; wireArgs: unknown; result: unknown; wireResult: unknown };
+      };
+      readonly notifies: Record<never, never>;
+      readonly listens: Record<never, never>;
+    };
+    const older = connectAgentWorkerChannel<OlderClient>(port2, {
+      sessionKey: 'turn-placement:project-1',
+      protocolSchemas: {
+        hello: z.strictObject({ projectId: z.string() }),
+        calls: { reconcile: anyCall },
+        notifies: {},
+        listens: {},
+      },
+      label: 'turn-placement-client',
+    });
+    closers.push(() => {
+      older.close();
+      port1.close();
+    });
+
+    await expect(older.call('reconcile', { requestId: 'reconcile:chat-1:epoch-1' })).rejects.toMatchObject({
+      code: 'FRAME_UNREADABLE',
+    });
+    await expect(older.call('reconcile', { requestId: testPlacementRequestId('reconcile-1') })).resolves.toMatchObject({
+      status: 'applied',
+    });
+    expect(served.reconcile).toHaveBeenCalledOnce();
   });
 
   it('should stream the settlement facts and tell the server when the client lets go', async () => {

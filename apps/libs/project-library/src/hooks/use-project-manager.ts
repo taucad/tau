@@ -13,7 +13,8 @@ import type { PartialDeep } from 'type-fest';
 import type { ActorRefFrom } from 'xstate';
 import type { Project, ProjectManifest } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
-import type { Chat, TauAgentHostId } from '@taucad/chat';
+import type { Chat } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { projectManagerMachine } from '#machines/project-manager.machine.js';
@@ -180,8 +181,8 @@ export type ProjectManagerContextType = {
   adoptLegacyChatPlacement: (
     workingCopyId: WorkingCopyId,
     chatId: ChatId,
-    accept: (hostId: TauAgentHostId) => Promise<boolean>,
-  ) => Promise<TauAgentHostId | undefined>;
+    accept: (hostId: AgentHostId) => Promise<boolean>,
+  ) => Promise<AgentHostId | undefined>;
   /**
    * A fetch projected chats into a working copy: its chat listings, by its route key, are reread once whatever ids it
    * names (none, when it wrote only chats under refused ids), and each named chat's own queries are reread.

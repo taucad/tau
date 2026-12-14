@@ -127,7 +127,7 @@ describe('KiCad pack materials (gallery audit)', async () => {
   it('resolves every pack material to a palette entry, an override or a lens', () => {
     const unmatched = materials.filter(({ resolved }) => resolved.rule === 'unmatched');
     expect(unmatched.map(({ entry }) => entry.name)).toEqual([]);
-    expect(materials.length).toBe(281);
+    expect(materials.length).toBe(302);
   });
 
   it('keeps metals metal and dielectrics dielectric', () => {

@@ -19,7 +19,7 @@ import type { KicadColorName, LensAppearance, MaterialOverride } from '#presenta
  * Bump when entries, tessellation, how their materials present or how parts resolve to them change: it is part of
  * the kernel's cache identity. @public
  */
-export const kicadPackVersion = '2026.12.6';
+export const kicadPackVersion = '2026.12.7';
 
 /** The mirror the pack is built from, and where the online parts mode fetches KiCad footprints. @public */
 export const kicadFootprintCacheUrl = 'https://kicad-mod-cache.tscircuit.com';

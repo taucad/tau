@@ -28,7 +28,8 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createServicesHost, refusedRuntimePortMessage } from '#services-host.impl.js';
 import type { AgentHostConfig, ServicesHostOptions, UtilityMessage, UtilityPort } from '#services-host.impl.js';
 import { recordingTelemetryApi } from '#runtime-telemetry.fixture.js';
-import { generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, generateRunId } from '@taucad/agent-host/wire';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 const cmdDirectCommandId = generateCommandId();
 const cmdRevisionCommandId = generateCommandId();
@@ -1241,7 +1242,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       commandId: generateCommandId(),
       payload: {
         trigger: 'submit',
-        chatId: `chat-${agentId}`,
+        chatId: chatIdSchema.parse(`chat-${agentId}`),
         runId: generateRunId(),
         message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         config: {
@@ -1253,7 +1254,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     });
 
   /** Attach to a chat nothing wrote: an open launcher answers at once, with nothing to take over. */
-  const attachUnwritten = async (client: AgentChannelClient, chatId: string): Promise<unknown> =>
+  const attachUnwritten = async (client: AgentChannelClient, chatId: ChatId): Promise<unknown> =>
     client.execute({ type: 'attach', commandId: generateCommandId(), payload: { chatId } });
   const unwrittenAttach = { status: 'applied', effect: 'not-applied', details: { takeover: false, endCursor: 0 } };
 
@@ -1301,7 +1302,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
 
     /* An empty workspace has no `.tau/chats/<id>/events.jsonl`, so the honest
      * answer is an empty chat rather than a failure, and opening it creates nothing. */
-    await expect(attachUnwritten(client, 'chat-1')).resolves.toMatchObject(unwrittenAttach);
+    await expect(attachUnwritten(client, chatIdSchema.parse('chat-1'))).resolves.toMatchObject(unwrittenAttach);
     expect(existsSync(join(workspaceRoot, '.tau', 'chats', 'chat-1'))).toBe(false);
   });
 
@@ -1726,10 +1727,15 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     workspaces.push(evidenceDirectory);
     const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory });
     const client = connect(host, workspaceRoot, 'proj_rated0000000000000000');
-    await attachUnwritten(client, 'chat-1');
+    await attachUnwritten(client, chatIdSchema.parse('chat-1'));
     const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');
     expect(observer).toBeDefined();
-    const rating = { chatId: 'chat-1', runId: run1RunId, value: 'positive', at: 1_700_000_000_000 } as const;
+    const rating = {
+      chatId: chatIdSchema.parse('chat-1'),
+      runId: run1RunId,
+      value: 'positive',
+      at: 1_700_000_000_000,
+    } as const;
 
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_other0000000000000000', ...rating }));
     host.handleMessage(
@@ -1737,6 +1743,10 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     );
     host.handleMessage(
       frame({ type: 'agent-host-rated', projectId: 'proj_rated0000000000000000', ...rating, at: 'now' }),
+    );
+    /* A chat id is parsed where the frame enters the host: one with a slash is no chat id. */
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', projectId: 'proj_rated0000000000000000', ...rating, chatId: '../chat' }),
     );
     expect(observer!.rate).not.toHaveBeenCalled();
 
@@ -1752,9 +1762,14 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const answered = vi.fn();
     const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory, agentHostRatingAnswered: answered });
     const client = connect(host, workspaceRoot, 'proj_rated0000000000000000');
-    await attachUnwritten(client, 'chat-1');
+    await attachUnwritten(client, chatIdSchema.parse('chat-1'));
     const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');
-    const rating = { chatId: 'chat-1', runId: run1RunId, value: 'positive', at: 1_700_000_000_000 } as const;
+    const rating = {
+      chatId: chatIdSchema.parse('chat-1'),
+      runId: run1RunId,
+      value: 'positive',
+      at: 1_700_000_000_000,
+    } as const;
 
     host.handleMessage(
       frame({ type: 'agent-host-rated', requestId: 'r-1', projectId: 'proj_rated0000000000000000', ...rating }),
@@ -1817,7 +1832,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     workspaces.push(evidenceDirectory);
     const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory });
     const client = connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy });
-    await attachUnwritten(client, 'chat-1');
+    await attachUnwritten(client, chatIdSchema.parse('chat-1'));
 
     const options = projectHostCalls.at(-1)!.host();
     expect(options.projectId).toBe(copiedProject);
@@ -1826,7 +1841,12 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const observer = chatObservers.findLast(({ routeKey }) => routeKey === mintedCopy);
     expect(observer).toMatchObject({ projectId: copiedProject, routeKey: mintedCopy });
 
-    const rating = { chatId: 'chat-1', runId: run1RunId, value: 'positive', at: 1_700_000_000_000 } as const;
+    const rating = {
+      chatId: chatIdSchema.parse('chat-1'),
+      runId: run1RunId,
+      value: 'positive',
+      at: 1_700_000_000_000,
+    } as const;
     /* The project id alone addresses no copy: another copy of the project may be open beside this one. */
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: copiedProject, ...rating }));
     expect(observer!.rate).not.toHaveBeenCalled();
@@ -1839,7 +1859,10 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
    * storage root's `.tau/checkouts/<projectId>`, where the browser leg places them and a job's artifact read looks. */
   it('should hand a minted copy’s project host its route key as the working copy, its trees under the project id', async () => {
     const { host, workspaceRoot } = await configuredHost();
-    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }), 'a');
+    await attachUnwritten(
+      connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }),
+      chatIdSchema.parse('a'),
+    );
 
     expect(projectHostCalls.at(-1)!.host()).toMatchObject({
       projectId: copiedProject,
@@ -1852,7 +1875,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
   /* A migrated copy's key is its project id (OQ3): its routes and its trees are where they were before W8. */
   it('should hand a migrated copy’s project host its project id as the working copy', async () => {
     const { host, workspaceRoot } = await configuredHost();
-    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject }), 'a');
+    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject }), chatIdSchema.parse('a'));
 
     expect(projectHostCalls.at(-1)!.host()).toMatchObject({
       projectId: copiedProject,
@@ -1869,9 +1892,15 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const sibling = await mkdtemp(join(dirname(workspaceRoot), 'tau-desktop-agent-copy-'));
     workspaces.push(sibling);
     host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot, sibling] }));
-    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }), 'a');
+    await attachUnwritten(
+      connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }),
+      chatIdSchema.parse('a'),
+    );
     const first = projectHostCalls.at(-1)!.host();
-    await attachUnwritten(connectCopy(host, sibling, { projectId: copiedProject, routeKey: secondCopy }), 'b');
+    await attachUnwritten(
+      connectCopy(host, sibling, { projectId: copiedProject, routeKey: secondCopy }),
+      chatIdSchema.parse('b'),
+    );
     const second = projectHostCalls.at(-1)!.host();
 
     expect(first.workingCopyId).toBe(mintedCopy);
@@ -1892,9 +1921,15 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const sibling = await mkdtemp(join(dirname(workspaceRoot), 'tau-desktop-agent-copy-'));
     workspaces.push(sibling);
     host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot, sibling] }));
-    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }), 'a');
+    await attachUnwritten(
+      connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }),
+      chatIdSchema.parse('a'),
+    );
     const first = toolRegistryCalls.at(-1)!;
-    await attachUnwritten(connectCopy(host, sibling, { projectId: copiedProject, routeKey: secondCopy }), 'b');
+    await attachUnwritten(
+      connectCopy(host, sibling, { projectId: copiedProject, routeKey: secondCopy }),
+      chatIdSchema.parse('b'),
+    );
     const second = toolRegistryCalls.at(-1)!;
     const area = join(dirname(physicalRoot), '.tau', 'checkouts', copiedProject);
     await first.runtimeClient!(join(area, 'b1'));
@@ -2023,7 +2058,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       { timeout: 10_000 },
     );
 
-    await expect(attachUnwritten(remount, 'chat-1')).resolves.toMatchObject(unwrittenAttach);
+    await expect(attachUnwritten(remount, chatIdSchema.parse('chat-1'))).resolves.toMatchObject(unwrittenAttach);
     expect(
       log.mock.calls.filter(([event]) => event === 'agent-host-served').map(([, detail]) => detail as unknown),
     ).toMatchObject([{ reused: false }, { reused: false }]);
@@ -2033,7 +2068,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const quiesced = vi.fn();
     const { host, workspaceRoot } = await configuredHost({}, { quiesced });
     const client = connect(host, workspaceRoot);
-    await attachUnwritten(client, 'chat-1');
+    await attachUnwritten(client, chatIdSchema.parse('chat-1'));
     const entered = Promise.withResolvers<void>();
     const hold = Promise.withResolvers<void>();
     const { revisions } = servedHosts.at(-1)!;
@@ -2084,7 +2119,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const released = vi.fn();
     const { host, workspaceRoot } = await configuredHost({}, { agentHostReleased: released });
     const client = connect(host, workspaceRoot);
-    await attachUnwritten(client, 'chat-1');
+    await attachUnwritten(client, chatIdSchema.parse('chat-1'));
     const entered = Promise.withResolvers<void>();
     const hold = Promise.withResolvers<void>();
     const { revisions } = servedHosts.at(-1)!;
@@ -2152,7 +2187,9 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     async (geoSpecEngine) => {
       const { host, workspaceRoot } = await configuredHost();
       const client = connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
-      await expect(attachUnwritten(client, 'chat-guidance')).resolves.toMatchObject(unwrittenAttach);
+      await expect(attachUnwritten(client, chatIdSchema.parse('chat-guidance'))).resolves.toMatchObject(
+        unwrittenAttach,
+      );
       expect(toolRegistryCalls).toHaveLength(1);
       expect(projectHostCalls[0]!.host()).not.toHaveProperty('geospecAuthoringMode');
       expect(toolRegistryCalls[0]).not.toHaveProperty('geospecAuthoringMode');
@@ -2176,7 +2213,9 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         { requestGeometryPort, requestRuntimePort },
       );
       const client = connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
-      await expect(attachUnwritten(client, `chat-geospec-${geoSpecEngine}`)).resolves.toMatchObject(unwrittenAttach);
+      await expect(attachUnwritten(client, chatIdSchema.parse(`chat-geospec-${geoSpecEngine}`))).resolves.toMatchObject(
+        unwrittenAttach,
+      );
       const runnerOption = projectHostCalls[0]!.host().geospecRunner;
       if (!runnerOption) {
         throw new Error('The desktop project host has no GeoSpec runner.');
@@ -2229,7 +2268,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     async (geoSpecEngine) => {
       const { host, log, physicalRoot, workspaceRoot } = await configuredHost();
       const first = connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
-      await expect(attachUnwritten(first, 'chat-choice')).resolves.toMatchObject(unwrittenAttach);
+      await expect(attachUnwritten(first, chatIdSchema.parse('chat-choice'))).resolves.toMatchObject(unwrittenAttach);
       connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
       connect(host, workspaceRoot);
       connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine === 'native' ? 'legacy' : 'native');
@@ -2242,7 +2281,9 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         ['agent-host-served', { workspaceRoot: physicalRoot, reused: true }],
       ]);
       // The original launcher still serves its existing channel.
-      await expect(attachUnwritten(first, 'chat-choice-still-served')).resolves.toMatchObject(unwrittenAttach);
+      await expect(attachUnwritten(first, chatIdSchema.parse('chat-choice-still-served'))).resolves.toMatchObject(
+        unwrittenAttach,
+      );
     },
   );
 
@@ -2541,7 +2582,9 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     expect(endpoint.activate).toEqual(expect.any(Function));
     /* A capability, not the channel token (VI4): a distinct prefix, a distinct
      * secret, and a grant of the four CAD tools. */
-    expect(endpoint.mint({ runId: run1RunId, chatId: 'chat-1' }).token).toMatch(/^tau-mcp-host-v1\./u);
+    expect(endpoint.mint({ runId: run1RunId, chatId: chatIdSchema.parse('chat-1') }).token).toMatch(
+      /^tau-mcp-host-v1\./u,
+    );
 
     /* The listener is real and the route reaches the endpoint: an unadmitted
      * request is refused by the capability check, not by a missing route. */
@@ -2580,7 +2623,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       commandId: cmdRevisionCommandId,
       payload: {
         trigger: 'submit',
-        chatId: 'chat-revision',
+        chatId: chatIdSchema.parse('chat-revision'),
         runId: runRevisionRunId,
         message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         config: {
@@ -2609,7 +2652,12 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     };
     await expect.poll(head, { timeout: 10_000 }).toMatch(/^[\da-f]{40}$/u);
     const finalized = async (): Promise<unknown> => {
-      const result = await client.read({ chatId: 'chat-revision', cursor: 0, limit: 16, maxBytes: 1_048_576 });
+      const result = await client.read({
+        chatId: chatIdSchema.parse('chat-revision'),
+        cursor: 0,
+        limit: 16,
+        maxBytes: 1_048_576,
+      });
       return result.status === 'batch'
         ? result.events.find(
             (event) =>
@@ -2763,7 +2811,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       commandId: cmdDirectCommandId,
       payload: {
         trigger: 'submit',
-        chatId: 'chat-direct',
+        chatId: chatIdSchema.parse('chat-direct'),
         runId: runDirectRunId,
         message: { id: 'message-1', role: 'user', content: 'Model a bracket.' },
         config: {
@@ -2838,7 +2886,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         vi.useRealTimers();
       }
 
-      await expect(attachUnwritten(client, 'chat-early')).resolves.toMatchObject(unwrittenAttach);
+      await expect(attachUnwritten(client, chatIdSchema.parse('chat-early'))).resolves.toMatchObject(unwrittenAttach);
       expect(harness.log).not.toHaveBeenCalledWith('agent-host.not-configured', expect.anything());
     },
     20_000,

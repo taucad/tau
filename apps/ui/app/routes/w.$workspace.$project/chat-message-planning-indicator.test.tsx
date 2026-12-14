@@ -161,9 +161,7 @@ describe('ChatMessagePlanning', () => {
     ]) {
       setChat('streaming', [user('u1'), assistant('a1', parts)]);
       const view = render(<ChatMessagePlanning />);
-      expect(indicator()).toHaveTextContent(
-        parts.length === 1 ? 'Planning next moves' : /Planning next moves|Thinking/u,
-      );
+      expect(indicator()).toHaveTextContent('Planning next moves');
       view.unmount();
     }
   });

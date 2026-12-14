@@ -473,6 +473,7 @@ it.each(['rebridge', 'isolated'] as const)(
     const wakes = new Topic<void>();
     const admitted: string[] = [];
     const completed: string[] = [];
+    const requestIds: string[] = [];
     const openPlacementPort = (): MessagePort => {
       const { port1, port2 } = new MessageChannel();
       servers.push(port2);
@@ -480,8 +481,9 @@ it.each(['rebridge', 'isolated'] as const)(
         port: port2,
         projectId: options.authority.projectId,
         session: {
-          admit: async ({ requestId }) => {
-            admitted.push(requestId);
+          admit: async ({ requestId, key }) => {
+            requestIds.push(requestId);
+            admitted.push(`${key.runId}:${key.attempt}`);
             return {
               requestId,
               status: 'applied',
@@ -494,7 +496,8 @@ it.each(['rebridge', 'isolated'] as const)(
             };
           },
           complete: async ({ requestId, key }) => {
-            completed.push(requestId);
+            requestIds.push(requestId);
+            completed.push(`${key.runId}:${key.attempt}`);
             facts.push({
               kind: 'settled',
               key,
@@ -553,12 +556,16 @@ it.each(['rebridge', 'isolated'] as const)(
             status: 'applied',
             details: { snapshot: { runId: testRunId('run-recovery'), state: 'completed' } },
           });
-          expect(completed).toEqual([`complete:${testRunId('run-recovery')}:1`]);
+          expect(completed).toEqual([`${testRunId('run-recovery')}:1`]);
         },
         { timeout: 12_000 },
       );
       await expect(client.hostCommand(command)).resolves.toMatchObject({ status: 'replayed' });
-      expect(admitted).toEqual([`admit:${testRunId('run-recovery')}:1`]);
+      expect(admitted).toEqual([`${testRunId('run-recovery')}:1`]);
+      expect(new Set(requestIds).size).toBe(2);
+      for (const requestId of requestIds) {
+        expect(requestId).toMatch(/^plr_[\dA-Za-z]{21}$/u);
+      }
     } finally {
       await client.close();
       await retireWorkers(worker);

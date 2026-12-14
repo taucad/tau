@@ -3,6 +3,7 @@ import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { generateChatId } from '@taucad/agent-host/wire';
 import type { MyUIMessage } from '@taucad/chat';
+import { generateChatAdmissionKey } from '@taucad/chat/schemas';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { messageRole } from '@taucad/chat/constants';
 import { ENV } from '#environment.config.js';
@@ -136,7 +137,7 @@ export const useNameGeneratorPartsClient = (profile: NameProfile): NameGenerator
             agent: { profile },
             admission: {
               version: 1,
-              idempotencyKey: generatePrefixedId(idPrefix.request),
+              idempotencyKey: generateChatAdmissionKey(),
             },
           },
           /* A caller's signal cancels the request on the wire (a superseded name ahead, C1); the bound stays 10 s. */

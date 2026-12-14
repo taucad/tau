@@ -6014,6 +6014,9 @@ importers:
       '@taucad/bundler-core':
         specifier: workspace:*
         version: link:../../packages/core/bundler
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../packages/core/project
@@ -7259,6 +7262,9 @@ importers:
       '@taucad/archive-core':
         specifier: workspace:*
         version: link:../../core/archive
+      '@taucad/chat':
+        specifier: workspace:*
+        version: link:../../../libs/chat
       '@taucad/geometry-core':
         specifier: workspace:*
         version: link:../../core/geometry

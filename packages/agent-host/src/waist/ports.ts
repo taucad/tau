@@ -15,7 +15,7 @@ import type {
   TurnPlacement,
 } from '#log/event-types.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
-import type { ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId, PlacementRequestId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 
@@ -555,7 +555,7 @@ export type PlacedAttemptKey = {
 };
 
 /** What every verb that addresses one attempt takes: the request id every answer echoes (D14), and the key. @public */
-export type TurnAttemptInput = Readonly<{ requestId: string; key: TurnAttemptKey }>;
+export type TurnAttemptInput = Readonly<{ requestId: PlacementRequestId; key: TurnAttemptKey }>;
 
 /** `admit`: lease the attempt, pre-mint a dirty base, and hand out its tools. @public */
 export type TurnAdmitInput = TurnAttemptInput &
@@ -570,10 +570,10 @@ export type TurnAdmitInput = TurnAttemptInput &
 export type TurnCompleteInput = TurnAttemptInput & Readonly<{ cut: boolean }>;
 
 /** `reconcile`: list the lease records of the project, or of one chat. @public */
-export type TurnReconcileInput = Readonly<{ requestId: string; chatId?: ChatId | undefined }>;
+export type TurnReconcileInput = Readonly<{ requestId: PlacementRequestId; chatId?: ChatId | undefined }>;
 
 /** `publish`: record one chat's log in its ref now, so the other devices see its run (XD3). @public */
-export type TurnPublishInput = Readonly<{ requestId: string; chatId: ChatId }>;
+export type TurnPublishInput = Readonly<{ requestId: PlacementRequestId; chatId: ChatId }>;
 
 /** `settlements`: a listen that replays every unacknowledged fact on subscribe. @public */
 export type TurnSettlementsInput = Readonly<{ signal: AbortSignal }>;
@@ -607,7 +607,12 @@ export type PlacedSettlementRow = TurnSettlementRow extends infer Row
     : never
   : never;
 
-/** An answer to one port request. A refusal is data; a dead session rejects instead. @public */
+/**
+ * An answer to one port request. A refusal is data; a dead session rejects instead. Its `requestId` echoes the
+ * request's as text: `@taucad/revisions` answers it without the placement request id kind, and nothing routes on it.
+ *
+ * @public
+ */
 export type TurnPlacementAnswer<Result extends Record<string, unknown>, Code extends string> =
   | (Readonly<{ requestId: string; status: 'applied' | 'replayed' }> & Result)
   | Readonly<{

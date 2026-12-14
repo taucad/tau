@@ -4,8 +4,10 @@ import {
   commandIdFrom,
   commandIdSchema,
   generateCommandId,
+  generatePlacementRequestId,
   generateRunId,
   modelAttemptIdSchema,
+  placementRequestIdSchema,
   runIdSchema,
   startCommandIdOf,
 } from '#wire/ids.js';
@@ -13,6 +15,27 @@ import { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';
 import { chatIdSchema as wireChatIdSchema, generateChatId as wireGenerateChatId } from '#wire/index.js';
 import { commandFrameSchema } from '#wire/commands.schema.js';
 import { testRunId } from '#test/wire-ids.fixture.js';
+
+/* Branded ids R6: a placement request id is minted fresh by the agent host for every request and stored nowhere, so it
+ * has the strict format of its own prefix; the `reconcile:…` and `publish:…` ids older builds composed are refused. */
+describe('placement request ids', () => {
+  it('should mint a placement request id that parses as its kind only', () => {
+    const requestId = generatePlacementRequestId();
+
+    expect(requestId).toMatch(/^plr_[\dA-Za-z]{21}$/u);
+    expect(placementRequestIdSchema.safeParse(requestId).success).toBe(true);
+    expect(runIdSchema.safeParse(requestId).success).toBe(false);
+    expect(commandIdSchema.safeParse(requestId).success).toBe(false);
+  });
+
+  it.each([
+    ['a composed reconcile request', 'reconcile:chat-1:epoch-1'],
+    ['a composed attempt request', 'admit:run_0123456789ABCDEFGHijk:1'],
+    ['a request id minted with the request prefix', 'req_0123456789ABCDEFGHijk'],
+  ])('should refuse %s', (_case, value) => {
+    expect(placementRequestIdSchema.safeParse(value).success).toBe(false);
+  });
+});
 
 /* Branded ids R6 (operator ruling OQ-B5): run and command ids each have their own prefix and accept only it. A run or
  * command minted under the `req_` prefix they once shared with requests is refused, with no fallback. */

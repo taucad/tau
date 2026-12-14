@@ -505,7 +505,7 @@ const fencedAnswer = (requestId: string): Refused<Fenced> =>
  * revisions.actor.start();
  * const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem }) => filesystem });
  * const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
- * const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+ * const answer = await placement.admit({ requestId: 'plr_0123456789abcdefghijk', key });
  * ```
  */
 // oxlint-disable-next-line eslint/max-lines-per-function -- one session's closure over its root, tool table and listeners.

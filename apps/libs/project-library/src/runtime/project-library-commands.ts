@@ -8,20 +8,18 @@
  * runtime built the library with instead of the components' hooks (row L7). `useProjectManager()` keeps its shape: its
  * commands are wrappers over these.
  */
-import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { chatIdSchema, generateChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
 import { projectIdSchema, projectToManifest, readProjectManifestBytes, serializeProjectManifest } from '@taucad/types';
 import type { Project, ProjectManifest, ProjectManifestReadResult } from '@taucad/types';
-import { idPrefix } from '@taucad/types/constants';
 import type { KernelProvider } from '@taucad/runtime';
 import type { KernelConfiguration } from '@taucad/types/constants';
 import type { ProjectLocator, ProjectProbeLocation, StorageRootConfig } from '@taucad/filesystem';
 import type { CadAgentExecution, Chat, MyUIMessage } from '@taucad/chat';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
-import { generatePrefixedId } from '@taucad/utils/id';
 import { serializeStartRecord, startRecordPath } from '@taucad/revisions';
 import type { StartOrigin } from '@taucad/revisions';
 import { attachmentKind } from '@taucad/chat-ui/utils/attachment.utils';
@@ -1471,7 +1469,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const chatMessages = initialUserMessage ? [initialUserMessage] : [];
     const startupRequest: Chat['startupRequest'] | undefined = initialUserMessage
       ? {
-          id: generatePrefixedId(idPrefix.request),
+          id: generateChatStartupRequestId(),
           kind: 'regenerate-tail',
           messageId: initialUserMessage.id,
           message: initialUserMessage,

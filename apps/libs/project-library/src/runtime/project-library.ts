@@ -29,7 +29,7 @@
  * the worker, facade and projection types this class is generic over.
  */
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { createActor, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
@@ -216,7 +216,7 @@ export type ProjectLibraryChatPorts = Readonly<{
   consumeChatStartupRequest: (
     workingCopyId: WorkingCopyId,
     chatId: ChatId,
-    requestId: string,
+    requestId: ChatStartupRequestId,
   ) => Promise<Chat | undefined>;
   commitCancelledDraftRestore: (
     workingCopyId: WorkingCopyId,

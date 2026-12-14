@@ -1,5 +1,11 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { chatTurnRequestSchema, parseChatTurnRequest } from '#schemas/chat-turn-request.schema.js';
+import {
+  chatAdmissionKeySchema,
+  chatRunAdmissionSchema,
+  chatTurnRequestSchema,
+  generateChatAdmissionKey,
+  parseChatTurnRequest,
+} from '#schemas/chat-turn-request.schema.js';
 import type { ChatTurnRequestInput } from '#schemas/chat-turn-request.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
@@ -51,6 +57,31 @@ describe('chatTurnRequestSchema projectId', () => {
       });
     },
   );
+});
+
+/* Branded ids ID2: a client chooses its admission key, so the kind is opaque; the admission asks for 16 to 128 characters.
+ * Tau mints `cak_` keys, and a UUID key an earlier client minted still reads. */
+describe('chat admission keys', () => {
+  it('should mint a `cak_` key the admission accepts', () => {
+    const key = generateChatAdmissionKey();
+
+    expect(key).toMatch(/^cak_[\dA-Za-z]{21}$/u);
+    expect(chatAdmissionKeySchema.parse(key)).toBe(key);
+    expect(chatRunAdmissionSchema.parse({ version: 1, idempotencyKey: key }).idempotencyKey).toBe(key);
+  });
+
+  it('should accept an admission key an earlier client minted as a UUID', () => {
+    const key = '0b6c1f8e-7d2a-4c3b-9e5f-1a2b3c4d5e6f';
+
+    expect(chatRunAdmissionSchema.parse({ version: 1, idempotencyKey: key }).idempotencyKey).toBe(key);
+  });
+
+  it.each([
+    ['15 characters', 'k'.repeat(15)],
+    ['129 characters', 'k'.repeat(129)],
+  ])('should refuse an admission key of %s', (_case, idempotencyKey) => {
+    expect(chatRunAdmissionSchema.safeParse({ version: 1, idempotencyKey }).success).toBe(false);
+  });
 });
 
 describe('chatExecutionTargetSchema', () => {

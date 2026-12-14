@@ -2,39 +2,15 @@
  * Tool-RPC wire vocabulary.
  *
  * Mode-neutral by construction (durability T0 ruling §4): a tool executes
- * against the workspace in every placement, so these shapes describe the
- * request/response pair itself and name no transport. The Socket.IO chat-RPC
- * protocol and its lease-fencing envelopes that used to live here left with the
- * API's chat plane.
+ * against the workspace in every placement, so these shapes describe a call's
+ * response itself and name no transport. The Socket.IO chat-RPC protocol, its
+ * server → client `rpc_request` frame and its lease-fencing envelopes that used
+ * to live here left with the API's chat plane.
  *
  * Tool-specific types are in tool.types.ts; RPC method names in rpc.types.ts.
  */
-import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RpcName } from '#types/rpc.types.js';
-import type { RpcInput, RpcResult } from '#schemas/rpc.schema.js';
-/**
- * Server → client RPC request, discriminated by `rpcName` so `args` narrows with the method
- * (mirrors `RpcCall` plus transport metadata).
- * @public
- */
-export type RpcRequest<K extends RpcName = RpcName> = {
-  [P in K]: {
-    type: 'rpc_request';
-    /** The chat ID this request is for */
-    chatId: ChatId;
-    /** Unique ID for this request (used to match response) */
-    requestId: string;
-    /** The tool call ID from the LLM */
-    toolCallId: string;
-    /** The name of the RPC operation to execute */
-    rpcName: P;
-    /** The arguments for the RPC operation */
-    args: RpcInput<P>;
-    /** W3C trace context for distributed tracing propagation */
-    traceContext?: Record<string, string>;
-  };
-}[K];
-
+import type { RpcResult } from '#schemas/rpc.schema.js';
 /**
  * Client -> Server: Result of an RPC operation execution (success path).
  * Discriminated on `rpcName` so payloads narrow with the mirrored request.

@@ -28,10 +28,8 @@ import type { HostCommand } from '@taucad/agent-host/wire';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
-import { idPrefix } from '@taucad/ids';
-import { examplePrefixedId } from '@taucad/ids/testing';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -174,7 +172,7 @@ const buildSeededRow = (activeExecution: CadAgentExecution | undefined): ChatEnt
   messages: [pendingUserMessage],
   ...(activeExecution === undefined ? {} : { activeExecution }),
   startupRequest: {
-    id: examplePrefixedId(idPrefix.request, 'seeded'),
+    id: testStartupRequestId('seeded'),
     kind: 'regenerate-tail',
     messageId: pendingUserMessage.id,
     source: 'homepage-initial-message',

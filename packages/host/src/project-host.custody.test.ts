@@ -13,7 +13,7 @@ import type { TurnAttemptKey, TurnPlacementPort } from '@taucad/agent-host';
 
 import { createShellCheckouts } from '#project-host.js';
 import type { ProjectRevisions, TurnCheckout } from '#revisions.js';
-import { testChatId, testTurnId } from '#wire-ids.fixture.js';
+import { testChatId, testPlacementRequestId, testTurnId } from '#wire-ids.fixture.js';
 
 type Executions = ProjectRevisions['executions'];
 
@@ -75,11 +75,11 @@ describe('createShellCheckouts', () => {
     const admit: TurnPlacementPort['admit'] = async (input) =>
       ({ requestId: input.requestId, status: 'applied', placement: {} }) as unknown as Admitted;
     const port = shell.placement({ admit } as unknown as TurnPlacementPort);
-    await port.admit({ requestId: 'admit-1', key: keyOf(1) });
+    await port.admit({ requestId: testPlacementRequestId('admit-1'), key: keyOf(1) });
     const holds = shell.checkouts.get('run')!.executions!;
 
     expect(await holds.hold('execution')).toEqual({ status: 'applied' });
-    await port.admit({ requestId: 'admit-2', key: keyOf(2) });
+    await port.admit({ requestId: testPlacementRequestId('admit-2'), key: keyOf(2) });
     expect(await holds.release('execution')).toEqual({ status: 'applied' });
     expect(calls).toEqual(['hold:run#1:execution', 'release:run#1:execution']);
   });
@@ -94,7 +94,9 @@ describe('createShellCheckouts', () => {
       code: 'SESSION_FENCED',
       message: 'fenced',
     });
-    await shell.placement({ admit } as unknown as TurnPlacementPort).admit({ requestId: 'admit', key: keyOf(1) });
+    await shell
+      .placement({ admit } as unknown as TurnPlacementPort)
+      .admit({ requestId: testPlacementRequestId('admit'), key: keyOf(1) });
 
     expect(await shell.checkouts.get('run')!.executions!.hold('execution')).toMatchObject({ status: 'refused' });
   });

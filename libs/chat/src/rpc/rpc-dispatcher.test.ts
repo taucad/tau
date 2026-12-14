@@ -4,6 +4,7 @@ import { mock } from 'vitest-mock-extended';
 import { rpcName } from '#constants/rpc.constants.js';
 import type { RpcDependencies, RpcParameterClient, RpcRuntimeClient } from '#rpc/rpc-dependencies.js';
 import { createRpcDispatcher } from '#rpc/rpc-dispatcher.js';
+import { parameterRequestIdSchema } from '#schemas/tools/parameter.tool.schema.js';
 
 describe('createRpcDispatcher invocation context', () => {
   it('refuses a pre-aborted call before invoking any dependency', async () => {
@@ -58,7 +59,7 @@ describe('createRpcDispatcher invocation context', () => {
           success: true,
           outcome: {
             status: 'committed',
-            requestId: 'agent:1',
+            requestId: parameterRequestIdSchema.parse('agent:1'),
             revision: expected,
             write: 'applied',
           },
@@ -73,7 +74,7 @@ describe('createRpcDispatcher invocation context', () => {
           args: {
             action: 'propose',
             targetFile: 'main.ts',
-            requestId: 'agent:1',
+            requestId: parameterRequestIdSchema.parse('agent:1'),
             expected,
             pressure: 'final',
             operation: {

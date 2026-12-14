@@ -8,7 +8,7 @@
  * fails before by design (the blueprint's exception to a red first row). Each drives the real store, its real session
  * machine and the machine's real admission over an in-memory device (the HA0 harness's shape); no turn is injected.
  */
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
@@ -39,8 +39,6 @@ import {
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Admit, Device } from '#services/chat-session-store.turn-release.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { examplePrefixedId } from '@taucad/ids/testing';
-import { idPrefix } from '@taucad/ids';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -67,7 +65,7 @@ const seeded = (chatId: string): Device => {
     createdAt: 0,
     updatedAt: 0,
     startupRequest: {
-      id: examplePrefixedId(idPrefix.request, 'seed'),
+      id: testStartupRequestId('seed'),
       kind: 'regenerate-tail',
       messageId: seed.id,
       message: seed,

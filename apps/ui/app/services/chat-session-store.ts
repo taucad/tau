@@ -49,7 +49,7 @@ import type {
 import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartUnreadableContext } from '#lib/chat-part-reporting.js';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generatePrefixedId, randomUuid } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { chatRecordsPath } from '@taucad/revisions';
 import { getErrno } from '@taucad/utils/error';
@@ -157,6 +157,7 @@ import { chatPulledAtFileName, pulledQuietOf, runHeartbeatMilliseconds, segmentD
 import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
 import { generateCommandId, generateRunId, refusalOf, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { ChatId, CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
+import type { ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { commandableChatIdOf, hostChatIdOf } from '#services/agent-chat-id.js';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
@@ -249,7 +250,7 @@ export type ChatRecordWrites = {
     value: ChatEntity[K],
   ) => Promise<ChatEntity | undefined>;
   touchChatRecency: (chatId: ChatId, requestedAt: number) => Promise<ChatEntity | undefined>;
-  consumeChatStartupRequest: (chatId: ChatId, requestId: string) => Promise<ChatEntity | undefined>;
+  consumeChatStartupRequest: (chatId: ChatId, requestId: ChatStartupRequestId) => Promise<ChatEntity | undefined>;
   commitCancelledDraftRestore: (
     chatId: ChatId,
     input: CommitCancelledDraftRestoreInput,
@@ -828,7 +829,7 @@ type InternalSession = ChatSession & {
   /** React/view consumers currently observing this session. */
   viewRefcount: number;
   /** Original durable startup id; a later Start may supersede it with another id. */
-  seedRequestId: string | undefined;
+  seedRequestId: ChatStartupRequestId | undefined;
   /** The durable startup user row, kept until the host log includes it. */
   seedMessage: MyUIMessage | undefined;
   /** Only an applied foreign read after hydration may authorize seed dispatch. */
@@ -1024,20 +1025,15 @@ const commandableRunId = (runId: string): RunId | undefined => runIdSchema.safeP
 
 /**
  * The run a chat's startup request starts: the request id's body under the run prefix, so a reload re-sends the same
- * start for the same request. A startup request of another shape (one an earlier version wrote, such as a UUID) starts
- * the run its last 21 letters and digits name, padded with zeros, so a reload derives the same run from it too.
+ * start for the same request. A startup request of another shape (one an earlier version minted under the `req_`
+ * prefix) never reaches here: the chat's record reader keeps it but loads the chat with the history error and no
+ * pending first message, and only that message lets a seed be sent.
  *
- * @param request - The chat's startup request, whose id is `req_` and 21 letters or digits.
+ * @param request - The chat's startup request, whose id is `csr_` and 21 letters or digits.
  * @returns The run it starts, the same for the same request.
  */
 export const startupRunIdOf = ({ id }: Pick<ChatStartupRequest, 'id'>): RunId =>
-  runIdSchema.safeParse(`${idPrefix.run}_${id.slice(id.indexOf('_') + 1)}`).data ??
-  runIdSchema.parse(
-    `${idPrefix.run}_${id
-      .replaceAll(/[^\dA-Za-z]/gu, '')
-      .slice(-21)
-      .padStart(21, '0')}`,
-  );
+  runIdSchema.parse(`${idPrefix.run}_${id.slice(idPrefix.chatStartupRequest.length + 1)}`);
 
 const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
   answer.status === 'refused' &&
@@ -3636,7 +3632,7 @@ export class ChatSessionStore {
       error: refusalOfGesture(parseAdmissionFailureForPersistence(error), {
         kind: input.gesture.kind,
         projection: this.#logAsLastRead(session),
-        createId: () => generatePrefixedId(idPrefix.request),
+        createId: randomUuid,
       }),
     });
   }
@@ -6613,7 +6609,7 @@ export class ChatSessionStore {
           {
             kind: request.kind,
             projection: this.#logAsLastRead(session),
-            createId: () => generatePrefixedId(idPrefix.request),
+            createId: randomUuid,
           },
         ),
       });
@@ -7258,7 +7254,7 @@ export class ChatSessionStore {
     this.#chatTopics.get(session.chatId)?.emit();
   }
 
-  async #clearAcceptedSeed(chatId: ChatId, projectId: string, requestId: string): Promise<void> {
+  async #clearAcceptedSeed(chatId: ChatId, projectId: string, requestId: ChatStartupRequestId): Promise<void> {
     try {
       await this.#deps.chatRecordsOf(projectId).consumeChatStartupRequest(chatId, requestId);
     } catch (error) {

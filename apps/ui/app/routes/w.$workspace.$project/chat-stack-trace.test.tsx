@@ -558,7 +558,7 @@ describe('ViewerIssues — new-chat (shift held) path', () => {
     expect(callArgs.activeExecution).toEqual({ kind: 'tau', model: 'chat-local-model' });
     expect(callArgs.activeKernel).toBe('manifold');
     expect(callArgs.messages?.[0]?.metadata?.['status']).toBe('pending');
-    expect(callArgs.startupRequest?.id).toMatch(/^req_/);
+    expect(callArgs.startupRequest?.id).toMatch(/^csr_[\dA-Za-z]{21}$/u);
     expect(callArgs.startupRequest?.kind).toBe('regenerate-tail');
     expect(callArgs.startupRequest?.messageId).toBe(callArgs.messages?.[0]?.id);
     expect(callArgs.startupRequest?.message).toEqual(callArgs.messages?.[0]);

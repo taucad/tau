@@ -64,12 +64,14 @@ export type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-hi
 export {
   commandIdSchema,
   generateCommandId,
+  generatePlacementRequestId,
   generateRunId,
   modelAttemptIdSchema,
+  placementRequestIdSchema,
   runIdSchema,
   startCommandIdOf,
 } from '#wire/ids.js';
-export type { CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
+export type { CommandId, ModelAttemptId, PlacementRequestId, RunId } from '#wire/ids.js';
 export type {
   CommandAnswer,
   CommandFrame,

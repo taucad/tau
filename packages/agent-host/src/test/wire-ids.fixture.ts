@@ -1,14 +1,14 @@
 /**
- * Well-formed chat, run, command, model attempt, message, turn and tool-call ids for tests (testing policy: fixtures parse `examplePrefixedId`). A
+ * Well-formed chat, run, command, placement request, model attempt, message, turn and tool-call ids for tests (testing policy: fixtures parse `examplePrefixedId`). A
  * fixture names an id by a readable seed, such as `testRunId('run-1')`: one seed always gives one id, and two seeds
  * that differ only in punctuation give the same one.
  */
 
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { commandIdSchema, modelAttemptIdSchema, runIdSchema } from '#wire/ids.js';
+import { commandIdSchema, modelAttemptIdSchema, placementRequestIdSchema, runIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import type { CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
+import type { CommandId, ModelAttemptId, PlacementRequestId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
@@ -45,6 +45,15 @@ export const testRunId = (seed: string): RunId => runIdSchema.parse(examplePrefi
  */
 export const testCommandId = (seed: string): CommandId =>
   commandIdSchema.parse(examplePrefixedId(idPrefix.command, seedOf(seed)));
+
+/**
+ * A placement request id named by `seed`.
+ *
+ * @param seed - A readable name, such as `'admit-1'`.
+ * @returns The placement request id.
+ */
+export const testPlacementRequestId = (seed: string): PlacementRequestId =>
+  placementRequestIdSchema.parse(examplePrefixedId(idPrefix.placementRequest, seedOf(seed)));
 
 /**
  * A model attempt id. A model attempt id is opaque, so a readable name such as `'attempt-1'` is itself well formed;

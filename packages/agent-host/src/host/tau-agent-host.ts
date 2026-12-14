@@ -106,7 +106,13 @@ import type { InvocationResolution } from '#wire/gateway.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import { turnSettlementSchema } from '#wire/settlement.schema.js';
-import { commandIdFrom, generateCommandId, runIdSchema, startCommandIdOf } from '#wire/ids.js';
+import {
+  commandIdFrom,
+  generateCommandId,
+  generatePlacementRequestId,
+  runIdSchema,
+  startCommandIdOf,
+} from '#wire/ids.js';
 import type { CommandId, RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema, turnIdOf, turnIdSchema } from '@taucad/project-core/chat-history-id';
@@ -1648,7 +1654,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    * `CHAT_NOT_SHARED` or has no publish verb at all (that answer stands for one heartbeat interval); unknown after a
    * fence or a failure, which writes no heartbeat either and is asked again the next interval.
    */
-  const publishChat = async (store: ChatStore, chatId: ChatId, runId: string): Promise<boolean> => {
+  const publishChat = async (store: ChatStore, chatId: ChatId): Promise<boolean> => {
     const notShared = (): boolean => {
       store.sharing = { shared: false, until: elapsed() + heartbeatInterval };
       return false;
@@ -1659,7 +1665,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     }
     let answer: Awaited<ReturnType<typeof publish>>;
     try {
-      answer = await publish({ requestId: `publish:${chatId}:${runId}:${String(now().getTime())}`, chatId });
+      answer = await publish({ requestId: generatePlacementRequestId(), chatId });
     } catch {
       /* No answer says nothing about sharing: unknown, so no heartbeat, and asked again the next interval. */
       store.sharing = undefined;
@@ -1749,7 +1755,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     const starting = heartbeatTarget(store, chatId, deliver);
     if (store.sharing === undefined && starting !== undefined && store.sharingAsked !== starting.runId) {
       store.sharingAsked = starting.runId;
-      void publishChat(store, chatId, starting.runId);
+      void publishChat(store, chatId);
     }
     const clock: HostClock = options.clock ?? globalThis;
     const tick = async (): Promise<void> => {
@@ -1806,7 +1812,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
         const unpublished = wrote !== undefined && (store.publishedAt === undefined || wrote.at > store.publishedAt);
         if (unpublished && sincePublish >= heartbeatInterval) {
           store.publishedAt = at;
-          void publishChat(store, chatId, target.runId);
+          void publishChat(store, chatId);
           armHeartbeat(chatId);
           return;
         }
@@ -1832,7 +1838,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       const rechecked = sharing === 'recheck';
       if (rechecked) {
         store.publishedAt = elapsed();
-        await touchingWhile(publishChat(store, chatId, target.runId));
+        await touchingWhile(publishChat(store, chatId));
         if (sharingOf(store) === 'not-shared') {
           armHeartbeat(chatId);
           return;
@@ -1865,7 +1871,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
         /* Fire and forget: an offline remote queues the push, and an older session has no such verb. */
         if (!rechecked) {
           store.publishedAt = elapsed();
-          void publishChat(store, chatId, target.runId);
+          void publishChat(store, chatId);
         }
       } catch {
         /* A fenced or closed log ends the heartbeat with the incarnation that wrote it. */
@@ -1956,10 +1962,9 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    * verb, or one fenced, failing or not answering in time, is taken to pull, and the run keeps holding the chat.
    *
    * @param chatId - The chat.
-   * @param at - This device's wall time, which names the ask; its spacing is timed on the monotonic clock.
    * @returns Whether this device can pull the chat.
    */
-  const askPull = async (chatId: ChatId, at: number): Promise<boolean> => {
+  const askPull = async (chatId: ChatId): Promise<boolean> => {
     const store = storeOf(chatId);
     const pull = options.placement?.pull;
     const asked = elapsed();
@@ -1973,7 +1978,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     store.pullAskedAt = asked;
     let pulls = true;
     try {
-      const answer = await withinSegmentBound(pull({ requestId: `pull:${chatId}:${String(at)}`, chatId }));
+      const answer = await withinSegmentBound(pull({ requestId: generatePlacementRequestId(), chatId }));
       pulls = !(answer?.status === 'refused' && answer.code === 'CHAT_NOT_SHARED');
     } catch {
       /* Unanswered or failing: no evidence this device cannot pull, so the run keeps holding the chat. */
@@ -2140,7 +2145,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       const foreignWrote = wroteUnderTerm(chatId) && (await log.foreignWroteSinceTermBegan?.()) === true;
       at = now().getTime();
       const asked = at;
-      pulls = runs.some((run) => foreignRunStanding(run, asked).awaitsPull) ? await askPull(chatId, asked) : true;
+      pulls = runs.some((run) => foreignRunStanding(run, asked).awaitsPull) ? await askPull(chatId) : true;
       admitted = commandAdmission(command.verb, {
         takenOver,
         foreignWrote,

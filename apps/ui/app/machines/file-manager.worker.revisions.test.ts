@@ -574,11 +574,15 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     await expect(root.pullRemote(testChatId('chat-1'))).resolves.toBe(true);
 
-    await root.placementSession();
+    const session = await root.placementSession();
+    const pull = vi.spyOn(session, 'pull');
     /* Round 28: only a remotes read that settled on none says so; one still running is no evidence. */
     await vi.waitFor(async () => {
       await expect(root.pullRemote(testChatId('chat-1'))).resolves.toBe(false);
     });
+    /* Each pull is its own placement request, named by a minted placement request id. */
+    expect(pull.mock.lastCall?.[0]).toMatchObject({ chatId: testChatId('chat-1') });
+    expect(pull.mock.lastCall?.[0].requestId).toMatch(/^plr_[\dA-Za-z]{21}$/u);
     alpha.send({ command: 'pullRemote', chatId: testChatId('chat-1'), id: 7 });
     await vi.waitFor(() => {
       expect(alpha.frames).toContainEqual({ type: 'result', id: 7, result: { kind: 'pulled', pulls: false } });

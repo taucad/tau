@@ -4,7 +4,7 @@
  *
  * @module
  */
-import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
@@ -13,7 +13,7 @@ import type { PartialDeep } from 'type-fest';
 /** What an empty-cancel restore writes. @public */
 export type CommitCancelledDraftRestoreInput = {
   messages: Chat['messages'];
-  clearStartupRequestId?: string;
+  clearStartupRequestId?: ChatStartupRequestId;
 };
 
 /**
@@ -109,7 +109,11 @@ export type ChatStorage = {
    * only when the persisted id still matches `requestId`; returns undefined
    * when the request is missing, already consumed, or stale.
    */
-  consumeChatStartupRequest(workingCopyId: WorkingCopyId, chatId: ChatId, requestId: string): Promise<Chat | undefined>;
+  consumeChatStartupRequest(
+    workingCopyId: WorkingCopyId,
+    chatId: ChatId,
+    requestId: ChatStartupRequestId,
+  ): Promise<Chat | undefined>;
   /**
    * Atomic empty-cancel restore. Replaces the transcript, optionally clearing
    * the matching one-shot startup request in the same transaction. The

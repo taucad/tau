@@ -2,7 +2,7 @@
  * Project identity W3 (audit row 24): the chat session store's record ports name the working copy its session's route
  * names, and a read that names no project reads nothing, as the device-wide search it replaced would have.
  */
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { ProjectLibraryChatPorts } from '@taucad/project-library/runtime/project-library';
@@ -24,14 +24,14 @@ describe('chatRecordDependencies', () => {
     const writes = dependencies.chatRecordsOf(route);
     await writes.patchChat(testChatId('chat_a'), 'name', 'Renamed');
     await writes.touchChatRecency(testChatId('chat_a'), 7);
-    await writes.consumeChatStartupRequest(testChatId('chat_a'), 'req_a');
+    await writes.consumeChatStartupRequest(testChatId('chat_a'), testStartupRequestId('a'));
     await writes.commitCancelledDraftRestore(testChatId('chat_a'), { messages: [] });
 
     expect(ports.getChat).toHaveBeenCalledWith(copy, 'chat_a');
     expect(ports.adoptLegacyChatPlacement).toHaveBeenCalledWith(copy, 'chat_a', accept);
     expect(ports.patchChat).toHaveBeenCalledWith(copy, 'chat_a', 'name', 'Renamed');
     expect(ports.touchChatRecency).toHaveBeenCalledWith(copy, 'chat_a', 7);
-    expect(ports.consumeChatStartupRequest).toHaveBeenCalledWith(copy, 'chat_a', 'req_a');
+    expect(ports.consumeChatStartupRequest).toHaveBeenCalledWith(copy, 'chat_a', testStartupRequestId('a'));
     expect(ports.commitCancelledDraftRestore).toHaveBeenCalledWith(copy, 'chat_a', { messages: [] });
   });
 

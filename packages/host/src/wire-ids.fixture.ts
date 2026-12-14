@@ -1,5 +1,5 @@
 /**
- * Well-formed agent host chat, run, command, message, turn and tool-call ids for tests (testing policy: fixtures parse `examplePrefixedId`). A fixture
+ * Well-formed agent host chat, run, command, placement request, message, turn and tool-call ids for tests (testing policy: fixtures parse `examplePrefixedId`). A fixture
  * names an id by a readable seed, such as `testRunId('run-1')`: one seed always gives one id.
  */
 
@@ -9,11 +9,20 @@ import {
   chatIdSchema,
   commandIdSchema,
   messageIdSchema,
+  placementRequestIdSchema,
   runIdSchema,
   toolCallIdSchema,
   turnIdSchema,
 } from '@taucad/agent-host/wire';
-import type { ChatId, CommandId, MessageId, RunId, ToolCallId, TurnId } from '@taucad/agent-host/wire';
+import type {
+  ChatId,
+  CommandId,
+  MessageId,
+  PlacementRequestId,
+  RunId,
+  ToolCallId,
+  TurnId,
+} from '@taucad/agent-host/wire';
 
 /** A short, stable tag for a seed too long to keep whole. */
 const tagOf = (seed: string): string => {
@@ -38,6 +47,15 @@ const seedOf = (seed: string): string => {
  * @returns The run id.
  */
 export const testRunId = (seed: string): RunId => runIdSchema.parse(examplePrefixedId(idPrefix.run, seedOf(seed)));
+
+/**
+ * A placement request id named by `seed`.
+ *
+ * @param seed - A readable name, such as `'admit-1'`.
+ * @returns The placement request id.
+ */
+export const testPlacementRequestId = (seed: string): PlacementRequestId =>
+  placementRequestIdSchema.parse(examplePrefixedId(idPrefix.placementRequest, seedOf(seed)));
 
 /**
  * A command id named by `seed`.

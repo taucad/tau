@@ -6,7 +6,7 @@
  * admission over an in-memory device (the HA0 harness's shape); no turn is injected. Rows that state a difference of
  * the blueprint's table under Design points name it.
  */
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
@@ -58,8 +58,6 @@ import {
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Admit, Answer, Device, Log, Respond, Tab } from '#services/chat-session-store.turn-release.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import { examplePrefixedId } from '@taucad/ids/testing';
-import { idPrefix } from '@taucad/ids';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -1618,7 +1616,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
       createdAt: 0,
       updatedAt: 0,
       startupRequest: {
-        id: examplePrefixedId(idPrefix.request, 'seed'),
+        id: testStartupRequestId('seed'),
         kind: 'regenerate-tail',
         messageId: seed.id,
         message: seed,

@@ -24,7 +24,7 @@ import type { ProjectLibraryState } from '@taucad/project-library/types/project-
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
@@ -527,7 +527,10 @@ const draftMessage = (text: string): MyUIMessage => ({
   parts: [{ type: 'text', text }],
 });
 
-const startupRequest = (message: MyUIMessage, id = 'req_startup_test'): NonNullable<Chat['startupRequest']> => ({
+const startupRequest = (
+  message: MyUIMessage,
+  id = testStartupRequestId('startup_test'),
+): NonNullable<Chat['startupRequest']> => ({
   id,
   kind: 'regenerate-tail',
   messageId: message.id,
@@ -747,7 +750,7 @@ describe('chat file store', () => {
         createdAt: 1,
         updatedAt: 1,
         startupRequest: {
-          id: 'req_pending',
+          id: testStartupRequestId('pending'),
           kind: 'regenerate-tail',
           messageId: 'msg_pending',
           message,
@@ -758,7 +761,7 @@ describe('chat file store', () => {
       await files.write(`/projects/${testProject}/.tau/chats/${chatId}/chat.json`, JSON.stringify(record));
 
       const loaded = await files.store.getChat(copyOf(testProject), chatId);
-      expect(loaded?.startupRequest?.id).toBe('req_pending');
+      expect(loaded?.startupRequest?.id).toBe(testStartupRequestId('pending'));
       expect(loaded?.messages).toEqual([]);
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
     });
@@ -794,6 +797,41 @@ describe('chat file store', () => {
       expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
     });
 
+    /* Branded ids R6: a startup request an earlier build minted under the `req_` prefix is refused like any other
+     * unreadable envelope. Its chat alone shows the history error and keeps the request, and the project's other chats
+     * load as they were. */
+    it('refuses a startup request an earlier build minted under the request prefix, for its chat alone', async () => {
+      const files = createStoreWithFiles();
+      const message = draftMessage('initial');
+      const legacy = chatIdSchema.parse('chat_legacy_seed');
+      const path = `/projects/${testProject}/.tau/chats/${legacy}/chat.json`;
+      const legacyRequest = { ...startupRequest(message), id: 'req_V1StGXR8Z5jdHi6BmyTzz' };
+      await files.write(
+        path,
+        JSON.stringify({
+          id: legacy,
+          resourceId: testProject,
+          name: 'Legacy seed',
+          createdAt: 1,
+          updatedAt: 1,
+          startupRequest: legacyRequest,
+        }),
+      );
+      const current = await files.store.createChat(copyOf(testProject), projectOf(testProject), {
+        name: 'Current seed',
+        messages: [message],
+        startupRequest: startupRequest(message),
+      });
+
+      const loaded = await files.store.getChat(copyOf(testProject), legacy);
+      expect(loaded).toMatchObject({ id: legacy, name: 'Legacy seed', messages: [], startupRequest: legacyRequest });
+      expect(loaded?.error?.code).toBe('HISTORY_INVALID');
+      expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
+      const other = await files.store.getChat(copyOf(testProject), current.id);
+      expect(other).toMatchObject({ messages: [message], startupRequest: startupRequest(message) });
+      expect(other).not.toHaveProperty('error');
+    });
+
     it('does not persist a synthetic history error during an unrelated metadata patch', async () => {
       const files = createStoreWithFiles();
       const path = `/projects/${testProject}/.tau/chats/chat_malformed/chat.json`;
@@ -806,7 +844,7 @@ describe('chat file store', () => {
           createdAt: 1,
           updatedAt: 1,
           startupRequest: {
-            id: 'req_pending',
+            id: testStartupRequestId('pending'),
             kind: 'regenerate-tail',
             messageId: 'msg_pending',
             message: { id: 'msg_other', role: 'user', parts: [{ type: 'text', text: 'wrong' }] },
@@ -819,7 +857,7 @@ describe('chat file store', () => {
       await files.store.patchChat(copyOf(testProject), 'chat_malformed', 'name', 'After');
       const bytes = await files.read(path);
       const persisted: unknown = JSON.parse(bytes);
-      expect(persisted).toMatchObject({ name: 'After', startupRequest: { id: 'req_pending' } });
+      expect(persisted).toMatchObject({ name: 'After', startupRequest: { id: testStartupRequestId('pending') } });
       expect(persisted).not.toHaveProperty('error');
       const loaded = await files.store.getChat(copyOf(testProject), 'chat_malformed');
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
@@ -839,7 +877,11 @@ describe('chat file store', () => {
         startupRequest: request,
       });
 
-      const result = await store.consumeChatStartupRequest(copyOf(chat.resourceId), chat.id, 'req_stale');
+      const result = await store.consumeChatStartupRequest(
+        copyOf(chat.resourceId),
+        chat.id,
+        testStartupRequestId('stale'),
+      );
       const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
 
       expect(result).toBeUndefined();

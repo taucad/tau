@@ -86,6 +86,7 @@
     "@gltf-transform/core": "catalog:",
     "@taucad/agent-tools": "workspace:*",
     "@taucad/archive-core": "workspace:*",
+    "@taucad/chat": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "@taucad/middleware": "workspace:*",
     "@taucad/runtime": "workspace:*",

@@ -438,6 +438,16 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     expect(leases.released).toBe(1);
   });
 
+  it('should lease only the chats whose id names a log, and still read a chat stored under an id no host accepts', async () => {
+    logs.set('c1', logWithRun(true));
+    logs.set('my chat', logWithRun(false));
+    const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1'), chatOf('my chat')]);
+    await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
+      'The chat "my chat" has a run that has not ended (running).',
+    );
+    expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
+  });
+
   it('should refuse a project with no live session while another tab leads one of its chats', async () => {
     leases.ledElsewhere = 'c1';
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);

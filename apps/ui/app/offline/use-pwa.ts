@@ -14,7 +14,9 @@
  * **Kill switch.** A build with `TAU_SERVICE_WORKER_KILL_SWITCH=true` (`TAU_SERVICE_WORKER` is `retired`) registers
  * nothing: its `/service-worker.js` is the retiring worker (`service-worker-kill-switch.ts`). The page only asks an
  * existing registration to check for it (`registration.update()`), so a page that loaded without the old worker (a
- * forced reload) still retires it; a page the old worker served gets it from the browser's own update check.
+ * forced reload) still retires it; a page the old worker served gets it from the browser's own update check. With no
+ * registration left, a kill switch build's page deletes every worker cache; an ordinary build's page deletes nothing
+ * (the orphan rule, `pwa-registration.ts`; offline PWA blueprint revision 6, OW2).
  */
 import { useEffect } from 'react';
 import { useLocation } from 'react-router';

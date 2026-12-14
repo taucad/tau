@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T07:57:46.947Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-14T08:14:33.453Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (16 of 20)
 
@@ -42,7 +42,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 186 | 2026-12-09 | 2026-12-16 |
 
 <details>
-<summary>29 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
+<summary>32 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
@@ -75,5 +75,8 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 35 | 2026-12-09 | 2026-12-16 |
 | `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 34 | 2026-12-09 | 2026-12-16 |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 55 | 2026-12-11 | 2026-12-18 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 20 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 20 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 20 | 2026-12-14 | 2026-12-21 |
 
 </details>

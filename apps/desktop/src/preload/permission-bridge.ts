@@ -7,8 +7,9 @@ import type { IpcRenderer } from 'electron';
 
 import { permissionChannels } from '@taucad/types/desktop';
 import type { DesktopPermissionMode } from '@taucad/types/desktop';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
-type ChatInput = Readonly<{ projectRoot: string; chatId: string }>;
+type ChatInput = Readonly<{ projectRoot: string; chatId: ChatId }>;
 type ModeInput = Readonly<{ mode: DesktopPermissionMode; confirmed?: boolean }>;
 
 /** `window.tau.permissions`: each call answers the mode in force, which the renderer parses. */

@@ -50,6 +50,11 @@ describe('branded-id-field', () => {
         { code: 'z.object({ projectId: ids.projectIdSchema })', name: 'a namespaced kind schema' },
         { code: 'z.object({ chatIds: chatIdSchema.array().readonly().default([]) })', name: 'chained wrappers' },
         { code: 'z.object({ messageIds: z.array(messageIdSchema).min(1) })', name: 'a bounded array of a kind' },
+        {
+          code: 'z.object({ projectIds: projectIdsSchema.min(1) })',
+          name: "a bounded reference to a kind's array schema",
+        },
+        { code: 'z.object({ chatIds: ids.chatIdsSchema.nonempty() })', name: "a non-empty member kind's array schema" },
         { code: 'z.object({ chatIds: chatIdSchema.array().nonempty().max(8) })', name: 'a bounded kind array' },
         {
           code: "z.object({ mode: z.union([z.literal('a'), z.literal('b')]), paneId: z.union([z.literal('a'), z.enum(more)]) })",
@@ -261,6 +266,11 @@ describe('branded-id-field', () => {
           code: 'z.object({ messageId: messageIdSchema.max(64) })',
           errors: [{ messageId: 'notAKind' }],
           name: 'a bounded kind schema, which accepts less than its kind',
+        },
+        {
+          code: 'z.object({ messageIds: z.array(messageIdSchema.max(64)) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'an array of a bounded kind schema',
         },
         { code: 'requestSchema.extend({ jobId: z.string().min(1) })', errors: [{ messageId: 'inlineId' }] },
         { code: 'z.object({ id: z.string() })', errors: [{ messageId: 'inlineId' }] },

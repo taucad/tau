@@ -345,7 +345,8 @@ const wrapperMethodOf = (node) =>
     : undefined;
 
 /**
- * Whether a schema expression is an array: `z.array(x)` or `x.array()`, under any wrappers.
+ * Whether a schema expression is an array: `z.array(x)`, `x.array()` or a reference named `…IdsSchema`, under any
+ * wrappers.
  *
  * @param {any} node
  * @param {ZodBindings} bindings
@@ -354,6 +355,11 @@ const wrapperMethodOf = (node) =>
 const isArraySchema = (node, bindings) => {
   let current = stripTypeWrappers(node);
   for (;;) {
+    const name = referenceName(current);
+    if (name !== undefined) {
+      /* A kind's array schema (`projectIdsSchema`) bounds its length, never its ids. */
+      return name.endsWith('IdsSchema');
+    }
     const zodName = zodFunctionName(current, bindings);
     if (zodName !== undefined) {
       return zodName === 'array';

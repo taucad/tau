@@ -15,7 +15,7 @@ type Vector = readonly [number, number, number];
 type ScreenPoint = Readonly<{ x: number; y: number }>;
 type CameraPose = Readonly<{ position: Vector; quaternion: readonly [number, number, number, number] }>;
 
-type KinematicsTestState = Readonly<{
+type MotionTestState = Readonly<{
   coordinates: Readonly<Record<string, number>>;
   revision: number;
   playback: Readonly<{
@@ -28,9 +28,9 @@ type KinematicsTestState = Readonly<{
   atLimit: readonly string[];
 }>;
 
-type KinematicsBridgeWindow = Window & {
-  __TAU_KINEMATICS_TEST__?: {
-    getState(unitId: string): KinematicsTestState | undefined;
+type MotionBridgeWindow = Window & {
+  __TAU_MOTION_TEST__?: {
+    getState(unitId: string): MotionTestState | undefined;
     getComponentWorldMatrix(unitId: string, componentId: string): number[] | undefined;
     projectComponent(unitId: string, componentId: string): ScreenPoint | undefined;
   };
@@ -117,18 +117,18 @@ function expectIdentity(matrix: readonly number[], label: string): void {
   expect(deviation, `${label} should be at its as-built placement`).toBeLessThan(1e-9);
 }
 
-async function readState(): Promise<KinematicsTestState> {
+async function readState(): Promise<MotionTestState> {
   const state = await target.evaluate(
-    (unit) => (globalThis as unknown as KinematicsBridgeWindow).__TAU_KINEMATICS_TEST__?.getState(unit) ?? null,
+    (unit) => (globalThis as unknown as MotionBridgeWindow).__TAU_MOTION_TEST__?.getState(unit) ?? null,
     unitId,
   );
   if (!state) {
-    throw new Error('The kinematics e2e bridge has no state for the fixture unit.');
+    throw new Error('The motion e2e bridge has no state for the fixture unit.');
   }
   return state;
 }
 
-async function readStateField<Key extends keyof KinematicsTestState>(key: Key): Promise<KinematicsTestState[Key]> {
+async function readStateField<Key extends keyof MotionTestState>(key: Key): Promise<MotionTestState[Key]> {
   const state = await readState();
   return state[key];
 }
@@ -136,10 +136,8 @@ async function readStateField<Key extends keyof KinematicsTestState>(key: Key): 
 async function readMatrix(componentId: string): Promise<readonly number[]> {
   const matrix = await target.evaluate(
     ([unit, component]) =>
-      (globalThis as unknown as KinematicsBridgeWindow).__TAU_KINEMATICS_TEST__?.getComponentWorldMatrix(
-        unit,
-        component,
-      ) ?? null,
+      (globalThis as unknown as MotionBridgeWindow).__TAU_MOTION_TEST__?.getComponentWorldMatrix(unit, component) ??
+      null,
     [unitId, componentId] as const,
   );
   if (!matrix) {
@@ -151,8 +149,7 @@ async function readMatrix(componentId: string): Promise<readonly number[]> {
 async function projectComponent(componentId: string): Promise<ScreenPoint> {
   const point = await target.evaluate(
     ([unit, component]) =>
-      (globalThis as unknown as KinematicsBridgeWindow).__TAU_KINEMATICS_TEST__?.projectComponent(unit, component) ??
-      null,
+      (globalThis as unknown as MotionBridgeWindow).__TAU_MOTION_TEST__?.projectComponent(unit, component) ?? null,
     [unitId, componentId] as const,
   );
   if (!point) {
@@ -183,8 +180,8 @@ async function readHoveredComponentId(): Promise<string | undefined> {
 async function findSurfacePoint(componentId: string): Promise<ScreenPoint> {
   const candidates = await target.evaluate(
     ([unit, component]) => {
-      const bridgeWindow = globalThis as unknown as KinematicsBridgeWindow;
-      const centre = bridgeWindow.__TAU_KINEMATICS_TEST__?.projectComponent(unit, component);
+      const bridgeWindow = globalThis as unknown as MotionBridgeWindow;
+      const centre = bridgeWindow.__TAU_MOTION_TEST__?.projectComponent(unit, component);
       const samples = globalThis.__TAU_SECTION_VIEW_TEST__?.projectModelComponent(component) ?? [];
       if (!centre) {
         return [];
@@ -233,7 +230,7 @@ async function openFixture(locator: string): Promise<void> {
   await target.click(selectors.getByRole('button', { name: /^decline$/iu }), { timeout: 5000 }).catch(() => undefined);
   await target.expectGeometryFramed();
   await target.waitFor(
-    (unit) => (globalThis as unknown as KinematicsBridgeWindow).__TAU_KINEMATICS_TEST__?.getState(unit) !== undefined,
+    (unit) => (globalThis as unknown as MotionBridgeWindow).__TAU_MOTION_TEST__?.getState(unit) !== undefined,
     unitId,
     { timeout: 120_000 },
   );
@@ -243,21 +240,20 @@ async function openMechanismFixture(locator: string): Promise<void> {
   await openFixture(locator);
   // `loadMechanism` gives the unit its first revision.
   await target.waitFor(
-    (unit) =>
-      ((globalThis as unknown as KinematicsBridgeWindow).__TAU_KINEMATICS_TEST__?.getState(unit)?.revision ?? 0) > 0,
+    (unit) => ((globalThis as unknown as MotionBridgeWindow).__TAU_MOTION_TEST__?.getState(unit)?.revision ?? 0) > 0,
     unitId,
     { timeout: 120_000 },
   );
 }
 
-async function openKinematicsPane(): Promise<void> {
+async function openMotionPane(): Promise<void> {
   await target.keyboardPress('Control+m');
-  await target.expectVisible(selectors.getByTestId('kinematics-pane'), 30_000);
+  await target.expectVisible(selectors.getByTestId('motion-pane'), 30_000);
 }
 
-const dofField = (dofId: string) => selectors.getByTestId(`kinematics-dof-${dofId}`).getByRole('spinbutton');
+const dofField = (dofId: string) => selectors.getByTestId(`motion-dof-${dofId}`).getByRole('spinbutton');
 /** A follower's one-line row: name, relation badge, then its value and unit last. */
-const followerRow = (dofId: string) => selectors.getByTestId(`kinematics-dof-${dofId}`);
+const followerRow = (dofId: string) => selectors.getByTestId(`motion-dof-${dofId}`);
 
 async function setDriver(dofId: string, value: number): Promise<void> {
   await target.fill(dofField(dofId), String(value));
@@ -267,10 +263,10 @@ async function setDriver(dofId: string, value: number): Promise<void> {
     .toMatchObject({ [dofId]: value });
 }
 
-test.describe('Kinematics pane', () => {
+test.describe('Motion pane', () => {
   test('should pose the carrier and planets from the sun slider and its ArrowUp step', async () => {
     await openMechanismFixture(planetary.locator);
-    await openKinematicsPane();
+    await openMotionPane();
     for (const componentId of planetary.links) {
       // oxlint-disable-next-line no-await-in-loop -- One bridge read per link.
       expectIdentity(await readMatrix(componentId), componentId);
@@ -303,9 +299,9 @@ test.describe('Kinematics pane', () => {
 
   test('should play the authored clip, pause it and reset every link to the as-built pose', async () => {
     await openMechanismFixture(planetary.locator);
-    await openKinematicsPane();
+    await openMotionPane();
 
-    await target.click(selectors.getByTestId('kinematics-play'));
+    await target.click(selectors.getByTestId('motion-play'));
     await expect
       .poll(async () => readStateField('playback'), { timeout: 10_000 })
       .toMatchObject({ status: 'playing', animationId: 'four-sun-turns' });
@@ -321,20 +317,17 @@ test.describe('Kinematics pane', () => {
     await expect
       .poll(async () => Math.abs(rotationAbout(await readMatrix(planetary.sun), modelZ)), { timeout: 10_000 })
       .toBeGreaterThan(1);
-    await target.expectVisible(selectors.getByTestId('kinematics-pause'), playbackReadBudget);
+    await target.expectVisible(selectors.getByTestId('motion-pause'), playbackReadBudget);
 
-    await target.click(selectors.getByTestId('kinematics-pause'));
+    await target.click(selectors.getByTestId('motion-pause'));
     await expect.poll(async () => readStateField('playback'), { timeout: 10_000 }).toMatchObject({ status: 'paused' });
     const paused = await readState();
     await target.delay(500);
     const stillPaused = await readState();
     expect(stillPaused.playback.time, 'paused time should not advance').toBe(paused.playback.time);
     expect(stillPaused.revision, 'a paused clip should not re-pose').toBe(paused.revision);
-    await target.expectText(
-      selectors.getByTestId('kinematics-status'),
-      `Paused at ${paused.playback.time.toFixed(1)} s`,
-    );
-    await target.expectVisible(selectors.getByTestId('kinematics-play'));
+    await target.expectText(selectors.getByTestId('motion-status'), `Paused at ${paused.playback.time.toFixed(1)} s`);
+    await target.expectVisible(selectors.getByTestId('motion-play'));
 
     // The pose mark beside the file name resets it, as the Parameters header resets parameters.
     await target.click(selectors.getByRole('button', { name: 'Reset pose to as built' }));
@@ -347,14 +340,14 @@ test.describe('Kinematics pane', () => {
 
     // Choosing a clip in the picker starts it.
     await target.click(selectors.getByRole('button', { name: 'Animation: Four sun turns' }));
-    await target.click(selectors.getByTestId('kinematics-animation-four-sun-turns'));
+    await target.click(selectors.getByTestId('motion-animation-four-sun-turns'));
     await expect.poll(async () => readStateField('playback'), { timeout: 10_000 }).toMatchObject({ status: 'playing' });
-    await target.expectVisible(selectors.getByTestId('kinematics-pause'), playbackReadBudget);
+    await target.expectVisible(selectors.getByTestId('motion-pause'), playbackReadBudget);
   });
 
   test('should drive only the sun and keep the coupling ratios when a planet gear is dragged', async () => {
     await openMechanismFixture(planetary.locator);
-    await openKinematicsPane();
+    await openMotionPane();
     const grab = await findSurfacePoint(planetary.planet);
     const centre = await projectComponent(planetary.ring);
     const radial = { x: grab.x - centre.x, y: grab.y - centre.y };
@@ -365,7 +358,7 @@ test.describe('Kinematics pane', () => {
     const dragging = await readState();
     expect(dragging.drag).toMatchObject({ componentId: planetary.planet, link: 'planet-1' });
     expect(['solved', 'blocked']).toContain(dragging.drag?.status);
-    await target.expectText(selectors.getByTestId('kinematics-status'), 'Ready');
+    await target.expectText(selectors.getByTestId('motion-status'), 'Ready');
     await target.screenshot(selectors.getByCss('body'), 'kinematics-planetary-planet-drag.png');
     await target.mouseUp();
 
@@ -382,13 +375,13 @@ test.describe('Kinematics pane', () => {
     const orbit: Vector = [48 * Math.cos(carrierAngle), 48 * Math.sin(carrierAngle), 0];
     expect(distance(transformPoint(planet, toGlbPoint(planetary.planetPin)), toGlbPoint(orbit))).toBeLessThan(1e-6);
     expectIdentity(await readMatrix(planetary.ring), 'grounded ring');
-    await target.expectText(selectors.getByTestId('kinematics-status'), 'Ready');
+    await target.expectText(selectors.getByTestId('motion-status'), 'Ready');
   });
 
   test('should pull the arm tool toward the pointer and restore the pose on Escape', async () => {
     await openMechanismFixture(arm.locator);
     // The viewer arms part drags only while the pane shows the mechanism.
-    await openKinematicsPane();
+    await openMotionPane();
     const grab = await findSurfacePoint(arm.tool);
     const camera = await readCamera();
     const toolBefore = await projectComponent(arm.tool);
@@ -453,7 +446,7 @@ test.describe('Kinematics pane', () => {
 
   test('should refuse to drag the grounded base and say so', async () => {
     await openMechanismFixture(arm.locator);
-    await openKinematicsPane();
+    await openMotionPane();
     const before = await readState();
     const press = await findSurfacePoint(arm.base);
     const label = selectors.getByTestId('model-component-name-badge');
@@ -475,7 +468,7 @@ test.describe('Kinematics pane', () => {
 
   test('should turn the wheel back one tooth for each worm turn', async () => {
     await openMechanismFixture(wormGear.locator);
-    await openKinematicsPane();
+    await openMotionPane();
 
     await setDriver('worm', 90);
     expectRotation(await readMatrix(wormGear.worm), { about: modelX, degrees: 90 }, 'worm');
@@ -500,12 +493,12 @@ test.describe('Kinematics pane', () => {
 
   test('should show the empty state for a model without a mechanism', async () => {
     await openFixture('replicad.birdhouse');
-    await openKinematicsPane();
+    await openMotionPane();
 
     await target.expectVisible(selectors.getByText('This model declares no mechanism', { exact: true }), 30_000);
     expect(await readState()).toMatchObject({ coordinates: {}, revision: 0 });
-    await target.expectCount(selectors.getByCss('[data-testid^="kinematics-dof-"]'), 0);
-    await target.expectCount(selectors.getByTestId('kinematics-play'), 0);
-    await target.screenshot(selectors.getByCss('body'), 'kinematics-empty-state.png');
+    await target.expectCount(selectors.getByCss('[data-testid^="motion-dof-"]'), 0);
+    await target.expectCount(selectors.getByTestId('motion-play'), 0);
+    await target.screenshot(selectors.getByCss('body'), 'motion-empty-state.png');
   });
 });

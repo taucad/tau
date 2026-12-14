@@ -330,7 +330,7 @@ const pageHeaders = {
 } as const;
 
 /**
- * What a GLB carries of its source's mechanism: the page's Kinematics pane plays only what the GLB holds.
+ * What a GLB carries of its source's mechanism: the page's Motion pane plays only what the GLB holds.
  *
  * @param bytes - The GLB.
  * @returns Whether a mechanism survived, its joint count and its animation ids.
@@ -533,7 +533,7 @@ export const createLocalMcpViewer = (options: LocalMcpViewerOptions): LocalMcpVi
     let described: Pick<TauViewerShowResult, 'model' | 'mechanism'> | TauMcpViewerFailure;
     let entry: string | undefined;
     if (isDrawn) {
-      /* A GLB the agent exported still has its source's parameters, kinematics and exports (viewer parity V8). */
+      /* A GLB the agent exported still has its source's parameters, motion and exports (viewer parity V8). */
       const sourceFile = extname(absolute).toLowerCase() === '.glb' ? exportedFrom : undefined;
       described = await describe(root, absolute, sourceFile);
     } else {

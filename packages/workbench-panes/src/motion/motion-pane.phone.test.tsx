@@ -9,11 +9,11 @@ import { kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost } from '#host/workbench-host.jsx';
 import { PaneHeaderSlot, PaneHeaderSlots } from '#paneview/pane-header-slots.jsx';
-import { KinematicsPane } from '#kinematics/kinematics-pane.jsx';
-import type { KinematicsRevealRequest } from '#kinematics/kinematics-source.js';
+import { MotionPane } from '#motion/motion-pane.jsx';
+import type { MotionRevealRequest } from '#motion/motion-source.js';
 
 /*
- * The Kinematics pane in a phone drawer: the drawer's darker ground under the shared drawer cards, the joints as rows of
+ * The Motion pane in a phone drawer: the drawer's darker ground under the shared drawer cards, the joints as rows of
  * those cards, and Followers and Structure as the shared drawer rows that push their pages.
  */
 
@@ -72,11 +72,11 @@ function PhoneDrawer({ host }: { readonly host: WorkbenchPanesHost }): React.JSX
               <PaneHeaderSlots>
                 <header>
                   <PaneHeaderSlot name='title'>
-                    <h2>Kinematics</h2>
+                    <h2>Motion</h2>
                   </PaneHeaderSlot>
                   <PaneHeaderSlot name='end' />
                 </header>
-                <KinematicsPane />
+                <MotionPane />
               </PaneHeaderSlots>
             </TooltipProvider>
             <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
@@ -92,7 +92,7 @@ function renderPhonePane({
   source = {},
 }: {
   readonly loaded?: Mechanism;
-  readonly source?: NonNullable<WorkbenchPanesHost['kinematics']>;
+  readonly source?: NonNullable<WorkbenchPanesHost['motion']>;
 } = {}): void {
   const kinematics = createActor(kinematicsMachine, { input: {} }).start();
   kinematics.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism: loaded });
@@ -104,14 +104,14 @@ function renderPhonePane({
   }) as unknown as GraphicsRef;
   const host: WorkbenchPanesHost = {
     useUnits: () => [{ entryPath: 'main.ts', graphicsRef }],
-    kinematics: source,
+    motion: source,
   };
   render(<PhoneDrawer host={host} />);
 }
 
 const pushRow = (name: RegExp): HTMLElement => screen.getByRole('button', { name });
 
-describe('KinematicsPane in a phone drawer', () => {
+describe('MotionPane in a phone drawer', () => {
   it('should lay the joints out as rows of the shared drawer cards', () => {
     renderPhonePane();
 
@@ -123,10 +123,10 @@ describe('KinematicsPane in a phone drawer', () => {
       (row) => row instanceof HTMLElement && Object.hasOwn(row.dataset, 'drawerRow'),
     );
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveAttribute('data-slot', 'kinematics-joint');
+    expect(rows[0]).toHaveAttribute('data-slot', 'motion-joint');
     expect(rows[1]).toBe(pushRow(/^Followers/u));
     // A driver that moves nothing else is a row of a card of its own.
-    const arm = screen.getByRole('spinbutton', { name: 'Arm' }).closest('[data-slot=kinematics-joint]');
+    const arm = screen.getByRole('spinbutton', { name: 'Arm' }).closest('[data-slot=motion-joint]');
     expect(arm).toHaveAttribute('data-drawer-row');
     expect(arm?.parentElement).toHaveAttribute('data-slot', 'drawer-group');
   });
@@ -140,7 +140,7 @@ describe('KinematicsPane in a phone drawer', () => {
     fireEvent.click(followers);
 
     const page = screen.getByRole('region', { name: 'Followers' });
-    const carrier = within(page).getByTestId('kinematics-dof-carrier');
+    const carrier = within(page).getByTestId('motion-dof-carrier');
     expect(carrier).toHaveAttribute('data-drawer-row');
     expect(carrier.parentElement).toHaveAttribute('data-slot', 'drawer-group');
     expect(followers).toHaveAttribute('aria-expanded', 'true');
@@ -163,7 +163,7 @@ describe('KinematicsPane in a phone drawer', () => {
   });
 
   it('should open a revealed follower’s Followers page with its relation focused', async () => {
-    let reveal: ((request: KinematicsRevealRequest) => void) | undefined;
+    let reveal: ((request: MotionRevealRequest) => void) | undefined;
     renderPhonePane({
       source: {
         subscribeReveal: (listener) => {
@@ -179,9 +179,9 @@ describe('KinematicsPane in a phone drawer', () => {
     });
 
     const page = await screen.findByRole('region', { name: 'Followers' });
-    const carrier = within(page).getByTestId('kinematics-dof-carrier');
+    const carrier = within(page).getByTestId('motion-dof-carrier');
     await waitFor(() => {
-      expect(document.activeElement).toBe(carrier.querySelector('[data-slot=kinematics-relation]'));
+      expect(document.activeElement).toBe(carrier.querySelector('[data-slot=motion-relation]'));
     });
     expect(carrier.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
     expect(pushRow(/^Followers/u)).toHaveAttribute('aria-expanded', 'true');

@@ -57,7 +57,7 @@ vi.mock('#routes/w.$workspace.$project/project-share-action.js', panel('ProjectS
 vi.mock('#routes/w.$workspace.$project/chat-revisions.js', panel('ChatRevisions', 'Revisions'));
 // The Workbench panes a phone reaches through All load only when their surface opens (I1 kept lazy).
 vi.mock('#routes/w.$workspace.$project/chat-explorer.js', panel('ModelPanelBody', 'Model tree'));
-vi.mock('#routes/w.$workspace.$project/chat-kinematics.js', panel('KinematicsPanelBody', 'Kinematics'));
+vi.mock('#routes/w.$workspace.$project/chat-motion.js', panel('MotionPanelBody', 'Motion'));
 vi.mock('#routes/w.$workspace.$project/chat-print.js', panel('PrintPanelBody', 'Print'));
 vi.mock('#components/browser/browser-pane.js', panel('BrowserPane', 'Browser'));
 vi.mock('#routes/w.$workspace.$project/chat-agents.js', panel('AgentsPanelBody', 'Agents'));

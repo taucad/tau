@@ -25,7 +25,7 @@ import type { GraphicsRef } from '#host/workbench-host.jsx';
 const mocks = {
   addToChat: vi.fn(),
   revealInExplorer: vi.fn(),
-  showKinematics: vi.fn(),
+  showMotion: vi.fn(),
   openPreview: vi.fn(),
 };
 
@@ -38,7 +38,7 @@ const createSpyGraphicsRef = (): SpyGraphicsRef => Object.assign(createStaticGra
 const allActions: ModelComponentHostActions = {
   addToChat: mocks.addToChat,
   revealInExplorer: mocks.revealInExplorer,
-  showKinematics: mocks.showKinematics,
+  showMotion: mocks.showMotion,
   openPreview: mocks.openPreview,
 };
 
@@ -658,7 +658,7 @@ describe('model component action menu', () => {
     expect(screen.queryByText('Reveal in model tree')).not.toBeInTheDocument();
   });
 
-  it('should reveal the joint that moves a part in the Kinematics pane only for parts in a mechanism link', async () => {
+  it('should reveal the joint that moves a part in the Motion pane only for parts in a mechanism link', async () => {
     const user = userEvent.setup();
     const node = createNode();
     const data = {
@@ -682,7 +682,7 @@ describe('model component action menu', () => {
       />,
     );
 
-    expect(screen.getByRole('menuitem', { name: 'Show kinematics' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Show motion' })).toBeDisabled();
 
     const mechanism: GeometryComponentManifest['mechanism'] = {
       schemaVersion: 1,
@@ -713,9 +713,9 @@ describe('model component action menu', () => {
         onOpenChange={vi.fn()}
       />,
     );
-    await user.click(screen.getByRole('menuitem', { name: 'Show kinematics' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Show motion' }));
 
-    expect(mocks.showKinematics).toHaveBeenCalledWith(expect.objectContaining({ node, unitId }), componentId);
+    expect(mocks.showMotion).toHaveBeenCalledWith(expect.objectContaining({ node, unitId }), componentId);
   });
 
   it('should enable and dispatch unit-wide visibility and opacity recovery actions', async () => {
@@ -886,7 +886,7 @@ describe('model component action menu', () => {
       'Add to chat',
       'Reveal in model tree',
       'Retry preview',
-      'Show kinematics',
+      'Show motion',
       'Hide',
       'Isolate',
       'Show all',
@@ -914,7 +914,7 @@ describe('model component action menu', () => {
     } as const;
     const { unmount } = render(<Dropdown {...props} actionButtonClassName='' />);
     await user.click(screen.getByRole('button', { name: 'Actions for Planetary housing' }));
-    expect(screen.queryByRole('menuitem', { name: 'Show kinematics' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Show motion' })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'Add to chat' }));
     expect(mocks.addToChat).toHaveBeenCalledOnce();
     unmount();

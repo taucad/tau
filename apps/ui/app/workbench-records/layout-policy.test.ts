@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assert, boolean, constant, constantFrom, option, property, record, tuple } from 'fast-check';
 import type { Arbitrary } from 'fast-check';
 import type { ViewerNode, WorkbenchLaneNode, WorkbenchLayout } from '@taucad/workbench';
-import { layoutPolicy } from '#workbench-records/layout-policy.js';
+import { layoutPolicy, unknownPanesOf } from '#workbench-records/layout-policy.js';
 
 const optional = <T>(arbitrary: Arbitrary<T>): Arbitrary<T | undefined> => option(arbitrary, { nil: undefined });
 
@@ -143,5 +143,39 @@ describe('layoutPolicy patch algebra', () => {
         }
       }),
     );
+  });
+});
+
+describe('a layout naming a pane this build does not know', () => {
+  const bytesOf = (workbench: unknown): Uint8Array<ArrayBuffer> =>
+    new TextEncoder().encode(
+      JSON.stringify({ version: 1, lanes: { chat: true, workbench: true }, viewer: viewers[0], workbench }),
+    );
+
+  it('reads the rest of the arrangement and names the dropped pane for the warning', () => {
+    const bytes = bytesOf({
+      kind: 'group',
+      active: 0,
+      tabs: [
+        { kind: 'pane', pane: 'retired-pane' },
+        { kind: 'pane', pane: 'parameters' },
+      ],
+    });
+
+    expect(layoutPolicy.read(bytes)).toEqual({
+      status: 'current',
+      record: {
+        version: 1,
+        lanes: { chat: true, workbench: true },
+        viewer: viewers[0],
+        workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
+      },
+    });
+    expect(unknownPanesOf(bytes)).toEqual(['retired-pane']);
+  });
+
+  it('names nothing for a layout of known panes or refused bytes', () => {
+    expect(unknownPanesOf(bytesOf(workbenches[1]))).toEqual([]);
+    expect(unknownPanesOf(new TextEncoder().encode('{'))).toEqual([]);
   });
 });

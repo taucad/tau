@@ -81,7 +81,7 @@ describe('page component menu', () => {
     });
   });
 
-  it('holds a Kinematics reveal until the pane it opened subscribes', () => {
+  it('holds a Motion reveal until the pane it opened subscribes', () => {
     const reveal = createComponentReveal();
     const openPane = vi.fn();
     const actions = createPageComponentActions({
@@ -92,17 +92,17 @@ describe('page component menu', () => {
       openPreview: vi.fn(),
     });
 
-    actions.showKinematics?.(targetOf('bracket.ts'), 'component:link');
-    expect(openPane).toHaveBeenCalledWith('kinematics');
+    actions.showMotion?.(targetOf('bracket.ts'), 'component:link');
+    expect(openPane).toHaveBeenCalledWith('motion');
 
     const listener = vi.fn();
-    reveal.subscribeKinematics(listener);
+    reveal.subscribeMotion(listener);
     expect(listener).toHaveBeenCalledWith({
       entryPath: 'bracket.ts',
       componentId: 'component:link',
     });
     const later = vi.fn();
-    reveal.subscribeKinematics(later);
+    reveal.subscribeMotion(later);
     expect(later).not.toHaveBeenCalled();
   });
 
@@ -144,7 +144,7 @@ describe('page component menu', () => {
     const target = targetOf(undefined);
 
     actions.revealInExplorer?.(target);
-    actions.showKinematics?.(target, node.id);
+    actions.showMotion?.(target, node.id);
 
     expect(openPane).not.toHaveBeenCalled();
     expect(target.send).not.toHaveBeenCalled();

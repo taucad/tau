@@ -90,7 +90,7 @@ export function mechanism(p = defaultParams) {
 }
 ```
 
-The lid remains closed in `main`; the Kinematics pane rotates it about the X-axis through `[0, 0, 5]`. Validate model parameters so `width`, `depth`, and `maxOpen` are finite and positive, and `maxOpen` stays within the intended mechanical travel.
+The lid remains closed in `main`; the Motion pane rotates it about the X-axis through `[0, 0, 5]`. Validate model parameters so `width`, `depth`, and `maxOpen` are finite and positive, and `maxOpen` stays within the intended mechanical travel.
 
 ## Joints and degree-of-freedom IDs
 
@@ -126,7 +126,7 @@ Author at least one meaningful clip for a moving assembly. Keyframe every indepe
 ## Verify the finished model
 
 1. Render the entry with the final parameter set and inspect `get_kernel_result`. A geometry success can coexist with a mechanism warning. Fix every `Mechanism ...` warning; the kernel otherwise writes geometry without motion. An unknown shape name reports `UNKNOWN_COMPONENT` at `/links/<link>/shapes/<index>`.
-2. Open the **Kinematics** pane after the build. Confirm each intended moving body appears under its joint, with the expected driver and any coupled followers. An empty or rejected-mechanism state is incomplete for a moving model.
+2. Open the **Motion** pane after the build. Confirm each intended moving body appears under its joint, with the expected driver and any coupled followers. An empty or rejected-mechanism state is incomplete for a moving model.
 3. Select each authored clip and Play. Watch every intended independent body move, verify directions and travel, then Reset to the exact as-built pose. Test a parameter variant that changes dimensions, filters parts, or changes the as-built pose if the model offers one.
 
 For a complete PicoVoxel mechanism, inspect the `lead-screw-stage` builtin: steel spindle and handwheel, bronze nut, named PBR bodies, a parameter-dependent reference position and a 4 mm/revolution coupling. `MechanismSource` is the exact shared schema; editor support is type-only.
@@ -144,4 +144,4 @@ const result = await client.export('glb', {
 });
 ```
 
-The result carries the resolved mechanism in `TAU_cad_topology`, not standard glTF animation channels. Shared Tau Kinematics controls play/pause, scrub, change speed, adjust drivers, drag a moving body and Reset to the as-built pose. Coupled followers follow their driver; motion does not establish collision clearance or physical dynamics. Default/static exports keep the same geometry, names and materials.
+The result carries the resolved mechanism in `TAU_cad_topology`, not standard glTF animation channels. The shared Tau Motion pane controls play/pause, scrub, change speed, adjust drivers, drag a moving body and Reset to the as-built pose. Coupled followers follow their driver; motion does not establish collision clearance or physical dynamics. Default/static exports keep the same geometry, names and materials.

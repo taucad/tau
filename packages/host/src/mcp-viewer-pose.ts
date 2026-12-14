@@ -3,7 +3,7 @@
  * viewer shows.
  *
  * The server evaluates every pose itself, from the mechanism the shown GLB carries, with the solver the page's
- * Kinematics pane runs, so the agent reads the same coordinates with or without a page. It keeps the playback of each
+ * Motion pane runs, so the agent reads the same coordinates with or without a page. It keeps the playback of each
  * shown model (a playing clip advances on the server's clock), and hands each command to the pages through
  * `app_sync`; a page then reports its own playback in `view_state`.
  */
@@ -156,7 +156,7 @@ export const createMcpViewerPoser = (pages: McpViewerPosePages, now: () => numbe
         }
         next = { playback: before, at: now(), drivers };
       } else {
-        /* Setting a joint stops a clip where it is, as dragging a slider in the Kinematics pane does. */
+        /* Setting a joint stops a clip where it is, as dragging a slider in the Motion pane does. */
         next = {
           playback: { ...before, status: before.status === 'playing' ? 'paused' : before.status },
           at: now(),

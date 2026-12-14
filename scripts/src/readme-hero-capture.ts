@@ -9,7 +9,7 @@
  *      `libs/tau-examples/src/kernels/replicad/planetary-gear-system` into the project, then write the showcase chat
  *      into the chat the app created ("Initial design"):
  *        node --import @oxc-node/core/register scripts/src/readme-hero-chat.ts --project <dir> --chat-id <chat id>
- *   The script itself puts Parameters above Kinematics in the project's saved workbench layout before launching.
+ *   The script itself puts Parameters above Motion in the project's saved workbench layout before launching.
  *   3. Build the desktop main process (`cd apps/desktop && npx electron-vite build`) and start a desktop renderer dev
  *      server on --renderer-url (from `apps/ui/desktop`, `react-router dev --config vite.config.ts --port 3002` with
  *      the variables in `apps/ui/.env`).
@@ -59,13 +59,13 @@ const sunAngle = '30';
 const windowWidth = 1728;
 const windowHeight = 1080;
 const themes = ['light', 'dark'] as const;
-/** Parameters above Kinematics in the workbench lane (weights are relative). */
+/** Parameters above Motion in the workbench lane (weights are relative). */
 const workbenchLayout = {
   kind: 'split',
   direction: 'column',
   children: [
     { kind: 'group', size: 0.32, tabs: [{ kind: 'pane', pane: 'parameters' }] },
-    { kind: 'group', size: 0.68, tabs: [{ kind: 'pane', pane: 'kinematics' }] },
+    { kind: 'group', size: 0.68, tabs: [{ kind: 'pane', pane: 'motion' }] },
   ],
 };
 /** Chat and workbench lane widths in CSS pixels, as the earlier hero framed them. */
@@ -142,7 +142,7 @@ const fetchCatalog = async (apiUrl: string): Promise<string> => {
 };
 
 /**
- * Put Parameters above Kinematics in the project's saved workbench layout and the viewer on `main.ts`; the app reads
+ * Put Parameters above Motion in the project's saved workbench layout and the viewer on `main.ts`; the app reads
  * both when the project opens.
  *
  * @param projectDirectory - The hero project inside the profile's home.
@@ -272,7 +272,7 @@ const openProject = async (page: Page): Promise<void> => {
 };
 
 /** Pose the driver joint, show its followers and collapse the sidebar. */
-const stageKinematics = async (page: Page): Promise<void> => {
+const stageMotion = async (page: Page): Promise<void> => {
   const angle = page.getByRole('spinbutton', { name: sunJoint });
   await angle.fill(sunAngle);
   await angle.press('Enter');
@@ -450,7 +450,7 @@ const main = async (): Promise<void> => {
     await setLaneWidths(page);
     console.log('→ opening the project');
     await openProject(page);
-    await stageKinematics(page);
+    await stageMotion(page);
     await stageViewer(page);
     for (const theme of themes) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one window, so the themes are captured one after another.

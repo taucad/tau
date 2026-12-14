@@ -8,9 +8,9 @@ import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-works
 
 type RevealTarget = Pick<ModelComponentActionTarget, 'manifest' | 'graphicsRef' | 'unitId'>;
 
-/** The app's project-bound part verbs: chat, and the Model and Kinematics panes. */
+/** The app's project-bound part verbs: chat, and the Model and Motion panes. */
 export type ModelComponentProjectActions = Required<
-  Pick<ModelComponentHostActions, 'addToChat' | 'revealInExplorer' | 'showKinematics'>
+  Pick<ModelComponentHostActions, 'addToChat' | 'revealInExplorer' | 'showMotion'>
 > & {
   readonly revealComponent: (target: RevealTarget, componentId: string) => void;
 };
@@ -61,16 +61,16 @@ export function useModelComponentProjectActions(): ModelComponentProjectActions 
       revealComponent(target, target.node.id);
     },
     revealComponent,
-    showKinematics: ({ manifest, unitId }, componentId) => {
+    showMotion: ({ manifest, unitId }, componentId) => {
       const entryPath = manifest.sourceFile;
       if (!entryPath || !project) {
         return;
       }
-      workspace?.openPanel('kinematics');
+      workspace?.openPanel('motion');
       // A pane this opens subscribes after the emit and takes it held (workbench-reveal.ts).
       requestAnimationFrame(() => {
         project.editorRef.send({
-          type: 'revealModelComponentInKinematics',
+          type: 'revealModelComponentInMotion',
           entryPath,
           unitId,
           componentId,

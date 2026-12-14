@@ -61,7 +61,7 @@ export const chatTabs = [
   { id: 'viewer', label: 'Model', icon: <Box /> },
   { id: 'editor', label: 'Editor', icon: <Code2 /> },
   { id: 'model-tree', label: paneTitle('model'), icon: <ListTree /> },
-  { id: 'kinematics', label: paneTitle('kinematics'), icon: <Rotate3d /> },
+  { id: 'motion', label: paneTitle('motion'), icon: <Rotate3d /> },
   { id: 'print', label: paneTitle('print'), icon: <Printer /> },
   { id: 'browser', label: paneTitle('browser'), icon: <Globe /> },
   { id: 'revisions', label: paneTitle('revisions'), icon: <History /> },
@@ -89,7 +89,7 @@ export type SurfaceGroup = {
  * (Chat, Parameters, Model) do not already reach (D9).
  */
 export const secondarySurfaceGroups: readonly SurfaceGroup[] = [
-  { label: 'Design', surfaces: ['model-tree', 'kinematics', 'print'] },
+  { label: 'Design', surfaces: ['model-tree', 'motion', 'print'] },
   { label: 'Activity', surfaces: ['browser', 'revisions', 'agents', 'jobs'] },
   { label: 'Project', surfaces: ['files', 'editor', 'converter', 'share', 'details'] },
   { label: 'Diagnostics', surfaces: ['kernel', 'console', 'terminal'] },

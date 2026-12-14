@@ -102,12 +102,27 @@ export const viewerRenderProfile = {
      * § Halo target): with the smooth falloff it keeps a thin contact halo near Onshape's width.
      */
     distanceFalloff: 0.5,
-    /** Sampling radius: `'viewport'` resolves through {@link resolveViewerAoRadiusCssPixels}. */
-    radiusCssPixels: 'viewport',
-    /** Fraction of the CSS viewport diagonal used as the `'viewport'` radius. */
+    /**
+     * Sampling radius, resolved by {@link resolveViewerAoWorldRadius}. `'model'` is a fraction of the model's size, so
+     * the shading stays fixed to the geometry as the camera zooms, within a range of screen sizes that bounds its cost;
+     * `'viewport'` is a fixed share of the viewport.
+     */
+    radius: 'model',
+    /**
+     * The `'model'` radius as a fraction of the model's bounding-sphere radius (half the diagonal of its axis-aligned
+     * box). 0.04 matches the `'viewport'` radius at the default framing: the 22 viewer-parity fixtures span 0.038 to
+     * 0.042 at their fitted cameras.
+     */
+    radiusModelFraction: 0.04,
+    /**
+     * Fraction of the CSS viewport diagonal used as the `'viewport'` radius, and the radius a capture takes when it
+     * cannot know the model's size on screen (a fitted camera).
+     */
     radiusViewportFraction: 0.01,
-    /** Smallest `'viewport'` radius, in device pixels. */
+    /** Smallest radius on screen, in device pixels. */
     radiusMinimumDevicePixels: 4,
+    /** Largest `'model'` radius on screen, as a fraction of the CSS viewport diagonal: four times the default. */
+    radiusMaximumViewportFraction: 0.04,
     /**
      * Where a GTAO horizon sample stops counting, as a multiple of the world-space radius, by its 3D distance from the
      * pixel (XeGTAO's smooth falloff, replacing three's hard thickness slab, which cut flank shading off on a line).
@@ -359,7 +374,7 @@ export const viewerRenderProfile = {
 export type ViewerRenderProfile = typeof viewerRenderProfile;
 
 /**
- * Resolve the viewer's AO sampling radius in CSS pixels: a fixed radius, or for `'viewport'` the configured fraction
+ * Resolve a screen-space AO sampling radius in CSS pixels: a fixed radius, or for `'viewport'` the configured fraction
  * of the viewport diagonal with a minimum of a few device pixels.
  *
  * @param radius - A CSS-pixel radius or `'viewport'`.
@@ -385,6 +400,65 @@ export const resolveViewerAoRadiusCssPixels = (
         radiusMinimumDevicePixels / viewport.dpr,
       )
     : radius;
+};
+
+/**
+ * Where an AO radius is resolved: the model's size, the world length one CSS pixel spans at the camera target, and the
+ * viewport. Every renderer resolves the same frame, so they agree on the world radius.
+ *
+ * @public
+ */
+export type ViewerAoRadiusFrame = Readonly<{
+  /** The model's bounding-sphere radius in world units: half the diagonal of its axis-aligned box. */
+  modelRadius: number;
+  /**
+   * World units per CSS pixel at the camera target: `2 tan(fov / 2) d / (zoom h)` for a perspective camera at distance
+   * `d` from its target, `span / (zoom h)` for an orthographic one, `h` the viewport height in CSS pixels.
+   */
+  worldPerCssPixel: number;
+  /** The viewport size in CSS pixels and its device pixel ratio. */
+  viewport: Readonly<{ width: number; height: number; dpr: number }>;
+}>;
+
+/**
+ * Resolve the viewer's AO sampling radius in world units. A `'model'` radius is `radiusModelFraction` of the model's
+ * bounding-sphere radius, fixed to the geometry, held on screen between `radiusMinimumDevicePixels` and
+ * `radiusMaximumViewportFraction` of the viewport diagonal; a `'viewport'` or CSS-pixel radius is a fixed screen size,
+ * converted at the camera target.
+ *
+ * @param radius - `'model'`, `'viewport'` or a CSS-pixel radius.
+ * @param frame - The model's size, the world length of a CSS pixel at the target, and the viewport.
+ * @param ambientOcclusion - The profile's AO section; the viewer's by default.
+ * @returns The radius in world units.
+ * @public
+ *
+ * @example <caption>A model of radius 1 m filling a 768×576 viewport</caption>
+ * ```typescript
+ * import { resolveViewerAoWorldRadius } from '@taucad/types/constants/viewer-render-profile';
+ *
+ * resolveViewerAoWorldRadius('model', {
+ *   modelRadius: 1,
+ *   worldPerCssPixel: 0.004,
+ *   viewport: { width: 768, height: 576, dpr: 1 },
+ * });
+ * // 0.04: 10 CSS pixels, inside [4, 38.4]
+ * ```
+ */
+export const resolveViewerAoWorldRadius = (
+  radius: number | 'viewport' | 'model',
+  { modelRadius, worldPerCssPixel, viewport }: ViewerAoRadiusFrame,
+  ambientOcclusion: Pick<
+    ViewerRenderProfile['ambientOcclusion'],
+    'radiusModelFraction' | 'radiusViewportFraction' | 'radiusMinimumDevicePixels' | 'radiusMaximumViewportFraction'
+  > = viewerRenderProfile.ambientOcclusion,
+): number => {
+  if (radius !== 'model') {
+    return resolveViewerAoRadiusCssPixels(radius, viewport, ambientOcclusion) * worldPerCssPixel;
+  }
+  const smallest = (ambientOcclusion.radiusMinimumDevicePixels / viewport.dpr) * worldPerCssPixel;
+  const largest =
+    Math.hypot(viewport.width, viewport.height) * ambientOcclusion.radiusMaximumViewportFraction * worldPerCssPixel;
+  return Math.max(smallest, Math.min(largest, ambientOcclusion.radiusModelFraction * modelRadius));
 };
 
 const smoothstep01 = (t: number): number => t * t * (3 - 2 * t);

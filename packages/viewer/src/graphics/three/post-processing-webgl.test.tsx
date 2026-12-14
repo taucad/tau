@@ -7,7 +7,8 @@ import { AlwaysDepth, HalfFloatType } from 'three';
 const mocks = vi.hoisted(() => {
   const perspectiveCamera = { kind: 'perspective' };
   const orthographicCamera = { kind: 'orthographic' };
-  const scene = { isScene: true };
+  const userData: Record<string, unknown> = {};
+  const scene = { isScene: true, userData };
   const invalidate = vi.fn();
   const glRender = vi.fn();
   const clearDepth = vi.fn();
@@ -26,9 +27,15 @@ const mocks = vi.hoisted(() => {
     setRenderTarget,
   };
   const size = { width: 800, height: 600 };
-  const viewport = { dpr: 2 };
+  // 3 render units of world height at the target over 600 CSS pixels: 0.005 per pixel.
+  const viewport = { dpr: 2, getCurrentViewport: () => ({ width: 4, height: 3 }) };
   const state = { gl, scene, camera: perspectiveCamera, invalidate, size, viewport };
-  const rig = { perspectiveCamera, orthographicCamera, activeCamera: perspectiveCamera };
+  const rig = {
+    perspectiveCamera,
+    orthographicCamera,
+    activeCamera: perspectiveCamera,
+    renderFrame: { metersPerRenderUnit: 0.5 },
+  };
 
   let frame:
     | ((
@@ -295,9 +302,12 @@ vi.mock('#graphics/three/n8ao-pass.js', () => ({
   },
 }));
 
+const screenRadius = { radiusCssPixels: 'viewport' } as const;
+
 const mount = async () => {
   const { PostProcessingWebGL: PostProcessingWebGl } = await import('#graphics/three/post-processing-webgl.jsx');
-  return render(<PostProcessingWebGl />);
+  // A fixed screen radius; `'model'` is resolved per frame (its own test).
+  return render(<PostProcessingWebGl settings={screenRadius} />);
 };
 
 describe('PostProcessingWebGL shared composer and retained camera AO passes', () => {
@@ -396,12 +406,25 @@ describe('PostProcessingWebGL shared composer and retained camera AO passes', ()
     expect(mocks.composers).toHaveLength(1);
   });
 
+  it('should resolve a model radius to the pixels it spans at the camera target on every frame', async () => {
+    const { PostProcessingWebGL: PostProcessingWebGl } = await import('#graphics/three/post-processing-webgl.jsx');
+    render(<PostProcessingWebGl settings={{ radiusCssPixels: 'model' }} modelRadiusMeters={1} />);
+    act(() => {
+      mocks.getFrame()?.(mocks.state, 0);
+    });
+    // 1 m is 2 render units; 4% of it, 0.08, spans 16 CSS pixels, 32 device pixels at DPR 2.
+    expect(mocks.aoPasses[0]!.configuration['aoRadius']).toBeCloseTo(32, 9);
+    const report = mocks.scene.userData['aoRadius'] as { world: number; cssPixels: number };
+    expect(report.world).toBeCloseTo(0.08, 12);
+    expect(report.cssPixels).toBeCloseTo(16, 9);
+  });
+
   it('keeps AO in CSS pixels when DPR changes without a CSS resize', async () => {
     const mounted = await mount();
     const { PostProcessingWebGL: PostProcessingWebGl } = await import('#graphics/three/post-processing-webgl.jsx');
     mocks.getPixelRatio.mockReturnValue(1);
     mocks.viewport.dpr = 1;
-    mounted.rerender(<PostProcessingWebGl />);
+    mounted.rerender(<PostProcessingWebGl settings={screenRadius} />);
     expect(mocks.aoPasses.every(({ configuration }) => configuration['aoRadius'] === 10)).toBe(true);
     expect(mocks.aoPasses.every(({ configuration }) => configuration['denoiseRadius'] === 3)).toBe(true);
     expect(mocks.composers).toHaveLength(1);
@@ -414,9 +437,9 @@ describe('PostProcessingWebGL shared composer and retained camera AO passes', ()
     const { PostProcessingWebGL: PostProcessingWebGl } = await import('#graphics/three/post-processing-webgl.jsx');
     const composer = mocks.composers[0];
     expect(mocks.aoPasses[0]!.configuration).toMatchObject({ halfRes: false, aoRadius: 20 });
-    mounted.rerender(<PostProcessingWebGl settings={{ webglHalfResolution: true }} />);
+    mounted.rerender(<PostProcessingWebGl settings={{ ...screenRadius, webglHalfResolution: true }} />);
     expect(mocks.aoPasses[0]!.configuration).toMatchObject({ halfRes: true, aoRadius: 20 });
-    mounted.rerender(<PostProcessingWebGl settings={{ webglHalfResolution: false }} />);
+    mounted.rerender(<PostProcessingWebGl settings={{ ...screenRadius, webglHalfResolution: false }} />);
     expect(mocks.aoPasses[0]!.configuration).toMatchObject({ halfRes: false, aoRadius: 20 });
     expect(mocks.composers).toEqual([composer]);
     expect(composer!.dispose).not.toHaveBeenCalled();
@@ -641,7 +664,7 @@ describe('PostProcessingWebGL shared composer and retained camera AO passes', ()
     const mounted = await mount();
     const { PostProcessingWebGL: PostProcessingWebGl } = await import('#graphics/three/post-processing-webgl.jsx');
     const firstComposer = mocks.composers[0]!;
-    mocks.state.scene = { isScene: true };
+    mocks.state.scene = { isScene: true, userData: {} };
     mocks.size.width = 1200;
     mocks.size.height = 700;
     mocks.getPixelRatio.mockReturnValue(1);

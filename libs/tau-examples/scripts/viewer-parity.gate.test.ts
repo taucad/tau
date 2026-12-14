@@ -159,13 +159,26 @@ const measure = async (fixture: ViewerParityFixture): Promise<FixtureResult> => 
   }
   const directory = join(outDirectory, fixture.name);
   mkdirSync(directory, { recursive: true });
-  const options = buildViewerParityImageOptions({ camera: on.camera, frame: 'ao-on' });
+  const options = buildViewerParityImageOptions({ camera: on.camera, modelRadius: on.modelRadius, frame: 'ao-on' });
+  // The capture resolves the viewer's model-relative AO radius itself; it must land on the radius the viewer drew.
+  expect(on.aoRadius, `${fixture.name}: the viewer reference records no AO radius`).toBeDefined();
+  expect(options.ao?.radiusPixels, `${fixture.name}: AO radius in pixels, capture against viewer`).toBeCloseTo(
+    on.aoRadius!.cssPixels,
+    3,
+  );
   const [nativeOn, nativeOff, nativeCoverage] = await Promise.all(
     [
       [options, viewerParityRenderName('native', true)],
-      [buildViewerParityImageOptions({ camera: off.camera, frame: 'ao-off' }), viewerParityRenderName('native', false)],
       [
-        buildViewerParityImageOptions({ camera: covered.camera, frame: 'coverage' }),
+        buildViewerParityImageOptions({ camera: off.camera, modelRadius: off.modelRadius, frame: 'ao-off' }),
+        viewerParityRenderName('native', false),
+      ],
+      [
+        buildViewerParityImageOptions({
+          camera: covered.camera,
+          modelRadius: covered.modelRadius,
+          frame: 'coverage',
+        }),
         viewerParityCoverageRenderName('native'),
       ],
     ].map(async ([imageOptions, name]) => {

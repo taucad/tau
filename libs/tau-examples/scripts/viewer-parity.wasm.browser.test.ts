@@ -71,11 +71,11 @@ const renderAndWrite = async (
 ): Promise<void> => {
   const reference = JSON.parse(
     await commands.readFile(`${config.viewerDirectory}/${fixture.name}/${viewerParityReferenceName(frame)}`),
-  ) as { camera: ViewerParityCameraState };
+  ) as { camera: ViewerParityCameraState; modelRadius: number };
   const png = await renderViewerParityImage(
     renderer,
     glb,
-    buildViewerParityImageOptions({ camera: reference.camera, frame }),
+    buildViewerParityImageOptions({ camera: reference.camera, modelRadius: reference.modelRadius, frame }),
   );
   const name =
     frame === 'coverage' ? viewerParityCoverageRenderName('wasm') : viewerParityRenderName('wasm', frame === 'ao-on');

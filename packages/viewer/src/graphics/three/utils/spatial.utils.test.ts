@@ -43,4 +43,19 @@ describe('CSS pixel radius in render units', () => {
     ).toBe(0.25);
     expect(getCurrentViewport).toHaveBeenCalledWith(camera, at);
   });
+
+  it('should narrow the perspective conversion by the camera zoom, as the projection does', () => {
+    const camera = new PerspectiveCamera(45, 1, 0.1, 10);
+    camera.zoom = 2;
+    const getCurrentViewport = vi.fn(() => ({ width: 4, height: 4 }));
+    expect(
+      pixelsToWorldUnits({
+        camera,
+        viewport: { getCurrentViewport },
+        size: { width: 384, height: 384 },
+        at: new Vector3(0, 0, -4),
+        pixels: 24,
+      }),
+    ).toBe(0.125);
+  });
 });

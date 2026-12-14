@@ -8,6 +8,17 @@ import {
   resolveViewerCapturePixelRatio,
   viewerCaptureReferenceViewport,
 } from '#capture/viewer-capture-options.js';
+import type { ViewerCaptureAoFrame } from '#capture/viewer-capture-options.js';
+
+/** A model of radius 1 seen from `distance`: framed (2), far enough for the AO floor (400), close enough for its cap. */
+const aoFrameAt = (distance: number): ViewerCaptureAoFrame => ({
+  modelRadius: 1,
+  camera: {
+    position: [0, -distance, 0],
+    target: [0, 0, 0],
+    projection: { kind: 'perspective', verticalFieldOfView: 45, zoom: 1 },
+  },
+});
 
 /** The profile's softbox studio as nanoraster's analytic environment, card for card, at an intensity. */
 const softboxEnvironment = (intensity: number): unknown => {
@@ -180,6 +191,32 @@ describe('buildViewerCaptureImageOptions', () => {
     expect(buildViewerCaptureImageOptions({ width: 192, height: 144, colorScheme: 'dark' }).ao.radiusPixels).toBe(4);
   });
 
+  it('should send the model-relative AO radius in output pixels at the camera target of a fixed camera', () => {
+    // A model of radius 1 at distance 2 through a 45° camera: one output pixel spans 2 tan(22.5°) 2 / 576 at the
+    // target, and the radius is 4% of the model, 0.04 world units.
+    const worldPerPixel = (2 * Math.tan(Math.PI / 8) * 2) / 576;
+    const framed = buildViewerCaptureImageOptions({
+      width: 768,
+      height: 576,
+      colorScheme: 'dark',
+      aoFrame: aoFrameAt(2),
+    });
+    expect(framed.ao.radiusPixels).toBeCloseTo(0.04 / worldPerPixel, 9);
+  });
+
+  it('should hold the model-relative AO radius on screen between its floor and its cap', () => {
+    const radiusAt = (distance: number, width = 768, height = 576): number =>
+      buildViewerCaptureImageOptions({ width, height, colorScheme: 'dark', aoFrame: aoFrameAt(distance) }).ao
+        .radiusPixels;
+    expect(radiusAt(400)).toBeCloseTo(4, 9);
+    expect(radiusAt(0.05)).toBeCloseTo(960 * 0.04, 9);
+    expect(radiusAt(0.05, 1536, 1152)).toBeCloseTo(1920 * 0.04, 9);
+  });
+
+  it('should take the viewport radius for a camera nanoraster frames itself', () => {
+    expect(buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme: 'dark' }).ao.radiusPixels).toBe(9.6);
+  });
+
   it('should draw black edges and no ambient boost in the light scheme', () => {
     const light = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme: 'light' });
     expect(light.lineColor).toBe('#000000');
@@ -298,7 +335,7 @@ const perturb = (value: unknown): unknown =>
   typeof value === 'number' ? (value === 0 ? 0.5 : value * 1.25) : typeof value === 'string' ? `${value}?` : {};
 
 /** Every presentation a capture can ask for. */
-const captureInputs = ['light', 'dark'].flatMap((colorScheme) =>
+const presentationInputs = ['light', 'dark'].flatMap((colorScheme) =>
   [true, false].flatMap((shadows) =>
     [true, false].flatMap((lightsOn) =>
       [undefined, 512].flatMap((displayWidth) =>
@@ -317,6 +354,13 @@ const captureInputs = ['light', 'dark'].flatMap((colorScheme) =>
     ),
   ),
 );
+/** Each presentation with a camera nanoraster frames itself and with fixed cameras at each distance of {@link aoFrameAt}. */
+const captureInputs = presentationInputs.flatMap((input) =>
+  [undefined, 2, 400, 0.05].map((distance) =>
+    distance === undefined ? input : { ...input, aoFrame: aoFrameAt(distance) },
+  ),
+);
+
 const build = (input: (typeof captureInputs)[number], profile: ViewerRenderProfile): unknown => {
   try {
     return buildViewerCaptureImageOptions(input, profile);

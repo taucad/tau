@@ -368,7 +368,6 @@
     },
     "apps/libs/api-llm-gateway": {
       "branded-id-field:id": 6,
-      "branded-id-signature:attemptId": 1,
       "branded-id-signature:authUserId": 1,
       "branded-id-signature:modelId": 12,
       "branded-id-signature:operationId": 3,
@@ -991,7 +990,6 @@
       "branded-id-signature:timerId": 1
     },
     "packages/agent-host": {
-      "branded-id-field:attemptId": 4,
       "branded-id-field:baseRevisionId": 3,
       "branded-id-field:chatId": 30,
       "branded-id-field:checkoutId": 13,
@@ -1017,7 +1015,6 @@
       "branded-id-field:turnId": 8,
       "branded-id-signature:acpSessionId": 1,
       "branded-id-signature:anchorId": 1,
-      "branded-id-signature:attemptId": 11,
       "branded-id-signature:baseRevisionId": 2,
       "branded-id-signature:chatId": 112,
       "branded-id-signature:chatIds": 1,

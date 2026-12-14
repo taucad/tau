@@ -93,3 +93,42 @@ describe('opaqueIdFormat', () => {
     ]);
   });
 });
+
+describe('opaqueIdFormat with the printable alphabet', () => {
+  const format = opaqueIdFormat({ noun: 'message id', maxLength: 64, alphabet: 'printable' });
+  const holds = 'A message id holds no control characters or line breaks.';
+
+  it.each([
+    ['a prefixed id', 'msg_0123456789ABCDEFGHijk'],
+    ['a UUID', '0b6f1c1e-6a4e-4a4e-9d55-0c1f3c1e2a4b'],
+    ['an id holding a path with a space', 'tau:safeguard:per_target_edit:src/my part.scad:5'],
+    ['a non-ASCII letter', 'call_é'],
+    ['a whole dot', '.'],
+  ])('should accept %s', (_case, value) => {
+    expect(format.parse(value)).toBe(value);
+  });
+
+  it('should refuse an empty value', () => {
+    expect(issue(format.safeParse(''))).toEqual([
+      { code: 'too_small', message: 'Expected a message id.' },
+      { code: 'invalid_format', message: holds },
+    ]);
+  });
+
+  it('should refuse a value over the bound', () => {
+    expect(issue(format.safeParse('a'.repeat(65)))).toEqual([
+      { code: 'too_big', message: 'A message id has at most 64 characters.' },
+    ]);
+  });
+
+  it.each([
+    ['a line feed', 'msg\n1'],
+    ['a carriage return', 'msg\r1'],
+    ['a tab', 'msg\t1'],
+    ['a null character', 'msg\u00001'],
+    ['a line separator', `msg${String.fromCodePoint(0x20_28)}1`],
+    ['a paragraph separator', `msg${String.fromCodePoint(0x20_29)}1`],
+  ])('should refuse %s', (_case, value) => {
+    expect(issue(format.safeParse(value))).toEqual([{ code: 'invalid_format', message: holds }]);
+  });
+});

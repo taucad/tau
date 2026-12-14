@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, expect, it } from 'vitest';
 import { readChatPlacementsShared, writeChatPlacement } from '#db/chat-placements.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
@@ -55,7 +56,7 @@ describe('writeChatPlacement', () => {
     const { client, writes } = emptyClient();
 
     await expect(
-      writeChatPlacement({ client, routeKey: migratedKey, chatId: 'chat-1', placement: undefined }),
+      writeChatPlacement({ client, routeKey: migratedKey, chatId: chatIdSchema.parse('chat-1'), placement: undefined }),
     ).resolves.toBe(true);
 
     expect(writes).toEqual([]);
@@ -80,7 +81,12 @@ describe('writeChatPlacement', () => {
         throw new Error('The rename after the write failed.');
       },
     });
-    const writing = writeChatPlacement({ client, routeKey: migratedKey, chatId: 'chat-1', placement: 'origin' });
+    const writing = writeChatPlacement({
+      client,
+      routeKey: migratedKey,
+      chatId: chatIdSchema.parse('chat-1'),
+      placement: 'origin',
+    });
     await Promise.resolve();
     const during = await readChatPlacementsShared(client, migratedKey);
     gate.resolve();
@@ -96,7 +102,7 @@ describe('writeChatPlacement', () => {
     const { client, writes } = emptyClient();
 
     await expect(
-      writeChatPlacement({ client, routeKey: migratedKey, chatId: 'chat-1', placement: 'origin' }),
+      writeChatPlacement({ client, routeKey: migratedKey, chatId: chatIdSchema.parse('chat-1'), placement: 'origin' }),
     ).resolves.toBe(true);
 
     expect(writes.length).toBeGreaterThan(0);
@@ -106,7 +112,7 @@ describe('writeChatPlacement', () => {
     const { client, writes } = emptyClient();
 
     await expect(
-      writeChatPlacement({ client, routeKey: mintedKey, chatId: 'chat-1', placement: 'origin' }),
+      writeChatPlacement({ client, routeKey: mintedKey, chatId: chatIdSchema.parse('chat-1'), placement: 'origin' }),
     ).resolves.toBe(true);
 
     expect(writes).toContain(composerRecordPaths.placements(mintedKey));

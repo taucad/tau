@@ -2,13 +2,15 @@
  * Owns one page's outbox advance effect. Items are a cache of the Home queue
  * file, refreshed by the supplied filesystem watch; the host log owns runs.
  */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { z } from 'zod';
 import { createActor, createAsyncLogic, createCallbackLogic, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 
-export type ChatMessageQueueMachineInput = Readonly<{ chatId: string; projectId: string }>;
+export type ChatMessageQueueMachineInput = Readonly<{ chatId: ChatId; projectId: string }>;
 export type QueueAdvanceResult = Readonly<{
   items: readonly QueuedChatMessage[];
   status: 'waiting' | 'changed' | 'blocked';
@@ -31,7 +33,7 @@ export const chatMessageQueueMachine = setup({
       watchFailed: z.object({ error: z.string() }),
       loaded: types<{ items: readonly QueuedChatMessage[]; sendingId?: string }>(),
     },
-    input: z.object({ chatId: z.string().min(1), projectId: z.string().min(1) }),
+    input: z.object({ chatId: chatIdSchema, projectId: z.string().min(1) }),
   },
   actors: {
     advance: createAsyncLogic<

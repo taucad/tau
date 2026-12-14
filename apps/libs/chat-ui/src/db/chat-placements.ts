@@ -9,6 +9,7 @@
  * (`composerRecordPaths.placements`). Every reader and writer goes through here.
  */
 
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { TauAgentHostId } from '@taucad/chat';
 
 import { composerRecordPaths, createComposerRecordStore } from '#db/composer-record-store.js';
@@ -90,7 +91,7 @@ export const writeChatPlacement = async ({
 }: Readonly<{
   client: ComposerRecordClient;
   routeKey: string;
-  chatId: string;
+  chatId: ChatId;
   placement: TauAgentHostId | undefined;
 }>): Promise<boolean> => {
   const store = createComposerRecordStore(client, composerRecordPaths.placements(routeKey));

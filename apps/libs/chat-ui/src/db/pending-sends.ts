@@ -12,6 +12,7 @@
  *
  * @module
  */
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { randomUuid } from '@taucad/utils/id';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { chatMessageQueuePath, createChatMessageQueueStore, withChatQueueLock } from '#db/chat-message-queue-store.js';
@@ -135,7 +136,7 @@ const held: QueueLock = async (_name, task) => task();
 /** The move: the project, the chat `focusedChat` bound, and what it reads beyond the chat's queue. @public */
 export type PendingMove = Readonly<{
   projectId: string;
-  chatId: string;
+  chatId: ChatId;
   lock?: QueueLock;
   /**
    * Whether the chat's ledger already applied a command id (its `applied` set, `chat-ledger.ts`): a queued start

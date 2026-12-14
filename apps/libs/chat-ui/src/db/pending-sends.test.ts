@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { describe, expect, it, vi } from 'vitest';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueuePath, createChatMessageQueueStore } from '#db/chat-message-queue-store.js';
@@ -80,7 +81,7 @@ describe('pending sends (P36)', () => {
     await d.pending().enqueue(item('one'));
     await d.pending().enqueue(item('two'));
 
-    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
+    await movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock });
 
     expect(await d.ids('chat-a')).toEqual(['one', 'two']);
     const record = await d.queue('chat-a').read();
@@ -105,7 +106,7 @@ describe('pending sends (P36)', () => {
     await d.pending().enqueue(item('one'));
     expect(await saved(path)).toEqual({ version: 1, items: [item('one')], setAside: [legacy] });
 
-    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
+    await movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock });
 
     expect(await d.ids('chat-a')).toEqual(['one']);
     expect(await saved(chatMessageQueuePath('project', 'chat-a'))).toEqual({ version: 1, items: [item('one')] });
@@ -119,8 +120,8 @@ describe('pending sends (P36)', () => {
     await d.pending().enqueue(item('one'));
 
     await Promise.all([
-      movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock }),
-      movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock }),
+      movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock }),
+      movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock }),
     ]);
 
     expect(await d.ids('chat-a')).toEqual(['one']);
@@ -132,17 +133,17 @@ describe('pending sends (P36)', () => {
     await d.pending().enqueue(item('one'));
     d.crashOn(chatMessageQueuePath('project', 'chat-a'));
 
-    await expect(movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock })).rejects.toThrow(
-      'crashed',
-    );
+    await expect(
+      movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock }),
+    ).rejects.toThrow('crashed');
     expect(await d.pendingItems()).toMatchObject([{ id: 'one', movingTo: 'chat-a' }]);
 
     /* The rerun's tab binds a different chat: the stamped item never goes there. */
-    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-b', lock: d.lock });
+    await movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-b'), lock: d.lock });
     expect(await d.ids('chat-b')).toEqual([]);
     expect(await d.pendingItems()).toMatchObject([{ id: 'one', movingTo: 'chat-a' }]);
 
-    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
+    await movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock });
     expect(await d.ids('chat-a')).toEqual(['one']);
     expect(await d.pendingItems()).toEqual([]);
   });
@@ -153,12 +154,12 @@ describe('pending sends (P36)', () => {
     /* The stamp is the pending record's first write; the removal its second. */
     d.crashOn(pendingSendsPath('project'), 1);
 
-    await expect(movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock })).rejects.toThrow(
-      'crashed',
-    );
+    await expect(
+      movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock }),
+    ).rejects.toThrow('crashed');
     expect(await d.ids('chat-a')).toEqual(['one']);
 
-    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
+    await movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock });
     expect(await d.ids('chat-a')).toEqual(['one']);
     expect(await d.pendingItems()).toEqual([]);
   });
@@ -167,16 +168,16 @@ describe('pending sends (P36)', () => {
     const d = device();
     await d.pending().enqueue(item('one'));
     d.crashOn(pendingSendsPath('project'), 1);
-    await expect(movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock })).rejects.toThrow(
-      'crashed',
-    );
+    await expect(
+      movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock }),
+    ).rejects.toThrow('crashed');
     /* Delivered and removed from the queue: the ledger applied its start command, keyed `startCommandIdOf(requestId)`. */
     await d.queue('chat-a').update((record) => ({ ...record, items: [] }));
     const applied = new Set<string>([startCommandIdOf(item('one').requestId)]);
 
     await movePendingSends(d.client, {
       projectId: 'project',
-      chatId: 'chat-a',
+      chatId: chatIdSchema.parse('chat-a'),
       lock: d.lock,
       isApplied: (id) => applied.has(id),
     });
@@ -188,10 +189,10 @@ describe('pending sends (P36)', () => {
   it('should leave a Send made during a move for the next move, not lose it', async () => {
     const d = device();
     await d.pending().enqueue(item('one'));
-    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
+    await movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock });
     await d.pending().enqueue(item('two'));
 
-    await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
+    await movePendingSends(d.client, { projectId: 'project', chatId: chatIdSchema.parse('chat-a'), lock: d.lock });
 
     expect(await d.ids('chat-a')).toEqual(['one', 'two']);
   });
@@ -206,7 +207,7 @@ describe('pending record tab ownership (E2d fix 4)', () => {
     const moveForY = async () =>
       movePendingSends(d.client, {
         projectId: 'project',
-        chatId: 'chat-y',
+        chatId: chatIdSchema.parse('chat-y'),
         lock: d.lock,
         tab: 'y',
         liveTabs: async () => live,
@@ -287,7 +288,7 @@ describe('pending record tab ownership (E2d fix 4)', () => {
 
     await movePendingSends(d.client, {
       projectId: 'project',
-      chatId: 'chat-y',
+      chatId: chatIdSchema.parse('chat-y'),
       lock: d.lock,
       tab: 'y',
       liveTabs: async () => new Set(['x', 'y']),

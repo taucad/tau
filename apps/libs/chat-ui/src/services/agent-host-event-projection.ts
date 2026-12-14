@@ -9,7 +9,7 @@ import {
   providerPermissionSchema,
   providerPermissionResolutionSchema,
 } from '@taucad/agent-host/wire';
-import type { ProviderPermission } from '@taucad/agent-host/wire';
+import type { ChatId, ProviderPermission } from '@taucad/agent-host/wire';
 import type { AcpSessionData, BillingInvocationStatus, MyUIMessage, ShellApprovalPayload } from '@taucad/chat';
 import {
   acpActivityDataSchema,
@@ -880,7 +880,7 @@ export const projectAgentHostUserTurn = (event: PresentationEvent): MyUIMessage 
 /** Project one non-durable model delta while retaining its open content block. */
 type PresentationLiveEvent = AgentLiveEvent extends infer Event
   ? Event extends AgentLiveEvent
-    ? Omit<Event, 'chatId'> & { readonly chatId?: string }
+    ? Omit<Event, 'chatId'> & { readonly chatId?: ChatId }
     : never
   : never;
 

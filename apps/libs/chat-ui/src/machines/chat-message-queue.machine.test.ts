@@ -1,3 +1,4 @@
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { guardActors, validated } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
@@ -15,7 +16,7 @@ import type {
   QueueAdvanceResult,
 } from '#machines/chat-message-queue.machine.js';
 
-const input = { chatId: 'chat', projectId: 'project' };
+const input = { chatId: chatIdSchema.parse('chat'), projectId: 'project' };
 const waiting: QueueAdvanceResult = { items: [], status: 'waiting' };
 const setupActor = (advance: (signal: AbortSignal, canDeliver: boolean) => Promise<QueueAdvanceResult>) => {
   const cleanup = vi.fn();
@@ -29,25 +30,28 @@ const setupActor = (advance: (signal: AbortSignal, canDeliver: boolean) => Promi
   return { actor, cleanup };
 };
 describe('chat message queue coordination', () => {
-  it.each([
-    { ...input, chatId: '' },
-    { ...input, projectId: '' },
-  ])('should reject an empty identity at the validated boundary: %j', (invalidInput) => {
-    const guard = guardActors({ ignore: { 'chat-message-queue': chatMessageQueueIgnoredEvents } });
-    const errors: unknown[] = [];
-    const actor = createActor(validated(chatMessageQueueMachine), {
-      input: invalidInput,
-      clock: new StepClock(),
-      inspect: guard.inspect,
-    });
-    actor.subscribe({ error: (error) => errors.push(error) });
-    actor.start();
-    expect(actor.getSnapshot().status).toBe('error');
-    expect(errors).toHaveLength(1);
-    expect(String(errors[0])).toContain('Invalid input');
-    guard.take('fault');
-    actor.stop();
-  });
+  /* An unchecked caller's empty chat id: set past the type, which a parsed chat id never is. */
+  const emptyChat = { ...input };
+  Reflect.set(emptyChat, 'chatId', '');
+  it.each([emptyChat, { ...input, projectId: '' }])(
+    'should reject an empty identity at the validated boundary: %j',
+    (invalidInput) => {
+      const guard = guardActors({ ignore: { 'chat-message-queue': chatMessageQueueIgnoredEvents } });
+      const errors: unknown[] = [];
+      const actor = createActor(validated(chatMessageQueueMachine), {
+        input: invalidInput,
+        clock: new StepClock(),
+        inspect: guard.inspect,
+      });
+      actor.subscribe({ error: (error) => errors.push(error) });
+      actor.start();
+      expect(actor.getSnapshot().status).toBe('error');
+      expect(errors).toHaveLength(1);
+      expect(String(errors[0])).toContain('Invalid input');
+      guard.take('fault');
+      actor.stop();
+    },
+  );
 
   it('should refuse a missing watcher instead of silently losing future queue updates', async () => {
     const guard = guardActors({ ignore: { 'chat-message-queue': chatMessageQueueIgnoredEvents } });

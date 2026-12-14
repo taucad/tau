@@ -187,6 +187,8 @@ export default defineConfig({
     'jsx-runtime': 'src/engine/jsx-runtime.ts',
     alphabet: 'src/engine/alphabet.ts',
     'kicad-catalog': 'src/engine/kicad-catalog.ts',
+    footprinter: 'src/engine/footprinter.ts',
+    'pack-resolver': 'src/engine/pack-resolver.ts',
     'generic-body': 'src/engine/generic-body.ts',
     'kicad-footprint': 'src/engine/kicad-footprint.ts',
   },

@@ -15,6 +15,7 @@ import type {
   TurnPlacement,
 } from '#log/event-types.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 /** W1: ordered, durable event-log port owned by the active host. @public */
 export type DurableEventLog = EventLogAppender;
@@ -166,7 +167,7 @@ export type AgentLiveEventPayload = AgentLiveEvent extends infer Event
 /** Complete input for one model stream. @public */
 export type ModelStreamRequest = {
   /** Durable caller identity for this one Tau gateway invocation. */
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   /**
    * The chat this invocation belongs to, for the gateway's spend attribution.
    * Per request rather than per transport: one transport serves every chat in a
@@ -239,7 +240,7 @@ export type MaterializedDocument = {
 /** Input for one invocation resolution. The signal cancels the lookup, not the attempt. @public */
 export type InvocationResolutionRequest = {
   /** The prepared attempt's id, the gateway's attempt key. */
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   /** Cancels the lookup; a `TimeoutError` reason answers `unavailable`, any other reason rethrows. */
   readonly signal: AbortSignal;
 };

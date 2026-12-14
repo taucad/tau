@@ -41,6 +41,8 @@ import type {
   TurnFinalizedLogEvent,
   TurnPlacement,
 } from '#log/event-types.js';
+import type { ModelAttemptId } from '#wire/ids.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
 
 /** A row before its envelope is stamped. @internal */
 export type LogRowBody = AgentLogEvent extends infer Event
@@ -1005,10 +1007,12 @@ export const isForeignInvocation = (entry: InvocationEntry, principal: string | 
  * @param ledger - The chat's ledger.
  * @returns Their attempt ids, in preparation order.
  */
-export const unresolvedInvocations = (ledger: ChatLedger): readonly string[] =>
-  Object.entries(ledger.invocations).flatMap(([attemptId, invocation]) =>
-    !invocation.shown && invocation.settled === undefined ? [attemptId] : [],
-  );
+export const unresolvedInvocations = (ledger: ChatLedger): readonly ModelAttemptId[] =>
+  Object.entries(ledger.invocations).flatMap(([key, invocation]) => {
+    /* Every key was a parsed row's attempt id, so each parses again. */
+    const attemptId = modelAttemptIdSchema.safeParse(key);
+    return attemptId.success && !invocation.shown && invocation.settled === undefined ? [attemptId.data] : [];
+  });
 
 /**
  * Whether the chat's current run has a row this build cannot read, or its history holds a newer build's row

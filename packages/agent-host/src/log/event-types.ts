@@ -1,4 +1,5 @@
 import type { ModelCostRates, StopReason, Usage } from '@earendil-works/pi-ai';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 /** A JSON object that is safe to persist in the session log. @public */
 export type JsonObject = { readonly [key: string]: JsonValue };
@@ -618,7 +619,7 @@ export type RunHeartbeatEvent = LogEventBase & {
 /** Records one Tau-gateway invocation identity before any provider request. @public */
 export type ModelInvocationPreparedEvent = LogEventBase & {
   readonly type: 'model.invocation-prepared';
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   readonly purpose: 'generation' | 'compaction';
   readonly modelId: string;
   /** The opaque account that funded the call; only that account may resolve it (RV5-F2). */
@@ -628,7 +629,7 @@ export type ModelInvocationPreparedEvent = LogEventBase & {
 /** Binds a prepared gateway attempt to the API-owned financial operation. @public */
 export type ModelInvocationBoundEvent = LogEventBase & {
   readonly type: 'model.invocation-bound';
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   readonly operationId: string;
   readonly status: 'pending' | 'terminal' | 'unavailable';
 };
@@ -643,7 +644,7 @@ export type ModelInvocationBoundEvent = LogEventBase & {
  */
 export type ModelInvocationSettledEvent = LogEventBase & {
   readonly type: 'model.invocation-settled';
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
 } & (
     | {
         readonly outcome: 'settled' | 'released' | 'absorbed';

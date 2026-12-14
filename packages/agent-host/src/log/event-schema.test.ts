@@ -126,6 +126,28 @@ describe('tolerant reading (CL-R1, CL-A2)', () => {
     expect(ledger.runs[testRunId('run-1')]).toMatchObject({ lifecycle: 'admitted', opaque: true });
   });
 
+  it('should keep a model attempt row whose attempt id is not a model attempt id as opaque, and read the rest', async () => {
+    const prepared = (attemptId: string, sequence: number) => ({
+      ...envelope(sequence),
+      type: 'model.invocation-prepared',
+      attemptId,
+      purpose: 'generation',
+      modelId: 'model-1',
+    });
+    const earlier = prepared('attempt one', 1);
+    const current = prepared(`${testRunId('run-1')}:1:0`, 2);
+    const log = await logOf([
+      line({ ...envelope(0), type: 'run.lifecycle', state: 'admitted' }),
+      line(earlier),
+      line(current),
+    ]);
+
+    expect(classifyLogRow(earlier).class).toBe('opaque');
+    expect(classifyLogRow(current).class).toBe('known');
+    await expect(log.read()).resolves.toEqual([expect.anything(), earlier, current]);
+    await expect(log.anomalies()).resolves.toEqual([]);
+  });
+
   it('should refuse commands on a run that holds an opaque row', async () => {
     const log = await logOf([
       line({ ...envelope(0), type: 'message.appended', message: { id: 'turn-1', role: 'user', content: 'Hi.' } }),

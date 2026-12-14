@@ -6,6 +6,7 @@ import type { ModelStreamEvent, ModelStreamRequest } from '#waist/ports.js';
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 /*
  * The cross-provider history contract (blueprint "Cross-Provider Contract").
@@ -283,7 +284,7 @@ const outboundBody = async (options: {
     }) as unknown as typeof globalThis.fetch,
   });
   const request: ModelStreamRequest = {
-    attemptId: 'attempt-cross-provider-1',
+    attemptId: testModelAttemptId('attempt-cross-provider-1'),
     invocationPurpose: 'generation',
     modelId: options.targetModelId ?? flavours[options.target].modelId,
     providerKind: options.target as ModelProviderKind,

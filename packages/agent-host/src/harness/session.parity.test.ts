@@ -29,6 +29,8 @@ import {
   createGatewayModelTransport,
   GatewayModelTransportError,
 } from '#transport/gateway-model-transport.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 const usage = (input: number, output: number): Usage => ({
   input,
@@ -146,7 +148,7 @@ describe('pi full-turn parity fixture', () => {
         recordedAt: '2026-09-01T00:00:00.000Z',
         runId: 'run-lost-result',
         type: 'model.invocation-prepared',
-        attemptId: 'attempt-lost-result',
+        attemptId: testModelAttemptId('attempt-lost-result'),
         purpose: 'generation',
         modelId: 'stub-model',
       },
@@ -157,7 +159,7 @@ describe('pi full-turn parity fixture', () => {
         recordedAt: '2026-09-01T00:00:01.000Z',
         runId: 'run-lost-result',
         type: 'model.invocation-bound',
-        attemptId: 'attempt-lost-result',
+        attemptId: testModelAttemptId('attempt-lost-result'),
         operationId: 'operation-lost-result',
         status: 'pending',
       },
@@ -192,7 +194,7 @@ describe('pi full-turn parity fixture', () => {
     };
     await expect(resume(log, 'first')).resolves.toMatchObject({
       outcome: 'failed',
-      failure: { code: 'MODEL_ATTEMPT_PENDING', details: { attemptId: 'attempt-lost-result' } },
+      failure: { code: 'MODEL_ATTEMPT_PENDING', details: { attemptId: testModelAttemptId('attempt-lost-result') } },
     });
     const firstEvents = await log.read();
     await resume(await createMemoryEventLog(firstEvents.slice(0, 2)), 'second');
@@ -215,7 +217,7 @@ describe('pi full-turn parity fixture', () => {
           recordedAt: '2026-09-01T00:00:00.000Z',
           runId: 'run-refused',
           type: 'model.invocation-prepared',
-          attemptId: 'attempt-refused',
+          attemptId: testModelAttemptId('attempt-refused'),
           purpose,
           modelId: 'stub-model',
         },
@@ -250,7 +252,7 @@ describe('pi full-turn parity fixture', () => {
       expect(events.filter((event) => event.type === 'model.invocation-prepared')).toHaveLength(2);
       /* The void is recorded before the next prepared row (ChargeAfterRecordedLoss). */
       const settled = events.findIndex((event) => event.type === 'model.invocation-settled');
-      expect(events[settled]).toMatchObject({ attemptId: 'attempt-refused', outcome: 'voided' });
+      expect(events[settled]).toMatchObject({ attemptId: testModelAttemptId('attempt-refused'), outcome: 'voided' });
       expect(settled).toBeLessThan(events.findLastIndex((event) => event.type === 'model.invocation-prepared'));
       expect(events.filter((event) => event.type === 'model.invocation-bound')).toHaveLength(1);
     },
@@ -1551,7 +1553,7 @@ describe('pi full-turn parity fixture', () => {
 
 /* W7.r1 finding 11 (RV5-F2): the funding account is read, and checked against every open attempt, before any lookup. */
 describe('model attempts another account funded', () => {
-  const prepared = (sequence: number, attemptId: string, principal: string): AgentLogEvent => ({
+  const prepared = (sequence: number, attemptId: ModelAttemptId, principal: string): AgentLogEvent => ({
     version: 1,
     leaderEpoch: 'epoch-1',
     sequence,
@@ -1597,15 +1599,15 @@ describe('model attempts another account funded', () => {
 
   it('should refuse MODEL_ATTEMPT_OTHER_ACCOUNT before recording an earlier attempt of its own', async () => {
     const log = await createMemoryEventLog([
-      prepared(0, 'attempt-own', 'account-a'),
-      prepared(1, 'attempt-other', 'account-b'),
+      prepared(0, testModelAttemptId('attempt-own'), 'account-a'),
+      prepared(1, testModelAttemptId('attempt-other'), 'account-b'),
     ]);
 
     const { outcome, resolveInvocation, stream } = await prompt(log, async () => 'account-a');
 
     expect(outcome).toMatchObject({
       outcome: 'failed',
-      failure: { code: 'MODEL_ATTEMPT_OTHER_ACCOUNT', details: { attemptId: 'attempt-other' } },
+      failure: { code: 'MODEL_ATTEMPT_OTHER_ACCOUNT', details: { attemptId: testModelAttemptId('attempt-other') } },
     });
     expect(resolveInvocation).not.toHaveBeenCalled();
     expect(stream).not.toHaveBeenCalled();
@@ -1614,7 +1616,7 @@ describe('model attempts another account funded', () => {
   });
 
   it('should refuse UNAUTHENTICATED when the funding account cannot be read', async () => {
-    const log = await createMemoryEventLog([prepared(0, 'attempt-own', 'account-a')]);
+    const log = await createMemoryEventLog([prepared(0, testModelAttemptId('attempt-own'), 'account-a')]);
 
     const { outcome, resolveInvocation } = await prompt(log, async () => {
       throw new Error('The session expired.');
@@ -1628,7 +1630,7 @@ describe('model attempts another account funded', () => {
 describe('transport stream state', () => {
   it('should stop before requesting a model when cancellation lands during invocation preparation', async () => {
     const preparing = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<string>();
+    const release = Promise.withResolvers<ModelAttemptId>();
     const controller = new AbortController();
     const stream = vi.fn(async function* (): AsyncGenerator<ModelStreamEvent> {
       yield { type: 'completed', stopReason: 'stop' };
@@ -1652,7 +1654,7 @@ describe('transport stream state', () => {
 
     await preparing.promise;
     controller.abort();
-    release.resolve('attempt-cancelled');
+    release.resolve(testModelAttemptId('attempt-cancelled'));
     await reading;
     expect(stream).not.toHaveBeenCalled();
   });

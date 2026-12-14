@@ -20,6 +20,7 @@ import { GatewayModelTransportError } from '#transport/gateway-model-transport.j
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 /*
  * W11c's admission schemas (apps/libs/api-llm-gateway/src/billable-model-request.ts),
@@ -93,7 +94,7 @@ const replyFor = (wire: Wire): Response =>
   );
 
 const request = (overrides: Partial<ModelStreamRequest>): ModelStreamRequest => ({
-  attemptId: 'attempt-document-1',
+  attemptId: testModelAttemptId('attempt-document-1'),
   invocationPurpose: 'generation',
   modelId: 'fixture-model',
   maxTokens: 512,

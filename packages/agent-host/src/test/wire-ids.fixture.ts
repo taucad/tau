@@ -1,13 +1,13 @@
 /**
- * Well-formed run and command ids for tests (testing policy: fixtures parse `examplePrefixedId`). A fixture names an id
+ * Well-formed run, command and model attempt ids for tests (testing policy: fixtures parse `examplePrefixedId`). A fixture names an id
  * by a readable seed, such as `testRunId('run-1')`: one seed always gives one id, and two seeds that differ only in
  * punctuation give the same one.
  */
 
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { commandIdSchema, runIdSchema } from '#wire/ids.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import { commandIdSchema, modelAttemptIdSchema, runIdSchema } from '#wire/ids.js';
+import type { CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
 
 /** A short, stable tag for a seed too long to keep whole. */
 const tagOf = (seed: string): string => {
@@ -41,3 +41,12 @@ export const testRunId = (seed: string): RunId => runIdSchema.parse(examplePrefi
  */
 export const testCommandId = (seed: string): CommandId =>
   commandIdSchema.parse(examplePrefixedId(idPrefix.command, seedOf(seed)));
+
+/**
+ * A model attempt id. A model attempt id is opaque, so a readable name such as `'attempt-1'` is itself well formed;
+ * this parses it.
+ *
+ * @param name - The attempt's id, such as `'attempt-1'` or `'run_…:1:0'`.
+ * @returns The model attempt id.
+ */
+export const testModelAttemptId = (name: string): ModelAttemptId => modelAttemptIdSchema.parse(name);

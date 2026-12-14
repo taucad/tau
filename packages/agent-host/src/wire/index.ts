@@ -52,8 +52,15 @@ export type {
   ProviderPermissionResolution,
 } from '#wire/provider-permission.schema.js';
 export { chatIdSchema, commandAnswerSchema, commandPayloads } from '#wire/commands.schema.js';
-export { commandIdSchema, generateCommandId, generateRunId, runIdSchema, startCommandIdOf } from '#wire/ids.js';
-export type { CommandId, RunId } from '#wire/ids.js';
+export {
+  commandIdSchema,
+  generateCommandId,
+  generateRunId,
+  modelAttemptIdSchema,
+  runIdSchema,
+  startCommandIdOf,
+} from '#wire/ids.js';
+export type { CommandId, ModelAttemptId, RunId } from '#wire/ids.js';
 export type {
   CommandAnswer,
   CommandFrame,

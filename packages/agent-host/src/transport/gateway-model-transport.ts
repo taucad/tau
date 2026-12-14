@@ -46,6 +46,7 @@ import { gatewayProviderKinds } from '#wire/admission.schema.js';
 import { attemptReceiptSchema, gatewayErrorCodes } from '#wire/gateway.js';
 import type { GatewayErrorCode, GatewayHostLabels, GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 const openAiGatewayPath = 'v1/llm/openai/v1';
 const anthropicGatewayPath = 'v1/llm/anthropic';
@@ -887,7 +888,7 @@ const authenticatedFetch =
     readonly signal: AbortSignal;
     readonly state: GatewayFetchState;
     readonly providerKind: ModelProviderKind;
-    readonly attemptId: string;
+    readonly attemptId: ModelAttemptId;
     /** Spend attribution, each sent only when the caller has one to give. */
     readonly projectId?: string | undefined;
     readonly chatId?: string | undefined;
@@ -1699,7 +1700,7 @@ const validIdentity = (value: unknown): value is string =>
  */
 const fetchAttempt = async (
   options: GatewayModelTransportOptions,
-  attemptId: string,
+  attemptId: ModelAttemptId,
   signal: AbortSignal,
 ): Promise<Response> => {
   if (!validIdentity(attemptId)) {

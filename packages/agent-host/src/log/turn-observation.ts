@@ -9,6 +9,7 @@ import type {
 } from '#log/event-types.js';
 import type { EventLogBatch } from '#log/event-log-appender.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 /*
  * Tau's own turn facts for agent observability (T05), read from committed rows.
@@ -94,7 +95,7 @@ export type ObserveTurnsOptions = Readonly<{
 
 /** One gateway invocation the run prepared, and what the gateway answered for it. @public */
 export type ObservedInvocation = Readonly<{
-  attemptId: string;
+  attemptId: ModelAttemptId;
   purpose: 'generation' | 'compaction';
   modelId: string;
   binding: 'pending' | 'terminal' | 'unavailable' | undefined;

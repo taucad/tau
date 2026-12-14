@@ -9,9 +9,10 @@ import type { DeploymentModeAnswer, ModelStreamEvent, ModelStreamRequest } from 
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
-  attemptId: 'run-1:1:0',
+  attemptId: testModelAttemptId('run-1:1:0'),
   invocationPurpose: 'generation',
   modelId: 'fixture-model',
   providerKind: 'vertexai',
@@ -121,7 +122,10 @@ describe('createGatewayModelTransport with a billing layer', () => {
       return;
     }
     await expect(
-      transport.funding.resolveInvocation({ attemptId: 'run-0:1:0', signal: new AbortController().signal }),
+      transport.funding.resolveInvocation({
+        attemptId: testModelAttemptId('run-0:1:0'),
+        signal: new AbortController().signal,
+      }),
     ).resolves.toEqual({ status: 'voided' });
     await expect(transport.funding.principal()).resolves.toBe('account-1');
   });
@@ -146,7 +150,9 @@ describe('createGatewayModelTransport with a billing layer', () => {
 
     expect(transport.funding).toEqual({ type: 'unfunded' });
     expect(transport.deployment).toBeUndefined();
-    const events = await drain(transport.stream(request({ attemptId: 'run-1:1:12345', onInvocationBound: bound })));
+    const events = await drain(
+      transport.stream(request({ attemptId: testModelAttemptId('run-1:1:12345'), onInvocationBound: bound })),
+    );
 
     expect(events.some((event) => event.type === 'completed')).toBe(true);
     expect(bound).not.toHaveBeenCalled();

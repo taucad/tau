@@ -19,9 +19,10 @@ import type { GatewayModelTransportOptions } from '#transport/gateway-model-tran
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
-  attemptId: 'attempt-fixture-1',
+  attemptId: testModelAttemptId('attempt-fixture-1'),
   invocationPurpose: 'generation',
   modelId: 'fixture-model',
   // An OpenAI-COMPATIBLE catalog provider: these keep the openai-completions
@@ -814,7 +815,7 @@ describe('createGatewayModelTransport', () => {
       if (funding.type !== 'funded') {
         throw new Error('Tau Cloud transport must be funded');
       }
-      return async (attemptId = 'attempt-fixture-1', signal = new AbortController().signal) =>
+      return async (attemptId = testModelAttemptId('attempt-fixture-1'), signal = new AbortController().signal) =>
         funding.resolveInvocation({ attemptId, signal });
     };
 
@@ -888,7 +889,7 @@ describe('createGatewayModelTransport', () => {
       await expect(
         resolverFor(async () => {
           throw timedOut;
-        })('attempt-fixture-1', lookupDeadline.signal),
+        })(testModelAttemptId('attempt-fixture-1'), lookupDeadline.signal),
       ).resolves.toEqual({ status: 'unavailable' });
     });
 
@@ -921,7 +922,7 @@ describe('createGatewayModelTransport', () => {
       await expect(
         resolverFor(async () => {
           throw reason;
-        })('attempt-fixture-1', cancelled.signal),
+        })(testModelAttemptId('attempt-fixture-1'), cancelled.signal),
       ).rejects.toBe(reason);
     });
 
@@ -971,15 +972,15 @@ describe('createGatewayModelTransport', () => {
       const deadline = new AbortController();
       deadline.abort(timedOut);
       await expect(
-        resolverFor(async () => failingBody(timedOut))('attempt-fixture-1', deadline.signal),
+        resolverFor(async () => failingBody(timedOut))(testModelAttemptId('attempt-fixture-1'), deadline.signal),
       ).resolves.toEqual({ status: 'unavailable' });
 
       const cancelled = new DOMException('The operation was aborted.', 'AbortError');
       const cancel = new AbortController();
       cancel.abort(cancelled);
-      await expect(resolverFor(async () => failingBody(cancelled))('attempt-fixture-1', cancel.signal)).rejects.toBe(
-        cancelled,
-      );
+      await expect(
+        resolverFor(async () => failingBody(cancelled))(testModelAttemptId('attempt-fixture-1'), cancel.signal),
+      ).rejects.toBe(cancelled);
     });
 
     it('should refuse an answer this build cannot read as MALFORMED_RESPONSE', async () => {

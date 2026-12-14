@@ -3,6 +3,7 @@ import { createAgentSession } from '#harness/session.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 type TestSyncAccessHandle = {
   getSize(): number;
@@ -36,7 +37,7 @@ const invocationEvent = (sequence: number): AgentLogEvent =>
         sequence,
         recordedAt: '2026-09-05T00:00:00.000Z',
         runId: 'browser-recovery-run',
-        attemptId: 'browser-recovery-attempt',
+        attemptId: testModelAttemptId('browser-recovery-attempt'),
         purpose: 'generation',
         modelId: 'browser-recovery-model',
       }
@@ -47,7 +48,7 @@ const invocationEvent = (sequence: number): AgentLogEvent =>
         sequence,
         recordedAt: '2026-09-05T00:00:01.000Z',
         runId: 'browser-recovery-run',
-        attemptId: 'browser-recovery-attempt',
+        attemptId: testModelAttemptId('browser-recovery-attempt'),
         operationId: 'browser-recovery-operation',
         status: 'pending',
       };

@@ -5,6 +5,7 @@ import { parseReplayEventLogBytes } from '#log/serialization.js';
 import { projectLogRow } from '#log/projection-facts.js';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent, JsonValue, MessageAppendedEvent, UserProviderMessage } from '#log/event-types.js';
+import { testModelAttemptId } from '#test/wire-ids.fixture.js';
 
 const hash = 'b'.repeat(64);
 
@@ -168,7 +169,7 @@ describe('model.invocation-settled (CL-S12, CL-A21)', () => {
   const settled = (sequence: number, outcome = 'settled') =>
     invocation(sequence, {
       type: 'model.invocation-settled',
-      attemptId: 'attempt-1',
+      attemptId: testModelAttemptId('attempt-1'),
       outcome,
       operationId: 'operation-1',
       chargedCreditAtoms: outcome === 'settled' ? '12' : '0',
@@ -192,7 +193,14 @@ describe('model.invocation-settled (CL-S12, CL-A21)', () => {
       leaderEpoch: 'epoch-next',
       runId: 'run-file-ref',
       recordedAt: '2026-09-16T00:00:01.000Z',
-      bodies: [{ type: 'model.invocation-prepared', attemptId: 'attempt-2', purpose: 'generation', modelId: 'm' }],
+      bodies: [
+        {
+          type: 'model.invocation-prepared',
+          attemptId: testModelAttemptId('attempt-2'),
+          purpose: 'generation',
+          modelId: 'm',
+        },
+      ],
     });
 
     expect(gateRows(open, next)).toMatchObject({ ok: false, code: 'INVOCATION_UNRESOLVED' });

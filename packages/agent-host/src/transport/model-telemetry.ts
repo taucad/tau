@@ -1,5 +1,6 @@
 import type { AnthropicOptions } from '@earendil-works/pi-ai';
 import type { ModelStreamRequest } from '#waist/ports.js';
+import type { ModelAttemptId } from '#wire/ids.js';
 
 /**
  * The parent span one model invocation's native Pi spans hang from.
@@ -23,7 +24,7 @@ export type ModelTelemetryParent = NonNullable<AnthropicOptions['telemetry']>;
  */
 export type ModelTelemetrySubject = Readonly<{
   /** Durable caller identity for this one gateway invocation. */
-  attemptId: string;
+  attemptId: ModelAttemptId;
   /** The chat this invocation belongs to, when the caller has one to give. */
   chatId?: string | undefined;
   /** Why this distinct provider invocation exists. */

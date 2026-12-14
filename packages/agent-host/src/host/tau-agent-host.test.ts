@@ -40,7 +40,7 @@ import {
   rowByRow,
 } from '#host/tau-agent-host.fixture.js';
 import type { SeededLogEvent } from '#host/tau-agent-host.fixture.js';
-import { testCommandId, testRunId } from '#test/wire-ids.fixture.js';
+import { testCommandId, testModelAttemptId, testRunId } from '#test/wire-ids.fixture.js';
 import type { RunId } from '#wire/ids.js';
 
 /**
@@ -5716,7 +5716,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
     expect(answer).toMatchObject({
       status: 'refused',
       code: 'MODEL_ATTEMPT_PENDING',
-      details: { attemptId: `${testRunId('run-1')}:1:0` },
+      details: { attemptId: testModelAttemptId(`${testRunId('run-1')}:1:0`) },
     });
     // The Resume asks once, then six more times while it waits, as a run's first step does.
     expect(sim.lookups.slice(asked)).toEqual(Array.from({ length: 7 }, () => `${testRunId('run-1')}:1:0`));
@@ -5981,7 +5981,7 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       expect(answer).toMatchObject({
         status: 'refused',
         code: 'MODEL_ATTEMPT_PENDING',
-        details: { attemptId: `${testRunId('run-1')}:1:0` },
+        details: { attemptId: testModelAttemptId(`${testRunId('run-1')}:1:0`) },
       });
       expect(lookups).toEqual(Array.from({ length: 7 }, () => `${testRunId('run-1')}:1:0`));
       expect(await readLog(file)).toEqual(before);
@@ -6121,14 +6121,14 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
       {
         type: 'model.invocation-prepared',
         runId: testRunId('run-1'),
-        attemptId: 'attempt-summary',
+        attemptId: testModelAttemptId('attempt-summary'),
         purpose: 'compaction',
         modelId: 'scripted-g2-model',
       },
       {
         type: 'model.invocation-bound',
         runId: testRunId('run-1'),
-        attemptId: 'attempt-summary',
+        attemptId: testModelAttemptId('attempt-summary'),
         operationId: 'operation-summary',
         status: 'pending',
       },

@@ -1,0 +1,7 @@
+---
+agent-host: minor
+---
+
+`@taucad/agent-host` gives a model invocation attempt its own id kind (branded ids ID2). `@taucad/agent-host/wire` exports `ModelAttemptId` and `modelAttemptIdSchema`: 1 to 128 letters, digits and `. _ : -`, the shape every attempt id the host mints has (`${runId}:${attempt}:${position}` for a run's call, a hex id otherwise). `ModelStreamRequest.attemptId`, `InvocationResolutionRequest.attemptId`, the `model.invocation-*` rows and `unresolvedInvocations` now carry the kind, and a session parses every attempt id it mints or is handed by `prepareInvocation`, `runAttemptId` or `createId` before it records or sends one. A caller that builds a `ModelStreamRequest` itself parses its attempt id with `modelAttemptIdSchema`.
+
+The gateway's `x-tau-attempt-id` header is validated with the same schema, which is narrower than the printable ASCII it accepted before. Every attempt id a released host mints already fits it, so a host of an earlier version keeps calling the gateway as before; an attempt id with any other character (a space, a `/`) is refused `INVALID_REQUEST` as an unreadable one always was. A stored `model.invocation-*` row whose attempt id does not parse is kept as an opaque row, as any row this build cannot read is: the log still opens, the rows around it fold, and the run that holds it is treated as holding an opaque row. Such a row can only come from a run recorded before run ids had their own kind, which this version no longer resumes.

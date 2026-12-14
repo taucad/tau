@@ -3,6 +3,7 @@ import { EventLogError } from '#log/event-log-error.js';
 import { modelProviderKinds, storageDurabilityClasses } from '#log/event-types.js';
 import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import type { AgentLogEvent, FileRefContentBlock, JsonValue } from '#log/event-types.js';
+import { modelAttemptIdSchema } from '#wire/ids.js';
 
 const nonEmptyString = z.string().min(1);
 const opaqueInvocationId = z
@@ -351,27 +352,27 @@ const sharedEventShapes = {
   runHeartbeat: { type: z.literal('run.heartbeat') },
   modelInvocationPrepared: {
     type: z.literal('model.invocation-prepared'),
-    attemptId: opaqueInvocationId,
+    attemptId: modelAttemptIdSchema,
     purpose: z.enum(['generation', 'compaction']),
     modelId: z.string().min(1).max(256),
     principal: z.string().min(1).max(256).optional(),
   },
   modelInvocationBound: {
     type: z.literal('model.invocation-bound'),
-    attemptId: opaqueInvocationId,
+    attemptId: modelAttemptIdSchema,
     operationId: opaqueInvocationId,
     status: z.enum(['pending', 'terminal', 'unavailable']),
   },
   modelInvocationSettledCharged: {
     type: z.literal('model.invocation-settled'),
-    attemptId: opaqueInvocationId,
+    attemptId: modelAttemptIdSchema,
     outcome: z.enum(['settled', 'released', 'absorbed']),
     operationId: opaqueInvocationId,
     chargedCreditAtoms: z.string().regex(/^\d+$/u),
   },
   modelInvocationSettledVoided: {
     type: z.literal('model.invocation-settled'),
-    attemptId: opaqueInvocationId,
+    attemptId: modelAttemptIdSchema,
     outcome: z.literal('voided'),
   },
 } as const;

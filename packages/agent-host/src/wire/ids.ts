@@ -2,10 +2,11 @@
  * The id kinds the agent host's wire names (TypeScript policy § 14; branded-ids blueprint ID2). A client mints a run
  * and a command id with the mints below; a host parses the ones it receives with the schemas. Each kind has its own
  * prefix and accepts only that prefix: a run or command id minted under the `req_` prefix they once shared is refused
- * (operator ruling OQ-B5, R6).
+ * (operator ruling OQ-B5, R6). A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
+ * format rather than a prefix.
  */
 
-import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
+import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
 /**
@@ -84,3 +85,20 @@ export const commandIdFrom = async (seed: string): Promise<CommandId> => {
   const body = Array.from(digest.subarray(0, bodyLength), (byte) => bodyAlphabet[byte % bodyAlphabet.length]).join('');
   return commandIdSchema.parse(`${idPrefix.command}_${body}`);
 };
+
+/**
+ * One model invocation attempt: the gateway's attempt key (`x-tau-attempt-id`), recorded by the
+ * `model.invocation-*` rows and asked about again until the gateway settles it.
+ *
+ * @public
+ */
+export type ModelAttemptId = Id<'ModelAttemptId'>;
+
+/**
+ * A model attempt id: 1 to 128 letters, digits and `. _ : -`, such as `run_…:1:0`, the gateway's attempt key bound.
+ *
+ * @public
+ */
+export const modelAttemptIdSchema: IdSchema<ModelAttemptId> = idSchema(
+  opaqueIdFormat({ noun: 'model attempt id', maxLength: 128 }),
+);

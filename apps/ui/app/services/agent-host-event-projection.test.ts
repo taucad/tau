@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { parseLogEvent, userProviderMessageSchema } from '@taucad/agent-host';
 import type { AgentLiveEvent, AgentLogEvent } from '@taucad/agent-host';
 import type { MyUIMessage } from '@taucad/chat';
@@ -2699,16 +2700,16 @@ it('should use only the selected host session controls for the same agent', () =
           type: 'acp-session',
           id: hostId,
           agentId: 'grok',
-          hostId,
+          hostId: agentHostIdSchema.parse(hostId),
           commands: [],
           configOptions: [],
         },
       },
     ],
   }));
-  expect(latestAcpSessionData(messages, 'grok', 'A')?.hostId).toBe('A');
-  expect(latestAcpSessionData(messages, 'grok', 'B')?.hostId).toBe('B');
-  expect(latestAcpSessionData(messages, 'grok', 'C')).toBeUndefined();
+  expect(latestAcpSessionData(messages, 'grok', agentHostIdSchema.parse('A'))?.hostId).toBe('A');
+  expect(latestAcpSessionData(messages, 'grok', agentHostIdSchema.parse('B'))?.hostId).toBe('B');
+  expect(latestAcpSessionData(messages, 'grok', agentHostIdSchema.parse('C'))).toBeUndefined();
 });
 
 it('should read an unstamped session record for the desktop placement only', () => {
@@ -2725,8 +2726,8 @@ it('should read an unstamped session record for the desktop placement only', () 
     },
   ];
   /* The desktop launcher records no host, while the composer names `desktop`; the label read the requested mode. */
-  expect(latestAcpSessionData(messages, 'claude', 'desktop')?.id).toBe('local');
-  expect(latestAcpSessionData(messages, 'claude', 'origin')).toBeUndefined();
+  expect(latestAcpSessionData(messages, 'claude', desktopAgentHostId)?.id).toBe('local');
+  expect(latestAcpSessionData(messages, 'claude', originAgentHostId)).toBeUndefined();
 });
 
 it('should preserve the selected provider option when replaying a resolved permission', () => {

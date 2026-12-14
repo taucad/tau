@@ -301,6 +301,34 @@ describe('the chat handoff an ACP prompt carries', () => {
     }
   });
 
+  /*
+   * A marker naming a session id that does not parse opened a fresh session (the runner reads its record so): it ends
+   * the owner's earlier session, whose handoff then carries that turn and every bare turn after it.
+   */
+  it.each([
+    { label: 'empty', unreadable: '' },
+    { label: 'too long', unreadable: 's'.repeat(1025) },
+  ])('should end the earlier session at a marker whose session id does not parse ($label)', ({ unreadable }) => {
+    const current = marked('turn-4', 'fourth');
+    const transcript = [
+      marked('turn-1', 'first', { acpSessionId: 'session-1' }),
+      said('answer-1', 'assistant', 'one'),
+      marked('turn-2', 'second', { acpSessionId: unreadable }),
+      said('answer-2', 'assistant', 'two'),
+      marked('turn-3', 'third'),
+      said('answer-3', 'assistant', 'three'),
+      current,
+    ];
+
+    const text = textOf(handoffBlocks(turnOf(transcript, current), 'session-1'));
+
+    expect(text).not.toContain('**user**: first');
+    expect(text).toContain('second');
+    expect(text).toContain('two');
+    expect(text).toContain('third');
+    expect(text).toContain('three');
+  });
+
   /* Only the person's words are carried as theirs: user messages Tau makes for itself never read as "**user**". */
   it.each(['approval-answer', 'client-memory', 'stream-checkpoint', 'external-tool', 'billing-invocation'])(
     'should leave out a Tau-internal user message of kind %s',

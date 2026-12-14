@@ -19,7 +19,7 @@
  * a chat asks for it, a revision checkout rather than the authority root.
  */
 
-import { messageIdSchema } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema, agentHostIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -61,7 +61,7 @@ import type { AcpWireFrame } from '#acp/spawn.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { defaultConfigDirectory } from '#credential-store.js';
-import type { ChatId, MessageId } from '@taucad/agent-host/wire';
+import type { AcpSessionId, AgentHostId, ChatId, MessageId } from '@taucad/agent-host/wire';
 
 /** Name the daemon's own MCP server carries inside an agent session. @public */
 export const tauMcpServerName = 'tau';
@@ -415,12 +415,13 @@ const messageText = (message: ProviderMessage): string | undefined => {
 /**
  * Where the vendor session `sessionId` ran its last turn in a transcript: the index of that turn's user message, or -1.
  * A session's opening turn names it on its marker; a later turn's marker may carry no id, and then continues the
- * session its own device and host (`deviceId`, `hostId`) most recently named. A host id alone is not a session's
+ * session its own device and host (`deviceId`, `hostId`) most recently named. A marker naming a session id that does
+ * not parse opened a fresh session, so it ends that owner's earlier one. A host id alone is not a session's
  * owner: every desktop places its own agents as `desktop`.
  */
 const lastTurnOfSession = (transcript: readonly ProviderMessage[], agentId: string, sessionId: string): number => {
   /* Each owner's most recently named session: two devices' sessions of one agent interleave in a merged chat. */
-  const named = new Map<string, string>();
+  const named = new Map<string, AcpSessionId>();
   let last = -1;
   for (const [index, message] of transcript.entries()) {
     const marker = message.metadata?.tauInternal;
@@ -434,8 +435,15 @@ const lastTurnOfSession = (transcript: readonly ProviderMessage[], agentId: stri
     }
     const owner = JSON.stringify([marker['deviceId'] ?? null, marker['hostId'] ?? null]);
     const opened = marker['acpSessionId'];
-    if (typeof opened === 'string' && opened !== '') {
-      named.set(owner, opened);
+    if (typeof opened === 'string') {
+      /* A session id that does not parse still ends the owner's earlier session: its turn opened a fresh one, as the
+       * runner reads such a record (`recordedSession`), so its turns are never credited to the earlier session. */
+      const parsed = acpSessionIdSchema.safeParse(opened);
+      if (parsed.success) {
+        named.set(owner, parsed.data);
+      } else {
+        named.delete(owner);
+      }
     }
     if (named.get(owner) === sessionId) {
       last = index;
@@ -626,6 +634,27 @@ const stringField = (state: JsonObject | undefined, name: string): string | unde
 };
 
 /**
+ * A stored host or session id, parsed by its kind. A record is read per field: an id that is text but does not parse is
+ * reported and read as absent, as one that is not text always has been, so the turn opens a fresh session rather than
+ * fail. An unreadable host id also leaves the record unowned (`recordedSession`).
+ */
+const parsedField = <Kind extends string>(
+  value: JsonValue | undefined,
+  schema: Readonly<{ safeParse: (value: unknown) => { success: true; data: Kind } | { success: false } }>,
+  noun: 'host' | 'session',
+): Kind | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    console.warn(`[host] A recorded external agent ${noun} id does not parse; it is read as absent.`);
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/**
  * What a resumed turn says when it has no new message of its own.
  *
  * A resume re-enters the vendor session that already holds this turn, so it
@@ -742,21 +771,31 @@ const recordedSession = (
   turn: Pick<ExternalAgentTurn, 'agent' | 'state'>,
   cwd: string,
 ): Readonly<{
-  hostId: string | undefined;
+  hostId: AgentHostId | undefined;
   ownedState: JsonObject | undefined;
   cwdMoved: boolean;
-  acpSessionId: string | undefined;
+  acpSessionId: AcpSessionId | undefined;
 }> => {
-  /* A vendor session and its permission selections belong to the admitted host. */
-  const hostId = typeof turn.agent['hostId'] === 'string' ? turn.agent['hostId'] : undefined;
-  const ownedState = hostId === undefined || turn.state?.['hostId'] === hostId ? turn.state : undefined;
+  /* A vendor session and its permission selections belong to the admitted host. A host id that is text but does not
+   * parse names a host this build cannot read: the record is that host's, so nothing of it is restored here, where
+   * reading the host as absent would accept every host's record. */
+  const recordedHost = turn.agent['hostId'];
+  const hostId = parsedField(recordedHost, agentHostIdSchema, 'host');
+  const hostUnreadable = typeof recordedHost === 'string' && hostId === undefined;
+  const ownedState =
+    !hostUnreadable && (hostId === undefined || turn.state?.['hostId'] === hostId) ? turn.state : undefined;
   const rememberedCwd = stringField(ownedState, 'cwd');
   const cwdMoved = rememberedCwd !== undefined && rememberedCwd !== cwd;
-  return { hostId, ownedState, cwdMoved, acpSessionId: cwdMoved ? undefined : stringField(ownedState, 'acpSessionId') };
+  return {
+    hostId,
+    ownedState,
+    cwdMoved,
+    acpSessionId: cwdMoved ? undefined : parsedField(ownedState?.['acpSessionId'], acpSessionIdSchema, 'session'),
+  };
 };
 
 /* The parent's key for a chat's session with one agent on one host. */
-const sessionKeyOf = (hostId: string | undefined, agentId: string, chatId: ChatId): string =>
+const sessionKeyOf = (hostId: AgentHostId | undefined, agentId: string, chatId: ChatId): string =>
   hostId === undefined ? `${agentId}:${chatId}` : JSON.stringify([hostId, agentId, chatId]);
 
 /**
@@ -872,7 +911,8 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
    * clears the mark. */
   const signInNeeded = new Set<string>();
   const warmAgents = new Map<string, string>();
-  const agentMark = (hostId: string | undefined, agentId: string): string => JSON.stringify([hostId ?? null, agentId]);
+  const agentMark = (hostId: AgentHostId | undefined, agentId: string): string =>
+    JSON.stringify([hostId ?? null, agentId]);
   const noteOutcome = (mark: string, failure: AcpFailure | undefined): void => {
     if (failure?.code === 'EXTERNAL_AGENT_AUTH_REQUIRED') {
       signInNeeded.add(mark);

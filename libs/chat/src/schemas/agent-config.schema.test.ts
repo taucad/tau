@@ -150,6 +150,23 @@ describe('agentConfigSchema', () => {
       );
     });
 
+    /* A host id is an agent host id kind: a loopback daemon's origin parses, and one over the agent host's admission
+     * bound of 256 characters is refused on either execution, as the host would refuse its turn. */
+    it('should parse a host id as an agent host id, up to 256 characters', () => {
+      const loopback = 'loopback:http://127.0.0.1:4100';
+      expect(cadAgentExecutionSchema.parse({ kind: 'tau', model: 'openai/gpt-5.5', hostId: loopback })).toEqual({
+        kind: 'tau',
+        model: 'openai/gpt-5.5',
+        hostId: loopback,
+      });
+      expect(
+        cadAgentExecutionSchema.safeParse({ kind: 'tau', model: 'openai/gpt-5.5', hostId: 'h'.repeat(257) }).success,
+      ).toBe(false);
+      expect(
+        cadAgentExecutionSchema.safeParse({ kind: 'acp', hostId: 'h'.repeat(257), agentId: 'codex' }).success,
+      ).toBe(false);
+    });
+
     it('should carry an optional reasoning level and refuse one outside the shared vocabulary', () => {
       expect(cadAgentExecutionSchema.parse({ kind: 'tau', model: 'openai/gpt-5.5', effort: 'low' })).toEqual({
         kind: 'tau',

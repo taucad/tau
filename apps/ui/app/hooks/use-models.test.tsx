@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -16,7 +17,7 @@ vi.mock('#flags/use-feature.js', () => ({ useFeature: (name: 'modelPinning') => 
 
 const codex: AcpAgentExecution = {
   kind: 'acp',
-  hostId: 'desktop',
+  hostId: desktopAgentHostId,
   agentId: 'codex',
   model: 'gpt-6-astra',
   config: { mode: 'high' },
@@ -151,7 +152,7 @@ describe('useModels', () => {
     const onDaemon: TauAgentExecution = {
       kind: 'tau',
       model: 'anthropic-claude-opus-4.8',
-      hostId: `loopback:${daemon}`,
+      hostId: agentHostIdSchema.parse(`loopback:${daemon}`),
     };
     /** Redeem a hand-off of the daemon in this tab, as `tau open --desktop` does. */
     const handOver = async (): Promise<void> => {

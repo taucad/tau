@@ -1,4 +1,5 @@
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { describe, expect, it } from 'vitest';
 import { readChatPlacementsShared, writeChatPlacement } from '#db/chat-placements.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
@@ -85,7 +86,7 @@ describe('writeChatPlacement', () => {
       client,
       routeKey: migratedKey,
       chatId: chatIdSchema.parse('chat-1'),
-      placement: 'origin',
+      placement: originAgentHostId,
     });
     await Promise.resolve();
     const during = await readChatPlacementsShared(client, migratedKey);
@@ -102,7 +103,12 @@ describe('writeChatPlacement', () => {
     const { client, writes } = emptyClient();
 
     await expect(
-      writeChatPlacement({ client, routeKey: migratedKey, chatId: chatIdSchema.parse('chat-1'), placement: 'origin' }),
+      writeChatPlacement({
+        client,
+        routeKey: migratedKey,
+        chatId: chatIdSchema.parse('chat-1'),
+        placement: originAgentHostId,
+      }),
     ).resolves.toBe(true);
 
     expect(writes.length).toBeGreaterThan(0);
@@ -112,7 +118,12 @@ describe('writeChatPlacement', () => {
     const { client, writes } = emptyClient();
 
     await expect(
-      writeChatPlacement({ client, routeKey: mintedKey, chatId: chatIdSchema.parse('chat-1'), placement: 'origin' }),
+      writeChatPlacement({
+        client,
+        routeKey: mintedKey,
+        chatId: chatIdSchema.parse('chat-1'),
+        placement: originAgentHostId,
+      }),
     ).resolves.toBe(true);
 
     expect(writes).toContain(composerRecordPaths.placements(mintedKey));

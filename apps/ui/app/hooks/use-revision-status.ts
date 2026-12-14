@@ -11,6 +11,7 @@
  */
 
 import { useMemo } from 'react';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { useSelector } from '@xstate/react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import {
@@ -74,7 +75,8 @@ const revisionClients = createRevisionClients({
     failureStatus: (error) => (error instanceof GithubRequestError ? error.status : undefined),
     errorMessage: (error) => githubErrorMessage(error),
   },
-  openHostChannel: async (projectId) => openProjectAgentHostChannel(localAgentHostId() ?? 'desktop', projectId),
+  openHostChannel: async (projectId) =>
+    openProjectAgentHostChannel(localAgentHostId() ?? desktopAgentHostId, projectId),
   reportToast: createRevisionToastReporter(async (error, details) => reportUiError(error, details)),
   telemetry: () => pageTelemetry(),
 });

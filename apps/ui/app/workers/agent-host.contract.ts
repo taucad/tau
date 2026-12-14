@@ -8,6 +8,7 @@ import type {
   TauAgentAdmissionConfig,
   WireProtocolSchemas,
 } from '@taucad/agent-host';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { jsonValueSchema, userProviderMessageSchema } from '@taucad/agent-host';
 import {
   agentChannelModelSchema,
@@ -174,7 +175,7 @@ export type AgentHostProjectRebridge = {
  * @public
  */
 export type AgentHostExternalAgent = {
-  readonly hostId?: string | undefined;
+  readonly hostId?: AgentHostId | undefined;
   readonly kind: 'acp';
   readonly id: string;
   readonly model?: string;
@@ -386,22 +387,6 @@ export const agentHostAdmissionConfigSchema = z.strictObject({
   snapshot: jsonValueSchema.optional(),
   contextPayload: clientContextSchema.optional(),
   contextMessages: z.array(userProviderMessageSchema).optional(),
-});
-
-/**
- * Wire validator for {@link AgentHostExternalAgent}.
- *
- * `acp` is a daemon-spawned adapter and needs nothing beyond the agent id and,
- * optionally, the adapter's own model id.
- *
- * @public
- */
-export const agentHostExternalAgentSchema = z.strictObject({
-  kind: z.literal('acp'),
-  hostId: z.string().min(1).max(256).optional(),
-  id: nonEmptyString,
-  model: nonEmptyString.optional(),
-  config: z.record(nonEmptyString, z.union([z.string(), z.boolean()])).optional(),
 });
 
 /**

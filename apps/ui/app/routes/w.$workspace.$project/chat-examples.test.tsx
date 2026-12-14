@@ -4,7 +4,7 @@ import type { GoalId } from '@taucad/preferences';
 import type { SuggestionGoal } from '@taucad/ui-core/lib/pick-suggestions';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { chatTurnRequestSchema } from '@taucad/chat/schemas';
-import type { CadAgentConfigInput, MyUIMessage } from '@taucad/chat';
+import type { CadAgentConfig, MyUIMessage } from '@taucad/chat';
 import { generateProjectId } from '@taucad/project-core/project-id';
 
 // Clicking a quick-start example must dispatch through the cad-chat-client
@@ -15,7 +15,7 @@ import { generateProjectId } from '@taucad/project-core/project-id';
 // bug — the chat-client owns the wire body, not chat-examples.
 
 const submitMock = vi.fn();
-const cadAgent: CadAgentConfigInput = {
+const cadAgent: CadAgentConfig = {
   profile: 'cad',
   execution: { kind: 'tau', model: 'openai-gpt-5.5' },
   kernel: 'replicad',

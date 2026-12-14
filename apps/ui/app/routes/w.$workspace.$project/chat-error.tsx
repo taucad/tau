@@ -1,4 +1,5 @@
 import { createContext, memo, useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type React from 'react';
 import { Bot, CircleAlert, MonitorSmartphone, RefreshCcw, WifiOff } from 'lucide-react';
 import { errorCategory } from '@taucad/types/constants';
@@ -136,7 +137,7 @@ function ChatErrorChooseThisComputer({ className }: { readonly className: string
         cause: 'placement',
         onChooseThisComputer: () => {
           if (execution.kind === 'tau') {
-            setActiveExecution({ ...execution, hostId: 'desktop' });
+            setActiveExecution({ ...execution, hostId: desktopAgentHostId });
           }
         },
       }}

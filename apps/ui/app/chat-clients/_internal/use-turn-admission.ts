@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { originAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { ChatExecutionTarget } from '@taucad/chat/schemas';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
@@ -168,7 +169,7 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
       /* The daemon that served this page works in its own folder: a turn for a project that is not that folder would
        * write files this page never shows (PERF-3), so it is refused here, before the host is waited for or dialled.
        * The daemon refuses the same mismatch at its end. */
-      if (daemonHostId === 'origin') {
+      if (daemonHostId === originAgentHostId) {
         await assertOriginServesProject(routeKey);
       }
       /* SP2h: a turn this document hosts waits for a Tau Cloud open to write the checkout; a daemon runs on its own tree. */

@@ -1,4 +1,5 @@
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { describe, expect, it } from 'vitest';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { EventFromLogic } from 'xstate';
@@ -178,16 +179,22 @@ describe('chatPersistenceMachine', () => {
     ).start();
     const idle = async () => waitFor(actor, (snapshot) => snapshot.matches({ activeExecutionPersistence: 'idle' }));
 
-    actor.send({ type: 'placementReachable', execution: { kind: 'tau', model: 'model-a', hostId: 'loopback:x' } });
+    actor.send({
+      type: 'placementReachable',
+      execution: { kind: 'tau', model: 'model-a', hostId: agentHostIdSchema.parse('loopback:x') },
+    });
     await idle();
     actor.send({
       type: 'placementUnreachable',
       execution: { kind: 'tau', model: 'model-a' },
-      heldPlacement: 'loopback:x',
+      heldPlacement: agentHostIdSchema.parse('loopback:x'),
     });
     await idle();
     actor.send({ type: 'setActiveExecution', execution: { kind: 'tau', model: 'held' } });
-    actor.send({ type: 'placementReachable', execution: { kind: 'tau', model: 'held', hostId: 'loopback:x' } });
+    actor.send({
+      type: 'placementReachable',
+      execution: { kind: 'tau', model: 'held', hostId: agentHostIdSchema.parse('loopback:x') },
+    });
     gate.resolve();
     await idle();
 

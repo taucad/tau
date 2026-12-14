@@ -15,6 +15,7 @@ import type {
   UserProviderMessage,
 } from '#log/event-types.js';
 import type { AgentLiveEventPayload, InterruptResolution } from '#waist/ports.js';
+import type { AcpSessionId } from '@taucad/project-core/acp-session-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
@@ -185,7 +186,7 @@ export type ExternalAgentPort = {
 export type ExternalSessionState = {
   readonly agentId: string;
   /** The vendor session a later turn resumes; absent until one has been remembered. */
-  readonly acpSessionId?: string | undefined;
+  readonly acpSessionId?: AcpSessionId | undefined;
   /** Model the session was last set to. */
   readonly model?: string | undefined;
   /**

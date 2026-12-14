@@ -31,7 +31,7 @@ import {
 } from '#acp/acp-machine-schemas.js';
 import type { AcpSessionsContext, AcpSessionsEvent } from '#acp/acp-machine-schemas.js';
 import type { AcpFailure, AcpLend, AcpOpening, AcpSessionsAction, AcpTurnResult } from '#acp/acp-session.machine.js';
-import type { ChatId } from '@taucad/agent-host/wire';
+import type { AcpSessionId, AgentHostId, ChatId } from '@taucad/agent-host/wire';
 
 /** One turn asking for its chat's session. */
 export type AcpAcquire = {
@@ -51,8 +51,8 @@ export type AcpAcquire = {
 
 /** What a turn must match to adopt a prewarmed session: the vendor session it opened, and where. */
 export type AcpWarmth = {
-  readonly acpSessionId?: string | undefined;
-  readonly hostId?: string | undefined;
+  readonly acpSessionId?: AcpSessionId | undefined;
+  readonly hostId?: AgentHostId | undefined;
   readonly mode?: string | undefined;
 };
 

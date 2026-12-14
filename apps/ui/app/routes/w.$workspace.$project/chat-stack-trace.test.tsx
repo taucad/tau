@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { KernelIssue } from '@taucad/runtime';
 import { chatTurnRequestSchema } from '@taucad/chat/schemas';
-import type { CadAgentConfigInput, MyUIMessage } from '@taucad/chat';
+import type { CadAgentConfig, MyUIMessage } from '@taucad/chat';
 import type { DesktopKernelPreparation, DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
 import { generateProjectId } from '@taucad/project-core/project-id';
 
@@ -45,7 +45,7 @@ let mockProjectRef = {};
 let mockCadParentRef = mockProjectRef;
 let mockCadId = 'cad-project_test-main.scad';
 let mockHasCadActor = true;
-let mockAgent: CadAgentConfigInput = {
+let mockAgent: CadAgentConfig = {
   profile: 'cad',
   execution: { kind: 'tau', model: 'cookie-model' },
   kernel: 'openscad',
@@ -510,7 +510,7 @@ describe('ViewerIssues — new-chat (shift held) path', () => {
     });
 
     const callArgs = mockCreateChat.mock.calls[0]?.[0] as {
-      activeExecution?: CadAgentConfigInput['execution'];
+      activeExecution?: CadAgentConfig['execution'];
       activeKernel?: string;
     };
     expect(callArgs.activeExecution).toEqual({ kind: 'tau', model: 'cookie-model' });
@@ -543,7 +543,7 @@ describe('ViewerIssues — new-chat (shift held) path', () => {
     });
 
     const callArgs = mockCreateChat.mock.calls[0]?.[0] as {
-      activeExecution?: CadAgentConfigInput['execution'];
+      activeExecution?: CadAgentConfig['execution'];
       activeKernel?: string;
       messages?: Array<{ id: string; metadata?: Record<string, unknown> }>;
       startupRequest?: {

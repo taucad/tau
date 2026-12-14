@@ -7,7 +7,7 @@ import {
 } from '#schemas/tools/project-path-input-normalizer.js';
 import { messageMetadataSchema } from '#schemas/metadata.schema.js';
 import { commonReasoningMetadataSchema } from '#schemas/common-reasoning-metadata.schema.js';
-import { dataPartSchema } from '#schemas/message-data.schema.js';
+import { dataPartSchema, withUnreadableAcpSessionIdsDropped } from '#schemas/message-data.schema.js';
 import { getToolInputSchema, uiMessageTools } from '#schemas/tool-input.registry.js';
 import type { MyUIMessage } from '#types/message.types.js';
 
@@ -111,6 +111,22 @@ const normalizeToolPart = (part: RawToolLikePart, historical: boolean): RawToolL
   return normalizedPart;
 };
 
+/**
+ * A stored ACP session part with each id its kind does not parse dropped from its data, by the same rule
+ * {@link withUnreadableAcpSessionIdsDropped} keeps for every reader: like {@link withInvalidInputDemoted} the gate
+ * demotes and never repairs, so one old part costs itself that id alone and never refuses the messages it rides with.
+ */
+const withUnreadableAcpSessionPartIdsDropped = (
+  part: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> => {
+  const { data } = part;
+  if (!isRecord(data)) {
+    return part;
+  }
+  const readable = withUnreadableAcpSessionIdsDropped(data);
+  return readable === data ? part : { ...part, data: readable };
+};
+
 const normalizeMessageParts = (message: RawMessageWithParts, historical: boolean): RawMessageWithParts => {
   if (!Array.isArray(message.parts)) {
     return message;
@@ -123,7 +139,10 @@ const normalizeMessageParts = (message: RawMessageWithParts, historical: boolean
       continue;
     }
 
-    const normalizedPart = normalizeToolPart(part, historical);
+    const normalizedPart =
+      part['type'] === 'data-acp-session'
+        ? withUnreadableAcpSessionPartIdsDropped(part)
+        : normalizeToolPart(part, historical);
     if (normalizedPart === part) {
       continue;
     }

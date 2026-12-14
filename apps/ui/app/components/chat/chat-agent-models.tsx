@@ -5,7 +5,7 @@
 
 import { useMemo } from 'react';
 import { Bot, Check, ChevronRight } from 'lucide-react';
-import type { TauAgentHostId } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import { CommandGroup, CommandItem } from '@taucad/ui/components/command';
 import {
@@ -42,7 +42,7 @@ export type SheetAgent =
       readonly name: string;
       /** The agent's own name alone: the agent list's headings already say the host. */
       readonly displayName: string;
-      readonly hostId: TauAgentHostId;
+      readonly hostId: AgentHostId;
       readonly agentId: string;
       readonly where: string;
       readonly models: ExternalAgentDescriptor['models'];

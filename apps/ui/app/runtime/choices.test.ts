@@ -4,6 +4,7 @@
  * 1. `listening`: initial; each `choicesChanged` is folded into the parent's context
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { createActor, setup, types } from 'xstate';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
@@ -271,7 +272,11 @@ describe('choices', () => {
   });
 
   describe('default execution', () => {
-    const daemon: CadAgentExecution = { kind: 'tau', model: 'model-a', hostId: 'loopback:daemon-1' };
+    const daemon: CadAgentExecution = {
+      kind: 'tau',
+      model: 'model-a',
+      hostId: agentHostIdSchema.parse('loopback:daemon-1'),
+    };
 
     it('should drop the host of a stored execution this tab cannot place', () => {
       const ports = createFakePorts({ cookies: { [cookieName.chatExecution]: daemon } });
@@ -282,7 +287,11 @@ describe('choices', () => {
     });
 
     it('should keep an external agent it cannot place as it was', () => {
-      const external: CadAgentExecution = { kind: 'acp', hostId: 'loopback:daemon-1', agentId: 'agent-a' };
+      const external: CadAgentExecution = {
+        kind: 'acp',
+        hostId: agentHostIdSchema.parse('loopback:daemon-1'),
+        agentId: 'agent-a',
+      };
       const ports = createFakePorts({ cookies: { [cookieName.chatExecution]: external } });
       ports.setPlaceable(false);
       expect(readChoices(ports).defaultExecution).toEqual(external);

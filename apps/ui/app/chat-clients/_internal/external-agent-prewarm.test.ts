@@ -1,10 +1,16 @@
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { agentHostIdSchema, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentChannelClient } from '@taucad/agent-host';
 import type { CadAgentExecution } from '@taucad/chat';
 import { prewarmExternalAgent, resetExternalAgentPrewarm } from '#chat-clients/_internal/external-agent-prewarm.js';
 
-const claude: CadAgentExecution = { kind: 'acp', hostId: 'hst_daemon', agentId: 'claude', model: 'opus' };
+const claude: CadAgentExecution = {
+  kind: 'acp',
+  hostId: agentHostIdSchema.parse('hst_daemon'),
+  agentId: 'claude',
+  model: 'opus',
+};
 const tau: CadAgentExecution = { kind: 'tau', model: 'm' };
 
 const fakeDial = () => {
@@ -53,7 +59,7 @@ describe('prewarmExternalAgent (WP-18)', () => {
   });
 
   it('opens no session on the daemon that served the page when its folder is not the project’s', async () => {
-    const origin: CadAgentExecution = { ...claude, hostId: 'origin' };
+    const origin: CadAgentExecution = { ...claude, hostId: originAgentHostId };
     const refused = fakeDial();
     await prewarmExternalAgent(
       { projectId: 'p', chatId: testChatId('c'), execution: origin },

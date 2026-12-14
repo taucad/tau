@@ -1,5 +1,7 @@
 // oxlint-disable-next-line eslint-plugin-import/no-named-as-default -- standard zod default import
 import z from 'zod';
+import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 
 /**
  * Durable identifier minted by the funded-invocation boundary.
@@ -257,10 +259,10 @@ const acpSubagentSchema = z.object({
 /** Durable latest-value presentation state for one ACP session. @public */
 export const acpSessionDataSchema = z.object({
   type: z.literal('acp-session'),
-  hostId: z.string().min(1).max(256).optional(),
+  hostId: agentHostIdSchema.optional(),
   id: z.string(),
   agentId: z.string(),
-  sessionId: z.string().optional(),
+  sessionId: acpSessionIdSchema.optional(),
   title: z.string().optional(),
   plan: acpPlanSchema.optional(),
   commands: z.array(acpCommandSchema),
@@ -268,6 +270,30 @@ export const acpSessionDataSchema = z.object({
   modeId: z.string().optional(),
   modes: z.array(z.object({ id: z.string(), name: z.string(), description: z.string().nullish() })).optional(),
 });
+
+/** The ids an ACP session's data names, each optional and parsed by its kind. */
+const acpSessionDataIds = { hostId: agentHostIdSchema, sessionId: acpSessionIdSchema } as const;
+
+/**
+ * ACP session data with each id its kind does not parse dropped. Both ids are optional and the data is presentation
+ * state, so the read demotes and never repairs: one old id costs the data that id alone, reported, and every other field
+ * (plan, commands, title, modes) still reads. Returns `data` itself when every named id parses.
+ * @public
+ */
+export const withUnreadableAcpSessionIdsDropped = (
+  data: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> => {
+  const unreadable = Object.entries(acpSessionDataIds).flatMap(([key, schema]) =>
+    data[key] === undefined || schema.safeParse(data[key]).success ? [] : [key],
+  );
+  if (unreadable.length === 0) {
+    return data;
+  }
+  console.warn(
+    `[chat] An ACP session names a ${unreadable.join(' and ')} this build does not read; it is dropped from the session.`,
+  );
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !unreadable.includes(key)));
+};
 
 /** Per-turn external agent activity, retained beside the work it describes. @public */
 export const acpActivityDataSchema = z.object({

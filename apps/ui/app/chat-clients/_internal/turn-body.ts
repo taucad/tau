@@ -1,5 +1,6 @@
 import type { ChatId } from '@taucad/project-core/chat-id';
-import type { CadAgentConfigInput, CadAgentExecution, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentConfig, CadAgentExecution } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { CadReference } from '@taucad/chat/references';
 import { getCadSystemPrompt, getChatStateNote, getConversationLogNote } from '@taucad/chat/prompts';
 import { getProviderFacingToolGrant } from '@taucad/chat/schemas';
@@ -62,7 +63,7 @@ export type BrowserHostAdmission = TurnTrigger &
  * @returns The frozen `body` the transport parses.
  */
 export const createRunBody = (input: {
-  readonly agent: CadAgentConfigInput;
+  readonly agent: CadAgentConfig;
   readonly projectId: string;
   /** Which host writes this turn, and how it records what it wrote. */
   readonly execution?: ChatExecutionTarget | undefined;
@@ -91,11 +92,11 @@ export const createRunBody = (input: {
 // oxlint-disable-next-line unicorn/prefer-structured-clone -- JSON serialization intentionally drops undefined fields.
 const toStrictJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-type TauAgentConfigInput = CadAgentConfigInput & {
-  readonly execution: Extract<CadAgentConfigInput['execution'], { readonly kind: 'tau' }>;
+type TauAgentConfigInput = CadAgentConfig & {
+  readonly execution: Extract<CadAgentConfig['execution'], { readonly kind: 'tau' }>;
 };
 
-const requireTauExecution: (agent: CadAgentConfigInput) => asserts agent is TauAgentConfigInput = (agent) => {
+const requireTauExecution: (agent: CadAgentConfig) => asserts agent is TauAgentConfigInput = (agent) => {
   if (agent.execution.kind !== 'tau') {
     throw new TypeError('The Tau agent host requires Tau execution.');
   }
@@ -106,7 +107,7 @@ const requireTauExecution: (agent: CadAgentConfigInput) => asserts agent is TauA
  * (AKS-7), so the Tau agent's text and an external agent's snapshot come from one state frozen with the turn (D2).
  */
 const kernelFacts = (
-  agent: CadAgentConfigInput,
+  agent: CadAgentConfig,
 ): Pick<NonNullable<Parameters<typeof getCadSystemPrompt>[3]>, 'kernelOwner' | 'kernelProfile'> => {
   const kernel = agent.snapshot?.kernel;
   return {
@@ -187,7 +188,7 @@ const hostModel = (agent: TauAgentConfigInput, model: ResolvedModel['model']): A
  * @returns The prompt blocks, the model wire when known, and the testing flag.
  */
 export const agentHostClientConfig = (input: {
-  readonly agent: CadAgentConfigInput;
+  readonly agent: CadAgentConfig;
   readonly chatId: ChatId;
   readonly resolvedModel: ResolvedModel;
 }): Pick<AgentHostClientOptions, 'systemPrompt' | 'systemPromptBlocks' | 'model' | 'testingEnabled'> => {
@@ -208,7 +209,7 @@ export const agentHostClientConfig = (input: {
  * @returns The prompt blocks, model wire, tool grant and context the host runs with.
  */
 export const agentHostConfig = (input: {
-  readonly agent: CadAgentConfigInput;
+  readonly agent: CadAgentConfig;
   readonly chatId: ChatId;
   readonly runId: string;
   readonly resolvedModel: ResolvedModel;
@@ -260,7 +261,7 @@ export const agentHostConfig = (input: {
  * @returns The system prompt, skills and snapshot the daemon embeds.
  */
 const externalAgentContext = (input: {
-  readonly agent: CadAgentConfigInput;
+  readonly agent: CadAgentConfig;
   readonly chatId: ChatId;
 }): AgentHostExternalContext => {
   const { agent } = input;
@@ -280,7 +281,7 @@ const externalAgentContext = (input: {
  * removed, not demoted.
  */
 export const hostAdmission = (input: {
-  readonly agent: CadAgentConfigInput;
+  readonly agent: CadAgentConfig;
   readonly chatId: ChatId;
   readonly resolveModel: (modelId: string) => ResolvedModel;
   readonly trigger: TurnTrigger;
@@ -332,7 +333,7 @@ export const hostAdmission = (input: {
  * @param projectId - Project the channel is for.
  * @returns An open channel client.
  */
-export const dialAgentHost = async (hostId: TauAgentHostId, projectId: string): Promise<AgentChannelClient> =>
+export const dialAgentHost = async (hostId: AgentHostId, projectId: string): Promise<AgentChannelClient> =>
   openProjectAgentHostChannel(hostId, projectId);
 
 /**

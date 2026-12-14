@@ -11,6 +11,7 @@
  * and a pending startup request, and asserts on the one durable host command.
  */
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import type { CadAgentExecution, Chat as ChatEntity, MyUIMessage } from '@taucad/chat';
@@ -269,7 +270,7 @@ beforeEach(() => {
 
 describe('seeded first turn execution', () => {
   it('runs the external agent the consumed row selected, not the cookie Tau fallback', async () => {
-    const command = await dispatchSeededTurn({ kind: 'acp', hostId: 'desktop', agentId: 'codex' });
+    const command = await dispatchSeededTurn({ kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' });
 
     expect(command).toMatchObject({
       type: 'start',
@@ -287,7 +288,7 @@ describe('seeded first turn execution', () => {
   });
 
   it('keeps the consumed row’s Tau host and model instead of rebuilding them from the cookie', async () => {
-    const command = await dispatchSeededTurn({ kind: 'tau', hostId: 'origin', model: 'openai-gpt-5.5' });
+    const command = await dispatchSeededTurn({ kind: 'tau', hostId: originAgentHostId, model: 'openai-gpt-5.5' });
 
     expect(command).toMatchObject({
       type: 'start',
@@ -298,7 +299,12 @@ describe('seeded first turn execution', () => {
   });
 
   it('remembers the external agent a turn ran on as the next new chat’s default', async () => {
-    const codex: CadAgentExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex', model: 'gpt-6-astra' };
+    const codex: CadAgentExecution = {
+      kind: 'acp',
+      hostId: desktopAgentHostId,
+      agentId: 'codex',
+      model: 'gpt-6-astra',
+    };
     await dispatchSeededTurn(codex);
 
     await waitFor(() => {

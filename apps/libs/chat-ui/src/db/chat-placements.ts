@@ -10,7 +10,7 @@
  */
 
 import type { ChatId } from '@taucad/project-core/chat-id';
-import type { TauAgentHostId } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 
 import { composerRecordPaths, createComposerRecordStore } from '#db/composer-record-store.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
@@ -27,7 +27,7 @@ import type { ComposerRecordClient } from '#db/composer-record-store.js';
 export const readChatPlacements = async (
   client: ComposerRecordClient,
   routeKey: string,
-): Promise<Readonly<Record<string, TauAgentHostId>>> => {
+): Promise<Readonly<Record<string, AgentHostId>>> => {
   try {
     const result = await createComposerRecordStore(client, composerRecordPaths.placements(routeKey)).read();
     return result.status === 'valid' ? (result.record.placements ?? {}) : {};
@@ -45,7 +45,7 @@ const placementReadReuse = 1000;
  */
 const placementReads = new WeakMap<
   ComposerRecordClient,
-  Map<string, Readonly<{ at: number; read: Promise<Readonly<Record<string, TauAgentHostId>>> }>>
+  Map<string, Readonly<{ at: number; read: Promise<Readonly<Record<string, AgentHostId>>> }>>
 >();
 
 /**
@@ -60,7 +60,7 @@ const placementReads = new WeakMap<
 export const readChatPlacementsShared = async (
   client: ComposerRecordClient,
   routeKey: string,
-): Promise<Readonly<Record<string, TauAgentHostId>>> => {
+): Promise<Readonly<Record<string, AgentHostId>>> => {
   let reads = placementReads.get(client);
   if (reads === undefined) {
     reads = new Map();
@@ -92,7 +92,7 @@ export const writeChatPlacement = async ({
   client: ComposerRecordClient;
   routeKey: string;
   chatId: ChatId;
-  placement: TauAgentHostId | undefined;
+  placement: AgentHostId | undefined;
 }>): Promise<boolean> => {
   const store = createComposerRecordStore(client, composerRecordPaths.placements(routeKey));
   try {

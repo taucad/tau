@@ -11,6 +11,7 @@
  * external selection `n` is agent `a<n>` on the desktop host.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { CadAgentExecution, TauAgentExecution } from '@taucad/chat';
@@ -49,7 +50,7 @@ const tauText = ([model, host, effort]: Tau): string => `${model} ${optionText(h
 const tauExecution = ([model, host, effort]: Tau): TauAgentExecution => ({
   kind: 'tau',
   model: `m${model}`,
-  ...(host === undefined ? {} : { hostId: `h${host}` }),
+  ...(host === undefined ? {} : { hostId: agentHostIdSchema.parse(`h${host}`) }),
   ...(effort === undefined ? {} : { effort: reasoningLevels[effort]! }),
 });
 const catalogOf = (catalog: Case['catalog']): ModelCatalog =>
@@ -107,7 +108,7 @@ const typescriptLines = (name: string, entry: Case): string[] => {
     entry.last === undefined
       ? undefined
       : 'acp' in entry.last
-        ? ({ kind: 'acp', hostId: 'desktop', agentId: `a${entry.last.acp}` } as const)
+        ? ({ kind: 'acp', hostId: desktopAgentHostId, agentId: `a${entry.last.acp}` } as const)
         : tauExecution(entry.last.tau);
   const readiness = tauModelReadiness(`m${entry.probe}`, catalog);
   return [

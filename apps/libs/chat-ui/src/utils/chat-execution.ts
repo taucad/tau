@@ -1,4 +1,6 @@
-import type { CadAgentExecution, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentExecution } from '@taucad/chat';
+import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 
 type TauExecution = Extract<CadAgentExecution, { readonly kind: 'tau' }>;
 
@@ -67,8 +69,8 @@ export const loopbackHostIdPrefix = 'loopback:';
  * @returns Whether it means something only on the device that wrote it.
  * @public
  */
-export const isDeviceRelativeHostId = (hostId: string): boolean =>
-  hostId === 'desktop' || hostId === 'origin' || hostId.startsWith(loopbackHostIdPrefix);
+export const isDeviceRelativeHostId = (hostId: AgentHostId): boolean =>
+  hostId === desktopAgentHostId || hostId === originAgentHostId || hostId.startsWith(loopbackHostIdPrefix);
 
 /**
  * Whether a record stamped with `recorded` belongs to the placement `hostId`.
@@ -81,8 +83,8 @@ export const isDeviceRelativeHostId = (hostId: string): boolean =>
  * @returns Whether the record is that placement's.
  * @public
  */
-export const isRecordedOnHost = (recorded: string | undefined, hostId: string | undefined): boolean =>
-  recorded === hostId || (recorded === undefined && hostId === 'desktop');
+export const isRecordedOnHost = (recorded: AgentHostId | undefined, hostId: AgentHostId | undefined): boolean =>
+  recorded === hostId || (recorded === undefined && hostId === desktopAgentHostId);
 
 /**
  * The execution as a synced chat record keeps it: the chat's intent, without
@@ -127,10 +129,10 @@ export const withoutHostId = (execution: TauExecution): TauExecution => {
  * @returns The host id to keep for the chat on this device, if any.
  * @public
  */
-export const chatPlacementOf = (execution: CadAgentExecution | undefined): TauAgentHostId | undefined =>
+export const chatPlacementOf = (execution: CadAgentExecution | undefined): AgentHostId | undefined =>
   execution?.kind === 'tau' &&
   execution.hostId !== undefined &&
-  execution.hostId !== 'desktop' &&
+  execution.hostId !== desktopAgentHostId &&
   isDeviceRelativeHostId(execution.hostId)
     ? execution.hostId
     : undefined;
@@ -148,7 +150,7 @@ export const chatPlacementOf = (execution: CadAgentExecution | undefined): TauAg
  */
 export const withChatPlacement = (
   execution: CadAgentExecution | undefined,
-  placement: TauAgentHostId | undefined,
+  placement: AgentHostId | undefined,
 ): CadAgentExecution | undefined =>
   placement === undefined || execution?.kind !== 'tau' || execution.hostId !== undefined
     ? execution

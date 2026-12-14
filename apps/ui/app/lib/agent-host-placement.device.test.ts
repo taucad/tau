@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { CadAgentExecution } from '@taucad/chat';
 import { portableExecutionOf } from '@taucad/chat-ui/utils/chat-execution';
 
@@ -33,11 +34,11 @@ const model = 'anthropic-claude-opus-4.8';
 /** Every device-relative Tau placement a chat record can carry from the device that wrote it, and none. */
 const deviceRelative: ReadonlyArray<readonly [label: string, execution: CadAgentExecution]> = [
   ['absent', { kind: 'tau', model }],
-  ["'desktop'", { kind: 'tau', model, hostId: 'desktop' }],
-  ["'origin'", { kind: 'tau', model, hostId: 'origin' }],
-  ['a loopback id', { kind: 'tau', model, hostId: 'loopback:http://127.0.0.1:4100' }],
+  ["'desktop'", { kind: 'tau', model, hostId: desktopAgentHostId }],
+  ["'origin'", { kind: 'tau', model, hostId: originAgentHostId }],
+  ['a loopback id', { kind: 'tau', model, hostId: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100') }],
 ];
-const paired: CadAgentExecution = { kind: 'tau', model, hostId: 'dev_studio_mini' };
+const paired: CadAgentExecution = { kind: 'tau', model, hostId: agentHostIdSchema.parse('dev_studio_mini') };
 
 /** A stored execution, as the chat record store hands it to a reader on this device. */
 const placeStored = (execution: CadAgentExecution) => daemonPlacementOf(portableExecutionOf(execution));
@@ -56,7 +57,7 @@ describe('device-local placement of a stored Tau chat', () => {
 
     it('should place an unnormalized desktop execution on this page’s own worker, never the missing launcher', () => {
       // TAU-UI-5: the stored execution reached the read connector as written on the desktop.
-      expect(daemonPlacementOf({ kind: 'tau', model, hostId: 'desktop' })).toBeUndefined();
+      expect(daemonPlacementOf({ kind: 'tau', model, hostId: desktopAgentHostId })).toBeUndefined();
     });
   });
 
@@ -77,7 +78,7 @@ describe('device-local placement of a stored Tau chat', () => {
 });
 
 describe('unplaceableExecutionReason', () => {
-  const desktopCodex: CadAgentExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+  const desktopCodex: CadAgentExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
 
   it('should refuse an external agent pinned to Tau Desktop when this build is the web', () => {
     expect(unplaceableExecutionReason(desktopCodex)).toBe(
@@ -96,7 +97,7 @@ describe('unplaceableExecutionReason', () => {
   });
 
   describe('an external agent pinned to the daemon that served its page', () => {
-    const originCodex: CadAgentExecution = { kind: 'acp', hostId: 'origin', agentId: 'codex' };
+    const originCodex: CadAgentExecution = { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' };
 
     it('should refuse at once on the web build, whose origin is never a daemon', () => {
       vi.stubEnv('TAU_ORIGIN_AGENT_HOST', 'absent');
@@ -127,11 +128,11 @@ describe('unplaceableExecutionReason', () => {
       );
       vi.stubGlobal('fetch', fetch);
       try {
-        await expect(isPlacementOnThisDevice('origin')).resolves.toBe(false);
+        await expect(isPlacementOnThisDevice(originAgentHostId)).resolves.toBe(false);
         vi.setSystemTime(Date.parse('2026-10-23T10:01:00.000Z'));
 
-        await expect(isPlacementOnThisDevice('origin')).resolves.toBe(true);
-        await expect(isPlacementOnThisDevice('origin')).resolves.toBe(true);
+        await expect(isPlacementOnThisDevice(originAgentHostId)).resolves.toBe(true);
+        await expect(isPlacementOnThisDevice(originAgentHostId)).resolves.toBe(true);
         expect(fetch).toHaveBeenCalledTimes(2);
       } finally {
         vi.useRealTimers();
@@ -153,13 +154,13 @@ describe('unplaceableExecutionReason', () => {
       );
       vi.stubGlobal('fetch', fetch);
       try {
-        await expect(isPlacementOnThisDevice('origin')).resolves.toBe(false);
+        await expect(isPlacementOnThisDevice(originAgentHostId)).resolves.toBe(false);
         vi.setSystemTime(Date.parse('2026-10-23T10:01:00.000Z'));
 
         const answers = await Promise.all([
-          isPlacementOnThisDevice('origin'),
-          isPlacementOnThisDevice('origin'),
-          isPlacementOnThisDevice('origin'),
+          isPlacementOnThisDevice(originAgentHostId),
+          isPlacementOnThisDevice(originAgentHostId),
+          isPlacementOnThisDevice(originAgentHostId),
         ]);
 
         expect(answers).toEqual([true, true, true]);
@@ -183,11 +184,11 @@ describe('unplaceableExecutionReason', () => {
         ),
       );
       try {
-        expect(isPlacementOnThisDeviceNow('origin')).toBeUndefined();
-        await expect(isPlacementOnThisDevice('origin')).resolves.toBe(true);
+        expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBeUndefined();
+        await expect(isPlacementOnThisDevice(originAgentHostId)).resolves.toBe(true);
 
-        expect(isPlacementOnThisDeviceNow('origin')).toBe(true);
-        expect(isPlacementOnThisDeviceNow('dev_studio_mini')).toBe(false);
+        expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBe(true);
+        expect(isPlacementOnThisDeviceNow(agentHostIdSchema.parse('dev_studio_mini'))).toBe(false);
       } finally {
         resetOriginAgentHostAnswer();
       }
@@ -208,12 +209,12 @@ describe('unplaceableExecutionReason', () => {
       const changed = vi.fn();
       const stop = onPlacementReachabilityChanged(changed);
       try {
-        await isPlacementOnThisDevice('origin');
+        await isPlacementOnThisDevice(originAgentHostId);
         expect(changed).toHaveBeenCalledTimes(1);
         vi.setSystemTime(Date.parse('2026-10-23T10:01:00.000Z'));
 
-        await isPlacementOnThisDevice('origin');
-        await isPlacementOnThisDevice('origin');
+        await isPlacementOnThisDevice(originAgentHostId);
+        await isPlacementOnThisDevice(originAgentHostId);
 
         expect(changed).toHaveBeenCalledTimes(2);
       } finally {
@@ -227,13 +228,17 @@ describe('unplaceableExecutionReason', () => {
     it('should not count an origin placement as this device’s on the web build', async () => {
       vi.stubEnv('TAU_ORIGIN_AGENT_HOST', 'absent');
 
-      await expect(isPlacementOnThisDevice('origin')).resolves.toBe(false);
+      await expect(isPlacementOnThisDevice(originAgentHostId)).resolves.toBe(false);
     });
   });
 
   describe('an external agent pinned to a loopback daemon', () => {
     const origin = 'http://127.0.0.1:4100';
-    const loopbackCodex: CadAgentExecution = { kind: 'acp', hostId: `loopback:${origin}`, agentId: 'codex' };
+    const loopbackCodex: CadAgentExecution = {
+      kind: 'acp',
+      hostId: agentHostIdSchema.parse(`loopback:${origin}`),
+      agentId: 'codex',
+    };
     const storage = new Map<string, string>();
 
     beforeEach(() => {
@@ -281,8 +286,10 @@ describe('unplaceableExecutionReason', () => {
     it('should count a loopback placement as this device’s only while this tab holds its session', async () => {
       storage.set('tau:loopback-agent-hosts', JSON.stringify([{ origin, session: 'session_1' }]));
 
-      await expect(isPlacementOnThisDevice(`loopback:${origin}`)).resolves.toBe(true);
-      await expect(isPlacementOnThisDevice('loopback:http://127.0.0.1:4200')).resolves.toBe(false);
+      await expect(isPlacementOnThisDevice(agentHostIdSchema.parse(`loopback:${origin}`))).resolves.toBe(true);
+      await expect(isPlacementOnThisDevice(agentHostIdSchema.parse('loopback:http://127.0.0.1:4200'))).resolves.toBe(
+        false,
+      );
     });
   });
 });

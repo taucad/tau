@@ -6,7 +6,7 @@ import { Check } from 'lucide-react';
 import { CloseIcon } from '#components/close-icon.js';
 import { Popover, PopoverContent, PopoverTrigger } from '#components/popover.js';
 import { Button } from '#components/button.js';
-import { Input } from '#components/input.js';
+import { Input, phoneFieldOutlineClass } from '#components/input.js';
 import { cn } from '#utils/cn.js';
 
 type StringColorPickerProperties = {
@@ -247,7 +247,11 @@ export function StringColorPicker({
           disabled={disabled}
           readOnly={readOnly}
           aria-label={ariaLabel}
-          className='h-(--param-field-h) w-full rounded-(--param-field-radius) border-border/50 bg-muted px-2 pr-6 text-right font-mono text-sm text-(--param-field-color) shadow-none transition-colors hover:border-border hover:text-(--param-field-color-focus) focus-visible:border-border focus-visible:text-(--param-field-color-focus)'
+          /* A Parameters field keeps its own look, the phone capsule included, until the Parameters redesign. */
+          className={cn(
+            'h-(--param-field-h) w-full rounded-(--param-field-radius) border-border/50 bg-muted px-2 pr-6 text-right font-mono text-sm text-(--param-field-color) shadow-none transition-colors hover:border-border hover:text-(--param-field-color-focus) focus-visible:border-border focus-visible:text-(--param-field-color-focus)',
+            phoneFieldOutlineClass,
+          )}
           placeholder='Color value'
           onFocus={onFocus}
           onBlur={onBlur}

@@ -568,7 +568,8 @@ describe('search field', () => {
       </>,
     );
 
-    const expected = { Shipped: [32, 24, 4], Chrome: [44, 28, 8], Control: [36, 24, 6] } as const;
+    // A field with no control size is a phone field, 36px, like every other field (the field scale).
+    const expected = { Shipped: [36, 24, 6], Chrome: [44, 28, 8], Control: [36, 24, 6] } as const;
     for (const [name, [height, diameter, inset]] of Object.entries(expected)) {
       const field = screen.getByRole('searchbox', { name });
       const clear = field.parentElement!.querySelector('button')!;
@@ -593,37 +594,38 @@ describe('search field', () => {
     }
   });
 
-  it('should keep the clear at its desktop inset and corner on a desktop', async () => {
+  it('should draw the clear as a circle concentric with the capsule end on a desktop, at either field size', async () => {
     await desktop();
     render(
       <>
         <SearchInput readOnly value='Viewer' controlSize='chrome' aria-label='Search' onClear={() => undefined} />
-        <Button variant='secondary' size='icon-xs' aria-label='Shipped' />
+        <SearchInput readOnly value='Viewer' fieldSize='dense' aria-label='Dense' onClear={() => undefined} />
       </>,
     );
 
-    const field = screen.getByRole('searchbox', { name: 'Search' });
-    const clear = screen.getByRole('button', { name: 'Clear search' });
-    expect([
-      clear.getBoundingClientRect().width,
-      field.getBoundingClientRect().right - clear.getBoundingClientRect().right,
-    ]).toEqual([24, 4]);
-    expect(getComputedStyle(clear).borderTopLeftRadius).toBe(
-      getComputedStyle(screen.getByRole('button', { name: 'Shipped' })).borderTopLeftRadius,
-    );
+    for (const [name, height, inset] of [
+      ['Search', 32, 4],
+      ['Dense', 28, 2],
+    ] as const) {
+      const field = screen.getByRole('searchbox', { name });
+      const clear = field.parentElement!.querySelector('button')!;
+      const fieldBox = field.getBoundingClientRect();
+      const clearBox = clear.getBoundingClientRect();
+      expect(
+        [fieldBox.height, clearBox.width, fieldBox.right - clearBox.right, clearBox.top - fieldBox.top],
+        name,
+      ).toEqual([height, 24, inset, inset]);
+      expect(Number.parseFloat(getComputedStyle(clear).borderTopLeftRadius), name).toBeGreaterThanOrEqual(12);
+    }
   });
 
-  it('should keep the field corner on a desktop', async () => {
+  it('should draw a search as the capsule on a desktop too (the field ruling of 2026-12-14)', async () => {
     await desktop();
-    render(
-      <>
-        <SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />
-        <Input readOnly aria-label='Field' />
-      </>,
-    );
+    render(<SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />);
 
-    expect(getComputedStyle(screen.getByRole('searchbox', { name: 'Search' })).borderTopLeftRadius).toBe(
-      getComputedStyle(screen.getByRole('textbox', { name: 'Field' })).borderTopLeftRadius,
+    const field = screen.getByRole('searchbox', { name: 'Search' });
+    expect(Number.parseFloat(getComputedStyle(field).borderTopLeftRadius)).toBeGreaterThanOrEqual(
+      field.getBoundingClientRect().height / 2,
     );
   });
 
@@ -672,7 +674,7 @@ describe('search field', () => {
 });
 
 describe('text field shape', () => {
-  it('should draw every single-line field as the capsule on a phone, and keep a multi-line group its corner (Rule 3)', () => {
+  it('should draw every field but a search with the one field corner on a phone (Rule 3, 2026-12-14)', () => {
     render(
       <>
         <Input readOnly aria-label='Field' />
@@ -686,16 +688,24 @@ describe('text field shape', () => {
       </>,
     );
 
-    const isCapsule = (element: Element): boolean =>
-      Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) >= element.getBoundingClientRect().height / 2;
-    expect(isCapsule(screen.getByRole('textbox', { name: 'Field' }))).toBe(true);
-    expect(isCapsule(screen.getByRole('group', { name: 'Chrome group' }))).toBe(true);
-    expect(isCapsule(screen.getByRole('group', { name: 'Notes group' }))).toBe(false);
-    expect(isCapsule(screen.getByRole('textbox', { name: 'Description' }))).toBe(false);
+    const field = getComputedStyle(screen.getByRole('textbox', { name: 'Field' }));
+    expect(Number.parseFloat(field.borderTopLeftRadius)).toBeGreaterThan(0);
+    expect(Number.parseFloat(field.borderTopLeftRadius)).toBeLessThan(18);
+    expect([field.height, getComputedStyle(screen.getByRole('group', { name: 'Chrome group' })).height]).toEqual([
+      '36px',
+      '44px',
+    ]);
+    for (const element of [
+      screen.getByRole('group', { name: 'Chrome group' }),
+      screen.getByRole('group', { name: 'Notes group' }),
+      screen.getByRole('textbox', { name: 'Description' }),
+    ]) {
+      expect(getComputedStyle(element).borderTopLeftRadius).toBe(field.borderTopLeftRadius);
+    }
     expect(getComputedStyle(screen.getByRole('textbox', { name: 'Grouped' })).borderTopLeftRadius).toBe('0px');
   });
 
-  it('should keep the ladder corner of every field on a desktop', async () => {
+  it('should draw every field 32px high with the rounded-md step on a desktop', async () => {
     await desktop();
     render(
       <>
@@ -713,6 +723,7 @@ describe('text field shape', () => {
       screen.getByRole('group', { name: 'Group' }),
     ]) {
       expect(getComputedStyle(element).borderTopLeftRadius).toBe(ladder);
+      expect(getComputedStyle(element).height).toBe('32px');
     }
   });
 });

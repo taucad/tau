@@ -1,5 +1,5 @@
 import type { JSONValue } from '@taucad/types';
-import { Input } from '@taucad/ui/components/input';
+import { Input, phoneFieldOutlineClass } from '@taucad/ui/components/input';
 import { isValidColor, StringColorPicker } from '@taucad/ui/components/string-color-picker';
 import { cn } from '@taucad/ui/utils/cn';
 
@@ -41,6 +41,7 @@ export function ParametersString({
       value={value}
       className={cn(
         'h-(--param-field-h) w-full rounded-(--param-field-radius) border-border/50 bg-muted px-3 text-(--param-field-color) text-sm shadow-none transition-colors hover:border-border hover:text-(--param-field-color-focus) focus-visible:border-border focus-visible:text-(--param-field-color-focus)',
+        phoneFieldOutlineClass,
         className,
       )}
       onChange={(event) => {
@@ -52,6 +53,7 @@ export function ParametersString({
 }
 
 const decimalPattern = /^-?(?:\d+\.?\d*|\.\d+)$/u;
+/* A Parameters field keeps its own look, the phone capsule included, until the Parameters redesign decides it. */
 const fieldClassName =
   'h-(--param-field-h) w-full rounded-(--param-field-radius) border-border/50 bg-muted px-3 text-(--param-field-color) text-sm shadow-none transition-colors hover:border-border hover:text-(--param-field-color-focus) focus-visible:border-border focus-visible:text-(--param-field-color-focus)';
 
@@ -117,7 +119,7 @@ export function ParametersNumberOrString({
       type='text'
       inputMode='decimal'
       defaultValue={shown}
-      className={cn(fieldClassName, 'tabular-nums', className)}
+      className={cn(fieldClassName, phoneFieldOutlineClass, 'tabular-nums', className)}
       onBlur={(event) => {
         commit(event.currentTarget);
         onBlur?.(event);

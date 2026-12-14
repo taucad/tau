@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '#utils/cn.js';
+import { fieldLookClass } from '#components/field-size.variants.js';
 
 /**
  * Render a native multiline text field with Tau focus and invalid states.
@@ -22,7 +23,10 @@ function Textarea({ className, ...properties }: React.ComponentProps<'textarea'>
     <textarea
       data-slot='textarea'
       className={cn(
-        'flex field-sizing-content min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:focus-outline disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-feature pointer-coarse:text-base dark:bg-input/30',
+        /* The field look and `--radius-field` at every width (Rule 3); its first line sits where a single-line field's
+           text does. */
+        'flex field-sizing-content min-h-16 w-full px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:focus-outline disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:text-base',
+        fieldLookClass,
         className,
       )}
       {...(properties.autoComplete === 'off'

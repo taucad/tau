@@ -33,7 +33,7 @@
     "overrides": 3
   },
   "src/components/search-input.tsx": {
-    "overrides": 2
+    "overrides": 1
   },
   "src/components/sidebar.tsx": {
     "overrides": 10

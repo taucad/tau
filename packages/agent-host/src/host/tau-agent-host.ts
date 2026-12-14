@@ -11,7 +11,7 @@ import { waitFor } from 'xstate';
 import { createTurnContextSnapshot } from '#harness/cad-middleware.js';
 import type { ClientContext } from '#harness/cad-middleware.js';
 import { codedFailureDetail } from '#harness/coded-failure.js';
-import { createInterruptRecoveryMessage, interruptedToolOutput } from '#harness/interrupt-recovery.js';
+import { createInterruptRecoveryMessage, interruptedToolOutput, shortHash } from '#harness/interrupt-recovery.js';
 import { createOutputLimitRecoveryMessage } from '#harness/output-limit-recovery.js';
 import {
   attachTurnContexts,
@@ -1029,6 +1029,9 @@ export const appendChatRows = async (
   return ledger;
 };
 
+/** The most characters of answered interrupt ids an approval answer's message id names before it names their hash. */
+const answerAnchorIdBound = 256;
+
 /**
  * What the person answered to the approvals this run paused on since it last ran (D5, GM.r1 H2), as one reminder the
  * continued attempt reads. The paused call's own output only says the run paused (TS-R10 ends the attempt before any
@@ -1042,11 +1045,11 @@ export const appendChatRows = async (
  * @param at - The reminder's time, and whether it is for the next run after `runId` ended.
  * @returns The reminder, or `undefined` when no approval was answered since the run's last attempt.
  */
-const approvalAnswers = (
+const approvalAnswers = async (
   events: readonly AgentLogEvent[],
   runId: string,
   at: Readonly<{ timestamp: number; ended?: boolean }>,
-): UserProviderMessage | undefined => {
+): Promise<UserProviderMessage | undefined> => {
   const { timestamp, ended = false } = at;
   const asked = new Map<string, Readonly<{ prompt: string; toolName: string; toolCallId: string }>>();
   let answers: Array<Readonly<{ interruptId: string; line: string }>> = [];
@@ -1079,8 +1082,11 @@ const approvalAnswers = (
   }
   const anchorId = answers.map(({ interruptId }) => interruptId).join(':');
   return {
-    /* Its answers name it; the id keeps a message id's first 512 characters, and `anchorId` keeps them all. */
-    id: messageIdSchema.parse(`tau:approval-answer:${anchorId}`.slice(0, 512)),
+    /* Its answers name it: by their ids while those are short, and by a hash of them past `answerAnchorIdBound`, so
+     * hundreds of answers still give a short id that no other set of answers shares; `anchorId` keeps them all. */
+    id: messageIdSchema.parse(
+      `tau:approval-answer:${anchorId.length > answerAnchorIdBound ? `sha256:${await shortHash(anchorId)}` : anchorId}`,
+    ),
     role: 'user',
     content: [
       '<system-reminder>',
@@ -2898,7 +2904,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       )?.runId;
       const told =
         rewind === undefined && lastRunId !== undefined
-          ? approvalAnswers(events, lastRunId, { timestamp: now().getTime(), ended: true })
+          ? await approvalAnswers(events, lastRunId, { timestamp: now().getTime(), ended: true })
           : undefined;
       /* D1, I3: the run's billing mode is asked once, here, and recorded on its admission. */
       const deployment = await deploymentFieldOf(options.modelTransport);
@@ -3002,7 +3008,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
       if (reminder) {
         recovery.push({ type: 'message.appended', message: reminder });
       }
-      const answered = approvalAnswers(events, runId, { timestamp: now().getTime() });
+      const answered = await approvalAnswers(events, runId, { timestamp: now().getTime() });
       if (answered) {
         recovery.push({ type: 'message.appended', message: answered });
       }

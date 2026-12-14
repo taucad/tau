@@ -1378,6 +1378,13 @@ the cancelled tools left the system unchanged.
     },
     { id: 'print-assistant-3', text: 'The print is approved.', usage: { inputTokens: 140, outputTokens: 5 } },
   ];
+  /** The approval answer a resumed run was told, as its log recorded it. */
+  const answerOf = (events: readonly AgentLogEvent[]) =>
+    events.flatMap((event) =>
+      event.type === 'message.appended' && event.message.metadata?.tauInternal?.['kind'] === 'approval-answer'
+        ? [event.message]
+        : [],
+    )[0];
   const printTool = (outcomes: string[]) =>
     tools(async (invocation) => {
       const resolution = await invocation.approve!({
@@ -1437,6 +1444,43 @@ the cancelled tools left the system unchanged.
     const recorded = events.filter((event) => event.type === 'interrupt.recorded');
     expect(recorded.map((event) => event.phase)).toEqual(['requested', 'resolved']);
     expect(recorded[1]?.payload).toEqual({ outcome: 'approved' });
+    expect(answerOf(events)).toMatchObject({
+      id: `tau:approval-answer:${pending!.interruptId}`,
+      metadata: { tauInternal: { kind: 'approval-answer', anchorId: pending!.interruptId } },
+    });
+    await host.close();
+  });
+
+  it("names an approval answer by a hash of its interrupts' ids once they are long, and keeps them as its anchor", async () => {
+    const file = createMemoryLogFile();
+    const host = createTauAgentHost(
+      hostOptions({
+        openEventLog: file.open,
+        transport: new ScriptedParityModelTransport(printResponses),
+        toolRegistry: printTool([]),
+        idPrefix: `approval-${'a'.repeat(300)}`,
+      }),
+    );
+
+    await host.admit({
+      chatId: testChatId('chat-approval'),
+      runId: testRunId('run-approval'),
+      trigger: 'submit',
+      message: { id: testMessageId('turn-approval'), role: 'user', content: 'Print it.' },
+    });
+    const [pending] = await host.pendingInterrupts(testRunId('run-approval'));
+    await host.resolveInterrupt({
+      runId: testRunId('run-approval'),
+      interruptId: pending!.interruptId,
+      outcome: 'approved',
+    });
+    await host.resume(testChatId('chat-approval'));
+
+    const eventLog = await file.open();
+    const answer = answerOf(await eventLog.read());
+    expect(pending!.interruptId.length).toBeGreaterThan(256);
+    expect(answer?.id).toMatch(/^tau:approval-answer:sha256:[\da-f]{16}$/u);
+    expect(answer?.metadata?.tauInternal).toMatchObject({ kind: 'approval-answer', anchorId: pending!.interruptId });
     await host.close();
   });
 

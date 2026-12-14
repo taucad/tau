@@ -72,9 +72,9 @@ import { createHostMcpEndpoint } from '#mcp-server.js';
 import { grokPermissionConfigId, grokPlanningConfigId } from '#acp/grok-controls.js';
 import { grokNotificationOf } from '#acp/grok-notifications.js';
 import { grokPromptUsageOf } from '#acp/grok-usage.js';
-import { testRunId } from '#wire-ids.fixture.js';
+import { testChatId, testRunId } from '#wire-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
-import type { RunId } from '@taucad/agent-host/wire';
+import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
 const execFileAsync = promisify(execFile);
 
@@ -192,7 +192,7 @@ const startHarness = async (): Promise<{
   return { launcher, workspaceRoot, frames };
 };
 
-const readLog = async (workspaceRoot: string, chatId: string): Promise<readonly AgentLogEvent[]> => {
+const readLog = async (workspaceRoot: string, chatId: ChatId): Promise<readonly AgentLogEvent[]> => {
   const raw = await readFile(join(workspaceRoot, '.tau', 'chats', chatId, 'events.jsonl'), 'utf8');
   return raw
     .split('\n')
@@ -273,7 +273,7 @@ describe.skipIf(!liveEnabled)('a live ACP turn', () => {
     'answers through %s',
     async (agentId) => {
       const { launcher, workspaceRoot } = await startHarness();
-      const chatId = `chat-live-${agentId}`;
+      const chatId = testChatId(`chat-live-${agentId}`);
       const runId = testRunId(`run-live-${agentId}`);
       const started = Date.now();
       const liveAbort = new AbortController();
@@ -397,7 +397,7 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
       if (!address || typeof address === 'string') {
         throw new Error('The capture MCP server did not open a TCP port.');
       }
-      const chatId = 'chat-live-capture';
+      const chatId = testChatId('chat-live-capture');
       const runId = testRunId('run-live-capture');
       const capability = endpoint.mint({ chatId, runId });
       const release = endpoint.activate({
@@ -477,7 +477,7 @@ describe.each(adapters)('live $id question through Tau', (adapter) => {
   it("asks through mcp.tau.ask_questions and continues with the person's answer", async () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-questions-'));
     roots.push(workspaceRoot);
-    const chatId = 'chat-live-questions';
+    const chatId = testChatId('chat-live-questions');
     const runId = testRunId('run-live-questions');
     const record: QuestionRecordFileSystem = {
       exists: async (path) => {
@@ -607,7 +607,7 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
   (adapter) => {
     it("records the native question and returns the person's answer", async () => {
       const { launcher, workspaceRoot } = await startHarness();
-      const chatId = 'chat-live-plan-question';
+      const chatId = testChatId('chat-live-plan-question');
       const runId = testRunId('run-live-plan-question');
       const recordPath = join(workspaceRoot, questionsPath(chatId));
       let answered = false;
@@ -946,7 +946,7 @@ const sentFrames = (frames: readonly AcpWireFrame[], method: string): number =>
 describe.skipIf(!liveEnabled || codexAdapter === undefined)('a live ACP chat across two turns', () => {
   it('recalls the first turn on the second, in one session', async () => {
     const { launcher, workspaceRoot, frames } = await startHarness();
-    const chatId = 'chat-live-continuity';
+    const chatId = testChatId('chat-live-continuity');
     const agentId = codexAdapter?.id ?? 'codex';
     const started = Date.now();
 
@@ -1239,7 +1239,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok composer contro
     const releases: Array<() => void> = [];
     const approvalCounts: number[] = [];
     try {
-      for (const chatId of ['controls-A', 'controls-B']) {
+      for (const chatId of [testChatId('controls-A'), testChatId('controls-B')]) {
         const runId = `run-${chatId}`;
         const capability = endpoint.mint({ chatId, runId });
         releases.push(
@@ -1497,10 +1497,10 @@ it.skipIf(!grokPersistenceAdapter || process.env['TAU_ACP_LIVE_GROK_PERSISTENCE'
     if (!address || typeof address === 'string') {
       throw new Error('Permission fixture did not open a port');
     }
-    const capability = endpoint.mint({ chatId: 'permission-test', runId: testRunId('permission-run') });
+    const capability = endpoint.mint({ chatId: testChatId('permission-test'), runId: testRunId('permission-run') });
     const release = endpoint.activate({
       token: capability.token,
-      chatId: 'permission-test',
+      chatId: testChatId('permission-test'),
       runId: testRunId('permission-run'),
       signal: new AbortController().signal,
     });

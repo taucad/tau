@@ -30,6 +30,7 @@ import type { acpSessionMachine } from '#acp/acp-session.machine.js';
 import { acpSessionsIgnoredEvents, acpSessionsMachine } from '#acp/acp-sessions.machine.js';
 import type { AcpAcquire, AcpPrewarm, AcpSessionsInput, AcpSlot } from '#acp/acp-sessions.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { testChatId } from '#wire-ids.fixture.js';
 
 /** `AcpSessions.export.cfg`'s scope. */
 const keys = ['a', 'b'] as const;
@@ -204,7 +205,7 @@ const acquireOf = (harness: AcpSessionsHarness, key: string): AcpAcquire => {
   return {
     requestId,
     key: implKey(key),
-    chatId: key,
+    chatId: testChatId(key),
     cwd: '/work',
     at: atFor(harness, key),
     capabilityExpiresAt: expiresAt,
@@ -216,7 +217,7 @@ const acquireOf = (harness: AcpSessionsHarness, key: string): AcpAcquire => {
 /* A prewarm opens the key's session where its turns run, with a fresh capability (WP-18). */
 const prewarmOf = (key: string): AcpPrewarm => ({
   key: implKey(key),
-  chatId: key,
+  chatId: testChatId(key),
   cwd: '/work',
   at: 0,
   capabilityExpiresAt: expiresAt,
@@ -524,7 +525,7 @@ export const perform = (harness: AcpSessionsHarness, op: AcpOp): void => {
       return;
     }
     case 'CloseChat': {
-      actor.send({ type: 'closeChat', requestId: `close:${String(harness.sequence++)}`, chatId: op.key! });
+      actor.send({ type: 'closeChat', requestId: `close:${String(harness.sequence++)}`, chatId: testChatId(op.key!) });
       return;
     }
     default: {

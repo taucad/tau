@@ -1,12 +1,12 @@
 /**
- * Well-formed agent host run and command ids for tests (testing policy: fixtures parse `examplePrefixedId`). A fixture
+ * Well-formed agent host chat, run and command ids for tests (testing policy: fixtures parse `examplePrefixedId`). A fixture
  * names an id by a readable seed, such as `testRunId('run-1')`: one seed always gives one id.
  */
 
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { commandIdSchema, runIdSchema } from '@taucad/agent-host/wire';
-import type { CommandId, RunId } from '@taucad/agent-host/wire';
+import { chatIdSchema, commandIdSchema, runIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, CommandId, RunId } from '@taucad/agent-host/wire';
 
 /** A short, stable tag for a seed too long to keep whole. */
 const tagOf = (seed: string): string => {
@@ -40,3 +40,11 @@ export const testRunId = (seed: string): RunId => runIdSchema.parse(examplePrefi
  */
 export const testCommandId = (seed: string): CommandId =>
   commandIdSchema.parse(examplePrefixedId(idPrefix.command, seedOf(seed)));
+
+/**
+ * A chat id. A chat id is opaque, so a readable name such as `'chat-1'` is itself well formed; this parses it.
+ *
+ * @param name - The chat's id, such as `'chat-1'`.
+ * @returns The chat id.
+ */
+export const testChatId = (name: string): ChatId => chatIdSchema.parse(name);

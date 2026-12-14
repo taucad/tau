@@ -34,7 +34,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
-import type { AgentChannelAdmissionConfig, RunId } from '@taucad/agent-host/wire';
+import type { AgentChannelAdmissionConfig, ChatId, RunId } from '@taucad/agent-host/wire';
 import type { AgentLogEvent, ExternalAgentTurn, JsonValue, ProviderMessage, ToolRegistry } from '@taucad/agent-host';
 import { parseLogEvent, reduceEventLog } from '@taucad/agent-host';
 import { parseQuestionsFile, serializeAnswersFile } from '@taucad/chat';
@@ -64,7 +64,7 @@ import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { createNodeLauncher } from '#node-launcher.fixture.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { testRunId, testCommandId } from '#wire-ids.fixture.js';
+import { testChatId, testCommandId, testRunId } from '#wire-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
 /* The model is not decoration: the `codex` pin carries one (`registry.ts`), an
@@ -256,7 +256,7 @@ const startHarness = async (
 const runTurn = async (
   harness: Harness,
   input: {
-    readonly chatId: string;
+    readonly chatId: ChatId;
     readonly runId: RunId;
     readonly text: string;
     readonly messageId?: string;
@@ -305,7 +305,7 @@ const runTurn = async (
   }, `chat ${input.chatId} to be free`);
 };
 
-const readLog = async (workspaceRoot: string, chatId: string): Promise<readonly AgentLogEvent[]> => {
+const readLog = async (workspaceRoot: string, chatId: ChatId): Promise<readonly AgentLogEvent[]> => {
   const raw = await readFile(join(workspaceRoot, '.tau', 'chats', chatId, 'events.jsonl'), 'utf8');
   // A line is complete once its newline lands; a poll can see the run still appending the last one.
   const complete = raw.slice(0, raw.lastIndexOf('\n') + 1);
@@ -319,7 +319,7 @@ const readLog = async (workspaceRoot: string, chatId: string): Promise<readonly 
 };
 
 /** Whether the chat's log records an abandoned run. */
-const abandonedIn = async (workspaceRoot: string, chatId: string): Promise<boolean> => {
+const abandonedIn = async (workspaceRoot: string, chatId: ChatId): Promise<boolean> => {
   const events = await readLog(workspaceRoot, chatId);
   return events.some((event) => 'detail' in event && event.detail?.code === 'RUN_ABANDONED');
 };
@@ -433,7 +433,7 @@ const resolveOnceSettled = async (
  * @returns A turn factory, the markers and the appended events.
  */
 const durableChat = (
-  chatId: string,
+  chatId: ChatId,
 ): {
   readonly markers: ReadonlyArray<Record<string, JsonValue>>;
   readonly eventsOf: (runId: string) => readonly AgentLogEvent[];
@@ -552,11 +552,11 @@ describe('the external agent run kind', () => {
     const { default: geospecBundles } = await import('geospec/agent/resources.js');
     const harness = await startHarness({ systemSkillBundles: geospecBundles });
     await runTurn(harness, {
-      chatId: 'chat-geospec-skills',
+      chatId: testChatId('chat-geospec-skills'),
       runId: testRunId('run-geospec-skills'),
       text: 'inspect skills noask',
     });
-    const assistant = messagesOf(await readLog(harness.workspaceRoot, 'chat-geospec-skills'))
+    const assistant = messagesOf(await readLog(harness.workspaceRoot, testChatId('chat-geospec-skills')))
       .filter((message) => message.role === 'assistant')
       .map((message) => textOfMessage(message))
       .join('');
@@ -674,9 +674,13 @@ describe('the external agent run kind', () => {
     };
     const harness = await startHarness({ systemSkillBundles: [bundle, ...workbenchBundles], idleTimeout: 50 });
 
-    await runTurn(harness, { chatId: 'chat-skills', runId: testRunId('run-skills'), text: 'inspect skills noask' });
+    await runTurn(harness, {
+      chatId: testChatId('chat-skills'),
+      runId: testRunId('run-skills'),
+      text: 'inspect skills noask',
+    });
 
-    const assistant = messagesOf(await readLog(harness.workspaceRoot, 'chat-skills'))
+    const assistant = messagesOf(await readLog(harness.workspaceRoot, testChatId('chat-skills')))
       .filter((message) => message.role === 'assistant')
       .map((message) => textOfMessage(message))
       .join('');
@@ -711,7 +715,7 @@ describe('the external agent run kind', () => {
       workbenchBundles[0]?.body,
     );
     await runTurn(harness, {
-      chatId: 'chat-skills',
+      chatId: testChatId('chat-skills'),
       runId: testRunId('run-skills-restored'),
       text: 'inspect skills noask',
     });
@@ -734,7 +738,7 @@ describe('the external agent run kind', () => {
     await mkdir(overrideRoot, { recursive: true });
     await writeFile(join(overrideRoot, 'SKILL.md'), '# Workspace override\n', 'utf8');
     await runTurn(overridden, {
-      chatId: 'chat-skill-override',
+      chatId: testChatId('chat-skill-override'),
       runId: testRunId('run-skill-override'),
       text: 'inspect skills noask',
     });
@@ -766,7 +770,7 @@ describe('the external agent run kind', () => {
       ],
     });
     await runTurn(upgraded, {
-      chatId: 'chat-skills-upgraded',
+      chatId: testChatId('chat-skills-upgraded'),
       runId: testRunId('run-skills-upgraded'),
       text: 'inspect skills noask',
     });
@@ -803,7 +807,7 @@ describe('the external agent run kind', () => {
                 },
               ],
       });
-      const chatId = 'chat-external-1';
+      const chatId = testChatId('chat-external-1');
       const runId = testRunId('run-external-1');
       const peers: string[] = [];
       // async-iife: bootstrap; the interval is cleared in this test's own `finally`.
@@ -924,7 +928,7 @@ describe('the external agent run kind', () => {
     'answers a permission request with the exact %s option the resolution named',
     async (optionId) => {
       const { launcher, workspaceRoot } = await startHarness();
-      const chatId = `chat-external-option-${optionId}`;
+      const chatId = testChatId(`chat-external-option-${optionId}`);
       const runId = testRunId(`run-external-option-${optionId}`);
 
       await launcher.execute({
@@ -988,12 +992,12 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
 
     await runTurn(harness, {
-      chatId: 'chat-empty-title',
+      chatId: testChatId('chat-empty-title'),
       runId: testRunId('run-empty-title'),
       text: 'clear-title noask',
     });
 
-    const output = messagesOf(await readLog(harness.workspaceRoot, 'chat-empty-title')).findLast(
+    const output = messagesOf(await readLog(harness.workspaceRoot, testChatId('chat-empty-title'))).findLast(
       (message) => message.role === 'tool-output',
     );
     expect(output).toMatchObject({ call: { toolCallId: 'write-1', title: '' } });
@@ -1003,12 +1007,12 @@ describe('the external agent run kind', () => {
     const harness = await startHarness();
 
     await runTurn(harness, {
-      chatId: 'chat-wrong-session',
+      chatId: testChatId('chat-wrong-session'),
       runId: testRunId('run-wrong-session'),
       text: 'wrong-session noask',
     });
 
-    const messages = messagesOf(await readLog(harness.workspaceRoot, 'chat-wrong-session'));
+    const messages = messagesOf(await readLog(harness.workspaceRoot, testChatId('chat-wrong-session')));
     expect(messages.map((message) => textOfMessage(message)).join('')).toContain('wrong-session: Internal error');
     await expect(readFile(join(harness.workspaceRoot, 'wrong-session.txt'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT',
@@ -1018,7 +1022,7 @@ describe('the external agent run kind', () => {
   it('cancels a turn through the run signal and records it, leaving the session up', async () => {
     const harness = await startHarness();
     const { launcher, workspaceRoot, frames } = harness;
-    const chatId = 'chat-external-cancel';
+    const chatId = testChatId('chat-external-cancel');
     const runId = testRunId('run-external-cancel');
 
     await launcher.execute({
@@ -1102,7 +1106,7 @@ describe('the external agent run kind', () => {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- environment variables keep their wire names
     const silent: AcpAdapter = { ...fakeAgent, spawnEnv: { TAU_FAKE_AGENT_MODE: 'silent' } };
     const { launcher, workspaceRoot, frames } = await startHarness({ agents: [silent] });
-    const chatId = 'chat-external-silent-cancel';
+    const chatId = testChatId('chat-external-silent-cancel');
     const runId = testRunId('run-external-silent-cancel');
 
     await launcher.execute({
@@ -1126,7 +1130,7 @@ describe('the external agent run kind', () => {
 
   it('continues a turn its host abandoned mid-stream on the session it remembered', async () => {
     const { launcher, workspaceRoot, frames } = await startHarness();
-    const chatId = 'chat-external-resume';
+    const chatId = testChatId('chat-external-resume');
     const runId = testRunId('run-external-resume');
     await mkdir(join(workspaceRoot, '.tau', 'chats', chatId), { recursive: true });
     /* Exactly what a killed daemon leaves behind: an admitted, running turn
@@ -1193,7 +1197,7 @@ describe('the external agent run kind', () => {
    */
   it("records the vendor's usage and model, and never calls a short stop a completion", async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-usage';
+    const chatId = testChatId('chat-external-usage');
     const runId = testRunId('run-external-usage');
 
     await runTurn(harness, { chatId, runId, text: 'stop:max_tokens' });
@@ -1223,7 +1227,7 @@ describe('the external agent run kind', () => {
     async (agentId) => {
       const harness = await startHarness({ agents: [{ ...fakeAgent, id: agentId }] });
       await runTurn(harness, {
-        chatId: testRunId('file-authority'),
+        chatId: testChatId('chat-file-authority'),
         runId: testRunId('file-authority'),
         text: 'noask',
         agentId,
@@ -1248,7 +1252,7 @@ describe('the external agent run kind', () => {
    * typed, in the provider's words, with no duplicate prose and no stack. */
   it('should record a provider usage limit as one typed stop without a stack trace', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-quota';
+    const chatId = testChatId('chat-external-quota');
 
     await runTurn(harness, { chatId, runId: testRunId('run-external-quota'), text: 'fail:quota' });
 
@@ -1283,7 +1287,7 @@ describe('the external agent run kind', () => {
    */
   it('should carry the reset a Claude usage_update reported onto a usage-limit stop', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-quota-reset';
+    const chatId = testChatId('chat-external-quota-reset');
     const resetsAt = Math.floor(Date.now() / 1000) + 3600;
 
     await runTurn(harness, { chatId, runId: testRunId('run-external-quota-reset'), text: 'fail:quota reset:soon' });
@@ -1309,7 +1313,7 @@ describe('the external agent run kind', () => {
    * reader being dead. */
   it('should drop a held reset once the agent reports the limit allowed again', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-quota-lifted';
+    const chatId = testChatId('chat-external-quota-lifted');
 
     await runTurn(harness, { chatId, runId: testRunId('run-quota-lifted-1'), text: 'fail:quota reset:soon' });
     expect(JSON.stringify(await readLog(harness.workspaceRoot, chatId))).toContain('"window":"five_hour"');
@@ -1324,7 +1328,7 @@ describe('the external agent run kind', () => {
    * card rendered, which is the same round trip into the same limit. */
   it('should ignore a reported reset that has already passed', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-quota-past';
+    const chatId = testChatId('chat-external-quota-past');
 
     await runTurn(harness, { chatId, runId: testRunId('run-quota-past-1'), text: 'fail:quota reset:soon' });
     expect(JSON.stringify(await readLog(harness.workspaceRoot, chatId))).toContain('"window":"five_hour"');
@@ -1342,7 +1346,7 @@ describe('the external agent run kind', () => {
    */
   it('should leave a held reset off a limit only a new chat clears', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-context-reset';
+    const chatId = testChatId('chat-external-context-reset');
 
     await runTurn(harness, { chatId, runId: testRunId('run-context-reset-1'), text: 'fail:quota reset:soon' });
     expect(JSON.stringify(await readLog(harness.workspaceRoot, chatId))).toContain('"window":"five_hour"');
@@ -1364,7 +1368,7 @@ describe('the external agent run kind', () => {
    * snapshot beside the AIR failure, in minutes rather than window names. */
   it("should carry the Codex adapter's snapshot reset, named as a window", async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-quota-codex';
+    const chatId = testChatId('chat-external-quota-codex');
     const resetsAt = Math.floor(Date.now() / 1000) + 3600;
 
     await runTurn(harness, { chatId, runId: testRunId('run-external-quota-codex'), text: 'fail:quota reset:codex' });
@@ -1381,7 +1385,7 @@ describe('the external agent run kind', () => {
 
   it('should keep the retry action the agent offered for a rate limit', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-rate';
+    const chatId = testChatId('chat-external-rate');
 
     await runTurn(harness, { chatId, runId: testRunId('run-external-rate'), text: 'fail:rate' });
 
@@ -1403,7 +1407,7 @@ describe('the external agent run kind', () => {
    */
   it('should continue a retryable stop on the remembered session instead of replaying the turn', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-resume-retry';
+    const chatId = testChatId('chat-external-resume-retry');
 
     await runTurn(harness, { chatId, runId: testRunId('run-external-resume-retry'), text: 'fail:rate noask' });
     await harness.launcher.execute({
@@ -1440,7 +1444,7 @@ describe('the external agent run kind', () => {
    */
   it('should continue a resume whose own attempt a restart cut short, from the abandonment', async () => {
     const { launcher, workspaceRoot, frames } = await startHarness();
-    const chatId = 'chat-external-stale-stop';
+    const chatId = testChatId('chat-external-stale-stop');
     const runId = testRunId('run-external-stale-stop');
     await mkdir(join(workspaceRoot, '.tau', 'chats', chatId), { recursive: true });
     const base = { version: 1, leaderEpoch: 'epoch-before-restart', recordedAt: new Date(0).toISOString(), runId };
@@ -1505,7 +1509,7 @@ describe('the external agent run kind', () => {
    * Try again meets the same refusal, so it is typed for Switch model. */
   it('should record a provider model refusal as a typed model-unavailable stop in its own words', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-model';
+    const chatId = testChatId('chat-external-model');
 
     await runTurn(harness, { chatId, runId: testRunId('run-external-model'), text: 'fail:model' });
 
@@ -1523,7 +1527,7 @@ describe('the external agent run kind', () => {
 
   it("should carry an unclassified failure's stderr as diagnostics, not as its message", async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-crash';
+    const chatId = testChatId('chat-external-crash');
 
     await runTurn(harness, { chatId, runId: testRunId('run-external-crash'), text: 'crash' });
 
@@ -1548,7 +1552,7 @@ describe('the external agent run kind', () => {
    * must therefore report turn 2, not the session. */
   it('stamps each turn its own share of the running totals the agent reports', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-usage-delta';
+    const chatId = testChatId('chat-external-usage-delta');
 
     await runTurn(harness, { chatId, runId: testRunId('run-usage-1'), text: 'noask' });
     await runTurn(harness, { chatId, runId: testRunId('run-usage-2'), text: 'noask' });
@@ -1569,7 +1573,7 @@ describe('the external agent run kind', () => {
    * rather than replaying the model Tau last asked for. */
   it('follows the agent onto the model it moved its own session to, and keeps the title it chose', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-external-switch';
+    const chatId = testChatId('chat-external-switch');
 
     await runTurn(harness, { chatId, runId: testRunId('run-switch-1'), text: 'updates switch noask' });
 
@@ -1597,7 +1601,7 @@ describe('the external agent run kind', () => {
    * composer happens to be showing when it renders (V6). */
   it('names the agent that asked on the durable interrupt record', async () => {
     const { launcher, workspaceRoot } = await startHarness();
-    const chatId = 'chat-external-attribution';
+    const chatId = testChatId('chat-external-attribution');
     const runId = testRunId('run-external-attribution');
 
     await launcher.execute({
@@ -1643,7 +1647,7 @@ describe('the external agent run kind', () => {
         commandId: testCommandId('cmd-1'),
         payload: {
           trigger: 'submit',
-          chatId: 'chat-external-missing',
+          chatId: testChatId('chat-external-missing'),
           runId: testRunId('run-external-missing'),
           message: { id: 'user-1', role: 'user', content: 'hello' },
           config: { agent: { kind: 'acp', id: 'gemini' }, systemPrompt: '', toolChoice: 'auto' },
@@ -2284,7 +2288,7 @@ describe('one ACP session per chat', () => {
 
   it('persists session presentation reported between turns without reopening the run', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-late-session-state';
+    const chatId = testChatId('chat-late-session-state');
 
     await runTurn(harness, { chatId, runId: testRunId('run-late-session-state'), text: 'late-state noask' });
     await until(
@@ -2348,7 +2352,7 @@ describe('one ACP session per chat', () => {
 
   it('runs two turns of a chat through one session, with no workspace copy', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-continuity';
+    const chatId = testChatId('chat-continuity');
 
     await runTurn(harness, { chatId, runId: testRunId('run-c1'), text: 'first noask' });
     await runTurn(harness, { chatId, runId: testRunId('run-c2'), text: 'second noask' });
@@ -2381,7 +2385,7 @@ describe('one ACP session per chat', () => {
 
   it('resumes after an idle eviction without replaying history into the log', async () => {
     const harness = await startHarness({ idleTimeout: 50 });
-    const chatId = 'chat-cold-start';
+    const chatId = testChatId('chat-cold-start');
 
     await runTurn(harness, { chatId, runId: testRunId('run-cold-1'), text: 'first noask' });
     await until(async () => sent(harness.frames, 'session/close') === 1, 'the idle eviction');
@@ -2408,7 +2412,7 @@ describe('one ACP session per chat', () => {
     const harness = await startHarness({
       mcp: { expiresAt: () => new Date(Date.now() + acpCapabilityRenewalMargin / 2).toISOString() },
     });
-    const chatId = 'chat-capability-lapse';
+    const chatId = testChatId('chat-capability-lapse');
 
     await runTurn(harness, { chatId, runId: testRunId('run-cap-1'), text: 'first noask' });
     await runTurn(harness, { chatId, runId: testRunId('run-cap-2'), text: 'second noask' });
@@ -2420,7 +2424,7 @@ describe('one ACP session per chat', () => {
 
   it('refuses to open a session while the MCP endpoint has no url yet', async () => {
     const harness = await startHarness({ mcp: { url: '' } });
-    const chatId = 'chat-mcp-unbound';
+    const chatId = testChatId('chat-mcp-unbound');
 
     await runTurn(harness, { chatId, runId: testRunId('run-unbound'), text: 'first noask' });
 
@@ -2434,18 +2438,18 @@ describe('one ACP session per chat', () => {
   it('closes the vendor session on relinquish and on host close', async () => {
     const harness = await startHarness();
 
-    await runTurn(harness, { chatId: 'chat-relinquish', runId: testRunId('run-r1'), text: 'first noask' });
-    await harness.launcher.host.relinquish('chat-relinquish');
+    await runTurn(harness, { chatId: testChatId('chat-relinquish'), runId: testRunId('run-r1'), text: 'first noask' });
+    await harness.launcher.host.relinquish(testChatId('chat-relinquish'));
     expect(sent(harness.frames, 'session/close')).toBe(1);
 
-    await runTurn(harness, { chatId: 'chat-host-close', runId: testRunId('run-r2'), text: 'first noask' });
+    await runTurn(harness, { chatId: testChatId('chat-host-close'), runId: testRunId('run-r2'), text: 'first noask' });
     await harness.launcher.close();
     expect(sent(harness.frames, 'session/close')).toBe(2);
   }, 90_000);
 
   it('serves Tau MCP to the second turn under the capability the session was opened with', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-mcp-twice';
+    const chatId = testChatId('chat-mcp-twice');
 
     await runTurn(harness, { chatId, runId: testRunId('run-m1'), text: 'noask mcp' });
     await runTurn(harness, { chatId, runId: testRunId('run-m2'), text: 'noask mcp' });
@@ -2485,7 +2489,7 @@ describe('one ACP session per chat', () => {
       },
     };
     const harness = await startHarness({ mcpRegistry });
-    const chatId = 'chat-mcp-arrange-conflict';
+    const chatId = testChatId('chat-mcp-arrange-conflict');
 
     await runTurn(harness, { chatId, runId: testRunId('run-arrange-conflict'), text: 'noask mcp-arrange-conflict' });
 
@@ -2525,7 +2529,7 @@ describe('one ACP session per chat', () => {
 
   it('gives a second agent in the same chat its own session', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-agent-switch';
+    const chatId = testChatId('chat-agent-switch');
 
     await runTurn(harness, { chatId, runId: testRunId('run-s1'), text: 'first noask' });
     await runTurn(harness, { chatId, runId: testRunId('run-s2'), text: 'second noask', agentId: 'claude' });
@@ -2618,14 +2622,14 @@ describe('restoring a session a cold start lost', () => {
   it('retains the cumulative usage baseline when a new port restores the session', async () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-restored-usage-'));
     roots.push(workspaceRoot);
-    const chat = durableChat('chat-restored-usage');
+    const chat = durableChat(testChatId('chat-restored-usage'));
 
     const first = createAcpExternalAgentPort({ agents: [fakeAgent], workspaceRoot });
     await first.run(chat.turn('run-1', 'noask'));
-    await first.closeChat?.('chat-restored-usage');
+    await first.closeChat?.(testChatId('chat-restored-usage'));
     const restored = createAcpExternalAgentPort({ agents: [fakeAgent], workspaceRoot });
     await restored.run(chat.turn('run-2', 'noask'));
-    await restored.closeChat?.('chat-restored-usage');
+    await restored.closeChat?.(testChatId('chat-restored-usage'));
 
     expect(usageOf(chat.eventsOf('run-2')).at(-1)).toMatchObject({ input: 1200, output: 300, totalTokens: 1500 });
   }, 30_000);
@@ -2639,11 +2643,11 @@ describe('restoring a session a cold start lost', () => {
       workspaceRoot,
       onFrame: (frame) => frames.push(frame),
     });
-    const early = durableChat('chat-prewarm-early');
+    const early = durableChat(testChatId('chat-prewarm-early'));
     await port.prewarm?.({
       agentId: 'codex',
       agent: { kind: 'acp', id: 'codex' },
-      chatId: 'chat-prewarm-early',
+      chatId: testChatId('chat-prewarm-early'),
       history: [],
     });
     /* The turn lands before the prewarm's `session/new` answers: it is held, then prompted on that session. */
@@ -2652,11 +2656,11 @@ describe('restoring a session a cold start lost', () => {
     expect(sent(frames, 'session/new')).toBe(1);
     expect(sent(frames, 'session/prompt')).toBe(1);
 
-    const late = durableChat('chat-prewarm-late');
+    const late = durableChat(testChatId('chat-prewarm-late'));
     await port.prewarm?.({
       agentId: 'codex',
       agent: { kind: 'acp', id: 'codex' },
-      chatId: 'chat-prewarm-late',
+      chatId: testChatId('chat-prewarm-late'),
       history: [],
     });
     await until(async () => sent(frames, 'session/new') === 2, 'the prewarmed session to open');
@@ -2665,8 +2669,8 @@ describe('restoring a session a cold start lost', () => {
     expect(sent(frames, 'session/new')).toBe(2);
     expect(sent(frames, 'session/prompt')).toBe(2);
     expect(typeof late.markers.at(-1)?.['acpSessionId']).toBe('string');
-    await port.closeChat?.('chat-prewarm-early');
-    await port.closeChat?.('chat-prewarm-late');
+    await port.closeChat?.(testChatId('chat-prewarm-early'));
+    await port.closeChat?.(testChatId('chat-prewarm-late'));
   }, 30_000);
 
   it.each([
@@ -2685,11 +2689,11 @@ describe('restoring a session a cold start lost', () => {
         workspaceRoot,
         onFrame: (frame) => frames.push(frame),
       });
-      const prewarm = async (chatId: string): Promise<void> =>
+      const prewarm = async (chatId: ChatId): Promise<void> =>
         port.prewarm?.({ agentId: 'codex', agent: { kind: 'acp', id: 'codex' }, chatId, history: [] });
       if (mode === 'auth-required') {
         /* The prewarm's own open learns it: the adapter refuses `session/new` and the prewarm closes. */
-        await prewarm('chat-auth-a');
+        await prewarm(testChatId('chat-auth-a'));
         await until(
           async () => frames.some((frame) => frame.direction === 'agent->client' && frame.frame.includes('-32000')),
           'the adapter to refuse the session',
@@ -2700,19 +2704,21 @@ describe('restoring a session a cold start lost', () => {
         });
       } else {
         /* `session/new` succeeds, so only a turn learns it: its prompt is refused. */
-        await expect(port.run(durableChat('chat-auth-a').turn(testRunId('run-auth'), 'noask'))).rejects.toMatchObject({
+        await expect(
+          port.run(durableChat(testChatId('chat-auth-a')).turn(testRunId('run-auth'), 'noask')),
+        ).rejects.toMatchObject({
           code: 'EXTERNAL_AGENT_AUTH_REQUIRED',
         });
       }
       const initialized = sent(frames, 'initialize');
-      await prewarm('chat-auth-b');
+      await prewarm(testChatId('chat-auth-b'));
       await new Promise((resolve) => {
         setTimeout(resolve, 300);
       });
       /* No adapter process was started for the later prewarms, and none asked to authenticate. */
       expect(sent(frames, 'initialize')).toBe(initialized);
       expect(sent(frames, 'authenticate')).toBe(0);
-      await port.closeChat?.('chat-auth-a');
+      await port.closeChat?.(testChatId('chat-auth-a'));
     },
     30_000,
   );
@@ -2756,7 +2762,7 @@ describe('restoring a session a cold start lost', () => {
     await port.run({
       agentId: 'codex',
       agent: { kind: 'acp', id: 'codex' },
-      chatId: 'chat-lost',
+      chatId: testChatId('chat-lost'),
       runId: testRunId('run-lost'),
       attempt: 1,
       message: { id: 'user-1', role: 'user', content: 'noask' },
@@ -2770,7 +2776,7 @@ describe('restoring a session a cold start lost', () => {
       remember: async () => undefined,
       approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
     });
-    await port.closeChat?.('chat-lost');
+    await port.closeChat?.(testChatId('chat-lost'));
 
     /* Never a silent fresh start: exactly one durable note says the context is gone. */
     const notes = appended.filter(
@@ -2819,7 +2825,7 @@ const resourceText = (frame: string | undefined, uri: string): string | undefine
 };
 
 /** The chat's newest session record: what its next turn reads the vendor session from. */
-const sessionRecordIn = async (harness: Harness, chatId: string): Promise<Record<string, JsonValue> | undefined> => {
+const sessionRecordIn = async (harness: Harness, chatId: ChatId): Promise<Record<string, JsonValue> | undefined> => {
   const events = await readLog(harness.workspaceRoot, chatId);
   const remembered = events.findLast(
     (event) =>
@@ -2839,9 +2845,9 @@ describe('authentication, initialize and prompt content', () => {
     };
     const harness = await startHarness({ agents: [loggedOut] });
 
-    await runTurn(harness, { chatId: 'chat-auth', runId: testRunId('run-auth'), text: 'noask' });
+    await runTurn(harness, { chatId: testChatId('chat-auth'), runId: testRunId('run-auth'), text: 'noask' });
 
-    const events = await readLog(harness.workspaceRoot, 'chat-auth');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-auth'));
     expect(eventsOfType(events, 'run.lifecycle').at(-1)).toMatchObject({
       state: 'failed',
       detail: { code: 'EXTERNAL_AGENT_AUTH_REQUIRED' },
@@ -2894,13 +2900,13 @@ describe('authentication, initialize and prompt content', () => {
     const harness = await startHarness({ agents: [claude] });
 
     await runTurn(harness, {
-      chatId: 'chat-claude-auth',
+      chatId: testChatId('chat-claude-auth'),
       runId: testRunId('run-claude-auth'),
       text: 'noask',
       agentId: 'claude',
     });
 
-    const events = await readLog(harness.workspaceRoot, 'chat-claude-auth');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-claude-auth'));
     expect(eventsOfType(events, 'run.lifecycle').at(-1)).toMatchObject({
       state: 'failed',
       detail: { code: 'EXTERNAL_AGENT_AUTH_REQUIRED' },
@@ -2928,13 +2934,13 @@ describe('authentication, initialize and prompt content', () => {
     const harness = await startHarness({ agents: [claude] });
 
     await runTurn(harness, {
-      chatId: 'chat-claude-terminal-auth',
+      chatId: testChatId('chat-claude-terminal-auth'),
       runId: testRunId('run-claude-terminal-auth'),
       text: 'noask',
       agentId: 'claude',
     });
 
-    const events = await readLog(harness.workspaceRoot, 'chat-claude-terminal-auth');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-claude-terminal-auth'));
     expect(eventsOfType(events, 'run.lifecycle').at(-1)).toMatchObject({
       state: 'failed',
       detail: { code: 'EXTERNAL_AGENT_AUTH_REQUIRED' },
@@ -2961,11 +2967,11 @@ describe('authentication, initialize and prompt content', () => {
   it('should refuse a raw secret form before SDK normalization can create a plaintext question record', async () => {
     const harness = await startHarness();
     await runTurn(harness, {
-      chatId: 'chat-secret-ask',
+      chatId: testChatId('chat-secret-ask'),
       runId: testRunId('run-secret-ask'),
       text: 'ask-secret-form noask',
     });
-    const events = await readLog(harness.workspaceRoot, 'chat-secret-ask');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-secret-ask'));
     expect(JSON.stringify(events)).toContain(String.raw`ask-secret-form: {\"action\":\"decline\"}`);
     await expect(
       readFile(join(harness.workspaceRoot, '.tau', 'chats', 'chat-secret-ask', 'questions.v2.yaml'), 'utf8'),
@@ -3003,7 +3009,7 @@ describe('authentication, initialize and prompt content', () => {
       }
     };
     await Promise.all([
-      runTurn(harness, { chatId: 'chat-ask', runId: testRunId('run-ask'), text: 'ask-form noask' }),
+      runTurn(harness, { chatId: testChatId('chat-ask'), runId: testRunId('run-ask'), text: 'ask-form noask' }),
       answerWhenAsked(),
     ]);
 
@@ -3015,7 +3021,7 @@ describe('authentication, initialize and prompt content', () => {
       questions: [{ id: 'question_0', header: 'Material', recommended: 0, allowsText: true }],
       resolution: { outcome: 'answered' },
     });
-    const events = await readLog(harness.workspaceRoot, 'chat-ask');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-ask'));
     expect(JSON.stringify(events)).toContain(String.raw`ask-form: accept {\"question_0\":\"PLA\"}`);
     expect(lifecycleOf(events).at(-1)).toBe('completed');
   }, 30_000);
@@ -3023,9 +3029,9 @@ describe('authentication, initialize and prompt content', () => {
   it('records a url elicitation as a durable login, resolves it, and finishes the turn', async () => {
     const harness = await startHarness();
 
-    await runTurn(harness, { chatId: 'chat-login', runId: testRunId('run-login'), text: 'login noask' });
+    await runTurn(harness, { chatId: testChatId('chat-login'), runId: testRunId('run-login'), text: 'login noask' });
 
-    const events = await readLog(harness.workspaceRoot, 'chat-login');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-login'));
     const interrupts = eventsOfType(events, 'interrupt.recorded');
     expect(interrupts[0]).toMatchObject({
       phase: 'requested',
@@ -3047,12 +3053,12 @@ describe('authentication, initialize and prompt content', () => {
     const harness = await startHarness();
 
     await runTurn(harness, {
-      chatId: 'chat-login-unsafe',
+      chatId: testChatId('chat-login-unsafe'),
       runId: testRunId('run-login-unsafe'),
       text: 'login unsafe noask',
     });
 
-    const events = await readLog(harness.workspaceRoot, 'chat-login-unsafe');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-login-unsafe'));
     const requested = eventsOfType(events, 'interrupt.recorded').at(0);
     /* One guard at the writer, because three surfaces render this record as a
      * link (banner, CLI, TUI). The code and the agent's own message survive:
@@ -3068,9 +3074,9 @@ describe('authentication, initialize and prompt content', () => {
     const future: AcpAdapter = { ...fakeAgent, spawnEnv: { TAU_FAKE_AGENT_MODE: 'protocol-2' } };
     const harness = await startHarness({ agents: [future] });
 
-    await runTurn(harness, { chatId: 'chat-version', runId: testRunId('run-version'), text: 'noask' });
+    await runTurn(harness, { chatId: testChatId('chat-version'), runId: testRunId('run-version'), text: 'noask' });
 
-    const events = await readLog(harness.workspaceRoot, 'chat-version');
+    const events = await readLog(harness.workspaceRoot, testChatId('chat-version'));
     expect(eventsOfType(events, 'run.lifecycle').at(-1)).toMatchObject({
       state: 'failed',
       detail: { code: 'EXTERNAL_AGENT_UNAVAILABLE' },
@@ -3095,7 +3101,12 @@ describe('authentication, initialize and prompt content', () => {
       snapshot: { files: ['main.ts'] },
     };
 
-    await runTurn(harness, { chatId: 'chat-person', runId: testRunId('run-person-1'), text: 'noask', config });
+    await runTurn(harness, {
+      chatId: testChatId('chat-person'),
+      runId: testRunId('run-person-1'),
+      text: 'noask',
+      config,
+    });
 
     const [first] = promptFrames(harness.frames);
     expect(first).toContain('tau://snapshot');
@@ -3125,8 +3136,18 @@ describe('authentication, initialize and prompt content', () => {
       },
     };
 
-    await runTurn(harness, { chatId: 'chat-context', runId: testRunId('run-context-1'), text: 'noask', config });
-    await runTurn(harness, { chatId: 'chat-context', runId: testRunId('run-context-2'), text: 'second noask', config });
+    await runTurn(harness, {
+      chatId: testChatId('chat-context'),
+      runId: testRunId('run-context-1'),
+      text: 'noask',
+      config,
+    });
+    await runTurn(harness, {
+      chatId: testChatId('chat-context'),
+      runId: testRunId('run-context-2'),
+      text: 'second noask',
+      config,
+    });
 
     const [first, second] = promptFrames(harness.frames);
     /* The user's words lead, so a vendor titles its mirrored thread from them. */
@@ -3175,7 +3196,7 @@ describe('authentication, initialize and prompt content', () => {
 
     it('should send the block last and the digest on the first prompt of a fresh session, and never again', async () => {
       const harness = await startHarness();
-      const chatId = 'chat-style-fresh';
+      const chatId = testChatId('chat-style-fresh');
 
       await runTurn(harness, { chatId, runId: testRunId('run-style-fresh-1'), text: 'noask', config: context });
       await runTurn(harness, { chatId, runId: testRunId('run-style-fresh-2'), text: 'second noask', config: context });
@@ -3211,7 +3232,7 @@ describe('authentication, initialize and prompt content', () => {
         createId: () => randomUUID(),
         onFrame: (frame) => frames.push(frame),
       });
-      const chatId = 'chat-style-later';
+      const chatId = testChatId('chat-style-later');
       let record: Record<string, JsonValue> = { agentId: 'codex' };
       const turn = async (runId: string, text: string, state: Record<string, JsonValue>) =>
         port.run({
@@ -3252,7 +3273,7 @@ describe('authentication, initialize and prompt content', () => {
 
     it('should not send the block again to a session resumed after an idle eviction', async () => {
       const harness = await startHarness({ idleTimeout: 50 });
-      const chatId = 'chat-style-resumed';
+      const chatId = testChatId('chat-style-resumed');
 
       await runTurn(harness, { chatId, runId: testRunId('run-style-resumed-1'), text: 'noask', config: context });
       await until(async () => sent(harness.frames, 'session/close') === 1, 'the idle eviction');
@@ -3293,7 +3314,7 @@ describe('authentication, initialize and prompt content', () => {
       await port.run({
         agentId: 'codex',
         agent: { kind: 'acp', id: 'codex' },
-        chatId: 'chat-style-lost',
+        chatId: testChatId('chat-style-lost'),
         runId: testRunId('run-style-lost'),
         attempt: 1,
         message: { id: 'user-1', role: 'user', content: 'noask' },
@@ -3307,7 +3328,7 @@ describe('authentication, initialize and prompt content', () => {
         },
         approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
       });
-      await port.closeChat?.('chat-style-lost');
+      await port.closeChat?.(testChatId('chat-style-lost'));
 
       const [prompt] = promptFrames(frames);
       expect(resourcesOf(prompt)).toEqual(['tau://agent-guidance', 'tau://reply-style']);
@@ -3321,7 +3342,7 @@ describe('authentication, initialize and prompt content', () => {
       // eslint-disable-next-line @typescript-eslint/naming-convention -- environment variables keep their wire names
       const textOnly: AcpAdapter = { ...fakeAgent, spawnEnv: { TAU_FAKE_AGENT_MODE: 'text-only' } };
       const harness = await startHarness({ agents: [textOnly] });
-      const chatId = 'chat-style-text';
+      const chatId = testChatId('chat-style-text');
 
       await runTurn(harness, { chatId, runId: testRunId('run-style-text-1'), text: 'noask', config: context });
       await runTurn(harness, { chatId, runId: testRunId('run-style-text-2'), text: 'second noask', config: context });
@@ -3342,7 +3363,7 @@ describe('authentication, initialize and prompt content', () => {
    */
   it('gives the agent the chat turns its session has not seen, from Tau or another device', async () => {
     const harness = await startHarness();
-    const chatId = 'chat-handoff';
+    const chatId = testChatId('chat-handoff');
     const segments = join(harness.workspaceRoot, '.tau', 'chats', chatId, 'events');
     await mkdir(segments, { recursive: true });
     const phoneRows = (turns: ReadonlyArray<readonly [string, string, string]>): string =>
@@ -3407,7 +3428,7 @@ describe('authentication, initialize and prompt content', () => {
     const harness = await startHarness({ agents: [textOnly] });
 
     await runTurn(harness, {
-      chatId: 'chat-text-context',
+      chatId: testChatId('chat-text-context'),
       runId: testRunId('run-text-context'),
       text: 'noask',
       config: {
@@ -3433,13 +3454,13 @@ describe('authentication, initialize and prompt content', () => {
     const config = { contextPayload: { memory: { 'AGENTS.md': instructions } } };
 
     await runTurn(harness, {
-      chatId: 'chat-memory-only',
+      chatId: testChatId('chat-memory-only'),
       runId: testRunId('run-memory-only-1'),
       text: 'noask',
       config,
     });
     await runTurn(harness, {
-      chatId: 'chat-memory-only',
+      chatId: testChatId('chat-memory-only'),
       runId: testRunId('run-memory-only-2'),
       text: 'second noask',
       config,
@@ -3473,7 +3494,7 @@ describe('authentication, initialize and prompt content', () => {
     const turn: ExternalAgentTurn & { readonly root: string } = {
       agentId: fakeAgent.id,
       agent: { kind: 'acp', id: fakeAgent.id },
-      chatId: 'chat-placed',
+      chatId: testChatId('chat-placed'),
       runId: testRunId('run-placed'),
       attempt: 1,
       root: placedRoot,
@@ -3486,7 +3507,7 @@ describe('authentication, initialize and prompt content', () => {
     };
 
     await port.run(turn);
-    await port.closeChat?.('chat-placed');
+    await port.closeChat?.(testChatId('chat-placed'));
 
     const opened = frames.find(
       (frame) => frame.direction === 'client->agent' && frame.frame.includes('"method":"session/new"'),
@@ -3508,7 +3529,7 @@ describe('authentication, initialize and prompt content', () => {
     await port.run({
       agentId: fakeAgent.id,
       agent: { kind: 'acp', id: fakeAgent.id },
-      chatId: 'chat-resource',
+      chatId: testChatId('chat-resource'),
       runId: testRunId('run-resource'),
       attempt: 1,
       message: {
@@ -3527,7 +3548,7 @@ describe('authentication, initialize and prompt content', () => {
       remember: async () => undefined,
       approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
     });
-    await port.closeChat?.('chat-resource');
+    await port.closeChat?.(testChatId('chat-resource'));
 
     expect(promptFrames(frames).at(-1)).toContain('tau://attachment/brief');
     expect(promptFrames(frames).at(-1)).toContain('# Brief');
@@ -3540,7 +3561,7 @@ describe('authentication, initialize and prompt content', () => {
     const imageTurn = (agent: AcpAdapter): Parameters<ReturnType<typeof createAcpExternalAgentPort>['run']>[0] => ({
       agentId: agent.id,
       agent: { kind: 'acp', id: agent.id },
-      chatId: 'chat-image',
+      chatId: testChatId('chat-image'),
       runId: testRunId('run-image'),
       attempt: 1,
       message: {
@@ -3569,7 +3590,7 @@ describe('authentication, initialize and prompt content', () => {
       code: 'EXTERNAL_AGENT_CONTENT_UNSUPPORTED',
     });
     expect(promptFrames(frames)).toEqual([]);
-    await blind.closeChat?.('chat-image');
+    await blind.closeChat?.(testChatId('chat-image'));
 
     // eslint-disable-next-line @typescript-eslint/naming-convention -- environment variables keep their wire names
     const seeing: AcpAdapter = { ...fakeAgent, spawnEnv: { TAU_FAKE_AGENT_MODE: 'images' } };
@@ -3579,7 +3600,7 @@ describe('authentication, initialize and prompt content', () => {
       onFrame: (frame) => frames.push(frame),
     });
     await sighted.run(imageTurn(seeing));
-    await sighted.closeChat?.('chat-image');
+    await sighted.closeChat?.(testChatId('chat-image'));
 
     expect(promptFrames(frames).at(-1)).toContain('iVBORw0KGgo=');
   }, 60_000);
@@ -3595,7 +3616,7 @@ describe('authentication, initialize and prompt content', () => {
       port.run({
         agentId: seeing.id,
         agent: { kind: 'acp', id: seeing.id },
-        chatId: 'chat-mixed-media',
+        chatId: testChatId('chat-mixed-media'),
         runId: testRunId('run-mixed-media'),
         attempt: 1,
         message: {
@@ -3614,7 +3635,7 @@ describe('authentication, initialize and prompt content', () => {
         approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
       }),
     ).rejects.toMatchObject({ code: 'EXTERNAL_AGENT_CONTENT_UNSUPPORTED' });
-    await port.closeChat?.('chat-mixed-media');
+    await port.closeChat?.(testChatId('chat-mixed-media'));
   }, 60_000);
 });
 
@@ -3686,7 +3707,7 @@ describe('external turns through the revision port', () => {
     const harness = await startHarness({ revisions: true });
 
     await runTurn(harness, {
-      chatId: 'chat-rev-direct',
+      chatId: testChatId('chat-rev-direct'),
       runId: testRunId('run-rev-direct'),
       text: 'noask direct turn',
     });
@@ -3724,7 +3745,7 @@ describe('external turns through the revision port', () => {
     'refuses a missing persisted checkout instead of main (previous turn: %s)',
     async (previousTurn) => {
       const harness = await startHarness({ revisions: true });
-      const chatId = 'chat-selected';
+      const chatId = testChatId('chat-selected');
       if (previousTurn) {
         await runTurn(harness, { chatId, runId: testRunId('run-prior'), text: 'noask original branch' });
         await until(async () => harness.settlements.length > 0, 'prior turn settlement');
@@ -3761,7 +3782,7 @@ describe('external turns through the revision port', () => {
     const harness = await startHarness({ revisions: true });
 
     await runTurn(harness, {
-      chatId: 'chat-rev-second',
+      chatId: testChatId('chat-rev-second'),
       runId: testRunId('run-rev-second-1'),
       text: 'noask first turn',
     });
@@ -3770,7 +3791,7 @@ describe('external turns through the revision port', () => {
     expect(first?.tree.get('hello.txt')).toBe('noask first turn');
 
     await runTurn(harness, {
-      chatId: 'chat-rev-second',
+      chatId: testChatId('chat-rev-second'),
       runId: testRunId('run-rev-second-2'),
       text: 'noask second turn',
     });
@@ -3968,10 +3989,10 @@ describe('ACP session ownership', () => {
       onFrame: (frame) => frames.push(frame),
     });
     const chats = Array.from({ length: acpLiveSessionLimit + 1 }, (_, index) =>
-      durableChat(`chat-limit-${String(index)}`),
+      durableChat(testChatId(`chat-limit-${String(index)}`)),
     );
     closers.push(async () => {
-      await Promise.all(chats.map(async (_, index) => port.closeChat?.(`chat-limit-${String(index)}`)));
+      await Promise.all(chats.map(async (_, index) => port.closeChat?.(testChatId(`chat-limit-${String(index)}`))));
     });
     const controllers = chats.map(() => new AbortController());
     const runs = chats.map(async (chat, index) =>
@@ -3999,8 +4020,8 @@ describe('ACP session ownership', () => {
       workspaceRoot,
       onFrame: (frame) => frames.push(frame),
     });
-    closers.push(async () => port.closeChat?.('chat-lent'));
-    const chat = durableChat('chat-lent');
+    closers.push(async () => port.closeChat?.(testChatId('chat-lent')));
+    const chat = durableChat(testChatId('chat-lent'));
     const controller = new AbortController();
     const first = settleQuietly(port.run(chat.turn('run-1', 'slow', controller.signal)));
     await until(async () => sent(frames, 'session/prompt') === 1, 'the first turn prompting');
@@ -4030,7 +4051,7 @@ describe('ACP session ownership', () => {
         }
       },
     });
-    const chat = durableChat('chat-closing-key');
+    const chat = durableChat(testChatId('chat-closing-key'));
     const cancelFirst = new AbortController();
     const first = port.run(chat.turn('run-1', 'noask', cancelFirst.signal));
     /* Booted, SIGTERM handler installed, and its initialize unanswered. */
@@ -4063,7 +4084,7 @@ describe('ACP session ownership', () => {
       onFrame: (frame) => frames.push(frame),
     });
     const controller = new AbortController();
-    const run = port.run(durableChat('chat-cancel-open').turn('run-1', 'noask', controller.signal));
+    const run = port.run(durableChat(testChatId('chat-cancel-open')).turn('run-1', 'noask', controller.signal));
     await until(async () => (await pidCount(pids)) === 2 && sent(frames, 'initialize') === 1, 'the open');
     controller.abort();
     await expect(run).rejects.toBeDefined();
@@ -4079,11 +4100,11 @@ describe('ACP session ownership', () => {
     roots.push(workspaceRoot);
     const { adapter, pids } = await trackedAdapter('grandchild');
     const port = createAcpExternalAgentPort({ agents: [adapter], workspaceRoot });
-    await port.run(durableChat('chat-close-group').turn('run-1', 'noask'));
+    await port.run(durableChat(testChatId('chat-close-group')).turn('run-1', 'noask'));
     const alive = await recordedPids(pids);
     expect(alive.every((pid) => isAlive(pid))).toBe(true);
 
-    await port.closeChat?.('chat-close-group');
+    await port.closeChat?.(testChatId('chat-close-group'));
 
     await until(async () => allExited(pids), 'the whole group to die', {
       budget: 10_000,
@@ -4098,7 +4119,7 @@ describe('ACP session ownership', () => {
     const gates = await mkdtemp(join(tmpdir(), 'tau-acp-gate-'));
     roots.push(gates);
     const gate = join(gates, 'go');
-    const chatId = 'chat-capability-expiry';
+    const chatId = testChatId('chat-capability-expiry');
     await harness.launcher.execute({
       type: 'start',
       commandId: testCommandId('cmd-start'),
@@ -4132,8 +4153,8 @@ describe('ACP session ownership', () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-record-'));
     roots.push(workspaceRoot);
     const port = createAcpExternalAgentPort({ agents: [fakeAgent], workspaceRoot });
-    closers.push(async () => port.closeChat?.('chat-record'));
-    const chat = durableChat('chat-record');
+    closers.push(async () => port.closeChat?.(testChatId('chat-record')));
+    const chat = durableChat(testChatId('chat-record'));
 
     await port.run(chat.turn('run-1', 'noask'));
     await port.run(chat.turn('run-2', 'noask'));
@@ -4154,12 +4175,12 @@ describe('ACP session ownership', () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-usage-evicted-'));
     roots.push(workspaceRoot);
     const port = createAcpExternalAgentPort({ agents: [fakeAgent], workspaceRoot });
-    closers.push(async () => port.closeChat?.('chat-usage-evicted'));
-    const chat = durableChat('chat-usage-evicted');
+    closers.push(async () => port.closeChat?.(testChatId('chat-usage-evicted')));
+    const chat = durableChat(testChatId('chat-usage-evicted'));
 
     await port.run(chat.turn('run-1', 'noask'));
     await port.run(chat.turn('run-2', 'noask'));
-    await port.closeChat?.('chat-usage-evicted');
+    await port.closeChat?.(testChatId('chat-usage-evicted'));
     await port.run(chat.turn('run-3', 'noask'));
 
     expect(usageOf(chat.eventsOf('run-3')).at(-1)).toMatchObject({ totalTokens: 1500 });
@@ -4171,11 +4192,11 @@ describe('ACP session ownership', () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-reset-evicted-'));
     roots.push(workspaceRoot);
     const port = createAcpExternalAgentPort({ agents: [fakeAgent], workspaceRoot });
-    closers.push(async () => port.closeChat?.('chat-reset-evicted'));
-    const chat = durableChat('chat-reset-evicted');
+    closers.push(async () => port.closeChat?.(testChatId('chat-reset-evicted')));
+    const chat = durableChat(testChatId('chat-reset-evicted'));
 
     await port.run(chat.turn('run-1', 'reset:soon noask'));
-    await port.closeChat?.('chat-reset-evicted');
+    await port.closeChat?.(testChatId('chat-reset-evicted'));
     const stopped = await port.run(chat.turn('run-2', 'fail:quota')).catch((error: unknown) => error);
 
     expect(stopped).toMatchObject({ code: 'EXTERNAL_AGENT_LIMIT_REACHED', details: { window: 'five_hour' } });
@@ -4185,13 +4206,13 @@ describe('ACP session ownership', () => {
   it('restores a held limit reset after a host restart', async () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-reset-restart-'));
     roots.push(workspaceRoot);
-    const chat = durableChat('chat-reset-restart');
+    const chat = durableChat(testChatId('chat-reset-restart'));
     const before = createAcpExternalAgentPort({ agents: [fakeAgent], workspaceRoot });
     await before.run(chat.turn('run-1', 'reset:soon noask'));
-    await before.closeChat?.('chat-reset-restart');
+    await before.closeChat?.(testChatId('chat-reset-restart'));
 
     const after = createAcpExternalAgentPort({ agents: [fakeAgent], workspaceRoot });
-    closers.push(async () => after.closeChat?.('chat-reset-restart'));
+    closers.push(async () => after.closeChat?.(testChatId('chat-reset-restart')));
     const stopped = await after.run(chat.turn('run-2', 'fail:quota')).catch((error: unknown) => error);
 
     expect(stopped).toMatchObject({ code: 'EXTERNAL_AGENT_LIMIT_REACHED', details: { window: 'five_hour' } });

@@ -27,7 +27,7 @@ import {
   normalizeImageAttachment,
   sniffAttachmentMediaType,
 } from '@taucad/agent-host/wire';
-import type { AttachmentTranscodePort } from '@taucad/agent-host/wire';
+import type { AttachmentTranscodePort, ChatId } from '@taucad/agent-host/wire';
 import { isRecord } from '@taucad/utils/schema';
 
 import type { HostRuntimeClient } from '#agent-tools.js';
@@ -165,7 +165,7 @@ const writeChatAttachment = async ({
   mimeType,
 }: {
   readonly workspaceRoot: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly mimeType: string;
 }): Promise<SavedChatAttachment> => {
@@ -206,7 +206,7 @@ const decodeBase64 = (data: string): Uint8Array<ArrayBuffer> | undefined => {
  */
 export const saveChatAttachment = async (input: {
   readonly workspaceRoot: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly data: string;
   readonly mimeType: string;
 }): Promise<SavedChatAttachment> => {
@@ -280,7 +280,7 @@ const filenameOf = (uri: string | undefined): string | undefined => {
  */
 export const createAcpMediaStore = (
   workspaceRoot: string,
-  chatId: string,
+  chatId: ChatId,
   transcoder?: AgentMediaTranscoder,
 ): ((events: readonly ExternalAgentLogEvent[]) => Promise<readonly ExternalAgentLogEvent[]>) => {
   /* The durable `file-ref` block (agent-host's `FileRefContentBlock`, validated by its strict schema). */

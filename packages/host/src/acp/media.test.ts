@@ -24,11 +24,12 @@ import type { TranscodeResult } from '@taucad/runtime/types';
 import { createAcpMediaStore, runtimeTranscodePort, saveChatAttachment } from '#acp/media.js';
 import type { AgentMediaTranscoder } from '#acp/media.js';
 import { createTurnProjection } from '#acp/session.js';
+import { testChatId } from '#wire-ids.fixture.js';
 
 /** A real 1×1 PNG, so the stored file is an image a viewer can open. */
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const pngPath = /^attachments\/[\da-f]{64}\.png$/u;
-const chatId = 'chat-media';
+const chatId = testChatId('chat-media');
 
 const roots: string[] = [];
 afterEach(async () => {

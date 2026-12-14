@@ -31,6 +31,7 @@ import {
 } from '#acp/acp-machine-schemas.js';
 import type { AcpSessionsContext, AcpSessionsEvent } from '#acp/acp-machine-schemas.js';
 import type { AcpFailure, AcpLend, AcpOpening, AcpSessionsAction, AcpTurnResult } from '#acp/acp-session.machine.js';
+import type { ChatId } from '@taucad/agent-host/wire';
 
 /** One turn asking for its chat's session. */
 export type AcpAcquire = {
@@ -38,7 +39,7 @@ export type AcpAcquire = {
   readonly requestId: string;
   /** `${agentId}:${chatId}`. */
   readonly key: string;
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly cwd: string;
   /** Stamped by the facade; no guard reads a clock (I27). */
   readonly at: number;
@@ -59,7 +60,7 @@ export type AcpWarmth = {
 export type AcpPrewarm = Omit<AcpAcquire, 'requestId' | 'lend'>;
 
 type SlotBase = {
-  readonly chatId: string;
+  readonly chatId: ChatId;
   readonly cwd: string;
   readonly capabilityExpiresAt?: number | undefined;
   /** Present on a prewarmed child until its first lend. */
@@ -126,7 +127,7 @@ export const acpSessionsIgnoredEvents = { acpSessions: [] } as const satisfies R
   Record<string, ReadonlyArray<readonly [state: string, eventType: string]>>
 >;
 
-const chatLive = (slots: Slots, chatId: string): boolean =>
+const chatLive = (slots: Slots, chatId: ChatId): boolean =>
   Object.values(slots).some(
     (slot) =>
       slot.chatId === chatId &&
@@ -250,7 +251,7 @@ const settled = (enq: Enqueue, requestId: string, outcome: AcpTurnResult): void 
 
 const cancelled: AcpFailure = { code: 'EXTERNAL_AGENT_CANCELLED', message: 'The external agent turn was cancelled.' };
 const failed: AcpFailure = { code: 'EXTERNAL_AGENT_FAILED', message: 'The external agent session ended unexpectedly.' };
-const chatRunLive = (chatId: string): AcpFailure => ({
+const chatRunLive = (chatId: ChatId): AcpFailure => ({
   code: 'CHAT_RUN_LIVE',
   message: `Chat ${chatId} already has an external agent turn in its session.`,
 });

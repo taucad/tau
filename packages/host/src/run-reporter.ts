@@ -1,7 +1,7 @@
 import { followChat } from '@taucad/agent-host';
 import type { AgentLogEvent, ChatLedger, ChatRead } from '@taucad/agent-host';
 import { commandPayloads } from '@taucad/agent-host/wire';
-import type { CommandAnswer, CommandVerb } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer, CommandVerb } from '@taucad/agent-host/wire';
 
 import type { HostControlOutbound, HostRunState } from '#host.schemas.js';
 
@@ -38,7 +38,7 @@ export type RunReporter = {
    * re-reports only the states the directory already holds, and the directory
    * keeps the newer `updatedAt`.
    */
-  watch(chatId: string): void;
+  watch(chatId: ChatId): void;
   /**
    * Re-send every state whose frame did not reach the relay.
    *
@@ -101,7 +101,7 @@ export const startRunReporter = (options: RunReporterOptions): RunReporter => {
   /** Chats named again while their follow was ending: followed once more, so a run admitted in its final read is not
    * dropped (W4.r2). */
   const again = new Set<string>();
-  const pump = async (chatId: string): Promise<void> => {
+  const pump = async (chatId: ChatId): Promise<void> => {
     /* A chat's pull ends once caught up and its current run is terminal, or it has none; the next command that names
      * the chat watches it again. */
     const until = (ledger: ChatLedger): boolean => {
@@ -128,7 +128,7 @@ export const startRunReporter = (options: RunReporterOptions): RunReporter => {
       }
     }
   };
-  const watch = (chatId: string): void => {
+  const watch = (chatId: ChatId): void => {
     if (watched.has(chatId)) {
       again.add(chatId);
       return;
@@ -174,7 +174,7 @@ export const startRunReporter = (options: RunReporterOptions): RunReporter => {
 export const chatToReport = (
   command: Readonly<{ type: string; payload?: unknown }>,
   answer: CommandAnswer,
-): string | undefined => {
+): ChatId | undefined => {
   if (answer.status === 'refused' || !Object.hasOwn(commandPayloads, command.type)) {
     return undefined;
   }

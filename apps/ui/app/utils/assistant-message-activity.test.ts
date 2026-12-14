@@ -143,8 +143,8 @@ describe('assistant message activity', () => {
   });
 
   it('uses the same semantic families for Tau-native and qualified ACP tools', () => {
-    expect(activityFamily(tool('tool-arrange_workbench'))).toBe('edit');
-    expect(activityFamily(dynamic({ nativeName: 'arrange_workbench' }))).toBe('edit');
+    expect(activityFamily(tool('tool-arrange_workbench'))).toBe('arrange');
+    expect(activityFamily(dynamic({ nativeName: 'arrange_workbench' }))).toBe('arrange');
     expect(activityFamily(tool('tool-install_packages'))).toBe('packages');
     expect(activityFamily(dynamic({ nativeName: 'install_packages' }))).toBe('packages');
     expect(activityFamily(tool('tool-history'))).toBe('history');
@@ -160,6 +160,18 @@ describe('assistant message activity', () => {
         dynamic({ nativeName: 'test_model' }),
       ]),
     ).toBe('Rendered models, captured images, ran tests');
+  });
+
+  it('names a workbench arrangement as one, never as a file edit', () => {
+    expect(describeActivity([tool('tool-edit_file'), tool('tool-arrange_workbench')])).toBe(
+      'Edited files, arranged the workbench',
+    );
+    expect(describeActivity([dynamic({ nativeName: 'arrange_workbench', preliminary: true })])).toBe(
+      'Arranging the workbench',
+    );
+    expect(describeActivity([tool('tool-arrange_workbench', 'approval-requested')])).toBe(
+      'Workbench arrangement awaiting approval',
+    );
   });
 
   it('describes active and preliminary calls from their live contents', () => {
@@ -709,7 +721,7 @@ describe('assistant message activity', () => {
     });
   });
 
-  it('keeps direct and qualified MCP arrangements standalone without promoting a foreign lookalike', () => {
+  it('folds direct and qualified MCP arrangements into the activity without promoting a foreign lookalike', () => {
     const groups = groupAssistantParts([
       tool('tool-edit_file'),
       tool('tool-arrange_workbench'),
@@ -718,8 +730,14 @@ describe('assistant message activity', () => {
       tool('tool-read_file'),
     ]);
 
-    expect(groups.map((group) => group.category)).toEqual(['research', 'write', 'write', 'research']);
-    expect(groups[3]).toMatchObject({ kind: 'aggregated', partIndices: [3, 4] });
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({
+      kind: 'aggregated',
+      category: 'research',
+      partIndices: [0, 1, 2, 3, 4],
+      summary: 'Edited files, arranged the workbench, read files',
+      families: ['edit', 'arrange', 'read'],
+    });
   });
 });
 

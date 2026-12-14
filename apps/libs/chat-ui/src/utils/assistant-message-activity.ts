@@ -2,8 +2,9 @@
  * Order-preserving assistant activity grouping and semantic tool summaries.
  *
  * Adjacent reasoning parts form one reasoning disclosure. Adjacent tool parts
- * form one activity disclosure, exports among them. Text, visible data, and
- * the files a turn hands over remain standalone chronological barriers.
+ * form one activity disclosure, exports and workbench arrangements among them.
+ * Text, visible data, and the files a turn hands over remain standalone
+ * chronological barriers.
  */
 
 import type { MyMessagePart } from '@taucad/chat';
@@ -29,6 +30,7 @@ export type ActivityFamily =
   | 'edit'
   | 'parameter-read'
   | 'parameter-edit'
+  | 'arrange'
   | 'render'
   | 'screenshot'
   | 'export'
@@ -76,7 +78,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-create_file', 'edit'],
   ['tool-delete_file', 'edit'],
   ['tool-apply_parameter_operation', 'parameter-edit'],
-  ['tool-arrange_workbench', 'edit'],
+  ['tool-arrange_workbench', 'arrange'],
   ['tool-install_packages', 'packages'],
   ['tool-evaluate_model', 'render'],
   // Durable pre-migration turns remain readable; these names are display-only, never tool registrations.
@@ -91,7 +93,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
 ]);
 
 const nativeFamilies = new Map<string, ActivityFamily>([
-  ['arrange_workbench', 'edit'],
+  ['arrange_workbench', 'arrange'],
   ['use_skill', 'skill'],
   ['read_file', 'read'],
   ['list_directory', 'read'],
@@ -176,6 +178,11 @@ const familyLabels: Record<Exclude<ActivityFamily, 'other'>, Record<SummaryState
     active: 'Changing parameters',
     approval: 'Parameter changes awaiting approval',
     completed: 'Changed parameters',
+  },
+  arrange: {
+    active: 'Arranging the workbench',
+    approval: 'Workbench arrangement awaiting approval',
+    completed: 'Arranged the workbench',
   },
   render: {
     active: 'Rendering models',
@@ -354,11 +361,11 @@ export const classifyActivityPart = (part: MyMessagePart): ActivityCategory => {
     if (isQuestionTool(nativeName ?? agentToolName(part))) {
       return 'data';
     }
-    /* A hand-over stands in view; an export is work and folds with the rest, whatever its state or files (file
-     * delivery blueprint R5, R7). */
-    return nativeName === 'send_files' || nativeName === 'arrange_workbench' ? 'write' : 'research';
+    /* A hand-over stands in view; an export or a workbench arrangement is work and folds with the rest, whatever its
+     * state or files (file delivery blueprint R5, R7). */
+    return nativeName === 'send_files' ? 'write' : 'research';
   }
-  if (part.type === 'tool-send_files' || part.type === 'tool-arrange_workbench') {
+  if (part.type === 'tool-send_files') {
     return 'write';
   }
   if (staticFamilies.has(part.type)) {

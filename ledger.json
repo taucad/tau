@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T20:57:17.510Z",
+  "updatedAt": "2026-12-14T21:09:32.494Z",
   "ingested": [
     {
       "run": 46500080568,
@@ -76,19 +76,6 @@
       "artifacts": 26,
       "counted": 19609,
       "replayed": 3558,
-      "rejected": 0
-    },
-    {
-      "run": 46510044537,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3107",
-      "sha": "348ab8da8800b37caa8ee63ea57363892d4d1644",
-      "at": "2026-11-30T21:09:25Z",
-      "conclusion": "cancelled",
-      "artifacts": 30,
-      "counted": 27657,
-      "replayed": 9383,
       "rejected": 0
     },
     {
@@ -20832,6 +20819,31 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49390116895,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "a3782ce3ac35ee5578fe275fa9d69e0b48d3ae27",
+      "at": "2026-12-14T21:09:22Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49390968246,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "a3782ce3ac35ee5578fe275fa9d69e0b48d3ae27",
+      "at": "2026-12-14T21:09:25Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21178,14 +21190,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 625,
-      "tests": 625,
+      "executions": 626,
+      "tests": 626,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T20:57:13Z",
+      "lastSeen": "2026-12-14T21:09:22Z",
       "targets": {
-        "vitest linux-x64 project=suites": 592
+        "vitest linux-x64 project=suites": 593
       }
     },
     "archive-core:test": {
@@ -24224,19 +24236,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46510044537,
-          "attempt": 1,
-          "at": "2026-11-30T21:09:25Z",
-          "hash": "9067302395385403349",
-          "variant": "linux-x64",
-          "sha": "348ab8da8800b37caa8ee63ea57363892d4d1644",
-          "lineage": "pr-3107",
-          "base": "0ad7731aa7cf574f3051bf56c119f6153f444f95",
-          "execution": 5,
-          "variantExecution": 5,
-          "error": "AssertionError: expected [ …(79) ] to have a length of 78 but got 79"
-        },
         {
           "run": 46513843987,
           "attempt": 1,
@@ -72660,19 +72659,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46510044537,
-          "attempt": 1,
-          "at": "2026-11-30T21:09:25Z",
-          "hash": "3199552854696033329",
-          "variant": "linux-x64",
-          "sha": "348ab8da8800b37caa8ee63ea57363892d4d1644",
-          "lineage": "pr-3107",
-          "base": "0ad7731aa7cf574f3051bf56c119f6153f444f95",
-          "execution": 61,
-          "variantExecution": 61,
-          "error": "AssertionError: expected [ Array(1) ] to deeply equal []"
-        },
         {
           "run": 46513843987,
           "attempt": 1,

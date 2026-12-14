@@ -69,7 +69,7 @@ describe('FieldTrigger', () => {
     render(
       <>
         <span id='file-label'>File to export</span>
-        <span id='file-help'>The project's main file</span>
+        <span id='file-help'>The main file</span>
         <FieldTrigger isReadOnly aria-labelledby='file-label' aria-describedby='file-help'>
           main.ts
         </FieldTrigger>

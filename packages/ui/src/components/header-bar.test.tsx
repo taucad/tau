@@ -59,7 +59,7 @@ describe('HeaderBar', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
       'max-md:size-(--chrome-size)',
       'max-md:shape-round',
-      'max-md:bg-background',
+      'max-md:bg-(--chrome-fill)',
     );
   });
 

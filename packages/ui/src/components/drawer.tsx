@@ -1492,7 +1492,7 @@ function DrawerHeader({ className, ...properties }: React.ComponentProps<'div'>)
  * const className = drawerActionClass;
  * ```
  */
-const drawerActionClass = 'size-11 min-h-11 min-w-11 shrink-0 rounded-full! border bg-background p-0 shadow-xs';
+const drawerActionClass = 'size-11 min-h-11 min-w-11 shrink-0 rounded-full! border bg-(--chrome-fill) p-0 shadow-xs';
 
 /**
  * The header row of every drawer: its title and its actions on one 60px row (`--drawer-bar-height`), inset 16px, so a
@@ -1542,6 +1542,7 @@ function DrawerBar({
     ) : (
       <HeaderBar
         data-slot='drawer-bar'
+        data-sheet-header=''
         start={start}
         end={end}
         className={cn(

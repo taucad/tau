@@ -15,8 +15,16 @@
 
 import type { KernelIssue } from '@taucad/runtime/types';
 
-import { kicadNameOfModelUrl, loadKicadPack, loadPackPadCentre, packModelScheme, packModelUrl } from '#kicad-pack.js';
-import type { KicadPackEntry } from '#kicad-pack.js';
+import type { PackPad } from '#engine/pack-resolver.js';
+import {
+  kicadNameOfModelUrl,
+  loadKicadPack,
+  loadPackPadCentre,
+  packModelScheme,
+  packModelUrl,
+  resolvePackModel,
+} from '#kicad-pack.js';
+import type { KicadPack, KicadPackEntry, PackModel } from '#kicad-pack.js';
 import { projectPathOfReference } from '#project-files.js';
 import type { ReadProjectFile } from '#project-files.js';
 
@@ -507,24 +515,53 @@ const resolveReference = async (
 
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names. */
 
-// A KiCad model the pack carries (by its kicad-mod-cache STEP/WRL URL), or the pack's model for a footprinter
-// string, as a `tau-models:` GLB.
+// A KiCad model the pack carries (by its kicad-mod-cache STEP/WRL URL), or the pack model a footprinter part resolved
+// to, as a `tau-models:` GLB. A resolved model turns by the pad fit's turn and sits on its pad centre.
 const packModelElement = async (
   element: ResolverElement,
-  { entry, footprinterEntry }: { entry: KicadPackEntry; footprinterEntry: KicadPackEntry | undefined },
+  { entry, fitted }: { entry: KicadPackEntry; fitted: PackModel | undefined },
   fetchAsset: typeof globalThis.fetch,
 ): Promise<ResolverElement> => {
   const rest = without(element, (key) => key === 'model_step_url' || key === wrlField);
-  const turn = footprinterEntry?.footprinterRotation ?? 0;
+  const turn = fitted?.turn ?? 0;
   const rotation: unknown = Reflect.get(element, 'rotation');
   const z: unknown = isRecord(rotation) ? rotation['z'] : undefined;
   const turned =
     turn !== 0 && isRecord(rotation) ? { rotation: { ...rotation, z: (typeof z === 'number' ? z : 0) + turn } } : {};
   // A footprinter footprint is centred on its pads; KiCad's origin is often pin 1 (headers, terminals).
   // The converter reads the origin in its loaded mesh frame: Y up, the KiCad model's Y along Z.
-  const centre = footprinterEntry ? await loadPackPadCentre(footprinterEntry, fetchAsset) : undefined;
+  const centre = fitted ? await loadPackPadCentre(fitted.entry, fetchAsset) : undefined;
   const origin = centre ? { model_origin_position: { x: centre.x, y: 0, z: centre.y } } : {};
   return { ...rest, ...turned, ...origin, type: element.type, model_glb_url: packModelUrl(entry) };
+};
+
+/**
+ * A part's pads in its footprint's own frame: turned back by the component's rotation, mirrored back for the bottom
+ * layer (core mirrors a bottom footprint about Y before turning it), about the centre of their bounds. Each pad's pin
+ * number comes from its port.
+ */
+const footprintPads = (
+  { resolver: { centredPads, padOfElement } }: KicadPack,
+  pads: readonly ResolverElement[],
+  {
+    pcbComponent,
+    pinOfPort,
+  }: {
+    pcbComponent: ResolverElement | undefined;
+    pinOfPort: (pcbPortId: string | undefined) => string | undefined;
+  },
+): PackPad[] => {
+  const rotation = typeof pcbComponent?.['rotation'] === 'number' ? pcbComponent['rotation'] : 0;
+  const bottom = pcbComponent !== undefined && stringField(pcbComponent, 'layer') === 'bottom';
+  return centredPads(
+    pads.flatMap((element) => {
+      const pad = padOfElement(element, {
+        pin: pinOfPort(stringField(element, 'pcb_port_id')),
+        frameRotation: rotation,
+      });
+      return pad ? [bottom ? { ...pad, x: -pad.x } : pad] : [];
+    }),
+  );
 };
 
 /**
@@ -554,6 +591,45 @@ export const resolveModels = async (
       .filter((element) => element.type === 'pcb_component')
       .map((element) => [stringField(element, 'pcb_component_id'), element] as const),
   );
+  const padsByComponent = Map.groupBy(
+    circuitJson.filter((element) => element.type === 'pcb_smtpad' || element.type === 'pcb_plated_hole'),
+    (element) => stringField(element, 'pcb_component_id'),
+  );
+  const sourcePortOf = new Map(
+    circuitJson
+      .filter((element) => element.type === 'pcb_port')
+      .map((element) => [stringField(element, 'pcb_port_id'), stringField(element, 'source_port_id')] as const),
+  );
+  const pinNumbers = new Map(
+    circuitJson
+      .filter((element) => element.type === 'source_port')
+      .map((element) => {
+        const pin: unknown = Reflect.get(element, 'pin_number');
+        return [stringField(element, 'source_port_id'), typeof pin === 'number' ? String(pin) : undefined] as const;
+      }),
+  );
+  const pinOfPort = (pcbPortId: string | undefined) =>
+    pcbPortId === undefined ? undefined : pinNumbers.get(sourcePortOf.get(pcbPortId));
+
+  // The pack model a footprinter part resolves to by kind, name and pad fit ({@link resolvePackModel}).
+  const fittedModel = async (element: ResolverElement) => {
+    const footprinterString = stringField(element, 'footprinter_string');
+    if (footprinterString === undefined) {
+      return undefined;
+    }
+    const pcbComponentId = stringField(element, 'pcb_component_id');
+    const pads = footprintPads(pack, padsByComponent.get(pcbComponentId) ?? [], {
+      pcbComponent: pcbComponents.get(pcbComponentId),
+      pinOfPort,
+    });
+    const ftype = ftypeOf(element);
+    const fitted = await resolvePackModel(
+      pack,
+      { footprinterString, pads, ...(ftype === undefined ? {} : { ftype }) },
+      options.fetchAsset,
+    );
+    return fitted && { entry: fitted.entry, fitted };
+  };
 
   // A generic body, sized in its footprint's frame and placed by a footprint-owned transform ({@link ownPlacement}).
   const withBody = (element: ResolverElement, placeholder: boolean): ResolverElement | undefined => {
@@ -592,13 +668,14 @@ export const resolveModels = async (
     const hasJscad = Boolean(Reflect.get(element, 'model_jscad'));
     const footprinterString = stringField(element, 'footprinter_string');
     const kicadEntry = kicadName === undefined ? undefined : pack.entry(kicadName);
-    const footprinterEntry =
-      reference === undefined && !hasJscad && footprinterString !== undefined
-        ? pack.forFootprinter(footprinterString, ftypeOf(element))
+    // A pack KiCad model by name; else, for a part without its own model or JSCAD, the pack model its pads fit.
+    const packModel = kicadEntry
+      ? { entry: kicadEntry, fitted: undefined }
+      : reference === undefined && !hasJscad
+        ? await fittedModel(element)
         : undefined;
-    const entry = kicadEntry ?? footprinterEntry;
-    if (entry) {
-      return packModelElement(element, { entry, footprinterEntry }, options.fetchAsset);
+    if (packModel) {
+      return packModelElement(element, packModel, options.fetchAsset);
     }
     if (reference === undefined) {
       // A part with no model at all (an inline `<footprint>`) gets a body; a footprinter string or JSCAD is local.

@@ -20,6 +20,7 @@ const cappedModelIds = [
   'anthropic-claude-sonnet-5.5',
   'anthropic-claude-sonnet-5',
   'openai-gpt-6.1-terra',
+  'openai-gpt-6.3-astra',
   'openai-gpt-6.2-astra',
   'openai-gpt-6.2-sol',
   'openai-gpt-6-luna',
@@ -51,6 +52,7 @@ const pdfInputModelIds = [
   'anthropic-claude-sonnet-4.6',
   'anthropic-claude-haiku-5.5',
   'openai-gpt-6.1-terra',
+  'openai-gpt-6.3-astra',
   'openai-gpt-6.2-astra',
   'openai-gpt-6.2-sol',
   'openai-gpt-6-luna',
@@ -161,6 +163,7 @@ describe('modelList', () => {
         'anthropic-claude-sonnet-5.5',
         'anthropic-claude-haiku-5.5',
         'openai-gpt-6.1-terra',
+        'openai-gpt-6.3-astra',
         'openai-gpt-6.2-astra',
         'openai-gpt-6.2-sol',
         'openai-gpt-6-luna',
@@ -188,6 +191,7 @@ describe('modelList', () => {
         'anthropic-claude-opus-4.8',
         'anthropic-claude-sonnet-5.5',
         'openai-gpt-6.1-terra',
+        'openai-gpt-6.3-astra',
         'openai-gpt-6.2-astra',
         'openai-gpt-6.2-sol',
         'google-gemini-4-neon',
@@ -197,7 +201,13 @@ describe('modelList', () => {
         getCloudCatalogEntries()
           .filter((model) => model.support?.reasoning?.levels.includes('max'))
           .map((model) => model.id),
-      ).toEqual(['anthropic-claude-sonnet-5.5', 'openai-gpt-6.1-terra', 'openai-gpt-6.2-astra', 'openai-gpt-6.2-sol']);
+      ).toEqual([
+        'anthropic-claude-sonnet-5.5',
+        'openai-gpt-6.1-terra',
+        'openai-gpt-6.3-astra',
+        'openai-gpt-6.2-astra',
+        'openai-gpt-6.2-sol',
+      ]);
     });
   });
 
@@ -392,13 +402,15 @@ describe('ModelService', () => {
     });
   });
 
-  it('lists GPT-6 Astra as a recommended OpenAI model', async () => {
+  it('lists GPT-6.3 Astra as the recommended OpenAI Astra and keeps GPT-6.2 Astra listed but not recommended', async () => {
     const service = createModelService();
     const listedModels = await service.getModels();
     const listedModelIds = listedModels.map((model) => model.id);
 
+    expect(listedModelIds).toContain('openai-gpt-6.3-astra');
+    expect(modelList.openai['gpt-6.3-astra']?.recommended).toBe(true);
     expect(listedModelIds).toContain('openai-gpt-6.2-astra');
-    expect(modelList.openai['gpt-6.2-astra']?.recommended).toBe(true);
+    expect(modelList.openai['gpt-6.2-astra']?.recommended).toBe(false);
   });
 
   it.each([

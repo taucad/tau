@@ -1060,7 +1060,7 @@ patchedDependencies:
   react-remove-scroll-bar@2.3.8: b3200c44da245bf24303c9a7fb8e1c761deba684239c6b93650e393e9a605013
   react-remove-scroll@2.7.2: 6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19
   react-router@8.5.1: de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53
-  three@0.184.0: 8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b
+  three@0.184.0: 30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a
   vaul@1.1.2: 4d7c126bc95e7c5da45a5950038e40ad0e127dbf041cd91a85fd7d8fe64380a4
   vite-plugin-mkcert@2.0.0: 03b480d5b58a772a5b8d09aa61601839139c389c323e1d4fe6e70d399a4a2128
   zod@4.4.3: d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315
@@ -1167,10 +1167,10 @@ importers:
         version: 8.5.1(react-router@8.5.1(patch_hash=de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3)
       '@react-three/drei':
         specifier: ^10.7.7
-        version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(@types/react@19.2.17)(@types/three@0.184.1)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(@types/react@19.2.17)(@types/three@0.184.1)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       '@react-three/fiber':
         specifier: 9.8.2
-        version: 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       '@rjsf/core':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))(react@19.3.1)
@@ -1362,7 +1362,7 @@ importers:
         version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       n8ao:
         specifier: 'catalog:'
-        version: 1.10.2(patch_hash=7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887)(postprocessing@6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 1.10.2(patch_hash=7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887)(postprocessing@6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       nestjs-pino:
         specifier: ^4.6.1
         version: 4.6.1(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2))(pino-http@10.5.0)(pino@10.4.0)(rxjs@7.8.2)
@@ -1392,7 +1392,7 @@ importers:
         version: 1.438.9(@types/react@19.2.17)(react@19.3.1)
       postprocessing:
         specifier: 'catalog:'
-        version: 6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1452,13 +1452,13 @@ importers:
         version: 22.6.2(@types/node@24.0.15)
       three:
         specifier: ^0.184.0
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       three-mesh-bvh:
         specifier: ^0.9.10
-        version: 0.9.16(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.9.16(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       three-viewport-gizmo:
         specifier: npm:@taulabs/three-viewport-gizmo@3.0.1
-        version: '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))'
+        version: '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))'
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -4373,7 +4373,7 @@ importers:
     dependencies:
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
     devDependencies:
       vitest:
         specifier: 5.1.2
@@ -4795,7 +4795,7 @@ importers:
         version: 8.5.1(patch_hash=de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       three:
         specifier: ^0.184.0
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       type-fest:
         specifier: 'catalog:'
         version: 4.41.0
@@ -4941,7 +4941,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
     devDependencies:
       electron-vite:
         specifier: catalog:electron-vite7
@@ -5014,7 +5014,7 @@ importers:
         version: 7.18.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
     devDependencies:
       '@react-router/dev':
         specifier: catalog:react-router7
@@ -5444,7 +5444,7 @@ importers:
         version: 1.7.7(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1))(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
       camera-controls:
         specifier: 3.1.2
-        version: 3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -5640,7 +5640,7 @@ importers:
         version: 11.1.2
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -5722,7 +5722,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       three:
         specifier: ^0.184.0
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -5789,7 +5789,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       three:
         specifier: ^0.184.0
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -5859,7 +5859,7 @@ importers:
         version: 8.5.1(patch_hash=de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -5998,7 +5998,7 @@ importers:
         version: 0.1.192
       picovoxel:
         specifier: 'catalog:'
-        version: 0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.4.0(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
 
   libs/chat:
     dependencies:
@@ -6280,7 +6280,7 @@ importers:
         version: 3.4.1(@gltf-transform/core@4.5.1)(@gltf-transform/extensions@4.5.1)(@gltf-transform/functions@4.5.1(@types/node@24.0.15))(esbuild-wasm@0.28.2)
       picovoxel:
         specifier: 'catalog:'
-        version: 0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.4.0(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       replicad:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
         version: '@taulabs/replicad@1.2.1-taulabs.0'
@@ -6424,7 +6424,7 @@ importers:
         version: 1.32.1(@cfworker/json-schema@4.1.1)(supports-color@11.0.0)(zod@4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315))
       '@react-three/fiber':
         specifier: 9.8.2
-        version: 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       '@tailwindcss/vite':
         specifier: ^4.3.1
         version: 4.3.3(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -6484,7 +6484,7 @@ importers:
         version: 4.3.3
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       uint8array-extras:
         specifier: 'catalog:'
         version: 1.6.0
@@ -7699,7 +7699,7 @@ importers:
         version: link:../../kinematics
       picovoxel:
         specifier: 'catalog:'
-        version: 0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.4.0(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
     devDependencies:
       '@taucad/esbuild':
         specifier: workspace:*
@@ -7986,7 +7986,7 @@ importers:
         version: 0.0.74(typescript@5.9.3)
       '@tscircuit/core':
         specifier: 'catalog:'
-        version: 0.0.2509(6f75f154d3b54a45df0c4bfb78e62ba7)
+        version: 0.0.2509(794b7155de2ae315c3be147a23e7519f)
       '@tscircuit/create-fdm-enclosure':
         specifier: 'catalog:'
         version: 0.0.7(@resvg/resvg-js@2.6.2)(@tscircuit/image-utils@0.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
@@ -8046,7 +8046,7 @@ importers:
         version: 0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3)
       circuit-json-to-gltf:
         specifier: 'catalog:'
-        version: 0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(1a80f5210da3ea2bf68795b4ff7ec0da)
+        version: 0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(032fe5bd48962042356da8f6541b8634)
       circuit-json-to-readable-netlist:
         specifier: 'catalog:'
         version: 0.0.17(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json-to-connectivity-map@0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
@@ -8355,7 +8355,7 @@ importers:
         version: 26.0.0(canvas@3.2.3)(supports-color@11.0.0)
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -8430,7 +8430,7 @@ importers:
         version: link:../spatial
       three:
         specifier: 'catalog:'
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -8536,7 +8536,7 @@ importers:
         version: 4.6.2
       '@react-three/drei':
         specifier: ^10.7.7
-        version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(@types/react@19.2.17)(@types/three@0.184.1)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(@types/react@19.2.17)(@types/three@0.184.1)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       '@rjsf/core':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))(react@19.3.1)
@@ -8569,7 +8569,7 @@ importers:
         version: link:../units
       camera-controls:
         specifier: 3.1.2
-        version: 3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       clipper2-ts:
         specifier: 'catalog:'
         version: 2.0.1-17
@@ -8587,7 +8587,7 @@ importers:
         version: 0.552.0(react@19.3.1)
       n8ao:
         specifier: 'catalog:'
-        version: 1.10.2(patch_hash=7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887)(postprocessing@6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 1.10.2(patch_hash=7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887)(postprocessing@6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       nanoid:
         specifier: 'catalog:'
         version: 5.1.16
@@ -8596,17 +8596,17 @@ importers:
         version: 8.0.0
       postprocessing:
         specifier: 'catalog:'
-        version: 6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       three-mesh-bvh:
         specifier: ^0.9.10
-        version: 0.9.16(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.9.16(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       three-viewport-gizmo:
         specifier: npm:@taulabs/three-viewport-gizmo@3.0.1
-        version: '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))'
+        version: '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))'
     devDependencies:
       '@react-three/fiber':
         specifier: 9.8.2
-        version: 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       '@taucad/assimp':
         specifier: workspace:*
         version: link:../plugins/assimp
@@ -8678,7 +8678,7 @@ importers:
         version: 4.18.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       three:
         specifier: ^0.184.0
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       type-fest:
         specifier: 'catalog:'
         version: 4.41.0
@@ -8827,7 +8827,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       three:
         specifier: ^0.184.0
-        version: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+        version: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -32341,10 +32341,10 @@ snapshots:
       '@module-federation/sdk': 0.21.6
     optional: true
 
-  '@monogrid/gainmap-js@3.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))':
+  '@monogrid/gainmap-js@3.4.0(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))':
     dependencies:
       promise-worker-transferable: 1.0.4
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   '@msgpack/msgpack@3.1.3': {}
 
@@ -36048,28 +36048,28 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
-  '@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(@types/react@19.2.17)(@types/three@0.184.1)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))':
+  '@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(@types/react@19.2.17)(@types/three@0.184.1)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))':
     dependencies:
       '@babel/runtime': 7.29.10
       '@mediapipe/tasks-vision': 0.10.17
-      '@monogrid/gainmap-js': 3.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
-      '@react-three/fiber': 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+      '@monogrid/gainmap-js': 3.4.0(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
+      '@react-three/fiber': 9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       '@use-gesture/react': 10.3.1(react@19.3.1)
-      camera-controls: 3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+      camera-controls: 3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       cross-env: 7.0.3
       detect-gpu: 5.0.70
       glsl-noise: 0.0.0
       hls.js: 1.7.3
-      maath: 0.10.8(@types/three@0.184.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
-      meshline: 3.3.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+      maath: 0.10.8(@types/three@0.184.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
+      meshline: 3.3.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       react: 19.3.1
-      stats-gl: 2.4.2(@types/three@0.184.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+      stats-gl: 2.4.2(@types/three@0.184.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       stats.js: 0.17.0
       suspend-react: 0.1.3(react@19.3.1)
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
-      three-mesh-bvh: 0.8.3(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
-      three-stdlib: 2.36.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
-      troika-three-text: 0.52.5(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
+      three-mesh-bvh: 0.8.3(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
+      three-stdlib: 2.36.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
+      troika-three-text: 0.52.5(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       tunnel-rat: 0.1.2(@types/react@19.2.17)(immer@10.2.0)(react@19.3.1)
       use-sync-external-store: 1.7.0(react@19.3.1)
       utility-types: 3.11.0
@@ -36081,7 +36081,7 @@ snapshots:
       - '@types/three'
       - immer
 
-  '@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))':
+  '@react-three/fiber@9.8.2(@types/react@19.2.17)(immer@10.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))':
     dependencies:
       '@babel/runtime': 7.29.10
       '@types/webxr': 0.5.24
@@ -36092,7 +36092,7 @@ snapshots:
       react-use-measure: 2.1.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       scheduler: 0.28.0
       suspend-react: 0.1.3(react@19.3.1)
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       use-sync-external-store: 1.7.0(react@19.3.1)
       zustand: 5.0.15(@types/react@19.2.17)(immer@10.2.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     optionalDependencies:
@@ -37064,11 +37064,11 @@ snapshots:
       flatbush: 4.6.2
       opentype.js: 2.0.0
 
-  '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))':
+  '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))':
     dependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
     optionalDependencies:
-      camera-controls: 3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+      camera-controls: 3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
 
   '@testing-library/dom@10.4.2':
     dependencies:
@@ -37271,7 +37271,7 @@ snapshots:
       '@tscircuit/manifold-2d': 0.0.6
       typescript: 5.9.3
 
-  '@tscircuit/core@0.0.2509(6f75f154d3b54a45df0c4bfb78e62ba7)':
+  '@tscircuit/core@0.0.2509(794b7155de2ae315c3be147a23e7519f)':
     dependencies:
       '@dagrejs/dagre': 2.0.4
       '@flatten-js/core': 1.7.0
@@ -37300,7 +37300,7 @@ snapshots:
       css-select: 5.1.0
       format-si-unit: 0.0.12(typescript@5.9.3)
       gl-matrix: 3.4.4
-      jscad-fiber: 0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.32.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))(typescript@5.9.3)
+      jscad-fiber: 0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.32.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))(typescript@5.9.3)
       jscad-planner: 0.0.21(typescript@5.9.3)
       nanoid: 5.1.16
       performance-now: 2.1.0
@@ -39616,9 +39616,9 @@ snapshots:
 
   camelcase@8.0.0: {}
 
-  camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  camera-controls@3.1.2(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   caniuse-api@3.0.0:
     dependencies:
@@ -39768,7 +39768,7 @@ snapshots:
       - circuit-json
       - transformation-matrix
 
-  circuit-json-to-gltf@0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(1a80f5210da3ea2bf68795b4ff7ec0da):
+  circuit-json-to-gltf@0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(032fe5bd48962042356da8f6541b8634):
     dependencies:
       '@jscad/modeling': 2.13.0
       '@tscircuit/alphabet': 0.0.25(typescript@5.9.3)
@@ -39779,7 +39779,7 @@ snapshots:
       circuit-to-svg: 0.0.463(@tscircuit/alphabet@0.0.26(typescript@5.9.3))(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json-to-connectivity-map@0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(schematic-symbols@0.0.252(typescript@5.9.3))(supports-color@11.0.0)(typescript@5.9.3)
       earcut: 3.2.4
       gl-matrix: 3.4.4
-      jscad-electronics: 0.0.243(@jscad/modeling@2.13.0)(@tscircuit/alphabet@0.0.25(typescript@5.9.3))(@tscircuit/footprinter@0.0.451(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))(typescript@5.9.3)
+      jscad-electronics: 0.0.243(@jscad/modeling@2.13.0)(@tscircuit/alphabet@0.0.25(typescript@5.9.3))(@tscircuit/footprinter@0.0.451(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))(typescript@5.9.3)
       jscad-planner: 0.0.19(typescript@5.9.3)
       jscad-to-gltf: 0.0.5(typescript@5.9.3)
       occt-import-js: 0.0.23
@@ -44213,7 +44213,7 @@ snapshots:
     dependencies:
       argparse: 2.0.1
 
-  jscad-electronics@0.0.243(@jscad/modeling@2.13.0)(@tscircuit/alphabet@0.0.25(typescript@5.9.3))(@tscircuit/footprinter@0.0.451(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))(typescript@5.9.3):
+  jscad-electronics@0.0.243(@jscad/modeling@2.13.0)(@tscircuit/alphabet@0.0.25(typescript@5.9.3))(@tscircuit/footprinter@0.0.451(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))(typescript@5.9.3):
     dependencies:
       '@jscad/modeling': 2.13.0
       '@tscircuit/alphabet': 0.0.25(typescript@5.9.3)
@@ -44222,16 +44222,16 @@ snapshots:
       '@tscircuit/mm': 0.0.8(typescript@5.9.3)
       circuit-json: 0.0.567(format-si-unit@0.0.14(typescript@5.9.3))
       earcut: 3.2.4
-      jscad-fiber: 0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))(typescript@5.9.3)
+      jscad-fiber: 0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))(typescript@5.9.3)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
       zod: 3.25.76
     transitivePeerDependencies:
       - react-reconciler
       - typescript
 
-  jscad-fiber@0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.32.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))(typescript@5.9.3):
+  jscad-fiber@0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.32.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))(typescript@5.9.3):
     dependencies:
       '@tscircuit/jscad': 0.0.6(patch_hash=6d485ce296bf12ee5137781a8a6f58d550fe43df20c803f1a0cb26f6c8b55c40)(typescript@5.9.3)
       color: 4.2.3
@@ -44241,11 +44241,11 @@ snapshots:
       react-reconciler: 0.32.0(react@19.3.1)
     optionalDependencies:
       '@jscad/modeling': 2.13.0
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
     transitivePeerDependencies:
       - typescript
 
-  jscad-fiber@0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))(typescript@5.9.3):
+  jscad-fiber@0.0.93(@jscad/modeling@2.13.0)(react-dom@19.3.1(react@19.3.1))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))(typescript@5.9.3):
     dependencies:
       '@tscircuit/jscad': 0.0.6(patch_hash=6d485ce296bf12ee5137781a8a6f58d550fe43df20c803f1a0cb26f6c8b55c40)(typescript@5.9.3)
       color: 4.2.3
@@ -44255,7 +44255,7 @@ snapshots:
       react-reconciler: 0.33.0(react@19.3.1)
     optionalDependencies:
       '@jscad/modeling': 2.13.0
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
     transitivePeerDependencies:
       - typescript
 
@@ -44928,10 +44928,10 @@ snapshots:
 
   lz-string@1.5.0: {}
 
-  maath@0.10.8(@types/three@0.184.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  maath@0.10.8(@types/three@0.184.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
       '@types/three': 0.184.1
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   macos-release@3.5.1: {}
 
@@ -45324,9 +45324,9 @@ snapshots:
       ts-dedent: 2.3.0
       uuid: 14.0.3
 
-  meshline@3.3.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  meshline@3.3.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   meshoptimizer@1.1.1: {}
 
@@ -45864,10 +45864,10 @@ snapshots:
       object-assign: 4.1.1
       thenify-all: 1.6.0
 
-  n8ao@1.10.2(patch_hash=7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887)(postprocessing@6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  n8ao@1.10.2(patch_hash=7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887)(postprocessing@6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)))(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
-      postprocessing: 6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      postprocessing: 6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   nan@2.29.0:
     optional: true
@@ -47150,9 +47150,9 @@ snapshots:
 
   picospinner@3.1.2: {}
 
-  picovoxel@0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  picovoxel@0.4.0(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     optionalDependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   pify@4.0.1: {}
 
@@ -47557,9 +47557,9 @@ snapshots:
     dependencies:
       commander: 9.5.0
 
-  postprocessing@6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  postprocessing@6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   potpack@1.0.2: {}
 
@@ -49424,10 +49424,10 @@ snapshots:
 
   stat-mode@1.0.0: {}
 
-  stats-gl@2.4.2(@types/three@0.184.1)(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  stats-gl@2.4.2(@types/three@0.184.1)(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
       '@types/three': 0.184.1
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   stats.js@0.17.0: {}
 
@@ -49929,15 +49929,15 @@ snapshots:
     dependencies:
       real-require: 1.0.0
 
-  three-mesh-bvh@0.8.3(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  three-mesh-bvh@0.8.3(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
-  three-mesh-bvh@0.9.16(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  three-mesh-bvh@0.9.16(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
-  three-stdlib@2.36.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  three-stdlib@2.36.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
       '@types/draco3d': 1.4.10
       '@types/offscreencanvas': 2019.7.3
@@ -49945,9 +49945,9 @@ snapshots:
       draco3d: 1.5.7
       fflate: 0.6.11
       potpack: 1.0.2
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
-  three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b): {}
+  three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a): {}
 
   throttleit@2.1.0: {}
 
@@ -50056,17 +50056,17 @@ snapshots:
 
   triple-beam@1.4.1: {}
 
-  troika-three-text@0.52.5(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  troika-three-text@0.52.5(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
       bidi-js: 1.1.0
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
-      troika-three-utils: 0.52.5(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
+      troika-three-utils: 0.52.5(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       troika-worker-utils: 0.52.0
       webgl-sdf-generator: 1.1.1
 
-  troika-three-utils@0.52.5(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  troika-three-utils@0.52.5(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)):
     dependencies:
-      three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
+      three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
 
   troika-worker-utils@0.52.0: {}
 

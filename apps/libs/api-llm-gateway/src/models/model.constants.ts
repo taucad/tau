@@ -566,15 +566,55 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         },
       },
     },
+    'gpt-6.3-astra': {
+      enabled: true,
+      id: 'openai-gpt-6.3-astra',
+      providerKind: 'tau-hosted',
+      name: 'GPT-6.3 Astra',
+      slug: 'gpt-6.3-astra',
+      recommended: true,
+      description:
+        "OpenAI's most capable model for the hardest CAD work: whole-assembly design, deep geometry debugging, and long multi-file refactors.",
+      provider: {
+        id: 'openai',
+        name: 'OpenAI',
+      },
+      model: 'gpt-6.3-astra',
+      support: {
+        reasoning: { levels: ['low', 'medium', 'high', 'xhigh', 'max'], ...effortInTranscript },
+        modalities: pdfInputModalities,
+      },
+      details: {
+        family: 'gpt',
+        families: ['GPT-6.3'],
+        contextWindow: 200_000, // Provider supports 1.05M tokens; Tau caps effective chat budget for cost and compaction reliability.
+        maxTokens: 128_000,
+        knowledgeCutoff: '2026-05',
+        cost: {
+          inputTokens: 8,
+          outputTokens: 40,
+          cacheReadTokens: 0.4,
+          cacheWriteTokens: 10,
+        },
+      },
+      configuration: {
+        streaming: true,
+        temperature: 1,
+        reasoning: {
+          effort: 'medium',
+          summary: 'auto',
+        },
+      },
+    },
     'gpt-6.2-astra': {
       enabled: true,
       id: 'openai-gpt-6.2-astra',
       providerKind: 'tau-hosted',
       name: 'GPT-6.2 Astra',
       slug: 'gpt-6.2-astra',
-      recommended: true,
+      recommended: false,
       description:
-        "OpenAI's most capable model for the hardest CAD work: whole-assembly design, deep geometry debugging, and long multi-file refactors.",
+        'Previous Astra release for whole-assembly CAD design, deep geometry debugging, and long multi-file refactors.',
       provider: {
         id: 'openai',
         name: 'OpenAI',

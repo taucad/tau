@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { readFile } from 'node:fs/promises';
-import { WebIO, getBounds } from '@gltf-transform/core';
+import { Document as GltfDocument, WebIO, getBounds } from '@gltf-transform/core';
 import { createNodeIo } from '@taucad/geometry-core';
 import { esbuildBundler } from '@taucad/esbuild';
 import { middleware } from '@taucad/middleware';
@@ -1248,6 +1248,81 @@ describe('TscircuitKernel', () => {
           ?.listPrimitives()
           .map((primitive) => primitive.getMaterial()?.getAlphaMode()),
       ).not.toContain('BLEND');
+    }, 30_000);
+
+    it('should keep a downloaded model that is a translucent box', async () => {
+      // A valid GLB that is one translucent box, the shape of the converter's unloaded-model box, keeps its model.
+      const model = new GltfDocument();
+      const buffer = model.createBuffer();
+      // Corner n of the 0.5 mm cube: x, y and z are the 1, 2 and 4 digits of n in binary.
+      const corners = [
+        [0, 0, 0],
+        [0.5, 0, 0],
+        [0, 0.5, 0],
+        [0.5, 0.5, 0],
+        [0, 0, 0.5],
+        [0.5, 0, 0.5],
+        [0, 0.5, 0.5],
+        [0.5, 0.5, 0.5],
+      ].flat();
+      const positions = model.createAccessor().setType('VEC3').setArray(new Float32Array(corners)).setBuffer(buffer);
+      const faces = [
+        0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5,
+      ];
+      const indices = model.createAccessor().setType('SCALAR').setArray(new Uint16Array(faces)).setBuffer(buffer);
+      const glass = model.createMaterial('glass').setBaseColorFactor([0.8, 0.9, 1, 0.4]).setAlphaMode('BLEND');
+      const mesh = model
+        .createMesh('lens')
+        .addPrimitive(
+          model.createPrimitive().setAttribute('POSITION', positions).setIndices(indices).setMaterial(glass),
+        );
+      model.createScene().addChild(model.createNode('lens').setMesh(mesh));
+      const io = await createNodeIo();
+      const translucent = await io.writeBinary(model);
+      const urlOf = (input: string | URL | Request) =>
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const online = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+        const url = urlOf(input);
+        if (url === `${cdn}/translucent.glb`) {
+          return new Response(translucent);
+        }
+        throw new TypeError(`fetch failed: ${url}`);
+      });
+      vi.stubGlobal('fetch', online);
+      const runtime = defineRuntime({
+        plugins: [middleware()],
+        kernels: [tscircuitKernel({ parts: 'online' })],
+        bundlers: [esbuildBundler()],
+      });
+      const client = createTestRuntimeClient({
+        runtime,
+        files: { 'main.tsx': boardOf([{ part: 'M_GLASS', cadModel: `{ glbUrl: '${cdn}/translucent.glb' }` }]) },
+      });
+      clients.add(client);
+      const document = client.open({ source: { path: 'main.tsx' }, watch: false });
+      documents.add(document);
+      const view = document.view('board');
+      const outcome = await view.rendering();
+      view.close();
+      vi.stubGlobal('fetch', fetchGuard);
+
+      if (outcome.superseded) {
+        throw new Error('Test render was superseded');
+      }
+      const glb = expectGlb(outcome.rendering);
+      const issues = outcome.rendering.success ? outcome.rendering.issues : [];
+      expect(partIssues(issues, 'M_GLASS')).toEqual([]);
+      const glbDocument = await io.readBinary(glb);
+      const node = glbDocument
+        .getRoot()
+        .listNodes()
+        .find((candidate) => candidate.getName() === 'M_GLASS');
+      expect(
+        node
+          ?.getMesh()
+          ?.listPrimitives()
+          .map((primitive) => primitive.getMaterial()?.getAlphaMode()),
+      ).toEqual(['BLEND']);
     }, 30_000);
 
     it('should fit a placeholder to its footprint on the bottom layer and under a 45 degree model turn', async () => {

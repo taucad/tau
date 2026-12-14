@@ -49,17 +49,21 @@ const unknownPaneOfEntry = (entry: unknown): string | undefined =>
  * A list schema that drops each entry naming a pane this build does not know before `list` validates the rest: for
  * lists of pane ids or tabs that come from another build of Tau, such as a chat turn's workbench snapshot from a page
  * that is older or newer than the server. An entry names a pane when it is the pane id, a pane tab, or an entry that
- * carries a pane tab as `tab`. The JSON Schema is `list`'s own.
+ * carries a pane tab as `tab`. The JSON Schema and the input type are `list`'s own, so a producer is still checked
+ * against the strict list.
  *
  * @param list - The strict list schema.
  * @returns The tolerant list schema.
  * @public
  */
-export const knownPanesOnly = <List extends z.ZodType>(list: List): z.ZodPreprocess<List> =>
+export const knownPanesOnly = <List extends z.ZodType>(
+  list: List,
+): z.ZodPipe<z.ZodTransform<z.input<List>, z.input<List>>, List> =>
   z.preprocess(
-    (value) => (Array.isArray(value) ? value.filter((entry) => unknownPaneOfEntry(entry) === undefined) : value),
+    (value: z.input<List>): unknown =>
+      Array.isArray(value) ? value.filter((entry) => unknownPaneOfEntry(entry) === undefined) : value,
     list,
-  );
+  ) as unknown as z.ZodPipe<z.ZodTransform<z.input<List>, z.input<List>>, List>;
 
 /**
  * One raw lane node without its unknown pane tabs. A group keeps its active tab where that tab survives; when the

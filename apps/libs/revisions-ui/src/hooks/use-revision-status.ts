@@ -12,6 +12,7 @@
  * handed in as {@link RevisionStatusServices}; the app binds them once.
  */
 
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { useCallback, useSyncExternalStore } from 'react';
 import { replaceEqualDeep } from '@tanstack/react-query';
@@ -621,7 +622,19 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           if (event.kind === 'status') {
             applyStatus(event.value);
           } else if (event.kind === 'event') {
-            const projected = event.value as unknown as WorkerRevisionEvent;
+            const raw = event.value as unknown as WorkerRevisionEvent;
+            /* The desktop host sends its chat ids as plain strings. Only those the chat id kind admits are held for
+             * replay or emitted; a projection whose ids are all refused still emits, so the listing is reread. */
+            const projected: WorkerRevisionEvent =
+              raw.type === 'chats.projected'
+                ? {
+                    ...raw,
+                    chatIds: raw.chatIds.flatMap((id) => {
+                      const parsed = chatIdSchema.safeParse(id);
+                      return parsed.success ? [parsed.data] : [];
+                    }),
+                  }
+                : raw;
             if (projected.type === 'chats.projected') {
               projectedProjectId = projected.projectId;
               for (const chatId of projected.chatIds) {

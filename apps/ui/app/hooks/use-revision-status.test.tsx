@@ -950,6 +950,54 @@ describe('the page client of the worker revision root', () => {
     client.close();
   });
 
+  it('should drop the desktop host’s refused chat ids, live and on replay', async () => {
+    const channel = revisionChannel({
+      revision: vi.fn(async (): Promise<RevisionAnswer> => ({ result: null, status: { projectId, branch: 'main' } })),
+      async *revisionEvents() {
+        yield {
+          kind: 'event',
+          value: { type: 'chats.projected', projectId, chatIds: ['chat/legacy', 'chat_remote'] },
+        };
+      },
+      close: vi.fn(),
+    });
+    const client = createHostRevisionClient({ projectId, connect: async () => channel });
+    const live: WorkerRevisionResponse[] = [];
+    client.subscribeEvents((event) => live.push({ type: 'event', event }));
+    client.open();
+    await settle();
+    const replayed: WorkerRevisionResponse[] = [];
+
+    client.subscribeEvents((event) => replayed.push({ type: 'event', event }));
+
+    const parsed = { type: 'event', event: { type: 'chats.projected', projectId, chatIds: ['chat_remote'] } };
+    expect(live).toEqual([parsed]);
+    expect(replayed).toEqual([parsed]);
+    client.close();
+  });
+
+  it('should not replay a projection with no ids after the host connection closes', async () => {
+    const channel = revisionChannel({
+      revision: vi.fn(async (): Promise<RevisionAnswer> => ({ result: null, status: { projectId, branch: 'main' } })),
+      async *revisionEvents() {
+        yield { kind: 'event', value: { type: 'chats.projected', projectId, chatIds: [] } };
+      },
+      close: vi.fn(),
+    });
+    const client = createHostRevisionClient({ projectId, connect: async () => channel });
+    client.open();
+    await settle();
+    const before: WorkerRevisionResponse[] = [];
+    client.subscribeEvents((event) => before.push({ type: 'event', event }));
+    expect(before).toEqual([{ type: 'event', event: { type: 'chats.projected', projectId, chatIds: [] } }]);
+
+    client.close();
+    const observed: WorkerRevisionResponse[] = [];
+    client.subscribeEvents((event) => observed.push({ type: 'event', event }));
+
+    expect(observed).toEqual([]);
+  });
+
   it('should hold every frame until the route opens, so the credential precedes the first fetch (D36)', () => {
     const { worker, ports, messages } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });

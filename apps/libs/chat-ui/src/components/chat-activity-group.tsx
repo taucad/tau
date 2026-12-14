@@ -38,21 +38,42 @@ export function ActivityRowBoundary({ children }: { readonly children: React.Rea
 export const activityContainerClassName = 'mt-0.5 overflow-hidden rounded-lg border bg-background';
 
 /**
+ * Where a live line's marker hangs: in the gutter before the column, centred in its 24 px (the turn's 8 px inset and
+ * the answer's 16 px), with its glyph's right edge 4 px before the words. The marker takes no width in the line, so the
+ * words of every line start at the column's edge whether the line is live or settled, and a line that settles (its
+ * spinner gone, its words in the past tense) never moves them. It sits outside the line's trigger, which clips what it
+ * holds.
+ */
+export const activityMarkerClassName =
+  'pointer-events-none absolute end-full top-1/2 me-1 flex -translate-y-1/2 items-center';
+
+/**
  * One transcript row's fixed box (`chatRowClassName`), marked `data-slot='chat-row'`: the activity line, the thought
  * line, the fold line, the live line and a minimal tool row each stand in one.
  *
- * @param properties - What the row holds: its trigger or line, and any controls beside it.
+ * @param properties - What the row holds: its trigger or line, any controls beside it, and the live line's marker.
  * @returns The row.
  */
 export function ChatRow({
   children,
+  marker,
   className,
 }: {
   readonly children: React.ReactNode;
+  /** The live line's spinner or pause glyph, hung in the gutter before the words (`activityMarkerClassName`). */
+  readonly marker?: React.ReactNode;
   readonly className?: string;
 }): React.JSX.Element {
   return (
-    <div data-slot='chat-row' className={cn(chatRowClassName, className)}>
+    <div
+      data-slot='chat-row'
+      className={cn(chatRowClassName, marker === undefined ? undefined : 'relative', className)}
+    >
+      {marker === undefined ? undefined : (
+        <span data-slot='activity-marker' className={activityMarkerClassName}>
+          {marker}
+        </span>
+      )}
       {children}
     </div>
   );
@@ -93,7 +114,10 @@ export const activityLineClassName =
 type ChatActivityLineContentProps = {
   /** What the line says: a past-tense summary at rest, the present-tense action while live. */
   readonly label: React.ReactNode;
-  /** The live slot before the label: the working spinner or the waiting glyph. Settled lines have none. */
+  /**
+   * An icon before the label, in the line's flow: a contained row's glyph. A top-level line's live spinner is no
+   * leading: it hangs in the gutter (`ChatRow`'s marker), so the words never move as the line goes live or settles.
+   */
   readonly leading?: React.ReactNode;
   /** Read after the label and before the chevron, never truncated: the turn's elapsed time while live. */
   readonly meta?: React.ReactNode;
@@ -106,7 +130,8 @@ type ChatActivityLineContentProps = {
 };
 
 /**
- * The anatomy every activity line shares, in reading order: live slot, label, time, chevron, preview.
+ * The anatomy every activity line shares, in reading order: leading icon, label, time, chevron, preview. A live line's
+ * marker hangs before it in the gutter (`ChatRow`).
  *
  * The chevron follows the words, so it moves with them instead of sitting at an edge the eye has to travel to; the
  * preview sits at the far edge, where it never pushes the words.
@@ -154,7 +179,7 @@ type ChatActivityGroupProps = {
   readonly children: React.ReactNode;
   /** What the line shows instead of the summary: the live, present-tense action of the turn's trailing group. */
   readonly label?: React.ReactNode;
-  /** The live slot before the label; a settled group has none. */
+  /** The live marker, hung in the gutter before the label (`ChatRow`); a settled group has none. */
   readonly leading?: React.ReactNode;
   /** Read after the label, before the chevron: the turn's elapsed time while live. */
   readonly meta?: React.ReactNode;
@@ -176,7 +201,8 @@ type ChatActivityGroupProps = {
  * Every group has the same shape, one row or twenty: a line that names what happened and a bordered container of rows
  * that only the reader opens. Running, failed, finished and reloaded groups all rest closed, so a turn keeps its
  * height while tools arrive. The turn's trailing group, while the turn is live, is the chat's one live line: the same
- * line with the working spinner before it, the present-tense action as its words and the elapsed time after them.
+ * line with the working spinner hung in the gutter before it, the present-tense action as its words and the elapsed
+ * time after them.
  *
  * @param properties - The summary, rows and live state of the group.
  * @returns The group's line and, once the person opens it, its rows.
@@ -213,12 +239,11 @@ export function ChatActivityGroup({
           }
         }}
       >
-        <ChatRow>
+        <ChatRow marker={leading}>
           <CollapsibleTrigger asChild>
             <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
               <ChatActivityLineContent
                 label={label ?? summary}
-                leading={leading}
                 meta={meta}
                 trailing={trailing}
                 {...(isLive ? {} : { failures })}

@@ -16,7 +16,6 @@ import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
   activityLineText,
   groupAssistantParts,
-  findLastMeaningfulPartIndex,
   splitWorkingNarrative,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
 import { AtReferenceChip } from '@taucad/chat-surfaces/components/chat/at-reference-chip';
@@ -53,6 +52,7 @@ import {
   useChatActivity,
 } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { isLiveLineGroup } from '@taucad/chat-ui/utils/chat-live-line';
+import { selectMessageShows } from '#routes/w.$workspace.$project/chat-message-shows.js';
 import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { parseLateAnswerMessage } from '@taucad/chat';
@@ -769,20 +769,7 @@ export const ChatMessage = memo(function ({
   // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place. A
   // phone draws no task card (the Tasks sheet holds the list), so the latest task list alone is nothing visible there.
   const isMobile = useIsMobile();
-  const shows = useChatSelector((state): 'nothing' | 'parts' | 'parts-and-actions' => {
-    const message_ = state.messageEdits[messageId] ?? state.messagesById.get(messageId);
-    if (message_?.role === messageRole.user) {
-      return 'parts-and-actions';
-    }
-    const isStreaming = state.status === 'streaming' && state.messageOrder.at(-1) === messageId;
-    const hiddenPart = isMobile ? state.latestTaskList?.part : undefined;
-    const parts = message_?.parts ?? [];
-    const shownParts = hiddenPart === undefined ? parts : parts.filter((part) => part !== hiddenPart);
-    if (findLastMeaningfulPartIndex(shownParts) < 0) {
-      return 'nothing';
-    }
-    return isStreaming ? 'parts' : 'parts-and-actions';
-  });
+  const shows = useChatSelector((state) => selectMessageShows(state, messageId, isMobile));
   const hasVisibleContent = shows === 'parts-and-actions';
   const { startEditingMessage, exitEditMode } = useChatActions();
   const cadChat = useCadChatClient();

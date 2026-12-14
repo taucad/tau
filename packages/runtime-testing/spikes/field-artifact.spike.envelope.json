@@ -1,0 +1,154 @@
+{
+  "version": 0,
+  "requires": [],
+  "module": {
+    "code": "\n\n// Plate width.\n// @param min=30 max=90 step=1 unit=mm\nvar<private> width: f32;\n\n// Height of the boss above the plate.\n// @param min=4 max=30 step=0.5 unit=mm\nvar<private> boss_height: f32;\n\n// Diameter of the through hole.\n// @param min=4 max=20 step=0.5 unit=mm\nvar<private> hole_diameter: f32;\n\n// Width of the blend between plate and boss. 0 is a sharp corner.\n// @param min=0 max=10 step=0.25 unit=mm\nvar<private> blend: f32;\n\n// The box that contains the surface for every allowed parameter value.\nconst bounds_min = vec3f(-46.0, -21.0, -9.0);\n\nconst bounds_max = vec3f(46.0, 21.0, 39.0);\n\nfn hole(p: vec3f) -> f32 {\n  return cylinder_z(p, 0.5 * hole_diameter);\n}\n\nfn field(p: vec3f) -> f32 {\n  let plate = round_box(p, vec3f(0.5 * width, 20.0, 8.0), 3.0);\n  let boss = capped_cylinder_z(p, 14.0, 0.0, 8.0 + boss_height);\n  let body = union_round(plate, boss, blend);\n  return subtract_sharp(body, hole(p));\n}\n\nfn material(p: vec3f) -> Material {\n  let anodised = pbr(srgb(vec3f(0.16, 0.36, 0.78)), 0.55, 0.0);\n  let brass = pbr(srgb(vec3f(0.80, 0.62, 0.26)), 0.30, 1.0);\n  // Brass inside the bore, fading to the body colour over 1.5 mm around its rim.\n  return mix_material(brass, anodised, smoothstep(0.0, 1.5, hole(p)));\n}\n\n/// Infinite cylinder of radius `r` along Z.\nfn cylinder_z(p: vec3f, r: f32) -> f32 {\n  return length(p.xy) - r;\n}\n\n/// Box with half extents `half`, edges rounded by `r`, centred on the origin.\nfn round_box(p: vec3f, half: vec3f, r: f32) -> f32 {\n  let q = abs(p) - half + vec3f(r);\n  return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0) - r;\n}\n\n/// Cylinder of radius `r` along Z between `z0` and `z1`.\nfn capped_cylinder_z(p: vec3f, r: f32, z0: f32, z1: f32) -> f32 {\n  let mid = 0.5 * (z0 + z1);\n  let d = vec2f(length(p.xy) - r, abs(p.z - mid) - 0.5 * (z1 - z0));\n  return min(max(d.x, d.y), 0.0) + length(max(d, vec2f(0.0)));\n}\n\n/// Union with a fillet-like blend of width `k` millimetres. `k = 0` is a sharp union.\nfn union_round(a: f32, b: f32, k: f32) -> f32 {\n  let w = max(k, 1.0e-6);\n  let h = max(w - abs(a - b), 0.0) / w;\n  return min(a, b) - h * h * w * 0.25;\n}\n\nfn subtract_sharp(a: f32, b: f32) -> f32 {\n  return max(a, -b);\n}\n\nfn pbr(color: vec3f, roughness: f32, metallic: f32) -> Material {\n  return Material(color, roughness, metallic);\n}\n\n// tau::color — colour-space helpers.\n/// Convert an sRGB colour (what a colour picker shows) to the linear RGB a `Material` holds.\nfn srgb(c: vec3f) -> vec3f {\n  let low = c / 12.92;\n  let high = pow((c + vec3f(0.055)) / 1.055, vec3f(2.4));\n  return select(high, low, c <= vec3f(0.04045));\n}\n\n/// Linear blend of two materials; `t = 0` is `a`, `t = 1` is `b`.\nfn mix_material(a: Material, b: Material, t: f32) -> Material {\n  return Material(mix(a.color, b.color, t), mix(a.roughness, b.roughness, t), mix(a.metallic, b.metallic, t));\n}\n\n// tau::material — the surface description `material(p)` returns.\n// Build values with the functions below, never with `Material(...)`:\n// the struct gains members in later contract versions.\nstruct Material {\n  /// Base colour, linear RGB (the glTF `baseColorFactor` convention).\n  color: vec3f,\n  /// 0 is a mirror, 1 is fully diffuse.\n  roughness: f32,\n  /// 0 is a dielectric, 1 is a metal.\n  metallic: f32,\n}\n",
+    "entries": {
+      "field": "field",
+      "material": "material"
+    },
+    "hash": "sha256:1b16937f5f295f02f155126bcd55ba79b008156c0c8c350dbf8872fff8e5822a"
+  },
+  "uniforms": {
+    "members": [
+      {
+        "name": "width",
+        "type": "f32",
+        "offset": 0,
+        "size": 4,
+        "pointer": "/width",
+        "scale": 1
+      },
+      {
+        "name": "boss_height",
+        "type": "f32",
+        "offset": 4,
+        "size": 4,
+        "pointer": "/boss_height",
+        "scale": 1
+      },
+      {
+        "name": "hole_diameter",
+        "type": "f32",
+        "offset": 8,
+        "size": 4,
+        "pointer": "/hole_diameter",
+        "scale": 1
+      },
+      {
+        "name": "blend",
+        "type": "f32",
+        "offset": 12,
+        "size": 4,
+        "pointer": "/blend",
+        "scale": 1
+      }
+    ],
+    "byteLength": 16,
+    "values": {
+      "width": 60,
+      "boss_height": 12,
+      "hole_diameter": 10,
+      "blend": 4
+    },
+    "hash": "sha256:f4988952a32d4c18ca8e5812ace6fc82dec5cec52a73161a81407452933b0dc2"
+  },
+  "frame": {
+    "length": "mm",
+    "up": "+z"
+  },
+  "bounds": {
+    "min": [-46, -21, -9],
+    "max": [46, 21, 39]
+  },
+  "distance": {
+    "quality": "bound",
+    "stepScale": 1
+  },
+  "parts": [
+    {
+      "id": "bracket",
+      "name": "Bracket"
+    }
+  ],
+  "sources": [
+    {
+      "file": "model.wgsl",
+      "at": 3,
+      "line": 8,
+      "count": 18
+    },
+    {
+      "file": "model.wgsl",
+      "at": 22,
+      "line": 26,
+      "count": 19
+    },
+    {
+      "file": "tau/sdf.wesl",
+      "at": 42,
+      "line": 15,
+      "count": 4
+    },
+    {
+      "file": "tau/sdf.wesl",
+      "at": 47,
+      "line": 9,
+      "count": 5
+    },
+    {
+      "file": "tau/sdf.wesl",
+      "at": 53,
+      "line": 20,
+      "count": 6
+    },
+    {
+      "file": "tau/op.wesl",
+      "at": 60,
+      "line": 16,
+      "count": 6
+    },
+    {
+      "file": "tau/op.wesl",
+      "at": 67,
+      "line": 8,
+      "count": 3
+    },
+    {
+      "file": "tau/material.wesl",
+      "at": 71,
+      "line": 14,
+      "count": 3
+    },
+    {
+      "file": "tau/color.wesl",
+      "at": 75,
+      "line": 1,
+      "count": 1
+    },
+    {
+      "file": "tau/color.wesl",
+      "at": 76,
+      "line": 3,
+      "count": 6
+    },
+    {
+      "file": "tau/material.wesl",
+      "at": 83,
+      "line": 22,
+      "count": 4
+    },
+    {
+      "file": "tau/material.wesl",
+      "at": 88,
+      "line": 1,
+      "count": 3
+    },
+    {
+      "file": "tau/material.wesl",
+      "at": 91,
+      "line": 5,
+      "count": 8
+    }
+  ]
+}

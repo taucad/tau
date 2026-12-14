@@ -451,9 +451,10 @@ describe('IndexedDbStorageProvider', () => {
         graphicsBackendPreferences: {},
         updatedAt: 7,
       };
-      const olderRow: unknown = { ...editorState, focusedChatId: 'chat/legacy' };
-      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- an older build's row, under an id no ChatId admits.
-      await provider.putEditorStateRecord(olderRow as EditorState);
+      /* An older build's row, under an id no ChatId admits: written over a copy, since no typed value can name it. */
+      const olderRow: EditorState = { ...editorState };
+      Object.assign(olderRow, { focusedChatId: 'chat/legacy' });
+      await provider.putEditorStateRecord(olderRow);
 
       const read = await provider.getEditorState(copyOne);
       expect(read).toEqual({ ...editorState, focusedChatId: undefined });

@@ -9,6 +9,7 @@ import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
 import { exportVariantOf } from '@taucad/chat/rpc';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
+import { selectLiveLine } from '@taucad/chat-ui/utils/chat-live-line';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import { chatBlockStackClassName, chatRowClassName } from '@taucad/chat-ui/components/chat-block-stack';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
@@ -167,6 +168,7 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
 
 const { ChatMessage } = await import('#routes/w.$workspace.$project/chat-message.js');
 const { ChatMessagePlanning } = await import('#routes/w.$workspace.$project/chat-message-planning.js');
+const { ChatMessageBoundary } = await import('#routes/w.$workspace.$project/chat-part.js');
 const { ChatImageCarouselProvider } = await import('#routes/w.$workspace.$project/chat-image-carousel.js');
 const { ChatMessageDividers, FirstUnseenMessageContext } =
   await import('#routes/w.$workspace.$project/chat-transcript-dividers.js');
@@ -313,8 +315,6 @@ type Scene = Readonly<{
   messages: MyUIMessage[];
   status: ChatStatus;
   run: ChatSidebarState | undefined;
-  /** Draw the turn tail, as the transcript's latest turn does. */
-  tail?: boolean;
   /** Draw every message with its dividers, as the transcript does, instead of only the answers. */
   transcript?: boolean;
   /** The message the `New` divider precedes. */
@@ -410,10 +410,13 @@ const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => 
                           .map((message) => (
                             <div key={message.id} className='contents'>
                               {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
-                              <ChatMessage messageId={message.id} />
+                              <ChatMessageBoundary messageId={message.id}>
+                                <ChatMessage messageId={message.id} />
+                              </ChatMessageBoundary>
                             </div>
                           ))}
-                        {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
+                        {/* The latest turn's standalone live line, always mounted, as `ChatTurnGroup` draws it. */}
+                        <ChatMessagePlanning className='mx-4' />
                       </div>
                     </FirstUnseenMessageContext>
                   </div>
@@ -441,6 +444,7 @@ const shoot = async (name: string): Promise<void> => {
   });
   const frame = screen.getByTestId('frame');
   await page.screenshot({ element: frame, path: `${evidence}/${name}.png` });
+  assertOneLiveLine(name);
   // Every frame holds the row rhythm (X10): captured first, so a frame that breaks it can be looked at.
   assertChatRowRhythm(name, { root: frame });
 };
@@ -451,6 +455,24 @@ const open = async (name: RegExp | string): Promise<void> => {
 
 const liveLines = (): Element[] => [...document.querySelectorAll('[data-slot="activity-status"]')];
 
+/**
+ * The transcript draws exactly the live lines its state has: one while the turn is live, wherever `selectLiveLine`
+ * places it, and none once it settles. A renderer that draws nothing (an answer holding only `step-start`, a phone's
+ * hidden task card, a failed message) must never take the line with it (#3611).
+ */
+const assertOneLiveLine = (name: string): void => {
+  const last = chat.messages.at(-1);
+  const answer = last?.role === 'assistant' ? last : undefined;
+  const promotedPart = findLatestTaskList(chat.messages)?.part;
+  const { placement } = selectLiveLine({
+    runState: chat.run,
+    chatStatus: chat.status,
+    ...(answer === undefined ? {} : { parts: answer.parts, answer }),
+    ...(promotedPart === undefined ? {} : { promotedPart }),
+  });
+  expect(liveLines(), `${name}: live lines`).toHaveLength(placement.at === 'none' ? 0 : 1);
+};
+
 const images = Array.from({ length: 8 }, (_, index) => renderImage(200 + index * 22, `view ${String(index + 1)}`));
 
 afterEach(() => {
@@ -460,6 +482,61 @@ afterEach(() => {
 });
 
 describe('Activity feed screenshots', () => {
+  it('00: a turn holds exactly one live line from its first chunk to its answer, with nothing in between (#3611)', async () => {
+    const started = request(second);
+    /* The answer as the host streams it, frame by frame; each frame is the store's next state. */
+    const turn = [
+      [{ type: 'step-start' }] as MyMessagePart[],
+      [{ type: 'step-start' }, thought('', 'streaming')] as MyMessagePart[],
+      [{ type: 'step-start' }, thought('**Sizing the blade**', 'streaming')] as MyMessagePart[],
+      [{ type: 'step-start' }, thought('**Sizing the blade**'), readFile('r1', 'main.ts', true)] as MyMessagePart[],
+      [{ type: 'step-start' }, thought('**Sizing the blade**'), readFile('r1', 'main.ts')] as MyMessagePart[],
+      [
+        { type: 'step-start' },
+        thought('**Sizing the blade**'),
+        readFile('r1', 'main.ts'),
+        text('The shovel is', 'streaming'),
+      ] as MyMessagePart[],
+    ];
+    const live = answer(turn[0]!);
+    mount({ messages: [started], status: 'submitted', run: 'queued' });
+    assertOneLiveLine('00 sent');
+    expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
+    /* Each frame is drawn afresh: the stubbed store does not notify the memoized message, as the real one does. */
+    for (const [index, parts] of turn.entries()) {
+      cleanup();
+      mount({
+        messages: [started, { ...live, parts }],
+        status: 'streaming',
+        run: 'working',
+      });
+      assertOneLiveLine(`00 frame ${String(index)}`);
+    }
+    cleanup();
+    mount({
+      messages: [
+        started,
+        {
+          ...live,
+          parts: [...turn.at(-1)!.slice(0, -1), text('The shovel is done.')],
+        },
+      ],
+      status: 'ready',
+      run: 'done',
+    });
+    expect(liveLines()).toHaveLength(0);
+    /* The first chunk holds only `step-start`: the line stands at the turn's end, saying the turn is under way. */
+    cleanup();
+    mount({
+      messages: [started, { ...live, parts: turn[0]! }],
+      status: 'streaming',
+      run: 'working',
+    });
+    expect(liveLines()).toHaveLength(1);
+    expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
+    await shoot('00-live-first-chunk');
+  });
+
   it('01: a single settled tool call still gets its own summary line, opening to its row', async () => {
     mount({
       messages: [
@@ -654,7 +731,7 @@ describe('Activity feed screenshots', () => {
   });
 
   it('08: before the answer streams, the turn tail carries the live line', async () => {
-    mount({ messages: [request(2 * second)], status: 'submitted', run: 'queued', tail: true });
+    mount({ messages: [request(2 * second)], status: 'submitted', run: 'queued' });
     expect(liveLines()).toHaveLength(1);
     await shoot('08-live-starting');
   });
@@ -848,7 +925,6 @@ describe('Activity feed screenshots', () => {
       ],
       status: 'streaming',
       run: 'working',
-      tail: true,
     });
     expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
     await shoot('15-after-commentary');

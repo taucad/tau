@@ -7,6 +7,7 @@
 import type { ImmutableRevisionTree } from '#algorithms/index.js';
 import type { ObjectFormat } from '#object-hash.js';
 import { createTreeIdMemo } from '#tree-id-memo.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /*
  * One memo for every caller in this process that has no memo of its own. Its
@@ -30,5 +31,5 @@ const shared = createTreeIdMemo();
  * @returns Lowercase hexadecimal tree object id.
  * @public
  */
-export const revisionTreeId = (tree: ImmutableRevisionTree, format: ObjectFormat): string =>
+export const revisionTreeId = (tree: ImmutableRevisionTree, format: ObjectFormat): TreeId =>
   shared.treeId(tree, format);

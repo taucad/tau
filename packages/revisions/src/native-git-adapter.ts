@@ -3,7 +3,13 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { ResourceQueue } from '@taucad/filesystem';
-import { ImmutableRevisionTree, mergeRevisionTrees, revisionMetadataSchema, revisionId } from '#algorithms/index.js';
+import {
+  ImmutableRevisionTree,
+  mergeRevisionTrees,
+  revisionMetadataSchema,
+  revisionId,
+  revisionIdSchema,
+} from '#algorithms/index.js';
 import { revisionBranchName } from '#revision-authority.js';
 import { refPatternIsHostLocal } from '#remotes.js';
 import type { FileMode } from '@taucad/filesystem';
@@ -18,10 +24,11 @@ import type {
 import { runGitCommand } from '#git-command.js';
 import type { GitCommandResult } from '#git-command.js';
 import { NativeGitError } from '#native-git.types.js';
+import { gitObjectIdSchema } from '#git-object-id.js';
+import type { GitObjectId } from '#git-object-id.js';
 import type {
   BindNativeGitWorkspaceInput,
   CommitNativeGitWorkspaceInput,
-  GitObjectId,
   MergeNativeGitRevisionsInput,
   NativeGitAdapter,
   NativeGitAdapterOptions,
@@ -48,7 +55,7 @@ type OwnershipRecord = Readonly<{
   version: number;
   workspaceId: string;
   runId: string;
-  baseRevisionId: string;
+  baseRevisionId: RevisionId;
 }>;
 
 type RevisionMetadata = Readonly<{
@@ -130,7 +137,7 @@ const ownershipRecordSchema = z.object({
   version: z.literal(1),
   workspaceId: z.string(),
   runId: z.string(),
-  baseRevisionId: z.string(),
+  baseRevisionId: revisionIdSchema,
 });
 
 const parseRunId = (runId: string): void => {
@@ -433,11 +440,11 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
   const asObjectId = async (value: string): Promise<GitObjectId> => {
     const repository = await initialize();
     const length = repository.objectFormat === 'sha1' ? 40 : 64;
-    if (value.length !== length || !/^[0-9a-f]+$/u.test(value)) {
+    const parsed = gitObjectIdSchema.safeParse(value);
+    if (!parsed.success || value.length !== length) {
       throw new NativeGitError('WORKSPACE_CORRUPT', 'Git returned an invalid object identity.');
     }
-    // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- Git output is validated against the repository object format.
-    return value as GitObjectId;
+    return parsed.data;
   };
 
   const validateRef = async (ref: string): Promise<void> => {

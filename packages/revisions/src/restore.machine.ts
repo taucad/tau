@@ -34,6 +34,7 @@ import type { CheckoutCutTrigger } from '#checkout.machine.js';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
+import type { RevisionId, TreeId } from '#revision-ids.types.js';
 
 /**
  * What refused a restore, as a code the page turns into words (P4).
@@ -125,7 +126,7 @@ export type RestoreMachineContext = Readonly<{
   /** The head an *Undo* of a merge requires: the entry the merge left the branch at. */
   expectHead: string | undefined;
   /** What the running verb's own pre-cut minted: the person's work, never what *Undo* reverses. */
-  recordedRevisionId: string | undefined;
+  recordedRevisionId: RevisionId | undefined;
   /** Whether *Undo* has an operation of this device's to reverse on the selected line (D15). */
   canUndo: boolean;
   /**
@@ -135,11 +136,11 @@ export type RestoreMachineContext = Readonly<{
    * changes, and never set by a restore that landed somewhere the selection no
    * longer is, so an Undo can only ever write where its restore wrote (M1).
    */
-  restoredRevisionId: string | undefined;
+  restoredRevisionId: RevisionId | undefined;
   /** Opaque handle to the plan the host computed and is holding. */
   planId: string | undefined;
   /** The revision the plan resolved to. */
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   /** Its first-parent ordinal on the line, or `undefined` off the line (D5). */
   revisionNumber: number | undefined;
   reason: string | undefined;
@@ -155,7 +156,7 @@ export type RestoreCutAnswer =
       checkoutId: string;
       trigger: CheckoutCutTrigger;
       requestId?: string;
-      revisionId: string;
+      revisionId: RevisionId;
     }>
   | Readonly<{
       type: 'nothingToSave';
@@ -176,7 +177,7 @@ export type RestoreCutAnswer =
 
 /** Events accepted by restoreMachine. @public */
 export type RestoreMachineEvent =
-  | Readonly<{ type: 'restore'; revisionId: string }>
+  | Readonly<{ type: 'restore'; revisionId: RevisionId }>
   /** Restore the first parent of the last restore this machine minted on the selection's line (D2, M1). */
   | Readonly<{ type: 'undo' }>
   /** Reverse this device's newest operation on the selection's line (D15). */
@@ -187,7 +188,7 @@ export type RestoreMachineEvent =
    * entry the merge landed. History stays append-only; the merged branch is
    * untouched.
    */
-  | Readonly<{ type: 'undoMerge'; revisionId: string; before: string }>
+  | Readonly<{ type: 'undoMerge'; revisionId: RevisionId; before: string }>
   /** The selected checkout minted, so whether *Undo* has something to reverse may have changed. */
   | Readonly<{ type: 'lineMinted' }>
   /** The root re-roots the workbench, or its line moved; the next restore applies to whatever it selected (F10). */
@@ -204,7 +205,7 @@ export type RestoreMachineEmitted =
   | Readonly<{
       type: 'toast.restored';
       mode: 'restore' | 'undoRestore' | 'undoMerge';
-      revisionId: string;
+      revisionId: RevisionId;
       revisionNumber: number | undefined;
     }>
   /** *Undo* landed; the number is the revision it undid. */
@@ -257,15 +258,16 @@ export type RestoreComputePlanActorInput =
  */
 export type RestoreComputePlanActorOutput = Readonly<{
   planId: string;
-  revisionId: string;
+  revisionId: RevisionId;
   /** First-parent ordinal on the checkout's line; `undefined` when the target is not on it (D5, A9). */
   revisionNumber: number | undefined;
 }>;
 
 /** Output of the injected `applyPlan` actor. @public */
 export type RestoreApplyPlanActorOutput = Readonly<{
-  revisionId: string;
-  treeId: string;
+  revisionId: RevisionId;
+  /** The tree the apply wrote, or `undefined` when the store records none for it. */
+  treeId: TreeId | undefined;
 }>;
 
 const describeFailure = (error: unknown): string =>
@@ -598,10 +600,14 @@ const restoreMachineDefinition = setup({
           enq.emit({ type: 'toast.undone', revisionNumber: context.revisionNumber });
           return;
         }
+        /* `planning` sets the restored revision before `applying`; a toast naming no revision says nothing. */
+        if (context.revisionId === undefined) {
+          return;
+        }
         enq.emit({
           type: 'toast.restored',
           mode: context.mode,
-          revisionId: context.revisionId ?? '',
+          revisionId: context.revisionId,
           revisionNumber: context.revisionNumber,
         });
       },

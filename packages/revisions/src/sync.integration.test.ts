@@ -350,7 +350,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
       const scheduler = one.scheduler();
       scheduler.start();
-      scheduler.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      scheduler.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(scheduler.getSnapshot()).state).toBe('queued');
@@ -404,7 +410,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
       const scheduler = one.scheduler();
       scheduler.start();
-      scheduler.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      scheduler.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(scheduler.getSnapshot()).state).toBe('failed');
@@ -449,7 +461,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
     const first = one.scheduler();
     first.start();
-    first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'close', revisionId: head, branch: 'main' });
+    first.send({
+      type: 'revisionMinted',
+      checkoutId: 'live',
+      trigger: 'close',
+      revisionId: revisionId(head),
+      branch: 'main',
+    });
     await vi.waitFor(
       async () => {
         const queued = await queueOf(one);
@@ -549,7 +567,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         const first = one.scheduler();
         schedulers.push(first);
         first.start();
-        first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+        first.send({
+          type: 'revisionMinted',
+          checkoutId: 'live',
+          trigger: 'save',
+          revisionId: revisionId(head),
+          branch: 'main',
+        });
         await vi.waitFor(
           () => {
             expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -647,7 +671,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       });
       const first = one.scheduler();
       first.start();
-      first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      first.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -752,7 +782,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       const head = await record({ device: one, files: { 'bracket.scad': 'cube([7, 7, 7]);\n' }, summary: 'Device A' });
       const first = one.scheduler();
       first.start();
-      first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      first.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -836,7 +872,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       });
       const source = one.scheduler();
       source.start();
-      source.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      source.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(source.getSnapshot()).state).toBe('backedUp');
@@ -1343,7 +1385,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
     const offline = one.scheduler();
     offline.start();
-    offline.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'close', revisionId: ahead, branch: 'main' });
+    offline.send({
+      type: 'revisionMinted',
+      checkoutId: 'live',
+      trigger: 'close',
+      revisionId: revisionId(ahead),
+      branch: 'main',
+    });
     await vi.waitFor(
       async () => {
         const queued = await queueOf(one);
@@ -1436,7 +1484,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         type: 'revisionMinted',
         checkoutId: 'live',
         trigger: 'save',
-        revisionId: aHead,
+        revisionId: revisionId(aHead),
         branch: 'main',
       });
       await vi.waitFor(
@@ -1540,7 +1588,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: aHead,
+      revisionId: revisionId(aHead),
       branch: 'main',
     });
     await vi.waitFor(
@@ -1613,7 +1661,11 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       expect(decided.branch).toBe(line);
       const landed = await one.port.readRevision(revisionId(decided.revisionId));
       expect(landed?.parents).toStrictEqual([aHead, recorded]);
-      schedulers[0].send({ type: 'conflictResolved', ref: `refs/heads/${line}`, revisionId: decided.revisionId });
+      schedulers[0].send({
+        type: 'conflictResolved',
+        ref: `refs/heads/${line}`,
+        revisionId: revisionId(decided.revisionId),
+      });
       await vi.waitFor(
         async () => {
           expect(await remote.git(['rev-parse', mainRef])).toBe(decided.revisionId);
@@ -1931,7 +1983,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       const head = await record({ device: one, files: { 'bracket.scad': 'cube([3, 3, 3]);\n' }, summary: 'A' });
       const first = one.scheduler();
       first.start();
-      first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      first.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -1956,7 +2014,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         summary: 'B',
         parent: head,
       });
-      second.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: next, branch: 'main' });
+      second.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(next),
+        branch: 'main',
+      });
       await vi.waitFor(
         async () => {
           expect(await remote.git(['rev-parse', mainRef])).toBe(next);
@@ -2111,7 +2175,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
           type: 'revisionMinted',
           checkoutId: 'live',
           trigger: 'save',
-          revisionId: next,
+          revisionId: revisionId(next),
           branch: 'main',
         });
         await vi.waitFor(
@@ -2242,7 +2306,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         summary: 'Device B',
         parent: head,
       });
-      second.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: mine, branch: 'main' });
+      second.send({
+        type: 'revisionMinted',
+        checkoutId: 'live',
+        trigger: 'save',
+        revisionId: revisionId(mine),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(second.getSnapshot())).toMatchObject({ state: 'backedUp', error: undefined });

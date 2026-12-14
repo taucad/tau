@@ -36,6 +36,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
 import type { BranchOperation } from '#branch.types.js';
+import type { RevisionId, TreeId } from '#revision-ids.types.js';
 
 /**
  * What refused a branch verb.
@@ -104,7 +105,7 @@ type BranchMachineContextFields = Readonly<{
   /** Paths a merge could not settle; W10's resolution reads them. */
   conflicts: readonly string[];
   /** What a landed merge moved `<current>` from and to, which its toast's Undo reverses (I11). */
-  merged: Readonly<{ revisionId: string; before: string | undefined }> | undefined;
+  merged: Readonly<{ revisionId: RevisionId; before: string | undefined }> | undefined;
   parentRef: AnyActorRef | undefined;
 }>;
 
@@ -144,7 +145,7 @@ export type BranchMachineEvent =
       checkoutId: string;
       trigger: CheckoutCutTrigger;
       requestId?: string;
-      revisionId: string;
+      revisionId: RevisionId;
     }>
   | Readonly<{ type: 'nothingToSave'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>
   | Readonly<{
@@ -164,11 +165,11 @@ export type BranchMachineEmitted =
   | Readonly<{
       type: 'checkoutChanged';
       checkoutId: string;
-      revisionId?: string;
-      treeId?: string;
+      revisionId?: RevisionId;
+      treeId?: TreeId;
       branch?: string | undefined;
     }>
-  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: string }>
+  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: RevisionId }>
   | Readonly<{ type: 'mergeConflicted'; branch: string; into: string; paths: readonly string[] }>
   | Readonly<{
       type: 'toast.branch';
@@ -184,7 +185,7 @@ export type BranchMachineEmitted =
       /** A *Switch* recorded the unsaved work on `from` before it moved. */
       saved?: true;
       /** The entry a *Merge* left `<current>` at, and its head before: what the toast's Undo returns it to (I11). */
-      revisionId?: string;
+      revisionId?: RevisionId;
       before?: string;
     }>
   /* P4: a refusal crosses as a code; the page owns the words. The verb and its
@@ -225,8 +226,9 @@ export type BranchCheckActorInput = Readonly<{
 /** Output of the injected `applySwitch` actor. @public */
 export type BranchApplySwitchActorOutput = Readonly<{
   checkoutId: string;
-  revisionId: string;
-  treeId: string;
+  revisionId: RevisionId;
+  /** The head's tree, or `undefined` when the store records none for it. */
+  treeId: TreeId | undefined;
   branch: string | undefined;
 }>;
 
@@ -244,9 +246,9 @@ export type BranchMergeActorOutput =
    * `before`: `<current>`'s head before the merge, absent when it was unborn. `checkoutId`: the checkout the merge
    * wrote and re-headed, absent when none moved.
    */
-  | Readonly<{ status: 'merged'; revisionId: string; before?: string; checkoutId?: string }>
+  | Readonly<{ status: 'merged'; revisionId: RevisionId; before?: string; checkoutId?: string }>
   /** The branch is already in `<current>`: nothing moved, so the toast never says *Merged* (M1). */
-  | Readonly<{ status: 'upToDate'; revisionId: string }>
+  | Readonly<{ status: 'upToDate'; revisionId: RevisionId }>
   | Readonly<{ status: 'conflicted'; paths: readonly string[] }>;
 
 /** Output of the injected `rename` actor: the new name, and the checkout whose HEAD it moved, if any (RM-R5). @public */
@@ -621,7 +623,7 @@ const branchMachineDefinition = setup({
                     type: 'checkoutChanged',
                     checkoutId: event.output.checkoutId,
                     revisionId: event.output.revisionId,
-                    treeId: event.output.treeId,
+                    ...(event.output.treeId === undefined ? {} : { treeId: event.output.treeId }),
                     branch: event.output.branch,
                   });
                   return { target: '#branch.applied' };

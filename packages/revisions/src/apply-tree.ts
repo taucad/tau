@@ -40,6 +40,7 @@ import type {
   RevisionFileSystem,
   UseCheckoutFileSystem,
 } from '#revision-effects.types.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /*
  * How a disk that folds case and Unicode form may name a path. ponytail: `toLowerCase` is not full Unicode case
@@ -538,7 +539,7 @@ export const createApplyTreeEffects = (
     policy: PathPolicy;
     withCheckoutFence: <Result>(checkoutId: string, operation: () => Promise<Result>) => Promise<Result>;
     /** The tree id a capture of this checkout records as, through its warm memo (E3). */
-    checkoutTreeId: (checkoutId: string, tree: ImmutableRevisionTree) => Promise<string>;
+    checkoutTreeId: (checkoutId: string, tree: ImmutableRevisionTree) => Promise<TreeId>;
     temporarySibling: (path: string, role: 'staged' | 'backup') => string;
     unlinkIfPresent: (live: RevisionFileSystem, path: string) => Promise<void>;
     /** How the repository reads its attributes (`core.ignoreCase`), as the declaration and the fill read them. */

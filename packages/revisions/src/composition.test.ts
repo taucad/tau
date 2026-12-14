@@ -43,6 +43,7 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
+import { exampleTreeId } from '#test/example-ids.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
 const flush = async (): Promise<void> => {
@@ -333,13 +334,15 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, { turnId: 'turn-1', chatId: 'chat-1', runId: 'run-1', leaseIds: ['run-1'] });
     await completeTurn(tree, 'turn-1');
     tree.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    tree.promises.settle('cut', { output: { treeId: 'tree-2', cutId: 'cut-2' } });
+    tree.promises.settle('cut', { output: { treeId: exampleTreeId('tree-2'), cutId: 'cut-2' } });
     await flush();
     tree.promises.settle('writeRevision', { output: { status: 'written', revisionId: 'rev-2' } });
     await flush();
     tree.promises.settle('casHead', { output: { status: 'conflicted', head: 'rev-9' } });
     await flush();
-    tree.promises.settle('readHead', { output: { revisionId: 'rev-9', treeId: 'tree-9', branch: 'main' } });
+    tree.promises.settle('readHead', {
+      output: { revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'main' },
+    });
     await flush();
 
     expect(tree.promises.inputsFor('writeRevision')).toHaveLength(1);
@@ -382,7 +385,7 @@ describe('revision machine composition (S48 Node set)', () => {
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
       branch: 'bracket-fillet',
-      headRevisionId: 'rev-theirs',
+      headRevisionId: toRevisionId('rev-theirs'),
       leaseRunIds: [],
       leaseChatIds: [],
     };
@@ -423,7 +426,7 @@ describe('revision machine composition (S48 Node set)', () => {
    * checkout re-reading its head rather than minting over the head the merge replaced and losing the compare-and-swap. */
   it('re-reads the head a landed merge moved before the next cut, without waiting for the registry', async () => {
     const tree = startTree();
-    await openRegistry(tree, [{ ...live, headRevisionId: 'rev-1' }]);
+    await openRegistry(tree, [{ ...live, headRevisionId: toRevisionId('rev-1') }]);
 
     tree.actor.send({ type: 'branch', event: { type: 'merge', requestId: 'merge-1', branch: 'bracket-fillet' } });
     await flush();
@@ -440,10 +443,12 @@ describe('revision machine composition (S48 Node set)', () => {
     await flush();
     expect(tree.promises.running('readHead')).toBe(1);
     expect(tree.promises.running('cut')).toBe(0);
-    tree.promises.settle('readHead', { output: { revisionId: 'rev-theirs', treeId: 'tree-theirs', branch: 'main' } });
+    tree.promises.settle('readHead', {
+      output: { revisionId: 'rev-theirs', treeId: exampleTreeId('tree-theirs'), branch: 'main' },
+    });
     await flush();
     tree.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    tree.promises.settle('cut', { output: { treeId: 'tree-theirs', cutId: 'cut-close' } });
+    tree.promises.settle('cut', { output: { treeId: exampleTreeId('tree-theirs'), cutId: 'cut-close' } });
     await flush();
 
     /* The merged files are the new head's: nothing to record, and no compare-and-swap to lose. */
@@ -508,7 +513,7 @@ describe('revision machine composition (S48 Node set)', () => {
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
       branch: 'bracket-fillet',
-      headRevisionId: 'rev-theirs',
+      headRevisionId: toRevisionId('rev-theirs'),
       leaseRunIds: [],
       leaseChatIds: [],
     };
@@ -564,7 +569,7 @@ describe('revision machine composition (S48 Node set)', () => {
       output: {
         checkoutId: 'checkout-live',
         revisionId: 'rev-fillet',
-        treeId: 'tree-fillet',
+        treeId: exampleTreeId('tree-fillet'),
         branch: 'bracket-fillet',
       },
     });

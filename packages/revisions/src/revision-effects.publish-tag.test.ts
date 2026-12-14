@@ -31,7 +31,7 @@ describe('writePublishTag', () => {
   it('publishes a version as it is under the name it has now, writing nothing', async () => {
     const { port, tag } = fakePort();
 
-    const written = await writePublishTag(port, { revisionId: 'rev-1', number: 2 }, undefined);
+    const written = await writePublishTag(port, { revisionId: revisionId('rev-1'), number: 2 }, undefined);
 
     expect(written).toStrictEqual(renamed);
     expect(tag).not.toHaveBeenCalled();
@@ -40,7 +40,7 @@ describe('writePublishTag', () => {
   it('keeps the name it has now when a note changes the version', async () => {
     const { port, tag } = fakePort();
 
-    await writePublishTag(port, { revisionId: 'rev-1', number: 2, note: 'for print' }, undefined);
+    await writePublishTag(port, { revisionId: revisionId('rev-1'), number: 2, note: 'for print' }, undefined);
 
     expect(tag).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ name: 'Final', number: 2, note: 'for print' }),
@@ -50,7 +50,7 @@ describe('writePublishTag', () => {
   it('names a new version as asked', async () => {
     const { port, tag } = fakePort();
 
-    await writePublishTag(port, { name: 'Shared Nov 19', revisionId: 'rev-2' }, undefined);
+    await writePublishTag(port, { name: 'Shared Nov 19', revisionId: revisionId('rev-2') }, undefined);
 
     expect(tag).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ name: 'Shared Nov 19', revisionId: 'rev-2' }),
@@ -60,7 +60,7 @@ describe('writePublishTag', () => {
   it('refuses a version that is no longer on this device', async () => {
     const { port } = fakePort();
 
-    await expect(writePublishTag(port, { revisionId: 'rev-1', number: 7 }, undefined)).rejects.toThrow(
+    await expect(writePublishTag(port, { revisionId: revisionId('rev-1'), number: 7 }, undefined)).rejects.toThrow(
       'V7 is no longer on this device. Publish again to pick a version.',
     );
   });

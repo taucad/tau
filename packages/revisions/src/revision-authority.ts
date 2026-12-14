@@ -10,12 +10,39 @@
  * second projection of it in this process was a copy nothing constructed.
  */
 
+import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
 
-declare const branchNameBrand: unique symbol;
+/** A branch-head name owned by one revision authority (TypeScript policy § 14). @public */
+export type RevisionBranchName = Id<'RevisionBranchName'>;
 
-/** Opaque branch-head name owned by one revision authority. @public */
-export type RevisionBranchName = string & { readonly [branchNameBrand]: true };
+/**
+ * Whether git would refuse `value` as a branch name: the `git check-ref-format` rules a branch head must meet.
+ *
+ * @param value - The candidate name.
+ * @returns `true` when git refuses it.
+ */
+const refusedBranchName = (value: string): boolean =>
+  value.startsWith('-') ||
+  value.endsWith('.') ||
+  value.includes('..') ||
+  value.includes('@{') ||
+  // eslint-disable-next-line no-control-regex, no-useless-escape -- Git forbids this exact control/punctuation set.
+  /[\u0000-\u0020~^:?*\[\\\u007F]/u.test(value) ||
+  value.split('/').some((component) => component === '' || component.startsWith('.') || component.endsWith('.lock'));
+
+/**
+ * A branch name: 1 to 256 characters that `git check-ref-format` accepts as a branch.
+ *
+ * @public
+ */
+export const revisionBranchNameSchema: IdSchema<RevisionBranchName> = idSchema(
+  opaqueIdFormat({ noun: 'branch name', maxLength: 256, alphabet: 'any' }).refine(
+    (value) => !refusedBranchName(value),
+    'Revision branch name is invalid.',
+  ),
+);
 
 /**
  * What asked for a revision, as the checkpoint policy names it.
@@ -244,22 +271,12 @@ export type BranchHeadUpdateResult =
       }>;
     }>;
 
-/** Validate and brand an externally supplied branch name. @public */
-export const revisionBranchName = (value: string): RevisionBranchName => {
-  const components = value.split('/');
-  if (
-    value.length === 0 ||
-    value.length > 256 ||
-    value.startsWith('-') ||
-    value.endsWith('.') ||
-    value.includes('..') ||
-    value.includes('@{') ||
-    // eslint-disable-next-line no-control-regex, no-useless-escape -- Git forbids this exact control/punctuation set.
-    /[\u0000-\u0020~^:?*\[\\\u007F]/u.test(value) ||
-    components.some((component) => component === '' || component.startsWith('.') || component.endsWith('.lock'))
-  ) {
-    throw new TypeError('Revision branch name is invalid.');
-  }
-  // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- runtime validation establishes the opaque brand.
-  return value as RevisionBranchName;
-};
+/**
+ * Parse an externally supplied branch name: `revisionBranchNameSchema.parse`, kept as the shorthand its callers use.
+ *
+ * @param value - The branch name.
+ * @returns The branch name.
+ * @throws {z.ZodError} When git would refuse `value` as a branch name.
+ * @public
+ */
+export const revisionBranchName = (value: string): RevisionBranchName => revisionBranchNameSchema.parse(value);

@@ -29,6 +29,8 @@ import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testi
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import { exampleTreeId } from '#test/example-ids.js';
 
 /*
  * Path table — `project-revisions.machine` (catalogue: 10).
@@ -128,7 +130,12 @@ const linked: CheckoutRecord = {
 const conflictLine = 'conflicts/main/device-a';
 
 /** One undecided conflicted revision on it. */
-const undecided: ConflictRecord = { revisionId: 'rev-conflict', line: conflictLine, into: 'main', foreign: false };
+const undecided: ConflictRecord = {
+  revisionId: revisionId('rev-conflict'),
+  line: conflictLine,
+  into: 'main',
+  foreign: false,
+};
 
 type Harness = Readonly<{
   actor: ReturnType<typeof createActor<typeof projectRevisionsMachine>>;
@@ -359,13 +366,19 @@ describe('projectRevisionsMachine', () => {
   /* RM-R5: the registry's head is spawn input only; the checkout's own head is the one shown. */
   it('keeps the head the checkout holds when the registry refreshes its record', () => {
     const harness = start();
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+      linked,
+    ]);
 
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-2', headTreeId: 'tree-2' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-2'), headTreeId: exampleTreeId('tree-2') },
+      linked,
+    ]);
 
     expect(harness.actor.getSnapshot().context.checkoutRefs['checkout-live']?.getSnapshot().context).toMatchObject({
       headRevisionId: 'rev-1',
-      headTreeId: 'tree-1',
+      headTreeId: exampleTreeId('tree-1'),
     });
     expect(selectRevisionStatus(harness.actor.getSnapshot())).toMatchObject({
       headRevisionId: 'rev-1',
@@ -376,12 +389,15 @@ describe('projectRevisionsMachine', () => {
 
   it('refreshes checkout records when a branch merge settles', async () => {
     const harness = start();
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }, linked]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+      linked,
+    ]);
     harness.actor.send({
       type: 'branchMerged',
       branch: 'agent/b',
       into: 'main',
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
     });
 
     expect(harness.promises.inputsFor('listCheckouts')).toHaveLength(2);
@@ -575,7 +591,7 @@ describe('projectRevisionsMachine', () => {
       trigger: 'turn',
       requestId: resultCutId(),
       turn: { key: key1, turnCut: 'result' },
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
       branch: 'agent/b',
     });
 
@@ -604,7 +620,7 @@ describe('projectRevisionsMachine', () => {
       trigger: 'turn',
       requestId: resultCutId(),
       turn: { key: key1, turnCut: 'result' },
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
       branch: 'agent/b',
     });
     expect(harness.emitted.map((event) => event.type)).toContain('turnFinalized');
@@ -768,13 +784,20 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
 
     registerCheckouts(harness);
-    harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-b', revisionId: 'rev-4', treeId: 'tree-4' });
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-4', treeId: 'tree-4', branch: 'agent/b' } });
+    harness.actor.send({
+      type: 'checkoutChanged',
+      checkoutId: 'checkout-b',
+      revisionId: revisionId('rev-4'),
+      treeId: exampleTreeId('tree-4'),
+    });
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-4', treeId: exampleTreeId('tree-4'), branch: 'agent/b' },
+    });
     await flush();
 
     const ref = harness.actor.getSnapshot().context.checkoutRefs['checkout-b'];
     expect(ref?.getSnapshot().context.headRevisionId).toBe('rev-4');
-    expect(ref?.getSnapshot().context.headTreeId).toBe('tree-4');
+    expect(ref?.getSnapshot().context.headTreeId).toBe(exampleTreeId('tree-4'));
     harness.actor.send({ type: 'pinTo', checkoutId: 'checkout-b' });
     expect(selectRevisionStatus(harness.actor.getSnapshot())).toMatchObject({
       headRevisionId: 'rev-4',
@@ -787,21 +810,26 @@ describe('projectRevisionsMachine', () => {
   it('publishes to the line a live Switch moved the same checkout onto (N9)', async () => {
     const harness = start();
     const { actor, promises, callbacks } = harness;
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      linked,
+    ]);
 
     actor.send({
       type: 'checkoutChanged',
       checkoutId: 'checkout-live',
-      revisionId: 'rev-5',
-      treeId: 'tree-5',
+      revisionId: revisionId('rev-5'),
+      treeId: exampleTreeId('tree-5'),
       branch: 'feature',
     });
     /* The hint re-reads; the checkout reports the line it found (RM-R5). */
-    promises.settle('readHead', { output: { revisionId: 'rev-5', treeId: 'tree-5', branch: 'feature' } });
+    promises.settle('readHead', {
+      output: { revisionId: 'rev-5', treeId: exampleTreeId('tree-5'), branch: 'feature' },
+    });
     await flush();
     actor.send({ type: 'cut', requestId: 'save-1', checkoutId: 'checkout-live', trigger: 'save', leaseIds: [] });
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-6', cutId: 'cut-1' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-6'), cutId: 'cut-1' } });
     await flush();
     promises.settle('writeRevision', { output: { revisionId: 'rev-6' } });
     await flush();
@@ -815,12 +843,20 @@ describe('projectRevisionsMachine', () => {
 
   it('follows a rename of the branch a dirty checkout tracks without calling it clean (N9)', async () => {
     const harness = start();
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      linked,
+    ]);
     harness.actor.send({ type: 'changed', checkoutId: 'checkout-live', paths: ['main.ts'], generation: 1 });
 
     /* A listing that moved the line is a hint: the checkout re-reads it (RM-R5). */
-    registerCheckouts(harness, [{ ...live, branch: 'renamed', headRevisionId: 'rev-5', headTreeId: 'tree-5' }, linked]);
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-5', treeId: 'tree-5', branch: 'renamed' } });
+    registerCheckouts(harness, [
+      { ...live, branch: 'renamed', headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      linked,
+    ]);
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-5', treeId: exampleTreeId('tree-5'), branch: 'renamed' },
+    });
     await flush();
 
     const child = harness.actor.getSnapshot().context.checkoutRefs['checkout-live']?.getSnapshot();
@@ -839,8 +875,13 @@ describe('projectRevisionsMachine', () => {
     expect(selectRevisionStatus(harness.actor.getSnapshot()).line).toEqual({ kind: 'unborn', name: 'main' });
 
     /* The listing that names a first revision is a hint; the checkout re-reads its own head (RM-R5). */
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }, linked]);
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-1', treeId: 'tree-1', branch: 'main' } });
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+      linked,
+    ]);
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-1', treeId: exampleTreeId('tree-1'), branch: 'main' },
+    });
     await flush();
     expect(selectRevisionStatus(harness.actor.getSnapshot()).line).toEqual({ kind: 'branch', name: 'main' });
 
@@ -850,16 +891,16 @@ describe('projectRevisionsMachine', () => {
   it('restores by minting on the line: pre-restore cut, apply, restore cut — never a detached head (D1, T2)', async () => {
     const harness = start();
     const { actor, promises, callbacks, emitted } = harness;
-    const bornLive = { ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5' };
+    const bornLive = { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') };
     registerCheckouts(harness, [bornLive, linked]);
     const restoreRef = actor.getSnapshot().children['restore'];
 
-    restoreRef?.send({ type: 'restore', revisionId: 'rev-3' });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId('rev-3') });
     /* The pre-restore cut reaches the live checkout, and a clean tree mints nothing. */
     expect(promises.inputsFor('cut')).toEqual([]);
     callbacks.sendBack('fence', { type: 'fenceGranted' });
     expect(promises.inputsFor('cut')).toEqual([{ checkoutId: 'checkout-live', trigger: 'restore', generation: 0 }]);
-    promises.settle('cut', { output: { treeId: 'tree-5', cutId: 'cut-1' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-5'), cutId: 'cut-1' } });
     await flush();
 
     expect(promises.inputsFor('computePlan')).toEqual([{ checkoutId: 'checkout-live', target: 'rev-3' }]);
@@ -867,18 +908,18 @@ describe('projectRevisionsMachine', () => {
       output: { planId: 'plan-1', revisionId: 'rev-3', revisionNumber: 3 },
     });
     await flush();
-    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: 'tree-3' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3') } });
     await flush();
 
     /* The applied tree is minted by the checkout itself, on top of the head it had. */
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-3', cutId: 'cut-2' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-3'), cutId: 'cut-2' } });
     await flush();
     expect(promises.inputsFor('writeRevision')).toEqual([
       {
         checkoutId: 'checkout-live',
         cutId: 'cut-2',
-        treeId: 'tree-3',
+        treeId: exampleTreeId('tree-3'),
         parents: ['rev-5'],
         trigger: 'restore',
         leaseIds: [],
@@ -912,21 +953,24 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
     const { actor, promises, callbacks } = harness;
     /* A reload, or a restore another device made: the head is a restore row this root never minted. */
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      linked,
+    ]);
     expect(selectRevisionStatus(actor.getSnapshot()).restore.undoable).toBe(false);
 
-    actor.getSnapshot().children['restore']?.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.getSnapshot().children['restore']?.send({ type: 'restore', revisionId: revisionId('rev-3') });
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-5', cutId: 'cut-1' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-5'), cutId: 'cut-1' } });
     await flush();
     promises.settle('computePlan', {
       output: { planId: 'plan-1', revisionId: 'rev-3', revisionNumber: 3 },
     });
     await flush();
-    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: 'tree-3' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3') } });
     await flush();
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-3', cutId: 'cut-2' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-3'), cutId: 'cut-2' } });
     await flush();
     promises.settle('writeRevision', { output: { revisionId: 'rev-6' } });
     await flush();
@@ -940,7 +984,7 @@ describe('projectRevisionsMachine', () => {
       checkoutId: 'checkout-live',
       status: 'clean',
       branch: 'main',
-      headRevisionId: 'rev-7',
+      headRevisionId: revisionId('rev-7'),
     });
     expect(selectRevisionStatus(actor.getSnapshot()).restore.undoable).toBe(false);
 
@@ -951,14 +995,14 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
     const { actor, promises } = harness;
     registerCheckouts(harness, [
-      { ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5', leaseRunIds: ['run-1'] },
+      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5'), leaseRunIds: ['run-1'] },
       linked,
     ]);
     const restoreRef = actor.getSnapshot().children['restore'];
     const toasts: unknown[] = [];
     restoreRef?.on('toast.error', (toast) => toasts.push(toast));
 
-    restoreRef?.send({ type: 'restore', revisionId: 'rev-3' });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId('rev-3') });
 
     expect(restoreRef?.getSnapshot().matches('idle')).toBe(true);
     expect(harness.callbacks.active('fence')).toBe(0);
@@ -973,17 +1017,20 @@ describe('projectRevisionsMachine', () => {
   it('holds an admission to the restoring checkout until the restore settles (A2)', async () => {
     const harness = start();
     const { actor, promises, callbacks } = harness;
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      linked,
+    ]);
     const restoreRef = actor.getSnapshot().children['restore'];
 
-    restoreRef?.send({ type: 'restore', revisionId: 'rev-3' });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId('rev-3') });
     actor.send({ type: 'admitTurn', key: key1 });
 
     expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeUndefined();
     expect(actor.getSnapshot().context.pendingAdmissions).toEqual([{ key: key1 }]);
 
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-5', cutId: 'cut-1' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-5'), cutId: 'cut-1' } });
     await flush();
     promises.settle('computePlan', { error: new Error('unknown revision') });
     await flush();
@@ -998,12 +1045,15 @@ describe('projectRevisionsMachine', () => {
   it('holds an admission made while a restore applies until the restore row lands (A2, M4)', async () => {
     const harness = start();
     const { actor, promises, callbacks } = harness;
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      linked,
+    ]);
     const restoreRef = actor.getSnapshot().children['restore'];
 
-    restoreRef?.send({ type: 'restore', revisionId: 'rev-3' });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId('rev-3') });
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-5', cutId: 'cut-1' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-5'), cutId: 'cut-1' } });
     await flush();
     promises.settle('computePlan', {
       output: { planId: 'plan-1', revisionId: 'rev-3', revisionNumber: 3 },
@@ -1016,13 +1066,13 @@ describe('projectRevisionsMachine', () => {
     actor.send({ type: 'admitTurn', key: key1 });
     expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeUndefined();
 
-    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: 'tree-3' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3') } });
     await flush();
     /* The turn still waits: the files are the target's, and the restore row is not minted yet. */
     expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeUndefined();
 
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-3', cutId: 'cut-2' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-3'), cutId: 'cut-2' } });
     await flush();
     promises.settle('writeRevision', { output: { revisionId: 'rev-6' } });
     await flush();
@@ -1039,19 +1089,24 @@ describe('projectRevisionsMachine', () => {
   it('tells restore the selection’s line, and again when a live switch moves it under the same id (M1)', async () => {
     const harness = start();
     const { actor } = harness;
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-5', headTreeId: 'tree-5' }, linked]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      linked,
+    ]);
     const restoreRef = actor.getSnapshot().children['restore'];
     expect(restoreRef?.getSnapshot().context).toMatchObject({ checkoutId: 'checkout-live', branch: 'main' });
 
     actor.send({
       type: 'checkoutChanged',
       checkoutId: 'checkout-live',
-      revisionId: 'rev-9',
-      treeId: 'tree-9',
+      revisionId: revisionId('rev-9'),
+      treeId: exampleTreeId('tree-9'),
       branch: 'feature',
     });
     /* The hint re-reads; the line the checkout reports is what restore is told (RM-R5). */
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-9', treeId: 'tree-9', branch: 'feature' } });
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'feature' },
+    });
     await flush();
 
     expect(restoreRef?.getSnapshot().context).toMatchObject({ checkoutId: 'checkout-live', branch: 'feature' });
@@ -1147,15 +1202,17 @@ describe('projectRevisionsMachine', () => {
   });
 
   it.each([
-    { treeId: 'tree-1', projectDirty: [false] },
-    { treeId: 'tree-mine', projectDirty: [false, true] },
+    { treeId: exampleTreeId('tree-1'), projectDirty: [false] },
+    { treeId: exampleTreeId('tree-mine'), projectDirty: [false, true] },
   ])(
     'flips projectDirty only when a write’s comparison finds bytes the head does not carry ($treeId)',
     async ({ treeId, projectDirty }) => {
       const harness = start({ captureTree: true });
       const { actor, promises } = harness;
-      registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
-      promises.settle('captureTree', { output: { treeId: 'tree-1' } });
+      registerCheckouts(harness, [
+        { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+      ]);
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-1') } });
       await flush();
       const observed: boolean[] = [];
       actor.subscribe((snapshot) => {
@@ -1276,7 +1333,7 @@ describe('projectRevisionsMachine', () => {
   it('mints nothing on the first cut after rehydrating an unchanged head tree', async () => {
     const harness = start();
 
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    registerCheckouts(harness, [{ ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') }]);
     harness.actor.send({
       type: 'cut',
       requestId: 'save-1',
@@ -1285,7 +1342,7 @@ describe('projectRevisionsMachine', () => {
       leaseIds: [],
     });
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    harness.promises.settle('cut', { output: { treeId: 'tree-1', cutId: 'cut-1' } });
+    harness.promises.settle('cut', { output: { treeId: exampleTreeId('tree-1'), cutId: 'cut-1' } });
     await flush();
 
     /* I5: the gate needs the head's tree, and rehydration is where it comes from. */
@@ -1488,7 +1545,7 @@ describe('projectRevisionsMachine', () => {
 
   it('routes the answer to the scheduler’s merge cut, and a retired lease, into the scheduler (D12, rule 9)', async () => {
     const harness = start();
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    registerCheckouts(harness, [{ ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') }]);
     harness.promises.settle('readPending', { output: { version: 1, entries: [] } });
     await flush();
     harness.promises.settle('readSyncRemote', { output: { remote: 'tau' } });
@@ -1504,7 +1561,7 @@ describe('projectRevisionsMachine', () => {
      * cut; the tree is already the head's, so the answer is *nothing to save*,
      * and only that answer reaching the scheduler lets it pull again. */
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    harness.promises.settle('cut', { output: { treeId: 'tree-1', cutId: 'cut-1' } });
+    harness.promises.settle('cut', { output: { treeId: exampleTreeId('tree-1'), cutId: 'cut-1' } });
     await flush();
     expect(harness.promises.inputsFor('syncFetch')).toHaveLength(2);
 
@@ -1526,7 +1583,9 @@ describe('projectRevisionsMachine', () => {
 
   it('resumes a scheduler parked behind a turn that ended conflicted (rule 9, RV-W5b F1)', async () => {
     const harness = start();
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1', leaseRunIds: ['run-7'] }]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1'), leaseRunIds: ['run-7'] },
+    ]);
     harness.promises.settle('readPending', { output: { version: 1, entries: [] } });
     await flush();
     harness.promises.settle('readSyncRemote', { output: { remote: 'tau' } });
@@ -1559,7 +1618,7 @@ describe('projectRevisionsMachine', () => {
 
   it('answers a scheduler cut naming a checkout it has not spawned at once (RV-W5b F8)', async () => {
     const harness = start();
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    registerCheckouts(harness, [{ ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') }]);
     harness.promises.settle('readPending', { output: { version: 1, entries: [] } });
     await flush();
     harness.promises.settle('readSyncRemote', { output: { remote: 'tau' } });
@@ -1583,7 +1642,9 @@ describe('projectRevisionsMachine', () => {
   it('cannot spin the pull over a lease another tab holds and a dirty checkout (RV-W5b F2)', async () => {
     const harness = start();
     const heldBy = { chatId: 'chat-7', turnId: 'turn-7', runId: 'run-7', attempt: 0 };
-    registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1', leaseRunIds: ['run-7'] }]);
+    registerCheckouts(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1'), leaseRunIds: ['run-7'] },
+    ]);
     harness.promises.settle('readPending', { output: { version: 1, entries: [] } });
     await flush();
     harness.promises.settle('readSyncRemote', { output: { remote: 'tau' } });
@@ -1602,7 +1663,9 @@ describe('projectRevisionsMachine', () => {
       await flush();
       /* The merge cut reaches the checkout; the fresh fence finds the other tab's lease (RM-R16). */
       harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-      harness.promises.settle('cut', { output: { treeId: 'tree-mine', cutId: `cut-${String(attempt)}` } });
+      harness.promises.settle('cut', {
+        output: { treeId: exampleTreeId('tree-mine'), cutId: `cut-${String(attempt)}` },
+      });
       // eslint-disable-next-line no-await-in-loop -- one pull at a time.
       await flush();
       harness.promises.settle('writeRevision', { output: { status: 'held', heldBy } });
@@ -1761,7 +1824,7 @@ describe('projectRevisionsMachine', () => {
   it('should adopt a lease record and settle it without a second cut', async () => {
     const harness = start();
 
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', leaseRunIds: ['run-1'] }, linked]);
+    await readyRegistry(harness, [{ ...live, headRevisionId: revisionId('rev-1'), leaseRunIds: ['run-1'] }, linked]);
     harness.actor.send({ type: 'turnCompleted', key: key1 });
     const turnRef = turnRefOf(harness);
 
@@ -2010,7 +2073,7 @@ describe('projectRevisionsMachine', () => {
       checkoutId: 'checkout-live',
       trigger: 'switch',
       requestId: 'create-1/cut',
-      revisionId: 'rev-1',
+      revisionId: revisionId('rev-1'),
       branch: 'main',
     });
     await flush();
@@ -2025,7 +2088,9 @@ describe('projectRevisionsMachine', () => {
   it('names the selected head on a branch verb, so a clean tree branches from it', async () => {
     const harness = start();
 
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+    ]);
     harness.actor.send({ type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'isolated-run' } });
     await flush();
 
@@ -2061,13 +2126,15 @@ describe('projectRevisionsMachine', () => {
   it('reads a checked-out branch row at the live head, not the lagging registry record (D47)', async () => {
     const harness = start();
 
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+    ]);
     harness.actor.send({
       type: 'checkoutStatusChanged',
       checkoutId: 'checkout-live',
       status: 'clean',
       branch: 'main',
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
     });
     await flush();
 
@@ -2112,7 +2179,10 @@ describe('projectRevisionsMachine', () => {
 
     /* A head to branch from: with none, the verb records the files first. The
      * cut's answer is what takes it to the registry now (P3). */
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }, linked]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+      linked,
+    ]);
     harness.actor.send({ type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2' } });
     await flush();
     harness.actor.send({
@@ -2257,7 +2327,7 @@ describe('projectRevisionsMachine', () => {
         checkoutId: 'checkout-live',
         status: 'clean',
         branch: 'main',
-        headRevisionId,
+        headRevisionId: revisionId(headRevisionId),
       });
     };
 
@@ -2357,7 +2427,7 @@ describe('projectRevisionsMachine', () => {
 
     harness.actor.send({
       type: 'resolution',
-      revisionId: 'rev-conflict',
+      revisionId: revisionId('rev-conflict'),
       event: { type: 'keepMine', path: 'enclosure.ts' },
     });
     await flush();
@@ -2368,7 +2438,7 @@ describe('projectRevisionsMachine', () => {
     /* A verb for a revision this project holds no card for is dropped, not thrown. */
     harness.actor.send({
       type: 'resolution',
-      revisionId: 'rev-missing',
+      revisionId: revisionId('rev-missing'),
       event: { type: 'keepMine', path: 'enclosure.ts' },
     });
     await flush();
@@ -2392,12 +2462,12 @@ describe('projectRevisionsMachine', () => {
     await flush();
     harness.actor.send({
       type: 'resolution',
-      revisionId: 'rev-conflict',
+      revisionId: revisionId('rev-conflict'),
       event: { type: 'keepMine', path: 'enclosure.ts' },
     });
     harness.promises.settle('applyResolution', { output: undefined });
     await flush();
-    harness.actor.send({ type: 'resolution', revisionId: 'rev-conflict', event: { type: 'finish' } });
+    harness.actor.send({ type: 'resolution', revisionId: revisionId('rev-conflict'), event: { type: 'finish' } });
     harness.promises.settle('finishMerge', { output: { revisionId: 'rev-resolved', branch: conflictLine } });
     await flush();
 
@@ -2427,12 +2497,12 @@ describe('projectRevisionsMachine', () => {
     await flush();
     harness.actor.send({
       type: 'resolution',
-      revisionId: 'rev-conflict',
+      revisionId: revisionId('rev-conflict'),
       event: { type: 'keepMine', path: 'enclosure.ts' },
     });
     harness.promises.settle('applyResolution', { output: undefined });
     await flush();
-    harness.actor.send({ type: 'resolution', revisionId: 'rev-conflict', event: { type: 'finish' } });
+    harness.actor.send({ type: 'resolution', revisionId: revisionId('rev-conflict'), event: { type: 'finish' } });
     harness.promises.settle('finishMerge', { error: new Error('The disk is full.') });
     await flush();
 
@@ -2569,8 +2639,15 @@ describe('projectRevisionsMachine', () => {
     await flush();
     harness.promises.settle('readSyncRemote', { output: { remote: 'origin', branch: 'main' } });
     await flush();
-    harness.actor.send({ type: 'checkoutChanged', checkoutId: live.id, revisionId: 'rev-3', treeId: 'tree-3' });
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-3', treeId: 'tree-3', branch: 'main' } });
+    harness.actor.send({
+      type: 'checkoutChanged',
+      checkoutId: live.id,
+      revisionId: revisionId('rev-3'),
+      treeId: exampleTreeId('tree-3'),
+    });
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3'), branch: 'main' },
+    });
     await flush();
 
     const offline = selectRevisionStatus(harness.actor.getSnapshot());
@@ -2643,13 +2720,13 @@ describe('projectRevisionsMachine', () => {
     harness.actor.send({
       type: 'checkoutChanged',
       checkoutId: live.id,
-      revisionId: 'rev-feature',
-      treeId: 'tree-feature',
+      revisionId: revisionId('rev-feature'),
+      treeId: exampleTreeId('tree-feature'),
       branch: 'feature',
     });
     /* The hint re-reads; the branch the checkout reports is what the scheduler pulls (RM-R5). */
     harness.promises.settle('readHead', {
-      output: { revisionId: 'rev-feature', treeId: 'tree-feature', branch: 'feature' },
+      output: { revisionId: 'rev-feature', treeId: exampleTreeId('tree-feature'), branch: 'feature' },
     });
     await flush();
 
@@ -2705,12 +2782,12 @@ describe('projectRevisionsMachine', () => {
     await flush();
     harness.actor.send({
       type: 'resolution',
-      revisionId: 'rev-conflict',
+      revisionId: revisionId('rev-conflict'),
       event: { type: 'keepMine', path: 'enclosure.ts' },
     });
     harness.promises.settle('applyResolution', { output: undefined });
     await flush();
-    harness.actor.send({ type: 'resolution', revisionId: 'rev-conflict', event: { type: 'finish' } });
+    harness.actor.send({ type: 'resolution', revisionId: revisionId('rev-conflict'), event: { type: 'finish' } });
     harness.promises.settle('finishMerge', { output: { revisionId: 'rev-resolved', branch: conflictLine } });
     await flush();
 
@@ -2748,7 +2825,7 @@ describe('projectRevisionsMachine', () => {
     harness.promises.settle('syncMerge', { output: conflict });
     await flush();
     expect(harness.promises.inputsFor('listCheckouts')).toHaveLength(3);
-    await readyRegistry(harness, [live], [undecided, { ...undecided, revisionId: 'rev-conflict-2' }]);
+    await readyRegistry(harness, [live], [undecided, { ...undecided, revisionId: revisionId('rev-conflict-2') }]);
     expect(Object.keys(harness.actor.getSnapshot().context.resolutionRefs)).toEqual(['rev-conflict', 'rev-conflict-2']);
     expect(harness.emitted.filter((event) => event.type === 'mergeConflicted')).toHaveLength(1);
     harness.actor.stop();
@@ -2769,7 +2846,7 @@ describe('projectRevisionsMachine', () => {
     });
     await flush();
 
-    harness.actor.send({ type: 'resolution', revisionId: 'rev-conflict', event: { type: 'askChat' } });
+    harness.actor.send({ type: 'resolution', revisionId: revisionId('rev-conflict'), event: { type: 'askChat' } });
     harness.promises.settle('seedTurn', { output: { checkoutId: 'checkout-b', paths: ['enclosure.ts'] } });
     await flush();
 
@@ -2825,7 +2902,7 @@ describe('projectRevisionsMachine', () => {
   it('says a linked branch whose conflict waits on the person waits, not that it catches up (D90)', async () => {
     const harness = start();
     const waiting: ConflictRecord = {
-      revisionId: 'rev-b-conflict',
+      revisionId: revisionId('rev-b-conflict'),
       line: 'conflicts/agent/b/device-a',
       into: 'agent/b',
       foreign: false,
@@ -2873,7 +2950,7 @@ describe('projectRevisionsMachine', () => {
       checkoutId: 'checkout-b',
       runId: 'run-1',
       attempt: 0,
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
       trigger: 'turn',
       branch: 'agent/b',
       runIds: ['run-1'],
@@ -2886,7 +2963,7 @@ describe('projectRevisionsMachine', () => {
         checkoutId: 'checkout-live',
         status: 'dirty',
         branch: 'main',
-        headRevisionId: 'rev-1',
+        headRevisionId: revisionId('rev-1'),
       },
       { type: 'admitTurn', key: key1 },
       { type: 'turnPrepared', key: key1, checkoutId: 'checkout-b', branch: 'agent/b' },
@@ -2897,7 +2974,7 @@ describe('projectRevisionsMachine', () => {
         checkoutId: 'checkout-live',
         trigger: 'save',
         requestId: 'save-1',
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         branch: 'main',
       },
       { type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'save', requestId: 'save-1' },
@@ -2906,13 +2983,25 @@ describe('projectRevisionsMachine', () => {
       { type: 'cutCancelled', checkoutId: 'checkout-live', requestId: 'save-1' },
       { type: 'turnFinalized', ...settlement },
       { type: 'turnConflicted', ...settlement },
-      { type: 'checkoutChanged', checkoutId: 'checkout-b', revisionId: 'rev-4', treeId: 'tree-4', branch: undefined },
+      {
+        type: 'checkoutChanged',
+        checkoutId: 'checkout-b',
+        revisionId: revisionId('rev-4'),
+        treeId: exampleTreeId('tree-4'),
+        branch: undefined,
+      },
       { type: 'changed', checkoutId: 'checkout-b', paths: ['a.ts'], generation: 1 },
       { type: 'turnCompleted', key: key1 },
       { type: 'turnAbandoned', key: key1 },
       { type: 'acknowledge', key: key1 },
       { type: 'leaseWritten', key: key1, checkoutId: 'checkout-live', leaseIds: ['run-1'] },
-      { type: 'turnPlaced', key: key1, checkoutId: 'checkout-b', branch: 'agent/b', baseRevisionId: 'rev-1' },
+      {
+        type: 'turnPlaced',
+        key: key1,
+        checkoutId: 'checkout-b',
+        branch: 'agent/b',
+        baseRevisionId: revisionId('rev-1'),
+      },
       { type: 'turnCutRefused', key: key1, reason: 'disk full', cutFailures: 1 },
       {
         type: 'turnReleased',
@@ -2941,24 +3030,34 @@ describe('projectRevisionsMachine', () => {
       { type: 'sync', event: { type: 'online' } },
       { type: 'syncNow', pushId: 'push-1' },
       { type: 'pushSettled', pushId: 'push-1', outcome: 'backedUp' },
-      { type: 'resolution', revisionId: 'rev-conflict', event: { type: 'keepMine', path: 'enclosure.ts' } },
+      { type: 'resolution', revisionId: revisionId('rev-conflict'), event: { type: 'keepMine', path: 'enclosure.ts' } },
       { type: 'conflictsChanged' },
       { type: 'mergeConflicted', branch: 'agent/b', into: 'main', paths: ['enclosure.ts'] },
-      { type: 'branchMerged', branch: 'agent/b', into: 'main', revisionId: 'rev-2' },
+      { type: 'branchMerged', branch: 'agent/b', into: 'main', revisionId: revisionId('rev-2') },
       { type: 'remoteConnected', kind: 'tau', url: 'https://api.tau.new/git/p1', name: 'tau' },
       { type: 'remoteDisconnected' },
-      { type: 'conflictResolved', revisionId: 'rev-conflict', branch: 'agent/b' },
-      { type: 'resolutionChanged', revisionId: 'rev-conflict' },
+      { type: 'conflictResolved', revisionId: revisionId('rev-conflict'), branch: 'agent/b' },
+      { type: 'resolutionChanged', revisionId: revisionId('rev-conflict') },
       {
         type: 'conflictMaterialized',
-        revisionId: 'rev-conflict',
+        revisionId: revisionId('rev-conflict'),
         path: 'enclosure.ts',
         text: '',
         ours: '',
         theirs: '',
       },
-      { type: 'conflictMaterializationFailed', revisionId: 'rev-conflict', path: 'enclosure.ts', reason: 'binary' },
-      { type: 'turnRequested', revisionId: 'rev-conflict', checkoutId: 'checkout-b', paths: ['enclosure.ts'] },
+      {
+        type: 'conflictMaterializationFailed',
+        revisionId: revisionId('rev-conflict'),
+        path: 'enclosure.ts',
+        reason: 'binary',
+      },
+      {
+        type: 'turnRequested',
+        revisionId: revisionId('rev-conflict'),
+        checkoutId: 'checkout-b',
+        paths: ['enclosure.ts'],
+      },
     ];
     /* The root is one `ready` state whose invokes never leave it, so the public
      * events are the whole sample: no invoke outcome is needed to reach a state. */

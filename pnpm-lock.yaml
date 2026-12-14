@@ -8215,6 +8215,9 @@ importers:
       '@taucad/formal':
         specifier: workspace:*
         version: link:../../tools/formal
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../libs/utils

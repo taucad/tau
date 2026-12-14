@@ -13,6 +13,7 @@ import { createFakeParent, createFakePromiseActors, recordEmitted } from '@tauca
 import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
 
 /*
  * Path table — `checkouts.machine` (catalogue: 22).
@@ -193,7 +194,7 @@ describe('checkoutsMachine', () => {
       id: 'checkout-c',
       branch: 'agent/c',
       leaseRunIds: [],
-      headRevisionId: head,
+      headRevisionId: revisionId(head),
     };
     promises.settle('listCheckouts', { output: { checkouts: [live, linked, landed], conflicts: [] } });
     await flush();

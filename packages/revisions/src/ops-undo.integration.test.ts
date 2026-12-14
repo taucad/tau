@@ -199,7 +199,7 @@ const startTree = async (
     },
     restore: async (revision) => {
       const from = await target.port.readRef('main');
-      restoreChild().send({ type: 'restore', revisionId: revision });
+      restoreChild().send({ type: 'restore', revisionId: revisionId(revision) });
       return settledOn(from);
     },
   };

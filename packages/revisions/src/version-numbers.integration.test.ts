@@ -173,7 +173,7 @@ const device = async (leg: Leg, label: string, remoteUrl: string) => {
           type: 'revisionMinted',
           checkoutId: 'live',
           trigger: 'save',
-          revisionId: head,
+          revisionId: revisionId(head),
           branch: 'main',
         });
       }

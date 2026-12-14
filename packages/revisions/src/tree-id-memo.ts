@@ -18,6 +18,8 @@ import { revisionTreeFiles } from '#algorithms/revision-tree.js';
 import type { RevisionTreeFile } from '#algorithms/revision-tree.js';
 import { bytesToHex, concatBytes, createDigest, digest, hexToBytes } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 const textEncoder = new TextEncoder();
 const directoryMode = '40000';
@@ -276,7 +278,7 @@ export type TreeIdMemo = Readonly<{
    * @param format - The store's recorded object hash.
    * @returns Lowercase hexadecimal tree object id.
    */
-  treeId: (tree: ImmutableRevisionTree, format: ObjectFormat) => string;
+  treeId: (tree: ImmutableRevisionTree, format: ObjectFormat) => TreeId;
   /**
    * The same tree as the graph of objects a store writes. The blob contents
    * are the tree's own bytes: never write them.
@@ -375,5 +377,5 @@ export const createTreeIdMemo = (): TreeIdMemo => {
     return held[format];
   };
 
-  return { treeId: (tree, format) => treeObject(tree, format).oid, treeObject };
+  return { treeId: (tree, format) => treeIdSchema.parse(treeObject(tree, format).oid), treeObject };
 };

@@ -1,4 +1,5 @@
 import type { RevisionTag } from '#revision-port.js';
+import type { RevisionId } from '#algorithms/index.js';
 
 /**
  * What `createPublication` is asked to record: the body of `POST /v1/publications`.
@@ -8,7 +9,7 @@ export type PublishPublicationActorInput = Readonly<{
   projectId: string;
   /** The version's tag, `v<number>`: what follows `refs/tags/` (B6). */
   tag: string;
-  revisionId: string;
+  revisionId: RevisionId;
 }> &
   Pick<PublishDraft, 'projectName' | 'entryPath' | 'description' | 'visibility' | 'defaultVisibility'>;
 

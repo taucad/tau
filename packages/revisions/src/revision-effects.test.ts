@@ -1556,7 +1556,7 @@ describe('restore, through the machine that owns it', () => {
     const second = await tree.save();
 
     const restoreRef = tree.actor.getSnapshot().children.restore;
-    restoreRef?.send({ type: 'restore', revisionId: first });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId(first) });
     /* The first `restore` answer is the pre-restore cut's: a clean tree mints nothing. */
     const restored = await tree.minted('restore', 2);
 
@@ -1692,7 +1692,7 @@ describe('restore, through the machine that owns it', () => {
     /* The second changeset fails and the rollback lands: the checkout is whole again. */
     fail(1, 1);
     const restoreRef = tree.actor.getSnapshot().children.restore;
-    restoreRef?.send({ type: 'restore', revisionId: first });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId(first) });
     await expect.poll(() => outcomes.length, { timeout: 10_000 }).toBeGreaterThan(0);
     await expect.poll(() => restoreRef?.getSnapshot().value, { timeout: 10_000 }).toBe('idle');
     expect(outcomes.some((outcome) => outcome?.failed === true)).toBe(false);
@@ -1706,7 +1706,7 @@ describe('restore, through the machine that owns it', () => {
     /* The second changeset and the rollback both fail: the checkout is torn. */
     fail(2, 1);
     const restoreRef = tree.actor.getSnapshot().children.restore;
-    restoreRef?.send({ type: 'restore', revisionId: first });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId(first) });
     await expect.poll(() => outcomes.at(-1)?.failed, { timeout: 10_000 }).toBe(true);
     await expect.poll(() => restoreRef?.getSnapshot().value, { timeout: 10_000 }).toBe('idle');
 
@@ -1763,7 +1763,7 @@ describe('restore, through the machine that owns it', () => {
 
     failWrite = true;
     const restoreRef = tree.actor.getSnapshot().children.restore;
-    restoreRef?.send({ type: 'restore', revisionId: first });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId(first) });
     await expect.poll(() => failReads === 0 && !failWrite, { timeout: 10_000 }).toBe(true);
     await expect.poll(() => restoreRef?.getSnapshot().value, { timeout: 10_000 }).toBe('idle');
     await new Promise((resolve) => {
@@ -2553,7 +2553,7 @@ describe('restore, through the machine that owns it', () => {
     await filesystem.writeFile('main.ts', 'export const size = 3;\n');
 
     const restoreRef = tree.actor.getSnapshot().children.restore;
-    restoreRef?.send({ type: 'restore', revisionId: first });
+    restoreRef?.send({ type: 'restore', revisionId: revisionId(first) });
     const before = await tree.minted('restore');
     const restored = await tree.minted('restore', 2);
 
@@ -2598,7 +2598,7 @@ describe('restore, through the machine that owns it', () => {
     /* `other` names the first revision, so the old apply would have moved HEAD onto it. */
     await port.updateRef({ name: 'other', expectedHead: undefined, head: revisionId(first) });
 
-    tree.actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: first });
+    tree.actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: revisionId(first) });
     const restored = await tree.minted('restore', 2);
 
     const head = await port.readHead();
@@ -5486,7 +5486,7 @@ for (const actorSet of actorSets) {
       const terms = await readConflictTerms(port, head ?? '');
       expect(terms?.conflicts.map((conflict) => conflict.path)).toStrictEqual(['a.txt']);
       expect(terms?.labels).toStrictEqual({ ours: 'main', theirs: 'feature' });
-      expect(await materializeConflict(port, { revisionId: head ?? '', path: 'a.txt' })).toBe(
+      expect(await materializeConflict(port, { revisionId: revisionId(head ?? ''), path: 'a.txt' })).toBe(
         '<<<<<<< main\nmine\n=======\ntheirs\n>>>>>>> feature\n',
       );
     }, 30_000);
@@ -7726,10 +7726,10 @@ for (const actorSet of actorSets) {
       const log = await readRevisionLog(port, { branch: 'main' });
       const rows = new Map(log.map((row) => [row.revisionId, row.isSetup] as const));
 
-      expect(rows.get(first)).toBe(true);
-      expect(rows.get(second)).toBe(true);
-      expect(rows.get(model)).toBeUndefined();
-      expect(rows.get(asked)).toBeUndefined();
+      expect(rows.get(revisionId(first))).toBe(true);
+      expect(rows.get(revisionId(second))).toBe(true);
+      expect(rows.get(revisionId(model))).toBeUndefined();
+      expect(rows.get(revisionId(asked))).toBeUndefined();
       expect(rows.get(head)).toBeUndefined();
     }, 30_000);
   });

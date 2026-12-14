@@ -36,6 +36,7 @@ import {
   mergeFilePreferring,
   mergeRevisionTrees,
   revisionId,
+  revisionIdSchema,
 } from '#algorithms/index.js';
 import type { CaptureMemo, RevisionId, RevisionTreeInput } from '#algorithms/index.js';
 import {
@@ -87,7 +88,14 @@ import type {
 } from '#resolution.machine.js';
 import type { ResolutionSide } from '#resolution.types.js';
 import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
-import type { ActorOptions, AnyActorLogic, AnyEventObject, AsyncActorLogic, AsyncLogicFunction } from 'xstate';
+import type {
+  ActorOptions,
+  AnyActorLogic,
+  AnyEventObject,
+  AsyncActorLogic,
+  AsyncLogicFunction,
+  InputFrom,
+} from 'xstate';
 
 import { checkoutMachine } from '#checkout.machine.js';
 import type {
@@ -102,6 +110,7 @@ import type {
   CheckoutFenceActorInput,
   CheckoutHead,
   CheckoutWriteRevisionActorInput,
+  CheckoutWriteRevisionActorOutput,
 } from '#checkout.machine.js';
 import { checkoutsMachine } from '#checkouts.machine.js';
 import { branchMachine } from '#branch.machine.js';
@@ -272,6 +281,7 @@ import {
   serializeCompareRecord,
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /**
  * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
@@ -294,7 +304,7 @@ const headModesOf = (listing: readonly RevisionTreeListing[]): HeadModes => {
 };
 
 /** The head a listing was read under: the paths it tracks are never ignored. */
-type TrackedHead = Readonly<{ revisionId: string; tree: HeadModes }>;
+type TrackedHead = Readonly<{ revisionId: RevisionId; tree: HeadModes }>;
 
 /** One checkout's own Git ignore rules, as its port answers them. */
 type CaptureIgnores = Readonly<{
@@ -346,12 +356,12 @@ export type TurnFinalizedEvent = Readonly<{
   projectId: string;
   checkoutId: string | undefined;
   /** Absent when the turn changed nothing, so nothing was minted (I5). */
-  revisionId?: string;
+  revisionId?: RevisionId;
   /** The branch the checkout tracks, absent when it is detached. */
   branch?: string;
   changedPaths: readonly string[];
   /** Object id of the recorded **tree**, not of the revision that carries it. */
-  treeId?: string;
+  treeId?: TreeId;
   trigger: 'turn';
   /** Every lease on the checkout when the turn was placed (AC9). */
   runIds: readonly string[];
@@ -742,7 +752,7 @@ export type EditorConflictInput = Readonly<{
  * @public
  */
 export type EditorConflictOutcome =
-  | Readonly<{ status: 'recorded'; revisionId: string; line: string; into: string }>
+  | Readonly<{ status: 'recorded'; revisionId: RevisionId; line: string; into: string }>
   | Readonly<{ status: 'unchanged' }>;
 
 /**
@@ -756,7 +766,7 @@ export type EditorConflictOutcome =
  * @public
  */
 export type RevisionConflictRead = Readonly<{
-  revisionId: string;
+  revisionId: RevisionId;
   labels: RevisionConflictTerms['labels'];
   files: ReadonlyArray<
     Readonly<{
@@ -804,7 +814,7 @@ class CheckoutHeld extends RevisionPortError {
 }
 
 /* What a sync effect answers for a checkout it left alone, or `undefined` for any other failure. */
-const holdOf = (error: unknown, revisionId: string): SyncHold | undefined =>
+const holdOf = (error: unknown, revisionId: RevisionId | undefined): SyncHold | undefined =>
   error instanceof CheckoutHeld
     ? { status: 'held', hold: error.hold, checkoutId: error.checkoutId, revisionId }
     : undefined;
@@ -992,9 +1002,13 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
     typeof attempt !== 'number' ||
     !Number.isSafeInteger(attempt) ||
     attempt < 0 ||
-    (headRevisionId !== undefined && typeof headRevisionId !== 'string') ||
     (holder !== undefined && !nonEmptyString(holder))
   ) {
+    return undefined;
+  }
+  /* A head that is not a revision id makes the record malformed, like any other field. */
+  const head = headRevisionId === undefined ? undefined : revisionIdSchema.safeParse(headRevisionId);
+  if (head?.success === false) {
     return undefined;
   }
   let executions: readonly string[] | undefined;
@@ -1013,10 +1027,28 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
     checkoutId,
     attempt,
     startedAt,
-    ...(headRevisionId === undefined ? {} : { headRevisionId }),
+    ...(head === undefined ? {} : { headRevisionId: head.data }),
     ...(holder === undefined ? {} : { holder }),
     ...(executions === undefined ? {} : { executionIds: executions }),
   });
+};
+
+/** A cut held between capture and mint. `owesAttributes`: the cut supplied Tau's attributes file, whose live copy its mint writes (A4). */
+type CutHandle = { tree: ImmutableRevisionTree; treeId: TreeId; owesAttributes?: true };
+
+/** A restore or undo planned and held until its write. */
+type PlanHandle = {
+  checkoutId: string;
+  revisionId: RevisionId;
+  /**
+   * An undo: the paths its operation changed, merged onto the head (D10).
+   * A restore of a recorded revision is written by oid diff from the head instead.
+   */
+  undo?: Readonly<{ paths: readonly string[]; tree: ImmutableRevisionTree; fillFrom: string | undefined }>;
+  /** The operation this plan reverses, when it is an undo (D15) or D2's *Undo restore*. */
+  undoes?: string;
+  /** The head the write requires, for the merge toast's *Undo*: the merge entry itself. */
+  expectHead?: string;
 };
 
 /**
@@ -1194,8 +1226,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return lastReading;
   };
 
-  /* `owesAttributes`: the cut supplied Tau's attributes file, whose live copy its mint writes (A4). */
-  const cuts = createHandles<{ tree: ImmutableRevisionTree; treeId: string; owesAttributes?: true }>('cut');
+  const cuts = createHandles<CutHandle>('cut');
   /**
    * The side chosen for each conflicted path, by conflicted revision.
    *
@@ -1207,19 +1238,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    */
   const resolutions = new Map<string, Map<string, ChosenSide>>();
   const captures = createHandles<ImmutableRevisionTree>('capture');
-  const plans = createHandles<{
-    checkoutId: string;
-    revisionId: string;
-    /**
-     * An undo: the paths its operation changed, merged onto the head (D10).
-     * A restore of a recorded revision is written by oid diff from the head instead.
-     */
-    undo?: Readonly<{ paths: readonly string[]; tree: ImmutableRevisionTree; fillFrom: string | undefined }>;
-    /** The operation this plan reverses, when it is an undo (D15) or D2's *Undo restore*. */
-    undoes?: string;
-    /** The head the write requires, for the merge toast's *Undo*: the merge entry itself. */
-    expectHead?: string;
-  }>('plan');
+  const plans = createHandles<PlanHandle>('plan');
   const fences = new Map<string, Promise<void>>();
   const activeOperations = new Set<Promise<unknown>>();
   /**
@@ -1238,7 +1257,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     readonly treeIds: TreeIdMemo;
     last: ImmutableRevisionTree | undefined;
     lastCapture: number;
-    basis: Readonly<{ revisionId: string; tree: HeadModes }> | undefined;
+    basis: Readonly<{ revisionId: RevisionId; tree: HeadModes }> | undefined;
     /**
      * The comparison still running, the write generation it covers, and how to
      * stop its walk. The walk is the checkout's, not its actor's: only a newer
@@ -1359,7 +1378,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     const walk = new AbortController();
     const { signal } = walk;
     let published: CheckoutMemos['comparing'];
-    const compared = (async (): Promise<Readonly<{ treeId: string; tree?: ImmutableRevisionTree }>> => {
+    const compared = (async (): Promise<Readonly<{ treeId: TreeId; tree?: ImmutableRevisionTree }>> => {
       try {
         const place = await placeOf(input.checkoutId);
         return await useFileSystem(place, async (rooted) => {
@@ -1492,7 +1511,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const keepComparison = async (
     place: Checkout,
     rooted: RevisionFileSystem,
-    compared: Readonly<{ treeId: string; head: string | undefined; tree: ImmutableRevisionTree }>,
+    compared: Readonly<{ treeId: TreeId; head: string | undefined; tree: ImmutableRevisionTree }>,
   ): Promise<void> => {
     const path = compareRecordPath(place.id);
     const read = readings.get(compared.tree);
@@ -1626,7 +1645,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * `undefined` when anything it was answered over has moved: the comparison
    * then reads the checkout (Tau #2013; I5).
    */
-  const recordedComparison = async (place: Checkout, rooted: RevisionFileSystem): Promise<string | undefined> => {
+  const recordedComparison = async (place: Checkout, rooted: RevisionFileSystem): Promise<TreeId | undefined> => {
     const path = compareRecordPath(place.id);
     if (path === undefined) {
       return undefined;
@@ -1680,7 +1699,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     place: Checkout,
     rooted: RevisionFileSystem,
     held: Readonly<{ record: CompareRecord; epoch: string; generation: number }>,
-  ): Promise<string | undefined> => {
+  ): Promise<TreeId | undefined> => {
     const { compareIndex, changedSince } = rooted;
     if (compareIndex === undefined || changedSince === undefined) {
       return undefined;
@@ -2001,7 +2020,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return place;
   };
 
-  const headOf = async (place: Checkout): Promise<string | undefined> =>
+  const headOf = async (place: Checkout): Promise<RevisionId | undefined> =>
     place.baseRevisionId ?? (place.branch === undefined ? undefined : await port.readRef(place.branch));
 
   /**
@@ -2659,7 +2678,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return tree;
   };
   /* The tree id of one checkout's capture, through that checkout's warm memo (E3). */
-  const checkoutTreeId = async (checkoutId: string, tree: ImmutableRevisionTree): Promise<string> => {
+  const checkoutTreeId = async (checkoutId: string, tree: ImmutableRevisionTree): Promise<TreeId> => {
     const descriptor = await describePort();
     /* X2 O7: the large files' digests through WebCrypto first, where the realm has it; the clean and the id find them. */
     await prepareLargeObjectHashes(tree, {
@@ -2888,11 +2907,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     captureCheckout(place, { modeBasis, bypassMemo: true });
 
   /* The tree object id of one revision, as the store recorded it. */
-  const treeIdOf = async (revision: string | undefined): Promise<string | undefined> => {
+  const treeIdOf = async (revision: RevisionId | undefined): Promise<TreeId | undefined> => {
     if (revision === undefined) {
       return undefined;
     }
-    const record = await port.readRevision(revisionId(revision));
+    const record = await port.readRevision(revision);
     return record?.treeId;
   };
 
@@ -4530,7 +4549,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
 
   /* An undo's plan, by checkout, waiting for the `restore` cut that mints its tree (D15). */
-  const pendingUndos = new Map<string, Readonly<{ treeId: string; undoes: string }>>();
+  const pendingUndos = new Map<string, Readonly<{ treeId: TreeId | undefined; undoes: string }>>();
 
   /*
    * XD4: the checkouts this device removed, and the checkouts of branches it saw removed, by id. A chat record synced
@@ -5039,7 +5058,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * @returns Its three trees, labels and what did not settle.
    * @throws RevisionPortError When the revision records no conflict.
    */
-  const conflictTermsOf = async (revision: string): Promise<RevisionConflictTerms> => {
+  const conflictTermsOf = async (revision: RevisionId): Promise<RevisionConflictTerms> => {
     await ensureStore();
     const terms = await readConflictTerms(port, revision, {
       ...mergeOptions,
@@ -5175,16 +5194,18 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         ? []
         : undoCandidates(entries, `refs/heads/${place.branch}`, skip);
     for (const operation of candidates) {
-      const { from, to } = operation;
-      if (to === undefined) {
+      if (operation.to === undefined) {
         continue;
       }
+      /* The log's heads are parsed where they are read: an entry naming no revision fails the undo, never skips it. */
+      const to = revisionId(operation.to);
+      const from = operation.from === undefined ? undefined : revisionId(operation.from);
       /* By oid diff (D10): only the paths the operation changed can differ from the head, so only they are read and merged. */
       // oxlint-disable-next-line no-await-in-loop -- newest first; almost always the first candidate answers.
-      const changes = await port.diff({ from: from === undefined ? undefined : revisionId(from), to: revisionId(to) });
+      const changes = await port.diff({ from, to });
       const paths = changes.map(({ path }) => path);
-      const scoped = async (id: string | undefined): Promise<ImmutableRevisionTree | undefined> =>
-        id === undefined ? empty : port.readTree(revisionId(id), { largeObjects: 'local', paths });
+      const scoped = async (id: RevisionId | undefined): Promise<ImmutableRevisionTree | undefined> =>
+        id === undefined ? empty : port.readTree(id, { largeObjects: 'local', paths });
       // oxlint-disable-next-line no-await-in-loop -- as above.
       const [base, theirs, ours] = await Promise.all([scoped(to), scoped(from), scoped(head)]);
       if (base === undefined || theirs === undefined || ours === undefined) {
@@ -5493,13 +5514,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const recordConflict = async (
     input: Readonly<{
       into: string;
-      theirs: string;
-      ours: string;
-      base: string | undefined;
+      theirs: RevisionId;
+      ours: RevisionId;
+      base: RevisionId | undefined;
       theirsLabel: string;
       summary: string;
     }>,
-  ): Promise<Readonly<{ revisionId: string; line: string }>> => {
+  ): Promise<Readonly<{ revisionId: RevisionId; line: string }>> => {
     const line = await ownConflictLine(input.into);
     const tip = await port.readRef(line);
     if (tip !== undefined) {
@@ -5631,9 +5652,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const mergeBranches = async (
     input: MergeBranchesInput,
   ): Promise<
-    | Readonly<{ status: 'merged'; revisionId: string; checkoutId?: string; before?: string }>
+    | Readonly<{ status: 'merged'; revisionId: RevisionId; checkoutId?: string; before?: string }>
     /* `base === theirs`: nothing to bring, and nothing moved. */
-    | Readonly<{ status: 'upToDate'; revisionId: string }>
+    | Readonly<{ status: 'upToDate'; revisionId: RevisionId }>
     | Readonly<{ status: 'conflicted'; line: string; paths: readonly string[] }>
   > => {
     await ensureStore();
@@ -5787,7 +5808,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * @returns The moved checkout, or `undefined` when nothing moved.
    */
   const movedOf = async (
-    outcome: Readonly<{ revisionId: string; checkoutId?: string }>,
+    outcome: Readonly<{ revisionId: RevisionId; checkoutId?: string }>,
   ): Promise<SyncMovedCheckout | undefined> => {
     const treeId = outcome.checkoutId === undefined ? undefined : await treeIdOf(outcome.revisionId);
     return outcome.checkoutId === undefined || treeId === undefined
@@ -5813,16 +5834,16 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    *   wholesale, so the side is an orphan and the path an add/add (RV-W6 F10).
    */
   const originOf = async (
-    head: string,
+    head: RevisionId,
     file: Readonly<{
       path: string;
       base: Uint8Array<ArrayBuffer> | undefined;
       theirs: Uint8Array<ArrayBuffer> | undefined;
     }>,
-  ): Promise<Readonly<{ revision: string; orphan: boolean }>> => {
+  ): Promise<Readonly<{ revision: RevisionId; orphan: boolean }>> => {
     const { path, base, theirs } = file;
-    let current: RevisionId | undefined = revisionId(head);
-    let fallback: string | undefined;
+    let current: RevisionId | undefined = head;
+    let fallback: RevisionId | undefined;
     let last = head;
     for (let step = 0; step < 20 && current !== undefined; step += 1) {
       // oxlint-disable-next-line no-await-in-loop -- a first-parent walk is sequential by nature.
@@ -5904,11 +5925,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   /**
    * The same terms the pane's *Edit manually* reads (`materialize`), decoded once for a reader with no pane.
    *
-   * @param revision - The conflicted revision.
+   * @param requested - The conflicted revision's id, as the caller gives it: parsed here.
    * @returns Its files as text, choose-one files without any.
    * @throws RevisionPortError When the revision records no conflict.
    */
-  const readConflict = async (revision: string): Promise<RevisionConflictRead> => {
+  const readConflict = async (requested: string): Promise<RevisionConflictRead> => {
+    const revision = revisionId(requested);
     const terms = await conflictTermsOf(revision);
     const decoder = new TextDecoder();
     const text = (tree: ImmutableRevisionTree, path: string): string | undefined => {
@@ -6083,7 +6105,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
          * branch under the person's own operation. The checkout waits instead, and says why. */
         const waitFor = await gitOperationOf(place);
         if (waitFor !== undefined) {
-          return { treeId: '', cutId: '', waitFor };
+          return { waitFor };
         }
         const own = async (): Promise<ImmutableRevisionTree> =>
           captureCheckout(place, { bypassMemo: false, changed: { paths: input.changedPaths } });
@@ -6135,93 +6157,93 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         },
       ),
 
-      writeRevision: fromAuthorityPromise<
-        Readonly<{ status: 'written'; revisionId: string }> | Readonly<{ status: 'held'; heldBy: TurnAttemptKey }>,
-        CheckoutWriteRevisionActorInput
-      >(async ({ input }) => {
-        const held = cuts.take(input.cutId);
-        /*
-         * RM-R16, the fresh fence: a cut no turn asked for reads the lease
-         * records after its capture and before its compare-and-swap. A lease
-         * on this checkout — another tab's, another host's — means an agent
-         * is recording these bytes, so nothing is minted and the answer names
-         * the attempt that holds them. The order is enough: agent bytes exist
-         * only after their record, and a record retired after this read has
-         * already been cut, so the compare-and-swap refuses a save built on
-         * the older head.
-         */
-        if (input.turn === undefined) {
-          const leases = await readLeases();
-          const holder = leases.find((lease) => lease.checkoutId === input.checkoutId);
-          if (holder !== undefined) {
-            return {
-              status: 'held',
-              heldBy: {
-                chatId: holder.chatId,
-                turnId: holder.turnId,
-                runId: holder.runId,
-                attempt: holder.attempt,
-              },
-            };
+      writeRevision: fromAuthorityPromise<CheckoutWriteRevisionActorOutput, CheckoutWriteRevisionActorInput>(
+        async ({ input }) => {
+          const held = cuts.take(input.cutId);
+          /*
+           * RM-R16, the fresh fence: a cut no turn asked for reads the lease
+           * records after its capture and before its compare-and-swap. A lease
+           * on this checkout — another tab's, another host's — means an agent
+           * is recording these bytes, so nothing is minted and the answer names
+           * the attempt that holds them. The order is enough: agent bytes exist
+           * only after their record, and a record retired after this read has
+           * already been cut, so the compare-and-swap refuses a save built on
+           * the older head.
+           */
+          if (input.turn === undefined) {
+            const leases = await readLeases();
+            const holder = leases.find((lease) => lease.checkoutId === input.checkoutId);
+            if (holder !== undefined) {
+              return {
+                status: 'held',
+                heldBy: {
+                  chatId: holder.chatId,
+                  turnId: holder.turnId,
+                  runId: holder.runId,
+                  attempt: holder.attempt,
+                },
+              };
+            }
           }
-        }
-        /* The `restore` cut that mints an undo's planned tree is that undo (D15). */
-        const pendingUndo = input.trigger === 'restore' ? pendingUndos.get(input.checkoutId) : undefined;
-        const undoes = pendingUndo?.treeId === input.treeId ? pendingUndo.undoes : undefined;
-        if (undoes !== undefined) {
-          pendingUndos.delete(input.checkoutId);
-        }
-        const provenance = provenanceOf(input.trigger, input.leaseIds, {
-          turn: input.turn,
-          restoredFrom: input.restoredFrom,
-        });
-        const receipt = await port.writeRevision({
-          parents: input.parents.map((parent) => revisionId(parent)),
-          tree: held.tree,
-          provenance,
-          summary: Object.freeze({ generated: await summaryOf(input, undoes) }),
-        });
-        mintedOperations.set(receipt.commitId, {
-          kind: input.trigger,
-          ...(undoes === undefined ? {} : { undoes }),
-          actor: provenance.actor,
-        });
-        /* The claim {@link revisionTreeId} makes, checked where it is cheap:
-         * a tree id this host computed differently from the engine's would
-         * hold the I5 gate open forever and mint an identical revision per
-         * turn, silently. */
-        const recorded = await treeIdOf(receipt.commitId);
-        if (recorded !== input.treeId) {
-          throw new RevisionPortError(
-            'ENGINE_FAILED',
-            `The store recorded tree ${String(recorded)} for a cut computed as ${input.treeId}.`,
-          );
-        }
-        /* A4: the attributes file this mint supplied gets its live copy now, as
-         * the store recorded it, so the checkout reads clean against the new
-         * head. A file that appeared since the cut is someone's and is kept.
-         * The revision is already minted, so a failed copy only warns: the next
-         * capture reads the file as removed and records that, never loses it. */
-        if (held.owesAttributes === true) {
-          try {
-            const recordedFiles = await recordedTree(held.tree, input.parents[0]);
-            const attributes = recordedFiles.get(generatedGitattributesPath);
-            await useFileSystem(await placeOf(input.checkoutId), async (rooted) => {
-              if (attributes !== undefined && !(await rooted.exists(generatedGitattributesPath))) {
-                await rooted.writeFile(generatedGitattributesPath, attributes);
-              }
-            });
-          } catch (error) {
-            console.warn('[revisions] the recorded attributes file could not be written to the checkout', error);
+          /* The `restore` cut that mints an undo's planned tree is that undo (D15). */
+          const pendingUndo = input.trigger === 'restore' ? pendingUndos.get(input.checkoutId) : undefined;
+          const undoes =
+            pendingUndo?.treeId !== undefined && pendingUndo.treeId === input.treeId ? pendingUndo.undoes : undefined;
+          if (undoes !== undefined) {
+            pendingUndos.delete(input.checkoutId);
           }
-        }
-        /* The revision's tree is the one just cut, so the next walk inherits
-         * its modes without reading it back from the store. */
-        const basis = heldTree(held.tree);
-        memosOf(input.checkoutId).basis =
-          basis === undefined ? undefined : { revisionId: receipt.commitId, tree: basis };
-        return { status: 'written', revisionId: receipt.commitId };
-      }),
+          const provenance = provenanceOf(input.trigger, input.leaseIds, {
+            turn: input.turn,
+            restoredFrom: input.restoredFrom,
+          });
+          const receipt = await port.writeRevision({
+            parents: input.parents.map((parent) => revisionId(parent)),
+            tree: held.tree,
+            provenance,
+            summary: Object.freeze({ generated: await summaryOf(input, undoes) }),
+          });
+          mintedOperations.set(receipt.commitId, {
+            kind: input.trigger,
+            ...(undoes === undefined ? {} : { undoes }),
+            actor: provenance.actor,
+          });
+          /* The claim {@link revisionTreeId} makes, checked where it is cheap:
+           * a tree id this host computed differently from the engine's would
+           * hold the I5 gate open forever and mint an identical revision per
+           * turn, silently. */
+          const recorded = await treeIdOf(receipt.commitId);
+          if (recorded !== input.treeId) {
+            throw new RevisionPortError(
+              'ENGINE_FAILED',
+              `The store recorded tree ${String(recorded)} for a cut computed as ${input.treeId}.`,
+            );
+          }
+          /* A4: the attributes file this mint supplied gets its live copy now, as
+           * the store recorded it, so the checkout reads clean against the new
+           * head. A file that appeared since the cut is someone's and is kept.
+           * The revision is already minted, so a failed copy only warns: the next
+           * capture reads the file as removed and records that, never loses it. */
+          if (held.owesAttributes === true) {
+            try {
+              const recordedFiles = await recordedTree(held.tree, input.parents[0]);
+              const attributes = recordedFiles.get(generatedGitattributesPath);
+              await useFileSystem(await placeOf(input.checkoutId), async (rooted) => {
+                if (attributes !== undefined && !(await rooted.exists(generatedGitattributesPath))) {
+                  await rooted.writeFile(generatedGitattributesPath, attributes);
+                }
+              });
+            } catch (error) {
+              console.warn('[revisions] the recorded attributes file could not be written to the checkout', error);
+            }
+          }
+          /* The revision's tree is the one just cut, so the next walk inherits
+           * its modes without reading it back from the store. */
+          const basis = heldTree(held.tree);
+          memosOf(input.checkoutId).basis =
+            basis === undefined ? undefined : { revisionId: receipt.commitId, tree: basis };
+          return { status: 'written', revisionId: receipt.commitId };
+        },
+      ),
 
       casHead: fromAuthorityPromise<CheckoutCasHeadActorOutput, CheckoutCasHeadActorInput>(async ({ input }) => {
         /* No detached checkout exists (D1): a revision no ref reaches would be
@@ -6393,10 +6415,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           const leases = input.stopAt === undefined ? await readLeases() : [];
           const stopAt = input.stopAt ?? leases.find((lease) => lease.runId === input.key.runId)?.headRevisionId;
           let cursor = await headOf(await placeOf(input.checkoutId));
-          const found: { base?: string; result?: string } = {};
+          const found: { base?: RevisionId; result?: RevisionId } = {};
           while (cursor !== undefined && cursor !== stopAt && found.result === undefined) {
             // oxlint-disable-next-line no-await-in-loop -- a first-parent walk reads one commit at a time.
-            const record = await port.readRevision(revisionId(cursor));
+            const record = await port.readRevision(cursor);
             if (record === undefined) {
               break;
             }
@@ -6418,10 +6440,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         captureId: captures.put(input.turnId, await capture(await placeOf(input.checkoutId))),
       })),
 
-      merge: fromAuthorityPromise<
-        TurnMergeActorOutput,
-        Readonly<{ checkoutId: string; captureId: string; baseRevisionId: string | undefined }>
-      >(async ({ input }) => {
+      merge: fromAuthorityPromise<TurnMergeActorOutput, InputFrom<TurnActors['merge']>>(async ({ input }) => {
         const agent = captures.take(input.captureId);
         const place = await placeOf(input.checkoutId);
         const base =
@@ -6483,11 +6502,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           }
           /* *Undo restore* is a restore of the restore row's first parent (D2). */
           const restored = input.firstParent === true ? await port.readRevision(revisionId(input.target)) : undefined;
-          const target = input.firstParent === true ? restored?.parents[0] : input.target;
+          const target = input.firstParent === true ? restored?.parents[0] : revisionId(input.target);
           if (target === undefined) {
             throw new RevisionPortError('UNKNOWN_REVISION', 'There is no revision to return these files to.');
           }
-          if ((await port.readRevision(revisionId(target))) === undefined) {
+          if ((await port.readRevision(target)) === undefined) {
             throw new RevisionPortError('UNKNOWN_REVISION', `No recorded revision to restore: ${target}`);
           }
           /* Nothing is asked here (I11): step 1 already minted what the checkout
@@ -6569,10 +6588,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           });
           if (plan.undoes === undefined) {
             const treeId = await treeIdOf(plan.revisionId);
-            return { revisionId: plan.revisionId, treeId: treeId ?? '' };
+            return { revisionId: plan.revisionId, treeId };
           }
           /* The next `restore` cut of exactly this tree is the undo (D15). */
-          const treeId = built === undefined ? '' : await checkoutTreeId(place.id, built);
+          const treeId = built === undefined ? undefined : await checkoutTreeId(place.id, built);
           pendingUndos.set(place.id, { treeId, undoes: plan.undoes });
           return { revisionId: plan.revisionId, treeId };
         },
@@ -6729,7 +6748,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         return {
           checkoutId: place.id,
           revisionId: head,
-          treeId: (await treeIdOf(head)) ?? '',
+          treeId: await treeIdOf(head),
           branch: input.branch,
         };
       }),
@@ -6855,26 +6874,25 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         };
       }),
 
-      materialize: fromAuthorityPromise<
-        ResolutionMaterializeActorOutput,
-        Readonly<{ projectId: string; revisionId: string; path: string }>
-      >(async ({ input }) => {
-        await ensureStore();
-        /* One read of the terms answers both questions a person can ask of a
+      materialize: fromAuthorityPromise<ResolutionMaterializeActorOutput, InputFrom<ResolutionActors['materialize']>>(
+        async ({ input }) => {
+          await ensureStore();
+          /* One read of the terms answers both questions a person can ask of a
            conflicted file: what the markers say, and what each side says on its
            own (*Compare* — A27, D19). */
-        const terms = await conflictTermsOf(input.revisionId);
-        const decoder = new TextDecoder();
-        return {
-          path: input.path,
-          text: await materializeConflict(port, input, {
-            ...mergeOptions,
-            perspective: await perspectiveOf(input.revisionId),
-          }),
-          ours: decoder.decode(terms.ours.get(input.path)),
-          theirs: decoder.decode(terms.theirs.get(input.path)),
-        };
-      }),
+          const terms = await conflictTermsOf(input.revisionId);
+          const decoder = new TextDecoder();
+          return {
+            path: input.path,
+            text: await materializeConflict(port, input, {
+              ...mergeOptions,
+              perspective: await perspectiveOf(input.revisionId),
+            }),
+            ours: decoder.decode(terms.ours.get(input.path)),
+            theirs: decoder.decode(terms.theirs.get(input.path)),
+          };
+        },
+      ),
 
       applyResolution: fromAuthorityPromise<void, ResolutionApplyActorInput>(async ({ input }) => {
         const terms = await conflictTermsOf(input.revisionId);
@@ -6904,10 +6922,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         resolutions.set(input.revisionId, chosen);
       }),
 
-      finishMerge: fromAuthorityPromise<
-        ResolutionFinishActorOutput,
-        Readonly<{ projectId: string; revisionId: string }>
-      >(async ({ input }) => {
+      finishMerge: fromAuthorityPromise<ResolutionFinishActorOutput, ResolutionLoadActorInput>(async ({ input }) => {
         const perspective = await perspectiveOf(input.revisionId);
         if (perspective === undefined) {
           throw new RevisionPortError('UNSUPPORTED_OPERATION', 'That decision is no longer on a conflict line.');
@@ -7023,7 +7038,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           /* Never over files no revision holds, and never under a running turn
            * (I1, rule 9): the same refusals a branch merge gives, read from the
            * files themselves rather than a remembered capture (RV-W6 F9). */
-          const headTreeId = await treeIdOf(head);
+          const headTreeId = await treeIdOf(revisionId(head));
           const refuseHeld = async (current?: ImmutableRevisionTree): Promise<void> => {
             await refuseLeased(place);
             if (current !== undefined && (await checkoutTreeId(place.id, current)) !== headTreeId) {
@@ -7053,10 +7068,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         return { revisionId: receipt.commitId, branch: perspective.line };
       }),
 
-      seedTurn: fromAuthorityPromise<
-        ResolutionSeedTurnActorOutput,
-        Readonly<{ projectId: string; revisionId: string }>
-      >(async ({ input }) => {
+      seedTurn: fromAuthorityPromise<ResolutionSeedTurnActorOutput, ResolutionLoadActorInput>(async ({ input }) => {
         const terms = await conflictTermsOf(input.revisionId);
         const perspective = await perspectiveOf(input.revisionId);
         const places = await listPlaces();
@@ -8289,7 +8301,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           });
         } catch (error) {
           /* A dirty checkout is minted first and a leased one waits (D12, rule 9). */
-          const held = holdOf(error, (await port.readRef(tracking)) ?? '');
+          const held = holdOf(error, await port.readRef(tracking));
           if (held === undefined) {
             throw error;
           }

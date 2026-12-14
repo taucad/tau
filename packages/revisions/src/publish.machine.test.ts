@@ -101,7 +101,7 @@ const versions = (output: PublishVersionsActorOutput): PublishActors['listVersio
 
 const head: PublishVersionsActorOutput = {
   tags: [tagV2],
-  revisionId: 'rev-2',
+  revisionId: revisionId('rev-2'),
   expected: 'rev-1',
   /* The remote holds V2's tag as this host last saw it (P38). */
   remoteTags: { v2: 'tag-v2' },
@@ -136,7 +136,7 @@ const startPushing = (overrides: Partial<PublishActors> = {}): Started =>
         projectId: 'p1',
         branch: 'main',
         tags: [tagV2],
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         expected: 'rev-1',
         remoteTags: { v2: 'tag-v2' },
         tag: undefined,
@@ -315,7 +315,7 @@ describe('publishMachine', () => {
   it('4c: names and publishes an older revision when the dialog was opened on one, and the head again after', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'publish-1', revisionId: 'rev-0' });
+    actor.send({ type: 'publish', requestId: 'publish-1', revisionId: revisionId('rev-0') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -487,7 +487,7 @@ describe('publishMachine', () => {
   it('19: publishes a version again under the lease the remote advertised, never a force (P38)', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: 'rev-1' });
+    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Ready for print' } });
     await settle();
@@ -574,7 +574,7 @@ describe('publishMachine', () => {
   it('21: publishes an auto-named entry that already is a version under that version’s own name (rule 14)', async () => {
     const { actor, calls, emitted } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: 'rev-1' });
+    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Shared Nov 19', isAutoNamed: true } });
     await settle();
@@ -602,7 +602,7 @@ describe('publishMachine', () => {
   it('21: refuses an explicit name an entry’s version does not have, naming that version (rule 14)', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: 'rev-1' });
+    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Hinge' } });
     await settle();
@@ -619,7 +619,7 @@ describe('publishMachine', () => {
   it('21: refuses it too when the confirm arrives before the names were read', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: 'rev-1' });
+    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Hinge' } });
     await settle();
 
@@ -631,7 +631,7 @@ describe('publishMachine', () => {
   it('21: publishes an explicit name the entry’s version already has as that version', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: 'rev-1' });
+    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Ready for print' } });
     await settle();

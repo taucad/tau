@@ -26,6 +26,9 @@ import {
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
+import { exampleTreeId } from '#test/example-ids.js';
 
 /*
  * Path table — `checkout.machine` (catalogue: 30).
@@ -96,8 +99,8 @@ import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths'
  * --  `getSimplePaths` generates no state value the table above leaves unexercised
  */
 
-const headTreeId = 'tree-head';
-const nextTreeId = 'tree-next';
+const headTreeId = exampleTreeId('tree-head');
+const nextTreeId = exampleTreeId('tree-next');
 
 const turnOf = (turnId: string, runId = `run-${turnId}`): TurnCutOf => ({
   key: { chatId: 'chat-1', turnId, runId, attempt: 1 },
@@ -115,7 +118,7 @@ type Harness = Readonly<{
 
 const start = (
   options?: Readonly<{
-    headTreeId?: string;
+    headTreeId?: TreeId;
     branch?: string;
     idleWindow?: number;
     unborn?: boolean;
@@ -144,7 +147,7 @@ const start = (
       input: {
         checkoutId: 'checkout-1',
         branch: options?.branch ?? 'main',
-        headRevisionId: options?.unborn === true ? undefined : 'rev-1',
+        headRevisionId: options?.unborn === true ? undefined : revisionId('rev-1'),
         headTreeId: options?.unborn === true ? undefined : (options?.headTreeId ?? headTreeId),
         ...(options?.idleWindow === undefined ? {} : { idleWindow: options.idleWindow }),
         parentRef: parent.ref,
@@ -199,7 +202,7 @@ describe('checkoutMachine', () => {
 
     expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
     expect(actor.getSnapshot().context.writeGeneration).toBe(4);
-    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
     await flush();
     expect(actor.getSnapshot().matches('dirty')).toBe(true);
 
@@ -307,7 +310,7 @@ describe('checkoutMachine', () => {
 
   it.each([
     { treeId: nextTreeId, dirty: false },
-    { treeId: 'tree-concurrent-edit', dirty: true },
+    { treeId: exampleTreeId('tree-concurrent-edit'), dirty: true },
   ])('should compare a delayed restore write after minting ($treeId)', async ({ treeId, dirty }) => {
     const harness = start();
     const { actor, promises, parent } = harness;
@@ -366,12 +369,12 @@ describe('checkoutMachine', () => {
     expect(types(emitted)).toContain('casLost');
     expect(types(parent.events)).toContain('casLost');
 
-    promises.settle('readHead', { output: { revisionId: 'rev-9', treeId: 'tree-9', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'main' } });
     await flush();
 
     expect(actor.getSnapshot().matches('dirty')).toBe(true);
     expect(actor.getSnapshot().context.headRevisionId).toBe('rev-9');
-    expect(actor.getSnapshot().context.headTreeId).toBe('tree-9');
+    expect(actor.getSnapshot().context.headTreeId).toBe(exampleTreeId('tree-9'));
 
     actor.stop();
   });
@@ -557,13 +560,15 @@ describe('checkoutMachine', () => {
     actor.send({ type: 'headMoved' });
 
     expect(actor.getSnapshot().matches('rereading')).toBe(true);
-    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: 'tree-7', branch: 'feature' } });
+    promises.settle('readHead', {
+      output: { revisionId: 'rev-7', treeId: exampleTreeId('tree-7'), branch: 'feature' },
+    });
     await flush();
 
     expect(actor.getSnapshot().matches('clean')).toBe(true);
     expect(actor.getSnapshot().context).toMatchObject({
       headRevisionId: 'rev-7',
-      headTreeId: 'tree-7',
+      headTreeId: exampleTreeId('tree-7'),
       branch: 'feature',
     });
     expect(parent.events.findLast((event) => event.type === 'checkoutStatusChanged')).toEqual({
@@ -572,7 +577,7 @@ describe('checkoutMachine', () => {
       status: 'clean',
       branch: 'feature',
       headRevisionId: 'rev-7',
-      headTreeId: 'tree-7',
+      headTreeId: exampleTreeId('tree-7'),
     });
 
     actor.stop();
@@ -583,11 +588,11 @@ describe('checkoutMachine', () => {
     promises.settle('captureTree', { output: { treeId: headTreeId } });
     await flush();
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
-    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
     await flush();
 
     actor.send({ type: 'headMoved' });
-    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: 'tree-7', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: exampleTreeId('tree-7'), branch: 'main' } });
     await flush();
 
     /* Unrecorded bytes are not declared clean because a head moved (I6). */
@@ -597,7 +602,7 @@ describe('checkoutMachine', () => {
       status: 'dirty',
       headRevisionId: 'rev-7',
     });
-    promises.settle('captureTree', { output: { treeId: 'tree-7' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-7') } });
     await flush();
     expect(actor.getSnapshot().matches('clean')).toBe(true);
 
@@ -609,13 +614,13 @@ describe('checkoutMachine', () => {
     promises.settle('captureTree', { output: { treeId: headTreeId } });
     await flush();
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
-    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
     await flush();
 
     actor.send({ type: 'headMoved' });
-    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: 'tree-7', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: exampleTreeId('tree-7'), branch: 'main' } });
     await flush();
-    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
     await flush();
 
     expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
@@ -708,7 +713,7 @@ describe('checkoutMachine', () => {
     ]);
     expect(actor.getSnapshot().matches('rereading')).toBe(true);
 
-    promises.settle('readHead', { output: { revisionId: 'rev-3', treeId: 'tree-3', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3'), branch: 'main' } });
     await flush();
 
     expect(actor.getSnapshot().context.headRevisionId).toBe('rev-3');
@@ -729,7 +734,9 @@ describe('checkoutMachine', () => {
 
     expect(actor.getSnapshot().matches('rereading')).toBe(true);
 
-    promises.settle('readHead', { output: { revisionId: 'rev-0', treeId: 'tree-0', branch: 'feature' } });
+    promises.settle('readHead', {
+      output: { revisionId: 'rev-0', treeId: exampleTreeId('tree-0'), branch: 'feature' },
+    });
     await flush();
 
     expect(actor.getSnapshot().context.branch).toBe('feature');
@@ -743,11 +750,11 @@ describe('checkoutMachine', () => {
 
     actor.send({ type: 'headMoved' });
     actor.send({ type: 'headMoved' });
-    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: 'tree-7', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: exampleTreeId('tree-7'), branch: 'main' } });
     await flush();
 
     expect(actor.getSnapshot().matches('rereading')).toBe(true);
-    promises.settle('readHead', { output: { revisionId: 'rev-8', treeId: 'tree-8', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-8', treeId: exampleTreeId('tree-8'), branch: 'main' } });
     await flush();
 
     expect(actor.getSnapshot().matches('clean')).toBe(true);
@@ -811,7 +818,7 @@ describe('checkoutMachine', () => {
 
     /* The first write from clean is compared (FX1 M); a real edit leaves it quiet. */
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
-    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
     await flush();
     expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
 
@@ -944,7 +951,7 @@ describe('checkoutMachine', () => {
     promises.settle('casHead', { output: { status: 'updated', head: 'rev-2' } });
     await flush();
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-3', cutId: 'cut-2' } });
+    promises.settle('cut', { output: { treeId: exampleTreeId('tree-3'), cutId: 'cut-2' } });
     await flush();
     promises.settle('writeRevision', { output: { status: 'written', revisionId: 'rev-3' } });
     await flush();
@@ -1093,7 +1100,7 @@ describe('checkoutMachine', () => {
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
     /* Not while the write is compared (FX1 M): only bytes the head does not carry are dirty. */
     expect(selectCheckoutDirty(actor.getSnapshot())).toBe(false);
-    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
     await flush();
     expect(selectCheckoutDirty(actor.getSnapshot())).toBe(true);
     actor.send({ type: 'cut', requestId: 'r-1', trigger: 'save', leaseIds: [] });
@@ -1156,7 +1163,7 @@ describe('checkoutMachine', () => {
     await mintToCas(harness);
     promises.settle('casHead', { output: { status: 'conflicted', head: 'rev-9' } });
     await flush();
-    promises.settle('readHead', { output: { revisionId: 'rev-9', treeId: 'tree-9', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'main' } });
     await flush();
 
     expect(answersOf(parent.events)).toEqual([
@@ -1179,7 +1186,7 @@ describe('checkoutMachine', () => {
     await mintToCas(harness);
     promises.settle('casHead', { output: { status: 'conflicted', head: 'rev-7' } });
     await flush();
-    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: 'tree-7', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: exampleTreeId('tree-7'), branch: 'main' } });
     await flush();
 
     expect(answersOf(parent.events)).toEqual([
@@ -1213,7 +1220,7 @@ describe('checkoutMachine', () => {
     ]);
     expect(promises.inputsFor('captureTree')).toEqual([{ checkoutId: 'checkout-1', generation: 0 }]);
 
-    promises.settle('captureTree', { output: { treeId: 'tree-stale' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-stale') } });
     await flush();
 
     expect(actor.getSnapshot().matches('dirty')).toBe(true);
@@ -1228,15 +1235,15 @@ describe('checkoutMachine', () => {
 
     /* A registry re-announce lands before the first capture answers. */
     actor.send({ type: 'headMoved' });
-    promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' } });
     await flush();
 
     expect(promises.inputsFor('captureTree')).toHaveLength(2);
     /* The first, cancelled capture's answer changes nothing; the second's is read. */
-    promises.settle('captureTree', { output: { treeId: 'tree-2' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-2') } });
     await flush();
     expect(actor.getSnapshot().matches({ clean: 'comparing' })).toBe(true);
-    promises.settle('captureTree', { output: { treeId: 'tree-stale' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-stale') } });
     await flush();
 
     expect(actor.getSnapshot().matches('dirty')).toBe(true);
@@ -1269,7 +1276,7 @@ describe('checkoutMachine', () => {
     promises.settle('captureTree', { output: { treeId: headTreeId } });
     await flush();
     actor.send({ type: 'headMoved' });
-    promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' } });
     await flush();
 
     expect(actor.getSnapshot().matches('clean')).toBe(true);
@@ -1292,12 +1299,12 @@ describe('checkoutMachine', () => {
 
       /* The host applies the pull, announces the head, and its watcher reports the apply (E1). */
       actor.send({ type: 'headMoved' });
-      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' } });
       await flush();
       actor.send({ type: 'changed', paths: ['main.scad', 'tau.json'], generation: 1 });
 
       expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
-      promises.settle('captureTree', { output: { treeId: 'tree-2' } });
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-2') } });
       await flush();
 
       /* No idle window elapsed and nothing was cut: the comparison alone cleared it. */
@@ -1314,7 +1321,7 @@ describe('checkoutMachine', () => {
       const { actor, promises, clock } = await startRested();
 
       actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
-      promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
       await flush();
 
       expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
@@ -1328,7 +1335,7 @@ describe('checkoutMachine', () => {
       const { actor, promises } = harness;
 
       actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
-      promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
       await flush();
       actor.send({ type: 'changed', paths: ['tau.json'], generation: 2 });
       actor.send({ type: 'cut', requestId: 'c-11', trigger: 'save', leaseIds: [] });
@@ -1351,7 +1358,7 @@ describe('checkoutMachine', () => {
       promises.settle('captureTree', { output: { treeId: headTreeId } });
       await flush();
       expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
-      promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
       await flush();
 
       expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
@@ -1398,7 +1405,7 @@ describe('checkoutMachine', () => {
 
       actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
       expect(statusesOf(harness)).toEqual(['clean']);
-      promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
       await flush();
 
       expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
@@ -1462,7 +1469,7 @@ describe('checkoutMachine', () => {
         actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
       }
       expect(actor.getSnapshot().matches('rereading')).toBe(true);
-      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' } });
       await flush();
 
       /* Compared against the new head without reporting anything but its `clean` and new head (I6, RM-R5). */
@@ -1485,7 +1492,7 @@ describe('checkoutMachine', () => {
       async (order) => {
         const harness = await startRested();
 
-        await rereadOverUncomparedWrite(harness, order, { treeId: 'tree-2' });
+        await rereadOverUncomparedWrite(harness, order, { treeId: exampleTreeId('tree-2') });
 
         expect(harness.actor.getSnapshot().matches({ clean: 'rested' })).toBe(true);
         expect(statusesOf(harness)).toEqual(['clean', 'clean']);
@@ -1499,7 +1506,7 @@ describe('checkoutMachine', () => {
       async (order) => {
         const harness = await startRested();
 
-        await rereadOverUncomparedWrite(harness, order, { treeId: 'tree-mine' });
+        await rereadOverUncomparedWrite(harness, order, { treeId: exampleTreeId('tree-mine') });
 
         expect(harness.actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
         expect(statusesOf(harness)).toEqual(['clean', 'clean', 'dirty']);
@@ -1522,17 +1529,17 @@ describe('checkoutMachine', () => {
       const { actor, promises } = harness;
       actor.send({ type: 'headMoved' });
       actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
-      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' } });
       await flush();
 
       /* The write is still uncompared, so the next re-read compares it with that head too (I6). */
       actor.send({ type: 'headMoved' });
-      promises.settle('readHead', { output: { revisionId: 'rev-3', treeId: 'tree-3', branch: 'main' } });
+      promises.settle('readHead', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3'), branch: 'main' } });
       await flush();
       expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
-      promises.settle('captureTree', { output: { treeId: 'tree-2' } });
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-2') } });
       await flush();
-      promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+      promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
       await flush();
 
       expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
@@ -1604,7 +1611,7 @@ describe('checkoutMachine', () => {
       { type: 'fenceGranted' },
       { type: 'fenceRefused', reason: 'held elsewhere' },
     ];
-    const headOutput = { revisionId: 'rev-9', treeId: 'tree-9', branch: 'main' };
+    const headOutput = { revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'main' };
     const options = {
       input: {
         checkoutId: 'checkout-1',
@@ -1618,7 +1625,7 @@ describe('checkoutMachine', () => {
         ...publicEvents,
         { type: `xstate.done.actor.${cutInvoke}`, output: { treeId: nextTreeId, cutId: 'cut-1' } },
         { type: `xstate.error.actor.${cutInvoke}`, error: new Error('quota') },
-        { type: `xstate.done.actor.${cutInvoke}`, output: { treeId: '', cutId: '', waitFor: { kind: 'merge' } } },
+        { type: `xstate.done.actor.${cutInvoke}`, output: { waitFor: { kind: 'merge' } } },
         { type: `xstate.done.actor.${probeInvoke}`, output: { ...headOutput, waitFor: { kind: 'rebase' } } },
         { type: `xstate.done.actor.${probeInvoke}`, output: headOutput },
         /* The wait's only timer: delayed events are not public, so the walk sends it as one. */
@@ -1635,12 +1642,12 @@ describe('checkoutMachine', () => {
         { type: `xstate.error.actor.${casInvoke}`, error: new Error('ref locked') },
         {
           type: `xstate.done.actor.${readHeadInvoke}`,
-          output: { revisionId: 'rev-9', treeId: 'tree-9', branch: 'main' },
+          output: { revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'main' },
         },
         { type: `xstate.error.actor.${readHeadInvoke}`, error: new Error('ESTALE') },
         ...captureInvokes.flatMap((id) => [
           { type: `xstate.done.actor.${id}`, output: { treeId: headTreeId } },
-          { type: `xstate.done.actor.${id}`, output: { treeId: 'tree-mine' } },
+          { type: `xstate.done.actor.${id}`, output: { treeId: exampleTreeId('tree-mine') } },
           { type: `xstate.error.actor.${id}`, error: new Error('EACCES') },
         ]),
       ],
@@ -1721,13 +1728,13 @@ describe('checkoutMachine changed paths (E1)', () => {
     const { actor, promises } = harness;
 
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
-    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-mine') } });
     await flush();
     actor.send({ type: 'headMoved' });
-    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: 'tree-7', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-7', treeId: exampleTreeId('tree-7'), branch: 'main' } });
     await flush();
     expect(actor.getSnapshot().matches({ dirty: 'comparing' })).toBe(true);
-    promises.settle('captureTree', { output: { treeId: 'tree-other' } });
+    promises.settle('captureTree', { output: { treeId: exampleTreeId('tree-other') } });
     await flush();
     actor.send({ type: 'changed', paths: ['b.ts'], generation: 2 });
     actor.send({ type: 'cut', requestId: 'c-17', trigger: 'save', leaseIds: [] });
@@ -1803,7 +1810,7 @@ describe('checkoutMachine mints are not paced (D11 as amended)', () => {
       actor.send({ type: 'cut', requestId: `s-${String(index)}`, trigger: 'save', leaseIds: [] });
       expect(actor.getSnapshot().matches({ minting: 'acquiring' })).toBe(true);
       callbacks.sendBack('fence', { type: 'fenceGranted' });
-      promises.settle('cut', { output: { treeId: `tree-${revision}`, cutId: `cut-${revision}` } });
+      promises.settle('cut', { output: { treeId: exampleTreeId(`tree-${revision}`), cutId: `cut-${revision}` } });
       await flush();
       promises.settle('writeRevision', { output: { status: 'written', revisionId: revision } });
       await flush();
@@ -1820,7 +1827,7 @@ describe('checkoutMachine mints are not paced (D11 as amended)', () => {
         type: 'revisionMinted',
         checkoutId: 'checkout-1',
         trigger: 'save',
-        revisionId: String(minted?.['revisionId']),
+        revisionId: revisionId(String(minted?.['revisionId'])),
         branch: 'main',
       });
       clock.advance(150);
@@ -1860,7 +1867,7 @@ describe('checkoutMachine waits out a Git operation in progress', () => {
     harness.actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
     harness.actor.send({ type: 'cut', requestId: 'r-1', trigger: 'save', leaseIds: [] });
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    harness.promises.settle('cut', { output: { treeId: '', cutId: '', waitFor: merging } });
+    harness.promises.settle('cut', { output: { waitFor: merging } });
     await flush();
     return harness;
   };
@@ -1901,7 +1908,7 @@ describe('checkoutMachine waits out a Git operation in progress', () => {
 
     clock.advance(checkoutWaitWindowMilliseconds);
     /* The person committed the merge: the branch moved while the checkout waited. */
-    promises.settle('readHead', { output: { revisionId: 'rev-5', treeId: 'tree-5', branch: 'main' } });
+    promises.settle('readHead', { output: { revisionId: 'rev-5', treeId: exampleTreeId('tree-5'), branch: 'main' } });
     await flush();
 
     expect(actor.getSnapshot().matches({ minting: 'acquiring' })).toBe(true);
@@ -1973,7 +1980,7 @@ describe('checkoutMachine waits out a Git operation in progress', () => {
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
     actor.send({ type: 'cut', requestId: 'r-1', trigger: 'save', leaseIds: [] });
     callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: '', cutId: '', waitFor: running } });
+    promises.settle('cut', { output: { waitFor: running } });
     await flush();
 
     expect(actor.getSnapshot().matches({ waiting: 'holding' })).toBe(true);

@@ -1,4 +1,6 @@
 /* oxlint-disable no-await-in-loop -- UI steps are intentionally sequential. */
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { basename, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
@@ -1016,11 +1018,11 @@ export const expectKernelReparsed = async (page: Page, parameterLabel: string): 
 };
 
 /** The chat id the project route carries, which names the durable log's directory. */
-export const activeChatId = (page: Page): string => {
+export const activeChatId = (page: Page): ChatId => {
   const url = page.url();
   const chatId = new URL(url).searchParams.get('chat');
   expect(chatId, `the project route carries no chat id: ${url}`).toBeTruthy();
-  return chatId!;
+  return chatIdSchema.parse(chatId);
 };
 
 /**

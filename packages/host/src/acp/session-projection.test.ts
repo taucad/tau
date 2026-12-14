@@ -494,7 +494,7 @@ it('should finalize named text exactly once after its durable append fails', asy
   });
   projection.update({
     sessionUpdate: 'agent_message_chunk',
-    messageId: testMessageId('stable'),
+    messageId: 'stable',
     content: { type: 'text', text: 'answer' },
   });
   projection.report({ usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 } });
@@ -531,7 +531,7 @@ it.each([0, 1, 2, 3, 4, 5, 6])(
     });
     projection.update({
       sessionUpdate: 'agent_message_chunk',
-      messageId: testMessageId('before'),
+      messageId: 'before',
       content: { type: 'text', text: 'before' },
     });
     projection.update({
@@ -544,7 +544,7 @@ it.each([0, 1, 2, 3, 4, 5, 6])(
     });
     projection.update({
       sessionUpdate: 'agent_message_chunk',
-      messageId: testMessageId('after'),
+      messageId: 'after',
       content: { type: 'text', text: 'after' },
     });
     projection.report({ usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 } });
@@ -677,12 +677,12 @@ describe('the ACP turn projection', () => {
 
     projection.update({
       sessionUpdate: 'agent_message_chunk',
-      messageId: testMessageId('message-1'),
+      messageId: 'message-1',
       content: { type: 'text', text: 'hel' },
     });
     projection.update({
       sessionUpdate: 'agent_message_chunk',
-      messageId: testMessageId('message-1'),
+      messageId: 'message-1',
       content: { type: 'text', text: 'lo' },
     });
     await projection.flush();
@@ -1447,17 +1447,17 @@ describe('the ACP turn projection', () => {
       {
         sessionUpdate: 'agent_thought_chunk',
         content: { type: 'text', text: 'The boss needs ' },
-        messageId: testMessageId('m1'),
+        messageId: 'm1',
       },
       {
         sessionUpdate: 'agent_thought_chunk',
         content: { type: 'text', text: '2mm clearance.' },
-        messageId: testMessageId('m1'),
+        messageId: 'm1',
       },
       {
         sessionUpdate: 'agent_message_chunk',
         content: { type: 'text', text: 'Done.' },
-        messageId: testMessageId('m1'),
+        messageId: 'm1',
       },
     ] as SessionUpdate[]);
 
@@ -1475,12 +1475,12 @@ describe('the ACP turn projection', () => {
       {
         sessionUpdate: 'agent_thought_chunk',
         content: { type: 'text', text: 'Inspecting.' },
-        messageId: testMessageId('m1'),
+        messageId: 'm1',
       },
       {
         sessionUpdate: 'agent_message_chunk',
         content: { type: 'text', text: 'I will check it.' },
-        messageId: testMessageId('m2'),
+        messageId: 'm2',
       },
       listFilesCall,
       {
@@ -1493,7 +1493,7 @@ describe('the ACP turn projection', () => {
       {
         sessionUpdate: 'agent_thought_chunk',
         content: { type: 'text', text: 'Done.' },
-        messageId: testMessageId('m1'),
+        messageId: 'm1',
       },
     ]);
 
@@ -1516,17 +1516,17 @@ describe('the ACP turn projection', () => {
     const messages = await project([
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('rich-1'),
+        messageId: 'rich-1',
         content: { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=', uri: 'tau://capture' },
       },
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('rich-1'),
+        messageId: 'rich-1',
         content: { type: 'audio', mimeType: 'audio/wav', data: 'YXVkaW8=' },
       },
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('rich-1'),
+        messageId: 'rich-1',
         content: { type: 'resource_link', uri: 'tau://result', name: 'Kernel result', mimeType: 'application/json' },
       },
     ] as SessionUpdate[]);
@@ -1763,13 +1763,13 @@ describe('the ACP turn projection', () => {
     const { live } = await projectEvents([
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('same'),
+        messageId: 'same',
         content: { type: 'text', text: 'Before ' },
       },
       { sessionUpdate: 'plan', entries: [{ content: 'Inspect', priority: 'medium', status: 'in_progress' }] },
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('same'),
+        messageId: 'same',
         content: { type: 'text', text: 'after' },
       },
     ]);
@@ -1782,17 +1782,17 @@ describe('the ACP turn projection', () => {
     const { live } = await projectEvents([
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('first'),
+        messageId: 'first',
         content: { type: 'text', text: 'Before ' },
       },
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('second'),
+        messageId: 'second',
         content: { type: 'text', text: 'aside' },
       },
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('first'),
+        messageId: 'first',
         content: { type: 'text', text: 'after' },
       },
     ]);
@@ -1812,17 +1812,17 @@ describe('the ACP turn projection', () => {
     const { live } = await projectEvents([
       {
         sessionUpdate: 'agent_thought_chunk',
-        messageId: testMessageId('first'),
+        messageId: 'first',
         content: { type: 'text', text: 'Inspect ' },
       },
       {
         sessionUpdate: 'agent_thought_chunk',
-        messageId: testMessageId('second'),
+        messageId: 'second',
         content: { type: 'text', text: 'compare' },
       },
       {
         sessionUpdate: 'agent_thought_chunk',
-        messageId: testMessageId('first'),
+        messageId: 'first',
         content: { type: 'text', text: 'source' },
       },
       {
@@ -1964,18 +1964,18 @@ it('should preserve Codex phase through every live frame and durable replay with
   const updates: SessionUpdate[] = [
     {
       sessionUpdate: 'agent_message_chunk',
-      messageId: testMessageId('progress'),
+      messageId: 'progress',
       content: { type: 'text', text: 'Checking ' },
       _meta: { codex: { phase: 'commentary' } },
     },
     {
       sessionUpdate: 'agent_message_chunk',
-      messageId: testMessageId('progress'),
+      messageId: 'progress',
       content: { type: 'text', text: 'the mounting holes.' },
     },
     {
       sessionUpdate: 'agent_message_chunk',
-      messageId: testMessageId('answer'),
+      messageId: 'answer',
       content: { type: 'text', text: 'Done.' },
       _meta: { codex: { phase: 'final_answer' } },
     },
@@ -2010,7 +2010,7 @@ it.each([
     const updates: SessionUpdate[] = [
       {
         sessionUpdate: 'agent_message_chunk',
-        messageId: testMessageId('m'),
+        messageId: 'm',
         content: { type: 'text', text: '**Checking geometry**' },
         _meta: meta,
       },
@@ -2024,26 +2024,26 @@ it('should preserve the latest structured Codex summary separately from the full
   const updates: SessionUpdate[] = [
     {
       sessionUpdate: 'agent_thought_chunk',
-      messageId: testMessageId('rs'),
+      messageId: 'rs',
       content: { type: 'text', text: '**Preparing supplemental CAD details**' },
       _meta: { codex: { reasoningSummary: { index: 0, text: '**Preparing supplemental CAD details**' } } },
     },
-    { sessionUpdate: 'agent_thought_chunk', messageId: testMessageId('rs'), content: { type: 'text', text: '\n\n' } },
+    { sessionUpdate: 'agent_thought_chunk', messageId: 'rs', content: { type: 'text', text: '\n\n' } },
     {
       sessionUpdate: 'agent_thought_chunk',
-      messageId: testMessageId('rs'),
+      messageId: 'rs',
       content: { type: 'text', text: '**Checking ' },
       _meta: { codex: { reasoningSummary: { index: 1, text: '**Checking ' } } },
     },
     {
       sessionUpdate: 'agent_thought_chunk',
-      messageId: testMessageId('rs'),
+      messageId: 'rs',
       content: { type: 'text', text: 'plot quality**' },
       _meta: { codex: { reasoningSummary: { index: 1, text: 'plot quality**' } } },
     },
     {
       sessionUpdate: 'agent_thought_chunk',
-      messageId: testMessageId('rs'),
+      messageId: 'rs',
       content: { type: 'text', text: 'Raw detail is not a summary' },
     },
   ];
@@ -2075,7 +2075,7 @@ it.each([
     [
       {
         sessionUpdate: 'agent_thought_chunk',
-        messageId: testMessageId('rs'),
+        messageId: 'rs',
         content: { type: 'text', text: '**Thinking**' },
         _meta: { codex: { reasoningSummary } },
       },
@@ -2108,7 +2108,7 @@ it('should retain a completed-only summary without losing earlier transcript sec
   const messages = await project([
     {
       sessionUpdate: 'agent_thought_chunk',
-      messageId: testMessageId('completed'),
+      messageId: 'completed',
       content: { type: 'text', text: 'Preparing supplemental CAD details\n\nChecking plot quality' },
       _meta: { codex: { reasoningSummary: { index: 1, text: 'Checking plot quality' } } },
     },

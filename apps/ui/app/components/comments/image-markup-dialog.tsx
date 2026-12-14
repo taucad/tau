@@ -33,7 +33,11 @@ import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { randomUuid } from '@taucad/utils/id';
 import { ViewerLayerPortal } from '@taucad/ui-kit/components/viewer-layer';
-import { ImageCarouselDialog, imageCarouselOverlayControlProps } from '#components/ui/image-carousel-dialog.js';
+import {
+  ImageCarouselDialog,
+  imageCarouselOverlayControlProps,
+  imagePlateClassName,
+} from '#components/ui/image-carousel-dialog.js';
 import { drawAnnotations, pinsOnImage } from '#components/comments/annotation-painter.js';
 import { CommentCard } from '#components/comments/comment-card.js';
 import { useKeyboardInset } from '#components/comments/comment-sheet.js';
@@ -920,7 +924,12 @@ export function ImageMarkup({
                 aspectRatio: `${image.width} / ${image.height}`,
               }}
             >
-              <img src={imageSource} alt='' draggable={false} className='block size-full rounded-lg select-none' />
+              <img
+                src={imageSource}
+                alt=''
+                draggable={false}
+                className={cn('block size-full select-none', imagePlateClassName)}
+              />
               <div
                 ref={surface}
                 role='img'
@@ -1043,7 +1052,10 @@ export function ImageMarkup({
               src={imageSource}
               alt=''
               draggable={false}
-              className='block max-h-[calc(100cqh-3rem)] max-w-[calc(100cqw-3rem)] rounded-lg select-none'
+              className={cn(
+                'block max-h-[calc(100cqh-3rem)] max-w-[calc(100cqw-3rem)] select-none',
+                imagePlateClassName,
+              )}
             />
           ) : source.status === 'loading' ? null : (
             <p role='status' className='rounded-lg bg-background px-4 py-3 text-sm text-muted-foreground'>

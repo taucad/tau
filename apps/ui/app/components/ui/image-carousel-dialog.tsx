@@ -197,6 +197,14 @@ type SlideImageProperties = {
  */
 const imageFitClassName = 'max-h-[calc(80vh-3rem)] max-w-[calc(90vw-3rem)]';
 
+/**
+ * The picture's plate: a surface behind it and a hairline just inside its edge, so a transparent picture still shows
+ * where it starts and ends and the controls beside it have an edge to stand by. The hairline is an inset outline, even
+ * on every side; an outer ring haloed against the scrim. Paint only (no padding or border), so the fit and
+ * `placeControls` measure the same box; mark up puts it on its own picture, so Annotate changes nothing.
+ */
+const imagePlateClassName = 'rounded-lg bg-background outline -outline-offset-1 outline-foreground/10';
+
 function SlideImage({ directory, item, onError, imageRef }: SlideImageProperties): React.JSX.Element {
   const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });
   if (source.status === 'absent') {
@@ -210,7 +218,7 @@ function SlideImage({ directory, item, onError, imageRef }: SlideImageProperties
     <img
       ref={imageRef}
       alt={item.alt}
-      className={cn('pointer-events-auto rounded-lg object-contain', imageFitClassName)}
+      className={cn('pointer-events-auto object-contain', imagePlateClassName, imageFitClassName)}
       loading='eager'
       src={source.status === 'ready' ? source.src : undefined}
       onError={onError}
@@ -238,6 +246,8 @@ const controlGap = 12;
 const controlEdge = 16;
 /** The column's width: one `icon-lg` control. */
 const controlSize = 40;
+/** The column's tallest extent: Close, Download and Annotate, 8px apart. */
+const controlColumnHeight = controlSize * 3 + 8 * 2;
 
 /**
  * Where the control column stands: beside the picture's top right edge (`beside`), in the viewport's top right corner
@@ -273,6 +283,98 @@ function placeControls(content: HTMLElement | undefined, image: HTMLImageElement
   return { kind: 'beside', left, top: Math.max(controlEdge, box.top + box.height / 2 - height / 2) };
 }
 
+/** The label's distance from the picture, its line height (`text-sm`), and the room the bottom bar keeps. */
+const labelGap = 8;
+const labelLine = 20;
+const navReserve = 16 + 40 + 8;
+/** The narrowest the label is allowed, so a slim picture still shows a readable name. */
+const labelMinWidth = 256;
+
+/** The control column's top left corner in the viewport, or `undefined` while it is not yet placed. */
+function columnBox(controls: ControlPlacement): { readonly left: number; readonly top: number } | undefined {
+  if (controls.kind === 'beside') {
+    return controls;
+  }
+  // `top-4 right-4`: the corner the column falls back to.
+  return controls.kind === 'corner'
+    ? { left: window.innerWidth - controlEdge - controlSize, top: controlEdge }
+    : undefined;
+}
+
+type LabelPlacement = { readonly left: number; readonly top: number; readonly maxWidth: number };
+
+/**
+ * Places the shown picture's label as a caption under its bottom left corner, or above its top left corner when the
+ * bottom bar leaves no room below.
+ *
+ * @param content - The dialog's content box.
+ * @param image - The shown picture.
+ * @returns Where the label stands, or `undefined` while the picture has no size.
+ */
+function placeLabel(
+  content: HTMLElement | undefined,
+  image: HTMLImageElement,
+  controls: ControlPlacement,
+): LabelPlacement | undefined {
+  const { offsetWidth: width, offsetHeight: height } = image;
+  if (!content || width === 0 || height === 0) {
+    return undefined;
+  }
+  const box = content.getBoundingClientRect();
+  const left = box.left + box.width / 2 - width / 2;
+  const top = box.top + box.height / 2 - height / 2;
+  const below = top + height + labelGap;
+  const labelTop = below + labelLine <= window.innerHeight - navReserve ? below : top - labelGap - labelLine;
+  // The caption stops short of the control column wherever the two share a row: beside the picture, or in the
+  // viewport's corner (where a caption flipped above the picture can reach it).
+  const column = columnBox(controls);
+  const meetsColumn =
+    column !== undefined && labelTop < column.top + controlColumnHeight && labelTop + labelLine > column.top;
+  const right = meetsColumn ? column.left - controlGap : window.innerWidth - controlEdge;
+  return { left, top: labelTop, maxWidth: Math.min(Math.max(width, labelMinWidth), right - left) };
+}
+
+/** Splits a name into the part that may truncate and the extension that stays whole. */
+function splitExtension(label: string): readonly [string, string] {
+  const dot = label.lastIndexOf('.');
+  return dot > 0 && label.length - dot <= 6 ? [label.slice(0, dot), label.slice(dot)] : [label, ''];
+}
+
+/**
+ * The shown picture's name in plain text under its bottom left corner, hidden until placed; nothing without a picture
+ * or a name. A press on it still closes.
+ *
+ * @param props - The shown picture, its item and where the caption stands.
+ * @returns The caption.
+ */
+function PictureCaption({
+  image,
+  item,
+  placement,
+}: Readonly<{
+  image: HTMLImageElement | undefined;
+  item: ImageCarouselDialogItem | undefined;
+  placement: LabelPlacement | undefined;
+}>): React.JSX.Element | undefined {
+  if (!image || !item?.label) {
+    return undefined;
+  }
+  const [stem, extension] = splitExtension(item.label);
+  return (
+    <div
+      data-image-carousel-label=''
+      className={cn(
+        'pointer-events-none fixed z-2 flex text-sm font-medium text-white',
+        placement ? undefined : 'invisible',
+      )}
+      style={placement}
+    >
+      <span className='min-w-0 truncate'>{stem}</span>
+      <span className='shrink-0'>{extension}</span>
+    </div>
+  );
+}
+
 /**
  * The viewer's outside-press guard: a press on an overlay control never closes it, and while marking up no outside
  * press does (only Close, Escape and the finishing button leave mark up).
@@ -306,6 +408,7 @@ function ImageCarouselDialog({
   const contentReference = React.useRef<HTMLDivElement>(null);
   const [activeImage, setActiveImage] = React.useState<HTMLImageElement>();
   const [placement, setPlacement] = React.useState<ControlPlacement>({ kind: 'pending' });
+  const [labelPlacement, setLabelPlacement] = React.useState<LabelPlacement>();
   /*
    * The shown slide's picture: the control column follows it as it loads or resizes (the viewport resizing resizes it
    * and the content box) and as the slide changes. A ref callback, not an effect: the observer lives exactly as long
@@ -330,7 +433,9 @@ function ImageCarouselDialog({
         observedContent = content;
         observer?.observe(content);
       }
-      setPlacement(placeControls(content, image));
+      const controls = placeControls(content, image);
+      setPlacement(controls);
+      setLabelPlacement(placeLabel(content, image, controls));
     };
     observer?.observe(image);
     // A width-only resize can leave a narrow picture and the content box their size while both move.
@@ -489,6 +594,8 @@ function ImageCarouselDialog({
               </TooltipProvider>
             </div>
           ) : null}
+          {/* Mark up unmounts the slides, so it has no active picture and no caption. */}
+          <PictureCaption image={activeImage} item={currentItem} placement={labelPlacement} />
           <DialogContent
             {...dialogProps}
             ref={contentReference}
@@ -546,50 +653,43 @@ function ImageCarouselDialog({
                               onImageError?.(item, index);
                             }}
                           />
-                          {item.label ? (
-                            <div className='absolute top-5 left-10 max-w-[calc(100%-5rem)] truncate rounded bg-black/60 px-2 py-1 text-xs font-medium tracking-wide text-white uppercase max-md:left-4'>
-                              {item.label}
-                            </div>
-                          ) : null}
                         </div>
                       </CarouselItem>
                     ))}
                   </CarouselContent>
 
                   {hasMultipleItems ? (
-                    <>
-                      <ViewerLayerPortal>
-                        <div
-                          className='contents'
-                          data-image-carousel-overlay-control=''
-                          data-shortcut-scope='image-carousel'
-                          {...dialogProps}
-                        >
-                          <CarouselPrevious
-                            className={cn(
-                              imageCarouselControlClassName,
-                              'fixed top-1/2 left-4 z-2 size-10 -translate-y-1/2 disabled:opacity-40',
-                            )}
-                            size='icon-lg'
-                          />
-                          <CarouselNext
-                            className={cn(
-                              imageCarouselControlClassName,
-                              'fixed top-1/2 right-4 z-2 size-10 -translate-y-1/2 disabled:opacity-40',
-                            )}
-                            size='icon-lg'
-                          />
-                        </div>
-                      </ViewerLayerPortal>
-                      <ViewerLayerPortal>
+                    <ViewerLayerPortal>
+                      {/* Previous, count, next: one bar at the bottom, so stepping either way is a short reach. */}
+                      <div
+                        className='fixed bottom-4 left-1/2 z-2 flex -translate-x-1/2 items-center touch-gap-2'
+                        data-image-carousel-nav=''
+                        data-image-carousel-overlay-control=''
+                        data-shortcut-scope='image-carousel'
+                        {...dialogProps}
+                      >
+                        <CarouselPrevious
+                          className={cn(
+                            imageCarouselControlClassName,
+                            'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
+                          )}
+                          size='icon-lg'
+                        />
                         <div
                           data-image-carousel-count=''
-                          className='pointer-events-none fixed bottom-4 left-1/2 z-2 flex h-10 -translate-x-1/2 items-center rounded-full bg-background/90 px-4 text-sm font-medium text-foreground shadow-md'
+                          className='pointer-events-none flex h-10 min-w-16 shrink-0 items-center justify-center rounded-full bg-background/90 px-4 text-sm font-medium whitespace-nowrap text-foreground tabular-nums shadow-md'
                         >
                           {clampedActiveIndex + 1} / {items.length}
                         </div>
-                      </ViewerLayerPortal>
-                    </>
+                        <CarouselNext
+                          className={cn(
+                            imageCarouselControlClassName,
+                            'relative inset-auto size-10 translate-y-0 disabled:opacity-40',
+                          )}
+                          size='icon-lg'
+                        />
+                      </div>
+                    </ViewerLayerPortal>
                   ) : null}
                 </div>
               </Carousel>
@@ -601,5 +701,5 @@ function ImageCarouselDialog({
   );
 }
 
-export { ImageCarouselDialog, imageCarouselControlClassName, imageCarouselOverlayControlProps };
+export { ImageCarouselDialog, imageCarouselControlClassName, imageCarouselOverlayControlProps, imagePlateClassName };
 export type { ImageCarouselDialogItem };

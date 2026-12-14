@@ -19,7 +19,7 @@
 
 import type * as Nanoraster from 'nanoraster';
 import type { z } from 'zod';
-import { createCameraView, frameCameraBounds, resolveCameraState } from '@taucad/camera';
+import { createCameraView, frameCameraBounds, perspectiveVerticalSpan, resolveCameraState } from '@taucad/camera';
 import type { CameraBounds, CameraVector } from '@taucad/camera';
 import { defineTranscoder } from '@taucad/runtime/transcoder';
 import type { ExportFile } from '@taucad/runtime/types';
@@ -85,6 +85,37 @@ type WorldAxis = `${'+' | '-'}${'x' | 'y' | 'z'}`;
 
 const isBoundsCamera = (camera: { readonly framing: string }): camera is BoundsCamera => camera.framing === 'bounds';
 
+type FixedCamera = Extract<Nanoraster.RenderCamera, { framing: 'fixed' }>;
+type UnclippedPerspectiveCamera = FixedCamera & {
+  readonly projection: Extract<NonNullable<FixedCamera['projection']>, { kind: 'perspective' }>;
+};
+
+/**
+ * A fixed perspective camera without clip planes: a saved workbench pose. It takes the viewer's planes, so a pose
+ * inside the model keeps the geometry the viewer keeps.
+ *
+ * @param camera - An image camera.
+ * @returns Whether the camera is fixed, perspective and without `clipping`.
+ */
+const isUnclippedPerspectiveCamera = (camera: { readonly framing: string }): camera is UnclippedPerspectiveCamera => {
+  if (camera.framing !== 'fixed') {
+    return false;
+  }
+  const fixed = camera as FixedCamera;
+  return fixed.clipping === undefined && fixed.projection?.kind === 'perspective';
+};
+
+/**
+ * Whether a camera is resolved against the scene bounds: a bounds-framed camera (unless it frames a selection, which
+ * nanoraster fits itself) or a fixed perspective camera that takes the viewer's clip planes.
+ *
+ * @param camera - An image camera.
+ * @param selected - Whether the view frames selected primitives.
+ * @returns Whether the transcoder must read the scene bounds for it.
+ */
+const cameraNeedsSceneBounds = (camera: { readonly framing: string }, selected: boolean): boolean =>
+  (isBoundsCamera(camera) && !selected) || isUnclippedPerspectiveCamera(camera);
+
 const callerWorldConvention = (world: {
   readonly up: WorldAxis;
   readonly forward: WorldAxis;
@@ -132,6 +163,46 @@ const resolveBoundsCamera = ({
     margin: camera.margin,
   });
   return toNanorasterCamera({ cameraState: resolveCameraState({ view }) });
+};
+
+/**
+ * A fixed perspective pose with the viewer's clip planes for the scene bounds (`clipPlanesForCameraBounds` through
+ * `resolveCameraState`): near a margin in front of the nearest bounds corner, never under 1% of the target distance.
+ * The pose is kept exactly; only `clipping` is added.
+ *
+ * @param options - The camera, the scene bounds in its world and the output size.
+ * @returns The same camera with the viewer's `clipping`.
+ */
+const withViewerClipping = ({
+  camera,
+  bounds,
+  width,
+  height,
+}: {
+  camera: UnclippedPerspectiveCamera;
+  bounds: CameraBounds;
+  width: number;
+  height: number;
+}): Nanoraster.RenderCamera => {
+  const offset: CameraVector = [
+    camera.position[0] - camera.target[0],
+    camera.position[1] - camera.target[1],
+    camera.position[2] - camera.target[2],
+  ];
+  const verticalFieldOfView = camera.projection.verticalFieldOfView ?? 45;
+  const zoom = camera.projection.zoom ?? 1;
+  const view = createCameraView({
+    frameId: 'tau:root',
+    requestedVerticalFieldOfView: verticalFieldOfView,
+    perspectiveZoom: zoom,
+    target: camera.target,
+    direction: offset,
+    up: camera.up,
+    verticalSpan: perspectiveVerticalSpan({ distance: Math.hypot(...offset), verticalFieldOfView, zoom }),
+    viewport: { width, height, pixelRatio: 1 },
+    bounds,
+  });
+  return { ...camera, clipping: { ...resolveCameraState({ view }).clipping } };
 };
 
 /** GLB-to-image transcoder with strict single and ordered batch modes. @public */
@@ -200,8 +271,8 @@ export const renderTranscoder = defineTranscoder({
       services.logger.log(`Rendering GLB → ${input.to}`);
       const needsSceneBounds =
         options.mode === 'batch'
-          ? options.views.some((view) => isBoundsCamera(view.camera) && view.visiblePrimitives === undefined)
-          : isBoundsCamera(options.camera);
+          ? options.views.some((view) => cameraNeedsSceneBounds(view.camera, view.visiblePrimitives !== undefined))
+          : cameraNeedsSceneBounds(options.camera, false);
       const boundsFitStartedAt = needsSceneBounds ? performance.now() : undefined;
       const boundsParseStartedAt = boundsFitStartedAt === undefined ? undefined : performance.now();
       const cameraBounds =
@@ -222,6 +293,12 @@ export const renderTranscoder = defineTranscoder({
         readonly height: number;
         readonly selected?: boolean;
       }): Nanoraster.RenderCamera => {
+        if (isUnclippedPerspectiveCamera(camera)) {
+          if (!cameraBounds) {
+            throw new Error('Viewer clip planes require finite scene bounds.');
+          }
+          return withViewerClipping({ camera, bounds: cameraBounds, width, height });
+        }
         if (!isBoundsCamera(camera)) {
           return camera as Nanoraster.RenderCamera;
         }

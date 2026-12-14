@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { Chat } from '@taucad/chat';
+import type { ChatError } from '@taucad/types';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import * as questionTool from '@taucad/chat-ui/utils/question-tool';
@@ -34,6 +35,7 @@ import {
   selectChatFacts,
   selectProjectFacts,
   selectProjectRow,
+  selectListedChatStatus,
   selectSessionChatStatus,
   useChatSidebarStatus,
   useProjectSidebarRow,
@@ -1609,5 +1611,47 @@ describe('use-sidebar-status — pin (A0.2 S39): the sidebar open', () => {
 
     expect(focusSend.mock.calls).toEqual([[{ type: 'openRequested', routeKey: reopened }]]);
     expect(registrySend).not.toHaveBeenCalled();
+  });
+});
+
+/* Branded ids ID2: a chat stored under an id the chat id kind refuses has no log and no machine, but its listed
+ * record's saved refusal still marks its row. */
+describe('use-sidebar-status — a chat whose stored id is refused', () => {
+  const refusal: ChatError = {
+    category: 'generic',
+    title: 'Error',
+    message: 'Refused by an earlier build.',
+    requestId: 'gesture:legacy',
+    details: { refusedAt: 'none', refusedGesture: 'send' },
+  };
+
+  function RefusedRow({ listedError }: { readonly listedError?: ChatError }): React.JSX.Element {
+    const status = useChatSidebarStatus(keyBracket, undefined, listedError);
+    return (
+      <span data-testid='refused-row'>
+        {status === undefined ? 'none' : `${status.state}:${String(status.failureReason)}`}
+      </span>
+    );
+  }
+
+  it('should mark the row failed from its listed record alone', () => {
+    liveProject(keyBracket);
+    render(<RefusedRow listedError={refusal} />);
+    expect(screen.getByTestId('refused-row')).toHaveTextContent('failed:Refused by an earlier build.');
+  });
+
+  it('should draw a plain row when the record saved no error', () => {
+    liveProject(keyBracket);
+    render(<RefusedRow />);
+    expect(screen.getByTestId('refused-row')).toHaveTextContent('none');
+  });
+
+  it('should read only a saved refusal of a turn gesture, as rule 3 does', () => {
+    expect(selectListedChatStatus(refusal)).toMatchObject({ state: 'failed', unread: false, pendingApprovalCount: 0 });
+    expect(selectListedChatStatus(undefined)).toBeUndefined();
+    expect(
+      selectListedChatStatus({ ...refusal, details: { refusedAt: 'none', refusedGesture: 'stop' } }),
+    ).toBeUndefined();
+    expect(selectListedChatStatus({ ...refusal, requestId: undefined, details: undefined })).toBeUndefined();
   });
 });

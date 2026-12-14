@@ -274,6 +274,30 @@ export const selectProjectedChatStatus = (
 };
 
 /**
+ * A chat stored under an id the chat id kind refuses has no log the page can read or a host can open (branded ids
+ * ID2), so its row reads its listed record's saved error alone: rule 3 with no log to retire the refusal.
+ *
+ * @param listedError - The listed record's saved error.
+ * @returns A failed status for a saved refusal of a turn gesture, else `undefined` (a plain row).
+ * @public
+ */
+export const selectListedChatStatus = (listedError: ChatError | undefined): ChatSidebarStatus | undefined => {
+  const shown = listedError === undefined ? undefined : selectShownChatErrorEntry({ persistedError: listedError });
+  const refused = refusedGestureOf(shown);
+  return shown === undefined || refused === undefined || refused === 'stop'
+    ? undefined
+    : {
+        state: 'failed',
+        unread: false,
+        toolName: undefined,
+        pendingApprovalCount: 0,
+        failureReason: refusalReason(shown.error),
+        branch: undefined,
+        dirty: false,
+      };
+};
+
+/**
  * A chat with a session on this page, through the one selector (TD4): the session's log as last read, with the
  * page's own facts and its saved error. The Agents pane and the sidebar row both read it. Its branch and dirty facets
  * stay on the machine's `revision` region, which mirrors the revision client (PV-S14), as built.
@@ -877,7 +901,8 @@ export const useProjectSidebarRow = (routeKey: WorkingCopyId): ProjectSidebarRow
  * @param routeKey - The project that owns the chat.
  * @param chatId - The chat the row is about; `undefined` for a chat stored under an id the chat id kind refuses.
  * @param listedError - The listed record's saved error, which an unopened chat's row reads (TD4 rule 3, TQ2 C).
- * @returns What the row draws, or `undefined` when the chat has no machine or its stored id is refused.
+ * @returns What the row draws, or `undefined` when the chat has no machine; a chat whose stored id is refused reads
+ *   its listed record's saved error alone (`selectListedChatStatus`).
  * @public
  */
 export const useChatSidebarStatus = (
@@ -895,7 +920,8 @@ export const useChatSidebarStatus = (
   const cache = useRef<{ key: string; value: ChatSidebarStatus | undefined } | undefined>(undefined);
   const getSnapshot = useCallback((): ChatSidebarStatus | undefined => {
     if (chatId === undefined) {
-      return undefined;
+      const listed = selectListedChatStatus(listedError);
+      return keep(cache, `${routeKey}${keySeparator}${keySeparator}${chatKey(listed)}`, listed);
     }
     const ref = chatReferencesOf(sessions, chats, routeKey).get(chatId);
     const status = readChatStatus({ chats, chatId, ref, routeKey, listedError });

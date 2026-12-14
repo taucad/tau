@@ -270,3 +270,23 @@ describe('the history invariant (T14)', () => {
     }
   }, 120_000);
 });
+
+describe('openToolCalls', () => {
+  /* A stored call whose id no tool-call id parses (one a provider left empty) is left to the provider's adapter, as one
+   * with no id is: it opens nothing, and the call beside it still opens. */
+  it('should open no call for a stored call whose id is empty, and still open the call beside it', () => {
+    const history: ProviderMessage[] = [
+      { id: testMessageId('turn-1'), role: 'user', content: 'Read it.' },
+      {
+        id: testMessageId('assistant-1'),
+        role: 'assistant',
+        content: [
+          { type: 'toolCall', id: '', name: 'read_file', arguments: {} },
+          { type: 'toolCall', id: 'call-1', name: 'read_file', arguments: {} },
+        ],
+      },
+    ];
+
+    expect(openToolCalls(history)).toEqual([{ toolCallId: testToolCallId('call-1'), toolName: 'read_file' }]);
+  });
+});

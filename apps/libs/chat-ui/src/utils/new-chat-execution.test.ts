@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { AcpAgentExecution, TauAgentExecution } from '@taucad/chat';
 import { resolveNewChatExecution, tauModelReadiness } from '#utils/new-chat-execution.js';
 import type { ModelCatalog } from '#utils/new-chat-execution.js';
 
 const codex: AcpAgentExecution = {
   kind: 'acp',
-  hostId: 'desktop',
+  hostId: desktopAgentHostId,
   agentId: 'codex',
   model: 'gpt-6-astra',
   config: { mode: 'high' },
 };
-const opus: TauAgentExecution = { kind: 'tau', model: 'anthropic-claude-opus-4.8', hostId: 'desktop', effort: 'high' };
+const opus: TauAgentExecution = {
+  kind: 'tau',
+  model: 'anthropic-claude-opus-4.8',
+  hostId: desktopAgentHostId,
+  effort: 'high',
+};
 const loaded = (...models: ReadonlyArray<{ id: string; recommended?: boolean }>): ModelCatalog => ({
   status: 'loaded',
   models,

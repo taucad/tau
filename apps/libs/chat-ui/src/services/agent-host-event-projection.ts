@@ -11,6 +11,7 @@ import {
 } from '@taucad/agent-host/wire';
 import type { ChatId, ProviderPermission } from '@taucad/agent-host/wire';
 import type { AcpSessionData, BillingInvocationStatus, MyUIMessage, ShellApprovalPayload } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import {
   acpActivityDataSchema,
   acpSessionDataSchema,
@@ -682,7 +683,7 @@ const messageChunks = (
 export const latestAcpSessionData = (
   messages: readonly MyUIMessage[],
   agentId: string,
-  hostId?: string,
+  hostId?: AgentHostId,
 ): AcpSessionData | undefined => {
   for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex--) {
     const parts = messages[messageIndex]?.parts ?? [];

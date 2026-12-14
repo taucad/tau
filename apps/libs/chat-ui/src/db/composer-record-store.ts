@@ -10,7 +10,9 @@
  */
 
 import { z } from 'zod';
-import type { CadAgentExecution, MyUIMessage, TauAgentHostId } from '@taucad/chat';
+import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { cadAgentExecutionSchema, safeValidateUiMessages } from '@taucad/chat';
 import { chatMode } from '@taucad/chat/constants';
 import type { RowKey } from '@taucad/agent-host';
@@ -71,7 +73,7 @@ export type ComposerRecord = {
    * (`composerRecordPaths.placements`) carries it; the chat record keeps intent and never a device-relative host
    * (cross-device chat handoff, XD2).
    */
-  readonly placements?: Readonly<Record<string, TauAgentHostId>>;
+  readonly placements?: Readonly<Record<string, AgentHostId>>;
 };
 
 /**
@@ -88,7 +90,7 @@ export type ComposerRecordPatch = {
   readonly readThrough?: Readonly<Record<string, RowKey | false>>;
   readonly execution?: CadAgentExecution;
   /** A placement per chat; `false` removes the chat's, so it takes the device default. */
-  readonly placements?: Readonly<Record<string, TauAgentHostId | false>>;
+  readonly placements?: Readonly<Record<string, AgentHostId | false>>;
 };
 
 /** Absence and unreadable bytes are different outcomes, and neither is an exception. */
@@ -202,6 +204,22 @@ const nonEmptyMap = <T>(entries: Record<string, T>): Record<string, T> | undefin
   Object.keys(entries).length === 0 ? undefined : entries;
 
 /**
+ * Each chat's stored placement, parsed by its kind. The record is read per chat: a placement no agent host id parses is
+ * reported and dropped, so that chat takes the device default and every other chat keeps its own.
+ */
+const readPlacements = (stored: Readonly<Record<string, string>> | undefined): Record<string, AgentHostId> =>
+  Object.fromEntries(
+    Object.entries(stored ?? {}).flatMap(([chatId, placement]) => {
+      const parsed = agentHostIdSchema.safeParse(placement);
+      if (!parsed.success) {
+        console.warn(`[composer-record] Chat ${chatId}'s placement is not an agent host id; it takes the default.`);
+        return [];
+      }
+      return [[chatId, parsed.data] as const];
+    }),
+  );
+
+/**
  * Every file part must point at this record's own attachment directory.
  * A legacy `data:` URL is tolerated on read and refused on write, so the first
  * write of that draft converts it to an attachment instead of entrenching it.
@@ -309,7 +327,7 @@ const parseRecord = async (text: string): Promise<ComposerRecordReadResult> => {
       ...withField('unread', nonEmptyMap({ ...unread })),
       ...withField('readThrough', nonEmptyMap({ ...readThrough })),
       ...withField('execution', execution),
-      ...withField('placements', nonEmptyMap({ ...placements })),
+      ...withField('placements', nonEmptyMap(readPlacements(placements))),
     },
   };
 };
@@ -343,7 +361,7 @@ const mergeRecord = (record: ComposerRecord, fields: ComposerRecordPatch): Compo
     ...withField('unread', nonEmptyMap(unread) as Readonly<Record<string, true>> | undefined),
     ...withField('readThrough', nonEmptyMap(readThrough) as Readonly<Record<string, RowKey>> | undefined),
     ...withField('execution', fields.execution ?? record.execution),
-    ...withField('placements', nonEmptyMap(placements) as Readonly<Record<string, TauAgentHostId>> | undefined),
+    ...withField('placements', nonEmptyMap(placements) as Readonly<Record<string, AgentHostId>> | undefined),
   };
 };
 

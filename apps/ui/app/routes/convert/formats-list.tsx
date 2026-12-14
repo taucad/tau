@@ -24,12 +24,10 @@ export function FormatsList({ formats, isLoading }: FormatsListProps): React.JSX
         </Heading>
         {isLoading ? undefined : <span className='text-xs text-muted-foreground tabular-nums'>{formats.length}</span>}
       </div>
-      {/* A page search field: the one 36px phone field height. */}
+      {/* A page search field: 44px at phone width (OP33). */}
       <SearchInput
         aria-label='Search input formats'
         controlSize='chrome'
-        /* 4 px of block reach makes the 36 px field a 44 px tap (Rule 1). */
-        containerClassName='touch-reach-y-1'
         placeholder='Find a format…'
         value={searchQuery}
         onClear={() => {

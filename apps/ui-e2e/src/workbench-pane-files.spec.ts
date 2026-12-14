@@ -33,8 +33,8 @@ const readCommandInputVisualState = async (input: Locator) =>
 
 /** A drawer is a touch surface: its filter field takes the 40px touch row height (`--spacing-touch-row`). */
 const touchRowHeight = 40;
-/** A sheet header's search field is the chrome search at the one phone field height, 36px (`--field-search-size`). */
-const chromeSearchHeight = 36;
+/** A search field is 44px, matching the X close beside it (`--field-search-size`). */
+const chromeSearchHeight = 44;
 /**
  * A popover's filter field sits 4px in; a drawer moves it to the drawer's 16px edge (`drawer-command-rows`, #1223); a
  * sheet header's field fills its slot (OP91).

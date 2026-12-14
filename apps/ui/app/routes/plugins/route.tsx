@@ -482,8 +482,6 @@ export function PluginStoreView({
                 <SearchInput
                   ref={adoptSearch}
                   controlSize='chrome'
-                  /* 4 px of block reach makes the 36 px field a 44 px tap (Rule 1). */
-                  containerClassName='touch-reach-y-1'
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);

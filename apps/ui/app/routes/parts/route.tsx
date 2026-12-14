@@ -164,8 +164,7 @@ function PartsCatalog(): React.JSX.Element {
               value={query}
               keyboardShortcut='/'
               controlSize='chrome'
-              /* 4 px of block reach makes the 36 px field a 44 px tap (Rule 1). */
-              containerClassName='w-full touch-reach-y-1 sm:w-72'
+              containerClassName='w-full sm:w-72'
               onChange={(event) => {
                 setQuery(event.target.value);
               }}

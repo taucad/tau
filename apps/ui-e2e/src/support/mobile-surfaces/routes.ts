@@ -4,9 +4,9 @@ import { projectCardChanges } from './cards.ts';
 
 /*
  * WP12c's routes: Plugins, Parts, Files, Convert and Import. Each page names the chrome surface once, so its controls
- * are outlined 36px capsules at phone width, a page search is 36px (one phone field height, 2026-12-14, superseding
- * OP33's 44), cards and panel bodies are on the card surface, and bars use `touch-gap-*`. Rule 10's device table
- * keeps a touch tablet at desktop sizes, so sizes and shapes are checked under md only.
+ * are outlined 36px capsules at phone width, a page search is 44px (OP33), cards and panel bodies are on the card
+ * surface, and bars use `touch-gap-*`. Rule 10's device table keeps a touch tablet at desktop sizes, so sizes and
+ * shapes are checked under md only.
  *
  * Desktop: no overlay trigger on these pages was migrated here. Each is a `Button`, which WP2 already lights while its
  * surface is open (D1 shipped with WP2), so the only intended desktop change is D18, the count badge Files draws
@@ -26,13 +26,13 @@ const sidebarToggle = {
   minCount: 1,
 } as const;
 
-/** A page search field: 36px at phone width, the one field height (2026-12-14). */
+/** A page search field (OP33): 44px at phone width. */
 const pageSearch = (label: string) =>
   ({
-    name: `Page search "${label}" (one field height)`,
+    name: `Page search "${label}" (OP33)`,
     selector: `input[aria-label="${label}"]`,
     at: 'phone',
-    height: 36,
+    height: 44,
     minCount: 1,
   }) as const;
 

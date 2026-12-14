@@ -285,7 +285,7 @@ export function SettingsSurface({
         submitSearch();
       }}
     >
-      {/* A sheet search: the one 36px field height on a phone; from `md` up the desktop field. */}
+      {/* A sheet search: 44px under a coarse pointer at every width (OP33); a fine pointer keeps today's field. */}
       <SearchInput
         ref={searchRef}
         aria-label='Search settings'

@@ -185,10 +185,10 @@
   --touch-target: 2.75rem;
   --chrome-size: 2.75rem;
   --control-size: 2.25rem;
-  /* The field scale (Rule 2): a page or sheet search's height at phone width. One field height on a phone (operator,
-     2026-12-14, superseding OP33's 44): search is the control size like every other field, and taps still reach 44
-     through `touch-target`. `SearchInput` computes its glyph and clear insets from it. */
-  --field-search-size: var(--control-size);
+  /* The field scale (Rule 2): a page or sheet search's height at phone width. Every other field is the control size
+     (36); a search is the one exception (operator, 2026-12-14): it is the chrome size, so it matches the 44 px Close,
+     Cancel or Filter beside it. `SearchInput` computes its glyph and clear insets from it. */
+  --field-search-size: var(--chrome-size);
   /* Two type tiers, chosen by the `density` context (Rule 13): `sheet` (navigation, pickers, menus,
      settings, the sidebar) reads the row text, `pane` (workbench panes) the chat body's 14/20. From `md`
      up the row text resolves to today's 14/20, so no desktop size moves (redefined under `md` below). */

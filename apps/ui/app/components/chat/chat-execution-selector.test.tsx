@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ChatComposerContextValue } from '#hooks/active-chat-provider.js';
@@ -133,7 +134,7 @@ describe('ChatExecutionSelector', () => {
   });
 
   it('should offer a switch to Tau when the saved Codex host is absent from discovery', async () => {
-    activeExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex', model: 'gpt-6-sol' };
+    activeExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex', model: 'gpt-6-sol' };
     render(
       <>
         <OfferedProbe />
@@ -152,7 +153,7 @@ describe('ChatExecutionSelector', () => {
   });
 
   it('should offer browser Tau when the saved Tau host is absent from discovery', () => {
-    activeExecution = { kind: 'tau', hostId: 'dev_retired', model: 'gpt-test' };
+    activeExecution = { kind: 'tau', hostId: agentHostIdSchema.parse('dev_retired'), model: 'gpt-test' };
     render(<OfferedProbe />);
 
     expect(screen.getByText('offered:Tau Host · dev_retired')).toBeInTheDocument();
@@ -161,14 +162,14 @@ describe('ChatExecutionSelector', () => {
 
   it('should show a Tau chat placed on Tau Desktop as this browser’s own row on the web', () => {
     // XD2: the desktop launcher's id is device-relative, so a chat synced from the desktop runs here locally.
-    activeExecution = { kind: 'tau', hostId: 'desktop', model: 'gpt-test' };
+    activeExecution = { kind: 'tau', hostId: desktopAgentHostId, model: 'gpt-test' };
     render(<OfferedProbe />);
 
     expect(screen.getByText('hidden:Tau')).toBeInTheDocument();
   });
 
   it('should not offer agent switching when execution cannot be selected', () => {
-    activeExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    activeExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     hostPlacements = [{ hostId: 'origin', rung: 1, label: 'studio-mini', workspaceRoot: '/srv/tau', online: true }];
     canSelectExecution = false;
     render(<OfferedProbe />);
@@ -253,7 +254,7 @@ describe('ChatExecutionSelector', () => {
   });
 
   it('names a persisted external-agent selection before discovery answers', async () => {
-    activeExecution = { kind: 'acp', hostId: 'device-1', agentId: 'claude' };
+    activeExecution = { kind: 'acp', hostId: agentHostIdSchema.parse('device-1'), agentId: 'claude' };
     render(
       <ChatExecutionSelector>
         {({ label }) => <button type='button'>Select agent: {label}</button>}
@@ -331,7 +332,7 @@ describe('ChatExecutionSelector', () => {
   it('should write this computer’s row as no host on the desktop build', async () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
     try {
-      activeExecution = { kind: 'tau', model: 'gpt-test', hostId: 'dev_studio_mini' };
+      activeExecution = { kind: 'tau', model: 'gpt-test', hostId: agentHostIdSchema.parse('dev_studio_mini') };
       hostPlacements = [
         { hostId: 'desktop', rung: 'in-process', label: 'This computer', workspaceRoot: '', online: true },
         { hostId: 'dev_studio_mini', rung: 2, label: 'studio-mini', workspaceRoot: '/Users/x/tau', online: true },
@@ -376,7 +377,7 @@ describe('ChatExecutionSelector', () => {
   });
 
   it('returns a daemon-placed chat to this browser by dropping hostId', async () => {
-    activeExecution = { kind: 'tau', model: 'gpt-test', hostId: 'origin' };
+    activeExecution = { kind: 'tau', model: 'gpt-test', hostId: originAgentHostId };
     hostPlacements = [
       { hostId: 'origin', rung: 1, label: 'studio-mini', workspaceRoot: '/Users/x/tau-workspace/lamp', online: true },
     ];

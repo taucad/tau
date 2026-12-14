@@ -31,6 +31,7 @@
  */
 
 import type { ChatStatus } from 'ai';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import { ObservationService } from '@taucad/fs-client/observation-service';
@@ -39,13 +40,8 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { ChatError } from '@taucad/types';
-import type {
-  CadAgentExecution,
-  Chat as ChatEntity,
-  ChatStartupRequest,
-  MyUIMessage,
-  TauAgentHostId,
-} from '@taucad/chat';
+import type { CadAgentExecution, Chat as ChatEntity, ChatStartupRequest, MyUIMessage } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartUnreadableContext } from '#lib/chat-part-reporting.js';
@@ -281,17 +277,17 @@ export type ChatSessionDeps = {
     | ((
         chatId: ChatId,
         projectId: string | undefined,
-        accept: (hostId: TauAgentHostId) => Promise<boolean>,
-      ) => Promise<TauAgentHostId | undefined>)
+        accept: (hostId: AgentHostId) => Promise<boolean>,
+      ) => Promise<AgentHostId | undefined>)
     | undefined;
   /** Whether a device-relative placement names a host this device can reach now. Absent: none can. */
-  isPlacementOnThisDevice?: ((hostId: TauAgentHostId) => Promise<boolean>) | undefined;
+  isPlacementOnThisDevice?: ((hostId: AgentHostId) => Promise<boolean>) | undefined;
   /**
    * {@link ChatSessionDeps.isPlacementOnThisDevice} as far as it is known without waiting: `undefined` while it would
    * have to ask the network. A chat's load then holds the placement and applies it once the answer comes. Absent: the
    * load waits for the answer.
    */
-  isPlacementOnThisDeviceNow?: ((hostId: TauAgentHostId) => boolean | undefined) | undefined;
+  isPlacementOnThisDeviceNow?: ((hostId: AgentHostId) => boolean | undefined) | undefined;
   /**
    * Hear when what this tab can reach may have changed (a loopback daemon handed to it later), so a held placement is
    * checked again. Returns an unsubscribe.
@@ -316,8 +312,8 @@ export type ChatSessionDeps = {
 /** This device's placement for a chat when this tab can reach it now, else `undefined`: local placement (XD2). */
 const reachablePlacement = async (
   deps: Pick<ChatSessionDeps, 'isPlacementOnThisDevice'>,
-  placement: TauAgentHostId | undefined,
-): Promise<TauAgentHostId | undefined> => {
+  placement: AgentHostId | undefined,
+): Promise<AgentHostId | undefined> => {
   if (placement === undefined) {
     return undefined;
   }
@@ -326,7 +322,7 @@ const reachablePlacement = async (
 };
 
 /** A chat row with this device's placement put back on its execution. */
-const placeChat = (chat: ChatEntity, placement: TauAgentHostId | undefined): ChatEntity => {
+const placeChat = (chat: ChatEntity, placement: AgentHostId | undefined): ChatEntity => {
   const activeExecution = withChatPlacement(chat.activeExecution, placement);
   return activeExecution === chat.activeExecution ? chat : { ...chat, activeExecution };
 };
@@ -2501,9 +2497,7 @@ export class ChatSessionStore {
    * @returns The computer (its host id when the connection named one), or `undefined`.
    * @public
    */
-  public getUnreachableComputer(
-    chatId: ChatId | ChatKey,
-  ): Readonly<{ hostId: TauAgentHostId | undefined }> | undefined {
+  public getUnreachableComputer(chatId: ChatId | ChatKey): Readonly<{ hostId: AgentHostId | undefined }> | undefined {
     const key = this.#keyOf(chatId);
     const observed = this.#observed.get(key);
     return observed?.unreachable === true && unreadable(observed) ? { hostId: observed.placement?.hostId } : undefined;
@@ -2541,7 +2535,7 @@ export class ChatSessionStore {
    *
    * @public
    */
-  public getAttachedHostId(chatId: ChatId | ChatKey): TauAgentHostId | undefined {
+  public getAttachedHostId(chatId: ChatId | ChatKey): AgentHostId | undefined {
     const key = this.#keyOf(chatId);
     return this.#connectedPlacement(key)?.hostId;
   }
@@ -5373,7 +5367,7 @@ export class ChatSessionStore {
     const placedHere =
       execution === undefined ||
       (execution.kind === 'tau' &&
-        (host === undefined || host === 'desktop' || (ownLog && isDeviceRelativeHostId(host))));
+        (host === undefined || host === desktopAgentHostId || (ownLog && isDeviceRelativeHostId(host))));
     /* A chat stored under an id the agent host refuses has no log this page reads as a host's. */
     const chatId = hostChatIdOf(key.chatId);
     if (superseded() || !placedHere || chatId === undefined) {
@@ -7521,7 +7515,7 @@ export class ChatSessionStore {
      * and the record keeps it until a write of the chat's execution supersedes it. Read from the record
      * the load already read, and asked without the network: only a host known unreachable is declined.
      */
-    const legacyPlacementOf = async (): Promise<TauAgentHostId | undefined> => {
+    const legacyPlacementOf = async (): Promise<AgentHostId | undefined> => {
       const deps = depsRef();
       try {
         return await deps.adoptLegacyChatPlacement?.(key.chatId, projectId, async (hostId) =>
@@ -7534,15 +7528,15 @@ export class ChatSessionStore {
         return undefined;
       }
     };
-    const adoptInto = async (chatId: ChatId, placement: TauAgentHostId): Promise<void> => {
+    const adoptInto = async (chatId: ChatId, placement: AgentHostId): Promise<void> => {
       await writeChatPlacement({ client: depsRef().client, routeKey: projectId, chatId, placement });
     };
     /* Assigned once the persistence actor exists; the load only calls it after its first await. */
-    let settleAfterLoad: (placement: TauAgentHostId, adopting: ChatId | undefined) => Promise<void> = async () =>
+    let settleAfterLoad: (placement: AgentHostId, adopting: ChatId | undefined) => Promise<void> = async () =>
       undefined;
     const placementOnOpen = async (
       storedChat: ChatEntity,
-    ): Promise<Readonly<{ placement: TauAgentHostId | undefined; adopting: boolean }>> => {
+    ): Promise<Readonly<{ placement: AgentHostId | undefined; adopting: boolean }>> => {
       const placements = await readChatPlacementsShared(depsRef().client, projectId);
       const placement = placements[storedChat.id];
       if (placement !== undefined) {
@@ -7560,9 +7554,9 @@ export class ChatSessionStore {
      */
     const placementAtLoad = async (
       chatId: ChatId,
-      placement: TauAgentHostId | undefined,
+      placement: AgentHostId | undefined,
       adopting: boolean,
-    ): Promise<Readonly<{ applied: TauAgentHostId | undefined; held: TauAgentHostId | undefined }>> => {
+    ): Promise<Readonly<{ applied: AgentHostId | undefined; held: AgentHostId | undefined }>> => {
       const deps = depsRef();
       if (placement === undefined) {
         return { applied: undefined, held: undefined };
@@ -7845,10 +7839,10 @@ export class ChatSessionStore {
     draftActorRef.start();
     composerRecordRef.start();
     /* A held placement becomes this tab's once it can reach it, as when a loopback daemon is handed to it (XD2). */
-    const heldNow = (): TauAgentHostId | undefined => persistenceActorRef.getSnapshot().context.heldPlacement;
+    const heldNow = (): AgentHostId | undefined => persistenceActorRef.getSnapshot().context.heldPlacement;
     /* A placement applied at load before its reach was known: kept (and an adopted legacy host recorded) once the
      * answer says this tab reaches it; otherwise this device's own placement is held and a legacy one let go. */
-    settleAfterLoad = async (placement: TauAgentHostId, adopting: ChatId | undefined): Promise<void> => {
+    settleAfterLoad = async (placement: AgentHostId, adopting: ChatId | undefined): Promise<void> => {
       const reachable = (await reachablePlacement(depsRef(), placement)) === placement;
       await waitFor(persistenceActorRef, (snapshot) => !snapshot.context.isLoadingChat).catch(() => undefined);
       /* Either answer applies only while the chat still runs on that placement: a pick made meanwhile wins. */
@@ -7868,7 +7862,7 @@ export class ChatSessionStore {
         ...(adopting === undefined ? { heldPlacement: placement } : {}),
       });
     };
-    const applyHeldPlacement = async (held: TauAgentHostId): Promise<void> => {
+    const applyHeldPlacement = async (held: AgentHostId): Promise<void> => {
       if ((await reachablePlacement(depsRef(), held)) !== held || heldNow() !== held) {
         return;
       }
@@ -8332,12 +8326,12 @@ export class ChatSessionStore {
    * @param projectId - The project.
    * @returns Each chat id → its placement on this device.
    */
-  async #placementsOf(projectId: string): Promise<Readonly<Record<string, TauAgentHostId>>> {
+  async #placementsOf(projectId: string): Promise<Readonly<Record<string, AgentHostId>>> {
     return readChatPlacementsShared(this.#deps.client, projectId);
   }
 
   /** This device's stored placement for a chat, when this tab reaches it (XD2). */
-  async #storedPlacement(projectId: string, chatId: string): Promise<TauAgentHostId | undefined> {
+  async #storedPlacement(projectId: string, chatId: string): Promise<AgentHostId | undefined> {
     const placements = await this.#placementsOf(projectId);
     return reachablePlacement(this.#deps, placements[chatId]);
   }

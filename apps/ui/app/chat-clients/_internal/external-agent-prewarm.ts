@@ -8,6 +8,7 @@
  * closing a lent session, never for an agent it cannot start, and an unused one is evicted first and idle-expires.
  */
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { originAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { CadAgentExecution } from '@taucad/chat';
 import { dialExecutionHost } from '#chat-clients/_internal/turn-body.js';
 import { assertOriginServesProject } from '#lib/agent-host-placement.js';
@@ -41,7 +42,7 @@ export const prewarmExternalAgent = async (
   asked = key;
   try {
     /* A turn admission would refuse opens no session: the agent would start in a folder that is not this project's. */
-    if (execution.hostId === 'origin') {
+    if (execution.hostId === originAgentHostId) {
       await servesProject(projectId);
     }
     const client = await dial(execution, projectId);

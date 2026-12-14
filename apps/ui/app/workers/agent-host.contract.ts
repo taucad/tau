@@ -8,6 +8,7 @@ import type {
   TauAgentAdmissionConfig,
   WireProtocolSchemas,
 } from '@taucad/agent-host';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { jsonValueSchema, userProviderMessageSchema } from '@taucad/agent-host';
 import {
   agentChannelModelSchema,
@@ -174,7 +175,7 @@ export type AgentHostProjectRebridge = {
  * @public
  */
 export type AgentHostExternalAgent = {
-  readonly hostId?: string | undefined;
+  readonly hostId?: AgentHostId | undefined;
   readonly kind: 'acp';
   readonly id: string;
   readonly model?: string;

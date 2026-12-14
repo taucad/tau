@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ClientMetricEntry } from '@taucad/telemetry';
 import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
@@ -756,11 +757,11 @@ describe('trackAgentTurn', () => {
 describe('agentIdentityOf', () => {
   it('names Tau and external agents with their placement', () => {
     expect(agentIdentityOf({ kind: 'tau', model: 'm' })).toEqual({ agentId: 'tau', placement: 'browser' });
-    expect(agentIdentityOf({ kind: 'acp', agentId: 'codex', hostId: 'origin' })).toEqual({
+    expect(agentIdentityOf({ kind: 'acp', agentId: 'codex', hostId: originAgentHostId })).toEqual({
       agentId: 'codex',
       placement: 'daemon',
     });
-    expect(agentIdentityOf({ kind: 'acp', agentId: 'Not Valid!', hostId: 'desktop' })).toEqual({
+    expect(agentIdentityOf({ kind: 'acp', agentId: 'Not Valid!', hostId: desktopAgentHostId })).toEqual({
       agentId: 'other',
       placement: 'desktop',
     });
@@ -815,7 +816,7 @@ describe('agent sessions and refusals', () => {
 });
 
 describe('createAgentUsageTelemetry', () => {
-  const codex = { kind: 'acp', agentId: 'codex', hostId: 'origin' } as const;
+  const codex = { kind: 'acp', agentId: 'codex', hostId: originAgentHostId } as const;
 
   const surface = () => {
     let projection: ChatProjection = initialChatProjection;

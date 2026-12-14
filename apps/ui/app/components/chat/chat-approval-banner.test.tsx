@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { createContext, useCallback, useContext } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -256,7 +257,7 @@ describe('ChatApprovalBanner', () => {
     isDebug = false;
     messages = [];
     projection = undefined;
-    activeExecution = { kind: 'acp', hostId: 'origin', agentId: 'codex' };
+    activeExecution = { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' };
     machines = { available: false, reason: 'unsupported' };
   });
 
@@ -297,7 +298,7 @@ describe('ChatApprovalBanner', () => {
 
   it('claims a branch only for the placement that actually materializes one', () => {
     messages = [approvalMessage(pendingInput)];
-    activeExecution = { kind: 'tau', model: 'gpt-test', hostId: 'origin' };
+    activeExecution = { kind: 'tau', model: 'gpt-test', hostId: originAgentHostId };
 
     render(<ChatApprovalBanner />);
 
@@ -311,7 +312,7 @@ describe('ChatApprovalBanner', () => {
    * actually waiting. */
   it('names the requester the log recorded, not the one the composer is on', () => {
     messages = [approvalMessage({ ...pendingInput, agentId: 'claude' })];
-    activeExecution = { kind: 'acp', hostId: 'origin', agentId: 'codex' };
+    activeExecution = { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' };
 
     render(<ChatApprovalBanner />);
 
@@ -692,7 +693,7 @@ describe('a login an external agent is waiting on', () => {
     it('offers the sign-in from the host whose log refused the turn, before any agent is picked after a relaunch', () => {
       signInBridge = { open: vi.fn() };
       activeExecution = undefined;
-      attachedHostId = 'desktop';
+      attachedHostId = desktopAgentHostId;
       messages = [loginFor('acme')];
       renderBanner();
 
@@ -701,8 +702,12 @@ describe('a login an external agent is waiting on', () => {
 
     it('offers no sign-in when the refusing host is another one, whatever the composer is on', () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'acme', hostId: 'desktop' } as unknown as typeof activeExecution;
-      attachedHostId = 'daemon-1';
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'acme',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
+      attachedHostId = agentHostIdSchema.parse('daemon-1');
       messages = [loginFor('acme')];
       renderBanner();
 
@@ -718,7 +723,11 @@ describe('a login an external agent is waiting on', () => {
 
     it('opens a sign-in tab for any agent this desktop runs, filled in and not run', async () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'acme', hostId: 'desktop' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'acme',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
       messages = [loginFor('acme')];
       render(
         <TooltipProvider>
@@ -738,7 +747,11 @@ describe('a login an external agent is waiting on', () => {
 
     it('keeps only the command to copy when the agent runs on another host', () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'acme', hostId: 'daemon-1' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'acme',
+        hostId: agentHostIdSchema.parse('daemon-1'),
+      } as unknown as typeof activeExecution;
       messages = [loginFor('acme')];
       render(
         <TooltipProvider>
@@ -751,7 +764,11 @@ describe('a login an external agent is waiting on', () => {
     });
 
     it('keeps only the command to copy where this page has no local Terminal', () => {
-      activeExecution = { kind: 'acp', agentId: 'acme', hostId: 'desktop' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'acme',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
       messages = [loginFor('acme')];
       render(
         <TooltipProvider>
@@ -765,7 +782,11 @@ describe('a login an external agent is waiting on', () => {
 
     it('tries the turn again by itself once the sign-in it asked for exits 0, as Try again would', async () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'beta', hostId: 'desktop' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'beta',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
       messages = [loginFor('beta')];
       const { rerender } = renderBanner();
       await userEvent.click(screen.getByRole('button', { name: "Sign in in Tau's Terminal" }));
@@ -784,7 +805,11 @@ describe('a login an external agent is waiting on', () => {
 
     it('keeps the card and shows the exit status when the sign-in fails, without trying again', () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'gamma', hostId: 'desktop' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'gamma',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
       messages = [loginFor('gamma')];
       renderBanner();
 
@@ -799,7 +824,11 @@ describe('a login an external agent is waiting on', () => {
 
     it("leaves another agent's card alone", () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'delta', hostId: 'desktop' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'delta',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
       messages = [loginFor('delta')];
       renderBanner();
 
@@ -812,7 +841,11 @@ describe('a login an external agent is waiting on', () => {
 
     it("carries on only the chat that asked for the sign-in, never another chat's card for the same agent", async () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'eta', hostId: 'desktop' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'eta',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
       messages = [loginFor('eta')];
       render(
         <TooltipProvider>
@@ -837,7 +870,11 @@ describe('a login an external agent is waiting on', () => {
 
     it('shows the card again, without another retry, when the retried turn still needs a sign-in', async () => {
       signInBridge = { open: vi.fn() };
-      activeExecution = { kind: 'acp', agentId: 'zeta', hostId: 'desktop' } as unknown as typeof activeExecution;
+      activeExecution = {
+        kind: 'acp',
+        agentId: 'zeta',
+        hostId: desktopAgentHostId,
+      } as unknown as typeof activeExecution;
       messages = [loginFor('zeta')];
       const { rerender } = renderBanner();
       await userEvent.click(screen.getByRole('button', { name: "Sign in in Tau's Terminal" }));

@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CadAgentConfigInput, CadAgentExecution } from '@taucad/chat';
+import type { CadAgentConfig, CadAgentExecution } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
 import {
   agentHostClientConfig,
@@ -33,9 +34,9 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
 }));
 
 /** A Tau chat placed on Tau Desktop, exactly as its stored `activeExecution` reads once synced to the web. */
-const desktopTauExecution: CadAgentExecution = { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'desktop' };
+const desktopTauExecution: CadAgentExecution = { kind: 'tau', model: 'openai-gpt-5.5', hostId: desktopAgentHostId };
 /** An external agent started in Tau Desktop: its CLI is on that computer, so the pin is real. */
-const desktopCodexExecution: CadAgentExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+const desktopCodexExecution: CadAgentExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
 
 describe('placing a chat started in Tau Desktop, on the web', () => {
   afterEach(() => {
@@ -103,7 +104,7 @@ describe('chat settings in a Tau admission (U10)', () => {
       support: { modalities: { input: ['text', 'image'], output: ['text'] }, tools: true },
     },
   } satisfies ResolvedModel;
-  const defaults: CadAgentConfigInput = {
+  const defaults: CadAgentConfig = {
     profile: 'cad',
     execution: { kind: 'tau', model: 'openai-gpt-5.5' },
     kernel: 'replicad',
@@ -111,7 +112,7 @@ describe('chat settings in a Tau admission (U10)', () => {
     toolChoice: 'auto',
     testingEnabled: true,
   };
-  const admit = (settings: Partial<CadAgentConfigInput>): ReturnType<typeof agentHostConfig> =>
+  const admit = (settings: Partial<CadAgentConfig>): ReturnType<typeof agentHostConfig> =>
     agentHostConfig({
       agent: { ...defaults, ...settings },
       chatId: testChatId('chat-1'),
@@ -119,12 +120,12 @@ describe('chat settings in a Tau admission (U10)', () => {
       resolvedModel,
     });
   const stateNote = (
-    settings: Partial<CadAgentConfigInput>,
+    settings: Partial<CadAgentConfig>,
   ): NonNullable<ReturnType<typeof agentHostConfig>['contextMessages']>[number] | undefined =>
     admit(settings).contextMessages?.find((message) => message.metadata?.tauInternal?.['kind'] === 'chat-state');
   const base = admit({});
 
-  const changes: ReadonlyArray<readonly [string, Partial<CadAgentConfigInput>, string]> = [
+  const changes: ReadonlyArray<readonly [string, Partial<CadAgentConfig>, string]> = [
     ['plan mode', { mode: 'plan' }, '<plan_mode>'],
     ['testing off', { testingEnabled: false }, '<testing_off>'],
     ['tools off', { toolChoice: 'none' }, '<tools_off>'],
@@ -192,7 +193,7 @@ describe('chat settings in a Tau admission (U10)', () => {
 
 describe('the kernel text an admission freezes (automatic kernel selection D2)', () => {
   const profile = { available: ['openscad', 'replicad'] } as const;
-  const agent = (kernel: CadAgentConfigInput['kernel'], owner?: { kernel: 'openscad'; entryPath: string }) =>
+  const agent = (kernel: CadAgentConfig['kernel'], owner?: { kernel: 'openscad'; entryPath: string }) =>
     ({
       profile: 'cad',
       execution: { kind: 'tau', model: 'anthropic-claude-sonnet-5.5' },
@@ -201,8 +202,8 @@ describe('the kernel text an admission freezes (automatic kernel selection D2)',
       toolChoice: 'auto',
       testingEnabled: true,
       snapshot: { kernel: buildSnapshotKernel({ preference: kernel, ...(owner ? { owner } : {}), profile }) },
-    }) satisfies CadAgentConfigInput;
-  const systemPrompt = (input: CadAgentConfigInput): string =>
+    }) satisfies CadAgentConfig;
+  const systemPrompt = (input: CadAgentConfig): string =>
     agentHostClientConfig({
       agent: input,
       chatId: testChatId('chat-auto'),
@@ -234,8 +235,8 @@ describe('the kernel text an admission freezes (automatic kernel selection D2)',
 });
 
 describe('the person block in an admission', () => {
-  const person = { makes: ['electronics'], reads: ['python'] } satisfies NonNullable<CadAgentConfigInput['person']>;
-  const tau: CadAgentConfigInput = {
+  const person = { makes: ['electronics'], reads: ['python'] } satisfies NonNullable<CadAgentConfig['person']>;
+  const tau: CadAgentConfig = {
     profile: 'cad',
     execution: { kind: 'tau', model: 'anthropic-claude-sonnet-5.5' },
     kernel: 'replicad',
@@ -252,7 +253,7 @@ describe('the person block in an admission', () => {
     isResolved: false,
     isNamePending: false,
   };
-  const tauPrompt = (agent: CadAgentConfigInput): string =>
+  const tauPrompt = (agent: CadAgentConfig): string =>
     agentHostClientConfig({ agent, chatId: testChatId('chat-person'), resolvedModel }).systemPrompt;
 
   it("should carry the block in Tau's own agent's system prompt", () => {
@@ -265,7 +266,7 @@ describe('the person block in an admission', () => {
 
   it("should never put the block in an external agent's context", () => {
     const admit = hostAdmission({
-      agent: { ...tau, execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' }, person },
+      agent: { ...tau, execution: { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' }, person },
       chatId: testChatId('chat-person'),
       resolveModel: () => resolvedModel,
       trigger: { trigger: 'submit' },
@@ -279,7 +280,7 @@ describe('the person block in an admission', () => {
 });
 
 describe('the user-facing prose in an admission', () => {
-  const tau: CadAgentConfigInput = {
+  const tau: CadAgentConfig = {
     profile: 'cad',
     execution: { kind: 'tau', model: 'anthropic-claude-sonnet-5.5' },
     kernel: 'replicad',
@@ -288,7 +289,7 @@ describe('the user-facing prose in an admission', () => {
     testingEnabled: true,
   };
   const resolvedModel = { model: undefined } as unknown as ResolvedModel;
-  const admit = (agent: CadAgentConfigInput) =>
+  const admit = (agent: CadAgentConfig) =>
     agentHostClientConfig({ agent, chatId: testChatId('chat-prose'), resolvedModel });
 
   it("should end Tau's own agent's prompt with the user-facing prose section", () => {
@@ -324,7 +325,7 @@ describe('the user-facing prose in an admission', () => {
    * carries no style field: the strict admission refuses one. */
   it("should carry no prose style on an external agent's admission", () => {
     const admission = hostAdmission({
-      agent: { ...tau, execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' } },
+      agent: { ...tau, execution: { kind: 'acp', hostId: originAgentHostId, agentId: 'codex' } },
       chatId: testChatId('chat-prose'),
       resolveModel: () => resolvedModel,
       trigger: { trigger: 'submit' },

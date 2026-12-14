@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 
 const desktop = vi.hoisted(() => ({
   enabled: false,
@@ -42,7 +43,7 @@ describe('desktop GeoSpec engine selection', () => {
   it.each([false, true])('should ignore the stale opt-in %s for registration and turn dialing', async (enabled) => {
     desktop.enabled = enabled;
     const registration = await registerProjectAgentHost('project-widget', 'window-1');
-    await dialAgentHost('desktop', 'project-widget');
+    await dialAgentHost(desktopAgentHostId, 'project-widget');
 
     expect(desktop.open).toHaveBeenCalledTimes(2);
     for (const call of desktop.open.mock.calls) {

@@ -1,6 +1,8 @@
 // @vitest-environment node
 /* eslint-disable @typescript-eslint/naming-convention -- mock for AI SDK's Chat / DefaultChatTransport classes uses the SDK's own PascalCase names and `~`-prefixed subscriber method names verbatim so the mock surface matches the real one. */
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { writeChatPlacement } from '@taucad/chat-ui/db/chat-placements';
@@ -388,7 +390,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const projectId = 'project_placement';
     const deps = createStubDeps();
     let row = chatRow(chatId, projectId, {
-      activeExecution: { kind: 'tau', model: 'model-a', hostId: 'host-a' },
+      activeExecution: { kind: 'tau', model: 'model-a', hostId: agentHostIdSchema.parse('host-a') },
     });
     deps.getChat.mockImplementation(async (id) => ({ ...row, id }));
     const pending = Promise.withResolvers<void>();
@@ -463,12 +465,13 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     });
     const connect = vi.fn(async (id: string) => ({
       placement:
-        scenario === 'unconnected prepared save' && row.activeExecution?.hostId === 'host-a'
+        scenario === 'unconnected prepared save' && row.activeExecution?.hostId === agentHostIdSchema.parse('host-a')
           ? undefined
-          : { hostId: id === chatId ? row.activeExecution?.hostId : 'host-a' },
+          : { hostId: id === chatId ? row.activeExecution?.hostId : agentHostIdSchema.parse('host-a') },
       catchUp: writerOwnedCatchUp,
       read: vi.fn<AgentHostClient['read']>(),
-      subscribe: id === chatId && row.activeExecution?.hostId === 'host-b' ? subscribeB : subscribeA,
+      subscribe:
+        id === chatId && row.activeExecution?.hostId === agentHostIdSchema.parse('host-b') ? subscribeB : subscribeA,
       hostCommand: vi.fn<AgentHostClient['hostCommand']>(),
       close: closeA,
     }));
@@ -483,7 +486,11 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       });
       session.persistenceActorRef.send({
         type: 'setActiveExecution',
-        execution: { kind: 'tau', model: 'model-b', hostId: scenario === 'same host' ? 'host-a' : 'host-b' },
+        execution: {
+          kind: 'tau',
+          model: 'model-b',
+          hostId: agentHostIdSchema.parse(scenario === 'same host' ? 'host-a' : 'host-b'),
+        },
       });
       await vi.waitFor(() => {
         expect(deps.patchChat).toHaveBeenCalled();
@@ -492,7 +499,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         await rebaseStarted.promise;
         session.persistenceActorRef.send({
           type: 'setActiveExecution',
-          execution: { kind: 'tau', model: 'model-c', hostId: 'host-a' },
+          execution: { kind: 'tau', model: 'model-c', hostId: agentHostIdSchema.parse('host-a') },
         });
         await vi.waitFor(() => {
           expect(deps.patchChat).toHaveBeenCalledTimes(2);
@@ -510,7 +517,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         // cancels that effect while the actual subscription still belongs to A.
         session.persistenceActorRef.send({
           type: 'setActiveExecution',
-          execution: { kind: 'tau', model: 'model-c', hostId: 'host-b' },
+          execution: { kind: 'tau', model: 'model-c', hostId: agentHostIdSchema.parse('host-b') },
         });
         await vi.waitFor(() => {
           expect(deps.patchChat).toHaveBeenCalledTimes(2);
@@ -567,7 +574,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       const projectId = 'project_connecting';
       const deps = createStubDeps();
       let row = chatRow(chatId, projectId, {
-        activeExecution: { kind: 'tau', model: 'model-a', hostId: 'host-a' },
+        activeExecution: { kind: 'tau', model: 'model-a', hostId: agentHostIdSchema.parse('host-a') },
       });
       deps.getChat.mockImplementation(async (id) => ({ ...row, id }));
       deps.patchChat.mockImplementation(async (_id, key, value) => {
@@ -604,7 +611,11 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         });
         session.persistenceActorRef.send({
           type: 'setActiveExecution',
-          execution: { kind: 'tau', model: 'model-b', hostId: scenario === 'same host' ? 'host-a' : 'host-b' },
+          execution: {
+            kind: 'tau',
+            model: 'model-b',
+            hostId: agentHostIdSchema.parse(scenario === 'same host' ? 'host-a' : 'host-b'),
+          },
         });
         await vi.waitFor(() => {
           expect(deps.patchChat).toHaveBeenCalled();
@@ -5407,7 +5418,7 @@ describe('ChatSessionStore', () => {
         const unadmit = queueAdmission(session.key);
         const stopConnector = store.publishProjectHostConnector(projectId, async () => ({
           hostCommand,
-          placement: { hostId: current },
+          placement: { hostId: current === undefined ? undefined : agentHostIdSchema.parse(current) },
           catchUp: writerOwnedCatchUp,
           read: vi.fn<AgentHostClient['read']>(),
           subscribe: (...args: Parameters<AgentHostClient['subscribe']>) => {
@@ -10233,7 +10244,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
 
     session.persistenceActorRef.send({
       type: 'setActiveExecution',
-      execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'desktop' },
+      execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: desktopAgentHostId },
     });
 
     await vi.waitFor(() => {
@@ -10256,7 +10267,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
 
     session.persistenceActorRef.send({
       type: 'setActiveExecution',
-      execution: { kind: 'tau', model, hostId: 'origin' },
+      execution: { kind: 'tau', model, hostId: originAgentHostId },
     });
 
     await vi.waitFor(() => {
@@ -10270,7 +10281,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
       kind: 'tau',
       model,
-      hostId: 'origin',
+      hostId: originAgentHostId,
     });
 
     session.persistenceActorRef.send({ type: 'setActiveExecution', execution: { kind: 'tau', model } });
@@ -10292,13 +10303,13 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
       kind: 'tau',
       model,
-      hostId: 'origin',
+      hostId: originAgentHostId,
     });
     await expect(store.getChatHostSettings(chatId)).resolves.toEqual({
-      activeExecution: { kind: 'tau', model, hostId: 'origin' },
+      activeExecution: { kind: 'tau', model, hostId: originAgentHostId },
       activeKernel: 'replicad',
     });
-    await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model, hostId: 'origin' });
+    await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model, hostId: originAgentHostId });
     store.release(chatId);
   });
 
@@ -10319,7 +10330,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     const unobserve = store.observe(chatId, projectId);
 
     await expect(store.getChatHostSettings(chatId)).resolves.toMatchObject({
-      activeExecution: { kind: 'tau', model, hostId: 'origin' },
+      activeExecution: { kind: 'tau', model, hostId: originAgentHostId },
     });
     expect(deps.getChat).toHaveBeenCalledWith(chatId, projectId);
     unobserve();
@@ -10359,11 +10370,11 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
 
     session.persistenceActorRef.send({
       type: 'setActiveExecution',
-      execution: { kind: 'tau', model, hostId: 'origin' },
+      execution: { kind: 'tau', model, hostId: originAgentHostId },
     });
 
     await expect(store.getChatHostSettings(chatId)).resolves.toMatchObject({
-      activeExecution: { kind: 'tau', model, hostId: 'origin' },
+      activeExecution: { kind: 'tau', model, hostId: originAgentHostId },
     });
     expect(placementOnDisk(deps, chatId)).toBeUndefined();
     held.resolve();
@@ -10377,7 +10388,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
   it('should adopt a reachable legacy placement once on open, through the chat store’s adopting write', async () => {
     const chatId = testChatId('chat_legacy_pin');
     const deps = createStubDeps();
-    let legacy: string | undefined = 'origin';
+    let legacy: AgentHostId | undefined = originAgentHostId;
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
     const adoptLegacyChatPlacement = vi.fn<NonNullable<ChatSessionDeps['adoptLegacyChatPlacement']>>(
       async (_chatId, _projectId, accept) => {
@@ -10399,7 +10410,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
       kind: 'tau',
       model,
-      hostId: 'origin',
+      hostId: originAgentHostId,
     });
     expect(placementOnDisk(deps, chatId)).toBe('origin');
     expect(deps.patchChat).not.toHaveBeenCalled();
@@ -10421,14 +10432,14 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     const deps = createStubDeps();
     seedPlacement(deps, chatId, 'origin');
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
-    const adopt = vi.fn<NonNullable<ChatSessionDeps['adoptLegacyChatPlacement']>>(async () => 'origin');
+    const adopt = vi.fn<NonNullable<ChatSessionDeps['adoptLegacyChatPlacement']>>(async () => originAgentHostId);
     const { store, session } = await openLoaded({ ...deps, adoptLegacyChatPlacement: adopt }, chatId);
 
     expect(adopt).not.toHaveBeenCalled();
     expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
       kind: 'tau',
       model,
-      hostId: 'origin',
+      hostId: originAgentHostId,
     });
     store.release(chatId);
   });
@@ -10438,7 +10449,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     const chatId = testChatId('chat_legacy_other');
     const deps = createStubDeps();
     seedPlacement(deps, chatId, 'loopback:http://127.0.0.1:4100');
-    let legacy: string | undefined = 'origin';
+    let legacy: AgentHostId | undefined = originAgentHostId;
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
     const { store } = await openLoaded(
       {
@@ -10448,7 +10459,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
             return undefined;
           }
           legacy = undefined;
-          return 'origin';
+          return originAgentHostId;
         },
       },
       chatId,
@@ -10467,7 +10478,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       {
         ...deps,
         adoptLegacyChatPlacement: async (_chatId, _projectId, accept) =>
-          (await accept('origin')) ? 'origin' : undefined,
+          (await accept(originAgentHostId)) ? originAgentHostId : undefined,
         isPlacementOnThisDevice: async () => false,
       },
       chatId,
@@ -10518,7 +10529,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
 
     session.persistenceActorRef.send({
       type: 'setActiveExecution',
-      execution: { kind: 'acp', hostId: 'desktop', agentId: 'codex' },
+      execution: { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' },
     });
 
     expect(session.persistenceActorRef.getSnapshot().context.heldPlacement).toBeUndefined();
@@ -10558,7 +10569,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
         kind: 'tau',
         model,
-        hostId: 'loopback:http://127.0.0.1:4100',
+        hostId: agentHostIdSchema.parse('loopback:http://127.0.0.1:4100'),
       });
     });
     expect(session.persistenceActorRef.getSnapshot().context.heldPlacement).toBeUndefined();
@@ -10714,7 +10725,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       {
         ...deps,
         adoptLegacyChatPlacement: async (_chatId, _projectId, accept) =>
-          (await accept('origin')) ? 'origin' : undefined,
+          (await accept(originAgentHostId)) ? originAgentHostId : undefined,
       },
       chatId,
     );
@@ -10722,7 +10733,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
       kind: 'tau',
       model,
-      hostId: 'origin',
+      hostId: originAgentHostId,
     });
     store.release(chatId);
   });
@@ -10737,7 +10748,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
 
     session.persistenceActorRef.send({
       type: 'setActiveExecution',
-      execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'origin' },
+      execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: originAgentHostId },
     });
     await vi.waitFor(() => {
       expect(deps.patchChat).toHaveBeenCalledWith(
@@ -10760,7 +10771,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
    * says this tab cannot reach it.
    */
   it.each([
-    [true, { kind: 'tau', model, hostId: 'origin' }, undefined],
+    [true, { kind: 'tau', model, hostId: originAgentHostId }, undefined],
     [false, { kind: 'tau', model }, 'origin'],
   ] as const)(
     'should apply a placement whose reach is unknown at load, and settle it when the probe answers %s',
@@ -10781,7 +10792,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
         kind: 'tau',
         model,
-        hostId: 'origin',
+        hostId: originAgentHostId,
       });
       expect(session.persistenceActorRef.getSnapshot().context.heldPlacement).toBeUndefined();
 
@@ -10805,7 +10816,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       {
         ...deps,
         adoptLegacyChatPlacement: async (_chatId, _projectId, accept) =>
-          (await accept('origin')) ? 'origin' : undefined,
+          (await accept(originAgentHostId)) ? originAgentHostId : undefined,
         isPlacementOnThisDevice: async () => probe.promise,
         isPlacementOnThisDeviceNow: () => undefined,
       },
@@ -10838,9 +10849,9 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     const unobserve = store.observe(chatId, projectId);
     await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model });
 
-    await writeChatPlacement({ client: deps.client, routeKey: projectId, chatId, placement: 'origin' });
+    await writeChatPlacement({ client: deps.client, routeKey: projectId, chatId, placement: originAgentHostId });
 
-    await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model, hostId: 'origin' });
+    await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model, hostId: originAgentHostId });
     unobserve();
   });
 
@@ -10865,7 +10876,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
       kind: 'tau',
       model,
-      hostId: 'origin',
+      hostId: originAgentHostId,
     });
     expect(reads.mock.calls.filter(([path]) => path === placementsPath)).toHaveLength(0);
     store.release(chatId);
@@ -10909,7 +10920,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
         kind: 'tau',
         model,
-        hostId: 'origin',
+        hostId: originAgentHostId,
       });
     });
     expect(session.persistenceActorRef.getSnapshot().context.heldPlacement).toBeUndefined();
@@ -10930,12 +10941,12 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     vi.stubGlobal('fetch', fetch);
     placementModule.resetOriginAgentHostAnswer();
     try {
-      await expect(placementModule.isPlacementOnThisDevice('origin')).resolves.toBe(false);
+      await expect(placementModule.isPlacementOnThisDevice(originAgentHostId)).resolves.toBe(false);
       vi.setSystemTime(Date.parse('2026-10-23T10:01:00.000Z'));
       const chatId = testChatId('chat_legacy_after_failed_probe');
       const deps = createStubDeps();
       deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
-      let legacy: string | undefined = 'origin';
+      let legacy: AgentHostId | undefined = originAgentHostId;
       const { store, session } = await openLoaded(
         {
           ...deps,
@@ -10959,7 +10970,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
       expect(session.persistenceActorRef.getSnapshot().context.activeExecution).toEqual({
         kind: 'tau',
         model,
-        hostId: 'origin',
+        hostId: originAgentHostId,
       });
       expect(fetch).toHaveBeenCalledTimes(2);
       store.release(chatId);
@@ -10993,7 +11004,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
     const { store, session } = await openLoaded(deps, chatId);
 
-    const paired = { kind: 'tau', model, hostId: 'dev_studio_mini' } as const;
+    const paired = { kind: 'tau', model, hostId: agentHostIdSchema.parse('dev_studio_mini') } as const;
     session.persistenceActorRef.send({ type: 'setActiveExecution', execution: paired });
 
     await vi.waitFor(() => {

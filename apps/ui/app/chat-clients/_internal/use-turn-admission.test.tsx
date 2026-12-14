@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { renderHook } from '@testing-library/react';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { ModelCatalog } from '@taucad/chat-ui/utils/new-chat-execution';
@@ -180,12 +181,14 @@ describe('useTurnAdmission', () => {
   it('should admit a daemon-placed turn while a Tau Cloud open writes this document’s files', async () => {
     harness.cloudOpenPending = true;
     /* A daemon runs on its own tree, which this open is not writing. */
-    await expect(admit({ kind: 'acp', hostId: 'origin', agentId: 'codex' })).resolves.toEqual({ hostId: 'origin' });
+    await expect(admit({ kind: 'acp', hostId: originAgentHostId, agentId: 'codex' })).resolves.toEqual({
+      hostId: originAgentHostId,
+    });
   });
 
   it.each([
-    ['a Tau turn', { kind: 'tau', model: 'anthropic-claude-opus-4.8', hostId: 'origin' }],
-    ['an external agent', { kind: 'acp', hostId: 'origin', agentId: 'claude' }],
+    ['a Tau turn', { kind: 'tau', model: 'anthropic-claude-opus-4.8', hostId: originAgentHostId }],
+    ['an external agent', { kind: 'acp', hostId: originAgentHostId, agentId: 'claude' }],
   ] as const)(
     'should refuse %s placed on the daemon that served the page when the project is not its folder',
     async (_, execution) => {
@@ -206,10 +209,10 @@ describe('useTurnAdmission', () => {
     harness.catalog = { status: 'loaded', models: [row('anthropic-claude-opus-4.8')] };
 
     await admit(opus);
-    await admit({ ...opus, hostId: 'machine_1' });
+    await admit({ ...opus, hostId: agentHostIdSchema.parse('machine_1') });
     expect(harness.assertOriginServesProject).not.toHaveBeenCalled();
 
-    await admit({ ...opus, hostId: 'origin' });
+    await admit({ ...opus, hostId: originAgentHostId });
     expect(harness.assertOriginServesProject).toHaveBeenCalledTimes(1);
   });
 
@@ -238,11 +241,13 @@ describe('useTurnAdmission', () => {
 
   it('should admit an external agent without consulting the Tau catalog', async () => {
     harness.catalog = { status: 'unavailable' };
-    await expect(admit({ kind: 'acp', hostId: 'origin', agentId: 'codex' })).resolves.toEqual({ hostId: 'origin' });
+    await expect(admit({ kind: 'acp', hostId: originAgentHostId, agentId: 'codex' })).resolves.toEqual({
+      hostId: originAgentHostId,
+    });
   });
 
   it('should refuse an external agent this device cannot place at once, without waiting for its host', async () => {
-    await expect(admit({ kind: 'acp', hostId: 'desktop', agentId: 'codex' })).rejects.toMatchObject({
+    await expect(admit({ kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' })).rejects.toMatchObject({
       code: 'CHAT_PLACEMENT_UNAVAILABLE',
       message: 'Codex runs in the Tau desktop app.',
     });
@@ -298,7 +303,9 @@ describe('useTurnAdmission', () => {
     it('should not ask an external agent’s turn for a Tau session', async () => {
       publishIdentityState('signed-out');
 
-      await expect(admit({ kind: 'acp', hostId: 'origin', agentId: 'codex' })).resolves.toEqual({ hostId: 'origin' });
+      await expect(admit({ kind: 'acp', hostId: originAgentHostId, agentId: 'codex' })).resolves.toEqual({
+        hostId: originAgentHostId,
+      });
     });
   });
 });

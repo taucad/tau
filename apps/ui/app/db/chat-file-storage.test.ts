@@ -1,4 +1,5 @@
 import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for the library-row tests
 import 'fake-indexeddb/auto';
@@ -1178,7 +1179,7 @@ describe('chat file store', () => {
       const chat = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'WithModel',
         messages: [],
-        activeExecution: { kind: 'acp', hostId: 'origin', agentId: 'claude' },
+        activeExecution: { kind: 'acp', hostId: originAgentHostId, agentId: 'claude' },
         activeKernel: 'manifold',
       });
 
@@ -1699,12 +1700,12 @@ describe('chat file store — device-relative placement never reaches chat.json'
     const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'Desktop chat',
       messages: [],
-      activeExecution: { kind: 'tau', model, hostId: 'desktop' },
+      activeExecution: { kind: 'tau', model, hostId: desktopAgentHostId },
     });
     await files.store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', {
       kind: 'tau',
       model: 'openai-gpt-5.5',
-      hostId: 'origin',
+      hostId: originAgentHostId,
     });
 
     const written = JSON.parse(await files.read(recordOf(chat.id))) as Record<string, unknown>;
@@ -1723,7 +1724,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
       files.store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', {
         kind: 'tau',
         model,
-        hostId: 'desktop',
+        hostId: desktopAgentHostId,
       }),
     ).resolves.toBeUndefined();
     const reread = await files.store.getChat(copyOf(chat.resourceId), chat.id);
@@ -1735,12 +1736,12 @@ describe('chat file store — device-relative placement never reaches chat.json'
     const paired = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'On the studio',
       messages: [],
-      activeExecution: { kind: 'tau', model, hostId: 'dev_studio_mini' },
+      activeExecution: { kind: 'tau', model, hostId: agentHostIdSchema.parse('dev_studio_mini') },
     });
     const external = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'Codex on the desktop',
       messages: [],
-      activeExecution: { kind: 'acp', hostId: 'desktop', agentId: 'codex' },
+      activeExecution: { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' },
     });
 
     const reader = files.reopen();

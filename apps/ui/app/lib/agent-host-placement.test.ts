@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import {
   isPlacementOnThisDeviceNow,
   resetOriginAgentHostAnswer,
@@ -171,7 +172,7 @@ describe('listAgentHostPlacements', () => {
     await listAgentHostPlacements({ discoverOrigin: discover, listHosts: async () => [] });
 
     expect(discover).toHaveBeenCalledTimes(1);
-    expect(isPlacementOnThisDeviceNow('origin')).toBe(false);
+    expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBe(false);
   });
 
   /*
@@ -182,19 +183,19 @@ describe('listAgentHostPlacements', () => {
     vi.useFakeTimers({ now: Date.parse('2026-10-23T10:00:00.000Z'), toFake: ['Date'] });
     try {
       await listAgentHostPlacements({ discoverOrigin: async () => undefined, listHosts: async () => [] });
-      expect(isPlacementOnThisDeviceNow('origin')).toBe(false);
+      expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBe(false);
       vi.setSystemTime(Date.parse('2026-10-23T10:01:00.000Z'));
 
-      expect(isPlacementOnThisDeviceNow('origin')).toBeUndefined();
+      expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBeUndefined();
       const answer = Promise.withResolvers<undefined>();
       const listing = listAgentHostPlacements({
         discoverOrigin: async () => answer.promise,
         listHosts: async () => [],
       });
-      expect(isPlacementOnThisDeviceNow('origin')).toBeUndefined();
+      expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBeUndefined();
       answer.resolve(undefined);
       await listing;
-      expect(isPlacementOnThisDeviceNow('origin')).toBe(false);
+      expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -214,14 +215,14 @@ describe('listAgentHostPlacements', () => {
     const listed = await listAgentHostPlacements({ discoverOrigin: failing, listHosts: async () => [] });
 
     expect(failing).toHaveBeenCalledOnce();
-    expect(listed.find((target) => target.hostId === 'origin')).toMatchObject({ label: descriptor.label });
-    expect(isPlacementOnThisDeviceNow('origin')).toBe(true);
+    expect(listed.find((target) => target.hostId === originAgentHostId)).toMatchObject({ label: descriptor.label });
+    expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBe(true);
     const unanswered = await listAgentHostPlacements({
       discoverOrigin: async () => undefined,
       listHosts: async () => [],
     });
     expect(unanswered.map((target) => target.hostId)).toContain('origin');
-    expect(isPlacementOnThisDeviceNow('origin')).toBe(true);
+    expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBe(true);
     resetOriginAgentHostAnswer();
   });
 
@@ -240,7 +241,7 @@ describe('listAgentHostPlacements', () => {
       listHosts: async () => [],
     });
 
-    expect(listed.find((target) => target.hostId === 'origin')).toMatchObject({
+    expect(listed.find((target) => target.hostId === originAgentHostId)).toMatchObject({
       label: 'studio-max',
       externalAgents: [claudeAgent, codexAgent],
     });
@@ -249,11 +250,11 @@ describe('listAgentHostPlacements', () => {
   /* XD2: one recorder of the origin's reach: the listing's discovery answers every later reader, the notice's too. */
   it('should record the origin it discovers, so a reader without the network knows it', async () => {
     resetOriginAgentHostAnswer();
-    expect(isPlacementOnThisDeviceNow('origin')).toBeUndefined();
+    expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBeUndefined();
 
     await listAgentHostPlacements({ discoverOrigin: async () => descriptor, listHosts: async () => [] });
 
-    expect(isPlacementOnThisDeviceNow('origin')).toBe(true);
+    expect(isPlacementOnThisDeviceNow(originAgentHostId)).toBe(true);
     resetOriginAgentHostAnswer();
   });
 
@@ -293,14 +294,26 @@ describe('listAgentHostPlacements', () => {
       }),
     ).resolves.toEqual([
       {
-        hostId: 'origin',
+        hostId: originAgentHostId,
         rung: 1,
         label: 'studio-mini',
         workspaceRoot: descriptor.workspaceRoot,
         online: true,
       },
-      { hostId: 'device-agent', rung: 2, label: 'workshop', workspaceRoot: '/srv/tau', online: true },
-      { hostId: 'device-offline', rung: 2, label: 'laptop', workspaceRoot: '/home/tau', online: false },
+      {
+        hostId: agentHostIdSchema.parse('device-agent'),
+        rung: 2,
+        label: 'workshop',
+        workspaceRoot: '/srv/tau',
+        online: true,
+      },
+      {
+        hostId: agentHostIdSchema.parse('device-offline'),
+        rung: 2,
+        label: 'laptop',
+        workspaceRoot: '/home/tau',
+        online: false,
+      },
     ]);
   });
 
@@ -333,14 +346,20 @@ describe('listAgentHostPlacements', () => {
       }),
     ).resolves.toEqual([
       {
-        hostId: 'agent_cloud',
+        hostId: agentHostIdSchema.parse('agent_cloud'),
         rung: 2,
         label: 'Cloud',
         workspaceRoot: '/workspace',
         online: true,
         cloudProjectId: 'project-a',
       },
-      { hostId: 'device-laptop', rung: 2, label: 'workshop', workspaceRoot: '/srv/tau', online: true },
+      {
+        hostId: agentHostIdSchema.parse('device-laptop'),
+        rung: 2,
+        label: 'workshop',
+        workspaceRoot: '/srv/tau',
+        online: true,
+      },
     ]);
   });
 
@@ -362,7 +381,7 @@ describe('listAgentHostPlacements', () => {
       }),
     ).resolves.toEqual([
       {
-        hostId: 'origin',
+        hostId: originAgentHostId,
         rung: 1,
         label: 'studio-mini',
         workspaceRoot: descriptor.workspaceRoot,
@@ -370,7 +389,7 @@ describe('listAgentHostPlacements', () => {
         externalAgents: [claudeAgent, codexAgent],
       },
       {
-        hostId: 'device-agent',
+        hostId: agentHostIdSchema.parse('device-agent'),
         rung: 2,
         label: 'workshop',
         workspaceRoot: '/srv/tau',
@@ -420,7 +439,7 @@ describe('listAgentHostPlacements', () => {
     ).resolves.toEqual([
       // The root belongs to the *project*, not to the host, so discovery names
       // none: `desktopWorkspaceRoot` resolves it at dial time.
-      { hostId: 'desktop', rung: 'in-process', label: 'This computer', workspaceRoot: '', online: true },
+      { hostId: desktopAgentHostId, rung: 'in-process', label: 'This computer', workspaceRoot: '', online: true },
     ]);
   });
 
@@ -461,7 +480,7 @@ describe('listAgentHostPlacements', () => {
       }),
     ).resolves.toEqual([
       {
-        hostId: 'desktop',
+        hostId: desktopAgentHostId,
         rung: 'in-process',
         label: 'This computer',
         workspaceRoot: '',
@@ -503,7 +522,7 @@ describe('listAgentHostPlacements', () => {
 describe('openAgentHostChannel', () => {
   it('dials the same-origin /agent socket with no token in the URL', async () => {
     const urls: string[] = [];
-    const client = await openAgentHostChannel('origin', {
+    const client = await openAgentHostChannel(originAgentHostId, {
       origin: 'https://studio.local:7777',
       createSocket: (url) => {
         urls.push(url);
@@ -520,7 +539,7 @@ describe('openAgentHostChannel', () => {
     ['a device with no agent workspace', { id: 'device-1', online: true }, 'HOST_NO_AGENT_ROUTE'],
   ])('refuses rung 2 for %s with a typed reason', async (_name, device, code) => {
     await expect(
-      openAgentHostChannel('device-1', {
+      openAgentHostChannel(agentHostIdSchema.parse('device-1'), {
         listHosts: async () => [
           { label: 'workshop', createdAt: new Date(0), lastSeenAt: null, revokedAt: null, ...device },
         ],
@@ -533,7 +552,7 @@ describe('openAgentHostChannel', () => {
 
   it('refuses rung 2 when the session carries no agent route', async () => {
     await expect(
-      openAgentHostChannel('device-1', {
+      openAgentHostChannel(agentHostIdSchema.parse('device-1'), {
         listHosts: async () => [
           {
             id: 'device-1',
@@ -557,7 +576,7 @@ describe('openAgentHostChannel', () => {
 
   it('gives up on a socket that never opens and never closes', async () => {
     await expect(
-      openAgentHostChannel('origin', {
+      openAgentHostChannel(originAgentHostId, {
         origin: 'https://studio.local:7777',
         createSocket: () => silentSocket(),
         openTimeout: 20,
@@ -575,7 +594,7 @@ describe('launcher 2', () => {
   it("should tell launcher 2 the person's Machines setting", async () => {
     const channel = new MessageChannel();
     const connect = vi.fn(async () => channel.port1);
-    const client = await openAgentHostChannel('desktop', {
+    const client = await openAgentHostChannel(desktopAgentHostId, {
       projectId: 'proj_widget',
       workspaceRoot: '/Users/x/Projects/lamp',
       bridge: () => ({ agentHost: { connect } }),
@@ -596,7 +615,7 @@ describe('launcher 2', () => {
     setComputeReuseMode('memory');
 
     try {
-      const client = await openAgentHostChannel('desktop', {
+      const client = await openAgentHostChannel(desktopAgentHostId, {
         projectId: 'proj_widget',
         workspaceRoot: '/Users/x/Library/Application Support/Tau/home/lamp',
         bridge: () => ({ agentHost: { connect } }),
@@ -621,7 +640,7 @@ describe('launcher 2', () => {
 
   it('refuses an ungranted root after a bounded wait rather than hanging', async () => {
     await expect(
-      openAgentHostChannel('desktop', {
+      openAgentHostChannel(desktopAgentHostId, {
         workspaceRoot: '/somewhere/never/granted',
         openTimeout: 20,
         // Main refuses by never posting a port; the promise simply never settles.
@@ -632,7 +651,7 @@ describe('launcher 2', () => {
 
   it('refuses a project that is not on disk', async () => {
     await expect(
-      openAgentHostChannel('desktop', {
+      openAgentHostChannel(desktopAgentHostId, {
         bridge: () => ({ agentHost: { connect: async () => new MessageChannel().port1 } }),
       }),
     ).rejects.toBeInstanceOf(AgentHostPlacementError);
@@ -667,7 +686,7 @@ describe('rung 5', () => {
  */
 describe('rung 5 admission by URL', () => {
   const daemon = 'http://127.0.0.1:7180';
-  const hostId = `loopback:${daemon}`;
+  const hostId = agentHostIdSchema.parse(`loopback:${daemon}`);
 
   afterEach(() => {
     resetLoopbackAgentHosts();
@@ -769,10 +788,12 @@ describe('rung 5 admission by URL', () => {
   );
 
   it('should still refuse a loopback daemon this page holds no session for', async () => {
-    await expect(openAgentHostChannel('loopback:http://127.0.0.1:9999')).rejects.toMatchObject({
-      code: 'RUNG5_NO_ADMISSION',
-      rung: 5,
-    });
+    await expect(openAgentHostChannel(agentHostIdSchema.parse('loopback:http://127.0.0.1:9999'))).rejects.toMatchObject(
+      {
+        code: 'RUNG5_NO_ADMISSION',
+        rung: 5,
+      },
+    );
   });
 
   it('should take a website hand-off from the fragment and remove it from the address', async () => {

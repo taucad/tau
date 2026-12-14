@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ClientMetricEntry } from '@taucad/telemetry';
 import { clientMetricEntrySchema } from '@taucad/telemetry';
 import { kernelRoutingRubricVersion } from '@taucad/types/constants';
@@ -8,7 +9,7 @@ import { reportAutoKernelTurn, reportKernelOverride } from '#chat-clients/_inter
 /* Blueprint D10: Auto resolved, override after Auto, first outcome; each entry passes the ingest allowlist. */
 
 const tau: CadAgentExecution = { kind: 'tau', model: 'anthropic/claude-sonnet-5-5' };
-const acp: CadAgentExecution = { kind: 'acp', hostId: 'desktop', agentId: 'claude', model: 'opus' };
+const acp: CadAgentExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude', model: 'opus' };
 const capture = () => {
   const report = vi.fn<(entry: ClientMetricEntry) => void>();
   const entries = () =>

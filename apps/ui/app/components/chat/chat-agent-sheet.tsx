@@ -1,4 +1,5 @@
 import { chatComposerModelPillProps } from '@taucad/chat-ui/components/chat-input-styles';
+import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 /**
  * The composer's one agent control: who runs the next turn, on which model,
  * how hard it thinks, and where (D5, Direction 1).
@@ -30,7 +31,8 @@ import {
 } from '#components/chat/chat-agent-models.js';
 import type { AcpSheetAgent, Refusal, SheetAgent } from '#components/chat/chat-agent-models.js';
 import { Check, ChevronDown, ChevronRight, CircleAlert, Copy, Plus, Zap } from 'lucide-react';
-import type { AcpAgentExecution, TauAgentHostId } from '@taucad/chat';
+import type { AcpAgentExecution } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { reasoningLevels } from '@taucad/chat/constants';
 import type { ReasoningLevel } from '@taucad/chat/constants';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
@@ -288,7 +290,7 @@ function SheetAgentGlyph({
  * blueprint rule 10), so `where` carries its own preposition and `hostSubject` names a host that starts a sentence.
  */
 const hostWhere = (placement: AgentHostPlacementTarget): string =>
-  placement.hostId === 'desktop'
+  placement.hostId === desktopAgentHostId
     ? 'on this computer'
     : placement.cloudProjectId === undefined
       ? `on ${placement.label}`
@@ -297,7 +299,7 @@ const hostWhere = (placement: AgentHostPlacementTarget): string =>
 const hostSubject = (placement: AgentHostPlacementTarget): string =>
   placement.cloudProjectId === undefined ? placement.label : 'The cloud agent';
 
-const acpKey = (hostId: TauAgentHostId, agentId: string): string =>
+const acpKey = (hostId: AgentHostId, agentId: string): string =>
   `acp:${encodeURIComponent(hostId)}:${encodeURIComponent(agentId)}`;
 
 const acpAgent = (
@@ -825,7 +827,7 @@ const useRunsOn = (
     ...(canSelectExecution
       ? placements.map((placement) => ({
           id: placement.hostId,
-          name: placement.hostId === 'desktop' ? 'This computer' : placement.label,
+          name: placement.hostId === desktopAgentHostId ? 'This computer' : placement.label,
           isDisabled: !placement.online,
         }))
       : []),
@@ -861,7 +863,10 @@ const useRunsOn = (
             /* Dropping `hostId` is what returns a chat to this page's local host: its worker, Tau Desktop's launcher, or the
              * daemon that served it. */
             const { hostId: _hostId, ...local } = execution;
-            setActiveExecution(next === 'browser' || next === localAgentHostId() ? local : { ...local, hostId: next });
+            const nextHost = next === 'browser' ? undefined : agentHostIdSchema.safeParse(next).data;
+            setActiveExecution(
+              nextHost === undefined || nextHost === localAgentHostId() ? local : { ...local, hostId: nextHost },
+            );
           },
         };
   return { setting, notice };
@@ -1416,7 +1421,7 @@ function Sheet({
         setActiveExecution({
           ...lastTauExecution,
           model: modelId,
-          ...(isDesktopTarget() ? { hostId: 'desktop' } : {}),
+          ...(isDesktopTarget() ? { hostId: desktopAgentHostId } : {}),
         });
       }
     } else {

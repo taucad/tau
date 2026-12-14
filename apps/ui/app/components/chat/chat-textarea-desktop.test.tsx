@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { Editor } from '@tiptap/core';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
@@ -155,7 +156,7 @@ const codexSession: AcpSessionData = {
   type: 'acp-session',
   id: 'state',
   agentId: 'codex',
-  hostId: 'desktop',
+  hostId: desktopAgentHostId,
   commands: [],
   configOptions: [
     {
@@ -240,7 +241,7 @@ describe('ChatTextareaBar', () => {
   });
 
   it('shows an external agent’s permission mode as the + menu’s Permission row, and steps it with ⌘. (C5, OP5)', () => {
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     renderBar({ acpSessionData: codexSession });
 
     expect(screen.queryByRole('button', { name: /^Mode/u })).toBeNull();
@@ -262,10 +263,10 @@ describe('ChatTextareaBar', () => {
   it('should offer discovered Grok permissions before the first turn and store the selected execution', async () => {
     // JSDOM omits the browser scrolling primitive used by the real command menu.
     globalThis.HTMLElement.prototype.scrollIntoView = vi.fn();
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'grok' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'grok' };
     placements.current = [
       {
-        hostId: 'desktop',
+        hostId: desktopAgentHostId,
         rung: 'in-process',
         label: 'This Mac',
         workspaceRoot: '',
@@ -304,10 +305,10 @@ describe('ChatTextareaBar', () => {
   });
 
   it('passes the host-discovered reasoning option to the pre-project agent control', () => {
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex', model: 'gpt-6-astra' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex', model: 'gpt-6-astra' };
     placements.current = [
       {
-        hostId: 'desktop',
+        hostId: desktopAgentHostId,
         rung: 'in-process',
         label: 'This Mac',
         workspaceRoot: '',
@@ -344,7 +345,7 @@ describe('ChatTextareaBar', () => {
   });
 
   it('leaves ⌘. and ⌘/ to an edit box that has focus (F6)', () => {
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     renderBar({ acpSessionData: codexSession });
     const edit = document.createElement('div');
     edit.dataset['chatComposer'] = 'edit';
@@ -1907,7 +1908,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
 
   /* Review round 9: a painted draft enters the editor as plain text; its tokens are chipped once the draft holds it. */
   it("chips a painted draft's $skill the agent already advertises, without changing the draft text", async () => {
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     const text = 'Make a render of this using $imagegen';
     const view = renderComposer(
       text,
@@ -1935,7 +1936,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
   });
 
   it('chips a restored $skill once the agent advertises it, without changing the draft text', async () => {
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     const view = renderComposer('Make a render of this using $imagegen', codexSession);
 
     await vi.waitFor(() => {
@@ -2258,7 +2259,7 @@ describe('composer bar measurement lifecycle', () => {
 
   /* The mode left the bar for the + menu (OP5): the model's name is the one label that decides the fit. */
   it.each(['model'])('should refit a changed %s label without a resize', async (label) => {
-    execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     const { container } = renderBar({ acpSessionData: codexSession });
     const bar = container.querySelector<HTMLElement>('[data-slot=composer-bar]')!;
     act(() => {

@@ -1,8 +1,9 @@
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import type { CadAgentConfigInput, CadAgentExecution, MyUIMessage } from '@taucad/chat';
+import type { CadAgentConfig, CadAgentExecution, MyUIMessage } from '@taucad/chat';
 import { useCadAgentConfig } from '#hooks/use-cad-agent-config.js';
 import { useChatActions, useChatSelector } from '#hooks/use-chat.js';
 import type { ChatActions } from '#hooks/use-chat.js';
@@ -230,7 +231,7 @@ const useCadAgentConfigMock = vi.mocked(useCadAgentConfig);
 const useChatActionsMock = vi.mocked(useChatActions);
 const useChatSelectorMock = vi.mocked(useChatSelector);
 
-const buildAgent = (overrides: Partial<CadAgentConfigInput> = {}): CadAgentConfigInput => ({
+const buildAgent = (overrides: Partial<CadAgentConfig> = {}): CadAgentConfig => ({
   profile: 'cad',
   execution: { kind: 'tau', model: 'openai-gpt-5.5' },
   kernel: 'replicad',
@@ -301,7 +302,7 @@ const buildActions = (): ActionsMock => ({
   stop: vi.fn(),
 });
 
-const mountAgentMock = (agent: CadAgentConfigInput): void => {
+const mountAgentMock = (agent: CadAgentConfig): void => {
   useCadAgentConfigMock.mockReturnValue(agent);
 };
 
@@ -596,7 +597,7 @@ describe('useCadChatClient', () => {
        descriptor stopped carrying a mode array at all (W3c, W3d-a2). A client
        that still read one would stop every desktop and daemon turn before a
        body is composed. */
-    mountAgentMock(buildAgent({ execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'origin' } }));
+    mountAgentMock(buildAgent({ execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: originAgentHostId } }));
     shownMessages = [];
     const actions = buildActions();
     installActions(actions);

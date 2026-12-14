@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ChatAttachmentDirectoriesContext, chatAttachmentDirectories } from '#components/chat/attachment-preview.js';
@@ -275,7 +276,7 @@ describe('useChatTextareaLogic — onSubmit surface', () => {
     );
 
     expect(result.current.imageInputSupported).toBe(false);
-    mockExecution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    mockExecution = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'codex' };
     rerender();
 
     expect(result.current.imageInputSupported).toBe(true);

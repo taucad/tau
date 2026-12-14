@@ -9,12 +9,13 @@
  * per-file, which is why this cannot be a case inside the existing suite.
  */
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { mock } from 'vitest-mock-extended';
 import type { Chat } from '@ai-sdk/react';
-import type { CadAgentConfigInput, MyUIMessage } from '@taucad/chat';
+import type { CadAgentConfig, MyUIMessage } from '@taucad/chat';
 import { useCadAgentConfig } from '#hooks/use-cad-agent-config.js';
 import { useChatActions, useChatSelector } from '#hooks/use-chat.js';
 import type { ChatActions } from '#hooks/use-chat.js';
@@ -193,7 +194,7 @@ const useCadAgentConfigMock = vi.mocked(useCadAgentConfig);
 const useChatActionsMock = vi.mocked(useChatActions);
 const useChatSelectorMock = vi.mocked(useChatSelector);
 
-const buildAgent = (overrides: Partial<CadAgentConfigInput> = {}): CadAgentConfigInput => ({
+const buildAgent = (overrides: Partial<CadAgentConfig> = {}): CadAgentConfig => ({
   profile: 'cad',
   execution: { kind: 'tau', model: 'openai-gpt-5.5' },
   kernel: 'replicad',
@@ -217,7 +218,7 @@ const buildActions = (): ActionsMock => ({
   stop: vi.fn(),
 });
 
-const mountAgentMock = (agent: CadAgentConfigInput): void => {
+const mountAgentMock = (agent: CadAgentConfig): void => {
   useCadAgentConfigMock.mockReturnValue(agent);
 };
 
@@ -316,7 +317,7 @@ describe('admission against the placement book a real discovery pass filled', ()
     await discoverHost(['direct']);
     /* The project is the folder that daemon serves; any other project is refused before admission (TS-0). */
     storageHarness.config = { projectId: 'proj_test', backend: 'node', path: '/srv', providerBasePath: 'tau' };
-    mountAgentMock(buildAgent({ execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'origin' } }));
+    mountAgentMock(buildAgent({ execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: originAgentHostId } }));
     const chat = mock<Chat<MyUIMessage>>();
     Object.defineProperty(chat, 'messages', { get: () => [] });
     const actions = buildActions();
@@ -359,7 +360,7 @@ describe('admission against the placement book a real discovery pass filled', ()
      dropped (5-review N5). */
   it('claims no browser workspace when an approval is answered on a daemon-placed chat', async () => {
     await discoverHost(['direct']);
-    mountAgentMock(buildAgent({ execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'origin' } }));
+    mountAgentMock(buildAgent({ execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: originAgentHostId } }));
     const chat = mock<Chat<MyUIMessage>>();
     Object.defineProperty(chat, 'messages', { get: () => [] });
     installActions(buildActions());

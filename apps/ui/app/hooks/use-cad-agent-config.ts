@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CadAgentConfigInput, TauAgentHostId, ToolSelection } from '@taucad/chat';
+import type { CadAgentConfig, ToolSelection } from '@taucad/chat';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ChatMode } from '@taucad/chat/constants';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { useChatSelector } from '#hooks/use-chat.js';
@@ -76,7 +77,7 @@ const availabilityWaiters = new Map<string, Set<AvailabilityWaiter>>();
  * daemon it could also run on answer different questions and settle at
  * different times, so they cannot share a slot.
  */
-const availabilityKey = (projectId: string | undefined, hostId?: TauAgentHostId): string =>
+const availabilityKey = (projectId: string | undefined, hostId?: AgentHostId): string =>
   `${projectId ?? ''}:${hostId ?? 'browser'}`;
 
 /**
@@ -116,7 +117,7 @@ const publishAvailability = (key: string, availability: BrowserAgentHostProjectA
  * @public
  */
 export const awaitAgentHostAvailability = async (
-  input: { readonly projectId: string | undefined; readonly hostId?: TauAgentHostId | undefined },
+  input: { readonly projectId: string | undefined; readonly hostId?: AgentHostId | undefined },
   timeout = availabilityWaitTimeout,
 ): Promise<BrowserAgentHostProjectAvailability> => {
   const key = availabilityKey(input.projectId, input.hostId);
@@ -364,7 +365,7 @@ export const useAgentHostPlacements = (): {
  * @param executionKind - Who runs the turn.
  * @returns The field, or `undefined`.
  */
-const usePersonField = (executionKind: CadAgentConfigInput['execution']['kind']): CadAgentConfigInput['person'] => {
+const usePersonField = (executionKind: CadAgentConfig['execution']['kind']): CadAgentConfig['person'] => {
   /* Only a known `on` shares the person: a turn sent before PostHog answers carries no personal field. */
   const isOnboardingEnabled = useFeatureState('onboarding') === 'on';
   const [isPersonShared] = useCookie(cookieName.chatCtxPerson, true);
@@ -372,7 +373,7 @@ const usePersonField = (executionKind: CadAgentConfigInput['execution']['kind'])
   if (!isOnboardingEnabled || !isPersonShared || executionKind !== 'tau') {
     return undefined;
   }
-  return personFieldFromProfile(profile) satisfies CadAgentConfigInput['person'];
+  return personFieldFromProfile(profile) satisfies CadAgentConfig['person'];
 };
 
 /**
@@ -392,7 +393,7 @@ const usePersonField = (executionKind: CadAgentConfigInput['execution']['kind'])
  *
  * @public
  */
-export const useCadAgentConfig = (): CadAgentConfigInput => {
+export const useCadAgentConfig = (): CadAgentConfig => {
   const {
     execution: { execution },
     kernel: { preference },

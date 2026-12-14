@@ -4,6 +4,7 @@
  * and the WebSocket are faked.
  */
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
@@ -65,7 +66,7 @@ class RelaySocket extends EventTarget {
 
 const projectId = routeKeyFixture('prj_socket_close');
 const chatId = testChatId('chat-daemon');
-const daemonExecution: CadAgentExecution = { kind: 'tau', model: 'm', hostId: 'hst_daemon' };
+const daemonExecution: CadAgentExecution = { kind: 'tau', model: 'm', hostId: agentHostIdSchema.parse('hst_daemon') };
 
 const fileManagerRef = {
   getSnapshot: () => ({

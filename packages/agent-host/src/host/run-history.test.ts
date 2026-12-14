@@ -49,18 +49,31 @@ describe('external session host ownership', () => {
     expect(externalSessionOf(events, 'grok', { hostId: hostA })).toBeUndefined();
     expect(externalSessionOf(events, 'grok')?.acpSessionId).toBe('legacy');
   });
-  /* A stored marker is read per row: one whose session id does not parse is skipped and reported, and the agent's
-   * earlier session is read instead. */
-  it('skips and reports a marker whose session id does not parse, and reads the earlier session', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    try {
-      const events = [session('A', 'session-A', 0), session('A', '', 1), session('A', 's'.repeat(1025), 2)];
-      expect(externalSessionOf(events, 'grok', { hostId: hostA })?.acpSessionId).toBe('session-A');
-      expect(warn).toHaveBeenCalledTimes(2);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`message ${testMessageId('user-1')}`));
-    } finally {
-      warn.mockRestore();
-    }
+  /* A stored marker is read per row: one whose session id does not parse is reported and ends the earlier session's
+   * ownership, so its turn's state is read without a session id and a fresh session opens. */
+  it.each([
+    { label: 'empty', unreadable: '' },
+    { label: 'too long', unreadable: 's'.repeat(1025) },
+  ])(
+    'reads a marker whose session id does not parse ($label) as a fresh session, never the earlier one',
+    ({ unreadable }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const events = [session('A', 'session-A', 0), session('A', unreadable, 1)];
+        const remembered = externalSessionOf(events, 'grok', { hostId: hostA });
+        expect(remembered).toMatchObject({ agentId: 'grok', hostId: 'A', config: { 'tau.grok.permissions': 'ask' } });
+        expect(remembered).not.toHaveProperty('acpSessionId');
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(`message ${testMessageId('user-1')}`));
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+  /* Each row stands alone: a later readable session is read as ever, whatever an earlier row held. */
+  it('reads a later readable session past an earlier marker that does not parse', () => {
+    const events = [session('A', '', 0), session('A', 'session-A', 1)];
+    expect(externalSessionOf(events, 'grok', { hostId: hostA })?.acpSessionId).toBe('session-A');
   });
 });
 

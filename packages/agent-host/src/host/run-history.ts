@@ -218,18 +218,19 @@ export const externalSessionOf = (
     ) {
       continue;
     }
-    /* A marker whose session id does not parse names no session this build can resume: it is skipped alone, and the
-     * agent's earlier session, if any, is read instead. */
-    const acpSessionId = acpSessionIdSchema.safeParse(marker['acpSessionId']);
+    const { kind: _kind, runKind: _runKind, acpSessionId: recorded, ...state } = marker;
+    /* A marker whose session id does not parse still ends the agent's earlier session here: its turn opened another,
+     * so it is read without a session id and the runner opens a fresh one, never resuming the earlier session (the
+     * same rule the ACP runner's handoff keeps). */
+    const acpSessionId = acpSessionIdSchema.safeParse(recorded);
     if (!acpSessionId.success) {
       console.warn(
-        `[agent-host] The ${agentId} session recorded on message ${message.id} names a session id this build does not read; it is skipped.`,
+        `[agent-host] The ${agentId} session recorded on message ${message.id} names a session id this build does not read; a fresh session opens.`,
       );
-      continue;
     }
-    const { kind: _kind, runKind: _runKind, ...state } = marker;
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- `agentId` is checked above and every other field is optional.
-    return { ...state, acpSessionId: acpSessionId.data } as JsonObject & ExternalSessionState;
+    return (acpSessionId.success ? { ...state, acpSessionId: acpSessionId.data } : state) as JsonObject &
+      ExternalSessionState;
   }
   return undefined;
 };

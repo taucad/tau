@@ -415,12 +415,13 @@ const messageText = (message: ProviderMessage): string | undefined => {
 /**
  * Where the vendor session `sessionId` ran its last turn in a transcript: the index of that turn's user message, or -1.
  * A session's opening turn names it on its marker; a later turn's marker may carry no id, and then continues the
- * session its own device and host (`deviceId`, `hostId`) most recently named. A host id alone is not a session's
+ * session its own device and host (`deviceId`, `hostId`) most recently named. A marker naming a session id that does
+ * not parse opened a fresh session, so it ends that owner's earlier one. A host id alone is not a session's
  * owner: every desktop places its own agents as `desktop`.
  */
 const lastTurnOfSession = (transcript: readonly ProviderMessage[], agentId: string, sessionId: string): number => {
   /* Each owner's most recently named session: two devices' sessions of one agent interleave in a merged chat. */
-  const named = new Map<string, string>();
+  const named = new Map<string, AcpSessionId>();
   let last = -1;
   for (const [index, message] of transcript.entries()) {
     const marker = message.metadata?.tauInternal;
@@ -434,8 +435,15 @@ const lastTurnOfSession = (transcript: readonly ProviderMessage[], agentId: stri
     }
     const owner = JSON.stringify([marker['deviceId'] ?? null, marker['hostId'] ?? null]);
     const opened = marker['acpSessionId'];
-    if (typeof opened === 'string' && opened !== '') {
-      named.set(owner, opened);
+    if (typeof opened === 'string') {
+      /* A session id that does not parse still ends the owner's earlier session: its turn opened a fresh one, as the
+       * runner reads such a record (`recordedSession`), so its turns are never credited to the earlier session. */
+      const parsed = acpSessionIdSchema.safeParse(opened);
+      if (parsed.success) {
+        named.set(owner, parsed.data);
+      } else {
+        named.delete(owner);
+      }
     }
     if (named.get(owner) === sessionId) {
       last = index;

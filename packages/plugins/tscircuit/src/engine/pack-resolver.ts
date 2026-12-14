@@ -43,15 +43,25 @@ export const entryKind = (name: string): KicadPackKind => {
   return kinds.find(([prefix]) => library.startsWith(prefix))?.[1] ?? 'package';
 };
 
+/**
+ * The capacitor kinds a part takes, from what footprinter's parser says of its polarity: polarised, not polarised, or
+ * (when the string's function declares neither, as `electrolytic` does) both, and the name and pad fit decide.
+ */
+const capacitorKinds = ({ polarized }: ParsedFootprint): readonly KicadPackKind[] => {
+  if (polarized === undefined) {
+    return ['capacitor', 'polarized-capacitor'];
+  }
+  return [polarized ? 'polarized-capacitor' : 'capacitor'];
+};
+
 /** The kinds of pack entry a part of this `source_component.ftype` takes. */
 const partKinds = (ftype: string | undefined, footprint: ParsedFootprint): readonly KicadPackKind[] => {
-  const capacitor = footprint.polarized ? 'polarized-capacitor' : 'capacitor';
   switch (ftype) {
     case 'simple_resistor': {
       return ['resistor'];
     }
     case 'simple_capacitor': {
-      return [capacitor];
+      return capacitorKinds(footprint);
     }
     case 'simple_inductor': {
       return ['inductor'];
@@ -68,9 +78,12 @@ const partKinds = (ftype: string | undefined, footprint: ParsedFootprint): reado
     default: {
       // A chip, connector, crystal or switch takes package and diode models (authors write `sma` on a <chip>), and the
       // family its own string names (`res0603` on a <chip>).
-      const named: Partial<Record<string, KicadPackKind>> = { res: 'resistor', cap: capacitor, led: 'led' };
-      const own = named[footprint.fn];
-      return ['package', 'diode', ...(own ? [own] : [])];
+      const named: Partial<Record<string, readonly KicadPackKind[]>> = {
+        res: ['resistor'],
+        cap: capacitorKinds(footprint),
+        led: ['led'],
+      };
+      return ['package', 'diode', ...(named[footprint.fn] ?? [])];
     }
   }
 };
@@ -110,6 +123,8 @@ export const familyLinks: readonly FamilyLink[] = [
   { prefix: 'Package_TO_SOT_SMD/SOT-23-6', functions: ['sot457'] },
   { prefix: 'Package_QFP/LQFP-', functions: ['tqfp'] },
   { prefix: 'Capacitor_THT/CP_Radial_', functions: ['electrolytic'] },
+  { prefix: 'Capacitor_THT/C_Disc_', functions: ['radial'] },
+  { prefix: 'LED_SMD/LED_RGB_5050', functions: ['led5050'] },
 ];
 
 /**
@@ -170,8 +185,23 @@ export const entryNameKey = (name: string): EntryNameKey => {
 type ParsedFootprint = {
   readonly fn: string;
   readonly size?: string;
-  readonly polarized: boolean;
+  /** `true` or `false` when the parser reads the string's polarity, `undefined` when its function declares none. */
+  readonly polarized: boolean | undefined;
   readonly options: readonly BodyOption[];
+};
+
+/**
+ * A footprint's polarity from the parser's own boolean fields. A function that declares neither (`electrolytic`) parses
+ * a `_polarized` suffix away, so its polarity is unknown rather than absent.
+ */
+const polarityOf = (json: Record<string, unknown>): boolean | undefined => {
+  if (json['polarized'] === true) {
+    return true;
+  }
+  if (json['nonpolarized'] === true || json['polarized'] === false) {
+    return false;
+  }
+  return undefined;
 };
 
 const parseFootprint = (value: string): ParsedFootprint | undefined => {
@@ -192,7 +222,7 @@ const parseFootprint = (value: string): ParsedFootprint | undefined => {
   return {
     fn,
     ...(typeof imperial === 'string' ? { size: imperial } : {}),
-    polarized: json['polarized'] === true,
+    polarized: polarityOf(json),
     options: bodyOptions.filter((option) => json[option] === true),
   };
 };

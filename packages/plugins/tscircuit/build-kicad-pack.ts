@@ -7,6 +7,10 @@
  * model into `src/assets/kicad/`. GLBs keep KiCad's native frame (Z-up millimetres, footprint
  * origin), which is the frame circuit-json-to-gltf expects for `model_glb_url` and `model_step_url`.
  *
+ * Entries whose footprint and model are already in `src/assets/kicad/` are kept as they are; pass `--all` to rebuild
+ * every entry (after a tessellation change). The mirror rate-limits bursts, so requests go one at a time, at most one
+ * every three seconds, and a refused request (HTTP 429) waits and retries.
+ *
  * The pack is versioned by `kicadPackVersion` in `src/kicad-pack.ts`; bump it whenever entries or
  * the tessellation change so cached renders are invalidated.
  */
@@ -14,7 +18,8 @@
 // oxlint-disable-next-line typescript/triple-slash-reference -- occt-import-js ships no declarations; reuse the brep kernel's.
 /// <reference path='../brep/src/types/occt-import-js.d.ts' />
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Document, NodeIO, VertexLayout } from '@gltf-transform/core';
 import type { Material } from '@gltf-transform/core';
@@ -24,9 +29,24 @@ import type { OcctImportJs, RgbColor } from 'occt-import-js';
 
 import { kicadCatalog as kicadPack } from '#engine/kicad-catalog.js';
 import { kicadFootprintCacheUrl, packFootprintElements } from '#kicad-pack.js';
+import type { KicadPackEntry } from '#kicad-pack.js';
 
-const fetchOk = async (url: string): Promise<Response> => {
+/** The least time between two requests to the mirror, and the first wait after it refuses one. */
+const requestSpacingMs = 3000;
+const retryWaitMs = 60_000;
+const maxAttempts = 5;
+let lastRequest = 0;
+
+/** Fetches one URL from the mirror, spaced from the previous request and retried with a growing wait on HTTP 429. */
+const fetchOk = async (url: string, attempt = 1): Promise<Response> => {
+  await sleep(Math.max(0, lastRequest + requestSpacingMs - Date.now()));
+  lastRequest = Date.now();
   const response = await fetch(url);
+  if (response.status === 429 && attempt < maxAttempts) {
+    console.warn(`${url}: HTTP 429, retrying in ${(retryWaitMs * attempt) / 1000} s`);
+    await sleep(retryWaitMs * attempt);
+    return fetchOk(url, attempt + 1);
+  }
   if (!response.ok) {
     throw new Error(`${url}: HTTP ${response.status}`);
   }
@@ -111,21 +131,25 @@ const stepToGlb = async (
   return { glb, triangles };
 };
 
-const occt = await occtImportJs();
-const entries = await Promise.all(
-  kicadPack.map(async (entry) => {
-    const footprintResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.circuit.json`);
-    const footprint = (await footprintResponse.json()) as unknown[];
-    const stepResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.step`);
-    return { entry, footprint, step: new Uint8Array(await stepResponse.arrayBuffer()) };
-  }),
-);
-for (const { entry, footprint, step } of entries) {
+/** Downloads one entry's footprint and STEP, and writes its footprint JSON and GLB. */
+const buildEntry = async (occt: OcctImportJs, entry: KicadPackEntry): Promise<void> => {
+  const footprintResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.circuit.json`);
+  const footprint = (await footprintResponse.json()) as unknown[];
+  const stepResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.step`);
+  const step = new Uint8Array(await stepResponse.arrayBuffer());
   writeFileSync(entry.footprint, `${JSON.stringify(packFootprintElements(footprint))}\n`);
-  // The STEP reader is synchronous per file; converting one STEP at a time keeps its heap small.
-  // oxlint-disable-next-line eslint/no-await-in-loop -- sequential by design, see above.
   const { glb, triangles } = await stepToGlb(occt, step);
   writeFileSync(entry.model, glb);
   const digest = createHash('sha256').update(glb).digest('hex').slice(0, 12);
   console.log(`${entry.name}: ${triangles} triangles, ${glb.byteLength} bytes, sha256 ${digest}`);
+};
+
+const occt = await occtImportJs();
+const rebuildAll = process.argv.includes('--all');
+for (const entry of kicadPack) {
+  if (rebuildAll || !existsSync(entry.footprint) || !existsSync(entry.model)) {
+    // One entry at a time keeps requests under the mirror's rate limit and the STEP reader's heap small.
+    // oxlint-disable-next-line eslint/no-await-in-loop -- sequential by design, see above.
+    await buildEntry(occt, entry);
+  }
 }

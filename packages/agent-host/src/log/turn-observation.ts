@@ -11,6 +11,8 @@ import type { EventLogBatch } from '#log/event-log-appender.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
 import type { ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { turnIdOf } from '@taucad/project-core/chat-history-id';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 
 /*
  * Tau's own turn facts for agent observability (T05), read from committed rows.
@@ -127,7 +129,7 @@ export type TurnObservation = Readonly<{
   chatId: ChatId;
   runId: string;
   /** The person's turn the run answered, when its admission row names one. */
-  turnId: string | undefined;
+  turnId: TurnId | undefined;
   termination: ObservedOutcome;
   /** Whether the run's turn wrote a revision, conflicted, or neither has been recorded yet. */
   revision: 'written' | 'unchanged' | 'conflicted' | 'failed' | undefined;
@@ -268,7 +270,7 @@ const rowKeyOf = (event: RowKey): string => `${event.leaderEpoch}\u0000${event.s
 type RunDraft = {
   chatId: ChatId;
   runId: string;
-  turnId: string | undefined;
+  turnId: TurnId | undefined;
   external: boolean;
   /** Terminal state per attempt, with the row that recorded it; the highest attempt's wins. */
   terminal: Map<
@@ -412,7 +414,7 @@ const fold = (
       break;
     }
     case 'turn.history-projection-committed': {
-      draft.turnId ??= event.message.id;
+      draft.turnId ??= turnIdOf(event.message.id);
       draft.external ||= isExternalAgentTurn(event.message);
       draft.kernel ??= snapshotKernel(event.context.snapshot);
       if (content && isPersonsMessage(event.message)) {

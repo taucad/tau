@@ -110,8 +110,8 @@ export const modelAttemptIdSchema: IdSchema<ModelAttemptId> = idSchema(
  * The turn a run names when its history holds no user message: the run's id, read as a turn id. Here so the host's
  * portable machines, which import values only from this package's modules, can name it.
  *
- * @param runId - The run.
+ * @param run - The run's id, as text: the machines' ledger keeps run ids as the log records them.
  * @returns Its turn id.
  * @internal
  */
-export const runTurnIdOf = (runId: string): TurnId => turnIdSchema.parse(runId);
+export const runTurnIdOf = (run: string): TurnId => turnIdSchema.parse(run);

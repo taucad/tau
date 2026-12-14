@@ -930,6 +930,7 @@ const tauMcpSchemas = {
 /** Tau MCP errors emitted outside the shared business RPC schema. */
 const tauMcpHostErrorCodes = new Set([
   'AGENT_HOST_ERROR',
+  'INVALID_TOOL_CALL_ID',
   'MACHINE_TOOL_ERROR',
   'MCP_RUN_INACTIVE',
   'RUNTIME_UNAVAILABLE',

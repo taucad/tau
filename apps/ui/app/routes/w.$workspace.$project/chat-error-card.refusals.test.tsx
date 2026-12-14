@@ -166,6 +166,7 @@ const notPersonFacing: ReadonlyMap<string, string> = new Map<string, string>([
       'ADAPTER_NO_BIN',
       'MCP_RUN_INACTIVE',
       'TOOL_NOT_ALLOWED',
+      'INVALID_TOOL_CALL_ID',
     ] as const
   ).map(
     (code) => [code, 'an agent, gateway or transport sentence written for people: the generic card shows it'] as const,

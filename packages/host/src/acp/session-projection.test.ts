@@ -1235,7 +1235,7 @@ describe('the ACP turn projection', () => {
       });
     });
 
-    it.each(['TOOL_INPUT_VALIDATION_FAILED', 'TOOL_NOT_ALLOWED', 'MCP_RUN_INACTIVE'])(
+    it.each(['TOOL_INPUT_VALIDATION_FAILED', 'TOOL_NOT_ALLOWED', 'MCP_RUN_INACTIVE', 'INVALID_TOOL_CALL_ID'])(
       'preserves the Tau MCP host code %s from a text-only result',
       async (errorCode) => {
         await expect(outputOf(failed(`${errorCode}: Tool refused.`))).resolves.toEqual({

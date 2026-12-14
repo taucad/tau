@@ -198,11 +198,12 @@ type SlideImageProperties = {
 const imageFitClassName = 'max-h-[calc(80vh-3rem)] max-w-[calc(90vw-3rem)]';
 
 /**
- * The picture's plate: a surface and hairline behind it, so a transparent picture still shows where it starts and ends
- * and the controls beside it have an edge to stand by. Paint only (no padding or border), so the fit and
+ * The picture's plate: a surface behind it and a hairline just inside its edge, so a transparent picture still shows
+ * where it starts and ends and the controls beside it have an edge to stand by. The hairline is an inset outline, even
+ * on every side; an outer ring haloed against the scrim. Paint only (no padding or border), so the fit and
  * `placeControls` measure the same box; mark up puts it on its own picture, so Annotate changes nothing.
  */
-const imagePlateClassName = 'rounded-lg bg-background ring-1 ring-border';
+const imagePlateClassName = 'rounded-lg bg-background outline -outline-offset-1 outline-foreground/10';
 
 function SlideImage({ directory, item, onError, imageRef }: SlideImageProperties): React.JSX.Element {
   const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });

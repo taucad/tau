@@ -535,6 +535,12 @@ const packModelElement = async (
   return { ...rest, ...turned, ...origin, type: element.type, model_glb_url: packModelUrl(entry) };
 };
 
+/** Whether an element's `port_hints` hold a hint. */
+const hasHint = (element: ResolverElement, hint: string): boolean => {
+  const hints: unknown = Reflect.get(element, 'port_hints');
+  return Array.isArray(hints) && hints.includes(hint);
+};
+
 /**
  * A part's pads in its footprint's own frame: turned back by the component's rotation, mirrored back for the bottom
  * layer (core mirrors a bottom footprint about Y before turning it), about the centre of their bounds. Each pad's pin
@@ -610,6 +616,18 @@ export const resolveModels = async (
   );
   const pinOfPort = (pcbPortId: string | undefined) =>
     pcbPortId === undefined ? undefined : pinNumbers.get(sourcePortOf.get(pcbPortId));
+  // Each part's cathode pin: the number of its port hinted `cathode` (core hints a diode's and an LED's ports).
+  const cathodePins = new Map(
+    circuitJson
+      .filter((element) => element.type === 'source_port' && hasHint(element, 'cathode'))
+      .map(
+        (element) =>
+          [
+            stringField(element, 'source_component_id'),
+            pinNumbers.get(stringField(element, 'source_port_id')),
+          ] as const,
+      ),
+  );
 
   // The pack model a footprinter part resolves to by kind, name and pad fit ({@link resolvePackModel}).
   const fittedModel = async (element: ResolverElement) => {
@@ -623,9 +641,15 @@ export const resolveModels = async (
       pinOfPort,
     });
     const ftype = ftypeOf(element);
+    const cathodePin = cathodePins.get(stringField(element, 'source_component_id'));
     const fitted = await resolvePackModel(
       pack,
-      { footprinterString, pads, ...(ftype === undefined ? {} : { ftype }) },
+      {
+        footprinterString,
+        pads,
+        ...(ftype === undefined ? {} : { ftype }),
+        ...(cathodePin === undefined ? {} : { cathodePin }),
+      },
       options.fetchAsset,
     );
     return fitted && { entry: fitted.entry, fitted };

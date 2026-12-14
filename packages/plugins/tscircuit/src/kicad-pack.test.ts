@@ -3,7 +3,16 @@ import { readFile } from 'node:fs/promises';
 import { fp } from '@tscircuit/footprinter';
 import { describe, expect, it } from 'vitest';
 
-import { centredPads, entryKind, entryNameKey, familyLinks, padFit, padOfElement } from '#engine/pack-resolver.js';
+import {
+  centredPads,
+  entryKind,
+  entryNameKey,
+  familyLinks,
+  kicadCathodePin,
+  padFit,
+  padOfElement,
+  padsByRole,
+} from '#engine/pack-resolver.js';
 import type { PackPad } from '#engine/pack-resolver.js';
 import {
   kicadFootprintCacheUrl,
@@ -104,27 +113,49 @@ const padsOfString = (value: string): PackPad[] =>
     ),
   );
 
-const resolveString = async (footprinterString: string, ftype?: string) =>
+const resolveString = async (footprinterString: string, ftype?: string, cathodePin?: string) =>
   resolvePackModel(
     pack,
-    { footprinterString, pads: padsOfString(footprinterString), ...(ftype === undefined ? {} : { ftype }) },
+    {
+      footprinterString,
+      pads: padsOfString(footprinterString),
+      ...(ftype === undefined ? {} : { ftype }),
+      ...(cathodePin === undefined ? {} : { cathodePin }),
+    },
     noFetch,
   );
+
+/** Core hints an `<led>`'s and a `<diode>`'s pin 2 `cathode` (`diode-orientation.test.ts` renders them through core). */
+const coreCathodePin = '2';
 
 describe('pack resolution by kind, name and pad fit', () => {
   // Acceptance 1. The 73 footprinter rows the catalogue listed by hand before the resolver (string, ftype, entry and
   // `footprinterRotation`), frozen from it. A row without an ftype applied to any part, so it resolves as a <chip>.
-  // The eight LED rows are held to their entry only: their turn follows the cathode port once LEDs orient by role.
+  // The eight LED rows turn by role: with core's cathode on pin 2, the model's pad 1 (KiCad's cathode) turns onto it.
   it.each(legacyRows.map((row) => [row.string, row.ftype ?? 'simple_chip', row] as const))(
     'keeps the legacy mapping of %s as %s',
     async (value, ftype, row) => {
-      const resolved = await resolveString(value, ftype);
+      const led = ftype === 'simple_led';
+      const resolved = await resolveString(value, ftype, led ? coreCathodePin : undefined);
       expect(resolved?.entry.name).toBe(row.entry);
-      if (ftype !== 'simple_led') {
-        expect(resolved?.turn).toBe(row.rotation);
-      }
+      expect(resolved?.turn).toBe(led ? (row.rotation + 180) % 360 : row.rotation);
     },
   );
+
+  it('pairs a diode or LED model by the cathode and every other model by pin number', () => {
+    const pads: PackPad[] = [
+      { tht: false, pin: '1', x: -1, y: 0, width: 1, height: 1 },
+      { tht: false, pin: '2', x: 1, y: 0, width: 1, height: 1 },
+    ];
+    const pins = (entry: string, cathode?: string) => padsByRole(pads, entry, cathode).map((pad) => pad.pin);
+    expect(kicadCathodePin).toBe('1');
+    expect(pins('Diode_SMD/D_SOD-123', '2')).toEqual(['2', '1']);
+    expect(pins('LED_SMD/LED_0603_1608Metric', '2')).toEqual(['2', '1']);
+    expect(pins('Diode_SMD/D_SOD-123', '1')).toEqual(['1', '2']);
+    expect(pins('Diode_SMD/D_SOD-123')).toEqual(['1', '2']);
+    expect(pins('Capacitor_SMD/CP_Elec_6.3x5.4', '2')).toEqual(['1', '2']);
+    expect(pins('Package_TO_SOT_SMD/SOT-23', '2')).toEqual(['1', '2']);
+  });
 
   it('froze all 73 legacy rows', () => {
     expect(legacyRows).toHaveLength(73);

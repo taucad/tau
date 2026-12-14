@@ -1,7 +1,7 @@
 [
   {
-    "name": "@taucad/camera runtime — measured 5.50 kB brotli on 2026-11-10 (3.51 kB before the input states, provenance, atomic framing, adoption, payload refusal and `createCameraActor`, G3)",
+    "name": "@taucad/camera runtime — measured 5.50 kB brotli on 2026-11-10 (3.51 kB before the input states, provenance, atomic framing, adoption, payload refusal and `createCameraActor`, G3); the near clip floor (`cameraNearClipDistanceFraction`, the corner cap and the projection-kind split) with main's growth since, 5.58 kB in CI on 2026-12-14 (limit raised from 5.5 kB to 5.7 kB inside the npm-policy § 7 agent band)",
     "path": "dist/**/*.mjs",
-    "limit": "5.5 kB"
+    "limit": "5.7 kB"
   }
 ]

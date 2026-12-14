@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- qualification must exercise the genuine portable-host codec.
 import { createGatewayModelTransport } from '../../../../packages/agent-host/src/transport/gateway-model-transport.js';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 // oxlint-disable-next-line no-restricted-imports -- fixture messages use the codec owner's exact public wire types.
 import type { ModelProviderKind, ProviderMessage } from '../../../../packages/agent-host/src/log/event-types.js';
 import { CodeOwnedBillableModelQualificationResolver } from '#billable-model-qualification.js';
@@ -57,7 +58,7 @@ const capture = async (input: {
   });
   await expect(async () => {
     for await (const _event of transport.stream({
-      attemptId: `attempt-${input.providerKind}`,
+      attemptId: modelAttemptIdSchema.parse(`attempt-${input.providerKind}`),
       ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
       invocationPurpose: input.invocationPurpose ?? 'generation',
       modelId: input.modelId,

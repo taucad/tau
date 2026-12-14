@@ -17,8 +17,12 @@ vi.mock('#hooks/use-project-manager.js', () => ({
 vi.mock('#hooks/use-kernel.js', () => ({
   useKernel: () => ({ kernel: 'openscad', newProjectKernel: 'openscad', setKernel: vi.fn() }),
 }));
+let enterOptions: { readonly enabled?: boolean | (() => boolean) } | undefined;
 vi.mock('@taucad/ui/components/keyboard', () => ({
-  useKeybinding: () => ({ formattedKeyCombination: '↵' }),
+  useKeybinding: (_combo: unknown, _callback: unknown, options?: typeof enterOptions) => {
+    enterOptions = options;
+    return { formattedKeyCombination: '↵' };
+  },
 }));
 vi.mock('#hooks/use-project-creation-location.js', () => ({
   useProjectCreationLocation: () => locationState,
@@ -139,6 +143,17 @@ describe('/projects/new creation location', () => {
     await userEvent.click(screen.getByRole('button', { name: /Create Project/ }));
 
     expect(mockCreateProject.mock.calls[0]?.[0]?.location).toEqual({ kind: 'home' });
+  });
+
+  it('leaves Enter to the Description for a newline and creates on Enter from any other field', async () => {
+    renderRoute();
+
+    const isEnterEnabled = (): boolean =>
+      typeof enterOptions?.enabled === 'function' ? enterOptions.enabled() : (enterOptions?.enabled ?? true);
+    await userEvent.click(screen.getByLabelText('Description (optional)'));
+    expect(isEnterEnabled()).toBe(false);
+    await userEvent.click(screen.getByLabelText('Project Name *'));
+    expect(isEnterEnabled()).toBe(true);
   });
 
   it('opens the new project in the desktop Workbench and on the phone chat, never the phone Editor (WB-10, T8)', async () => {

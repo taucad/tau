@@ -30,6 +30,8 @@ export {
   buildViewerCaptureImageOptions,
   createIsometricCaptureCamera,
   resolveViewerCapturePixelRatio,
+  type ViewerCaptureAoCamera,
+  type ViewerCaptureAoFrame,
   type ViewerCaptureBackdrop,
   type ViewerCaptureBackdropStop,
   type ViewerCaptureColor,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   evaluateViewerStudioRadiance,
   resolveViewerAoRadiusCssPixels,
+  resolveViewerAoWorldRadius,
   viewerRenderProfile,
 } from '#constants/viewer-render-profile.constants.js';
 import type { ViewerStudioEnvironment } from '#constants/viewer-render-profile.constants.js';
@@ -11,9 +12,11 @@ describe('viewerRenderProfile', () => {
     expect(viewerRenderProfile.ambientOcclusion).toStrictEqual({
       intensity: 0.75,
       distanceFalloff: 0.5,
-      radiusCssPixels: 'viewport',
+      radius: 'model',
+      radiusModelFraction: 0.04,
       radiusViewportFraction: 0.01,
       radiusMinimumDevicePixels: 4,
+      radiusMaximumViewportFraction: 0.04,
       falloffEndRatio: 22,
       falloffRange: 0.8,
       denoiseDepthTolerance: 0.1,
@@ -58,6 +61,35 @@ describe('resolveViewerAoRadiusCssPixels', () => {
 
   it('should keep the viewport radius at four device pixels or more when the viewport is small', () => {
     expect(resolveViewerAoRadiusCssPixels('viewport', { width: 160, height: 120, dpr: 2 })).toBe(2);
+  });
+});
+
+describe('resolveViewerAoWorldRadius', () => {
+  const viewport = { width: 768, height: 576, dpr: 1 } as const;
+
+  it('should take a fraction of the model radius, whatever the zoom, while it stays in its screen range', () => {
+    // 1 m model: 0.04 m, which is 10 px at 0.004 m/px and 20 px at 0.002 m/px (twice as close).
+    for (const worldPerCssPixel of [0.004, 0.002]) {
+      expect(resolveViewerAoWorldRadius('model', { modelRadius: 1, worldPerCssPixel, viewport })).toBeCloseTo(0.04, 12);
+    }
+  });
+
+  it('should hold the model radius at four device pixels or more when the model is small on screen', () => {
+    const frame = { modelRadius: 1, worldPerCssPixel: 0.1, viewport: { ...viewport, dpr: 2 } };
+    expect(resolveViewerAoWorldRadius('model', frame)).toBeCloseTo((4 / 2) * 0.1, 12);
+  });
+
+  it('should hold the model radius at 4% of the viewport diagonal or less up close', () => {
+    expect(resolveViewerAoWorldRadius('model', { modelRadius: 1, worldPerCssPixel: 0.0001, viewport })).toBeCloseTo(
+      960 * 0.04 * 0.0001,
+      12,
+    );
+  });
+
+  it('should convert a screen-space radius at the camera target', () => {
+    const frame = { modelRadius: 1, worldPerCssPixel: 0.004, viewport };
+    expect(resolveViewerAoWorldRadius('viewport', frame)).toBeCloseTo(9.6 * 0.004, 12);
+    expect(resolveViewerAoWorldRadius(12, frame)).toBeCloseTo(12 * 0.004, 12);
   });
 });
 

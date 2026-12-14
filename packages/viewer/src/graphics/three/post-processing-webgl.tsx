@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { AlwaysDepth, HalfFloatType, ShaderMaterial } from 'three';
+import { AlwaysDepth, HalfFloatType, ShaderMaterial, Vector3 } from 'three';
 import type { Scene, Texture, WebGLRenderer, WebGLRenderTarget } from 'three';
 import {
   BlendFunction,
@@ -13,12 +13,19 @@ import {
   ToneMappingMode,
 } from 'postprocessing';
 import type { ThreeCamera } from '@taucad/three/camera';
+import { toThreeRenderPoint } from '@taucad/three/spatial';
+import type { CameraDriverSnapshot } from '@taucad/camera/machine';
 import { useCameraRetarget, useCameraRig } from '#hooks/use-graphics.jsx';
+import { pixelsToWorldUnits } from '#graphics/three/utils/spatial.utils.js';
 import { useOverlayDepthRestore } from '#graphics/three/scene-overlay.jsx';
 import { ManagedN8AoPass } from '#graphics/three/n8ao-pass.js';
 import { isCoarsePointerDevice } from '#graphics/three/utils/device-tier.js';
-import { defaultPostProcessingSettings, resolveAoRadiusCssPixels } from '#graphics/three/post-processing-settings.js';
-import type { PostProcessingSettings } from '#graphics/three/post-processing-settings.js';
+import {
+  defaultPostProcessingSettings,
+  resolveAoRadiusCssPixels,
+  resolveAoWorldRadius,
+} from '#graphics/three/post-processing-settings.js';
+import type { PostProcessingSettings, ViewerAoRadiusReport } from '#graphics/three/post-processing-settings.js';
 
 type ComposerResources = Readonly<{
   composer: EffectComposer;
@@ -89,8 +96,11 @@ const configureComposer = (
     Object.assign(aoPass.configuration, {
       halfRes: settings.webglHalfResolution || resource.constrained,
       screenSpaceRadius: true,
-      // EffectComposer gives passes physical drawing-buffer dimensions.
-      aoRadius: resolveAoRadiusCssPixels(settings.radiusCssPixels, viewport) * viewport.dpr,
+      // EffectComposer gives passes physical drawing-buffer dimensions. The frame resolves a `'model'` radius.
+      aoRadius:
+        settings.radiusCssPixels === 'model'
+          ? aoPass.configuration.aoRadius
+          : resolveAoRadiusCssPixels(settings.radiusCssPixels, viewport) * viewport.dpr,
       denoiseRadius: settings.webglDenoiseRadiusCssPixels * viewport.dpr,
       intensity: settings.intensity,
       distanceFalloff: settings.distanceFalloff,
@@ -317,7 +327,14 @@ const createComposer = ({
 
 /** One shared composer with fixed-camera AO passes created only when demanded. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- WebGL acronym matches the public component API.
-export function PostProcessingWebGL({ settings }: { readonly settings?: Partial<PostProcessingSettings> }): undefined {
+export function PostProcessingWebGL({
+  settings,
+  modelRadiusMeters = 0,
+}: {
+  readonly settings?: Partial<PostProcessingSettings>;
+  /** The model's bounding-sphere radius in meters, for the `'model'` AO radius; 0 before a model is measured. */
+  readonly modelRadiusMeters?: number;
+}): undefined {
   const { gl, scene, size, viewport, invalidate } = useThree();
   const {
     aoEnabled,
@@ -411,21 +428,39 @@ export function PostProcessingWebGL({ settings }: { readonly settings?: Partial<
     };
   }, [cameraRig, gl, invalidate, scene]);
 
-  const retarget = useCallback((camera: ThreeCamera): void => {
-    const resource = resourceRef.current;
-    if (resource) {
-      try {
-        if (syncRef.current) {
-          syncComposer(resource, camera, syncRef.current);
-        }
-      } catch (error) {
-        // An endpoint failure retires the owner once; future frames use direct rendering.
-        resource.composer.dispose();
-        resourceRef.current = undefined;
-        console.error('Failed to configure WebGL post-processing endpoint', error);
+  const targetRef = useRef(new Vector3());
+  const aoRadiusReportRef = useRef<ViewerAoRadiusReport>({ world: 0, cssPixels: 0 });
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line react/immutability -- Publishes the resolved radius for calibration and diagnostics.
+    scene.userData['aoRadius'] = aoRadiusReportRef.current;
+    return () => {
+      if (scene.userData['aoRadius'] === aoRadiusReportRef.current) {
+        delete scene.userData['aoRadius'];
       }
-    }
-  }, []);
+    };
+  }, [scene]);
+  const retarget = useCallback(
+    (camera: ThreeCamera, snapshot?: CameraDriverSnapshot): void => {
+      if (snapshot) {
+        const target = toThreeRenderPoint({ renderFrame: cameraRig.renderFrame, pointMeters: snapshot.view.target });
+        targetRef.current.set(target.x, target.y, target.z);
+      }
+      const resource = resourceRef.current;
+      if (resource) {
+        try {
+          if (syncRef.current) {
+            syncComposer(resource, camera, syncRef.current);
+          }
+        } catch (error) {
+          // An endpoint failure retires the owner once; future frames use direct rendering.
+          resource.composer.dispose();
+          resourceRef.current = undefined;
+          console.error('Failed to configure WebGL post-processing endpoint', error);
+        }
+      }
+    },
+    [cameraRig],
+  );
   useCameraRetarget(retarget);
 
   const restoreDepth = useCallback(
@@ -439,6 +474,31 @@ export function PostProcessingWebGL({ settings }: { readonly settings?: Partial<
   useFrame((state, delta) => {
     const resource = resourceRef.current;
     if (resource) {
+      const radiusSetting = syncRef.current?.settings.radiusCssPixels;
+      if (radiusSetting !== undefined) {
+        // N8AO samples a screen-space radius: a `'model'` radius is as many pixels as it spans at the camera target.
+        const viewport = { width: state.size.width, height: state.size.height, dpr: state.viewport.dpr };
+        const worldPerCssPixel = pixelsToWorldUnits({
+          at: targetRef.current,
+          camera: state.camera,
+          pixels: 1,
+          size: state.size,
+          viewport: state.viewport,
+        });
+        const report = aoRadiusReportRef.current;
+        report.world = resolveAoWorldRadius(radiusSetting, {
+          modelRadius: modelRadiusMeters / cameraRig.renderFrame.metersPerRenderUnit,
+          worldPerCssPixel,
+          viewport,
+        });
+        report.cssPixels = report.world / worldPerCssPixel;
+        const devicePixels = report.cssPixels * viewport.dpr;
+        for (const aoPass of resource.aoPasses.values()) {
+          if (radiusSetting === 'model' && aoPass.configuration.aoRadius !== devicePixels) {
+            aoPass.configuration.aoRadius = devicePixels;
+          }
+        }
+      }
       resource.composer.render(delta);
       return;
     }

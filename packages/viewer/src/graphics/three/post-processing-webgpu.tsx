@@ -80,8 +80,8 @@ import { useCameraRetarget, useCameraRig } from '#hooks/use-graphics.jsx';
 import { pixelsToWorldUnits } from '#graphics/three/utils/spatial.utils.js';
 import { useOverlayDepthRestore } from '#graphics/three/scene-overlay.jsx';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
-import { defaultPostProcessingSettings, resolveAoRadiusCssPixels } from '#graphics/three/post-processing-settings.js';
-import type { PostProcessingSettings } from '#graphics/three/post-processing-settings.js';
+import { defaultPostProcessingSettings, resolveAoWorldRadius } from '#graphics/three/post-processing-settings.js';
+import type { PostProcessingSettings, ViewerAoRadiusReport } from '#graphics/three/post-processing-settings.js';
 import { retireTransmissionCopy } from '#graphics/three/transmission-retirement.js';
 import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
 import { createPageBackground, createSceneBackgroundNode } from '#graphics/three/page-background-output.js';
@@ -135,22 +135,28 @@ const updateGtaoSpatialScale = ({
   resources,
   size,
   viewport,
-  radiusCssPixels,
+  radius: radiusSetting,
+  modelRadius,
+  report,
 }: {
   readonly at: Vector3;
   readonly resources: readonly PostProcessingPipelineResources[];
   readonly size: { readonly width: number; readonly height: number };
-  readonly viewport: unknown;
-  readonly radiusCssPixels: number;
+  readonly viewport: { readonly dpr: number };
+  readonly radius: PostProcessingSettings['radiusCssPixels'];
+  /** The model's bounding-sphere radius in render units. */
+  readonly modelRadius: number;
+  readonly report: ViewerAoRadiusReport;
 }): void => {
   for (const resource of resources) {
-    const radius = pixelsToWorldUnits({
-      at,
-      camera: resource.camera,
-      pixels: radiusCssPixels,
-      size,
-      viewport,
+    const worldPerCssPixel = pixelsToWorldUnits({ at, camera: resource.camera, pixels: 1, size, viewport });
+    const radius = resolveAoWorldRadius(radiusSetting, {
+      modelRadius,
+      worldPerCssPixel,
+      viewport: { width: size.width, height: size.height, dpr: viewport.dpr },
     });
+    report.world = radius;
+    report.cssPixels = radius / worldPerCssPixel;
     if (resource.aoNode) {
       resource.aoNode.radius.value = radius;
       if (resource.denoiseNode) {
@@ -740,6 +746,8 @@ type PostProcessingWebGpuProperties = Readonly<{
    */
   antialiasAllowed?: boolean;
   toneMapping: ToneMapping;
+  /** The model's bounding-sphere radius in meters, for the `'model'` AO radius; 0 before a model is measured. */
+  modelRadiusMeters?: number;
 }>;
 
 function PostProcessingWebGpuActive({
@@ -748,6 +756,7 @@ function PostProcessingWebGpuActive({
   speculativePreparation = true,
   antialiasAllowed = true,
   toneMapping,
+  modelRadiusMeters = 0,
 }: PostProcessingWebGpuProperties): ReactNode {
   const { gl, scene, invalidate, size, viewport } = useThree();
   const { aoEnabled, aoCompositeStage, radiusCssPixels, gtaoIntensity, gtaoDistanceFalloff, displayMode } = {
@@ -758,6 +767,7 @@ function PostProcessingWebGpuActive({
   const resourcesRef = useRef(new Map<Camera, PostProcessingPipelineResources>());
   const selectedCameraRef = useRef<ThreeCamera>(cameraRig.activeCamera);
   const targetRef = useRef(new Vector3());
+  const aoRadiusReportRef = useRef<ViewerAoRadiusReport>({ world: 0, cssPixels: 0 });
   const frameRef = useRef<LinearFrame | undefined>(undefined);
   const drawingSize = useRef(new Vector2());
   const preparationRef = useRef<ReturnType<typeof scheduleCameraPreparation> | undefined>(undefined);
@@ -827,15 +837,34 @@ function PostProcessingWebGpuActive({
         resources: [selected],
         size,
         viewport,
-        radiusCssPixels: resolveAoRadiusCssPixels(radiusCssPixels, {
-          ...size,
-          dpr: viewport.dpr,
-        }),
+        radius: radiusCssPixels,
+        modelRadius: modelRadiusMeters / cameraRig.renderFrame.metersPerRenderUnit,
+        report: aoRadiusReportRef.current,
       });
       selected.updateAoCamera?.(selected.camera);
     },
-    [aoCompositeStage, displayMode, gtaoDistanceFalloff, gtaoIntensity, radiusCssPixels, size, viewport],
+    [
+      aoCompositeStage,
+      cameraRig,
+      displayMode,
+      gtaoDistanceFalloff,
+      gtaoIntensity,
+      modelRadiusMeters,
+      radiusCssPixels,
+      size,
+      viewport,
+    ],
   );
+
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line react/immutability -- Publishes the resolved radius for calibration and diagnostics.
+    scene.userData['aoRadius'] = aoRadiusReportRef.current;
+    return () => {
+      if (scene.userData['aoRadius'] === aoRadiusReportRef.current) {
+        delete scene.userData['aoRadius'];
+      }
+    };
+  }, [scene]);
 
   useLayoutEffect(() => {
     const selected = resourcesRef.current.get(selectedCameraRef.current);

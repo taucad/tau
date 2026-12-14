@@ -21,7 +21,8 @@ describe('viewer render profile adoption', () => {
   it('should keep the production post-processing defaults', () => {
     expect(defaultPostProcessingSettings).toStrictEqual({
       aoEnabled: true,
-      radiusCssPixels: 'viewport',
+      // Model-relative: the one value that changed from the literal the viewer held ('viewport').
+      radiusCssPixels: 'model',
       aoCompositeStage: 'display',
       intensity: 3,
       gtaoIntensity: 0.75,

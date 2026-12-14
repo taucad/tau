@@ -351,6 +351,10 @@ it.each(cases)('should capture the viewer frame of %s on %s: %s', async (name, b
         frame,
         shadows: !isCoverage,
         camera,
+        // The model's bounding-sphere radius in metres, as graphics measured it: the model-relative AO radius's base.
+        modelRadius: actor.getSnapshot().context.geometryRadius,
+        // The AO radius the frame drew with, in world units and CSS pixels at the camera target; absent with AO off.
+        aoRadius: requireState().scene.userData['aoRadius'] as unknown,
         size: [size.x, size.y],
         composited: `viewer.${backend}.${frame}.composited.png`,
         devicePixelRatio: globalThis.devicePixelRatio,

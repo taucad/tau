@@ -27,6 +27,7 @@ import type { FileSystemBridgeConnection } from '@taucad/runtime/filesystem';
 import type * as runtimeFilesystem from '@taucad/runtime/filesystem';
 import type * as runtimeHost from '@taucad/runtime/host';
 import type * as runtimeHostNode from '@taucad/runtime/host/node';
+import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { z } from 'zod';
 
 import { startHostDaemon } from '#host-daemon.js';
@@ -1796,7 +1797,7 @@ describe('startHostDaemon', () => {
         expect(project.credential()).toMatchObject({ mode });
         /* A call is made only on its run's transport; the mode does not change how the call authenticates. */
         const stream = project.modelTransport.deployment!.forRun('unfunded').stream({
-          attemptId: 'attempt-model-auth',
+          attemptId: modelAttemptIdSchema.parse('attempt-model-auth'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',
@@ -1868,7 +1869,7 @@ describe('startHostDaemon', () => {
           throw new TypeError('Expected the daemon to open a project host.');
         }
         const stream = project.modelTransport.deployment!.forRun(tauCloudEnabled ? 'funded' : 'unfunded').stream({
-          attemptId: 'attempt-host-labels',
+          attemptId: modelAttemptIdSchema.parse('attempt-host-labels'),
           invocationPurpose: 'generation',
           modelId: 'fixture-model',
           providerKind: 'vertexai',

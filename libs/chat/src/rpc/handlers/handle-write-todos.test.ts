@@ -1,19 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import type { ChatId } from '@taucad/project-core/chat-id';
 import { updateTodosInputSchema } from '#schemas/tools/update-todos.tool.schema.js';
 import { mock } from 'vitest-mock-extended';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
 import { rpcClientErrorCode } from '#schemas/rpc.schema.js';
 import { handleWriteTodos } from '#rpc/handlers/handle-write-todos.js';
+import type { WriteTodosRpcInput } from '#schemas/rpc.schema.js';
 import type { TodoItem } from '#schemas/todo-list.schema.js';
-
-/**
- * A chat id that skipped the input schema, as a caller that bypassed it would pass one: the handler's own path guard is
- * the second lock, and this reaches it.
- */
-// oxlint-disable-next-line @typescript-eslint/consistent-type-assertions, tau-lint/id-declaration -- deliberately unparsed, to test the guard behind the schema.
-const unparsedChatId = (value: string): ChatId => value as ChatId;
 
 const items: TodoItem[] = [
   { id: 'model-pyramid', title: 'Model the pyramid', status: 'done' },
@@ -58,13 +51,18 @@ describe('handleWriteTodos', () => {
     expect(updateTodosInputSchema.safeParse({ chatId: 'chat.01', items }).success).toBe(false);
   });
 
-  /* `assertRootedPath(todoListPath(...))`: a chat id that reached the handler unparsed still writes nothing outside. */
+  /*
+   * `assertRootedPath(todoListPath(...))`: a chat id that reached the handler unparsed still writes nothing outside.
+   * The input is parsed, then its chat id is overwritten at runtime, as a caller that bypassed the schema would pass it.
+   */
   it.each(['..', '../escape', '/abs'])(
     'should refuse an unparsed chat id %s that escapes its directory, writing nothing',
     async (chatId) => {
       const fileSystem = mock<RpcFileSystem>();
+      const input: WriteTodosRpcInput = { chatId: chatIdSchema.parse('chat_01'), items };
+      Object.assign(input, { chatId });
 
-      const result = await handleWriteTodos({ chatId: unparsedChatId(chatId), items }, fileSystem);
+      const result = await handleWriteTodos(input, fileSystem);
 
       expect(result).toMatchObject({ success: false, errorCode: rpcClientErrorCode.validationError });
       expect(fileSystem.writeFile).not.toHaveBeenCalled();

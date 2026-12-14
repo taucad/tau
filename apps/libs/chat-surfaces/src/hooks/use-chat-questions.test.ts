@@ -113,6 +113,23 @@ describe('question answer persistence', () => {
   });
 });
 
+it('should show the readable asks and say how many it could not read', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const old = parseQuestionsFile(legacy).asks[0]!;
+    files.set(
+      questionsPath(chatId),
+      JSON.stringify({ version: 2, asks: [old, { id: 'ask_future', source: 'carrier-pigeon' }] }),
+    );
+    const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
+    expect(result.current.asks.map((ask) => ask.id)).toEqual(['ask_legacy']);
+    expect(result.current.recordFailure).toBeUndefined();
+    expect(result.current.skippedAsksNotice).toBe('One question could not be read. Update Tau to see it.');
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 it('should refuse a pending legacy ask rather than saving an answer its old host cannot read', async () => {
   const document = parseQuestionsFile(legacy);
   files.set(

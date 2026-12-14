@@ -3,7 +3,7 @@ import {
   answersPath,
   askStatus,
   parseAnswersFile,
-  parseQuestionsFile,
+  readQuestionsFile,
   questionsPath,
   legacyQuestionsPath,
   legacyAnswersPath,
@@ -26,6 +26,8 @@ export type ChatQuestions = {
   /** Epoch milliseconds, ticking once a second while an ask counts down. */
   readonly now: number;
   readonly recordFailure?: string | undefined;
+  /** Says how many recorded asks this build could not read; the readable asks still show beside it. */
+  readonly skippedAsksNotice?: string | undefined;
   readonly answer: (askId: string, questionId: string, reply: QuestionReply) => Promise<void>;
   readonly hold: (askId: string) => Promise<void>;
   readonly decline: (askId: string) => Promise<void>;
@@ -94,6 +96,14 @@ const mergeAnswerHistory = (
   return merged;
 };
 
+const skippedAsksNoticeOf = (skippedAsks: number): string | undefined => {
+  if (skippedAsks === 0) {
+    return undefined;
+  }
+  const count = skippedAsks === 1 ? 'One question' : `${skippedAsks} questions`;
+  return `${count} could not be read. Update Tau to see ${skippedAsks === 1 ? 'it' : 'them'}.`;
+};
+
 /** Resolve a known ask whose host can consume this version, or a settled historical ask. */
 const editableAsk = (asks: readonly Ask[], askId: string): Ask => {
   const ask = asks.find((candidate) => candidate.id === askId);
@@ -125,11 +135,13 @@ export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Prom
   const answersContent = useFileContent(answersPath(chatId));
   const legacyQuestionsContent = useFileContent(legacyQuestionsPath(chatId));
   const legacyAnswersContent = useFileContent(legacyAnswersPath(chatId));
-  const records = useMemo<Pick<ChatQuestions, 'asks' | 'answers' | 'recordFailure'>>(() => {
+  const records = useMemo<Pick<ChatQuestions, 'asks' | 'answers' | 'recordFailure' | 'skippedAsksNotice'>>(() => {
     try {
-      const legacyAsks = parseQuestionsFile(textOf(legacyQuestionsContent)).asks;
-      const currentAsks = parseQuestionsFile(textOf(questionsContent)).asks;
-      const mergedAsks = mergeQuestionHistory(legacyAsks, currentAsks);
+      const legacy = readQuestionsFile(textOf(legacyQuestionsContent));
+      const current = readQuestionsFile(textOf(questionsContent));
+      const mergedAsks = mergeQuestionHistory(legacy.file.asks, current.file.asks);
+      /* A migrated record repeats its legacy asks, so the larger count is the one the person is missing. */
+      const skippedAsks = Math.max(legacy.skippedAsks, current.skippedAsks);
       return {
         asks: mergedAsks,
         answers: mergeAnswerHistory(
@@ -138,16 +150,18 @@ export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Prom
           mergedAsks,
         ),
         recordFailure: undefined,
+        skippedAsksNotice: skippedAsksNoticeOf(skippedAsks),
       };
     } catch {
       return {
         asks: [],
         answers: {},
         recordFailure: 'Questions could not be read. Update Tau or restore the question record.',
+        skippedAsksNotice: undefined,
       };
     }
   }, [questionsContent, legacyQuestionsContent, answersContent, legacyAnswersContent]);
-  const { asks, answers, recordFailure } = records;
+  const { asks, answers, recordFailure, skippedAsksNotice } = records;
   const [now, setNow] = useState(() => Date.now());
   const isCounting = asks.some((ask) => {
     const status = askStatus(ask, answers[ask.id], now);
@@ -267,5 +281,5 @@ export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Prom
     [asks, mutate],
   );
 
-  return { asks, answers, now, answer, hold, decline, recordFailure };
+  return { asks, answers, now, answer, hold, decline, recordFailure, skippedAsksNotice };
 }

@@ -1679,6 +1679,8 @@ export const createTurnProjection = (options: {
       facts: NonNullable<ToolInputProviderMessage['call']>;
       input: JsonValue;
       inputMessage: ToolInputProviderMessage;
+      /** A Claude Tau MCP call whose arguments do not meet the tool's schema yet: its row says its input streams. */
+      argumentsPending?: true;
       rawOutput?: unknown;
     }
   >();
@@ -1698,6 +1700,16 @@ export const createTurnProjection = (options: {
   const tauMcpMetadata = {
     tauInternal: { ...externalMetadata.tauInternal, presentation: 'tau-mcp' },
   };
+  /* Claude names a Tau MCP call before its arguments arrive. Until they meet the tool's schema the row is the tool's
+   * own, still streaming its input: its content is what the agent has sent so far, never an input to show. */
+  const tauMcpStreamingMetadata = {
+    tauInternal: { ...tauMcpMetadata.tauInternal, inputStreaming: true },
+  };
+  const toolInputMetadata = (
+    tauMcp: NormalizedTauMcpCall | undefined,
+    argumentsPending: boolean,
+  ): ToolInputProviderMessage['metadata'] =>
+    tauMcp === undefined ? externalMetadata : argumentsPending ? tauMcpStreamingMetadata : tauMcpMetadata;
   /**
    * What the agent reported about itself, rather than about the work.
    *
@@ -1980,25 +1992,33 @@ export const createTurnProjection = (options: {
     const updatedTauMcp = normalizedTauMcpCall(update, options.tauMcpServerName, options.agentId);
     const tauMcp = open.tauMcp ?? updatedTauMcp;
     const facts = withoutDuplicateMcpContent(mergedFacts, tauMcp, rawOutput);
+    /* A Claude call's arguments are whatever it last sent: validated, or as sent while they do not yet validate. */
+    const argumentsPending =
+      tauMcp?.claude === true &&
+      (update.rawInput === undefined ? open.argumentsPending === true : updatedTauMcp?.arguments === undefined);
     const input =
       update.rawInput === undefined
         ? open.input
         : tauMcp === undefined
           ? asJson(update.rawInput)
-          : (updatedTauMcp?.arguments ?? open.input);
+          : (updatedTauMcp?.arguments ?? (tauMcp.claude === true ? asJson(update.rawInput) : open.input));
+    const terminal = update.status === 'completed' || update.status === 'failed';
+    /* A settled call's input is final: arguments that never validated are shown as sent, beside the result. */
     const inputMessage = {
       ...open.inputMessage,
       call: facts,
       content: input,
-      metadata: tauMcp === undefined ? externalMetadata : tauMcpMetadata,
+      metadata: toolInputMetadata(tauMcp, argumentsPending && !terminal),
     };
-    if (update.status !== 'completed' && update.status !== 'failed') {
+    if (!terminal) {
+      const { argumentsPending: _pending, ...rest } = open;
       openToolCalls.set(update.toolCallId, {
-        ...open,
+        ...rest,
         tauMcp,
         facts: mergedFacts,
         input,
         inputMessage,
+        ...(argumentsPending ? { argumentsPending } : {}),
         ...(rawOutput === undefined ? {} : { rawOutput }),
       });
       await append([
@@ -2009,7 +2029,8 @@ export const createTurnProjection = (options: {
         },
       ]);
       const progress = update.rawOutput === undefined ? update.content : update.rawOutput;
-      if (progress !== undefined) {
+      /* A call still streaming its arguments has produced nothing: Claude's empty `content` is no progress. */
+      if (progress !== undefined && !argumentsPending) {
         await turn.publishLive?.({
           type: 'tool-output-update',
           messageId: inputMessage.id,
@@ -2080,6 +2101,7 @@ export const createTurnProjection = (options: {
     const callToolName =
       named(tauMcp?.toolName) ?? named(facts.nativeName) ?? named(update.title) ?? named(update.kind) ?? 'tool';
     const input = tauMcp?.arguments ?? asJson(update.rawInput ?? { title: update.title });
+    const argumentsPending = tauMcp?.claude === true && tauMcp.arguments === undefined;
     const inputMessage: ToolInputProviderMessage = {
       id: inputMessageId,
       role: 'tool-input',
@@ -2087,7 +2109,7 @@ export const createTurnProjection = (options: {
       toolName: callToolName,
       call: withoutDuplicateMcpContent(facts, tauMcp, undefined),
       content: input,
-      metadata: tauMcp === undefined ? externalMetadata : tauMcpMetadata,
+      metadata: toolInputMetadata(tauMcp, argumentsPending),
     };
     const earlier = openToolCalls.get(update.toolCallId);
     /* The agent named a call it has not finished (two calls with no id share one): no later update can say which call
@@ -2097,7 +2119,15 @@ export const createTurnProjection = (options: {
     if (ambiguous) {
       markAmbiguous(update.toolCallId);
     }
-    openToolCalls.set(update.toolCallId, { toolName: callToolName, callId, facts, tauMcp, input, inputMessage });
+    openToolCalls.set(update.toolCallId, {
+      toolName: callToolName,
+      callId,
+      facts,
+      tauMcp,
+      input,
+      inputMessage,
+      ...(argumentsPending ? { argumentsPending } : {}),
+    });
     if (earlier !== undefined) {
       await closeAsItStands(earlier);
     }

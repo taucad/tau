@@ -29,6 +29,8 @@ import { chooseOption, createTurnProjection, promptUsageOf } from '#acp/session.
 import type { AcpPromptTurn } from '#acp/session.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import { acpSessionIdSchema } from '@taucad/agent-host/wire';
+import { admitToolPart } from '@taucad/chat/schemas/tool-part-admission';
+import type { MyMessagePart } from '@taucad/chat';
 
 type MessageOf<Role extends ProviderMessage['role']> = Extract<ProviderMessage, { role: Role }>;
 
@@ -165,6 +167,142 @@ it('should name a streamed Claude MCP call as Tau’s tool before its arguments 
     metadata: { tauInternal: { presentation: 'tau-mcp' } },
   });
   expect(messages[1]).toMatchObject({ role: 'tool-output', toolName: 'evaluate_model', isError: false });
+});
+
+/*
+ * Claude announces a Tau MCP call with `{}`, streams its top-level fields, refines it with the whole input and an empty
+ * `content`, then settles it (claude-agent-acp 0.70.0, `toolCallNotification` and `streamedInputRefinement`). Every
+ * row the chat reads must be the tool's own part valid for its state: a placeholder or partial input that fails the
+ * native schema is a row still streaming its input, never `input-available` (`chat.tool_part_unreadable`, reason
+ * `input`, outcome `generic`, on staging 0.6.0-staging.2438).
+ */
+describe('a streamed Claude Tau MCP call', () => {
+  const streamed = [
+    ['screenshot', { angles: ['isometric', 'top'] }, { targetFile: 'lib/bracket.ts', angles: ['isometric', 'top'] }],
+    ['evaluate_model', { includeCapabilities: true }, { includeCapabilities: true, targetFile: 'main.ts' }],
+    ['arrange_workbench', { basedOn: 'missing' }, { basedOn: 'missing', lanes: { chat: true } }],
+  ] as const;
+
+  /** The row as the chat shows it: input still streaming when the row says so, else the input it carries. */
+  const shownRow = (row: MessageOf<'tool-input'>): MyMessagePart => {
+    const streaming = row.metadata?.tauInternal?.['inputStreaming'] === true;
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- a dynamic part as the chat builds it.
+    return {
+      type: 'dynamic-tool',
+      toolName: row.toolName,
+      toolCallId: row.toolCallId,
+      state: streaming ? 'input-streaming' : 'input-available',
+      input: streaming ? undefined : row.content,
+      toolMetadata: { tau: { presentation: 'tau-mcp', nativeName: row.toolName } },
+    } as MyMessagePart;
+  };
+
+  const inputRows = (events: readonly ExternalAgentLogEvent[]): Array<MessageOf<'tool-input'>> =>
+    events.flatMap((event) => {
+      const message =
+        event.type === 'message.appended'
+          ? event.message
+          : event.type === 'message.envelope-replaced'
+            ? event.replacement
+            : undefined;
+      return message?.role === 'tool-input' ? [message] : [];
+    });
+
+  it.each(streamed)('should show %s natively at every step', async (name, partial, input) => {
+    const meta = { claudeCode: { toolName: `mcp__tau__${name}` } };
+    const toolCallId = testToolCallId(`claude-${name}`);
+    const { appended, live } = await projectEvents(
+      [
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId,
+          title: `mcp__tau__${name}`,
+          kind: 'other',
+          status: 'pending',
+          rawInput: {},
+          content: [],
+          _meta: meta,
+        },
+        {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          title: `mcp__tau__${name}`,
+          kind: 'other',
+          rawInput: partial,
+          _meta: meta,
+        },
+        {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          title: `mcp__tau__${name}`,
+          kind: 'other',
+          rawInput: input,
+          content: [],
+          _meta: meta,
+        },
+        {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          status: 'completed',
+          rawOutput: JSON.stringify({ status: 'ready' }),
+          _meta: meta,
+        },
+      ] as SessionUpdate[],
+      'claude',
+      undefined,
+      'tau',
+    );
+
+    const rows = inputRows(appended);
+    expect(rows.length).toBeGreaterThan(2);
+    for (const row of rows) {
+      expect(row.toolName).toBe(name);
+      expect(admitToolPart(shownRow(row))).toMatchObject({ demotion: undefined, rendering: { kind: 'tool', name } });
+    }
+    expect(rows.at(-1)).toMatchObject({ content: input, metadata: { tauInternal: { presentation: 'tau-mcp' } } });
+    expect(rows.at(-1)?.metadata?.tauInternal).not.toHaveProperty('inputStreaming');
+    /* Only the refinement that brought the whole input reports its (empty) content as progress. */
+    expect(live.filter((event) => event['type'] === 'tool-output-update')).toHaveLength(1);
+  });
+
+  it('should settle a refused call with the arguments the agent sent', async () => {
+    const meta = { claudeCode: { toolName: 'mcp__tau__screenshot' } };
+    const toolCallId = testToolCallId('claude-alias');
+    const { appended } = await projectEvents(
+      [
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId,
+          title: 'mcp__tau__screenshot',
+          rawInput: {},
+          content: [],
+          _meta: meta,
+        },
+        {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          rawInput: { targetFile: './main.ts' },
+          content: [],
+          _meta: meta,
+        },
+        {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          status: 'failed',
+          rawOutput: [{ type: 'text', text: 'TOOL_INPUT_VALIDATION_FAILED: targetFile must be canonical.' }],
+          _meta: meta,
+        },
+      ] as SessionUpdate[],
+      'claude',
+      undefined,
+      'tau',
+    );
+
+    const rows = inputRows(appended);
+    expect(rows.slice(0, -1).every((row) => row.metadata?.tauInternal?.['inputStreaming'] === true)).toBe(true);
+    expect(rows.at(-1)).toMatchObject({ content: { targetFile: './main.ts' } });
+    expect(rows.at(-1)?.metadata?.tauInternal).not.toHaveProperty('inputStreaming');
+  });
 });
 
 it('should keep a Claude MCP failure’s Tau error code', async () => {

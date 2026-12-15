@@ -20,7 +20,7 @@ import type { ScriptedParityResponse } from '#host/scripted-model.fixture.js';
 import { hostOptions, tools } from '#host/tau-agent-host.fixture.js';
 import type { HostToolInvocation, HostToolResult } from '#waist/ports.js';
 import { testChatId, testMessageId, testRunId, testToolCallId } from '#test/wire-ids.fixture.js';
-import type { RunId } from '#wire/ids.js';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 /** An in-memory log whose appends can be held, so a test can stop a host while a row is being persisted. */
 const holdableLogFile = () => {

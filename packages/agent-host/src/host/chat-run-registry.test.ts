@@ -45,8 +45,9 @@ import {
   testToolCallId,
   testTurnId,
 } from '#test/wire-ids.fixture.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 /** A model call that waits until released, as a call binding at the gateway does. */
 const heldTransport = () => {

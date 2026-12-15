@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { generateMessageId, messageIdSchema, toolCallIdSchema, turnIdOf, turnIdSchema } from '#chat-history-id.js';
+import {
+  generateMessageId,
+  generateRunId,
+  messageIdSchema,
+  runIdSchema,
+  toolCallIdSchema,
+  turnIdOf,
+  turnIdSchema,
+} from '#chat-history-id.js';
 
 /* Every shape history already holds parses, so no stored row is refused for its id; only an empty or over-long one is. */
 const storedShapes = [
@@ -60,5 +68,23 @@ describe('turn ids', () => {
     const messageId = messageIdSchema.parse('msg_PzXoIbKQbuHHjLyNr7YTb');
 
     expect(turnIdOf(messageId)).toBe('msg_PzXoIbKQbuHHjLyNr7YTb');
+  });
+});
+
+describe('run ids', () => {
+  it('should mint a run id under the run prefix that parses as a run id', () => {
+    const runId = generateRunId();
+
+    expect(runId).toMatch(/^run_[\dA-Za-z]{21}$/u);
+    expect(runIdSchema.safeParse(runId).success).toBe(true);
+  });
+
+  /* R6 (operator ruling OQ-B5): a run admitted under the `req_` prefix it once shared with other kinds is no run id. */
+  it.each([
+    ['an earlier run id', 'req_dEqkkdxpPXcHoK4NPXuTK'],
+    ['a short body', 'run_1'],
+    ['a message id', 'msg_PzXoIbKQbuHHjLyNr7YTb'],
+  ])('should refuse %s', (_case, id) => {
+    expect(runIdSchema.safeParse(id).success).toBe(false);
   });
 });

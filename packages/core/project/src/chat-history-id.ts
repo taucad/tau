@@ -1,7 +1,7 @@
 /*
- * The id kinds a chat's history holds (TypeScript policy § 14; branded ids ID2): its messages, its turns and its tool
- * calls. Declared here, beside the chat id kind, because the page's chat libraries and the revisions engine name them
- * and cannot depend on the agent host. `@taucad/agent-host/wire` re-exports them.
+ * The id kinds a chat's history holds (TypeScript policy § 14; branded ids ID2): its messages, its turns, its tool
+ * calls and its runs. Declared here, beside the chat id kind, because the page's chat libraries and the revisions engine
+ * name them and cannot depend on the agent host. `@taucad/agent-host/wire` re-exports them.
  *
  * All three are opaque: any characters, 1 to 8192 of them. A message id is chosen by the client that sends it (the
  * page mints `msg_` and 21 letters or digits, a terminal client a UUID) or minted by the agent host (32 hex digits, or
@@ -11,8 +11,12 @@
  * characters parses. The bound holds a safeguard reminder's id naming a path as long as a path can be, or an answer's
  * id naming hundreds of approval interrupts; a stored id over it is not expected in practice, and such a row is kept
  * opaque and the chat reports RUN_UNREADABLE. Ids Tau mints stay short by construction.
+ *
+ * A run id is strict, `run_` and 21 letters or digits: the agent host's client mints it and only Tau stores it (R6,
+ * operator ruling OQ-B5). A run an earlier build admitted under the `req_` prefix it once shared is no run id; a store
+ * that must keep reading such a record reads it as its own legacy name (`@taucad/revisions`' `LeasedRunName`).
  */
-import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat } from '@taucad/ids';
+import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
 /** The most characters a history id may have: room for every id stored history is expected to hold. */
@@ -97,3 +101,26 @@ export const toolCallIdSchema: IdSchema<ToolCallId> = idSchema(
  * @public
  */
 export const turnIdOf = (messageId: MessageId): TurnId => turnIdSchema.parse(messageId);
+
+/**
+ * One run: the agent's work on one turn, minted by the client that starts it and named by every command about it, the
+ * lease that holds its checkout and the revisions it records.
+ *
+ * @public
+ */
+export type RunId = Id<'RunId'>;
+
+/**
+ * A run id: `run_` and 21 letters or digits.
+ *
+ * @public
+ */
+export const runIdSchema: IdSchema<RunId> = idSchema(prefixedIdFormat({ prefix: idPrefix.run, noun: 'run id' }));
+
+/**
+ * Mint a run id.
+ *
+ * @returns A fresh `run_` id.
+ * @public
+ */
+export const generateRunId = (): RunId => runIdSchema.parse(generatePrefixedId(idPrefix.run));

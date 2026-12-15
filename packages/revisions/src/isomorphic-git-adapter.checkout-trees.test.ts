@@ -190,7 +190,7 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     await expect(new NodeFsProvider(join(root, 'renamed')).exists(recordOf(created.id))).resolves.toBe(true);
   });
 
-  it('should set aside, unlisted and unchanged, a record whose id or branch this build does not read (ID3)', async () => {
+  it('should set aside, unlisted and unchanged, a record that is torn or whose id or branch this build does not read (ID3)', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
     await first.addCheckout!({ branch: revisionBranchName('feature'), from: await first.readRef('main') });
@@ -199,11 +199,15 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     const unreadBranch = JSON.stringify({ id: 'a1b2c3d4e5f60718', branch: 'my branch' });
     await files.writeFile(recordOf('outside'), unreadId);
     await files.writeFile(recordOf('a1b2c3d4e5f60718'), unreadBranch);
+    /* A torn write: one record that is not JSON fails no listing either. */
+    const torn = '{"id":"b1b2c3d4e5f6071';
+    await files.writeFile(recordOf('b1b2c3d4e5f60718'), torn);
 
     const listed = await first.listCheckouts!();
     expect(listed.map((checkout) => String(checkout.branch)).toSorted()).toStrictEqual(['feature', 'main']);
     await expect(files.readFile(recordOf('outside'), 'utf8')).resolves.toBe(unreadId);
     await expect(files.readFile(recordOf('a1b2c3d4e5f60718'), 'utf8')).resolves.toBe(unreadBranch);
+    await expect(files.readFile(recordOf('b1b2c3d4e5f60718'), 'utf8')).resolves.toBe(torn);
   });
 
   it('should keep, unlisted, the record of an owner that rotated and was then renamed (R2 m4)', async () => {

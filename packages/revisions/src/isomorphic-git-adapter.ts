@@ -1041,6 +1041,18 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
 
   type CheckoutRecord = Readonly<{ id: CheckoutId; branch: RevisionBranchName; tree: string; path: string }>;
 
+  /* A record file's fields, or `undefined` for one that is not a JSON object (a torn or foreign write). */
+  const parseStoredRecord = (
+    text: string,
+  ): Readonly<{ id?: unknown; branch?: unknown; tree?: unknown }> | undefined => {
+    try {
+      const value: unknown = JSON.parse(text);
+      return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   /* One record: a placed one (OQ6) when there is one, else one written before it, at its derived path. */
   const readRecordFile = async (id: string): Promise<CheckoutRecord | undefined> => {
     if (checkouts === undefined) {
@@ -1050,16 +1062,12 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       // oxlint-disable-next-line no-await-in-loop -- the placed record first, then the older one.
       if (await gitFiles.exists(path)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        const stored = JSON.parse(await gitFiles.readFile(path, 'utf8')) as Readonly<{
-          id: string;
-          branch: string;
-          tree?: unknown;
-        }>;
-        /* A record whose id is not a checkout id, or whose branch is not a branch name, is not one this build wrote:
-         * it is set aside, unlisted and unchanged, and every other record still reads (ID3). */
-        const id = checkoutIdSchema.safeParse(stored.id);
-        const branch = revisionBranchNameSchema.safeParse(stored.branch);
-        if (!id.success || !branch.success) {
+        const stored = parseStoredRecord(await gitFiles.readFile(path, 'utf8'));
+        /* A record that is not JSON, or whose id is not a checkout id, or whose branch is not a branch name, is not one
+         * this build wrote: it is set aside, unlisted and unchanged, and every other record still reads (ID3). */
+        const id = checkoutIdSchema.safeParse(stored?.id);
+        const branch = revisionBranchNameSchema.safeParse(stored?.branch);
+        if (stored === undefined || !id.success || !branch.success) {
           return undefined;
         }
         const tree = typeof stored.tree === 'string' ? stored.tree : derivedTree(checkouts.projectId, id.data);

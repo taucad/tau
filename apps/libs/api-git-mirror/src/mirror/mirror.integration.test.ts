@@ -44,7 +44,6 @@ import { runRetentionSweep } from '#mirror/retention.js';
 import { R2MirrorSource } from '#mirror/source.js';
 import { PostgresMirrorLedger, copyPendingOnAdvance } from '#mirror/watermark.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
-import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * DM1 end to end on the CI services: the R2 repository store on MinIO's private
@@ -321,9 +320,9 @@ describe('the B2 copier against MinIO with Object Lock and PostgreSQL', () => {
     await ownerDatabase()
       .insert(projectGitLfsObject)
       .values({ projectId, oid, sizeBytes: content.byteLength, finalizedAt });
-    const ours = async (finalizedBefore: Date, exclude: ReadonlySet<ProjectRepositoryId> = new Set()) => {
+    const ours = async (finalizedBefore: Date, exclude: ReadonlySet<string> = new Set()) => {
       const found = await context.ledger.lfsStragglers({ limit: 1000, finalizedBefore, exclude });
-      return found.filter((candidate) => candidate.projectId === projectId);
+      return found.candidates.filter((candidate) => candidate.projectId === projectId);
     };
 
     expect(await ours(new Date(finalizedAt.getTime() - 1))).toStrictEqual([]);

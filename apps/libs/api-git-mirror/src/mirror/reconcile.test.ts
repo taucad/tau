@@ -73,7 +73,9 @@ describe('reconcile', () => {
 
     expect(result.storeAhead).toBe(1);
     expect(h.ledger.row(testRepositoryId('proj_one')).copyPendingSince).toStrictEqual(h.time.now());
-    const [claimed] = await h.ledger.claim({
+    const {
+      candidates: [claimed],
+    } = await h.ledger.claim({
       limit: 4,
       backfillLimit: 2,
       exclude: new Set(),
@@ -176,6 +178,34 @@ describe('reconcile', () => {
       }),
     );
     expect(h.events).toContainEqual(expect.objectContaining({ event: 'tau_mirror.reconcile', failed: 1 }));
+  });
+
+  it('should report a row whose project is not a repository id as a failed repository on every pass', async () => {
+    const { h } = await copied();
+    h.ledger.addStoredRow('bad/a');
+    h.ledger.addStoredRow('bad/b');
+
+    // A page of 2: the first page holds only the two rows set aside, and the cursor still reaches proj_one.
+    const first = await reconcile(h.context, 'active', 2);
+    const second = await reconcile(h.context, 'active', 2);
+
+    expect(first).toMatchObject({ repositories: 1, failed: 2 });
+    expect(second).toMatchObject({ repositories: 1, failed: 2 });
+    expect(total(h.recorded, 'tau.mirror.copy_failures', { stage: 'reconcile', reason: 'other' })).toBe(4);
+    expect(
+      h.events.filter(
+        (event) => event['event'] === 'tau_mirror.reconcile_repository_failed' && event['projectId'] === 'bad/a',
+      ),
+    ).toStrictEqual([
+      {
+        event: 'tau_mirror.reconcile_repository_failed',
+        scope: 'active',
+        projectId: 'bad/a',
+        reason: 'other',
+        error: "projectId 'bad/a' is not a storable identifier",
+      },
+      expect.objectContaining({ projectId: 'bad/a' }),
+    ]);
   });
 
   it('should leave repositories idle for more than 48 hours to the weekly full pass', async () => {

@@ -148,6 +148,75 @@ describe('pollOnce', () => {
   });
 });
 
+describe('pollOnce and rows whose project is not a project repository id', () => {
+  const sooner = (h: ReturnType<typeof harness>) => new Date(h.time.now().getTime() - 60_000);
+
+  it('should fail, count and back off a claimed row it cannot parse, so it never holds a claim slot', async () => {
+    const h = harness();
+    // Four rows an earlier build stored, older than alice's push: they fill the whole claim (concurrency 1 → 4).
+    const stored = ['bad/a', 'bad/b', 'bad/c', 'bad/d'];
+    for (const projectId of stored) {
+      h.ledger.addStoredRow(projectId, { copyPendingSince: sooner(h) });
+    }
+    h.ledger.recordGeneration(alice, h.source.push(alice, h.time.now()).generation);
+    const retry = new Map<string, { failures: number; at: number }>();
+    const single = { concurrency: 1, backfillShare: 0.5 };
+
+    await pollOnce({ context: h.context, ...single }, retry);
+
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(0);
+    expect([...retry.keys()].sort()).toStrictEqual(stored);
+    expect(total(h.recorded, 'tau.mirror.copy_failures', { stage: 'source_read', reason: 'other' })).toBe(4);
+    expect(total(h.recorded, 'tau.mirror.rounds', { outcome: 'failed' })).toBe(4);
+    expect(h.events).toContainEqual({
+      event: 'tau_mirror.round_failed',
+      projectId: 'bad/a',
+      stage: 'source_read',
+      reason: 'other',
+      error: "projectId 'bad/a' is not a storable identifier",
+    });
+
+    // While they back off they are excluded, so the next poll copies alice.
+    await pollOnce({ context: h.context, ...single }, retry);
+
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(1);
+    expect(total(h.recorded, 'tau.mirror.copy_failures', { reason: 'other' })).toBe(4);
+
+    // Once the backoff runs out they are claimed, failed and reported again: visible on every pass.
+    h.time.advance(5 * 60_000);
+    await pollOnce({ context: h.context, ...single }, retry);
+
+    expect(total(h.recorded, 'tau.mirror.copy_failures', { reason: 'other' })).toBe(8);
+    expect(retry.get('bad/a')?.failures).toBe(2);
+  });
+
+  it('should fail and back off an LFS straggler it cannot parse beside the parsed ones', async () => {
+    const h = harness();
+    h.ledger.addStoredRow('bad/late', {
+      copiedGeneration: 1,
+      copyPendingSince: undefined,
+      copiedManifestSha256: 'a'.repeat(64),
+    });
+    h.ledger.lfs.push({
+      projectId: 'bad/late',
+      oid: 'b'.repeat(64),
+      sizeBytes: 1,
+      finalizedAt: sooner(h),
+      copiedAt: undefined,
+    });
+    const retry = new Map<string, { failures: number; at: number }>();
+
+    await pollOnce({ context: h.context, ...options }, retry);
+    await pollOnce({ context: h.context, ...options }, retry);
+
+    expect(retry.get('bad/late')?.failures).toBe(1);
+    expect(
+      h.events.filter((event) => event['event'] === 'tau_mirror.round_failed' && event['projectId'] === 'bad/late'),
+    ).toHaveLength(1);
+    expect(total(h.recorded, 'tau.mirror.rounds', { outcome: 'noop' })).toBe(1);
+  });
+});
+
 describe('pollOnce and LFS finalized after the newest copied generation', () => {
   /*
    * The staging finding (2026-10-24): a 100 MiB object, finalized and reachable,

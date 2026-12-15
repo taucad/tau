@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { buffer } from 'node:stream/consumers';
+import { notStorableProjectId } from '@taucad/api-git-core/project-repository-id';
 import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import { decodeManifest } from '@taucad/api-git-core/store/manifest';
 import type { Manifest } from '@taucad/api-git-core/store/manifest';
@@ -90,11 +91,27 @@ export const runRetentionSweep = async (context: CopierContext, pageSize = 200):
   let swept = 0;
   let failed = 0;
   let after: string | undefined;
+  const fail = (stored: string, error: unknown): void => {
+    const failure = failAt('retention', error);
+    failed += 1;
+    context.metrics.failure(failure.stage, failure.reason);
+    context.report?.({
+      event: 'tau_mirror.sweep_failed',
+      projectId: stored,
+      stage: failure.stage,
+      reason: failure.reason,
+      error: failure.message,
+    });
+  };
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- keyset pages
     const page = await context.ledger.sweepCandidates(floor, pageSize, after);
     if (page.after === undefined) {
       break;
+    }
+    // A row whose project is not a project repository id fails on every sweep, in the words the locator always used.
+    for (const stored of page.setAside) {
+      fail(stored, notStorableProjectId(stored));
     }
     for (const candidate of page.candidates) {
       context.signal?.throwIfAborted();
@@ -103,16 +120,7 @@ export const runRetentionSweep = async (context: CopierContext, pageSize = 200):
         await sweepRepository(context, candidate);
         swept += 1;
       } catch (error) {
-        const failure = failAt('retention', error);
-        failed += 1;
-        context.metrics.failure(failure.stage, failure.reason);
-        context.report?.({
-          event: 'tau_mirror.sweep_failed',
-          projectId: candidate.projectId,
-          stage: failure.stage,
-          reason: failure.reason,
-          error: failure.message,
-        });
+        fail(candidate.projectId, error);
       }
     }
     ({ after } = page);

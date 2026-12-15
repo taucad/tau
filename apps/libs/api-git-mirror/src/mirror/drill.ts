@@ -26,8 +26,9 @@ import {
   snapshotVersions,
 } from '#mirror/snapshots.js';
 import type { CopyIndex, ObjectDigest } from '#mirror/snapshots.js';
-import { candidateColumns, defaultAccount, notTombstoned, toCandidates } from '#mirror/watermark.js';
+import { candidateColumns, defaultAccount, notTombstoned, toCandidateRows } from '#mirror/watermark.js';
 import type { CopyCandidate, PendingLfsObject } from '#mirror/watermark.js';
+import { warnSetAsideRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
@@ -694,7 +695,12 @@ export class PostgresDrillLedger implements DrillLedger {
       )
       .orderBy(sql`random()`)
       .limit(limit);
-    return toCandidates(rows);
+    // A sampled row whose project is not a project repository id is left out of this run's sample, and said so.
+    const { candidates, setAside } = toCandidateRows(rows);
+    for (const stored of setAside) {
+      warnSetAsideRepositoryId(stored, 'drill sample');
+    }
+    return [...candidates];
   }
 
   public async copiedLfsObjects(projectId: ProjectRepositoryId): Promise<PendingLfsObject[]> {

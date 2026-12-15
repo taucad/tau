@@ -11,6 +11,7 @@ import {
 } from '@taucad/api-git-core/store/manifest';
 import type { Manifest, ManifestPack } from '@taucad/api-git-core/store/manifest';
 import type { ObjectSource, RepositoryLocator, StoredObject } from '@taucad/api-git-core/store/port';
+import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type {
   DestinationHead,
@@ -25,6 +26,8 @@ import type { MirrorSource } from '#mirror/source.js';
 import type {
   BacklogReading,
   CandidatePage,
+  CandidateRow,
+  CandidateRows,
   CopyCandidate,
   CopyRecord,
   MirrorLedger,
@@ -334,7 +337,8 @@ export class FakeSource implements MirrorSource {
 const repo = (locator: RepositoryLocator): string => `${locator.ownerId}/${locator.projectId}/`;
 
 type LedgerRow = {
-  projectId: ProjectRepositoryId;
+  /** The project as the column holds it: text a test may set to a value that is not a project repository id. */
+  projectId: CandidateRow['projectId'];
   ownerId: string;
   generation: number;
   copiedGeneration: number;
@@ -345,7 +349,8 @@ type LedgerRow = {
 };
 
 type LfsRow = {
-  projectId: ProjectRepositoryId;
+  /** The project as the column holds it, as on {@link LedgerRow}. */
+  projectId: CandidateRow['projectId'];
   oid: string;
   sizeBytes: number;
   finalizedAt: Date | undefined;
@@ -354,7 +359,7 @@ type LfsRow = {
 
 /** The ledger's SQL rules, in memory. */
 export class FakeLedger implements MirrorLedger {
-  public readonly rows = new Map<ProjectRepositoryId, LedgerRow>();
+  public readonly rows = new Map<string, LedgerRow>();
 
   public readonly lfs: LfsRow[] = [];
 
@@ -384,6 +389,24 @@ export class FakeLedger implements MirrorLedger {
     this.rows.set(locator.projectId, row);
   }
 
+  /**
+   * A row as an earlier build may have stored it, its project any text: what `toCandidateRows` must set aside on its
+   * own when the text is not a project repository id. Pending since now, one generation behind, unless overridden.
+   */
+  public addStoredRow(stored: string, row: Partial<Omit<LedgerRow, 'projectId'>> = {}): void {
+    this.rows.set(stored, {
+      projectId: stored,
+      ownerId: 'user_stored',
+      generation: 1,
+      copiedGeneration: 0,
+      copyPendingSince: this.now(),
+      copyLockedUntil: undefined,
+      copiedManifestSha256: undefined,
+      updatedAt: this.now(),
+      ...row,
+    });
+  }
+
   public addLfsRow(locator: RepositoryLocator, object: { oid: string; sizeBytes: number }, finalizedAt?: Date): void {
     this.lfs.push({
       projectId: locator.projectId,
@@ -404,8 +427,8 @@ export class FakeLedger implements MirrorLedger {
   public async claim(args: {
     limit: number;
     backfillLimit: number;
-    exclude: ReadonlySet<ProjectRepositoryId>;
-  }): Promise<CopyCandidate[]> {
+    exclude: ReadonlySet<string>;
+  }): Promise<CandidateRows> {
     const rows = [...this.rows.values()].filter((row) => !args.exclude.has(row.projectId));
     const steady = rows
       .filter((row) => row.copyPendingSince !== undefined)
@@ -416,38 +439,39 @@ export class FakeLedger implements MirrorLedger {
       .filter((row) => row.copyPendingSince === undefined && row.generation > row.copiedGeneration)
       .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime())
       .slice(0, Math.max(0, room));
-    return [...steady, ...backfill].map((row) => this.toCandidate(row));
+    return this.parse([...steady, ...backfill]);
   }
 
   public async candidate(projectId: ProjectRepositoryId): Promise<CopyCandidate | undefined> {
     const row = this.rows.get(projectId);
-    return row === undefined ? undefined : this.toCandidate(row);
+    return row === undefined ? undefined : this.parse([row]).candidates[0];
   }
 
   public async lfsStragglers(args: {
     limit: number;
     finalizedBefore: Date;
-    exclude: ReadonlySet<ProjectRepositoryId>;
-  }): Promise<CopyCandidate[]> {
-    return [...this.rows.values()]
-      .filter(
-        (row) =>
-          row.copiedGeneration > 0 &&
-          row.generation <= row.copiedGeneration &&
-          row.copyPendingSince === undefined &&
-          !this.tombstones.has(row.ownerId) &&
-          !args.exclude.has(row.projectId) &&
-          this.lfs.some(
-            (object) =>
-              object.projectId === row.projectId &&
-              object.copiedAt === undefined &&
-              object.finalizedAt !== undefined &&
-              object.finalizedAt <= args.finalizedBefore,
-          ),
-      )
-      .sort((left, right) => (left.projectId < right.projectId ? -1 : 1))
-      .slice(0, args.limit)
-      .map((row) => this.toCandidate(row));
+    exclude: ReadonlySet<string>;
+  }): Promise<CandidateRows> {
+    return this.parse(
+      [...this.rows.values()]
+        .filter(
+          (row) =>
+            row.copiedGeneration > 0 &&
+            row.generation <= row.copiedGeneration &&
+            row.copyPendingSince === undefined &&
+            !this.tombstones.has(row.ownerId) &&
+            !args.exclude.has(row.projectId) &&
+            this.lfs.some(
+              (object) =>
+                object.projectId === row.projectId &&
+                object.copiedAt === undefined &&
+                object.finalizedAt !== undefined &&
+                object.finalizedAt <= args.finalizedBefore,
+            ),
+        )
+        .sort((left, right) => (left.projectId < right.projectId ? -1 : 1))
+        .slice(0, args.limit),
+    );
   }
 
   public async tombstone(ownerId: string): Promise<TombstonedOwner | undefined> {
@@ -581,15 +605,27 @@ export class FakeLedger implements MirrorLedger {
     };
   }
 
-  private page(rows: readonly LedgerRow[]): CandidatePage {
-    return { candidates: rows.map((row) => this.toCandidate(row)), after: rows.at(-1)?.projectId };
+  /** Each row parsed on its own, as `toCandidateRows` parses Postgres rows. */
+  private parse(rows: readonly LedgerRow[]): CandidateRows {
+    const candidates: CopyCandidate[] = [];
+    const setAside: string[] = [];
+    for (const row of rows) {
+      const parsed = projectRepositoryIdSchema.safeParse(row.projectId);
+      if (parsed.success) {
+        candidates.push({
+          ...row,
+          projectId: parsed.data,
+          phase: row.copyPendingSince === undefined ? 'backfill' : 'steady',
+        });
+      } else {
+        setAside.push(row.projectId);
+      }
+    }
+    return { candidates, setAside };
   }
 
-  private toCandidate(row: LedgerRow): CopyCandidate {
-    return {
-      ...row,
-      phase: row.copyPendingSince === undefined ? 'backfill' : 'steady',
-    };
+  private page(rows: readonly LedgerRow[]): CandidatePage {
+    return { ...this.parse(rows), after: rows.at(-1)?.projectId };
   }
 }
 

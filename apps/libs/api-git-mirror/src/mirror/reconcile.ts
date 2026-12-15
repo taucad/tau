@@ -1,3 +1,4 @@
+import { notStorableProjectId } from '@taucad/api-git-core/project-repository-id';
 import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import { indexKeyFor } from '@taucad/api-git-core/store/manifest';
 import type { RepositoryLocator } from '@taucad/api-git-core/store/port';
@@ -250,11 +251,27 @@ export const reconcile = async (
   };
   const since = scope === 'active' ? new Date(at.getTime() - hours(48)) : undefined;
   let after: string | undefined;
+  const failed = (stored: string, error: unknown): void => {
+    tally.failed += 1;
+    const reason = reasonOf(error);
+    context.metrics.failure('reconcile', reason);
+    context.report?.({
+      event: 'tau_mirror.reconcile_repository_failed',
+      scope,
+      projectId: stored,
+      reason,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  };
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- keyset pages
     const page = await context.ledger.reconcileCandidates(since, pageSize, after);
     if (page.after === undefined) {
       break;
+    }
+    // A row whose project is not a project repository id fails on every pass, in the words the locator always used.
+    for (const stored of page.setAside) {
+      failed(stored, notStorableProjectId(stored));
     }
     for (const candidate of page.candidates) {
       context.signal?.throwIfAborted();
@@ -263,16 +280,7 @@ export const reconcile = async (
         await reconcileRepository(context, candidate, scope, tally);
       } catch (error) {
         context.signal?.throwIfAborted();
-        tally.failed += 1;
-        const reason = reasonOf(error);
-        context.metrics.failure('reconcile', reason);
-        context.report?.({
-          event: 'tau_mirror.reconcile_repository_failed',
-          scope,
-          projectId: candidate.projectId,
-          reason,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        failed(candidate.projectId, error);
       }
     }
     ({ after } = page);

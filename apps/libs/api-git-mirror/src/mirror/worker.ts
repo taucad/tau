@@ -1,10 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { copyRepository, markTombstonedOwners, retentionClock } from '#mirror/copier.js';
+import { copyRepository, markTombstonedOwners, retentionClock, setAsideRound } from '#mirror/copier.js';
 import type { CopierContext } from '#mirror/copier.js';
 import { reconcile } from '#mirror/reconcile.js';
 import { runRetentionSweep } from '#mirror/retention.js';
 import type { CopyCandidate } from '#mirror/watermark.js';
-import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * The long-running `tau-mirror` loop (W13 B4): every poll it probes the copy,
@@ -114,7 +113,7 @@ const probeDestination = async (context: CopierContext, state: ProbeState): Prom
 // oxlint-disable-next-line max-params -- the worker's state across polls, each optional for a single poll
 export const pollOnce = async (
   options: Pick<WorkerOptions, 'context' | 'concurrency' | 'backfillShare'>,
-  retry = new Map<ProjectRepositoryId, { failures: number; at: number }>(),
+  retry = new Map<string, { failures: number; at: number }>(),
   pollMilliseconds = 10_000,
   probe?: ProbeState,
 ): Promise<boolean> => {
@@ -132,18 +131,36 @@ export const pollOnce = async (
       backfillLimit: Math.max(1, Math.floor(limit * options.backfillShare)),
       exclude: waiting,
     });
+    const claimedRows = claimed.candidates.length + claimed.setAside.length;
     // Caught-up repositories holding LFS finalized after their last push take what room is left.
     const late =
-      claimed.length >= limit
-        ? []
+      claimedRows >= limit
+        ? { candidates: [], setAside: [] }
         : await context.ledger.lfsStragglers({
-            limit: limit - claimed.length,
+            limit: limit - claimedRows,
             finalizedBefore: new Date(now - lateLfsGraceMilliseconds),
-            exclude: new Set([...waiting, ...claimed.map((candidate) => candidate.projectId)]),
+            exclude: new Set([
+              ...waiting,
+              ...claimed.setAside,
+              ...claimed.candidates.map((candidate) => candidate.projectId),
+            ]),
           });
-    const candidates = [...claimed, ...late];
-    if (candidates.length === 0) {
+    const candidates = [...claimed.candidates, ...late.candidates];
+    const setAside = [...claimed.setAside, ...late.setAside];
+    if (candidates.length === 0 && setAside.length === 0) {
       context.metrics.round('noop');
+    }
+    /** A failed round backs its row off, keyed by the project as the database holds it, so `exclude` skips it. */
+    const backOff = (stored: string): void => {
+      const failures = (retry.get(stored)?.failures ?? 0) + 1;
+      retry.set(stored, {
+        failures,
+        at: now + backoffMilliseconds(failures, pollMilliseconds),
+      });
+    };
+    for (const stored of setAside) {
+      setAsideRound(context, stored);
+      backOff(stored);
     }
     await runPool(candidates, options.concurrency, async (candidate) => {
       const result = await copyRepository(context, candidate);
@@ -152,11 +169,7 @@ export const pollOnce = async (
           // The copy refused a write: probe again next poll rather than trust a standing probe.
           probeState.checkedAt = undefined;
         }
-        const failures = (retry.get(candidate.projectId)?.failures ?? 0) + 1;
-        retry.set(candidate.projectId, {
-          failures,
-          at: now + backoffMilliseconds(failures, pollMilliseconds),
-        });
+        backOff(candidate.projectId);
       } else {
         retry.delete(candidate.projectId);
       }
@@ -254,7 +267,7 @@ export const runMirrorWorker = async (options: WorkerOptions): Promise<void> => 
     // Detached on purpose: the drill streams for minutes and must not hold up a copy poll.
     drilling = running();
   };
-  const retry = new Map<ProjectRepositoryId, { failures: number; at: number }>();
+  const retry = new Map<string, { failures: number; at: number }>();
   const probe: ProbeState = { up: false, checkedAt: undefined };
   let downPolls = 0;
   while (!signal.aborted) {

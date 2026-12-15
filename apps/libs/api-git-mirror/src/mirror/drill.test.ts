@@ -14,6 +14,7 @@ import { MirrorMetrics } from '#mirror/metrics.js';
 import { harness, last, recordingMeter, total } from '#mirror/mirror.fixture.js';
 import type { Harness } from '#mirror/mirror.fixture.js';
 import type { CopyCandidate, PendingLfsObject } from '#mirror/watermark.js';
+import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
@@ -35,7 +36,11 @@ class FakeDrillLedger implements DrillLedger {
     const rows = [...this.h.ledger.rows.values()].filter(
       (row) => row.copiedGeneration > 0 && row.copiedManifestSha256 !== undefined,
     );
-    return Promise.all(rows.slice(0, limit).map(async (row) => (await this.h.ledger.candidate(row.projectId))!));
+    return Promise.all(
+      rows
+        .slice(0, limit)
+        .map(async (row) => (await this.h.ledger.candidate(projectRepositoryIdSchema.parse(row.projectId)))!),
+    );
   }
 
   public async copiedLfsObjects(projectId: string): Promise<PendingLfsObject[]> {

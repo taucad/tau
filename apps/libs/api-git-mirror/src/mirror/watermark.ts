@@ -8,7 +8,7 @@ import {
   projectGitLfsObject,
   storageTombstone,
 } from '@taucad/api-database/schema';
-import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import { parseStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
@@ -46,11 +46,21 @@ export type CopyCandidate = {
 };
 
 /**
+ * Candidates as the ledger read them. `setAside` holds, as the database holds them, the projects of rows that are not
+ * project repository ids: each one is still a row the pass met, which the caller reports and counts as it always
+ * reported a row the locator refused (a failed round that backs off, a failed reconcile, a failed sweep), so a bad row
+ * is never silently dropped and never takes a claim slot for free.
+ */
+export type CandidateRows = {
+  readonly candidates: readonly CopyCandidate[];
+  readonly setAside: readonly string[];
+};
+
+/**
  * One keyset page of candidates. `after` is the last row's project as the database holds it, whether or not it
  * parsed, so a page whose rows were all set aside still moves the cursor past them (`undefined`: no more rows).
  */
-export type CandidatePage = {
-  readonly candidates: readonly CopyCandidate[];
+export type CandidatePage = CandidateRows & {
   readonly after: string | undefined;
 };
 
@@ -89,11 +99,7 @@ export type MirrorLedger = {
    * Up to `limit` repositories behind the copy: steady rows oldest pending first,
    * then backfill rows most recently active first, at most `backfillLimit` of them.
    */
-  claim(args: {
-    limit: number;
-    backfillLimit: number;
-    exclude: ReadonlySet<ProjectRepositoryId>;
-  }): Promise<CopyCandidate[]>;
+  claim(args: { limit: number; backfillLimit: number; exclude: ReadonlySet<string> }): Promise<CandidateRows>;
   /** One repository's row, or `undefined` when it has none (the project was deleted). */
   candidate(projectId: ProjectRepositoryId): Promise<CopyCandidate | undefined>;
   /** The owner's `storage_tombstone` row, if any: its locks are never extended again (W13 B6). */
@@ -106,11 +112,7 @@ export type MirrorLedger = {
    * 100 MiB finding, 2026-10-24). Erased owners and owner-supplied accounts are
    * never returned.
    */
-  lfsStragglers(args: {
-    limit: number;
-    finalizedBefore: Date;
-    exclude: ReadonlySet<ProjectRepositoryId>;
-  }): Promise<CopyCandidate[]>;
+  lfsStragglers(args: { limit: number; finalizedBefore: Date; exclude: ReadonlySet<string> }): Promise<CandidateRows>;
   /** Finalized, uncopied LFS objects of a project finalized at or before `finalizedBy`, oid order, after `after`. */
   pendingLfs(
     projectId: ProjectRepositoryId,
@@ -162,14 +164,14 @@ export type CandidateRow = {
 };
 
 /**
- * One row as a candidate, its project parsed on its own: a row whose project is not a project repository id is set
- * aside (warned) and the rest are copied.
+ * One row as a candidate, its project parsed on its own (silently: the caller reports a row set aside in its own
+ * pass's words).
  *
  * @param row - The row as the database returned it.
- * @returns The candidate, or `undefined` for a row set aside.
+ * @returns The candidate, or `undefined` for a row whose project is not a project repository id.
  */
 export const toCandidate = (row: CandidateRow): CopyCandidate | undefined => {
-  const projectId = readStoredRepositoryId(row.projectId, 'mirror candidate');
+  const projectId = parseStoredRepositoryId(row.projectId);
   return projectId === undefined
     ? undefined
     : {
@@ -185,25 +187,33 @@ export const toCandidate = (row: CandidateRow): CopyCandidate | undefined => {
 };
 
 /**
- * Rows as candidates, each set aside on its own (`toCandidate`).
+ * Rows as candidates, each parsed on its own (`toCandidate`); the rest are set aside with their stored text.
  *
  * @param rows - The rows as the database returned them.
- * @returns The candidates whose projects parsed, in row order.
+ * @returns The candidates whose projects parsed and the projects that did not, each in row order.
  */
-export const toCandidates = (rows: readonly CandidateRow[]): CopyCandidate[] =>
-  rows.flatMap((row) => {
+export const toCandidateRows = (rows: readonly CandidateRow[]): CandidateRows => {
+  const candidates: CopyCandidate[] = [];
+  const setAside: string[] = [];
+  for (const row of rows) {
     const candidate = toCandidate(row);
-    return candidate === undefined ? [] : [candidate];
-  });
+    if (candidate === undefined) {
+      setAside.push(row.projectId);
+    } else {
+      candidates.push(candidate);
+    }
+  }
+  return { candidates, setAside };
+};
 
 /**
- * One keyset page: its candidates, and the cursor past its last row.
+ * One keyset page: its candidates, the projects set aside, and the cursor past its last row.
  *
  * @param rows - The page's rows, in project order.
  * @returns The page.
  */
 export const toCandidatePage = (rows: readonly CandidateRow[]): CandidatePage => ({
-  candidates: toCandidates(rows),
+  ...toCandidateRows(rows),
   after: rows.at(-1)?.projectId,
 });
 
@@ -219,8 +229,8 @@ export class PostgresMirrorLedger implements MirrorLedger {
   public async claim(args: {
     limit: number;
     backfillLimit: number;
-    exclude: ReadonlySet<ProjectRepositoryId>;
-  }): Promise<CopyCandidate[]> {
+    exclude: ReadonlySet<string>;
+  }): Promise<CandidateRows> {
     /*
      * No row lock is held across a round: a round streams objects for longer than
      * the role's idle-in-transaction timeout. Two copiers are safe anyway, because
@@ -254,7 +264,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
             )
             .orderBy(desc(projectGit.updatedAt))
             .limit(room);
-    return toCandidates([...steady, ...backfill]);
+    return toCandidateRows([...steady, ...backfill]);
   }
 
   public async candidate(projectId: ProjectRepositoryId): Promise<CopyCandidate | undefined> {
@@ -270,8 +280,8 @@ export class PostgresMirrorLedger implements MirrorLedger {
   public async lfsStragglers(args: {
     limit: number;
     finalizedBefore: Date;
-    exclude: ReadonlySet<ProjectRepositoryId>;
-  }): Promise<CopyCandidate[]> {
+    exclude: ReadonlySet<string>;
+  }): Promise<CandidateRows> {
     const excluded = [...args.exclude];
     // The partial index `project_git_lfs_object_copy_pending_idx` serves the `exists`.
     const pendingLfs = sql`exists (select 1 from ${projectGitLfsObject} where ${projectGitLfsObject.projectId} = ${projectGit.projectId} and ${projectGitLfsObject.copiedAt} is null and ${projectGitLfsObject.finalizedAt} is not null and ${projectGitLfsObject.finalizedAt} <= ${args.finalizedBefore.toISOString()}::timestamptz)`;
@@ -296,7 +306,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
       )
       .orderBy(asc(projectGit.projectId))
       .limit(args.limit);
-    return toCandidates(rows);
+    return toCandidateRows(rows);
   }
 
   public async tombstone(ownerId: string): Promise<TombstonedOwner | undefined> {

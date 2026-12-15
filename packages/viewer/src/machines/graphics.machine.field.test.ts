@@ -1,9 +1,10 @@
+/* eslint-disable @typescript-eslint/naming-convention -- WGSL slot names (`m_radius`) are snake_case. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor } from 'xstate';
 import type { KnownArtifact } from '@taucad/runtime';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
-import { graphicsMachine, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+import { graphicsMachine, selectFieldPreview, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
 
@@ -100,5 +101,28 @@ describe('graphics field clock', () => {
     actor.send({ type: 'fieldPresented', key: 'second', time: { default: 1 } });
     actor.send({ type: 'clearArtifact' });
     expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+  });
+});
+
+describe('graphics field preview (uniform preview lane)', () => {
+  it('should hold a drag sample for the field on screen only, and drop it for the next artifact', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'other', values: { m_radius: 3 } } });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
+
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'first', values: { m_radius: 3 } } });
+    expect(selectFieldPreview(actor.getSnapshot())).toEqual({ key: 'first', values: { m_radius: 3 } });
+    // The committed artifact that ends the drag carries the values; the preview of the previous one ends.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
+
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'second', values: { m_radius: 4 } } });
+    actor.send({ type: 'fieldPreviewSampled', preview: undefined });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
+
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'drawing', values: { m_radius: 4 } } });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
   });
 });

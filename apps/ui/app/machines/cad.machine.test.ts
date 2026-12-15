@@ -6,6 +6,7 @@ import { createActor, setup, waitFor } from 'xstate';
 import type { AnyActorRef } from 'xstate';
 import type { AnyRuntimeDefinition, Evaluation, KernelIssue, Rendering, RuntimeContentInput } from '@taucad/runtime';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
+import { createFieldRender } from '@taucad/field-core';
 import { defineKernel, createKernelSuccess } from '@taucad/runtime/kernel';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
@@ -22,6 +23,7 @@ import {
   disposeCadRuntime,
   selectCadEvaluateOptions,
   selectCadFailureIssues,
+  selectCadFieldPreview,
 } from '#machines/cad.machine.js';
 import type { CadContext } from '#machines/cad.machine.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
@@ -1105,6 +1107,92 @@ describe('cadMachine after its runtime worker’s code failed to load', () => {
 
     expect(f.actor.getSnapshot().value).toBe('idle');
     expect(f.client.terminate).not.toHaveBeenCalled();
+    f.actor.stop();
+  });
+});
+
+describe('cadMachine uniform preview of a field (parameter-record policy rule 6)', () => {
+  /** The sphere field's one slot, a WGSL name. */
+  const radiusSlot = 'm_radius';
+  const sphere = (radius: number) =>
+    createFieldRender({
+      code: 'var<private> m_radius: f32;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_radius; }',
+      entries: { field: 'm_field' },
+      uniforms: [{ name: 'm_radius', type: 'f32', pointer: '/radius', value: radius }],
+      bounds: { min: [-20, -20, -20], max: [20, 20, 20] },
+      part: { id: 'sphere', name: 'Sphere' },
+    }).content;
+
+  /** The mock document's rendering, drawn as a sphere field of `radius`. */
+  const sphereRendering = (f: ReturnType<typeof fixture>, radius: number): Rendering => {
+    const { rendering: base } = f.runtime;
+    if (!base.success) {
+      throw new Error('The mock document renders successfully.');
+    }
+    return {
+      ...base,
+      hash: `sphere-${radius}`,
+      artifact: { mimeType: 'model/vnd.tau.field+json', content: sphere(radius) },
+    };
+  };
+
+  /** A unit whose committed rendering is a sphere field of `radius`, settled and idle. */
+  const onField = async (radius = 10) => {
+    const f = await opened(fixture());
+    await waitFor(f.actor, (snapshot) => snapshot.value === 'idle');
+    const committed = sphereRendering(f, radius);
+    f.runtime.emitRendered(committed);
+    expect(f.actor.getSnapshot().context.rendering).toBe(committed);
+    vi.mocked(f.runtime.document.update).mockClear();
+    return f;
+  };
+
+  it('should write a drag sample to the field’s uniforms with no kernel run, until the commit’s rendering', async () => {
+    const f = await onField();
+    f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toEqual({ hash: 'sphere-10', values: { [radiusSlot]: 12 } });
+    f.actor.send({ type: 'scrubParameters', parameters: { radius: 14 } });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())?.values).toEqual({ [radiusSlot]: 14 });
+    expect(f.actor.getSnapshot().value).toBe('idle');
+    expect(f.runtime.document.update).not.toHaveBeenCalled();
+
+    // The release commits through the ordinary staged write; the preview stays on screen until its rendering lands.
+    const stage = { 'main.params.json': new Uint8Array([1]) };
+    f.actor.send({ type: 'commitParameters', stage });
+    await vi.waitFor(() => {
+      expect(f.runtime.document.update).toHaveBeenCalledWith({ stage });
+    });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeDefined();
+    f.runtime.emitRendered(sphereRendering(f, 14));
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeUndefined();
+    f.actor.stop();
+  });
+
+  it('should end a drag that was not committed without rendering the committed values again', async () => {
+    const f = await onField();
+    f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
+    f.actor.send({ type: 'restoreParameters' });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeUndefined();
+    expect(f.actor.getSnapshot().value).toBe('idle');
+    expect(f.runtime.document.update).not.toHaveBeenCalled();
+    f.actor.stop();
+  });
+
+  it('should send a parameter with no slot, or unit-bearing text, down the transient lane', async () => {
+    const f = await onField();
+    f.actor.send({ type: 'scrubParameters', parameters: { segments: 3 } });
+    await vi.waitFor(() => {
+      expect(f.runtime.document.update).toHaveBeenCalledWith({ parameters: { segments: 3 }, transient: true });
+    });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeUndefined();
+    await waitFor(f.actor, (snapshot) => snapshot.value === 'idle');
+
+    vi.mocked(f.runtime.document.update).mockClear();
+    f.actor.send({ type: 'scrubParameters', parameters: { radius: '20 in' } });
+    await vi.waitFor(() => {
+      expect(f.runtime.document.update).toHaveBeenCalledWith({ parameters: { radius: '20 in' }, transient: true });
+    });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeUndefined();
     f.actor.stop();
   });
 });

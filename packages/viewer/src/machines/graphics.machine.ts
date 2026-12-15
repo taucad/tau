@@ -57,6 +57,7 @@ import type {
 import { kinematicsMachine } from '#machines/kinematics.machine.js';
 import { fieldClockMachine } from '#machines/field-clock.machine.js';
 import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
+import type { FieldUniformValue } from '@taucad/field-core';
 import { canvasMachine } from '#machines/canvas.machine.js';
 import { framingMachine } from '#machines/framing.machine.js';
 import type { FramingEvent, FramingPendingPose } from '#machines/framing.machine.js';
@@ -91,6 +92,13 @@ export type ModelInteractionRef = ActorRefFrom<typeof modelInteractionMachine>;
  * @public
  */
 export type KinematicsRef = ActorRefFrom<typeof kinematicsMachine>;
+
+/**
+ * A uniform preview of one field artifact: its key and every slot's value, already scaled.
+ *
+ * @public
+ */
+export type FieldPreview = Readonly<{ key: string; values: Readonly<Record<string, FieldUniformValue>> }>;
 
 /**
  * Actor reference for the camera spawned by a graphics actor: the view's camera, whose lifetime is the graphics
@@ -505,6 +513,11 @@ export interface GraphicsContext {
    * pipeline is ready, so the presented geometry is this key, not `artifactKey`, until the field mesh reports it.
    */
   fieldPresentedKey?: string;
+  /**
+   * A drag sample's slot values for the field artifact `key` (uniform preview lane): written to its uniforms with no
+   * kernel run, never persisted, ended by the next artifact or by the host.
+   */
+  fieldPreview?: FieldPreview;
 }
 
 // Event types
@@ -742,6 +755,8 @@ export type GraphicsEvent =
   /** The field mesh shows the field of the artifact with this key (a new module swapped in, or a same-module adopt). */
   /** The field on screen drew this artifact (`key`) with this clock, or none. */
   | { type: 'fieldPresented'; key?: string; time?: FieldClockDeclaration }
+  /** The host's preview of the field artifact on screen during a drag, or `undefined` when the drag ended. */
+  | { type: 'fieldPreviewSampled'; preview: FieldPreview | undefined }
   // Model/component interaction events
   | {
       type: 'loadModelComponentManifest';
@@ -940,6 +955,7 @@ export const graphicsEventTypes = [
   'gltfPresentationMeasured',
   'gltfFirstFrame',
   'fieldPresented',
+  'fieldPreviewSampled',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
@@ -2256,6 +2272,7 @@ const graphicsMachineDefinition = setup({
               artifactKey: '',
               artifactSourceFile: undefined,
               fieldPresentedKey: undefined,
+              fieldPreview: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
               presentedManifest: undefined,
@@ -2320,6 +2337,8 @@ const graphicsMachineDefinition = setup({
               artifactSourceFile: event.sourceFile,
               fieldPresentedKey:
                 event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
+              // A preview belongs to the artifact it sampled; the committed one that ends a drag carries its values.
+              fieldPreview: context.fieldPreview?.key === event.hash ? context.fieldPreview : undefined,
               gltfPresentation:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? withGltfPresentationPhase(
@@ -2356,6 +2375,15 @@ const graphicsMachineDefinition = setup({
           return event.key === undefined || context.fieldPresentedKey === event.key
             ? {}
             : { context: { fieldPresentedKey: event.key } };
+        },
+        fieldPreviewSampled: ({ context, event }) => {
+          const isField = context.artifact?.mimeType === 'model/vnd.tau.field+json';
+          if (event.preview === undefined) {
+            return context.fieldPreview === undefined ? {} : { context: { fieldPreview: undefined } };
+          }
+          return isField && event.preview.key === context.artifactKey
+            ? { context: { fieldPreview: event.preview } }
+            : {};
         },
         presentationHostAttached: ({ context, event }, enq) => {
           enq.sendTo(context.presentationRef, { type: 'hostAttached', hostId: event.hostId, host: event.host });
@@ -3254,6 +3282,16 @@ const checkedGraphicsMachineDefinition: MatchingDefinition<typeof graphicsMachin
  * @public
  */
 export const graphicsMachine = checkedGraphicsMachineDefinition as unknown as GraphicsMachine;
+
+/**
+ * The uniform preview of the field on screen, or `undefined` outside a drag.
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The preview.
+ * @public
+ */
+export const selectFieldPreview = (snapshot: GraphicsSnapshot): FieldPreview | undefined =>
+  snapshot.context.fieldPreview;
 
 /**
  * Selects the key of the geometry currently on screen, falling back to the artifact key before any GLTF has been presented.

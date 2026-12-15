@@ -30,7 +30,7 @@ import {
   WebGPURenderer,
 } from 'three/webgpu';
 import { mrt, normalView, output, pass, screenUV, vec4 } from 'three/tsl';
-import { createFieldProgram } from '@taucad/field-core';
+import { createFieldProgram, planFieldPreview } from '@taucad/field-core';
 import type { FieldProgram } from '@taucad/field-core';
 import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-sampling.js';
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
@@ -558,6 +558,51 @@ describe('the field presenter lifecycle', () => {
 
     expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
+  });
+
+  it('should preview a drag on uniforms with no module or pipeline, and commit to the same pixels', async () => {
+    const camera = createPerspective();
+    const committed = bracketProgram();
+    presenter.adopt(committed);
+    stage.render(camera);
+    const atRest = await stage.readLinear();
+    const before = { ...stage.counts };
+
+    // A drag of Width from 60 to 80 mm: one planned sample per frame, each a uniform write.
+    let last: Readonly<Record<string, unknown>> = {};
+    for (let width = 62; width <= 80; width += 2) {
+      const plan = planFieldPreview(committed, { '/width': width });
+      if (plan.lane !== 'uniforms') {
+        throw new Error(`Width took the ${plan.lane} lane`);
+      }
+      presenter.writeValues(plan.values);
+      stage.render(camera);
+      last = plan.values;
+    }
+    expect(last).toMatchObject({ m_width: 80 });
+    const preview = {
+      linear: await stage.readLinear(),
+      depth: await stage.readDepth(),
+      normal: await stage.readNormal(),
+    };
+
+    // The release commits; the committed artifact returns with the same module hash and is adopted in place.
+    presenter.adopt(bracketProgram({ width: 80 }));
+    stage.render(camera);
+    expect(countDifferent(await stage.readLinear(), preview.linear)).toBe(0);
+    expect(countDifferent(await stage.readDepth(), preview.depth)).toBe(0);
+    expect([...(await stage.readNormal())]).toEqual([...preview.normal]);
+
+    // A drag that is not committed writes the committed values back.
+    presenter.writeValues(committed.uniforms.values);
+    stage.render(camera);
+    expect(countDifferent(await stage.readLinear(), atRest)).toBe(0);
+    await (
+      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
+    ).device.queue.onSubmittedWorkDone();
+    expect(stage.counts).toEqual(before);
+    expect(stage.errors).toEqual([]);
+    presenter.adopt(committed);
   });
 
   it('should refuse a program with another module hash', () => {

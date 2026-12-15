@@ -4,11 +4,14 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useSelector } from '@xstate/react';
 import { readFieldProgram } from '@taucad/runtime';
 import type { FieldArtifact } from '@taucad/runtime';
+import type { FieldProgram } from '@taucad/field-core';
 import { createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
 import type { FieldShaderCheck, FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
-import { useFieldClockRef, useGraphics } from '#hooks/use-graphics.jsx';
+import { useFieldClockRef, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import { selectFieldPreview } from '#machines/graphics.machine.js';
+import { fieldValuesOnScreen } from '#graphics/three/react/field-mesh.utils.js';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
 
@@ -118,11 +121,14 @@ export function FieldMesh({
   // A committed artifact with the same module only writes uniforms; the next frame draws it and reports it presented,
   // with its clock.
   const unreported = useRef<Readonly<{ key?: string; time?: FieldClockDeclaration }> | undefined>(undefined);
+  // The program the presenter on screen last adopted: its committed values, while another module is requested.
+  const adopted = useRef<FieldProgram | undefined>(undefined);
   useLayoutEffect(() => {
     if (presenter?.moduleHash !== program.module.hash) {
       return;
     }
     presenter.adopt(program);
+    adopted.current = program;
     const { time } = program;
     unreported.current = {
       ...(artifactKey === undefined ? {} : { key: artifactKey }),
@@ -132,6 +138,27 @@ export function FieldMesh({
     };
     invalidate();
   }, [presenter, program, artifactKey, invalidate]);
+
+  // A drag sample of this artifact writes its slots: no kernel run, shader or pipeline (uniform preview lane). When the
+  // drag ends without a commit, the committed values return, also to a presenter kept while another module compiles.
+  const preview = useGraphicsSelector(selectFieldPreview);
+  useLayoutEffect(() => {
+    if (presenter === undefined) {
+      return;
+    }
+    const values = fieldValuesOnScreen({
+      moduleHash: presenter.moduleHash,
+      program,
+      adopted: adopted.current,
+      preview,
+      artifactKey,
+    });
+    if (values === undefined) {
+      return;
+    }
+    presenter.writeValues(values);
+    invalidate();
+  }, [presenter, program, preview, artifactKey, invalidate]);
 
   useFieldClockFrames(clockRef, presenter, gl.domElement);
 

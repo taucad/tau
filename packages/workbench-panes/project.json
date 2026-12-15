@@ -25,9 +25,16 @@
         "description": "Chromium suites for the panes' selector-driven styles under real Dockview layouts. Named test:e2e so `nx affected -t test:e2e` selects them on the CI lane that installs Chromium. Each Vitest Browser config is its own task (dependsOn), so one failing config does not hide the others' results."
       }
     },
-    "test:e2e:shadow": {
+    "test:e2e:queue": {
       "executor": "nx:noop",
       "dependsOn": ["test:e2e:panes"],
+      "metadata": {
+        "description": "The merge-queue e2e ratchet: the suites of this project that gate the merge queue. ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A shadow row (test:e2e:shadow) joins once the flake ledger counts 100 consecutive passing runs (CI flake quarantine blueprint FQ-13), and never moves back. Running this target runs them all."
+      }
+    },
+    "test:e2e:shadow": {
+      "executor": "nx:noop",
+      "dependsOn": [],
       "metadata": {
         "description": "The shadow rows of this project (testing policy § 16.6): suites on probation for this project's test:e2e:queue, which the first promotion creates. main-e2e.yml (ring 1) runs each one as its own non-gating row after every push to main whenever this project is affected, and e2e-nightly.yml does not run them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4. They open no chat, so they capture no chat log."
       }

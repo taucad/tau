@@ -14,6 +14,7 @@ const baseConfig: UserConfig = {
     'src/stl/index.ts',
     'src/sysml/index.ts',
     'src/usd/index.ts',
+    'src/wgsl/index.ts',
   ],
   sourcemap: false,
   clean: true,

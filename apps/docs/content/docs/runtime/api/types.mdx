@@ -165,7 +165,9 @@ Node hosts persist batches through `openTelemetryFileSink()`, a non-blocking `Te
 
 <auto-type-table path='./props/types.ts' name='KnownArtifact' />
 
-`Artifact` accepts open MIME types with text or bytes. `asKnownArtifact` narrows GLB and SVG; others remain valid. `ExportOutput` carries a nonempty ordered `ExportFile` tuple; `RenderOutput` carries one artifact whose MIME type matches the selected declaration.
+`Artifact` accepts open MIME types with text or bytes. `asKnownArtifact` narrows GLB, SVG and field programs; others remain valid. `ExportOutput` carries a nonempty ordered `ExportFile` tuple; `RenderOutput` carries one artifact whose MIME type matches the selected declaration.
+
+A field program (`fieldMimeType`, from `@taucad/field-core`) pairs a WGSL module with a JSON manifest. A kernel returns `createFieldRender(...)`, a `FieldRender`, for the view `fieldViewId`. `readFieldProgram` reads a `FieldArtifact` as a checked `FieldProgram`; `planFieldPreview` gives its `FieldPreviewPlan`. A broken envelope fails with `FIELD_PROGRAM_INVALID`.
 
 ## Conversion Types
 

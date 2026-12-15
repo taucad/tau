@@ -15,11 +15,12 @@ Parsers are generated ahead of time; nothing compiles a regex grammar at runtime
 
 ## Languages
 
-| Language                                                     | Source                                                                                                                                            |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| KCL                                                          | Adapted from Zoo's MIT-licensed [`codemirror-lang-kcl`](https://github.com/KittyCAD/modeling-app/tree/main/packages/codemirror-lang-kcl) grammar. |
-| OpenSCAD, STEP, STL, SysML, USD, C#, Bash, JSONC             | Written by Tau in `src/<language>/<language>.grammar`.                                                                                            |
-| JavaScript, TypeScript, JSON, Python, YAML, Markdown, C, C++ | The `@codemirror/lang-*` packages; C and C++ share `@codemirror/lang-cpp`.                                                                        |
+| Language                                                     | Source                                                                                                                                               |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KCL                                                          | Adapted from Zoo's MIT-licensed [`codemirror-lang-kcl`](https://github.com/KittyCAD/modeling-app/tree/main/packages/codemirror-lang-kcl) grammar.    |
+| OpenSCAD, STEP, STL, SysML, USD, C#, Bash, JSONC             | Written by Tau in `src/<language>/<language>.grammar`.                                                                                               |
+| WGSL, WESL                                                   | Derived from the WGSL specification's grammar (gpuweb `e868a14c`, W3C and 3-Clause BSD); see `src/wgsl/THIRD-PARTY-NOTICE.txt`. Both ids parse WESL. |
+| JavaScript, TypeScript, JSON, Python, YAML, Markdown, C, C++ | The `@codemirror/lang-*` packages; C and C++ share `@codemirror/lang-cpp`.                                                                           |
 
 ## Change a grammar
 

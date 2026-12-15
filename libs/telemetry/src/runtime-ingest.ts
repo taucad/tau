@@ -267,6 +267,7 @@ const kernelIssueClass: Readonly<Record<(typeof kernelIssueCodes)[number], CodeC
   EXPORT_ARTIFACT_SET_INVALID: 'implementation',
   EXPORT_OPTIONS_INVALID: 'input',
   EXPORT_UNKNOWN: 'input',
+  FIELD_PROGRAM_INVALID: 'input',
   GEOMETRY_INVALID: 'input',
   GLTF_BYTES_INVALID: 'input',
   HANDLE_MISSING: 'implementation',

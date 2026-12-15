@@ -109,6 +109,7 @@ describe('document wire', () => {
   it.each([
     ['model/gltf-binary', { delivery: 'inline', bytes: new Uint8Array(new ArrayBuffer(0)) }, 'GLTF_BYTES_INVALID'],
     ['image/svg+xml', '<svg>', 'SVG_DOCUMENT_INVALID'],
+    ['model/vnd.tau.field+json', '{"version":1}', 'FIELD_PROGRAM_INVALID'],
   ] as const)(
     'rejects a delivered %s that breaks its content rule with the worker code',
     async (mimeType, content, code) => {

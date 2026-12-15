@@ -24,6 +24,7 @@ Pick kernels by source language or import format, and install only the packages 
 | `@taucad/build123d`   | Python using Build123d                    | Native BRep assemblies, joints, textured GLB and STEP |
 | `@taucad/picogk`      | C# using PicoGK                           | Native C# voxel engineering, materials and mechanisms |
 | `@taucad/tscircuit`   | TSX using tscircuit                       | Electronics: 3D board, schematic, PCB, BOM            |
+| `@taucad/wgsl`        | WGSL and WESL                             | Signed distance fields drawn on the GPU               |
 
 There is no catch-all Tau kernel. Every first-party import extension has an explicit owner; `.py` files go to SMLibPy when they import `smlibpy` and to Build123d otherwise.
 
@@ -76,6 +77,10 @@ SMLib claims a `.ts` or `.js` file only when it imports `@classcad/smlibwasm`, s
 ## Choose tscircuit for electronics
 
 A `.tsx` or `.jsx` file exports a board component. Routing is local. Models on tscircuit's model CDN download once into the project; other URLs are never fetched, and each attempt or `kicad:`/`jlcpcb:` reference becomes a warning. See [tscircuit](../reference/tscircuit) for the authoring contract and install steps.
+
+## Choose WGSL for GPU fields
+
+A `.wgsl` or `.wesl` file defines `field(p)`, a signed distance in millimetres, which a WebGPU viewer ray-marches. It needs no bundler and exports nothing yet.
 
 ## Related
 

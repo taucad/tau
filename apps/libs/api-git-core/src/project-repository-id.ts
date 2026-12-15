@@ -40,6 +40,16 @@ export const repositoryIdOfProject = (projectId: ProjectId): ProjectRepositoryId
   projectRepositoryIdSchema.parse(projectId);
 
 /**
+ * The error a project id that is not storable raises: the message `repositoryLocator` always raised, so a stored row
+ * that does not parse is reported in the words it always was (`tau_mirror.round_failed`, `reconcile_repository_failed`).
+ *
+ * @param value - The project id as text.
+ * @returns The error, not thrown.
+ */
+export const notStorableProjectId = (value: string): RangeError =>
+  new RangeError(`projectId '${value}' is not a storable identifier`);
+
+/**
  * A project id read as text where storing it is the next step (a database row, an operator's argument, a deletion
  * request), checked as `repositoryLocator` always checked it.
  *
@@ -50,37 +60,51 @@ export const repositoryIdOfProject = (projectId: ProjectId): ProjectRepositoryId
 export const storableProjectId = (value: string): ProjectRepositoryId => {
   const parsed = projectRepositoryIdSchema.safeParse(value);
   if (!parsed.success) {
-    throw new RangeError(`projectId '${value}' is not a storable identifier`);
+    throw notStorableProjectId(value);
   }
   return parsed.data;
 };
 
+/**
+ * A project repository id read back from storage, parsed on its own and silently: the caller reports a value that does
+ * not parse in its own pass's words (a failed round, a failed reconcile). Use {@link readStoredRepositoryId} where the
+ * pass has no report of its own.
+ *
+ * @param value - The stored text.
+ * @returns The id, or `undefined` for a value the caller sets aside.
+ */
+export const parseStoredRepositoryId = (value: string): ProjectRepositoryId | undefined => {
+  const parsed = projectRepositoryIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+};
+
 const storedLogger = new Logger('ProjectRepositoryId');
 
-/** Values already warned about, so one bad row read on every pass warns once per process; bounded. */
-const warnedValues = new Set<string>();
-const warnedValuesLimit = 1000;
+/**
+ * Warns that a stored value was set aside because it is not a project repository id. Called on every read, so every
+ * pass that meets it says so, as the failure it used to raise did.
+ *
+ * @param value - The stored text.
+ * @param where - What was being read (`'copy listing'`).
+ */
+export const warnSetAsideRepositoryId = (value: string, where: string): void => {
+  storedLogger.warn(`set aside a ${where} entry whose project ${JSON.stringify(value)} is not a project repository id`);
+};
 
 /**
  * A project repository id read back from storage: a database row, an object key, a marker. Each value is parsed on its
- * own, so text that is not one sets aside only the row or key that holds it (warned once per value) and never fails
- * the listing around it. Everything Tau stored went through this format's check before it was written, so a value set
- * aside here was never a repository Tau could have stored, read or purged.
+ * own, so text that is not one sets aside only the row or key that holds it ({@link warnSetAsideRepositoryId}) and
+ * never fails the listing around it. Everything Tau stored went through this format's check before it was written, so
+ * a value set aside here was never a repository Tau could have stored, read or purged.
  *
  * @param value - The stored text.
- * @param where - What was being read, for the warning (`'mirror candidates'`).
+ * @param where - What was being read, for the warning (`'copy listing'`).
  * @returns The id, or `undefined` for a value the caller skips.
  */
 export const readStoredRepositoryId = (value: string, where: string): ProjectRepositoryId | undefined => {
-  const parsed = projectRepositoryIdSchema.safeParse(value);
-  if (parsed.success) {
-    return parsed.data;
+  const parsed = parseStoredRepositoryId(value);
+  if (parsed === undefined) {
+    warnSetAsideRepositoryId(value, where);
   }
-  if (!warnedValues.has(value) && warnedValues.size < warnedValuesLimit) {
-    warnedValues.add(value);
-    storedLogger.warn(
-      `set aside a ${where} entry whose project ${JSON.stringify(value)} is not a project repository id`,
-    );
-  }
-  return undefined;
+  return parsed;
 };

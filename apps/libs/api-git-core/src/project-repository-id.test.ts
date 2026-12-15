@@ -1,11 +1,15 @@
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
-import { describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isProjectRepositoryId } from '#git.constants.js';
 import {
+  notStorableProjectId,
+  parseStoredRepositoryId,
   projectRepositoryIdPattern,
   projectRepositoryIdSchema,
+  readStoredRepositoryId,
   repositoryIdOfProject,
   storableProjectId,
 } from '#project-repository-id.js';
@@ -84,5 +88,37 @@ describe('storableProjectId', () => {
     expect(() => storableProjectId('../other')).toThrow(
       new RangeError("projectId '../other' is not a storable identifier"),
     );
+  });
+});
+
+describe('reading a stored project repository id back', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should parse a stored id and set aside one that does not parse, silently or with a warning', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    expect(parseStoredRepositoryId('legacy_project_7')).toBe('legacy_project_7');
+    expect(parseStoredRepositoryId('../other')).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    expect(readStoredRepositoryId('proj_xyz', 'copy listing')).toBe('proj_xyz');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('should warn on every read of a value it sets aside, so every pass that meets it says so', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    expect(readStoredRepositoryId('proj/xyz', 'copy listing')).toBeUndefined();
+    expect(readStoredRepositoryId('proj/xyz', 'copy listing')).toBeUndefined();
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(
+      'set aside a copy listing entry whose project "proj/xyz" is not a project repository id',
+    );
+  });
+
+  it("should name a value that is not storable in the locator's words", () => {
+    expect(notStorableProjectId('a.b')).toStrictEqual(new RangeError("projectId 'a.b' is not a storable identifier"));
   });
 });

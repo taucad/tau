@@ -641,6 +641,13 @@ describe('Activity feed screenshots', () => {
     expect(getComputedStyle(line).color).toBe(resting);
     await shoot('03-live-tool-running');
     await open('Reading files');
+    // What an opened line reveals stands as far below it as the prose above stands from the line: the stack's gap.
+    const group = line.closest('[data-slot="activity-group"]')!;
+    const row = group.querySelector('[data-slot="chat-row"]')!.getBoundingClientRect();
+    const rows = group.querySelector('[data-slot="activity-rows"]')!.getBoundingClientRect();
+    const prose = group.previousElementSibling!.getBoundingClientRect();
+    expect(rows.top - row.bottom).toBe(8);
+    expect(row.top - prose.bottom).toBe(8);
     await shoot('03-live-tool-running-expanded');
   });
 
@@ -765,6 +772,12 @@ describe('Activity feed screenshots', () => {
     expect(foldPreview?.querySelectorAll('img')).toHaveLength(3);
     await shoot('09-settled-folded');
     await open(/^Worked for 5m 3\ds/u);
+    // The opened narrative stands the stack's gap below its line, as an opened group's rows do.
+    const foldRow = document
+      .querySelector('[data-slot="worked-fold"] > [data-slot="chat-row"]')!
+      .getBoundingClientRect();
+    const narrative = screen.getByRole('region', { name: 'Working narrative' }).getBoundingClientRect();
+    expect(narrative.top - foldRow.bottom).toBe(8);
     await shoot('09-settled-folded-open');
   });
 

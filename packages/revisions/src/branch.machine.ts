@@ -231,11 +231,11 @@ export type BranchCheckActorInput = Readonly<{
 }>;
 
 /** Input of the injected `applySwitch` actor: the checkout the switch rewrites, or `undefined` for the live one. @public */
-export type BranchApplySwitchActorInput = Readonly<{
-  projectId: string;
-  branch: string;
-  checkoutId: CheckoutId | undefined;
-}>;
+export type BranchApplySwitchActorInput = Pick<BranchMachineInput, 'projectId'> &
+  Readonly<{
+    branch: string;
+    checkoutId: CheckoutId | undefined;
+  }>;
 
 /** Output of the injected `applySwitch` actor. @public */
 export type BranchApplySwitchActorOutput = Readonly<{

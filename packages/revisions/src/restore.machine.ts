@@ -232,7 +232,8 @@ export type RestoreMachineParentEvent =
   | Readonly<{ type: 'restoreSettled'; checkoutId: CheckoutId | undefined }>;
 
 /** Input of the injected `applyPlan` actor: the plan, and the checkout the verb was pinned to. @public */
-export type RestoreApplyPlanActorInput = Readonly<{ checkoutId: CheckoutId | undefined; planId: string }>;
+export type RestoreApplyPlanActorInput = Pick<RestoreComputePlanActorOutput, 'planId'> &
+  Readonly<{ checkoutId: CheckoutId | undefined }>;
 
 /** Input of the injected `readUndoable` actor: the checkout whose line *Undo* would reverse. @public */
 export type RestoreReadUndoableActorInput = Readonly<{ checkoutId: CheckoutId | undefined }>;

@@ -95,10 +95,10 @@ export type ListCheckoutsActorOutput = Readonly<{
 }>;
 
 /** Input of the injected `removeCheckout` actor; `id` is absent when the asker named no checkout, which it refuses. @public */
-export type RemoveCheckoutActorInput = Readonly<{
-  projectId: string;
-  id: CheckoutId | undefined;
-}>;
+export type RemoveCheckoutActorInput = Pick<CheckoutsMachineInput, 'projectId'> &
+  Readonly<{
+    id: CheckoutId | undefined;
+  }>;
 
 /** Output of the injected `addCheckout` actor. @public */
 export type AddCheckoutActorOutput = Readonly<{ checkout: CheckoutRecord }>;

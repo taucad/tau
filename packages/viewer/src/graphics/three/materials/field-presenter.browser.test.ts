@@ -1340,7 +1340,7 @@ describe('the field section cap in the overlay phase', () => {
     const caps = createSectionStencilCaps('webgpu');
     const target = new RenderTarget(width, height, { depthBuffer: true, stencilBuffer: true });
     const { renderer } = stage;
-    const draw = async (withCaps: boolean): Promise<Uint8Array<ArrayBuffer>> => {
+    const draw = async (withCaps: boolean, outlineWidthPixels = 2): Promise<Uint8Array<ArrayBuffer>> => {
       renderer.setRenderTarget(target);
       renderer.render(stage.scene, camera);
       if (withCaps) {
@@ -1358,7 +1358,7 @@ describe('the field section cap in the overlay phase', () => {
             },
           ],
           stripes: { stripeFrequency: 1e6, stripeWidth: 0 },
-          outlineWidthPixels: 2,
+          outlineWidthPixels,
           viewportHeightPixels: height,
         });
       }
@@ -1368,6 +1368,7 @@ describe('the field section cap in the overlay phase', () => {
     };
     const bare = await draw(false);
     const capped = await draw(true);
+    const unlined = await draw(true, 0);
     await settle(renderer);
     stage.scene.remove(holder);
     holder.remove(ball.mesh);
@@ -1401,5 +1402,11 @@ describe('the field section cap in the overlay phase', () => {
       expect(Math.abs(x - centre)).toBeLessThan(41);
       expect(isCap(rgb(capped, x + direction * 4)) || isEdge(rgb(capped, x + direction * 4))).toBe(false);
     }
+    // A zero outline width hides the outline, as it does for meshes: each pixel is the cap or the frame without it.
+    const tinted = Array.from({ length: width }, (_, x) => x).filter((x) => {
+      const pixel = rgb(unlined, x);
+      return !isCap(pixel) && pixel.some((value, channel) => Math.abs(value - rgb(bare, x)[channel]!) > 8);
+    });
+    expect(tinted).toEqual([]);
   });
 });

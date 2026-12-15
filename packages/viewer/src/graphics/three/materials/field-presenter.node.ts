@@ -531,6 +531,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     }
     return variant;
   };
+  // Three types a `wgslFn` call as an untyped function-call node, with no parameter for its WGSL return type; `tau_probe`
+  // returns `f32`, so the call is read as a float node, as the trace's calls above are.
   const capDistance = (
     probe({
       p: worldToModule.mul(vec4(positionWorld, 1)).xyz,

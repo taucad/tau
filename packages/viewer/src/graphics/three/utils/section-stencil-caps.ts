@@ -1,7 +1,7 @@
 /* oxlint-disable eslint/no-bitwise -- Stencil references and masks are bit fields. */
 import * as THREE from 'three';
 import type { MeshBasicNodeMaterial, Node, UniformNode } from 'three/webgpu';
-import { clamp, fwidth, max, mix, uniform } from 'three/tsl';
+import { clamp, fwidth, max, mix, select, uniform } from 'three/tsl';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { isSameSectionHalfSpace, resolveSectionFaces, resolveSectionTrimmingPieces } from '#graphics/section-cuts.js';
 import type { SectionFace, SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
@@ -655,7 +655,9 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       const edge = uniform(new THREE.Color());
       const width = uniform(1);
       const pixels = cap.distance.negate().div(max(fwidth(cap.distance), 1e-12));
-      material.colorNode = mix(material.colorNode as Node<'vec3'>, edge, clamp(width.sub(pixels).add(0.5), 0, 1));
+      // A zero width hides the outline, as it does for meshes; a positive one is filtered over half a pixel.
+      const coverage = select(width.greaterThan(0), clamp(width.sub(pixels).add(0.5), 0, 1), 0);
+      material.colorNode = mix(material.colorNode as Node<'vec3'>, edge, coverage);
       material.maskNode = cap.inside;
       installSectionClip(material, capSlot(slot).clip);
       entry = { material, edge, width };

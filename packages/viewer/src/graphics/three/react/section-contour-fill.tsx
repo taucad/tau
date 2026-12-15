@@ -316,8 +316,10 @@ export function SectionContourFills({
       sourceIdentity += `${source.key}|${source.revision}|${visibility};`;
     }
     const fields = collectSectionFieldRecords(inner);
-    for (const field of fields) {
-      sourceIdentity += `${field.key};`;
+    // The owner is part of the identity: a new artifact of the same module keeps its presenter mesh but changes the
+    // unit, whose hover and selection tint the cap.
+    for (const { key, source } of fields) {
+      sourceIdentity += `${key}|${source.owner?.unitId ?? ''}|${source.owner?.componentId ?? ''};`;
     }
     const candidateIdentity = `${sectionPiecesKey(cutSet.pieces)}#${sourceIdentity}`;
     if (store.committed?.identity !== candidateIdentity) {

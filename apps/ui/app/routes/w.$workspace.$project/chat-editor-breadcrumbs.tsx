@@ -140,7 +140,7 @@ export function ChatEditorBreadcrumbs({
           <OmniScroller
             key={filePath}
             ref={attachScroller}
-            className='flex min-w-0 flex-1 scroll-shadows-x [scrollbar-width:none] flex-row items-center gap-0 overscroll-x-none [&::-webkit-scrollbar]:hidden'
+            className='flex min-w-0 flex-1 [scrollbar-width:none] flex-row items-center gap-0 scroll-shadows-x overscroll-x-none [&::-webkit-scrollbar]:hidden'
           >
             {declarationRoot ? (
               /* A library declaration has no project folder to browse: name its library, then the file. */

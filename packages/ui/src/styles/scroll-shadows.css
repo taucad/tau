@@ -1,0 +1,194 @@
+/*
+ * Tau's scroll fades: the one definition every host compiles (the app, the agent plugin's viewer and research
+ * canvases). Import it after `tokens.css`, inside the same Tailwind build.
+ */
+
+/* START SCROLL SHADOWS */
+/*
+ * Content-fading scroll indicators using CSS mask-image.
+ * Fades content itself at scroll edges — works on any background color.
+ *
+ * Each edge is driven by `animation-timeline: scroll()` (Chrome/Edge 115+,
+ * Safari 26+). A box with nothing to scroll has an inactive timeline, so its
+ * edges keep the registered initial value (black = fully opaque mask) and
+ * nothing fades. Browsers without scroll timelines degrade the same way.
+ *
+ * Two rules keep an edge from fading when there is nothing beyond it:
+ *
+ * 1. Every edge is its own animation whose range is the first or last
+ *    `--scroll-fade-size` pixels of scroll, not a percentage of it. A box
+ *    that overflows by a rounding sliver (and is then scrolled to that
+ *    sliver's end) reaches only `sliver / --scroll-fade-size` of the fade,
+ *    never the whole fade a percentage keyframe would give it.
+ * 2. The animations are written as longhands with `animation-duration: auto`
+ *    and `animation-fill-mode: both`. A duration that resolves to `0s` — a
+ *    duration-less `animation` shorthand in engines whose initial duration is
+ *    still `0s`, or Lightning CSS expanding that shorthand — pins a scroll
+ *    timeline to its last keyframe, which faded the leading edge of every
+ *    overflowing strip at scrollLeft 0 and never faded its trailing edge.
+ *
+ * Never restate these masks or animations elsewhere: apply a utility below
+ * (with a variant, e.g. `[&_.dv-tabs-container]:scroll-shadows-x`) and tune
+ * it through the custom properties.
+ *
+ * Usage: scroll-shadows-x, scroll-shadows-y, or scroll-shadows (both)
+ * --scroll-fade-size   the fade distance at each edge.
+ * --scroll-fade-end    the mask alpha at a fully faded edge.
+ * --scroll-fade-keep   (scroll-shadows-x) an extra mask layer unioned with the
+ *                      fade, for pixels that must stay opaque at a faded edge,
+ *                      such as a strip's own border.
+ */
+
+:root {
+  --scroll-fade-size: 28px;
+  --scroll-fade-end: transparent;
+}
+
+@property --scroll-fade-top {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: black;
+}
+
+@property --scroll-fade-bottom {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: black;
+}
+
+@property --scroll-fade-left {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: black;
+}
+
+@property --scroll-fade-right {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: black;
+}
+
+/* Each edge fades over the first/last --scroll-fade-size pixels of scroll (see rule 1 above). */
+@keyframes scroll-fade-top {
+  from {
+    --scroll-fade-top: black;
+  }
+  to {
+    --scroll-fade-top: var(--scroll-fade-end);
+  }
+}
+
+@keyframes scroll-fade-bottom {
+  from {
+    --scroll-fade-bottom: var(--scroll-fade-end);
+  }
+  to {
+    --scroll-fade-bottom: black;
+  }
+}
+
+@keyframes scroll-fade-left {
+  from {
+    --scroll-fade-left: black;
+  }
+  to {
+    --scroll-fade-left: var(--scroll-fade-end);
+  }
+}
+
+@keyframes scroll-fade-right {
+  from {
+    --scroll-fade-right: var(--scroll-fade-end);
+  }
+  to {
+    --scroll-fade-right: black;
+  }
+}
+
+@utility scroll-shadows-x {
+  overflow: auto;
+  mask-image:
+    var(--scroll-fade-keep, linear-gradient(transparent, transparent)),
+    linear-gradient(
+      to right,
+      var(--scroll-fade-left),
+      black var(--scroll-fade-size),
+      black calc(100% - var(--scroll-fade-size)),
+      var(--scroll-fade-right)
+    );
+  mask-composite: add;
+  animation-name: scroll-fade-left, scroll-fade-right;
+  animation-duration: auto, auto;
+  animation-timing-function: linear, linear;
+  animation-fill-mode: both, both;
+  animation-timeline: scroll(self x), scroll(self x);
+  animation-range:
+    0 var(--scroll-fade-size),
+    calc(100% - var(--scroll-fade-size)) 100%;
+}
+
+@utility scroll-shadows-y {
+  overflow: auto;
+  mask-image: linear-gradient(
+    to bottom,
+    var(--scroll-fade-top),
+    black var(--scroll-fade-size),
+    black calc(100% - var(--scroll-fade-size)),
+    var(--scroll-fade-bottom)
+  );
+  animation-name: scroll-fade-top, scroll-fade-bottom;
+  animation-duration: auto, auto;
+  animation-timing-function: linear, linear;
+  animation-fill-mode: both, both;
+  animation-timeline: scroll(self y), scroll(self y);
+  animation-range:
+    0 var(--scroll-fade-size),
+    calc(100% - var(--scroll-fade-size)) 100%;
+}
+
+@utility scroll-shadows {
+  overflow: auto;
+  mask-image:
+    linear-gradient(
+      to bottom,
+      var(--scroll-fade-top),
+      black var(--scroll-fade-size),
+      black calc(100% - var(--scroll-fade-size)),
+      var(--scroll-fade-bottom)
+    ),
+    linear-gradient(
+      to right,
+      var(--scroll-fade-left),
+      black var(--scroll-fade-size),
+      black calc(100% - var(--scroll-fade-size)),
+      var(--scroll-fade-right)
+    );
+  mask-composite: intersect;
+  animation-name: scroll-fade-top, scroll-fade-bottom, scroll-fade-left, scroll-fade-right;
+  animation-duration: auto, auto, auto, auto;
+  animation-timing-function: linear, linear, linear, linear;
+  animation-fill-mode: both, both, both, both;
+  animation-timeline: scroll(self y), scroll(self y), scroll(self x), scroll(self x);
+  animation-range:
+    0 var(--scroll-fade-size),
+    calc(100% - var(--scroll-fade-size)) 100%,
+    0 var(--scroll-fade-size),
+    calc(100% - var(--scroll-fade-size)) 100%;
+}
+
+/*
+ * Static bottom-only fade. Unlike `scroll-shadows-y`, this utility does NOT
+ * require the host to be scrollable — it composes with `overflow: hidden`
+ * so callers can apply it conditionally (e.g. when JS detects content
+ * overflowing a fixed-height clipped viewport).
+ */
+@utility scroll-shadow-bottom {
+  mask-image: linear-gradient(to bottom, black, black calc(100% - var(--scroll-fade-size)), var(--scroll-fade-end));
+}
+
+/* Static inline-end fade for clipped labels such as fixed-width tabs. */
+@utility scroll-shadow-right {
+  mask-image: linear-gradient(to right, black, black calc(100% - var(--scroll-fade-size)), var(--scroll-fade-end));
+}
+
+/* END SCROLL SHADOWS */

@@ -232,7 +232,7 @@ const encodeMetadata = (revision: Revision): string => {
           ? {
               kind: 'agent',
               id: provenance.actor.id,
-              runId: provenance.actor.runId,
+              ...(provenance.actor.runId === undefined ? {} : { runId: provenance.actor.runId }),
               onBehalfOf: canonicalPerson(provenance.actor.onBehalfOf),
             }
           : canonicalPerson(provenance.actor),

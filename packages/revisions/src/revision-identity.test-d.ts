@@ -84,9 +84,12 @@ test('revision-identity types', () => {
     createdAt: 0,
   };
 
-  /* An agent always names its run and the person it ran for. */
+  /*
+   * An agent always names the person it ran for. Its run is a run name, absent only when a record an earlier build
+   * wrote named one the kind refuses (OQ-B6).
+   */
   expectTypeOf<RevisionAgentIdentity['onBehalfOf']>().toEqualTypeOf<RevisionUserActor>();
-  expectTypeOf<RevisionAgentIdentity['runId']>().toEqualTypeOf<LeasedRunName>();
+  expectTypeOf<RevisionAgentIdentity['runId']>().toEqualTypeOf<LeasedRunName | undefined>();
   // @ts-expect-error -- an agent with no person.
   const unowned: RevisionAgentIdentity = { kind: 'agent', id: 'agent', runId: exampleRunId('run-1') };
 

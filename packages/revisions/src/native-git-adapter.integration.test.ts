@@ -13,7 +13,7 @@ import { ImmutableRevisionTree, mergeRevisionTrees, revisionId } from '#algorith
 import { revisionBranchName } from '#revision-authority.js';
 import type { RevisionId } from '#algorithms/index.js';
 import type { Revision, RevisionProvenance } from '#revision-authority.js';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RevisionPort } from '#revision-port.js';
 import { createNativeGitAdapter } from '#native-git-adapter.js';
 import { createNativeGitRevisionPort } from '#node/index.js';
@@ -258,6 +258,61 @@ nativeGitIntegration('native Git adapter integration', () => {
       if (rejected.reason instanceof NativeGitError) {
         expect(rejected.reason.code).toBe('WORKSPACE_OWNED');
       }
+    }
+  });
+
+  /*
+   * Earlier builds wrote an agent's run as any non-empty text (OQ-B6): a record whose actor names one the run kinds
+   * refuse still reads, as that agent and person without the run, where it used to throw UNMANAGED_REVISION.
+   */
+  it('reads a revision whose agent names a run an earlier build wrote outside the run kinds, without that run', async () => {
+    const adapter = createNativeGitAdapter({ repositoryPath, worktreeRoot });
+    const person = { kind: 'user', id: 'usr_ada' } as const;
+    const provenance: RevisionProvenance = {
+      source: 'agent',
+      actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: person },
+      capture: 'turn',
+      via: 'desktop',
+      runId: exampleRunId('run-1'),
+      createdAt,
+    };
+    const revision: Revision = Object.freeze({
+      ...makeRevision({ id: 'legacy-actor-run', entries: [['part.ts', 'base']] }),
+      provenance: Object.freeze(provenance),
+    });
+    const stored = await adapter.storeRevision(revision);
+    const prefix = 'Tau-Metadata: ';
+    const message = await git(repositoryPath, 'log', '-1', '--format=%B', stored.commit);
+    const line = message.split('\n').findLast((candidate) => candidate.startsWith(prefix))!;
+    const record = JSON.parse(Buffer.from(line.slice(prefix.length), 'base64url').toString('utf8')) as {
+      provenance: { actor: Record<string, unknown> };
+    };
+    record.provenance.actor['runId'] = `run ${'é'.repeat(120)}`;
+    const rewritten = message.replace(line, `${prefix}${Buffer.from(JSON.stringify(record)).toString('base64url')}`);
+    const rewrittenCommit = await git(
+      repositoryPath,
+      '-c',
+      'user.name=Tau',
+      '-c',
+      'user.email=tau@example.com',
+      'commit-tree',
+      `${stored.commit}^{tree}`,
+      '-m',
+      rewritten,
+    );
+    const revisionRef = `refs/tau/revisions/${createHash('sha256').update(revision.id).digest('hex')}`;
+    await git(repositoryPath, 'update-ref', revisionRef, rewrittenCommit, stored.commit);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const read = await createNativeGitAdapter({ repositoryPath, worktreeRoot }).readRevision(revision.id);
+
+      expect(read?.provenance.actor).toEqual({ kind: 'agent', id: 'agent', runId: undefined, onBehalfOf: person });
+      expect(read?.provenance.runId).toBe(exampleRunId('run-1'));
+      expect(read?.provenance.capture).toBe('turn');
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
     }
   });
 

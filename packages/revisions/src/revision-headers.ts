@@ -183,7 +183,12 @@ const canonicalActor = (actor: RevisionActor): RevisionActor =>
 
 const canonicalIdentity = (actor: RevisionIdentity): RevisionIdentity =>
   actor.kind === 'agent'
-    ? { kind: 'agent', id: actor.id, runId: actor.runId, onBehalfOf: canonicalPerson(actor.onBehalfOf) }
+    ? {
+        kind: 'agent',
+        id: actor.id,
+        ...(actor.runId === undefined ? {} : { runId: actor.runId }),
+        onBehalfOf: canonicalPerson(actor.onBehalfOf),
+      }
     : canonicalPerson(actor);
 
 const canonicalTrailer = (input: RevisionTrailer): string =>
@@ -233,11 +238,12 @@ export const revisionCommitMessage = (input: RevisionTrailer): string => {
  * The `Tau-Actor` trailer's one-line value.
  *
  * @param actor - Who the revision is by.
- * @returns `agent <model> run <runId> for <person>`, or `user <name>`.
+ * @returns `agent <model> run <runId> for <person>` (without the run when the record has none), or `user <name>`.
  */
 const describeActor = (actor: RevisionIdentity): string => {
   if (actor.kind === 'agent') {
-    return `agent ${actor.id} run ${actor.runId} for ${actor.onBehalfOf.name ?? actor.onBehalfOf.id}`;
+    const run = actor.runId === undefined ? '' : ` run ${actor.runId}`;
+    return `agent ${actor.id}${run} for ${actor.onBehalfOf.name ?? actor.onBehalfOf.id}`;
   }
   return `user ${actor.name ?? actor.id}`;
 };
@@ -333,7 +339,7 @@ export const parseRevisionCommitMessage = (message: string): RevisionTrailer | u
           ? Object.freeze({
               kind: 'agent',
               id: actor.id,
-              runId: actor.runId,
+              ...(actor.runId === undefined ? {} : { runId: actor.runId }),
               onBehalfOf: freezePerson(actor.onBehalfOf),
             })
           : freezePerson(actor),

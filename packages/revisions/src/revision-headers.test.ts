@@ -215,6 +215,34 @@ describe('the commit trailer, version 2 (B1)', () => {
       }
     });
 
+    /* Earlier builds wrote an agent's run as any non-empty text: one the kind refuses is set aside alone (OQ-B6). */
+    it.each(['r'.repeat(95), 'run é', 'run\u0000'])(
+      'reads an agent whose run %j is not a run name as that agent and person, without the run',
+      (runId) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          const record = written();
+          const provenance = {
+            ...(record['provenance'] as Record<string, unknown>),
+            source: 'agent',
+            capture: 'turn',
+            actor: { kind: 'agent', id: 'agent', runId, onBehalfOf: person },
+            runId: exampleRunId('run-1'),
+          };
+
+          const parsed = parseRevisionCommitMessage(messageWith({ ...record, provenance }));
+
+          expect(parsed?.provenance.actor).toStrictEqual({ kind: 'agent', id: 'agent', onBehalfOf: person });
+          expect(parsed?.provenance.runId).toBe(exampleRunId('run-1'));
+          expect(parsed?.provenance.source).toBe('agent');
+          expect(parsed?.provenance.capture).toBe('turn');
+          expect(warn).toHaveBeenCalledOnce();
+        } finally {
+          warn.mockRestore();
+        }
+      },
+    );
+
     /* Before R6 a run was admitted under the `req_` prefix: a revision such a run recorded still names it, and its agent. */
     it('reads the run and held runs a revision an earlier build recorded names', () => {
       const legacy = exampleLegacyRunId('req_dEqkkdxpPXcHoK4NPXuTK');

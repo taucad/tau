@@ -159,8 +159,12 @@ export type RevisionAgentIdentity = Readonly<{
   kind: 'agent';
   /** The model id. */
   id: string;
-  /** The run holding the cut: a live turn's run id, or a lease's run as an earlier build named it. */
-  runId: LeasedRunName;
+  /**
+   * The run holding the cut: a live turn's run id, or a lease's run as an earlier build named it. A capture always
+   * records it; it is absent only from a record an earlier build wrote whose run is not a run name, which reads
+   * without it (branded ids ID3, OQ-B6).
+   */
+  runId?: LeasedRunName;
   onBehalfOf: RevisionUserActor;
 }>;
 

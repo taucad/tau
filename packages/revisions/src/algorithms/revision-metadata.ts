@@ -20,25 +20,6 @@ export const revisionUserIdentitySchema = z
   .strict();
 
 /**
- * Who one capture is by, as version 2 of the record carries it (blueprint B1):
- * a person, or an agent's run and the person it ran for. Both are required, so
- * a record that names no one does not parse (I1).
- *
- * @public
- */
-export const revisionIdentitySchema = z.discriminatedUnion('kind', [
-  revisionUserIdentitySchema,
-  z
-    .object({
-      kind: z.literal('agent'),
-      id: z.string().min(1),
-      runId: leasedRunIdSchema,
-      onBehalfOf: revisionUserIdentitySchema,
-    })
-    .strict(),
-]);
-
-/**
  * What asked for a revision (S30), as `RevisionTrigger` names it.
  *
  * @public
@@ -72,10 +53,10 @@ const warnedLimit = 256;
  * An optional id field that a record keeps without: a value its kind refuses reads as absent, with a warning once per
  * field and value, so the rest of the record (who made it, and why) still reads (branded ids ID3).
  *
+ * @internal
  * @param schema - The id's schema.
  * @param field - The field, for the warning.
  * @returns The field's schema.
- * @internal
  */
 export const setAsideIfRefused = <Kind, Input>(
   schema: z.ZodType<Kind, Input>,
@@ -95,6 +76,27 @@ export const setAsideIfRefused = <Kind, Input>(
       return undefined;
     }),
   ]);
+
+/**
+ * Who one capture is by, as version 2 of the record carries it (blueprint B1):
+ * a person, or an agent and the person it ran for. Both are required, so a
+ * record that names no one does not parse (I1). The agent's run is a run name
+ * (`LeasedRunName`): one its kind refuses, which an earlier build could write, is
+ * set aside with a warning, and the agent and its person still read.
+ *
+ * @public
+ */
+export const revisionIdentitySchema = z.discriminatedUnion('kind', [
+  revisionUserIdentitySchema,
+  z
+    .object({
+      kind: z.literal('agent'),
+      id: z.string().min(1),
+      runId: setAsideIfRefused(leasedRunIdSchema, "actor's run id"),
+      onBehalfOf: revisionUserIdentitySchema,
+    })
+    .strict(),
+]);
 
 /**
  * A revision's provenance, version 2 (blueprint B1): identity, capture and leg

@@ -58,11 +58,14 @@ export const revisionWhoSchema = z
       kind: z.literal('recorded'),
       identity: z.discriminatedUnion('kind', [
         revisionPersonSchema,
-        /* The run is a run id, or the legacy run id a revision an earlier build recorded names. */
+        /*
+         * The run is a run id, or the legacy run id a revision an earlier build recorded names. Absent when such a
+         * revision named one that is neither: the agent and its person still read (OQ-B6).
+         */
         z.object({
           kind: z.literal('agent'),
           id: z.string(),
-          runId: leasedRunIdSchema,
+          runId: leasedRunIdSchema.optional(),
           onBehalfOf: revisionPersonSchema,
         }),
       ]),

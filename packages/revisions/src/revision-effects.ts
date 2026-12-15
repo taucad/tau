@@ -5363,7 +5363,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   /**
    * Read a name a person proposes for a new or renamed branch: {@link branchNameOf}, held to what `git branch` takes
-   * as well (no leading `-`, not `HEAD` or `@`, at most 256 characters).
+   * as well (no leading `-`, not `HEAD` or `@`, at most 256 characters). A branch that already exists is not proposed.
    *
    * @param name - The proposed name.
    * @returns The branch name.
@@ -6695,7 +6695,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         Readonly<{ projectId: string; branch: string; from: string }>
       >(async ({ input }) => {
         refuseReservedName(input.branch);
-        const branch = proposedBranchNameOf(input.branch);
+        /* Opening a branch that exists proposes no name: one git made is opened whatever `git branch` would make. */
+        const named = branchNameOf(input.branch);
+        const exists = (await port.readRef(`refs/heads/${named}`)) !== undefined;
+        const branch = exists ? named : proposedBranchNameOf(input.branch);
         if (port.addCheckout === undefined) {
           throw new RevisionPortError('UNSUPPORTED_OPERATION', 'This project cannot open another set of files.');
         }

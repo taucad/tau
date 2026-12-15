@@ -39,7 +39,7 @@ import { ResourceQueue } from '@taucad/filesystem';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode } from '@taucad/filesystem';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
-import { revisionBranchNameSchema } from '#revision-authority.js';
+import { isProposableBranchName, revisionBranchNameSchema } from '#revision-authority.js';
 import type { RecordedProvenance, RevisionBranchName } from '#revision-authority.js';
 import { decodeCommit, decodeTag, encodeCommit, encodeTag } from '#git-objects.js';
 import type { DecodedCommit } from '#git-objects.js';
@@ -4099,17 +4099,26 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
        * credentials, and a refused download aborts the whole checkout; the
        * host's fill brings those bytes afterwards from the store or the
        * remote (D16). */
+      /* A branch git made whose name `git worktree add` would read as an option (`-wip`) or as the current revision
+       * (`HEAD`, `@`) is checked out by its full ref, detached, and the new tree's HEAD then names the branch. */
+      const byFullRef = head !== undefined && !isProposableBranchName(input.branch);
       const add = async (): Promise<void> => {
         await output(
           [
             'worktree',
             'add',
             ...(head === undefined ? ['-b', input.branch] : []),
+            ...(byFullRef ? ['--detach'] : []),
             root,
-            head === undefined ? base : input.branch,
+            head === undefined ? base : byFullRef ? `${branchRefPrefix}/${input.branch}` : input.branch,
           ],
           { env: withVariable(gitEnvironment(), 'GIT_LFS_SKIP_SMUDGE', '1') },
         );
+        if (byFullRef) {
+          await output(['-C', root, 'symbolic-ref', 'HEAD', `${branchRefPrefix}/${input.branch}`], {
+            env: linkedGitEnvironment(),
+          });
+        }
         /* The index recorded each pointer's size, and Git reads a size that
          * differs as modified without asking the filter, so once the fill writes
          * the bytes `git status` would list every large file. `read-tree` leaves

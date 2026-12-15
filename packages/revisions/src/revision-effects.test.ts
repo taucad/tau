@@ -5710,6 +5710,33 @@ for (const actorSet of actorSets) {
       30_000,
     );
 
+    /* Opening a branch that exists proposes no name: one git made opens as a checkout on that branch, never detached. */
+    it.each([
+      ['-wip', '-wip'],
+      ['HEAD', 'HEAD'],
+      ['@', '@'],
+      ['a 300-character name', `long/${'a'.repeat(147)}/${'b'.repeat(147)}`],
+    ])(
+      'opens %s, a branch git made but `git branch` would not, as a checkout on it (ID3)',
+      async (_, name) => {
+        const { port, actors, base } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
+        const branch = revisionBranchName(name);
+        await port.updateRef({ name: `refs/heads/${branch}`, expectedHead: undefined, head: revisionId(base) });
+
+        const added = await run<{ checkout: { id: string; branch?: string } }>(actors.checkouts.addCheckout, {
+          projectId: 'project-1',
+          branch,
+          from: '',
+        });
+
+        expect(added.checkout.branch).toBe(branch);
+        const listed = await port.listCheckouts!();
+        expect(listed.find((checkout) => checkout.id === added.checkout.id)).toMatchObject({ kind: 'linked', branch });
+        expect(await port.readRef(`refs/heads/${branch}`)).toBe(base);
+      },
+      30_000,
+    );
+
     /* Git's ref format admits both, and git (`update-ref`), isomorphic-git (`writeRef`) and earlier builds make them:
      * a reader that refused one read HEAD on it as detached, dropped it from every listing and gave its turns to main. */
     it('reads a branch git made but `git branch` would not, and one longer than 256 characters (ID3)', async () => {

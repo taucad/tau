@@ -79,7 +79,7 @@ describe('describeRevisionFailure', () => {
 
   it('says why a name git refuses for a branch is refused (ID3)', () => {
     expect(describeRevisionFailure('branch', 'BRANCH_NAME_INVALID').description).toBe(
-      'A branch name can’t have spaces or characters like ~ ^ : ? or *. Choose another name.',
+      'A branch name can’t start with - or a dot, contain spaces, .. or characters like ~ ^ : ? *, end with .lock, or be a name Git keeps for itself. Choose another name.',
     );
   });
 

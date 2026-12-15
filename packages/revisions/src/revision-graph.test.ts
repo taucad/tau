@@ -20,11 +20,12 @@ import type { RevisionPort } from '#revision-port.js';
 import type { RevisionProvenance } from '#revision-authority.js';
 import { recordedBy } from '#test/identity.js';
 import { generatedIgnorePath } from '#workspace-config.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const openPort = async (): Promise<RevisionPort> => {
   const port = createIsomorphicGitRevisionPort({ filesystem: new MemoryProvider() });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-  await port.setHead('main');
+  await port.setHead(revisionBranchName('main'));
   return port;
 };
 
@@ -193,8 +194,17 @@ describe('readRevisionGraph', () => {
     await point('lid', lid);
     await point('lid-hinge', await entry('Hinge', [lid]));
 
-    const lidFirst = await readRevisionGraph(port, { branches: ['main', 'lid', 'lid-hinge', 'missing'] });
-    const hingeFirst = await readRevisionGraph(port, { branches: ['main', 'lid-hinge', 'lid'] });
+    const lidFirst = await readRevisionGraph(port, {
+      branches: [
+        revisionBranchName('main'),
+        revisionBranchName('lid'),
+        revisionBranchName('lid-hinge'),
+        revisionBranchName('missing'),
+      ],
+    });
+    const hingeFirst = await readRevisionGraph(port, {
+      branches: [revisionBranchName('main'), revisionBranchName('lid-hinge'), revisionBranchName('lid')],
+    });
 
     expect(lidFirst.branches.map((branch) => branch.name)).toEqual(['main', 'lid', 'lid-hinge']);
     expect(lidFirst.rows.find((row) => row.summary === 'Lid')?.line).toBe('lid');

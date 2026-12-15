@@ -18,6 +18,7 @@ import type { RevisionFileSystem } from '#revision-effects.js';
 import { tauRevisionPolicy } from '#workspace-config.js';
 import { diskKeepsExecutableBit } from '#test/native-git-harness.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 
@@ -33,7 +34,7 @@ const liveCheckout: Checkout = {
   projectId: 'project-1',
   root: '',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 

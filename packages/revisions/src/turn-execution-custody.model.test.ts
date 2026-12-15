@@ -15,6 +15,7 @@ import { createProjectRevisionsActor, createRevisionActors } from '#revision-eff
 import { createTurnPlacementPort } from '#turn-placement.js';
 import type { RevisionActors } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 const owners: RevisionActors[] = [];
@@ -107,7 +108,7 @@ describe('TurnExecutionCustody checkout discard projection', () => {
       checkouts: { projectId: 'project-1', root: () => sideFilesystem },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     await filesystem.writeFile('part.ts', 'one\n');
     const receipt = await port.writeRevision({
       parents: [],
@@ -117,7 +118,7 @@ describe('TurnExecutionCustody checkout discard projection', () => {
     });
     const head = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head });
-    const added = await port.addCheckout?.({ branch: 'side', from: head });
+    const added = await port.addCheckout?.({ branch: revisionBranchName('side'), from: head });
     const checkoutId = added?.id ?? '';
     await filesystem.writeFile(path, JSON.stringify({ ...key, checkoutId, startedAt: 1 }));
     const owner = createRevisionActors({

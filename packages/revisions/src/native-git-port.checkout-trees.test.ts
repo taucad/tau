@@ -30,6 +30,7 @@ import { createNativeGitRevisionPort } from '#native-git-port.js';
 import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { recordedBy, testPerson } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /* Seams on the port's own file reads, writes, renames, links and copies: a write or a link that fails, or a step held
  * while another copy goes on. */
@@ -132,8 +133,8 @@ const sourceWithFeature = async (root: string, options: Readonly<{ devices?: boo
   });
   const main = revisionId(receipt.commitId);
   await first.updateRef({ name: 'main', expectedHead: undefined, head: main });
-  await first.setHead('main');
-  const created = await first.addCheckout!({ branch: 'feature', from: main });
+  await first.setHead(revisionBranchName('main'));
+  const created = await first.addCheckout!({ branch: revisionBranchName('feature'), from: main });
   return { first, main, created };
 };
 
@@ -153,15 +154,15 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     });
     const main = revisionId(receipt.commitId);
     await first.updateRef({ name: 'main', expectedHead: undefined, head: main });
-    await first.setHead('main');
-    const created = await first.addCheckout!({ branch: 'feature', from: main });
+    await first.setHead(revisionBranchName('main'));
+    const created = await first.addCheckout!({ branch: revisionBranchName('feature'), from: main });
 
     await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
     const second = copyIn(root, 'second');
 
     expect(await featureOf(second)).toBeUndefined();
     expect(await second.readRef('feature')).toBe(main);
-    const own = await second.addCheckout!({ branch: 'feature' });
+    const own = await second.addCheckout!({ branch: revisionBranchName('feature') });
 
     expect(own.id).toBe(created.id);
     expect(own.root).not.toBe(created.root);
@@ -226,7 +227,7 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     /* Git writes the tree's `.git` path in its own spelling (Git for Windows uses `/`), so it is read as a path. */
     const gitdir = await readFile(join(root, 'renamed', '.git', 'worktrees', administrative[0]!, 'gitdir'), 'utf8');
     expect(resolvePath(dirname(gitdir.trim()))).toBe(created.root);
-    await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toThrow();
+    await expect(renamed.addCheckout!({ branch: revisionBranchName('feature') })).rejects.toThrow();
     await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
   }, 60_000);
 
@@ -261,7 +262,7 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     const copy = copyIn(root, 'copy');
     await expect(featureOf(copy)).resolves.toBeUndefined();
     await expect(readdir(join(root, 'copy', '.git', 'worktrees'))).resolves.toHaveLength(0);
-    const own = await copy.addCheckout!({ branch: 'feature' });
+    const own = await copy.addCheckout!({ branch: revisionBranchName('feature') });
     expect(own.root).not.toBe(created.root);
     await expect(featureOf(copyIn(root, 'renamed'))).resolves.toMatchObject({ root: created.root });
   }, 60_000);
@@ -325,7 +326,7 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await expect(readFile(join(created.root, '.git'), 'utf8')).resolves.toBe(pointer);
     await expect(readFile(`${created.root}.owner.json`, 'utf8')).resolves.toBe(marker);
     /* The kept record still holds the branch: no second tree is made for it behind the person's back. */
-    await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toThrow();
+    await expect(renamed.addCheckout!({ branch: revisionBranchName('feature') })).rejects.toThrow();
     await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
   }, 60_000);
 
@@ -606,7 +607,9 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     const renamed = copyIn(root, 'renamed');
 
     await expect(featureOf(renamed)).resolves.toBeUndefined();
-    await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    await expect(renamed.addCheckout!({ branch: revisionBranchName('feature') })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
   }, 60_000);
 
   it('should claim a vacant tree on a filesystem without hard links, and leave nothing beside it', async () => {
@@ -750,7 +753,7 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
 
     await first.removeCheckout!(created.id);
     await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(0);
-    const again = await first.addCheckout!({ branch: 'feature' });
+    const again = await first.addCheckout!({ branch: revisionBranchName('feature') });
     expect(again.root).toBe(created.root);
     await expect(markerOf(again.root)).resolves.toStrictEqual({
       version: 1,
@@ -772,7 +775,7 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     const longAgo = new Date(Date.now() - 3_600_000);
     await utimes(left, longAgo, longAgo);
 
-    const again = await first.addCheckout!({ branch: 'feature' });
+    const again = await first.addCheckout!({ branch: revisionBranchName('feature') });
     expect(again.root).not.toBe(created.root);
     await expect(markerOf(again.root)).resolves.toStrictEqual({
       version: 1,
@@ -847,6 +850,8 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await mkdir(join(root, 'first', '.git', 'worktrees', 'ghost'));
     await writeFile(join(root, 'first', '.git', 'worktrees', 'ghost', 'HEAD'), 'ref: refs/heads/other\n');
 
-    await expect(first.addCheckout!({ branch: 'other', from: main })).resolves.toMatchObject({ branch: 'other' });
+    await expect(first.addCheckout!({ branch: revisionBranchName('other'), from: main })).resolves.toMatchObject({
+      branch: 'other',
+    });
   }, 60_000);
 });

@@ -29,6 +29,8 @@ import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths'
 import { revisionId } from '#algorithms/index.js';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-authority.js';
 
 /*
  * Path table — `checkout.machine` (catalogue: 30).
@@ -119,7 +121,7 @@ type Harness = Readonly<{
 const start = (
   options?: Readonly<{
     headTreeId?: TreeId;
-    branch?: string;
+    branch?: RevisionBranchName;
     idleWindow?: number;
     unborn?: boolean;
     clock?: StepClock;
@@ -146,7 +148,7 @@ const start = (
       inspect: guard.inspect,
       input: {
         checkoutId: exampleCheckoutId('checkout-1'),
-        branch: options?.branch ?? 'main',
+        branch: options?.branch ?? revisionBranchName('main'),
         headRevisionId: options?.unborn === true ? undefined : revisionId('rev-1'),
         headTreeId: options?.unborn === true ? undefined : (options?.headTreeId ?? headTreeId),
         ...(options?.idleWindow === undefined ? {} : { idleWindow: options.idleWindow }),
@@ -1569,7 +1571,7 @@ describe('checkoutMachine', () => {
         { type: 'fenceGranted' },
         { type: 'fenceRefused', reason: 'held' },
       ],
-      input: { checkoutId: exampleCheckoutId('checkout-1'), branch: 'main' },
+      input: { checkoutId: exampleCheckoutId('checkout-1'), branch: revisionBranchName('main') },
       /* Coverage is over state values: serializing context too would make the
        * space infinite, because a queued cut adds a request on every `cut`. */
       serializeState: (state): string => JSON.stringify(state.value as unknown),

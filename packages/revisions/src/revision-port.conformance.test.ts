@@ -50,6 +50,7 @@ import { generatedGitattributesContent, generatedGitattributesPath, generatedIgn
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -333,7 +334,7 @@ const conformance = (adapter: Adapter): void => {
      * it "rides both engines free" is a row in this table, not a comment.
      */
     it('carries a turn id from the trailer back onto the log row', async () => {
-      const name = 'agent/tau-conformance-turn';
+      const name = revisionBranchName('agent/tau-conformance-turn');
       const receipt = await port.writeRevision({
         parents: [child],
         tree: tree({ 'a.txt': 'a3\n' }),
@@ -909,7 +910,7 @@ const conformance = (adapter: Adapter): void => {
     it('tracks the live tree on a branch, and a reopened store reads the same head', async () => {
       await onItsOwnStore(async ({ port, harness, base }) => {
         // The product's other branch shape carries a slash (c2-review N4).
-        const name = 'agent/tau-conformance-head';
+        const name = revisionBranchName('agent/tau-conformance-head');
         /* `init` leaves HEAD symbolic on an unborn `main`, exactly as `git init`
          * does — the head is a name, and the branch behind it need not exist. */
         expect(await port.readHead()).toEqual({ branch: 'main', head: undefined });
@@ -922,13 +923,13 @@ const conformance = (adapter: Adapter): void => {
          * it there — what a checkout does — is what this one then reads. */
         const reopened = harness.reopen();
         expect(await reopened.readHead()).toEqual({ branch: name, head: base });
-        await reopened.setHead('main');
+        await reopened.setHead(revisionBranchName('main'));
         expect(await port.readHead()).toEqual({ branch: 'main', head: undefined });
       });
     }, 180_000);
 
     it('never shows a head between two concurrent moves (c2-review S2)', async () => {
-      await port.setHead('main');
+      await port.setHead(revisionBranchName('main'));
       const observed: Array<string | undefined> = [];
       const reading = (async (): Promise<void> => {
         for (let attempt = 0; attempt < 20; attempt++) {
@@ -937,7 +938,11 @@ const conformance = (adapter: Adapter): void => {
           observed.push(seen?.branch);
         }
       })();
-      await Promise.all([port.setHead('agent/left'), port.setHead('agent/right'), reading]);
+      await Promise.all([
+        port.setHead(revisionBranchName('agent/left')),
+        port.setHead(revisionBranchName('agent/right')),
+        reading,
+      ]);
       expect(observed).not.toContain(undefined);
       const settled = await port.readHead();
       expect(['agent/left', 'agent/right']).toContain(settled?.branch);
@@ -1053,7 +1058,7 @@ const conformance = (adapter: Adapter): void => {
     }, 180_000);
 
     it('lists the live checkout, adds one per branch, and refuses a second on the same branch', async () => {
-      const branch = 'checkout/conformance';
+      const branch = revisionBranchName('checkout/conformance');
       await port.updateRef({ name: branch, expectedHead: undefined, head: base });
       const added = await port.addCheckout!({ branch });
       expect(added).toMatchObject({ projectId, kind: 'linked', branch, baseRevisionId: base });
@@ -1075,7 +1080,7 @@ const conformance = (adapter: Adapter): void => {
        * revision while its linked checkout stays put. The registry reads the
        * head from here, so a checkout that kept the base it was added at hid
        * the conflict: no *Needs resolution*, on the browser leg only (W2d F1). */
-      const branch = 'checkout/moving';
+      const branch = revisionBranchName('checkout/moving');
       await port.updateRef({ name: branch, expectedHead: undefined, head: base });
       const added = await port.addCheckout!({ branch });
       await port.updateRef({ name: branch, expectedHead: base, head: child });
@@ -1086,7 +1091,7 @@ const conformance = (adapter: Adapter): void => {
     }, 180_000);
 
     it('removes a linked checkout and refuses to remove the live one', async () => {
-      const branch = 'checkout/removable';
+      const branch = revisionBranchName('checkout/removable');
       await port.updateRef({ name: branch, expectedHead: undefined, head: base });
       const added = await port.addCheckout!({ branch });
       await port.removeCheckout!(added.id);
@@ -1101,7 +1106,7 @@ const conformance = (adapter: Adapter): void => {
       /* Review 4 R3: the id is a pure function of the branch, so a checkout
        * that only forgot its record and kept its files unioned two revisions'
        * trees the moment the same branch was checked out again. */
-      const branch = 'checkout/recycled';
+      const branch = revisionBranchName('checkout/recycled');
       await port.updateRef({ name: branch, expectedHead: undefined, head: base });
       const added = await port.addCheckout!({ branch });
       expect(await harness.checkoutFiles(added)).toStrictEqual(['a.txt', 'nested/b.txt']);
@@ -1437,7 +1442,7 @@ describe('browser ref publication under a Web Lock (8-review S4)', () => {
     const filesystem = await createMemoryProvider();
     const port = createIsomorphicGitRevisionPort({ filesystem });
     await port.init({ author: { name: 'Tau', email: 'tau@example.test' } });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
 
     const held = Promise.withResolvers<void>();
     const requested: string[] = [];
@@ -1455,7 +1460,7 @@ describe('browser ref publication under a Web Lock (8-review S4)', () => {
       },
     });
 
-    const moving = port.setHead('agent/other');
+    const moving = port.setHead(revisionBranchName('agent/other'));
     await expect(
       Promise.race([
         moving.then((): 'moved' => 'moved'),
@@ -3149,7 +3154,7 @@ describe.runIf(gitToolchainOnPath)('the live index follows HEAD (R14)', () => {
 
       expect(indexEntries(root)).toBe(treeEntries(root, 'main'));
 
-      await port.setHead('side');
+      await port.setHead(revisionBranchName('side'));
 
       expect(indexEntries(root)).toBe(treeEntries(root, 'side'));
     }, 60_000);
@@ -3225,7 +3230,7 @@ describe.runIf(gitToolchainOnPath)('the live index follows HEAD (R14)', () => {
       const { port } = harness;
       await port.init({ author });
       const base = await mint(port, 'main', { 'a.txt': 'a\n' });
-      const linked = await port.addCheckout!({ branch: 'side', from: base });
+      const linked = await port.addCheckout!({ branch: revisionBranchName('side'), from: base });
 
       await mint(port, 'side', { 'a.txt': 'a\n', 'b.txt': 'b\n' });
 

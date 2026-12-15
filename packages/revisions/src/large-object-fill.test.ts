@@ -12,6 +12,7 @@ import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Checkout, ReadTreeOptions } from '#revision-port.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -20,7 +21,7 @@ const place: Checkout = {
   projectId: 'p1',
   root: '/projects/p1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 const head = revisionId('a'.repeat(40));

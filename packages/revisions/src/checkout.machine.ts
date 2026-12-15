@@ -26,7 +26,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { TurnAttemptKey, TurnCutOf } from '#turn.types.js';
-import type { CheckoutId, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** What asked for a cut. @public */
 export type CheckoutCutTrigger = 'turn' | 'save' | 'idle' | 'hidden' | 'close' | 'merge' | 'restore' | 'switch';
@@ -104,7 +104,7 @@ export type CheckoutStatus = 'clean' | 'dirty' | 'minting' | 'waiting' | 'stale'
 export type CheckoutMachineInput = Readonly<{
   checkoutId: CheckoutId;
   /** The branch this checkout tracks; `undefined` only when the store names none for it. */
-  branch?: string;
+  branch?: RevisionBranchName;
   /** Head revision recorded for the branch, rehydrated from records (I3). */
   headRevisionId?: RevisionId;
   /** Tree object id of that head — the left-hand side of the I5 gate. */
@@ -125,7 +125,7 @@ export type CheckoutMachineInput = Readonly<{
 /* The fields of {@link CheckoutMachineContext}, named by the interface below. */
 type CheckoutMachineContextFields = Readonly<{
   checkoutId: CheckoutId;
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   headRevisionId: RevisionId | undefined;
   headTreeId: TreeId | undefined;
   /** Quiet window before an `idle` revision, in milliseconds. */
@@ -224,7 +224,7 @@ type Addressed = Readonly<{
 /** Facts checkoutMachine emits for observers and sends to its parent. @public */
 export type CheckoutMachineEmitted =
   /* `branch`: the branch the mint published on, so sync records only its own branch's head (RM-S3). */
-  | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: string | undefined }> & Addressed)
+  | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }> & Addressed)
   /* `heldBy`: a trigger-only cut found a lease on this checkout after its capture and wrote nothing (RM-R16).
    * `waitFor`: a leaving cut found a Git operation in progress, and the page cannot wait for it to end. */
   | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & Addressed)
@@ -236,7 +236,7 @@ export type CheckoutMachineEmitted =
       checkoutId: CheckoutId;
       status: CheckoutStatus;
       /** The branch the actor last read or minted on; the root takes it from here (RM-R5). */
-      branch: string | undefined;
+      branch: RevisionBranchName | undefined;
       headRevisionId?: RevisionId;
       headTreeId?: TreeId;
       /** While `waiting`: the Git operation that holds the checkout. */
@@ -330,7 +330,7 @@ export type CheckoutWriteRevisionActorOutput =
 export type CheckoutCasHeadActorInput = Readonly<{
   checkoutId: CheckoutId;
   /** The branch the mint is for; the effect refuses when the checkout's branch on disk is another (RM-R6). */
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   expectedHead: string | undefined;
   head: string;
 }>;
@@ -345,7 +345,7 @@ export type CheckoutFenceActorInput = Readonly<{ checkoutId: CheckoutId }>;
 export type CheckoutHead = Readonly<{
   revisionId: RevisionId | undefined;
   treeId: TreeId | undefined;
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   /** A Git operation in progress in the checkout, which a `waiting` checkout reads to know when to go on. */
   waitFor?: RevisionGitOperation;
 }>;
@@ -420,7 +420,7 @@ const describeFailure = (error: unknown): string =>
 type CheckoutEnqueue = EnqueueObject<CheckoutMachineEvent, CheckoutMachineEmitted>;
 
 type Answer =
-  | Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: string | undefined }>
+  | Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }>
   | Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }>
   | Readonly<{ type: 'cutFailed'; reason: string }>
   | Readonly<{ type: 'casLost' }>;

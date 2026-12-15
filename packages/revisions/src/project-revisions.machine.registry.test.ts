@@ -34,6 +34,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
 import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const flush = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -46,7 +47,7 @@ const live: CheckoutRecord = {
   projectId: 'project-1',
   root: '/projects/project-1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   leaseRunIds: [],
   leaseChatIds: [],
 };

@@ -24,6 +24,7 @@ import { RevisionPortError } from '#revision-port.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const projectId = projectIdSchema.parse('proj_W4ProjectAAAAAAAAAAAA');
 const workingCopyId = workingCopyIdSchema.parse('wc_W4CopyAAAAAAAAAAAAAAA');
@@ -81,7 +82,7 @@ const syncedProject = async (at?: string): Promise<string> => {
     summary: { generated: 'Main' },
   });
   await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-  await port.setHead('main');
+  await port.setHead(revisionBranchName('main'));
   await files.writeFile(
     '.git/ops-devices.json',
     JSON.stringify({ version: 1, devices: { [testPerson.id]: sourceDevice } }),
@@ -866,7 +867,10 @@ describe('a working copy beside its project', () => {
       roots.push(root);
       await syncedProject(join(root, 'first'));
       const first = treesIn(root, 'first');
-      const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+      const created = await first.addCheckout!({
+        branch: revisionBranchName('feature'),
+        from: await first.readRef('main'),
+      });
       await cp(join(root, 'first'), join(root, 'copy'), { recursive: true });
       /* The source is renamed while away: its tree's marker names a directory that is gone. */
       await rename(join(root, 'first'), join(root, 'renamed'));
@@ -932,7 +936,7 @@ describe('a working copy beside its project', () => {
     const files = new NodeFsProvider(copy);
     const store = createIsomorphicGitRevisionPort({ filesystem: files });
     await store.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await store.setHead('main');
+    await store.setHead(revisionBranchName('main'));
     /* Held by an earlier open: a client with no flag finds the record. */
     await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
     const reached = vi.fn();
@@ -1558,7 +1562,7 @@ describe('Reconnect of unavailable linked checkouts (OQ6, W9)', () => {
     projectId,
     root: `/checkouts/${branch}`,
     kind: 'linked',
-    branch,
+    branch: revisionBranchName(branch),
     baseRevisionId: undefined,
   });
   it.each([

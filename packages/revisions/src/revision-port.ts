@@ -13,7 +13,13 @@
  */
 
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
-import type { RecordedProvenance, RevisionActor, RevisionProvenance, RevisionSummary } from '#revision-authority.js';
+import type {
+  RecordedProvenance,
+  RevisionActor,
+  RevisionBranchName,
+  RevisionProvenance,
+  RevisionSummary,
+} from '#revision-authority.js';
 import type {
   RevisionDiffKind as ComparisonDiffKind,
   RevisionDiffEntry as ComparisonDiffEntry,
@@ -152,7 +158,7 @@ export type RevisionRef = Readonly<{
  */
 export type RevisionHead = Readonly<{
   /** The branch the live tree is on. */
-  branch: string;
+  branch: RevisionBranchName;
   /** That branch's head, or `undefined` while the branch is still unborn. */
   head: RevisionId | undefined;
 }>;
@@ -461,7 +467,7 @@ export type Checkout = Readonly<{
   tree?: string;
   kind: 'live' | 'linked';
   /** The branch this checkout tracks, or `undefined` when its head is detached. */
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   /** The revision its head names, or `undefined` on an unborn branch. */
   baseRevisionId: RevisionId | undefined;
 }>;
@@ -485,7 +491,7 @@ export type Checkout = Readonly<{
  */
 export type RevisionGitOperation = Readonly<{
   kind: 'merge' | 'cherryPick' | 'revert' | 'rebase' | 'detached' | 'locked';
-  branch?: string;
+  branch?: RevisionBranchName;
   runsCommands?: true;
 }>;
 
@@ -535,9 +541,9 @@ export type ConflictRecord = Readonly<{
   /** The conflicted revision. */
   revisionId: RevisionId;
   /** Its conflict line, `conflicts/<into>/<device>`. */
-  line: string;
+  line: RevisionBranchName;
   /** The line the decision lands on. */
-  into: string;
+  into: RevisionBranchName;
   /** Whether another device recorded it. */
   foreign: boolean;
 }>;
@@ -630,7 +636,7 @@ export type ListRevisionTagsInput = Readonly<{
 /** Input for adding one linked checkout. @public */
 export type AddCheckoutInput = Readonly<{
   /** The branch the new checkout tracks. One checkout per branch. */
-  branch: string;
+  branch: RevisionBranchName;
   /**
    * Where an unborn branch starts. Ignored when the branch already exists: the
    * checkout is then placed at that branch's head, which is what makes two
@@ -752,7 +758,7 @@ export type RevisionPort = Readonly<{
   /** The branch the live tree tracks, or `undefined` in a store that has none yet. */
   readHead(): Promise<RevisionHead | undefined>;
   /** Point the live tree's head at one branch, born or not. */
-  setHead(branch: string): Promise<void>;
+  setHead(branch: RevisionBranchName): Promise<void>;
   /**
    * Named refs, answered in the vocabulary the prefix was asked in.
    *
@@ -943,6 +949,8 @@ export type RevisionPortErrorCode =
   | 'BRANCH_NEEDS_REVISION'
   /** A branch name conflict lines own: `conflicts` or a name under it (charter D14). */
   | 'BRANCH_NAME_RESERVED'
+  /** A name git would refuse for a branch (`git check-ref-format`): a person's proposal, or a name no branch has. */
+  | 'BRANCH_NAME_INVALID'
   /** A rename of a branch a linked checkout holds: the checkout is named by its branch. */
   | 'BRANCH_RENAME_LINKED'
   /** A rename of a branch a remote holds: no push removes the old name there. */

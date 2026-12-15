@@ -40,6 +40,7 @@ import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const mainRef = 'refs/heads/main';
@@ -290,7 +291,7 @@ describe('Undo through the tree (D15)', () => {
 
     expect(firstUndo).toEqual({ type: 'toast.undone', revisionNumber: 4 });
     expect(secondUndo).toEqual({ type: 'toast.undone', revisionNumber: 3 });
-    const rows = await readRevisionLog(target.port, { branch: 'main' });
+    const rows = await readRevisionLog(target.port, { branch: revisionBranchName('main') });
     expect(rows.map((row) => [row.revisionNumber, row.summary])).toEqual([
       [6, 'Undid the restore'],
       [5, 'Undid an earlier change'],

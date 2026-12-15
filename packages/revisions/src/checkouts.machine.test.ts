@@ -15,6 +15,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /*
  * Path table — `checkouts.machine` (catalogue: 22).
@@ -70,7 +71,7 @@ const live: CheckoutRecord = {
   projectId: 'project-1',
   root: '/projects/project-1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   leaseRunIds: [],
   leaseChatIds: [],
 };
@@ -79,7 +80,7 @@ const linked: CheckoutRecord = {
   projectId: 'project-1',
   root: '/checkouts/checkout-b',
   kind: 'linked',
-  branch: 'agent/b',
+  branch: revisionBranchName('agent/b'),
   leaseRunIds: ['run-7'],
   leaseChatIds: [],
 };
@@ -193,7 +194,7 @@ describe('checkoutsMachine', () => {
     const landed: CheckoutRecord = {
       ...linked,
       id: exampleCheckoutId('checkout-c'),
-      branch: 'agent/c',
+      branch: revisionBranchName('agent/c'),
       leaseRunIds: [],
       headRevisionId: revisionId(head),
     };

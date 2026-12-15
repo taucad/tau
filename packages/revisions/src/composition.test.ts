@@ -44,6 +44,7 @@ import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testi
 import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
 import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
 const flush = async (): Promise<void> => {
@@ -57,7 +58,7 @@ const live: CheckoutRecord = {
   projectId: 'project-1',
   root: '/projects/project-1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   leaseRunIds: [],
   leaseChatIds: [],
 };
@@ -384,7 +385,7 @@ describe('revision machine composition (S48 Node set)', () => {
       projectId: 'project-1',
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
-      branch: 'bracket-fillet',
+      branch: revisionBranchName('bracket-fillet'),
       headRevisionId: toRevisionId('rev-theirs'),
       leaseRunIds: [],
       leaseChatIds: [],
@@ -518,7 +519,7 @@ describe('revision machine composition (S48 Node set)', () => {
       projectId: 'project-1',
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
-      branch: 'bracket-fillet',
+      branch: revisionBranchName('bracket-fillet'),
       headRevisionId: toRevisionId('rev-theirs'),
       leaseRunIds: [],
       leaseChatIds: [],

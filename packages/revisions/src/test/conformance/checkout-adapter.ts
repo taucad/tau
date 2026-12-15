@@ -23,6 +23,7 @@ import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
 import type { CheckoutMachine, CheckoutMachineEvent } from '#checkout.machine.js';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
+import { revisionBranchName } from '#revision-authority.js';
 
 /* The requests of `CheckoutRequests.conformance.cfg`, in TLC's order for its sets. */
 const turnRequests: readonly string[] = ['t1'];
@@ -68,7 +69,7 @@ const startHarness = (machine: CheckoutMachine) => {
     {
       input: {
         checkoutId: exampleCheckoutId('checkout-1'),
-        branch: 'main',
+        branch: revisionBranchName('main'),
         headRevisionId: revisionOf('main', 1),
         headTreeId: exampleTreeId('tree-main-1'),
       },

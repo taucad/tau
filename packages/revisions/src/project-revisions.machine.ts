@@ -47,12 +47,12 @@ import type {
   RevisionConflictFacet,
   RevisionLine,
 } from '#project-revisions.types.js';
-import type { CheckoutId, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** What one checkout last reported about itself: the root's only source of its branch and head (RM-R5). @public */
 export type CheckoutStatusEntry = Readonly<{
   status: CheckoutStatus;
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   headRevisionId: RevisionId | undefined;
   headTreeId?: TreeId | undefined;
   /** While `waiting`: the Git operation that holds its mints. */
@@ -155,7 +155,7 @@ export type ProjectRevisionsMachineEvent =
       type: 'checkoutStatusChanged';
       checkoutId: CheckoutId;
       status: CheckoutStatus;
-      branch: string | undefined;
+      branch: RevisionBranchName | undefined;
       headRevisionId?: RevisionId;
       headTreeId?: TreeId;
       waitFor?: RevisionGitOperation;
@@ -1808,7 +1808,7 @@ const selectBranches = (snapshot: SnapshotFrom<typeof projectRevisionsMachine>):
       },
     ];
   });
-  const known = new Set(checkedOut.map((branch) => branch.name));
+  const known = new Set<string>(checkedOut.map((branch) => branch.name));
   /* A conflict line is listed while it holds a decision nobody landed, and
    * hidden once the line it decides contains it (D14). */
   const undecided = new Map<string, string>();

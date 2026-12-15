@@ -39,7 +39,8 @@ import { ResourceQueue } from '@taucad/filesystem';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode } from '@taucad/filesystem';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
-import type { RecordedProvenance } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-authority.js';
+import type { RecordedProvenance, RevisionBranchName } from '#revision-authority.js';
 import { decodeCommit, decodeTag, encodeCommit, encodeTag } from '#git-objects.js';
 import type { DecodedCommit } from '#git-objects.js';
 import { CommandAbortedError, gitCommandActivity, runGitCommand } from '#git-command.js';
@@ -1902,7 +1903,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     return commits;
   };
 
-  const checkoutIdOf = async (branch: string): Promise<CheckoutId> => checkoutIdOfBranch(await format(), branch);
+  const checkoutIdOf = async (branch: RevisionBranchName): Promise<CheckoutId> =>
+    checkoutIdOfBranch(await format(), branch);
 
   const requireCheckouts = (): NativeGitCheckoutOptions => {
     if (checkouts === undefined) {
@@ -2454,9 +2456,15 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (settled !== 'list') {
         continue;
       }
-      const branchName = branch?.startsWith(`${branchRefPrefix}/`)
+      const branchRef = branch?.startsWith(`${branchRefPrefix}/`)
         ? branch.slice(branchRefPrefix.length + 1)
         : undefined;
+      /* A branch name git would refuse is not one this port checked out: a linked worktree on one is set aside like a
+       * tree it did not name, and the live checkout reads as detached (ID3). */
+      const branchName = branchRef === undefined ? undefined : revisionBranchNameSchema.safeParse(branchRef).data;
+      if (linked && branchRef !== undefined && branchName === undefined) {
+        continue;
+      }
       /* A linked checkout's id derives from its branch (rule 3): its tree's name may carry a suffix that keeps it
        * apart from another copy's tree of the same branch (OQ6). A detached one keeps the directory's name, and one
        * whose name is not a checkout id (a tree this port did not name) is set aside, unlisted, like any tree it did
@@ -3466,8 +3474,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       }
       const target = textDecoder.decode(result.stdout).trim();
       const symbolic = target.startsWith(symbolicRefPrefix) ? target.slice(symbolicRefPrefix.length).trim() : target;
-      const branch = symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '';
-      return branch === '' ? undefined : Object.freeze({ branch, head: await port.readRef(branch) });
+      /* A HEAD naming no branch, or a name git would refuse as one, reads as no branch: the head is detached. */
+      const branch = revisionBranchNameSchema.safeParse(
+        symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '',
+      );
+      return branch.success ? Object.freeze({ branch: branch.data, head: await port.readRef(branch.data) }) : undefined;
     },
 
     setHead: async (branch: string): Promise<void> => {
@@ -4033,10 +4044,10 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
           root === undefined ? {} : { env: linkedGitEnvironment() },
         );
         const left = previous.exitCode === 0 ? textDecoder.decode(previous.stdout).trim() : '';
-        return Object.freeze({
-          kind: 'detached',
-          ...(left.startsWith(`${branchRefPrefix}/`) ? { branch: left.slice(branchRefPrefix.length + 1) } : {}),
-        });
+        const back = left.startsWith(`${branchRefPrefix}/`)
+          ? revisionBranchNameSchema.safeParse(left.slice(branchRefPrefix.length + 1)).data
+          : undefined;
+        return Object.freeze({ kind: 'detached', ...(back === undefined ? {} : { branch: back }) });
       }
       return (await exists('index.lock')) ? Object.freeze({ kind: 'locked' }) : undefined;
     },

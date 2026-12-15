@@ -12,6 +12,7 @@ import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 import { recordedBy, testPerson } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const projectId = 'proj_TreesProjectAAAAAAAA';
 const encoder = new TextEncoder();
@@ -37,7 +38,7 @@ const storageRoot = async (): Promise<string> => {
     summary: { generated: 'Main' },
   });
   await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-  await port.setHead('main');
+  await port.setHead(revisionBranchName('main'));
   /* The copy's own record device, which a tree's owner marker names. */
   await new NodeFsProvider(join(root, 'first')).writeFile(
     '.git/ops-devices.json',
@@ -96,14 +97,14 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
     const main = await first.readRef('main');
-    const created = await first.addCheckout!({ branch: 'feature', from: main });
+    const created = await first.addCheckout!({ branch: revisionBranchName('feature'), from: main });
     await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
     const second = copyIn(root, 'second');
 
     /* The copy's inherited record names its source's tree: void, dropped, and its branch keeps its head. */
     expect(await featureOf(second)).toBeUndefined();
     expect(await second.readRef('feature')).toBe(main);
-    const own = await second.addCheckout!({ branch: 'feature' });
+    const own = await second.addCheckout!({ branch: revisionBranchName('feature') });
 
     expect(created.tree).toMatch(new RegExp(`^\\.tau/checkouts/${projectId}/[^/]+$`, 'u'));
     expect(own.tree).not.toBe(created.tree);
@@ -123,7 +124,7 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
     const main = await first.readRef('main');
-    const created = await first.addCheckout!({ branch: 'feature', from: main });
+    const created = await first.addCheckout!({ branch: revisionBranchName('feature'), from: main });
     await rm(join(root, created.tree!), { recursive: true });
 
     expect(await featureOf(first)).toBeUndefined();
@@ -145,7 +146,7 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
         },
       },
     });
-    const old = await legacy.addCheckout!({ branch: 'feature', from: main });
+    const old = await legacy.addCheckout!({ branch: revisionBranchName('feature'), from: main });
     const derived = `.tau/checkouts/${projectId}/${old.id}`;
 
     await expect(featureOf(first)).resolves.toMatchObject({ tree: derived });
@@ -170,7 +171,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should keep, unlisted, a renamed source’s record that a byte copy opened first took the tree from (R2 M2)', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     /* An undetected byte copy: it shares its source's devices, so the two cannot be told apart. */
     await cp(join(root, 'first'), join(root, 'copy'), { recursive: true });
     await rename(join(root, 'first'), join(root, 'renamed'));
@@ -180,14 +184,35 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     await expect(featureOf(renamed)).resolves.toBeUndefined();
     /* The vacant claim took nothing from the source: its record is still there, and still holds its branch. */
     await expect(new NodeFsProvider(join(root, 'renamed')).exists(recordOf(created.id))).resolves.toBe(true);
-    await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    await expect(renamed.addCheckout!({ branch: revisionBranchName('feature') })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
     await expect(new NodeFsProvider(join(root, 'renamed')).exists(recordOf(created.id))).resolves.toBe(true);
+  });
+
+  it('should set aside, unlisted and unchanged, a record whose id or branch this build does not read (ID3)', async () => {
+    const root = await storageRoot();
+    const first = copyIn(root, 'first');
+    await first.addCheckout!({ branch: revisionBranchName('feature'), from: await first.readRef('main') });
+    const files = new NodeFsProvider(join(root, 'first'));
+    const unreadId = JSON.stringify({ id: '../outside', branch: 'other' });
+    const unreadBranch = JSON.stringify({ id: 'a1b2c3d4e5f60718', branch: 'my branch' });
+    await files.writeFile(recordOf('outside'), unreadId);
+    await files.writeFile(recordOf('a1b2c3d4e5f60718'), unreadBranch);
+
+    const listed = await first.listCheckouts!();
+    expect(listed.map((checkout) => checkout.branch).toSorted()).toStrictEqual(['feature', 'main']);
+    await expect(files.readFile(recordOf('outside'), 'utf8')).resolves.toBe(unreadId);
+    await expect(files.readFile(recordOf('a1b2c3d4e5f60718'), 'utf8')).resolves.toBe(unreadBranch);
   });
 
   it('should keep, unlisted, the record of an owner that rotated and was then renamed (R2 m4)', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     const marker = await new NodeFsProvider(root).readFile(`${created.tree!}.owner.json`, 'utf8');
     /* Rotated (the marker still names the old device), then renamed before its next listing. */
     await rotate(root, 'first');
@@ -203,7 +228,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should reconnect, on the person’s word, a renamed owner’s tree it keeps unlisted, and nothing another copy holds', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     await rotate(root, 'first');
     await rename(join(root, 'first'), join(root, 'renamed'));
     const renamed = copyIn(root, 'renamed');
@@ -234,7 +262,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     const root = await storageRoot();
     await new NodeFsProvider(join(root, 'first')).unlink('.git/ops-devices.json');
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     const files = new NodeFsProvider(root);
     expect(JSON.parse(await files.readFile(`${created.tree!}.owner.json`, 'utf8'))).toMatchObject({ devices: [] });
     await cp(join(root, 'first'), join(root, 'copy'), { recursive: true });
@@ -248,7 +279,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should claim no tree whose marker is there but cannot be read', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     const files = new NodeFsProvider(root);
     await files.writeFile(`${created.tree!}.owner.json`, '{ torn');
 
@@ -260,7 +294,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should remove a checkout’s tree, record and marker together', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
 
     await first.removeCheckout!(created.id);
 
@@ -272,7 +309,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should keep a renamed source’s tree from a rotated byte copy, and give it back to the source (M1)', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     await new NodeFsProvider(join(root, created.tree!)).writeFile('work.ts', 'source work\n');
     await cp(join(root, 'first'), join(root, 'copy'), { recursive: true });
     await rotate(root, 'copy');
@@ -288,7 +328,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should take a tree whose marked owner still exists but no longer lists it', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     /* Another directory is named, holds a repository, lists nothing, and shares no device with this copy. */
     await mkdir(join(root, 'other', '.git'), { recursive: true });
     await new NodeFsProvider(root).writeFile(
@@ -302,7 +345,7 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should give a tree written before OQ6 to exactly one of two copies that open at once (M2)', async () => {
     const root = await storageRoot();
     const legacy = legacyIn(root, 'first');
-    await legacy.addCheckout!({ branch: 'feature', from: await legacy.readRef('main') });
+    await legacy.addCheckout!({ branch: revisionBranchName('feature'), from: await legacy.readRef('main') });
     await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
 
     const once = await Promise.all([featureOf(copyIn(root, 'first')), featureOf(copyIn(root, 'second'))]);
@@ -316,7 +359,7 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should answer two listings of one copy that both drop a void record (P3)', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    await first.addCheckout!({ branch: revisionBranchName('feature'), from: await first.readRef('main') });
     await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
     const second = copyIn(root, 'second');
 
@@ -327,7 +370,10 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
   it('should never empty another copy’s tree when an inherited record is removed (P4)', async () => {
     const root = await storageRoot();
     const first = copyIn(root, 'first');
-    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const created = await first.addCheckout!({
+      branch: revisionBranchName('feature'),
+      from: await first.readRef('main'),
+    });
     await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
 
     await copyIn(root, 'second').removeCheckout!(created.id);

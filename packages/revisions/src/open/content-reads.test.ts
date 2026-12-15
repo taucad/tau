@@ -7,6 +7,7 @@ import { createContentReads, PendingError } from '#open/content-reads.js';
 import type { Checkout } from '#revision-port.js';
 import type { RevisionFileSystem } from '#revision-effects.types.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const place: Checkout = {
@@ -14,7 +15,7 @@ const place: Checkout = {
   projectId: 'p',
   root: '/projects/p',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 const part = encoder.encode('solid part');

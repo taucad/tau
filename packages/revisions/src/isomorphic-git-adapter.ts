@@ -37,7 +37,8 @@ import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode, FileSystemProvider, PrivateStore } from '@taucad/filesystem';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
-import type { RecordedProvenance } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-authority.js';
+import type { RecordedProvenance, RevisionBranchName } from '#revision-authority.js';
 import { decodeCommit, decodeTag, encodeCommit, encodeTag } from '#git-objects.js';
 import type { DecodedCommit } from '#git-objects.js';
 import { encodeGitIndex } from '#git-index.js';
@@ -537,7 +538,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    * W17), so a port that could only name branches could not address half of what
    * its own `push` moves. */
   const refOf = (name: string): string => (name.startsWith('refs/') ? name : `${branchRefPrefix}/${name}`);
-  const checkoutIdOf = (branch: string): CheckoutId => checkoutIdOfBranch(objectFormat, branch);
+  const checkoutIdOf = (branch: RevisionBranchName): CheckoutId => checkoutIdOfBranch(objectFormat, branch);
 
   const readRaw = async (
     oid: string,
@@ -1038,7 +1039,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   const routeOf = (id: string): string => `${checkouts?.routePrefix ?? '/checkouts'}/${id}`;
   const markerOf = ownerMarkerPath;
 
-  type CheckoutRecord = Readonly<{ id: CheckoutId; branch: string; tree: string; path: string }>;
+  type CheckoutRecord = Readonly<{ id: CheckoutId; branch: RevisionBranchName; tree: string; path: string }>;
 
   /* One record: a placed one (OQ6) when there is one, else one written before it, at its derived path. */
   const readRecordFile = async (id: string): Promise<CheckoutRecord | undefined> => {
@@ -1054,14 +1055,15 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           branch: string;
           tree?: unknown;
         }>;
-        /* A record whose id is not a checkout id is not one this build wrote: it is set aside, unlisted and unchanged,
-         * and every other record still reads (ID3). */
+        /* A record whose id is not a checkout id, or whose branch is not a branch name, is not one this build wrote:
+         * it is set aside, unlisted and unchanged, and every other record still reads (ID3). */
         const id = checkoutIdSchema.safeParse(stored.id);
-        if (!id.success) {
+        const branch = revisionBranchNameSchema.safeParse(stored.branch);
+        if (!id.success || !branch.success) {
           return undefined;
         }
         const tree = typeof stored.tree === 'string' ? stored.tree : derivedTree(checkouts.projectId, id.data);
-        return { id: id.data, branch: stored.branch, tree, path };
+        return { id: id.data, branch: branch.data, tree, path };
       }
     }
     return undefined;
@@ -2468,8 +2470,11 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         throw error;
       }
       const symbolic = target.startsWith(symbolicRefPrefix) ? target.slice(symbolicRefPrefix.length).trim() : target;
-      const branch = symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '';
-      return branch === '' ? undefined : Object.freeze({ branch, head: await port.readRef(branch) });
+      /* A HEAD naming no branch, or a name git would refuse as one, reads as no branch: the head is detached. */
+      const branch = revisionBranchNameSchema.safeParse(
+        symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '',
+      );
+      return branch.success ? Object.freeze({ branch: branch.data, head: await port.readRef(branch.data) }) : undefined;
     },
 
     /* Under the same fence as every other ref write: a head moved from a second

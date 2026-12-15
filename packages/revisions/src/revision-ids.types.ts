@@ -1,5 +1,6 @@
 import type { CheckoutId as ProjectCheckoutId, TreeId as CheckoutTreeId } from '@taucad/project-core/checkout-id';
 import type { RevisionId as ProjectRevisionId } from '@taucad/project-core/revision-id';
+import type { RevisionBranchName as AuthorityBranchName } from '#revision-authority.js';
 
 /*
  * The id kinds the revision machines carry, as types only: a machine takes them
@@ -14,3 +15,6 @@ export type TreeId = CheckoutTreeId;
 
 /** One checkout of a project, `live` or one derived from a branch (`@taucad/project-core/checkout-id`). @public */
 export type CheckoutId = ProjectCheckoutId;
+
+/** A branch name git accepts (`#revision-authority.js`'s `revisionBranchNameSchema`). @public */
+export type RevisionBranchName = AuthorityBranchName;

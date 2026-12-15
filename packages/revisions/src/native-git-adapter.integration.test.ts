@@ -140,9 +140,9 @@ nativeGitIntegration('native Git adapter integration', () => {
       });
       const head = revisionId(receipt.commitId);
       await revisionPort.updateRef({ name: 'main', expectedHead: undefined, head });
-      await revisionPort.setHead('main');
+      await revisionPort.setHead(revisionBranchName('main'));
       await revisionPort.updateRef({ name: 'side', expectedHead: undefined, head });
-      const checkout = await revisionPort.addCheckout!({ branch: 'side' });
+      const checkout = await revisionPort.addCheckout!({ branch: revisionBranchName('side') });
       const canonicalCheckoutRoot = await realpath(checkout.root);
       admittedRoots.add(checkout.root);
       const provider = new NodeFsProviderClient(channel, checkout.root);
@@ -884,7 +884,7 @@ exec git "$@"
     });
     const recorded = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head: recorded });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
 
     // Both are pointers in the tree; only the untracked family earned a line.
     const attributes = await git(repositoryPath, 'show', `${recorded}:.gitattributes`);
@@ -969,13 +969,13 @@ exec git "$@"
     });
     const recorded = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head: recorded });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
 
     const stored = await port.readTree(recorded);
     expect(new TextDecoder().decode(stored?.get('mixed.txt'))).toBe(crlf);
     // The hook would fail the checkout if the pin were dropped.
     await port.updateRef({ name: 'side', expectedHead: undefined, head: recorded });
-    const checkout = await port.addCheckout!({ branch: 'side' });
+    const checkout = await port.addCheckout!({ branch: revisionBranchName('side') });
     expect(await readFile(join(checkout.root, 'mixed.txt'), 'utf8')).toBe(crlf);
   }, 60_000);
 });

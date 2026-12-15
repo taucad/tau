@@ -37,6 +37,7 @@ import { blobOid } from '#tree-id-memo.js';
 import { testIdentity } from '#test/identity.js';
 import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionPolicy } from '#workspace-config.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 const settles: Array<() => Promise<void>> = [];
@@ -51,7 +52,7 @@ const liveCheckout: Checkout = {
   projectId: 'project-1',
   root: '',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 

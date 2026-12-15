@@ -65,6 +65,7 @@ import { syncPullDeadlineMilliseconds } from '#sync.machine.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
 import type { CheckoutId } from '#revision-ids.types.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /*
  * A surface whose primitives a test overrides is driven through them: Node's own batch (D16) stages,
@@ -267,7 +268,7 @@ describe('close cancels background transfers', () => {
       summary: { generated: 'Local work' },
     });
     await context.port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     await context.port.setRemote({ name: 'tau', url: 'https://api.taucad.dev/v1/git/project-1.git' });
     const releaseWrite = Promise.withResolvers<void>();
     let writing = false;
@@ -386,7 +387,7 @@ describe('close distinguishes remote refusal from failed local persistence', () 
     });
     let head = revisionId(receipt.commitId);
     await context.port.updateRef({ name: 'main', expectedHead: undefined, head });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     await context.port.setRemote({ name: 'tau', url: 'https://api.taucad.dev/v1/git/project-1.git' });
     const write = Promise.withResolvers<void>();
     let writing = false;
@@ -514,7 +515,7 @@ it('does not restart transport when a correlated request races successful close 
   });
   const head = revisionId(receipt.commitId);
   await context.port.updateRef({ name: 'main', expectedHead: undefined, head });
-  await context.port.setHead('main');
+  await context.port.setHead(revisionBranchName('main'));
   await context.port.setRemote({ name: 'tau', url: 'https://api.taucad.dev/v1/git/project-1.git' });
   const discover = Promise.withResolvers<void>();
   let discovering = false;
@@ -625,7 +626,7 @@ it.each(['live', 'linked'])(
       summary: { generated: 'Base' },
     });
     await context.port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(base.commitId) });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     const remote = await context.port.writeRevision({
       parents: [revisionId(base.commitId)],
       tree: new ImmutableRevisionTree(
@@ -637,7 +638,7 @@ it.each(['live', 'linked'])(
       summary: { generated: 'Remote' },
     });
     const head = revisionId(remote.commitId);
-    const branch = kind === 'linked' ? 'feature' : 'main';
+    const branch = revisionBranchName(kind === 'linked' ? 'feature' : 'main');
     const linked =
       kind === 'linked' ? await context.port.addCheckout?.({ branch, from: revisionId(base.commitId) }) : undefined;
     const appliedFilesystem = linked === undefined ? context.filesystem : await context.actorFilesystem(linked);
@@ -1892,8 +1893,8 @@ describe('restore, through the machine that owns it', () => {
       summary: { generated: 'extra' },
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-    await port.setHead('main');
-    const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
+    await port.setHead(revisionBranchName('main'));
+    const linked = await port.addCheckout?.({ branch: revisionBranchName('side'), from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
     const linkedId = linked?.id ?? exampleCheckoutId('none');
     const told = (): number => reports.filter((report) => report.checkoutId === linkedId).length;
@@ -1937,7 +1938,7 @@ describe('restore, through the machine that owns it', () => {
       summary: { generated: 'base' },
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const added = await run<{ checkout: { id: string } }>(actors.checkouts.addCheckout, {
       projectId: 'project-1',
       branch: 'turn',
@@ -1966,7 +1967,7 @@ describe('restore, through the machine that owns it', () => {
       summary: { generated: 'base' },
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
     await vi.waitFor(() => {
       expect(reports).toContainEqual(
@@ -2004,7 +2005,7 @@ describe('restore, through the machine that owns it', () => {
       });
     const { port, actors } = await fixture({}, failing, { onLargeObjects: (report) => reports.push(report) });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const remote = await port.writeRevision({
       tree: new ImmutableRevisionTree([['main.ts', new TextEncoder().encode('export const size = 1;\n')]]),
       parents: [],
@@ -2071,7 +2072,7 @@ describe('restore, through the machine that owns it', () => {
       summary: { generated: 'base' },
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     /* The new checkout's own check, and the first retry, both throw. */
     failReads = 2;
     const added = await run<{ checkout: { id: string } }>(actors.checkouts.addCheckout, {
@@ -2140,8 +2141,8 @@ describe('restore, through the machine that owns it', () => {
       summary: { generated: 'extra' },
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-    await port.setHead('main');
-    const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
+    await port.setHead(revisionBranchName('main'));
+    const linked = await port.addCheckout?.({ branch: revisionBranchName('side'), from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
     const linkedId = linked?.id ?? exampleCheckoutId('none');
     const linkedFiles = await actorFilesystem(linked ?? expect.fail('The branch has no checkout.'));
@@ -2283,8 +2284,8 @@ describe('restore, through the machine that owns it', () => {
       summary: { generated: 'extra' },
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-    await port.setHead('main');
-    const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
+    await port.setHead(revisionBranchName('main'));
+    const linked = await port.addCheckout?.({ branch: revisionBranchName('side'), from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
     const linkedId = linked?.id ?? exampleCheckoutId('none');
     const linkedFiles = await actorFilesystem(linked ?? expect.fail('The branch has no checkout.'));
@@ -2554,8 +2555,8 @@ describe('restore, through the machine that owns it', () => {
       summary: { generated: 'extra' },
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-    await port.setHead('main');
-    const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
+    await port.setHead(revisionBranchName('main'));
+    const linked = await port.addCheckout?.({ branch: revisionBranchName('side'), from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
     const linkedId = linked?.id ?? exampleCheckoutId('none');
     const told = (): number => reports.filter((report) => report.checkoutId === linkedId).length;
@@ -2839,7 +2840,7 @@ describe('the checkout registry', () => {
     });
     const head = revisionId(receipt.commitId);
     await port.updateRef({ name: 'refs/heads/main', expectedHead: undefined, head });
-    const linked = await port.addCheckout?.({ branch: 'candidate', from: head });
+    const linked = await port.addCheckout?.({ branch: revisionBranchName('candidate'), from: head });
     expect(linked?.kind).toBe('linked');
 
     const events: string[] = [];
@@ -2915,7 +2916,7 @@ describe('the checkout registry', () => {
     });
 
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const receipt = await port.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([['part.ts', 'one\n']]),
@@ -2924,7 +2925,7 @@ describe('the checkout registry', () => {
     });
     const head = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head });
-    await port.addCheckout?.({ branch: 'side', from: head });
+    await port.addCheckout?.({ branch: revisionBranchName('side'), from: head });
 
     const listed = await run<{
       checkouts: ReadonlyArray<{ kind: string; branch?: string; removable?: boolean }>;
@@ -2953,7 +2954,7 @@ describe('the checkout registry', () => {
     });
 
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     await filesystem.writeFile('part.ts', 'one\n');
     const receipt = await port.writeRevision({
       parents: [],
@@ -2963,7 +2964,7 @@ describe('the checkout registry', () => {
     });
     const head = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head });
-    const added = await port.addCheckout?.({ branch: 'side', from: head });
+    const added = await port.addCheckout?.({ branch: revisionBranchName('side'), from: head });
 
     const listed = await run<{
       checkouts: ReadonlyArray<{ branch?: string; removable?: boolean }>;
@@ -2981,7 +2982,7 @@ describe('the checkout registry', () => {
   it('reopens a closed branch at the head it kept, whatever base the reopen names', async () => {
     const { port, actors } = await fixture({ 'part.ts': 'one\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const write = async (content: string, parents: readonly string[]): Promise<string> => {
       const receipt = await port.writeRevision({
         parents: parents.map((parent) => revisionId(parent)),
@@ -3041,7 +3042,7 @@ for (const actorSet of actorSets) {
       });
       const base = revisionId(baseReceipt.commitId);
       await port.updateRef({ name: 'main', expectedHead: undefined, head: base });
-      await port.setHead('main');
+      await port.setHead(revisionBranchName('main'));
       const remoteTree = new ImmutableRevisionTree(
         baseTree
           .entries()
@@ -3064,7 +3065,7 @@ for (const actorSet of actorSets) {
           actorSet: actorSet.name,
         });
         await context.port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-        await context.port.setHead('main');
+        await context.port.setHead(revisionBranchName('main'));
         const remoteReceipt = await context.port.writeRevision({
           parents: [],
           tree: new ImmutableRevisionTree([
@@ -3113,7 +3114,7 @@ for (const actorSet of actorSets) {
       const unbornCut = async (files: Readonly<Record<string, string>>, fetched = true, connected = true) => {
         const context = await fixture(files, (filesystem) => filesystem, { actorSet: actorSet.name });
         await context.port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-        await context.port.setHead('main');
+        await context.port.setHead(revisionBranchName('main'));
         if (connected) {
           await context.port.setRemote({ name: 'tau', url: 'https://tau.test/v1/git/project-1.git' });
         }
@@ -3314,7 +3315,7 @@ for (const actorSet of actorSets) {
      * longer exists — refused before anything is written. */
     it('should refuse to rename a branch a linked checkout holds, and write nothing', async () => {
       const context = await synchronized();
-      const linked = await context.port.addCheckout?.({ branch: 'side', from: context.base });
+      const linked = await context.port.addCheckout?.({ branch: revisionBranchName('side'), from: context.base });
 
       await expect(
         run(context.actors.branch.rename, { projectId: 'project-1', branch: 'side', name: 'side-renamed' }),
@@ -3472,7 +3473,7 @@ for (const actorSet of actorSets) {
       const baseTree = await capture();
       const base = await record([], baseTree, 'Base');
       await port.updateRef({ name: 'main', expectedHead: undefined, head: base });
-      await port.setHead('main');
+      await port.setHead(revisionBranchName('main'));
       for (const [path, content] of Object.entries(lines.local)) {
         // oxlint-disable-next-line no-await-in-loop -- a handful of fixture files, in order.
         await filesystem.writeFile(path, content);
@@ -3617,7 +3618,7 @@ for (const actorSet of actorSets) {
         summary: { generated: 'Work on feature' },
       });
       await context.port.updateRef({ name: 'feature', expectedHead: undefined, head: revisionId(own.commitId) });
-      const feature = await context.port.addCheckout?.({ branch: 'feature' });
+      const feature = await context.port.addCheckout?.({ branch: revisionBranchName('feature') });
       expect(feature).toMatchObject({ kind: 'linked', branch: 'feature' });
       await context.port.updateRef({ name: 'refs/remotes/tau/feature', expectedHead: undefined, head: context.base });
       const wrappedPort: RevisionPort = {
@@ -3779,7 +3780,7 @@ for (const actorSet of actorSets) {
       const base = await commit('base\n', []);
       await port.updateRef({ name: 'main', expectedHead: undefined, head: base });
       await port.updateRef({ name: 'feature', expectedHead: undefined, head: base });
-      await port.setHead('feature');
+      await port.setHead(revisionBranchName('feature'));
       const next = await commit('next\n', [base]);
 
       await expect(
@@ -3815,7 +3816,7 @@ describe('independent sync record failures', () => {
     });
     const main = revisionId(mainReceipt.commitId);
     await context.port.updateRef({ name: 'main', expectedHead: undefined, head: main });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     const pushes: string[][] = [];
     const isolatedPort: RevisionPort = {
       ...context.port,
@@ -3889,7 +3890,7 @@ describe('independent sync record failures', () => {
       summary: { generated: 'Main' },
     });
     await context.port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     const pushes: Array<Readonly<{ refs: readonly string[]; atomic: boolean }>> = [];
     const port: RevisionPort = {
       ...context.port,
@@ -4077,7 +4078,7 @@ describe('independent sync record failures', () => {
       summary: { generated: 'Main' },
     });
     await context.port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     const refusing: RevisionPort = {
       ...context.port,
       push: async () => {
@@ -4109,7 +4110,7 @@ describe('independent sync record failures', () => {
       summary: { generated: 'Main' },
     });
     await context.port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     const refusing: RevisionPort = {
       ...context.port,
       push: async () => {
@@ -4816,7 +4817,7 @@ describe('independent sync record failures', () => {
     const connectOver = async (local: Readonly<Record<string, string>>, relation: 'unrelated' | 'behind') => {
       const context = await fixture(local);
       await context.port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-      await context.port.setHead('main');
+      await context.port.setHead(revisionBranchName('main'));
       const remoteReceipt = await context.port.writeRevision({
         parents: [],
         tree: remoteTree,
@@ -5390,7 +5391,7 @@ describe('independent sync record failures', () => {
 it('keeps a placeholder a fill wrote during a real merge, writing only the merged paths', async () => {
   const { port, filesystem } = await fixture({ 'a.txt': 'base\n' });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-  await port.setHead('main');
+  await port.setHead(revisionBranchName('main'));
   /* Opening writes no attributes file (A4); this project carries both, as one a save has recorded. */
   await filesystem.writeFile(generatedGitattributesPath, generatedGitattributesContent(undefined));
   const generated = await Promise.all(
@@ -5481,7 +5482,7 @@ for (const actorSet of actorSets) {
       });
       const { port, filesystem } = context;
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-      await port.setHead('main');
+      await port.setHead(revisionBranchName('main'));
       await ownRecordDevice(filesystem, recorderDevice);
       /* The store generates its own ignore file, and it is versioned like any
        other authored path — so every hand-written tree here carries it, or the
@@ -5667,6 +5668,23 @@ for (const actorSet of actorSets) {
       await expect(
         run(actors.branch.rename, { projectId: 'project-1', branch: 'feature', name: 'conflicts/mine' }),
       ).rejects.toMatchObject({ code: 'BRANCH_NAME_RESERVED' });
+    }, 30_000);
+
+    it('refuses a name git would refuse for a branch, at creation, at rename and at a switch (ID3)', async () => {
+      const { port, actors } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
+      const before = await port.listRefs();
+
+      await expect(
+        run(actors.checkouts.addCheckout, { projectId: 'project-1', branch: 'my branch', from: '' }),
+      ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
+      await expect(
+        run(actors.branch.rename, { projectId: 'project-1', branch: 'feature', name: 'feature..two' }),
+      ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
+      await expect(
+        run(actors.branch.applySwitch, { projectId: 'project-1', branch: 'feature~1', checkoutId: undefined }),
+      ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
+      /* Nothing was made, renamed or moved. */
+      expect(await port.listRefs()).toStrictEqual(before);
     }, 30_000);
 
     it('records a merge revision and rewrites the target when the two lines settle', async () => {
@@ -6985,7 +7003,7 @@ describe('opening before large objects arrive', () => {
     });
     const { port: real, filesystem } = await fixture();
     await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await real.setHead('main');
+    await real.setHead(revisionBranchName('main'));
     const receipt = await real.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([
@@ -7059,7 +7077,7 @@ describe('opening before large objects arrive', () => {
     const otherPointer = lfsPointerFor(encoder.encode(other)).pointer;
     const { port: real, filesystem } = await fixture();
     await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await real.setHead('main');
+    await real.setHead(revisionBranchName('main'));
     const receipt = await real.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([
@@ -7118,7 +7136,7 @@ describe('opening before large objects arrive', () => {
     const arrived = Promise.withResolvers<void>();
     const { port: real, filesystem } = await fixture();
     await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await real.setHead('main');
+    await real.setHead(revisionBranchName('main'));
     const receipt = await real.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([
@@ -7183,7 +7201,7 @@ describe('opening before large objects arrive', () => {
       roots.push(harness.root);
       const real = harness.port;
       await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-      await real.setHead('main');
+      await real.setHead(revisionBranchName('main'));
       const receipt = await real.writeRevision({
         parents: [],
         tree: new ImmutableRevisionTree([
@@ -7252,7 +7270,7 @@ describe('opening before large objects arrive', () => {
       roots.push(harness.root);
       const real = harness.port;
       await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-      await real.setHead('main');
+      await real.setHead(revisionBranchName('main'));
       const receipt = await real.writeRevision({
         parents: [],
         tree: new ImmutableRevisionTree([
@@ -7334,7 +7352,7 @@ describe('opening before large objects arrive', () => {
     });
     const head = revisionId(receipt.commitId);
     await real.updateRef({ name: 'refs/heads/main', expectedHead: undefined, head });
-    await real.setHead('main');
+    await real.setHead(revisionBranchName('main'));
     const objectFile = `.git/${lfsObjectPath(pointer.oid)}`;
     await filesystem.unlink(objectFile);
     /* As the pull leaves the checkout: the head's attributes file, then its files. */
@@ -7687,7 +7705,7 @@ for (const actorSet of actorSets) {
         summary: { generated: 'Saved by an older build' },
       });
       await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-      await port.setHead('main');
+      await port.setHead(revisionBranchName('main'));
       return {
         ...context,
         head: receipt.commitId,
@@ -7758,7 +7776,7 @@ for (const actorSet of actorSets) {
         checkoutId: exampleCheckoutId('live'),
       });
       expect(after.treeId).toBe(await treeIdOf(port, written.revisionId));
-      const [row] = await readRevisionLog(port, { branch: 'main', limit: 1 });
+      const [row] = await readRevisionLog(port, { branch: revisionBranchName('main'), limit: 1 });
       expect(row?.isSetup).toBeUndefined();
     }, 30_000);
 
@@ -7839,7 +7857,7 @@ for (const actorSet of actorSets) {
       const model = await mint('idle', { 'main.scad': 'cube(3);\n' }, 'Saved changes (idle)');
       const asked = await mint('save', { [generatedIgnorePath]: ignore }, 'Saved changes (save)');
 
-      const log = await readRevisionLog(port, { branch: 'main' });
+      const log = await readRevisionLog(port, { branch: revisionBranchName('main') });
       const rows = new Map(log.map((row) => [row.revisionId, row.isSetup] as const));
 
       expect(rows.get(revisionId(first))).toBe(true);
@@ -7874,7 +7892,7 @@ for (const actorSet of actorSets) {
       const head = await openHead(actors);
 
       expect(head.revisionId).toBeDefined();
-      const rows = await readRevisionLog(port, { branch: 'main' });
+      const rows = await readRevisionLog(port, { branch: revisionBranchName('main') });
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
         start: 'created',
@@ -7911,7 +7929,7 @@ for (const actorSet of actorSets) {
 
       const head = await openHead(actors);
 
-      const [row] = await readRevisionLog(port, { branch: 'main' });
+      const [row] = await readRevisionLog(port, { branch: revisionBranchName('main') });
       expect(row).toMatchObject({
         start: 'folder',
         capture: 'import',
@@ -7978,7 +7996,7 @@ for (const actorSet of actorSets) {
 
       const head = await openHead(reopened);
       expect(head.revisionId).toBe(racer.commitId);
-      const rows = await readRevisionLog(port, { branch: 'main' });
+      const rows = await readRevisionLog(port, { branch: revisionBranchName('main') });
       expect(rows.map((row) => row.summary)).toStrictEqual(['Racing work']);
       expect(await filesystem.exists(startRecordPath)).toBe(false);
     }, 30_000);

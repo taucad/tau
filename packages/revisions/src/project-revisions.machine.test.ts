@@ -31,6 +31,7 @@ import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
 import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /*
  * Path table — `project-revisions.machine` (catalogue: 10).
@@ -112,7 +113,7 @@ const live: CheckoutRecord = {
   projectId: 'project-1',
   root: '/projects/project-1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   leaseRunIds: [],
   leaseChatIds: [],
 };
@@ -121,19 +122,19 @@ const linked: CheckoutRecord = {
   projectId: 'project-1',
   root: '/checkouts/checkout-b',
   kind: 'linked',
-  branch: 'agent/b',
+  branch: revisionBranchName('agent/b'),
   leaseRunIds: [],
   leaseChatIds: [],
 };
 
 /** This device's conflict line for `main` (D14). */
-const conflictLine = 'conflicts/main/device-a';
+const conflictLine = revisionBranchName('conflicts/main/device-a');
 
 /** One undecided conflicted revision on it. */
 const undecided: ConflictRecord = {
   revisionId: revisionId('rev-conflict'),
   line: conflictLine,
-  into: 'main',
+  into: revisionBranchName('main'),
   foreign: false,
 };
 
@@ -867,7 +868,12 @@ describe('projectRevisionsMachine', () => {
 
     /* A listing that moved the line is a hint: the checkout re-reads it (RM-R5). */
     registerCheckouts(harness, [
-      { ...live, branch: 'renamed', headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5') },
+      {
+        ...live,
+        branch: revisionBranchName('renamed'),
+        headRevisionId: revisionId('rev-5'),
+        headTreeId: exampleTreeId('tree-5'),
+      },
       linked,
     ]);
     harness.promises.settle('readHead', {
@@ -1003,7 +1009,7 @@ describe('projectRevisionsMachine', () => {
       type: 'checkoutStatusChanged',
       checkoutId: exampleCheckoutId('checkout-live'),
       status: 'clean',
-      branch: 'main',
+      branch: revisionBranchName('main'),
       headRevisionId: revisionId('rev-7'),
     });
     expect(selectRevisionStatus(actor.getSnapshot()).restore.undoable).toBe(false);
@@ -2206,7 +2212,7 @@ describe('projectRevisionsMachine', () => {
       type: 'checkoutStatusChanged',
       checkoutId: exampleCheckoutId('checkout-live'),
       status: 'clean',
-      branch: 'main',
+      branch: revisionBranchName('main'),
       headRevisionId: revisionId('rev-2'),
     });
     await flush();
@@ -2405,7 +2411,7 @@ describe('projectRevisionsMachine', () => {
         type: 'checkoutStatusChanged',
         checkoutId: exampleCheckoutId('checkout-live'),
         status: 'clean',
-        branch: 'main',
+        branch: revisionBranchName('main'),
         headRevisionId: revisionId(headRevisionId),
       });
     };
@@ -2984,8 +2990,8 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
     const waiting: ConflictRecord = {
       revisionId: revisionId('rev-b-conflict'),
-      line: 'conflicts/agent/b/device-a',
-      into: 'agent/b',
+      line: revisionBranchName('conflicts/agent/b/device-a'),
+      into: revisionBranchName('agent/b'),
       foreign: false,
     };
 
@@ -3043,7 +3049,7 @@ describe('projectRevisionsMachine', () => {
         type: 'checkoutStatusChanged',
         checkoutId: exampleCheckoutId('checkout-live'),
         status: 'dirty',
-        branch: 'main',
+        branch: revisionBranchName('main'),
         headRevisionId: revisionId('rev-1'),
       },
       { type: 'admitTurn', key: key1 },

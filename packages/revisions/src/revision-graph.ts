@@ -26,6 +26,7 @@ import { isReservedBranchName } from '#revision-conflict.js';
 import type { RevisionLogEntry, RevisionPort } from '#revision-port.js';
 import { rowsOf } from '#revision-verbs.js';
 import type { RevisionRow } from '#revision-verbs.js';
+import type { RevisionBranchName } from '#revision-authority.js';
 
 /** The branch drawn on lane 0, and first to own an entry. */
 const trunk = 'main';
@@ -37,7 +38,7 @@ export type RevisionGraphRequest = Readonly<{
    * absent, `main` first and the rest by name. A name the project does not
    * hold is skipped.
    */
-  branches?: readonly string[] | undefined;
+  branches?: readonly RevisionBranchName[] | undefined;
   /** Newest first across every branch read; every entry when absent. A limit bounds the walk itself. */
   limit?: number | undefined;
 }>;

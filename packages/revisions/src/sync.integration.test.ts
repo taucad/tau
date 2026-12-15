@@ -63,6 +63,7 @@ import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /** Exercise the two owned effects when this fixture inspects optional records directly. */
 const fetchRecords = async (actors: RevisionActors) => {
@@ -1787,16 +1788,20 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       expect(await two.port.readRef('feature')).toBeUndefined();
       const { objectFormat } = await two.port.describe();
       /* Recorded with the deletion's operation, which a placement reads after (`branchOf`). */
-      expect(await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, 'feature'))).toBe('removed');
+      expect(await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, revisionBranchName('feature')))).toBe(
+        'removed',
+      );
       const removed = JSON.parse(await two.filesystem.readFile('.git/tau-removed-checkouts.json', 'utf8')) as unknown;
-      expect(removed).toContain(checkoutIdOfBranch(objectFormat, 'feature'));
+      expect(removed).toContain(checkoutIdOfBranch(objectFormat, revisionBranchName('feature')));
 
       /* The remote makes it again: the next pull brings it back, and a chat naming its checkout places on it. */
       await remote.git(['update-ref', 'refs/heads/feature', String(base)]);
       await run(two.actors.sync.fetch, { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 });
 
       expect(await two.port.readRef('feature')).toBe(base);
-      expect(await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, 'feature'))).toStrictEqual({
+      expect(
+        await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, revisionBranchName('feature'))),
+      ).toStrictEqual({
         branch: 'feature',
         unborn: false,
       });
@@ -2062,7 +2067,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         const shared = await record({ device: one, files: { ...generated, 'part.scad': 'a\n' }, summary: 'Shared' });
         await one.port.updateRef({ name: 'feature', expectedHead: undefined, head: revisionId(shared) });
         await one.port.push({ remote: 'tau', atomic: true, refs: [{ name: mainRef }, { name: featureRef }] });
-        await one.port.addCheckout!({ branch: 'feature' });
+        await one.port.addCheckout!({ branch: revisionBranchName('feature') });
         await run(one.actors.sync.fetch, { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 });
 
         /* A second device moves `feature` on. */
@@ -2132,7 +2137,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         const shared = await record({ device: one, files: { ...generated, 'part.scad': 'a\n' }, summary: 'Shared' });
         await one.port.updateRef({ name: 'feature', expectedHead: undefined, head: revisionId(shared) });
         await one.port.push({ remote: 'tau', atomic: true, refs: [{ name: mainRef }, { name: 'refs/heads/feature' }] });
-        await one.port.addCheckout!({ branch: 'feature' });
+        await one.port.addCheckout!({ branch: revisionBranchName('feature') });
 
         /* A second device changes the last line of `feature`… */
         const two = await device({ leg, label: 'b-g2', remoteUrl: remote.url });

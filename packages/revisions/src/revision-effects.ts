@@ -228,7 +228,8 @@ import type {
   RestoreFailureCode,
   RestoreReadUndoableActorInput,
 } from '#restore.machine.js';
-import type { RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-authority.js';
+import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
 import { RevisionPortError, versionTagRef } from '#revision-port.js';
 import { parseStartRecord, startRecordPath, startSummary, startTrigger } from '#start-version.js';
 import type {
@@ -874,7 +875,7 @@ const lockManager = (): LockManager | undefined =>
 const heldMarks = new Map<string, Promise<void>>();
 const recordSections = new ResourceQueue();
 /** The trunk: a project's live tree starts on it and a turn records onto it. */
-const mainBranch = 'main';
+const mainBranch: RevisionBranchName = revisionBranchNameSchema.parse('main');
 
 /* The generated titles of a turn's two cuts when nothing better names them (A5, Q9). */
 const autosaveTitle = 'Autosave';
@@ -4647,8 +4648,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   /* Never rejects: the head has already moved, and this is evidence for a later placement, not the move's outcome. */
   const noteBranchRemoved = async (branch: string, removed: boolean): Promise<void> => {
     try {
+      /* A ref whose short name git would refuse as a branch has no checkout to note. */
+      const name = revisionBranchNameSchema.safeParse(branch.replace(/^refs\/heads\//u, ''));
+      if (!name.success) {
+        return;
+      }
       const { objectFormat } = await describePort();
-      await noteRemovedCheckout(checkoutIdOfBranch(objectFormat, branch.replace(/^refs\/heads\//u, '')), removed);
+      await noteRemovedCheckout(checkoutIdOfBranch(objectFormat, name.data), removed);
     } catch {
       /* A store with no checkout to keep the record beside, or no format yet, records nothing. */
     }
@@ -5014,7 +5020,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           break;
         }
         lineOf.set(current, line);
-        records.push(Object.freeze({ revisionId: current, line, into: parsed.into, foreign: parsed.foreign }));
+        records.push(
+          Object.freeze({ revisionId: current, line: parsed.line, into: parsed.into, foreign: parsed.foreign }),
+        );
         current = record.parents[2];
       }
     }
@@ -5336,6 +5344,22 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
 
   /**
+   * Read the branch name a verb was asked with (ID3): a machine carries a person's or a caller's text, and this is
+   * where it becomes a name the port is given.
+   *
+   * @param name - The name the verb was asked with.
+   * @returns The branch name.
+   * @throws RevisionPortError `BRANCH_NAME_INVALID` when git would refuse it as a branch name.
+   */
+  const branchNameOf = (name: string): RevisionBranchName => {
+    const parsed = revisionBranchNameSchema.safeParse(name);
+    if (!parsed.success) {
+      throw new RevisionPortError('BRANCH_NAME_INVALID', 'That is not a name a branch can have. Choose another name.');
+    }
+    return parsed.data;
+  };
+
+  /**
    * Move one branch, and the checkout that holds it, onto its remote head.
    *
    * Refuses with `CHECKOUT_CONFLICT` when that would not be a fast-forward; a
@@ -5515,11 +5539,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * This device's conflict line for decisions landing on `into` (charter D14),
    * named by the record device of the actor form a merge records as (EQ10(a)).
    *
-   * @param into - The line the decision lands on.
+   * @param into - The line the decision lands on, as the verb was asked with it.
    * @returns `conflicts/<into>/<record device>`.
+   * @throws RevisionPortError `BRANCH_NAME_INVALID` when `into` is not a branch name.
    */
-  const ownConflictLine = async (into: string): Promise<string> =>
-    conflictLineOf(into, await opsLog.deviceFor(options.identity.resolve({ runId: undefined, trigger: 'merge' })));
+  const ownConflictLine = async (into: string): Promise<RevisionBranchName> =>
+    conflictLineOf(
+      branchNameOf(into),
+      await opsLog.deviceFor(options.identity.resolve({ runId: undefined, trigger: 'merge' })),
+    );
 
   /**
    * The one conflict write (charter D14): sync, a branch merge and an editor all
@@ -6052,7 +6080,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         }
         const { objectFormat } = await describePort();
         const [heads, places] = await Promise.all([port.listRefs('refs/heads'), listPlaces()]);
-        const born = new Set(heads.map((reference) => reference.name.replace(/^refs\/heads\//, '')));
+        /* A ref whose short name git would refuse as a branch names no checkout: it is set aside, the rest still read. */
+        const born = new Set(
+          heads.flatMap((reference) => {
+            const name = revisionBranchNameSchema.safeParse(reference.name.replace(/^refs\/heads\//, ''));
+            return name.success ? [name.data] : [];
+          }),
+        );
         /* An unborn branch is a candidate only where a checkout already tracks it or a new project starts on it. */
         const candidates = new Set([
           ...born,
@@ -6643,11 +6677,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         Readonly<{ projectId: string; branch: string; from: string }>
       >(async ({ input }) => {
         refuseReservedName(input.branch);
+        const branch = branchNameOf(input.branch);
         if (port.addCheckout === undefined) {
           throw new RevisionPortError('UNSUPPORTED_OPERATION', 'This project cannot open another set of files.');
         }
         const added = await port.addCheckout({
-          branch: input.branch,
+          branch,
           ...(input.from === '' ? {} : { from: revisionId(input.from) }),
         });
         await noteRemovedCheckout(added.id, false);
@@ -6736,6 +6771,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * also moves the live head to the branch. */
       applySwitch: fromAuthorityPromise<BranchApplySwitchActorOutput, BranchApplySwitchActorInput>(
         async ({ input }) => {
+          const branch = branchNameOf(input.branch);
           await ensureStore();
           const places = await listPlaces();
           const place =
@@ -6770,7 +6806,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           };
           await writeRevisionTree(place, branchTree, {
             fillFrom: head,
-            publish: place.kind === 'live' ? async () => port.setHead(input.branch) : undefined,
+            publish: place.kind === 'live' ? async () => port.setHead(branch) : undefined,
           });
           return { checkoutId: place.id, revisionId: head, treeId: await treeIdOf(head), branch: input.branch };
         },
@@ -6820,8 +6856,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         Readonly<{ projectId: string; branch: string; name: string }>
       >(async ({ input }) => {
         refuseReservedName(input.name);
+        const name = branchNameOf(input.name);
+        const branch = branchNameOf(input.branch);
         await ensureStore();
-        const head = await port.readRef(input.branch);
+        const head = await port.readRef(branch);
         if (head === undefined) {
           throw new RevisionPortError('UNKNOWN_REVISION', `${input.branch} has no revision yet.`);
         }
@@ -6849,8 +6887,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           throw new RevisionPortError('CHECKOUT_CONFLICT', `${input.name} was created while the branch was renamed.`);
         }
         const live = await port.readHead();
-        if (live?.branch === input.branch) {
-          await port.setHead(input.name);
+        if (live?.branch === branch) {
+          await port.setHead(name);
         }
         const removed = await port.updateRef({ name: input.branch, expectedHead: head });
         if (removed.status !== 'updated') {

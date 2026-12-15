@@ -621,6 +621,22 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await expect(project.filesystem.readdir('.tau/runs').catch(() => [])).resolves.toEqual([]);
   });
 
+  it('should refuse a named checkout that is not a checkout id, and read a recorded one as none (ID3)', async () => {
+    const project = await createProject();
+    const { placement } = project.open();
+
+    await expect(placement.admit({ requestId: 'admit:run-1:1', key, checkoutId: '../outside' })).resolves.toMatchObject(
+      {
+        status: 'refused',
+        code: 'CHECKOUT_UNKNOWN',
+      },
+    );
+    await writeChatRecord(project.filesystem, '../outside');
+    const recorded = await placement.admit({ requestId: 'admit:run-1:2', key });
+    expect(recorded).not.toMatchObject({ code: 'CHECKOUT_UNKNOWN' });
+    expect(recorded).toMatchObject({ placement: { checkoutId: 'live' } });
+  });
+
   it('should refuse retryably a checkout id no local branch derives while the project syncs with a remote', async () => {
     const project = await createProject();
     await writeChatRecord(project.filesystem, 'missing-checkout');

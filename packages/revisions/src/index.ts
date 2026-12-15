@@ -136,7 +136,6 @@ export {
   publishOverHttp,
   readRemoteStorageOverHttp,
   refPatternIsHostLocal,
-  registerProjectFailureMessage,
   registerProjectOverHttp,
   registerProjectRefusal,
   remoteCarriesLargeObjects,

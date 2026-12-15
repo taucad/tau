@@ -1173,11 +1173,7 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     const issue = { message: 'too slow', code: 'RESOURCE_LIMIT', severity: 'warning' } as const;
     f.actor.send({ type: 'gpuIssuesReported', issues: [issue] });
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([issue]);
-    f.runtime.emitRendered({
-      ...f.runtime.rendering,
-      hash: 'sphere-11',
-      artifact: { mimeType: 'model/vnd.tau.field+json', content: sphere(11) },
-    });
+    f.runtime.emitRendered(sphereRendering(f, 11));
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([issue]);
     f.runtime.emitRendered(f.runtime.rendering);
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);

@@ -93,8 +93,14 @@ import {
   withoutTauCloud,
 } from '@taucad/revisions';
 import { requireParameterRecord, serializeParameterRecord } from '@taucad/parameters';
-import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
-import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
+import {
+  revisionId,
+  revisionIdSchema,
+  compareRevisionFile,
+  captureRevisionTree,
+  diffRevisionTrees,
+} from '@taucad/revisions/algorithms';
+import type { RevisionFileComparison, RevisionId } from '@taucad/revisions/algorithms';
 import type {
   FileMode,
   MountTable,
@@ -145,6 +151,24 @@ import type {
  */
 export const versionedChangePaths = (event: ChangeEvent, projectRoot: string): readonly string[] =>
   classifiedChangePaths(event, projectRoot, tauPathPolicy);
+
+/**
+ * The revision id a page command names, or `undefined` when the value is not one (ID3). A command answers nothing,
+ * so a value the host would refuse as `INVALID_REVISION_REQUEST` is dropped here with a warning rather than thrown
+ * where no one catches it.
+ *
+ * @param command - The command's name, for the warning.
+ * @param value - The revision id the page sent.
+ * @returns The parsed revision id, or `undefined`.
+ */
+const commandRevisionId = (command: WorkerRevisionCommand['command'], value: string): RevisionId | undefined => {
+  const parsed = revisionIdSchema.safeParse(value);
+  if (!parsed.success) {
+    console.warn(`[revisions] the ${command} command names no revision id, so it is dropped`);
+    return undefined;
+  }
+  return parsed.data;
+};
 
 /** How long a comparison against the checkout waits for a large object a running fill is fetching (D9). */
 const compareWaitMilliseconds = 10_000;
@@ -1746,15 +1770,19 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         /* The root invokes `restore` as a child and forwards none of its five
          * verbs, so the page reaches it where it lives. */
         case 'restore': {
-          actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: revisionId(command.revisionId) });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: named });
+          }
           return;
         }
         case 'undoMerge': {
-          actor.getSnapshot().children.restore?.send({
-            type: 'undoMerge',
-            revisionId: revisionId(command.revisionId),
-            before: command.before,
-          });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor
+              .getSnapshot()
+              .children.restore?.send({ type: 'undoMerge', revisionId: named, before: command.before });
+          }
           return;
         }
         /* Routed by the root to its `remote` child, so the page still speaks
@@ -1834,51 +1862,75 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         }
         /* Routed by the root to the conflicted revision's own child (S33, W10). */
         case 'resolve': {
-          actor.send({
-            type: 'resolution',
-            revisionId: revisionId(command.revisionId),
-            event: { type: command.side === 'mine' ? 'keepMine' : 'keepTheirs', path: command.path },
-          });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({
+              type: 'resolution',
+              revisionId: named,
+              event: { type: command.side === 'mine' ? 'keepMine' : 'keepTheirs', path: command.path },
+            });
+          }
           return;
         }
         case 'resolveInEditor': {
-          actor.send({
-            type: 'resolution',
-            revisionId: revisionId(command.revisionId),
-            event: { type: 'openInEditor', path: command.path },
-          });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({
+              type: 'resolution',
+              revisionId: named,
+              event: { type: 'openInEditor', path: command.path },
+            });
+          }
           return;
         }
         case 'resolvedInEditor': {
-          actor.send({
-            type: 'resolution',
-            revisionId: revisionId(command.revisionId),
-            event: { type: 'resolvedInEditor', path: command.path, content: command.content },
-          });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({
+              type: 'resolution',
+              revisionId: named,
+              event: { type: 'resolvedInEditor', path: command.path, content: command.content },
+            });
+          }
           return;
         }
         case 'finishResolution': {
-          actor.send({ type: 'resolution', revisionId: revisionId(command.revisionId), event: { type: 'finish' } });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({ type: 'resolution', revisionId: named, event: { type: 'finish' } });
+          }
           return;
         }
         case 'abandonResolution': {
-          actor.send({ type: 'resolution', revisionId: revisionId(command.revisionId), event: { type: 'abandon' } });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({ type: 'resolution', revisionId: named, event: { type: 'abandon' } });
+          }
           return;
         }
         case 'askChatToResolve': {
-          actor.send({ type: 'resolution', revisionId: revisionId(command.revisionId), event: { type: 'askChat' } });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({ type: 'resolution', revisionId: named, event: { type: 'askChat' } });
+          }
           return;
         }
         /* Routed by the root to its `publish` child (A38): the dialog drives a
          * machine, and the machine owns the push, the name and the row. */
         case 'publishProject': {
+          /* No revision, or an empty one, publishes the head, as the host's `publishProject` reads it. */
+          const requested = command.revisionId === '' ? undefined : command.revisionId;
+          const named = requested === undefined ? undefined : commandRevisionId(command.command, requested);
+          if (requested !== undefined && named === undefined) {
+            return;
+          }
           actor.send({
             type: 'publish',
             event: {
               type: 'publish',
               requestId: randomUuid(),
               ...(command.tag === undefined ? {} : { tag: command.tag }),
-              ...(command.revisionId === undefined ? {} : { revisionId: revisionId(command.revisionId) }),
+              ...(named === undefined ? {} : { revisionId: named }),
             },
           });
           return;

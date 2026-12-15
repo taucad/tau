@@ -3072,6 +3072,76 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
   }, 20_000);
 
+  /* ID3: a command answers nothing, so a revision id that is not one is dropped with a warning, never thrown unheard. */
+  it('should drop a command naming a value that is not a revision id, with a warning', async () => {
+    const fixture = harness(['alpha']);
+    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    await project.writeFile('main.scad', 'cube(10);');
+    const alpha = await fixture.open('alpha');
+    const root = await fixture.root('alpha');
+    const session = await root.placementSession();
+    await place(session, turnKey(1));
+    await project.writeFile('main.scad', 'cube(20);');
+    await finish(session, turnKey(1));
+    await turnFinalized(alpha, 'turn-1');
+    await project.writeFile('main.scad', 'cube(30);');
+    const before = await root.log();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      alpha.send({ command: 'restore', revisionId: '-x' });
+      alpha.send({ command: 'undoMerge', revisionId: 'a b', before: 'c' });
+      alpha.send({ command: 'finishResolution', revisionId: '' });
+      alpha.send({ command: 'publishProject', revisionId: '../head', apiBaseUrl: 'https://api.test' });
+      await vi.waitFor(() => {
+        expect(warn).toHaveBeenCalledTimes(4);
+      });
+      for (const [index, command] of ['restore', 'undoMerge', 'finishResolution', 'publishProject'].entries()) {
+        expect(warn).toHaveBeenNthCalledWith(
+          index + 1,
+          `[revisions] the ${command} command names no revision id, so it is dropped`,
+        );
+      }
+      await settle(10);
+      expect(await root.log()).toEqual(before);
+      expect(await project.readFile('main.scad', 'utf8')).toBe('cube(30);');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /* An empty revision on Publish reads as none, as the host's `publishProject` reads it: the head is published. */
+  it('should publish the head for a Publish naming an empty revision', async () => {
+    const fixture = harness([cloudAlpha]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${cloudAlpha}`);
+    await project.writeFile('main.scad', 'cube(10);');
+    const alpha = await fixture.open(cloudAlpha);
+    const root = await fixture.root(cloudAlpha);
+    const session = await root.placementSession();
+    await place(session, turnKey(1));
+    await project.writeFile('main.scad', 'cube(20);');
+    await finish(session, turnKey(1));
+    await turnFinalized(alpha, 'turn-1');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 503 }));
+
+    try {
+      alpha.send({ command: 'publishProject', tag: 'v1', revisionId: '', apiBaseUrl: 'https://api.test' });
+      alpha.send({
+        command: 'confirmPublish',
+        draft: { tag: 'v1', projectName: 'alpha', entryPath: 'main.scad', visibility: 'public' },
+      });
+      await vi.waitFor(
+        async () => {
+          const rows = await root.log();
+          expect(rows.map((row) => row.tags)).toEqual([['v1'], []]);
+        },
+        { timeout: 10_000 },
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  }, 20_000);
+
   /* Stable cloud link P6: the Share pane publishes with no name, and the worker names it in this locale. */
   it('should name an auto-named publish nobody named, as the host does', async () => {
     const fixture = harness([cloudAlpha]);

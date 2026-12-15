@@ -221,22 +221,37 @@ export const viewerRenderProfile = {
     },
     /**
      * The reflection environment, the softbox studio, which every capture reproduces card for card: a graded surround
-     * and six feathered cards (key, left strip, right fill, top and two rims) with no geometry, so reflections show
-     * deliberate highlights and never a room's furniture. Tuned in the viewer lab (Tau Brain `research/viewer-emissive-scene-lighting.md`, Finding R4 and C1): the key sits 35° right
-     * and 35° up so flat faces near the view axis reflect the surround rather than the key, and the dark nadir keeps
-     * metals' form. Mean brightness is within 5% of Three.js's neutral room, which it replaced, on the reference traffic
-     * light.
+     * and seven feathered cards (key, left strip, right fill, top, two rims and a floor bounce) with no geometry, so
+     * reflections show deliberate highlights and never a room's furniture. Tuned in the viewer lab (Tau Brain
+     * `research/viewer-emissive-scene-lighting.md`, Finding R4 and C1): the key sits 35° right and 35° up so flat faces
+     * near the view axis reflect the surround rather than the key.
+     *
+     * The surround is dark overhead (Tau Brain `research/tscircuit-pcb-render-audit.md`, D3, D8 and W3). Upward faces
+     * seen from 25° to 45° above reflect the sky 50° to 90° up, so a bright zenith turned rough metal tops into flat
+     * white plaster, indistinguishable from white plastic. Against the darker sky the cards read as the metal's
+     * highlights, and side faces, which reflect the horizon, stay lighter than tops. The key is raised from 30 to 40 to
+     * give back part of the diffuse light the zenith carried, without a reflection a flat board can see.
+     *
+     * The bounce sits straight below the subject, 38° across and 56° along the view axis, so it reaches no higher than
+     * 62° below the view axis. A board seen from 35° to 55° below mirrors it and its underside is lit, which the nadir
+     * alone left nearly black; polished curved metal seen from above mirrors nothing lower than about 60° below the
+     * view axis at its silhouette, so it does not show the bounce and its lower half does not wash pale (Tau Brain
+     * `research/artifacts/tscircuit-pcb-render-audit/runs/2026-12-16-progress/report.md`, § 1). The surround's horizon
+     * and nadir stay at or below their former values for the same reason. No direction a flat board can mirror (the
+     * plane through the view axis and view up) is brighter than before, so the board mask's glare (Tau Brain
+     * `research/tscircuit-board-appearance-investigation.md`) does not return.
      */
     softbox: {
       space: 'view',
-      surround: { zenith: 1.2, horizon: 0.45, nadir: 0.15 },
+      surround: { zenith: 0.25, horizon: 0.45, nadir: 0.12 },
       cards: [
-        { direction: [0.47, 0.574, 0.671], size: [20, 24], radiance: 30, roundness: 0.2, featherDegrees: 1.5 },
+        { direction: [0.47, 0.574, 0.671], size: [20, 24], radiance: 40, roundness: 0.2, featherDegrees: 1.5 },
         { direction: [-0.824, 0.309, 0.476], size: [4, 40], radiance: 24, roundness: 1, featherDegrees: 1 },
         { direction: [0.925, 0.342, -0.163], size: [20, 30], radiance: 6, roundness: 0.2, featherDegrees: 2 },
         { direction: [0, 0.966, 0.259], size: [40, 30], radiance: 2.5, roundness: 0.2, featherDegrees: 4 },
         { direction: [-0.47, 0.342, -0.814], size: [3, 36], radiance: 10, roundness: 1, featherDegrees: 1 },
         { direction: [0.47, 0.342, -0.814], size: [3, 36], radiance: 10, roundness: 1, featherDegrees: 1 },
+        { direction: [0, -1, 0], size: [38, 56], radiance: 2.85, roundness: 0.3, featherDegrees: 6 },
       ],
     } satisfies ViewerStudioEnvironment,
   },

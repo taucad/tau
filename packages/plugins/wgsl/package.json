@@ -70,5 +70,9 @@
   },
   "taucad": {
     "hostTarget": "browser"
+  },
+  "tau": {
+    "skills": null,
+    "reason": "Kernel plugin whose authoring skill bundle lands with its catalogue entry; raw WGSL authoring is documented in the README until then"
   }
 }

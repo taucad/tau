@@ -57,6 +57,7 @@ describe('questions record', () => {
       );
       expect(parseQuestionsFile(text).asks).toEqual([ask]);
       expect(readQuestionsFile(text).skippedAsks).toBe(1);
+      expect(readQuestionsFile(text).skippedAskKeys).toEqual(['id:not-an-ask']);
       expect(parseStoredQuestionsFile(text).asks).toHaveLength(2);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('Ask 1 of questions.yaml'));
     } finally {

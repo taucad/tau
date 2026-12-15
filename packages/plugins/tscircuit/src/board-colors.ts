@@ -55,20 +55,78 @@ export const lighten = (rgb: Rgb, amount: number): Rgb => [
   rgb[2] + (1 - rgb[2]) * amount,
 ];
 
-export type BoardColors = { maskColor: Rgb; bottomMaskColor: Rgb; silkColor: Rgb; bottomSilkColor: Rgb };
+/**
+ * How much of a solder mask's own colour hides the copper under it, per preset: 1 is opaque, so the mask over copper
+ * keeps the base colour and a trace shows only as the mask's raised ridge. Green, red, blue, purple and yellow LPI
+ * masks are translucent, and copper lights them from beneath; black and white are pigmented to be opaque. These are
+ * presentation estimates ordered as fabricators' photographs of each colour show trace contrast, not measured
+ * transmittances.
+ */
+export const solderMaskOpacity: Readonly<Record<string, number>> = {
+  green: 0.5,
+  red: 0.55,
+  blue: 0.6,
+  purple: 0.6,
+  yellow: 0.55,
+  black: 1,
+  white: 1,
+};
+
+/** An authored mask colour that is not a preset is taken as a translucent LPI mask. */
+const customMaskOpacity = 0.55;
+
+/** Bare copper seen through a mask, sRGB. */
+const copperUnderMask: Rgb = [0.85, 0.47, 0.32];
+
+/**
+ * A mask's colour where it covers copper: the base colour mixed, by the mask's translucency, toward the colour of
+ * copper filtered through it (the channel-wise geometric mean of mask and copper), so a translucent mask reads
+ * lighter and warmer over copper and an opaque one keeps its base colour.
+ * @param mask - The mask's base colour.
+ * @param opacity - The mask's opacity, 0 to 1.
+ * @returns The colour of the mask over copper.
+ */
+export const maskOverCopper = (mask: Rgb, opacity: number): Rgb => {
+  const through = 1 - Math.min(1, Math.max(0, opacity));
+  const mix = (base: number, copper: number): number => base + (Math.sqrt(base * copper) - base) * through;
+  return [mix(mask[0], copperUnderMask[0]), mix(mask[1], copperUnderMask[1]), mix(mask[2], copperUnderMask[2])];
+};
+
+const maskOpacityOf = (value: unknown): number =>
+  (typeof value === 'string' ? solderMaskOpacity[value.trim().toLowerCase()] : undefined) ?? customMaskOpacity;
+
+export type BoardColors = {
+  maskColor: Rgb;
+  bottomMaskColor: Rgb;
+  /** The top mask's colour where it covers copper. */
+  maskOverCopperColor: Rgb;
+  bottomMaskOverCopperColor: Rgb;
+  silkColor: Rgb;
+  bottomSilkColor: Rgb;
+};
 
 /** A `pcb_board`'s mask and silkscreen colours: green mask by default, with white ink on dark masks. */
 export const boardColorsOf = (board: Record<string, unknown> | undefined): BoardColors => {
-  const maskColor =
-    parseCssColor(board?.['top_solder_mask_color'] ?? board?.['solder_mask_color'], solderMaskPresets) ??
-    solderMaskPresets['green']!;
-  const bottomMaskColor =
-    parseCssColor(board?.['bottom_solder_mask_color'] ?? board?.['solder_mask_color'], solderMaskPresets) ?? maskColor;
+  const topMask = board?.['top_solder_mask_color'] ?? board?.['solder_mask_color'];
+  const bottomMask = board?.['bottom_solder_mask_color'] ?? board?.['solder_mask_color'];
+  const parsedTop = parseCssColor(topMask, solderMaskPresets);
+  const maskColor = parsedTop ?? solderMaskPresets['green']!;
+  const maskOpacity = parsedTop ? maskOpacityOf(topMask) : solderMaskOpacity['green']!;
+  const parsedBottom = parseCssColor(bottomMask, solderMaskPresets);
+  const bottomMaskColor = parsedBottom ?? maskColor;
+  const bottomMaskOpacity = parsedBottom ? maskOpacityOf(bottomMask) : maskOpacity;
   const defaultSilk =
     maskColor[0] + maskColor[1] + maskColor[2] > 2 ? silkscreenPresets['black']! : silkscreenPresets['white']!;
   const silkColor =
     parseCssColor(board?.['top_silkscreen_color'] ?? board?.['silkscreen_color'], silkscreenPresets) ?? defaultSilk;
   const bottomSilkColor =
     parseCssColor(board?.['bottom_silkscreen_color'] ?? board?.['silkscreen_color'], silkscreenPresets) ?? silkColor;
-  return { maskColor, bottomMaskColor, silkColor, bottomSilkColor };
+  return {
+    maskColor,
+    bottomMaskColor,
+    maskOverCopperColor: maskOverCopper(maskColor, maskOpacity),
+    bottomMaskOverCopperColor: maskOverCopper(bottomMaskColor, bottomMaskOpacity),
+    silkColor,
+    bottomSilkColor,
+  };
 };

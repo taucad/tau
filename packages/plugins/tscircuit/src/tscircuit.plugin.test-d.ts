@@ -23,6 +23,7 @@ test('tscircuit.plugin types', () => {
   type ExportRequest = Parameters<NonNullable<Definition['export']>>[0];
   expectTypeOf<Extract<RenderRequest, { view: 'board' }>['options']>().toEqualTypeOf<{
     finish?: 'enig' | 'hasl' | 'bare';
+    assembly?: 'assembled' | 'bare';
   }>();
   expectTypeOf<Extract<RenderRequest, { view: 'schematic' }>['instance']>().toEqualTypeOf<string | undefined>();
   expectTypeOf<Extract<RenderRequest, { view: 'pcb' }>['options']>().toEqualTypeOf<{

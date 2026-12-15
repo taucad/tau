@@ -212,8 +212,17 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  // Every recorded resource is released even when an earlier release throws; the failures are reported together.
+  const failures: unknown[] = [];
   for (const resource of owned.toReversed()) {
-    resource.dispose();
+    try {
+      resource.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, 'Releasing the grazing rows failed');
   }
 });
 

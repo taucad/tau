@@ -18,11 +18,11 @@ const storable = (field: 'ownerId' | 'projectId', value: string): string => {
  * The owner half of a locator, for a key that names an owner and no project
  * (an owner's tombstone marker, its tenant prefix).
  *
- * @param ownerId - The owner.
+ * @param value - The owner id as text, unchecked.
  * @returns The owner id, checked as `repositoryLocator` checks it.
  * @throws RangeError - When the owner id is not a storable identifier.
  */
-export const storableOwnerId = (ownerId: string): string => storable('ownerId', ownerId);
+export const storableOwnerId = (value: string): string => storable('ownerId', value);
 
 /**
  * The one function that turns an owner and a project into the locator every

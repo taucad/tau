@@ -856,6 +856,9 @@ describe('registerProjectFailureMessage', () => {
     expect(registerProjectFailureMessage(403, 'SOME_NEW_REFUSAL', 'This account can’t back up right now.')).toBe(
       'This account can’t back up right now.',
     );
+    expect(registerProjectFailureMessage(410, 'PROJECT_DELETED', 'This project has been deleted from the cloud.')).toBe(
+      'This project has been deleted from the cloud.',
+    );
     expect(registerProjectFailureMessage(403, 'FORBIDDEN', 'Forbidden resource')).toBe(
       'Couldn’t start backing up this project. Try again.',
     );

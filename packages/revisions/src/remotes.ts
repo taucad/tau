@@ -1076,6 +1076,10 @@ export const registerProjectFailureMessage = (status: number, code?: string, mes
   if (status === 404) {
     return 'This project isn’t in the cloud for this account.';
   }
+  /* A tombstoned project (`PROJECT_DELETED`): registering cannot bring it back, so it says so, never "Try again". */
+  if (status === 410) {
+    return message !== undefined && message !== '' ? message : 'This project was deleted from the cloud.';
+  }
   if (status === 429) {
     return 'You’ve started backing up too many projects today. Try again tomorrow.';
   }
